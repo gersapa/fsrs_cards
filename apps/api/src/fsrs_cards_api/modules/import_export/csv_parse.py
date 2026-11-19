@@ -11,7 +11,7 @@ import io
 import re
 from collections import Counter
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .errors import InvalidCsvRequest
 
@@ -52,6 +52,30 @@ class CsvRow:
 
 
 @dataclass(frozen=True, slots=True)
+class CsvHeaderBlock:
+    """Optional ``#key:value`` lines above the delimited table.
+
+    The values are hints for the import UI. They never decide the import on
+    their own; the request still carries explicit column indices.
+    """
+
+    separator: str | None = None
+    separator_label: str | None = None
+    note_type: str | None = None
+    deck: str | None = None
+    tags: tuple[str, ...] = ()
+    columns: tuple[str, ...] | None = None
+    columns_raw: str | None = None
+    guid_column: int | None = None
+    tags_column: int | None = None
+    priority_column: int | None = None
+    retention_column: int | None = None
+    notetype_column: int | None = None
+    deck_column: int | None = None
+    warnings: tuple[str, ...] = field(default_factory=tuple)
+
+
+@dataclass(frozen=True, slots=True)
 class ParsedCsv:
     delimiter: str
     delimiter_guessed: bool
@@ -61,6 +85,7 @@ class ParsedCsv:
     rows: tuple[CsvRow, ...]
     blank_count: int = 0
     warnings: tuple[str, ...] = field(default_factory=tuple)
+    header: CsvHeaderBlock | None = None
 
     @property
     def data_row_count(self) -> int:
@@ -83,6 +108,180 @@ def validate_delimiter(delimiter: str) -> str:
     if delimiter in {'"', "\r", "\n"}:
         raise InvalidCsvRequest("delimiter cannot be a quote or a line break")
     return delimiter
+
+
+_HEADER_LINE = re.compile(r"^#\s*([A-Za-z][A-Za-z ]*?)\s*:\s*(.*)$")
+_HEADER_SEPARATOR_NAMES = {
+    "comma": ",",
+    "tab": "\t",
+    "semicolon": ";",
+    "pipe": "|",
+    "colon": ":",
+    "space": " ",
+}
+_SPECIAL_COLUMN_KEYS = (
+    "guid column",
+    "tags column",
+    "priority column",
+    "retention column",
+)
+
+
+def _resolve_header_separator(value: str) -> tuple[str, str] | None:
+    raw = value.strip()
+    if not raw:
+        return None
+    if len(raw) == 1:
+        try:
+            return validate_delimiter(raw), raw
+        except InvalidCsvRequest:
+            return None
+    name = raw.casefold()
+    delimiter = _HEADER_SEPARATOR_NAMES.get(name)
+    if delimiter is None:
+        return None
+    return delimiter, raw
+
+
+def _header_column(value: str) -> int | None:
+    raw = value.strip()
+    if not raw.isdigit():
+        return None
+    number = int(raw)
+    return number - 1 if number >= 1 else None
+
+
+def parse_header_block(content: str) -> tuple[CsvHeaderBlock | None, str]:
+    """Strip leading ``#key:value`` lines and return their hints.
+
+    Leading ``#`` lines are metadata or comments, following Anki's text-file
+    convention. Parsing stops at the first line that does not start with
+    ``#``. A file whose first data cell starts with ``#`` must quote or
+    otherwise avoid that first-character collision.
+    """
+    source = strip_bom(content)
+    lines = source.splitlines(keepends=True)
+    header_lines: list[tuple[str, str]] = []
+    index = 0
+    saw_header_line = False
+    while index < len(lines) and lines[index].startswith("#"):
+        saw_header_line = True
+        line = lines[index]
+        match = _HEADER_LINE.match(line.rstrip("\r\n"))
+        if match is not None:
+            header_lines.append(
+                (match.group(1).strip().casefold(), match.group(2))
+            )
+        index += 1
+    remainder = "".join(lines[index:])
+    if not saw_header_line:
+        return None, source
+    if not header_lines:
+        return None, remainder
+
+    separator: str | None = None
+    separator_label: str | None = None
+    note_type: str | None = None
+    deck: str | None = None
+    tags: tuple[str, ...] = ()
+    columns_raw: str | None = None
+    special: dict[str, int] = {}
+    warnings: list[str] = []
+    for key, value in header_lines:
+        if key == "separator":
+            resolved = _resolve_header_separator(value)
+            if resolved is None:
+                warnings.append(
+                    f"Unknown #separator value {value.strip()!r}; the separator was guessed."
+                )
+            else:
+                separator, separator_label = resolved
+        elif key == "notetype":
+            note_type = value.strip() or None
+        elif key == "deck":
+            deck = value.strip() or None
+        elif key == "tags":
+            tags = tuple(
+                tag.strip() for tag in value.split(";") if tag.strip()
+            )
+        elif key == "columns":
+            columns_raw = value
+        elif key in _SPECIAL_COLUMN_KEYS:
+            column = _header_column(value)
+            if column is None:
+                warnings.append(
+                    f"#{key} needs a 1-based column number; ignored."
+                )
+            else:
+                special[key] = column
+        elif key in {"notetype column", "deck column"}:
+            column = _header_column(value)
+            if column is None:
+                warnings.append(
+                    f"#{key} needs a 1-based column number; ignored."
+                )
+            else:
+                special[key] = column
+                warnings.append(
+                    f"#{key} is not supported yet; that column is ignored."
+                )
+        elif key == "html":
+            warnings.append(
+                "#html is not supported; fields are treated as text."
+            )
+        else:
+            warnings.append(f"Unknown header #{key} was ignored.")
+
+    used: dict[int, str] = {}
+    for key in (
+        "guid column",
+        "tags column",
+        "priority column",
+        "retention column",
+        "notetype column",
+        "deck column",
+    ):
+        column = special.get(key)
+        if column is None:
+            continue
+        if column in used:
+            warnings.append(
+                f"#{key} and #{used[column]} both point at column {column + 1}."
+            )
+        used[column] = key
+
+    return (
+        CsvHeaderBlock(
+            separator=separator,
+            separator_label=separator_label,
+            note_type=note_type,
+            deck=deck,
+            tags=tags,
+            columns_raw=columns_raw,
+            guid_column=special.get("guid column"),
+            tags_column=special.get("tags column"),
+            priority_column=special.get("priority column"),
+            retention_column=special.get("retention column"),
+            notetype_column=special.get("notetype column"),
+            deck_column=special.get("deck column"),
+            warnings=tuple(warnings),
+        ),
+        remainder,
+    )
+
+
+def _header_columns(raw: str, delimiter: str) -> tuple[str, ...]:
+    try:
+        reader = csv.reader(
+            [raw],
+            delimiter=delimiter,
+            quotechar='"',
+            doublequote=True,
+            strict=False,
+        )
+        return tuple(next(reader))
+    except (csv.Error, StopIteration):
+        return tuple(part.strip() for part in raw.split(delimiter))
 
 
 def _sample(content: str) -> str:
@@ -187,13 +386,37 @@ def parse_csv(
     field_names: Sequence[str] = (),
 ) -> ParsedCsv:
     source = strip_bom(content)
+    header, source = parse_header_block(source)
     if not source.strip():
         raise InvalidCsvRequest("the file is empty")
 
-    guessed = delimiter is None
-    resolved_delimiter = (
-        validate_delimiter(delimiter) if delimiter is not None else guess_delimiter(source)
+    guessed = False
+    if delimiter is not None:
+        resolved_delimiter = validate_delimiter(delimiter)
+    elif header is not None and header.separator is not None:
+        resolved_delimiter = header.separator
+    else:
+        resolved_delimiter = guess_delimiter(source)
+        guessed = True
+
+    header_warnings: list[str] = (
+        list(header.warnings) if header is not None else []
     )
+    if (
+        header is not None
+        and header.separator is not None
+        and delimiter is not None
+        and delimiter != header.separator
+    ):
+        header_warnings.append(
+            "The file's #separator was ignored because a separator was chosen."
+        )
+
+    columns: tuple[str, ...] | None = None
+    if header is not None and header.columns_raw is not None:
+        columns = _header_columns(header.columns_raw, resolved_delimiter)
+        header = replace(header, columns=columns)
+
     try:
         csv.field_size_limit(MAX_FIELD_SIZE)
     except (OverflowError, ValueError):  # pragma: no cover - platform guard
@@ -217,7 +440,9 @@ def parse_csv(
 
     first_record = records[0][1]
     if has_header is None:
-        resolved_has_header = detect_header(first_record, field_names)
+        resolved_has_header = (
+            False if columns is not None else detect_header(first_record, field_names)
+        )
     else:
         resolved_has_header = has_header
 
@@ -225,6 +450,19 @@ def parse_csv(
         labels = first_record
         data_records = records[1:]
         column_count = len(first_record)
+        if columns is not None and tuple(columns) != tuple(first_record):
+            header_warnings.append(
+                "The #columns header differs from the first row; the first row was used."
+            )
+    elif columns is not None:
+        labels = columns
+        data_records = records
+        column_count = len(columns)
+        if len(first_record) != column_count:
+            header_warnings.append(
+                f"The #columns header has {column_count} columns but the first "
+                f"data row has {len(first_record)}."
+            )
     else:
         labels = tuple("" for _ in first_record)
         data_records = records
@@ -249,7 +487,7 @@ def parse_csv(
             )
         )
 
-    warnings: list[str] = []
+    warnings: list[str] = list(header_warnings)
     if guessed:
         warnings.append(
             f"separator guessed as {DELIMITER_NAMES.get(resolved_delimiter, resolved_delimiter)}"
@@ -267,6 +505,7 @@ def parse_csv(
         rows=tuple(rows),
         blank_count=blank_count,
         warnings=tuple(warnings),
+        header=header,
     )
 
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import styles from "./ExportMenu.module.css";
 
-export type ExportFormat = "json" | "csv_full" | "csv_simple";
+export type ExportFormat = "json" | "csv_qa" | "csv_simple";
 
 export interface ExportMenuProps {
   label?: string;
@@ -11,8 +11,8 @@ export interface ExportMenuProps {
   onExport: (format: ExportFormat) => void;
 }
 
-/** Compact JSON / full CSV / simple CSV menu shared by the notes editor and
- * the Browser selection bar. */
+/** Compact JSON / Q&A CSV / fields-only CSV menu shared by the notes editor
+ * and the Browser selection bar. */
 export function ExportMenu({
   label = "Export",
   disabled = false,
@@ -87,9 +87,9 @@ export function ExportMenu({
             className={styles.item}
             type="button"
             role="menuitem"
-            onClick={() => choose("csv_full")}
+            onClick={() => choose("csv_qa")}
           >
-            CSV (full)
+            Q&amp;A CSV
           </button>
           <button
             className={styles.item}
@@ -97,7 +97,7 @@ export function ExportMenu({
             role="menuitem"
             onClick={() => choose("csv_simple")}
           >
-            CSV (simple)
+            Fields only
           </button>
         </div>
       ) : null}

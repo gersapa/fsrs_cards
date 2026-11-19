@@ -1,24 +1,28 @@
 ---
 title: "Import and export"
-summary: "Export writes Library JSON v2 (a restorable document) and a CSV file with one row per note. Use Download JSON or Download CSV to save the result. Standard…"
+summary: "Q&A CSV/TSV, fields-only CSV, Library JSON, the full collection archive, and the deck/subdeck archive; Notes JSON and full-metadata CSV are removed."
 status: "Active"
-date: "2026-11-17"
+date: "2026-11-18"
 ---
 
 # Import and export
 
 The Transfer panel has two modes:
 
-- **Standard** — the existing Import/Export tabs for CSV/TSV, Notes JSON, and Library JSON.
-  Import guesses the separator from the file unless you set a default in **Settings → Data
-  & backups → Transfer**; export is tab-delimited by default there. Each import and export
-  can still override it.
+- **Standard** — the Import/Export tabs for Q&A CSV/TSV, Library JSON, full collection
+  `.fsz`, and deck `.fszd` archives. Notes JSON is removed; use Q&A CSV for text notes or
+  Library JSON for a full document. Import guesses the separator from the file unless you
+  set a default in **Settings → Data & backups → Transfer**; export is tab-delimited by
+  default there. Each import and export can still override it.
 - **Specialized** — a one-way UWorld `.fszc` container import. It is described below.
 
-Export writes **Library JSON v2** (a restorable document) and a **CSV** file with one row per
-note. Use **Download JSON** or **Download CSV** to save the result. Standard JSON and CSV
-exports never include image bytes; the **full collection (.fsz)** archive described below is
-the media-inclusive format.
+Export writes a **Q&A CSV** (one row per note), a **fields-only CSV**, or **Library JSON
+v2** (a restorable document). Use **Export CSV** or **Export JSON** to save the result;
+**Save as…** re-saves an edited preview. Standard CSV and JSON exports never include image
+bytes; the **full collection (.fsz)** and **deck archive (.fszd)** formats described below
+are the media-inclusive containers. On export the app asks for a file name and location
+when the platform provides a save dialog, and the panel reports the saved folder (or the
+browser's download location when a normal download is used).
 
 ## Export levels
 
@@ -36,6 +40,10 @@ A record is a note. The JSON **Scope** selector chooses what to export:
 - **Note list** — note GUIDs pasted one per line or comma-separated; one GUID exports a single
   note.
 
+The CSV **Source** selector uses the same note sets, including whole collection, deck, and
+deck + subdecks. CSV is one note type per file; a mixed-type deck needs one export per
+note type.
+
 A scoped JSON still **Restores** into an empty library or **Merges** into an existing one. It
 includes the selected notes, their cards and review history, the note types and decks they use
 (with deck ancestors), and the presets/settings needed to restore them. Groups, weight profiles,
@@ -44,23 +52,73 @@ and sessions are included only when every card or deck they reference is in scop
 The Notes editor's top bar and the Browser selection bar also have an **Export** menu for the
 current note or selection. A deck row's **Export** opens this panel on the JSON deck scope.
 
-## CSV formats
+## Q&A CSV
 
-The CSV **Source** selector offers Search, Browser selection, Saved search, and Note list. Deck
-and whole-collection scopes are JSON-only; an empty search matches all notes.
+The CSV format selector offers **Q&A** and **Fields only**. Q&A is the round-trip format;
+Fields only is content interchange for another SRS.
 
-- **Full (with metadata)** writes `note_guid`, `revision`, `content_hash`, note type, deck path,
-  tags, priority, retention, then the fields. Choose a note type to get that type's fields in
-  ordinal order; the file re-imports with that note type under **Update** (choose the destination
-  deck in Import). “All note types” produces a union of fields and is not directly re-importable.
-  Multiple Choice choices keep the `a)` prefixes and the correct field its `(a)` marks.
-- **Simple (content only)** writes only the field columns: the header is the field names and each
-  row has the raw stored values. There is no GUID, revision, deck, tags, priority, or scheduling
-  state. It is meant for another SRS system. A basic/cloze simple file can still re-import by
-  first-field matching with the note type and deck chosen in Import; Multiple Choice simple values
-  are raw and external-format only, so use Full for an MC round-trip.
+- **Q&A** writes one row per note and one note type per file. Columns are the note type’s
+  fields in ordinal order, then `note_guid` (on by default), `tags`, `priority`, and
+  `retention`. The file begins with an optional `#` header block, described below. It is
+  meant for fast text Q&A; it carries no scheduling state, review history, media bytes,
+  note types, or empty decks.
+- **Fields only** writes only the field columns: the header is the field names and each row
+  has the raw stored values. There is no GUID, deck, tags, priority, or retention. It is
+  meant for another SRS system. A basic/cloze file can still re-import by first-field
+  matching with the note type and deck chosen in Import; Multiple Choice raw values are
+  external-format only, so use Q&A for an MC round-trip.
 
 Scheduling state is exported only in Library JSON and the full collection archive.
+
+## File headers
+
+A Q&A file may start with `#key:value` lines, one per line, before the regular header row.
+They are hints: Import preselects what they declare, and every value can still be changed in
+the panel.
+
+| Header | Value | Effect |
+|---|---|---|
+| `#separator` | `Comma`, `Semicolon`, `Tab`, `Space`, `Pipe`, `Colon`, or the literal character | Sets the field separator |
+| `#notetype` | Note type key or display name | Preselects the note type |
+| `#deck` | `Parent::Child` deck path | Preselects the deck; Import creates the path if it is missing |
+| `#tags` | `;`-separated tags | Fills **Tag all notes** |
+| `#columns` | Column names separated by the chosen separator | Supplies the column names; the next line is data. Remove it when the file already has a regular header row |
+| `#guid column` | 1-based column number | Marks the note GUID column |
+| `#tags column` | 1-based column number | Marks the tags column |
+| `#priority column` | 1-based column number | Marks the priority column |
+| `#retention column` | 1-based column number | Marks the retention column |
+
+`#notetype column` and `#deck column` are recognized from Anki-style files but are not
+supported yet: the panel warns and ignores those columns. The Q&A format is one note type
+and one deck per file.
+
+The header block is optional. A file without it still works through the mapping section.
+
+## Columns and mapping
+
+A header row is required for Q&A unless `#columns` supplies the column names. Header names
+only suggest the mapping; they do not decide it.
+
+- The mapping section lists the target slots in order: the note type’s fields, then
+  `note_guid`, `tags`, `priority`, and `retention`.
+- Drag a file column onto a target, or use the dropdown on each target. A column can be
+  assigned to only one target.
+- The preview table shows the first rows in the target order, so you can check the result
+  before importing.
+- The first note-type field must be mapped. Unmapped optional fields stay empty. Columns
+  that are not mapped are ignored.
+- The request sends column numbers, not header names. Changing a header label never changes
+  the mapping by itself.
+- Short rows are padded with empty cells. A row with more cells than the mapped columns is
+  reported and the extra cells are ignored; check the separator if this happens often.
+
+The separator is guessed from the start of the file (comma, tab, semicolon, pipe, colon, or
+space). Change it if the preview splits the wrong way; **Custom…** accepts one character.
+Blank lines are skipped. Row numbers in the result count records, not physical lines.
+
+Fields are imported and exported as raw text. Markdown and the safe HTML subset are
+interpreted only when a card is displayed, so formatting survives a CSV round-trip without
+being rewritten. Imported HTML is sanitized at render time; there is no unsafe HTML mode.
 
 ## Full collection archive (.fsz)
 
@@ -92,14 +150,61 @@ and the easiest way to move a collection to another install.
   history. It is a transfer archive, not a substitute for the SQLite backup and restore in
   **Settings → Data & backups**.
 
+## Deck archive (.fszd)
+
+A `.fszd` is the same section archive as `.fsz`, limited to one deck subtree or an explicit
+note set. Use it to move a deck without carrying the rest of the library.
+
+- **Scope** chooses one deck, that deck with its subdecks, or a note selection. The deck's
+  ancestors and empty subdecks travel too, so the tree is recreated. Only active notes,
+  cards, and decks are included; use `.fsz` when the Recycle Bin must travel.
+- **Full** keeps scheduling state, due dates, review logs, presentations, plans, assistant
+  proposal history, priorities, and card actions. **Fresh** is the shareable copy: notes,
+  note types, decks, tags, new cards, defaults, and referenced media, with no repetition
+  data. Presets and settings return to defaults in a fresh copy.
+- **Include referenced media** is on by default. Media bytes, descriptions, and tags travel
+  with the archive and are deduplicated on import.
+- **Export** asks where to save the file, suggests a deck-based name, and shows the same
+  progress bar and Cancel as `.fsz`. The panel reports the saved folder.
+- **Import** accepts one or more `.fszd` files. **Auto** restores an empty library and
+  merges otherwise; **Restore** requires an empty library; **Merge** adds content with fresh
+  cards. Existing notes, Match scope, and tag options work as in `.fsz`.
+- The archive is unencrypted and is not a backup.
+
+Splitting a large deck archive uses the same policy as `.fszc` sets. Each part is a complete
+`.fszd`; a small set manifest lists the parts and their checksums.
+
+```text
+cardiology.fszd-set/
+├── cardiology.fszd-set.json
+├── fs01.fszd
+├── fs02.fszd
+└── fs03.fszd
+```
+
+Create a set from `apps/api`:
+
+```powershell
+uv run python ../../scripts/split_fszd.py path\to\cardiology.fszd --output-dir out\cardiology.fszd-set
+```
+
+The splitter separates at note boundaries, repeats the small shared tables in every part,
+and omits groups, sessions, plans, or assistant batches that span parts, with a warning.
+In the Transfer panel, choose the set manifest together with all `fsNN.fszd` parts. The set
+imports in manifest order: the first part may restore an empty library; the rest merge.
+Each part can also be imported on its own. Whole-collection `.fsz` splitting is not
+available yet.
+
 ## Import formats
 
 | Format | What it carries | Notes |
 |---|---|---|
-| CSV / TSV / delimited text | Rows of fields plus optional GUID, tags, priority, and retention | One note type and one deck per file |
-| Notes JSON (`fsrs-cards-notes`) | The same note-level content as a CSV | One note type and one deck per file |
+| Q&A CSV / TSV / delimited text | Fields plus optional GUID, tags, priority, and retention, with an optional `#` header block | One note type and one deck per file; the mapping preview decides the columns |
+| Fields-only CSV | Raw field columns only | External SRS; no GUID, tags, priority, or retention |
+| Notes JSON (`fsrs-cards-notes`) | Removed | Use Q&A CSV or Library JSON instead |
 | Library JSON (`fsrs-cards` v2) | Note types, decks, notes, cards, review history, sessions | Restore an empty library or merge content |
 | Full collection (`.fsz`) | Every non-secret table plus referenced media bytes, tags, and descriptions | Restore an empty library or merge content |
+| Deck archive (`.fszd`) | The `.fsz` sections scoped to a deck/subdeck or note set, plus referenced media | Restore an empty library or merge content; parts import as a set |
 
 Open a file with **Choose file**. The panel reads it and shows a preview before anything is
 written. An import result reports added, updated, unchanged, ignored, skipped, and row errors.
@@ -301,27 +406,17 @@ aggregates the report. Shared media is repeated in each part that needs it and d
 on import, so the report's media count is the number of unique files. A missing, renamed, or
 size-mismatched part blocks the import.
 
-## Columns are positional
+## Legacy positional files
 
-A CSV column never means anything because of its header text. The header row only labels the
-columns in the Field mapping card so you can rearrange them. The import request sends column
-numbers, not names.
+A file with no header row, or a type-specific file without a `#notetype` hint, still
+imports through the original positional path: the chosen note type’s fields map to the
+mapped columns in order, and the request sends column numbers rather than names. The Q&A
+mapping preview is the primary path; the old **First row contains column names** toggle
+remains for headerless files.
 
-- The first note-type field must be mapped; an empty first field is a row error.
-- Short rows are padded with empty cells. A row with more cells than the first data row is
-  reported and skipped.
-- The field separator is guessed from the start of the file (comma, tab, semicolon, pipe, colon,
-  or space). Change it if the preview splits the wrong way; **Custom…** accepts one character.
-- Turn off **First row contains column names** when the file has no header.
-- The preview scrolls horizontally across every field. An empty field keeps a minimum
-  four-character width, and a field is capped at 32 characters with an ellipsis; hover a
-  cell to see the full value.
-- Blank lines are skipped. Row numbers in the result count records, not physical lines.
-
-Fields are imported and exported as raw text. Markdown and the safe HTML subset are
-interpreted only when a card is displayed, so formatting survives a CSV/JSON round-trip
-without being rewritten. Imported HTML is sanitized at render time; there is no unsafe
-HTML mode.
+The preview scrolls horizontally across every field. An empty field keeps a minimum
+four-character width, and a field is capped at 32 characters with an ellipsis; hover a cell
+to see the full value.
 
 ## Stable identity and updates
 
@@ -329,8 +424,8 @@ Every note has a permanent GUID. New notes created in the application receive a 
 time-ordered identifier); a GUID supplied by an import or an external editor is kept as-is. Each
 note also carries a master `revision` and a canonical SHA-256 `content_hash` over its fields, note
 type, and tags. The revision increments only when that content changes; moving a note, changing its
-priority or retention, or reviewing it does not. The GUID column is optional; matching works in
-this order:
+priority or retention, or reviewing it does not. The Q&A export includes `note_guid` by default;
+clear **Include note GUID** to omit it. Matching works in this order:
 
 1. **GUID** — a supplied GUID identifies the note, even if its fields changed. A GUID belonging
    to another note type is an error; a GUID belonging to a deleted note gets a fresh GUID.
@@ -347,17 +442,18 @@ The **Existing notes** choice decides what happens to a match:
 - **Duplicate** always creates a new note. A GUID column is ignored in this mode.
 
 A CSV without a GUID whose first field changed cannot match the old note; it becomes a new note.
-Use a GUID column (or Library JSON) when the first field itself may change.
+Use the default GUID column (or Library JSON) when the first field itself may change.
 
 When a file supplies a `revision`, it is treated as the version the editor started from. If the
 library's revision is newer and the content differs, the row is refused with a stale-revision
 error; re-export the record and reapply the edit. A supplied revision never sets the stored one —
-the application increments it. The Full CSV export includes `note_guid`, `revision`, and
-`content_hash` so an exported row can be edited and returned with its identity intact; the
-Simple CSV omits them.
+the application increments it. Library JSON carries `revision` and `content_hash`; Q&A CSV and
+fields-only CSV do not.
 
 ## Tags, priority, and retention
 
+- Q&A CSV has reserved target slots for `tags`, `priority`, and `retention`. A column named
+  `Tag` or `importance` can be mapped to the slot; the header name is only a hint.
 - Tags split on `;`; `medicine::cardiology` stays one tag. **Tag all notes** applies to every
   processed note; **Tag updated notes** applies only when an update actually changed the note.
 - Each tag may be up to 512 characters; a note may carry up to 1,000 tags totaling 64 KiB.
@@ -368,37 +464,11 @@ Simple CSV omits them.
 - The default priority and retention apply to new notes. An update changes them only when the
   row supplies a value.
 
-## Notes JSON
+## Notes JSON (removed)
 
-A simple, note-centric file. The Import options still choose the note type and deck.
-
-```json
-{
-  "format": "fsrs-cards-notes",
-  "format_version": 1,
-  "note_type": "basic",
-  "deck": "Medicine::Cardiology",
-  "notes": [
-    {
-      "guid": "optional-stable-id",
-      "fields": { "Front": "What is the capital of France?", "Back": "Paris" },
-      "tags": ["geography", "europe"],
-      "priority": 3,
-      "retention": 0.9
-    },
-    {
-      "fields": ["What is 7 x 8?", "56"],
-      "tags": "math;arithmetic"
-    }
-  ]
-}
-```
-
-`fields` is either an object keyed by field name or an array in the note type's field order.
-`guid` is optional; without it the first-field fallback applies. Each note may also carry
-`revision` (the base version, used for stale-edit detection) and `content_hash` (informational;
-the application recomputes it). `note_type` and `deck` at the top are hints that preselect the
-Import options.
+Notes JSON (`fsrs-cards-notes`) is removed. Use Q&amp;A CSV for text notes or Library
+JSON for a full document. Opening an old Notes JSON file shows a clear “no longer
+supported” message and changes nothing.
 
 ## Library JSON
 
@@ -436,13 +506,13 @@ default mapping and in CSV export; leave it empty when a note has no explanation
 
 A single note type is transferred outside this panel: the Note Types panel's ☰ menu has
 **Export…** and **Import…** for a self-contained `.fsznt` note type file.
-`.apkg`/`.colpkg`, media bytes in standard CSV/JSON exports, math, per-row deck or note-type
-columns, and Anki `#key:value` metadata headers are out of scope. Markdown and the safe HTML
-subset arrive as ordinary field text; `https://` image links and `media:` references travel
-as text, but standard CSV or JSON export does not include uploaded image bytes. The
-specialized `.fszc` import and the full collection `.fsz` archive are the exceptions: they
-carry PNG/JPEG/WebP images, MP4 video, and supported audio and import them into the Media
-Library. Native JSON and `.fsz` are content transfer, not a backup; use
-Settings → Data & backups for library snapshots, **Save a backup folder…** for a
-self-contained copy outside the backups folder, and **Restore from file…** or
-**Restore from folder…** to restore one.
+`.apkg`/`.colpkg`, media bytes in standard CSV/JSON exports, math, and per-row deck or
+note-type columns (`#notetype column`/`#deck column`) are out of scope. Markdown and the
+safe HTML subset arrive as ordinary field text; `https://` image links and `media:`
+references travel as text, but standard CSV or JSON export does not include uploaded image
+bytes. The specialized `.fszc` import, the full collection `.fsz` archive, and the deck
+`.fszd` archive are the exceptions: they carry PNG/JPEG/WebP images, MP4 video, and
+supported audio and import them into the Media Library. Library JSON, `.fsz`, and `.fszd`
+are content transfer, not backups; use Settings → Data & backups for library snapshots,
+**Save a backup folder…** for a self-contained copy outside the backups folder, and
+**Restore from file…** or **Restore from folder…** to restore one.

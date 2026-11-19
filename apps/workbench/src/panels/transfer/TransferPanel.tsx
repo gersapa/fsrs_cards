@@ -9,8 +9,6 @@ import type {
   LibraryJsonImport,
   LibraryJsonInspectOut,
   NoteTypeOut,
-  NotesJsonImport,
-  NotesJsonInspectOut,
 } from "@fsrs-cards/api-client";
 import {
   useEffect,
@@ -20,10 +18,10 @@ import {
   type ChangeEvent,
 } from "react";
 
-import { downloadText } from "../../platform/download";
+import { exportedFileNotice } from "../../platform/saveLocation";
 import { getBrowseSelection } from "../../shell/browseSelection";
 import { HelpButton } from "../../shell/HelpButton";
-import { useServices } from "../../shell/PanelServicesContext";
+import { usePlatform, useServices } from "../../shell/PanelServicesContext";
 import {
   grammarSavedSearches,
   loadSavedSearches,
@@ -35,7 +33,10 @@ import {
 } from "../../shell/transferExport";
 import type { PanelProps } from "../../shell/types";
 import { deckPathLabel } from "../../shell/deckPath";
+import { MappingPreview } from "./MappingPreview";
 import { PreviewTable } from "./PreviewTable";
+import { DeckArchiveExport } from "./DeckArchiveExport";
+import { DeckArchiveImport } from "./DeckArchiveImport";
 import { FullCollectionExport } from "./FullCollectionExport";
 import { FullCollectionImport } from "./FullCollectionImport";
 import { SpecializedImport } from "./SpecializedImport";
@@ -46,6 +47,7 @@ import {
 } from "./exportScopes";
 import {
   mappingIsReady,
+  normalizeLabel,
   parseRetention,
   splitTags,
   suggestedMapping,
@@ -72,11 +74,14 @@ type JsonScopeKind =
   | "saved_search"
   | "notes";
 type CsvSourceKind =
+  | "collection"
+  | "deck"
+  | "deck_subtrees"
   | "search"
   | "browser_selection"
   | "saved_search"
   | "notes";
-type CsvFormat = "full" | "simple";
+type CsvFormat = "qa" | "simple";
 
 const EMPTY_MAPPING: ColumnMapping = {
   fieldColumns: [],
@@ -86,30 +91,10 @@ const EMPTY_MAPPING: ColumnMapping = {
   retentionColumn: null,
 };
 
-function fieldLabel(name: string): string {
-  if (name === "front") {
-    return "Front (question)";
-  }
-  if (name === "correct") {
-    return "Correct answer — e.g. (c) or (b)(c), up to (l)";
-  }
-  const choice = /^choice_(1[0-2]|[1-9])$/.exec(name);
-  if (choice) {
-    return `Choice ${String.fromCharCode(64 + Number(choice[1]))} (${name})`;
-  }
-  return name;
-}
-
 function isCsv(
   inspection: ImportInspectOut | null,
 ): inspection is CsvInspectOut {
   return inspection?.format === "csv";
-}
-
-function isNotesJson(
-  inspection: ImportInspectOut | null,
-): inspection is NotesJsonInspectOut {
-  return inspection?.format === "notes-json";
 }
 
 function isLibraryJson(
@@ -120,6 +105,7 @@ function isLibraryJson(
 
 export function TransferPanel({ instance }: PanelProps) {
   const { client, events } = useServices();
+  const platform = usePlatform();
   const initialDeckId =
     instance.type === "transfer" ? instance.config.deckId ?? "" : "";
   const [tab, setTab] = useState<Tab>("import");
@@ -127,6 +113,7 @@ export function TransferPanel({ instance }: PanelProps) {
   const [decks, setDecks] = useState<DeckOut[]>([]);
   const [noteTypes, setNoteTypes] = useState<NoteTypeOut[]>([]);
   const [deckId, setDeckId] = useState(initialDeckId);
+  const [deckTouched, setDeckTouched] = useState(false);
   const [noteTypeKey, setNoteTypeKey] = useState("basic");
   const [filename, setFilename] = useState("");
   const [content, setContent] = useState("");
@@ -164,7 +151,8 @@ export function TransferPanel({ instance }: PanelProps) {
     useState<JsonScopeKind>("collection");
   const [exportCsvSource, setExportCsvSource] =
     useState<CsvSourceKind>("search");
-  const [exportCsvFormat, setExportCsvFormat] = useState<CsvFormat>("full");
+  const [exportCsvFormat, setExportCsvFormat] = useState<CsvFormat>("qa");
+  const [exportIncludeGuid, setExportIncludeGuid] = useState(true);
   const [exportSearch, setExportSearch] = useState("");
   const [exportSavedSearch, setExportSavedSearch] = useState("");
   const [exportNoteList, setExportNoteList] = useState("");
@@ -180,7 +168,10 @@ export function TransferPanel({ instance }: PanelProps) {
   const [csvDownloadName, setCsvDownloadName] = useState("fsrs-cards.csv");
   const [jsonText, setJsonText] = useState("");
   const [csvText, setCsvText] = useState("");
+  const [jsonNotice, setJsonNotice] = useState<string | null>(null);
+  const [csvNotice, setCsvNotice] = useState<string | null>(null);
   const inspectSequence = useRef(0);
+  const headerApplied = useRef(false);
 
   useEffect(() => {
     let mounted = true;
@@ -276,6 +267,14 @@ export function TransferPanel({ instance }: PanelProps) {
     () => new Map(decks.map((deck) => [deck.deck_id, deck])),
     [decks],
   );
+  const headerDeckPath = isCsv(inspection)
+    ? inspection.header?.deck ?? null
+    : null;
+  const headerDeckExists =
+    headerDeckPath === null ||
+    decks.some(
+      (deck) => deckPathLabel(deck, deckById) === headerDeckPath,
+    );
 
   const effectiveDelimiter =
     delimiterChoice === "auto"
@@ -312,10 +311,44 @@ export function TransferPanel({ instance }: PanelProps) {
             if (!headerTouched) {
               setHasHeader(result.has_header);
             }
+            if (!headerApplied.current) {
+              const header = result.header;
+              if (header?.note_type) {
+                const hinted = noteTypes.find(
+                  (type) =>
+                    type.key === header.note_type ||
+                    normalizeLabel(type.name) ===
+                      normalizeLabel(header.note_type ?? ""),
+                );
+                if (hinted && hinted.key !== noteTypeKey) {
+                  headerApplied.current = true;
+                  setNoteTypeKey(hinted.key);
+                  setMappingTouched(false);
+                  return;
+                }
+              }
+              if (header?.deck) {
+                const match = decks.find(
+                  (deck) => deckPathLabel(deck, deckById) === header.deck,
+                );
+                if (match) {
+                  setDeckId(match.deck_id);
+                  setDeckTouched(false);
+                }
+              }
+              const headerTags = header?.tags ?? [];
+              if (headerTags.length) {
+                setTagAll((current) =>
+                  current.trim() ? current : headerTags.join("; "),
+                );
+              }
+              headerApplied.current = true;
+            }
             if (!mappingTouched) {
               const next = suggestedMapping(
                 result.columns,
                 selectedType?.fields ?? [],
+                result.header,
               );
               setMapping(next);
             }
@@ -340,11 +373,14 @@ export function TransferPanel({ instance }: PanelProps) {
   }, [
     client,
     content,
+    deckById,
+    decks,
     effectiveDelimiter,
     hasHeader,
     headerTouched,
     mappingTouched,
     noteTypeKey,
+    noteTypes,
     selectedType,
   ]);
 
@@ -370,6 +406,8 @@ export function TransferPanel({ instance }: PanelProps) {
       setMappingTouched(false);
       setHeaderTouched(false);
       setHasHeader(true);
+      setDeckTouched(false);
+      headerApplied.current = false;
       setDelimiterChoice(readTransferImportDelimiter() || "auto");
       setCustomDelimiter("");
       setTab("import");
@@ -386,6 +424,8 @@ export function TransferPanel({ instance }: PanelProps) {
     setMappingTouched(false);
     setHeaderTouched(false);
     setHasHeader(true);
+    setDeckTouched(false);
+    headerApplied.current = false;
     setDelimiterChoice(readTransferImportDelimiter() || "auto");
     setNoteTypeKey("basic");
     setTab("import");
@@ -403,12 +443,6 @@ export function TransferPanel({ instance }: PanelProps) {
     setMapping((current) => ({ ...current, ...update }));
   }
 
-  function changeFieldColumn(index: number, value: string) {
-    const columns = [...mapping.fieldColumns];
-    columns[index] = value === "" ? null : Number(value);
-    changeMapping({ fieldColumns: columns });
-  }
-
   function importBlockedReason(): string | null {
     if (!inspection) {
       return "Choose a file first.";
@@ -423,9 +457,6 @@ export function TransferPanel({ instance }: PanelProps) {
       if (!mappingIsReady(mapping, inspection.column_count)) {
         return "Map the first note-type field to a column.";
       }
-    }
-    if (inspection.format === "notes-json" && !deckId) {
-      return "Choose a deck for imported notes.";
     }
     return null;
   }
@@ -447,10 +478,14 @@ export function TransferPanel({ instance }: PanelProps) {
       const tagsAll = splitTags(tagAll);
       const tagsUpdated = splitTags(tagUpdated);
       if (inspection.format === "csv") {
+        const headerDeckPath = inspection.header?.deck ?? null;
         const body: CsvImport = {
           content,
           note_type: noteTypeKey,
           deck_id: deckId,
+          deck_path:
+            !deckTouched && headerDeckPath ? headerDeckPath : undefined,
+          create_missing_decks: true,
           field_columns: mapping.fieldColumns,
           delimiter: effectiveDelimiter,
           has_header: hasHeader,
@@ -466,19 +501,6 @@ export function TransferPanel({ instance }: PanelProps) {
           default_retention: parseRetention(defaultRetention),
         };
         result = await client.importCsv(body);
-      } else if (inspection.format === "notes-json") {
-        const body: NotesJsonImport = {
-          content,
-          note_type: noteTypeKey,
-          deck_id: deckId,
-          existing_notes: existingNotes,
-          match_scope: matchScope,
-          tag_all: tagsAll,
-          tag_updated: tagsUpdated,
-          default_priority: defaultPriority,
-          default_retention: parseRetention(defaultRetention),
-        };
-        result = await client.importNotesJson(body);
       } else {
         const body: LibraryJsonImport = {
           content,
@@ -545,6 +567,16 @@ export function TransferPanel({ instance }: PanelProps) {
 
   function resolvedCsvScope(): CsvExportScope | null {
     switch (exportCsvSource) {
+      case "collection":
+        return { kind: "collection" };
+      case "deck":
+        return exportDeckId
+          ? { kind: "deck", deck_id: exportDeckId, include_subdecks: false }
+          : null;
+      case "deck_subtrees":
+        return exportDeckId
+          ? { kind: "deck", deck_id: exportDeckId, include_subdecks: true }
+          : null;
       case "search":
         return { kind: "search", query: exportSearch };
       case "browser_selection":
@@ -586,14 +618,14 @@ export function TransferPanel({ instance }: PanelProps) {
       case "saved_search":
         return `${safeFileBase(selectedSavedSearch?.name ?? "search")}.json`;
       case "notes":
-        return "fsrs-cards-notes.json";
+        return "fsrs-cards-note-list.json";
     }
   }
 
   function csvFileName(): string {
     return exportCsvFormat === "simple"
-      ? "fsrs-cards-simple.csv"
-      : "fsrs-cards.csv";
+      ? "fsrs-cards-fields.csv"
+      : "fsrs-cards-qa.csv";
   }
 
   async function exportJson() {
@@ -603,13 +635,52 @@ export function TransferPanel({ instance }: PanelProps) {
     }
     setBusy(true);
     setError(null);
+    setJsonNotice(null);
     setExportJsonCount(null);
     try {
       const payload = await client.exportJson({ scope });
-      setJsonText(JSON.stringify(payload, null, 2));
-      setJsonDownloadName(jsonFileName());
+      const text = JSON.stringify(payload, null, 2);
+      const suggestedName = jsonFileName();
+      setJsonText(text);
+      setJsonDownloadName(suggestedName);
+      const result = await platform.saveTextFile(suggestedName, text, {
+        mime: "application/json",
+        description: "FSRS Cards Library JSON",
+        extension: "json",
+      });
+      if (!result.saved) {
+        setJsonNotice("Export cancelled.");
+      } else {
+        setJsonDownloadName(result.fileName);
+        setJsonNotice(exportedFileNotice("“Library JSON”", result));
+      }
       const notes = payload.notes;
       setExportJsonCount(Array.isArray(notes) ? notes.length : null);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Export failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveJsonAs() {
+    if (!jsonText) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await platform.saveTextFile(jsonDownloadName, jsonText, {
+        mime: "application/json",
+        description: "FSRS Cards Library JSON",
+        extension: "json",
+      });
+      if (!result.saved) {
+        setJsonNotice("Export cancelled.");
+        return;
+      }
+      setJsonDownloadName(result.fileName);
+      setJsonNotice(exportedFileNotice("“Library JSON”", result));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Export failed.");
     } finally {
@@ -624,6 +695,7 @@ export function TransferPanel({ instance }: PanelProps) {
     }
     setBusy(true);
     setError(null);
+    setCsvNotice(null);
     setExportCsvRows(null);
     try {
       const csv = await client.exportCsv({
@@ -631,9 +703,27 @@ export function TransferPanel({ instance }: PanelProps) {
         noteType: exportNoteType || undefined,
         delimiter: exportDelimiter,
         format: exportCsvFormat,
+        includeGuid: exportIncludeGuid,
       });
+      const suggestedName = csvFileName();
       setCsvText(csv);
-      setCsvDownloadName(csvFileName());
+      setCsvDownloadName(suggestedName);
+      const simple = exportCsvFormat === "simple";
+      const result = await platform.saveTextFile(suggestedName, csv, {
+        mime: "text/csv",
+        description: simple
+          ? "FSRS Cards fields-only CSV"
+          : "FSRS Cards Q&A CSV",
+        extension: "csv",
+      });
+      if (!result.saved) {
+        setCsvNotice("Export cancelled.");
+      } else {
+        setCsvDownloadName(result.fileName);
+        setCsvNotice(
+          exportedFileNotice(simple ? "“fields-only CSV”" : "“Q&A CSV”", result),
+        );
+      }
       setExportCsvRows(countCsvRows(csv));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "CSV export failed.");
@@ -642,15 +732,34 @@ export function TransferPanel({ instance }: PanelProps) {
     }
   }
 
-  function columnOptions(columnCount: number) {
-    return Array.from({ length: columnCount }, (_, index) => (
-      <option key={index} value={index}>
-        {index + 1}:{" "}
-        {isCsv(inspection)
-          ? inspection.columns[index]?.label || "(no label)"
-          : "(no label)"}
-      </option>
-    ));
+  async function saveCsvAs() {
+    if (!csvText) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const simple = exportCsvFormat === "simple";
+      const result = await platform.saveTextFile(csvDownloadName, csvText, {
+        mime: "text/csv",
+        description: simple
+          ? "FSRS Cards fields-only CSV"
+          : "FSRS Cards Q&A CSV",
+        extension: "csv",
+      });
+      if (!result.saved) {
+        setCsvNotice("Export cancelled.");
+        return;
+      }
+      setCsvDownloadName(result.fileName);
+      setCsvNotice(
+        exportedFileNotice(simple ? "“fields-only CSV”" : "“Q&A CSV”", result),
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "CSV export failed.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   const blocked = importBlockedReason();
@@ -727,10 +836,11 @@ export function TransferPanel({ instance }: PanelProps) {
       <header className={styles.header}>
         <h1>Import / export</h1>
         <p>
-          Standard transfers use CSV/TSV, Notes JSON, or Library JSON; the default
-          field separator is in Settings. Specialized imports read .fszc UWorld
-          containers, including split fs01.fszc… sets, with their media. JSON is the
-          only format that carries scheduling state.
+          Standard transfers use Q&amp;A CSV/TSV for text notes and Library JSON
+          for a structured document; the default field separator is in Settings.
+          Specialized imports read .fszc UWorld containers, including split
+          fs01.fszc… sets, with their media. Full content and media travel in the
+          archives below.
         </p>
       </header>
 
@@ -803,7 +913,7 @@ export function TransferPanel({ instance }: PanelProps) {
               File{" "}
               <HelpButton
                 topic="transfer"
-                hint="Choose a CSV/TSV, Notes JSON, or Library JSON file. The separator is guessed; check the preview."
+                hint="Choose a CSV/TSV or Library JSON file. The separator is guessed; check the preview."
                 subject="Import file"
               />
             </h2>
@@ -899,39 +1009,50 @@ export function TransferPanel({ instance }: PanelProps) {
                     ? ` · ${inspection.blank_row_count} blank`
                     : ""}
                 </p>
+                {inspection.header ? (
+                  <div
+                    className={styles.summary}
+                    data-testid="csv-header-hints"
+                  >
+                    <p>File header hints</p>
+                    <ul className={styles.previewList}>
+                      {inspection.header.note_type ? (
+                        <li>Note type: {inspection.header.note_type}</li>
+                      ) : null}
+                      {inspection.header.deck ? (
+                        <li>Deck: {inspection.header.deck}</li>
+                      ) : null}
+                      {(inspection.header.tags ?? []).length ? (
+                        <li>
+                          Fixed tags:{" "}
+                          {(inspection.header.tags ?? []).join("; ")}
+                        </li>
+                      ) : null}
+                      {inspection.header.separator_label ? (
+                        <li>
+                          Separator: {inspection.header.separator_label}
+                        </li>
+                      ) : null}
+                    </ul>
+                  </div>
+                ) : null}
+                {!headerDeckExists && headerDeckPath ? (
+                  <p className={styles.hint}>
+                    The file names deck “{headerDeckPath}”. Import will create
+                    it unless you choose a different deck.
+                  </p>
+                ) : null}
+                {inspection.warnings.length ? (
+                  <ul
+                    className={styles.issues}
+                    data-testid="csv-warnings"
+                  >
+                    {inspection.warnings.map((warning, index) => (
+                      <li key={index}>{warning}</li>
+                    ))}
+                  </ul>
+                ) : null}
               </>
-            ) : null}
-
-            {isNotesJson(inspection) ? (
-              <div className={styles.summary} data-testid="notes-json-summary">
-                <p>
-                  Notes JSON · {inspection.note_count} note
-                  {inspection.note_count === 1 ? "" : "s"} · fields by{" "}
-                  {inspection.field_form}
-                </p>
-                {inspection.note_type_hint ? (
-                  <p className={styles.hint}>
-                    File suggests note type {inspection.note_type_hint}
-                    {inspection.deck_hint
-                      ? ` and deck ${inspection.deck_hint}`
-                      : ""}
-                    .
-                  </p>
-                ) : null}
-                {inspection.declared_fields.length ? (
-                  <p className={styles.hint}>
-                    Declared fields: {inspection.declared_fields.join(", ")}
-                  </p>
-                ) : null}
-                <ul className={styles.previewList}>
-                  {inspection.notes_preview.map((note, index) => (
-                    <li key={index}>
-                      <strong>{note.first_field || "(empty first field)"}</strong>
-                      {note.tags?.length ? ` · ${note.tags.join(", ")}` : ""}
-                    </li>
-                  ))}
-                </ul>
-              </div>
             ) : null}
 
             {isLibraryJson(inspection) ? (
@@ -990,7 +1111,10 @@ export function TransferPanel({ instance }: PanelProps) {
                     <select
                       value={deckId}
                       data-testid="deck-select"
-                      onChange={(event) => setDeckId(event.target.value)}
+                      onChange={(event) => {
+                        setDeckTouched(true);
+                        setDeckId(event.target.value);
+                      }}
                     >
                       {decks.map((deck) => (
                         <option key={deck.deck_id} value={deck.deck_id}>
@@ -1117,117 +1241,22 @@ export function TransferPanel({ instance }: PanelProps) {
                 Field mapping{" "}
                 <HelpButton
                   topic="transfer"
-                  hint="Columns are mapped by position. The first note-type field is required; header text is only a label."
+                  hint="Drag file columns onto the note-type fields and the GUID, tags, priority, and retention targets. Header names only suggest the mapping."
                   subject="Field mapping"
                 />
               </h2>
-              <div className={styles.mappingGrid} data-testid="field-mapping">
-                {(selectedType?.fields ?? []).map((field, index) => (
-                  <label key={field.name}>
-                    {fieldLabel(field.name)}
-                    {index === 0 ? <span className={styles.required}> *</span> : null}
-                    <select
-                      value={mapping.fieldColumns[index] ?? ""}
-                      onChange={(event) =>
-                        changeFieldColumn(index, event.target.value)
-                      }
-                    >
-                      <option value="">Not mapped</option>
-                      {columnOptions(inspection.column_count)}
-                    </select>
-                  </label>
-                ))}
-                <label>
-                  GUID
-                  <select
-                    value={mapping.guidColumn ?? ""}
-                    onChange={(event) =>
-                      changeMapping({
-                        guidColumn:
-                          event.target.value === ""
-                            ? null
-                            : Number(event.target.value),
-                      })
-                    }
-                  >
-                    <option value="">Not mapped</option>
-                    {columnOptions(inspection.column_count)}
-                  </select>
-                </label>
-                <label>
-                  Tags
-                  <select
-                    value={mapping.tagsColumn ?? ""}
-                    onChange={(event) =>
-                      changeMapping({
-                        tagsColumn:
-                          event.target.value === ""
-                            ? null
-                            : Number(event.target.value),
-                      })
-                    }
-                  >
-                    <option value="">Not mapped</option>
-                    {columnOptions(inspection.column_count)}
-                  </select>
-                </label>
-                <label>
-                  Priority
-                  <select
-                    value={mapping.priorityColumn ?? ""}
-                    onChange={(event) =>
-                      changeMapping({
-                        priorityColumn:
-                          event.target.value === ""
-                            ? null
-                            : Number(event.target.value),
-                      })
-                    }
-                  >
-                    <option value="">Not mapped</option>
-                    {columnOptions(inspection.column_count)}
-                  </select>
-                </label>
-                <label>
-                  Retention
-                  <select
-                    value={mapping.retentionColumn ?? ""}
-                    onChange={(event) =>
-                      changeMapping({
-                        retentionColumn:
-                          event.target.value === ""
-                            ? null
-                            : Number(event.target.value),
-                      })
-                    }
-                  >
-                    <option value="">Not mapped</option>
-                    {columnOptions(inspection.column_count)}
-                  </select>
-                </label>
-              </div>
-              {mapping.fieldColumns[0] === null ? (
+              <MappingPreview
+                inspection={inspection}
+                fields={selectedType?.fields ?? []}
+                mapping={mapping}
+                onChange={changeMapping}
+              />
+              {mapping.fieldColumns[0] === null ||
+              mapping.fieldColumns[0] === undefined ? (
                 <p className={styles.warning}>
                   The first note-type field must be mapped before importing.
                 </p>
               ) : null}
-            </section>
-          ) : null}
-
-          {isNotesJson(inspection) && selectedType ? (
-            <section className={styles.block}>
-              <h2>Fields</h2>
-              {inspection.field_form === "object" ? (
-                <p className={styles.hint}>
-                  Fields by name. The selected note type expects:{" "}
-                  {selectedType.fields.map((field) => field.name).join(", ")}.
-                </p>
-              ) : (
-                <p className={styles.hint}>
-                  Array values map positionally to the selected note type&apos;s
-                  fields: {selectedType.fields.map((field) => field.name).join(", ")}.
-                </p>
-              )}
             </section>
           ) : null}
 
@@ -1301,6 +1330,7 @@ export function TransferPanel({ instance }: PanelProps) {
             </section>
           ) : null}
           <FullCollectionImport />
+          <DeckArchiveImport onImported={announceImported} />
         </>
       ) : (
         <>
@@ -1382,13 +1412,16 @@ export function TransferPanel({ instance }: PanelProps) {
                 className={styles.ghost}
                 type="button"
                 disabled={busy || !jsonText}
-                onClick={() =>
-                  downloadText(jsonDownloadName, jsonText, "application/json")
-                }
+                onClick={() => void saveJsonAs()}
               >
-                Download JSON
+                Save as…
               </button>
             </div>
+            {jsonNotice ? (
+              <p className={styles.message} data-testid="export-json-notice">
+                {jsonNotice}
+              </p>
+            ) : null}
             {exportJsonCount !== null ? (
               <p className={styles.message}>
                 Exported {exportJsonCount} note
@@ -1411,10 +1444,10 @@ export function TransferPanel({ instance }: PanelProps) {
 
           <section className={styles.block}>
             <h2>
-              CSV / TSV{" "}
+              Q&amp;A CSV / TSV{" "}
               <HelpButton
                 topic="transfer"
-                hint="One row per note. Full keeps metadata for re-import; Simple writes only field columns for another SRS system."
+                hint="One row per note, one note type and one destination deck. Q&A writes fields plus tags, priority, and retention; Fields only writes raw fields for another SRS."
                 subject="CSV export"
               />
             </h2>
@@ -1428,12 +1461,33 @@ export function TransferPanel({ instance }: PanelProps) {
                     setExportCsvSource(event.target.value as CsvSourceKind)
                   }
                 >
+                  <option value="collection">Whole collection</option>
+                  <option value="deck">Deck</option>
+                  <option value="deck_subtrees">Deck + subdecks</option>
                   <option value="search">Search</option>
                   <option value="browser_selection">Browser selection</option>
                   <option value="saved_search">Saved search</option>
                   <option value="notes">Note list</option>
                 </select>
               </label>
+              {exportCsvSource === "deck" ||
+              exportCsvSource === "deck_subtrees" ? (
+                <label>
+                  Deck
+                  <select
+                    data-testid="export-csv-deck"
+                    value={exportDeckId}
+                    onChange={(event) => setExportDeckId(event.target.value)}
+                  >
+                    <option value="">Choose a deck</option>
+                    {decks.map((deck) => (
+                      <option key={deck.deck_id} value={deck.deck_id}>
+                        {deckPathLabel(deck, deckById)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
               <label>
                 Format
                 <select
@@ -1443,8 +1497,10 @@ export function TransferPanel({ instance }: PanelProps) {
                     setExportCsvFormat(event.target.value as CsvFormat)
                   }
                 >
-                  <option value="full">Full (with metadata)</option>
-                  <option value="simple">Simple (content only)</option>
+                  <option value="qa">
+                    Q&amp;A (fields + tags, priority, retention)
+                  </option>
+                  <option value="simple">Fields only (external SRS)</option>
                 </select>
               </label>
               <label>
@@ -1454,7 +1510,11 @@ export function TransferPanel({ instance }: PanelProps) {
                   data-testid="export-note-type"
                   onChange={(event) => setExportNoteType(event.target.value)}
                 >
-                  <option value="">All note types</option>
+                  <option value="">
+                    {exportCsvFormat === "qa"
+                      ? "Choose a note type"
+                      : "All note types"}
+                  </option>
                   {noteTypes.map((type) => (
                     <option key={type.key} value={type.key}>
                       {type.name}
@@ -1462,6 +1522,19 @@ export function TransferPanel({ instance }: PanelProps) {
                   ))}
                 </select>
               </label>
+              {exportCsvFormat === "qa" ? (
+                <label className={styles.checkboxLabel}>
+                  <input
+                    type="checkbox"
+                    data-testid="export-include-guid"
+                    checked={exportIncludeGuid}
+                    onChange={(event) =>
+                      setExportIncludeGuid(event.target.checked)
+                    }
+                  />
+                  Include note GUID
+                </label>
+              ) : null}
               <label>
                 Delimiter
                 <select
@@ -1493,12 +1566,30 @@ export function TransferPanel({ instance }: PanelProps) {
                   : "Saved searches with a semantic meaning are Browse-only and cannot be used as export scopes."}
               </p>
             ) : null}
+            {exportCsvFormat === "qa" && !exportNoteType ? (
+              <p className={styles.hint}>
+                Choose a note type for Q&amp;A export.
+              </p>
+            ) : null}
+            {exportCsvFormat === "qa" &&
+            (exportCsvSource === "collection" ||
+              exportCsvSource === "deck_subtrees") ? (
+              <p className={styles.hint}>
+                CSV does not carry per-note deck placement. Import puts these
+                rows in the deck you choose; use the deck archive (.fszd) when
+                the deck tree matters.
+              </p>
+            ) : null}
             <div className={styles.actions}>
               <button
                 className={styles.primary}
                 type="button"
                 onClick={() => void exportCsv()}
-                disabled={busy || csvScope === null}
+                disabled={
+                  busy ||
+                  csvScope === null ||
+                  (exportCsvFormat === "qa" && !exportNoteType)
+                }
               >
                 Export CSV
               </button>
@@ -1506,11 +1597,16 @@ export function TransferPanel({ instance }: PanelProps) {
                 className={styles.ghost}
                 type="button"
                 disabled={busy || !csvText}
-                onClick={() => downloadText(csvDownloadName, csvText, "text/csv")}
+                onClick={() => void saveCsvAs()}
               >
-                Download CSV
+                Save as…
               </button>
             </div>
+            {csvNotice ? (
+              <p className={styles.message} data-testid="export-csv-notice">
+                {csvNotice}
+              </p>
+            ) : null}
             {exportCsvRows !== null ? (
               <p className={styles.message}>
                 Exported {exportCsvRows} row{exportCsvRows === 1 ? "" : "s"}.
@@ -1518,8 +1614,8 @@ export function TransferPanel({ instance }: PanelProps) {
             ) : null}
             <p className={styles.hint}>
               {exportCsvFormat === "simple"
-                ? "Simple writes only the field columns (header = field names) with raw stored values: no GUID, revision, deck, tags, priority, or scheduling state. Use it for another SRS system; use Full for round-trips."
-                : "One row per note with metadata and fields. Choosing a note type produces that type’s fields in order, so the file re-imports with the same note type and deck under Update. “All note types” is a union export and is not directly re-importable. Scheduling state is exported only in Library JSON."}
+                ? "Fields only writes the selected note type’s raw field columns, with no GUID, deck, tags, priority, or retention. It is for another SRS and is not a round-trip format."
+                : "Q&A writes one row per note: fields, note GUID, tags, priority, and retention, with a # header block. Choose one note type and a destination deck. It carries no scheduling or media bytes; use the deck archive (.fszd) or collection archive (.fsz) for those."}
             </p>
             <textarea
               aria-label="CSV payload"
@@ -1530,6 +1626,7 @@ export function TransferPanel({ instance }: PanelProps) {
             />
           </section>
           <FullCollectionExport />
+          <DeckArchiveExport decks={decks} defaultDeckId={deckId} />
         </>
       )}
       </div>

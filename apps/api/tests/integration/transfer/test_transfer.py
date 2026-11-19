@@ -1,4 +1,4 @@
-"""Importer behavior: CSV, Notes JSON, Library JSON, and inspect."""
+"""Importer behavior: CSV, Library JSON, and inspect."""
 
 from __future__ import annotations
 
@@ -22,13 +22,13 @@ from fsrs_cards_api.modules.import_export.errors import (
     InvalidCsvRequest,
     LegacyJsonFormat,
     LibraryNotEmpty,
+    RetiredNotesJsonFormat,
     UnsupportedLibrarySchema,
 )
 from fsrs_cards_api.modules.import_export.schemas import (
     CsvInspectOut,
     DeckScope,
     LibraryJsonInspectOut,
-    NotesJsonInspectOut,
     NotesScope,
     SearchScope,
 )
@@ -332,139 +332,68 @@ def test_csv_multiple_choice_strict_prefixes(
     assert "letter 'a'" in bad.errors[0].message
 
 
-def test_notes_json_object_and_array(
+def test_library_json_revision_detects_stale_edits(
+    tmp_path: Path,
     content: ContentService,
     user: object,
-    transfer: TransferService,
 ) -> None:
-    deck = _deck(content, user)
-    document = {
-        "format": "fsrs-cards-notes",
-        "format_version": 1,
-        "note_type": "basic",
-        "deck": "Import",
-        "notes": [
-            {
-                "guid": "NJ1",
-                "fields": {"front": "Object Q", "back": "Object A"},
-                "tags": ["json"],
-                "priority": 2,
-            },
-            {
-                "guid": "NJ2",
-                "fields": {"front": "Object Q2", "back": "Object A2"},
-            },
-        ],
-    }
-    report = transfer.import_notes_json(
-        user,  # type: ignore[arg-type]
-        content=json.dumps(document),
-        note_type_key="basic",
-        deck_id=deck.id,
-        existing_notes="update",
-        match_scope="notetype",
-        tag_all=(),
-        tag_updated=(),
-        default_priority=3,
-        default_retention=None,
-    )
-    assert report.added == 2
-    notes = _notes(content, user, deck.id)
-    assert {note.note.fields["front"] for note in notes} == {
-        "Object Q",
-        "Object Q2",
-    }
-    obj = next(note for note in notes if note.note.fields["front"] == "Object Q")
-    assert obj.note.guid == "NJ1"
-    assert obj.tags == ("json",)
-    assert obj.cards[0].priority == 2
+    source_deck = content.list_decks(user)[0]  # type: ignore[arg-type]
+    preset = content.list_presets(user)[0]  # type: ignore[arg-type]
+    parameters = list(preset.scheduler.parameters)
 
-    array_document = {
-        "format": "fsrs-cards-notes",
-        "format_version": 1,
-        "notes": [{"fields": ["Array Q", "Array A"]}],
-    }
-    array_report = transfer.import_notes_json(
-        user,  # type: ignore[arg-type]
-        content=json.dumps(array_document),
-        note_type_key="basic",
-        deck_id=deck.id,
-        existing_notes="update",
-        match_scope="notetype",
-        tag_all=(),
-        tag_updated=(),
-        default_priority=3,
-        default_retention=None,
-    )
-    assert array_report.added == 1
-    assert "Array Q" in {
-        note.note.fields["front"] for note in _notes(content, user, deck.id)
-    }
+    path = tmp_path / "library-stale.sqlite"
+    url = sqlite_url(path)
+    upgrade(url)
+    target = create_app_context(database_url=url, environment="test")
+    try:
+        target_user = target.local_profile_id()
+        target.content_service.ensure_defaults(target_user)
 
-    repeat = transfer.import_notes_json(
-        user,  # type: ignore[arg-type]
-        content=json.dumps(document),
-        note_type_key="basic",
-        deck_id=deck.id,
-        existing_notes="update",
-        match_scope="notetype",
-        tag_all=(),
-        tag_updated=(),
-        default_priority=3,
-        default_retention=None,
-    )
-    assert repeat.unchanged == 2
+        def document(back: str, revision: int) -> str:
+            payload = _library_payload(
+                source_deck.id,
+                preset.id,
+                parameters,
+                guid="AI-EDIT-1",
+            )
+            note = payload["notes"][0]  # type: ignore[index]
+            note["revision"] = revision  # type: ignore[index]
+            note["fields"]["back"] = back  # type: ignore[index]
+            return json.dumps(payload)
 
+        def run(text: str, mode: str):
+            return target.transfer_service.import_library_json(
+                target_user,
+                content=text,
+                mode=mode,
+                existing_notes="update",
+                match_scope="notetype",
+                tag_all=(),
+                tag_updated=(),
+            )
 
-def test_notes_json_revision_detects_stale_edits(
-    content: ContentService,
-    user: object,
-    transfer: TransferService,
-) -> None:
-    deck = _deck(content, user)
+        mode, report, _counts = run(document("First answer", 1), "auto")
+        assert mode == "restore"
+        assert report.added == 1
 
-    def document(back: str, revision: int) -> str:
-        return json.dumps(
-            {
-                "format": "fsrs-cards-notes",
-                "format_version": 1,
-                "notes": [
-                    {
-                        "guid": "AI-EDIT-1",
-                        "revision": revision,
-                        "fields": {"front": "Original question", "back": back},
-                    }
-                ],
-            }
-        )
+        mode, report, _counts = run(document("AI improved answer", 1), "merge")
+        assert mode == "merge"
+        assert report.updated == 1
+        note = target.content_service.list_notes(target_user).items[0].note
+        assert note.revision == 2
 
-    def run(text: str):
-        return transfer.import_notes_json(
-            user,  # type: ignore[arg-type]
-            content=text,
-            note_type_key="basic",
-            deck_id=deck.id,
-            existing_notes="update",
-            match_scope="notetype",
-            tag_all=(),
-            tag_updated=(),
-            default_priority=3,
-            default_retention=None,
-        )
+        _mode, stale, _counts = run(document("Stale answer", 1), "merge")
+        assert stale.errors_total == 1
+        assert stale.errors[0].code == "stale_revision"
+        note = target.content_service.list_notes(target_user).items[0].note
+        assert note.fields["back"] == "AI improved answer"
 
-    assert run(document("First answer", 1)).added == 1
-    assert run(document("AI improved answer", 1)).updated == 1
-    note = _notes(content, user, deck.id)[0]
-    assert note.note.revision == 2
-
-    stale = run(document("Stale answer", 1))
-    assert stale.errors_total == 1
-    assert stale.errors[0].code == "stale_revision"
-    assert _notes(content, user, deck.id)[0].note.fields["back"] == "AI improved answer"
-
-    current = run(document("Second improvement", 2))
-    assert current.updated == 1
-    assert _notes(content, user, deck.id)[0].note.revision == 3
+        _mode, current, _counts = run(document("Second improvement", 2), "merge")
+        assert current.updated == 1
+        note = target.content_service.list_notes(target_user).items[0].note
+        assert note.revision == 3
+    finally:
+        target.dispose()
 
 
 def test_inspect_csv_and_json(
@@ -486,22 +415,20 @@ def test_inspect_csv_and_json(
     assert csv_result.column_count == 2
     assert len(csv_result.preview) == 2
 
-    notes_result = transfer.inspect_import(
-        user,  # type: ignore[arg-type]
-        content=json.dumps(
-            {
-                "format": "fsrs-cards-notes",
-                "format_version": 1,
-                "notes": [{"fields": {"front": "Q", "back": "A"}}],
-            }
-        ),
-        note_type_key="basic",
-        delimiter=None,
-        has_header=None,
-    )
-    assert isinstance(notes_result, NotesJsonInspectOut)
-    assert notes_result.note_count == 1
-    assert notes_result.field_form == "object"
+    with pytest.raises(RetiredNotesJsonFormat):
+        transfer.inspect_import(
+            user,  # type: ignore[arg-type]
+            content=json.dumps(
+                {
+                    "format": "fsrs-cards-notes",
+                    "format_version": 1,
+                    "notes": [{"fields": {"front": "Q", "back": "A"}}],
+                }
+            ),
+            note_type_key="basic",
+            delimiter=None,
+            has_header=None,
+        )
 
 
 def _library_payload(
@@ -1041,22 +968,24 @@ def test_csv_export_is_note_per_row_and_round_trips(
         user,  # type: ignore[arg-type]
         deck_id=deck.id,
         note_type="basic_reversed",
+        format="qa",
     )
     lines = exported.splitlines()
-    assert lines[0].split(",") == [
+    assert "#separator:Comma" in lines
+    header_index = next(
+        index for index, line in enumerate(lines) if not line.startswith("#")
+    )
+    rows = list(csv.reader(lines[header_index:]))
+    assert rows[0] == [
+        "front",
+        "back",
         "note_guid",
-        "revision",
-        "content_hash",
-        "note_type",
-        "deck_path",
         "tags",
         "priority",
         "retention",
-        "front",
-        "back",
     ]
-    assert len(lines) == 2  # one note even though it has two cards
-    assert "Reversed Q" in lines[1]
+    assert len(rows) == 2  # one note even though it has two cards
+    assert rows[1][0:2] == ["Reversed Q", "Reversed A"]
 
     report = transfer.import_csv(
         user,  # type: ignore[arg-type]
@@ -1064,6 +993,32 @@ def test_csv_export_is_note_per_row_and_round_trips(
             content=exported,
             note_type="basic_reversed",
             deck_id=deck.id,
+            field_columns=(0, 1),
+            guid_column=2,
+            tags_column=3,
+            priority_column=4,
+            retention_column=5,
+        ),
+    )
+    assert (report.added, report.updated, report.unchanged) == (0, 0, 1)
+
+
+def test_legacy_full_csv_still_imports(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user, "Legacy full CSV")
+    exported = (
+        "note_guid,revision,content_hash,note_type,deck_path,tags,priority,"
+        "retention,front,back\n"
+        "LEGACY1,1,hash,basic,Import,legacy;csv,2,,Legacy Q,Legacy A\n"
+    )
+    report = transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        _csv(
+            exported,
+            deck.id,
             field_columns=(8, 9),
             guid_column=0,
             tags_column=5,
@@ -1071,7 +1026,12 @@ def test_csv_export_is_note_per_row_and_round_trips(
             retention_column=7,
         ),
     )
-    assert (report.added, report.updated, report.unchanged) == (0, 0, 1)
+    assert report.added == 1
+    note = _notes(content, user, deck.id)[0]
+    assert note.note.guid == "LEGACY1"
+    assert note.note.fields["front"] == "Legacy Q"
+    assert set(note.tags) == {"legacy", "csv"}
+    assert note.cards[0].priority == 2
 
 
 def test_transfer_api_exports_and_imports(
@@ -1084,13 +1044,12 @@ def test_transfer_api_exports_and_imports(
     assert exported.status_code == 200
     assert exported.json()["format"] == "fsrs-cards"
     assert exported.json()["format_version"] == 2
-    csv_export = client.get(f"/v1/export/csv?deck_id={deck.id}")
-    assert csv_export.status_code == 200
-    assert "note_guid" in csv_export.text
-    filtered = client.get("/v1/export/csv?note_type=basic")
-    assert filtered.status_code == 200
-    assert "note_guid" in filtered.text
-    assert client.get("/v1/export/csv?note_type=missing").status_code == 404
+    assert client.get("/v1/export/csv").status_code == 405
+    rejected = client.post(
+        "/v1/export/csv",
+        json={"scope": {"kind": "collection"}, "format": "full"},
+    )
+    assert rejected.status_code == 422
 
     inspected = client.post(
         "/v1/import/inspect",
@@ -1125,8 +1084,23 @@ def test_transfer_api_exports_and_imports(
             "deck_id": str(deck.id),
         },
     )
-    assert notes_json.status_code == 200, notes_json.text
-    assert notes_json.json()["added"] == 1
+    assert notes_json.status_code == 404
+
+    retired = client.post(
+        "/v1/import/inspect",
+        json={
+            "content": json.dumps(
+                {
+                    "format": "fsrs-cards-notes",
+                    "format_version": 1,
+                    "notes": [{"fields": {"front": "JSON Q", "back": "JSON A"}}],
+                }
+            ),
+            "note_type": "basic",
+        },
+    )
+    assert retired.status_code == 422
+    assert retired.json()["error"]["code"] == "notes_json_retired"
 
     legacy = client.post(
         "/v1/import/library-json",
@@ -1252,13 +1226,15 @@ def test_scoped_csv_search_notes_and_simple_format(
     alpha = _create_basic(content, user, deck.id, "CSV Alpha", "CSV A", tags=("alpha",))
     _create_basic(content, user, deck.id, "CSV Beta", "CSV B", tags=("beta",))
 
-    full = transfer.export_csv(
+    qa = transfer.export_csv(
         user,  # type: ignore[arg-type]
         scope=SearchScope(kind="search", query="tag:alpha"),
+        format="qa",
     )
-    assert full.splitlines()[0].startswith("note_guid,")
-    assert "CSV Alpha" in full
-    assert "CSV Beta" not in full
+    assert "#separator:Comma" in qa.splitlines()
+    assert "note_guid" in qa
+    assert "CSV Alpha" in qa
+    assert "CSV Beta" not in qa
 
     selected = transfer.export_csv(
         user,  # type: ignore[arg-type]
@@ -1271,7 +1247,7 @@ def test_scoped_csv_search_notes_and_simple_format(
         user,  # type: ignore[arg-type]
         scope=NotesScope(kind="notes", note_ids=[alpha.note.id]),  # type: ignore[attr-defined]
         note_type="basic",
-        include_metadata=False,
+        format="simple",
     )
     rows = list(csv.reader(io.StringIO(simple)))
     assert rows[0] == ["front", "back"]
@@ -1296,7 +1272,7 @@ def test_scoped_csv_search_notes_and_simple_format(
         user,  # type: ignore[arg-type]
         scope=NotesScope(kind="notes", note_ids=[choice.note.id]),  # type: ignore[attr-defined]
         note_type="multiple_choice",
-        include_metadata=False,
+        format="simple",
     )
     mc_rows = list(csv.reader(io.StringIO(mc_simple)))
     values = dict(zip(mc_rows[0], mc_rows[1], strict=True))
@@ -1310,6 +1286,149 @@ def test_scoped_csv_search_notes_and_simple_format(
             user,  # type: ignore[arg-type]
             scope=NotesScope(kind="notes"),
         )
+
+
+def test_qa_csv_has_header_block_and_round_trips(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user, "QA Deck")
+    note = _create_basic(
+        content,
+        user,
+        deck.id,
+        "QA Front",
+        "QA Back",
+        tags=("qa", "nested::tag"),
+    )
+    exported = transfer.export_csv(
+        user,  # type: ignore[arg-type]
+        deck_id=deck.id,
+        note_type="basic",
+        format="qa",
+    )
+    lines = exported.splitlines()
+    assert lines[0] == "#separator:Comma"
+    assert "#notetype:basic" in lines
+    assert f"#deck:{content.deck_paths(user)[deck.id]}" in lines
+    assert "#guid column:3" in lines
+    assert "#tags column:4" in lines
+    assert "#priority column:5" in lines
+    assert "#retention column:6" in lines
+
+    header_index = next(
+        index for index, line in enumerate(lines) if not line.startswith("#")
+    )
+    rows = list(csv.reader(lines[header_index:]))
+    assert rows[0] == [
+        "front",
+        "back",
+        "note_guid",
+        "tags",
+        "priority",
+        "retention",
+    ]
+    assert rows[1][0:2] == ["QA Front", "QA Back"]
+    assert rows[1][2] == note.note.guid
+    assert rows[1][3] == "nested::tag;qa"
+    assert rows[1][4] == "3"
+    assert rows[1][5] == ""
+
+    report = transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        _csv(
+            exported,
+            deck.id,
+            field_columns=(0, 1),
+            guid_column=2,
+            tags_column=3,
+            priority_column=4,
+            retention_column=5,
+        ),
+    )
+    assert report.unchanged == 1
+
+    no_guid = transfer.export_csv(
+        user,  # type: ignore[arg-type]
+        deck_id=deck.id,
+        note_type="basic",
+        format="qa",
+        include_guid=False,
+    )
+    no_guid_lines = no_guid.splitlines()
+    assert "#guid column" not in "\n".join(no_guid_lines)
+    assert "#tags column:3" in no_guid_lines
+    assert "#priority column:4" in no_guid_lines
+    assert "#retention column:5" in no_guid_lines
+    no_guid_header = next(
+        index
+        for index, line in enumerate(no_guid_lines)
+        if not line.startswith("#")
+    )
+    no_guid_rows = list(csv.reader(no_guid_lines[no_guid_header:]))
+    assert no_guid_rows[0] == [
+        "front",
+        "back",
+        "tags",
+        "priority",
+        "retention",
+    ]
+
+
+def test_qa_csv_deck_scope_and_deck_path_import(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    parent = _deck(content, user, "QA Parent")
+    child = content.create_deck(
+        user,  # type: ignore[arg-type]
+        name="Child",
+        preset_id=parent.preset_id,
+        parent_id=parent.id,
+    )
+    _create_basic(content, user, parent.id, "Parent question", "Parent answer")
+    _create_basic(content, user, child.id, "Child question", "Child answer")
+
+    exported = transfer.export_csv(
+        user,  # type: ignore[arg-type]
+        scope=DeckScope(
+            kind="deck",
+            deck_id=parent.id,
+            include_subdecks=True,
+        ),
+        note_type="basic",
+        format="qa",
+    )
+    assert "Parent question" in exported
+    assert "Child question" in exported
+    assert "#deck:" not in exported
+
+    report = transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        _csv(
+            "front,back\nDeck path question,Deck path answer\n",
+            parent.id,
+            deck_path="Imported Parent::Imported Child",
+            create_missing_decks=True,
+        ),
+    )
+    assert report.added == 1
+    paths = content.deck_paths(user)  # type: ignore[arg-type]
+    imported_id = next(
+        deck_id
+        for deck_id, path in paths.items()
+        if path == "Imported Parent::Imported Child"
+    )
+    imported_notes = content.list_notes(
+        user,  # type: ignore[arg-type]
+        deck_id=imported_id,
+        limit=10,
+    ).items
+    assert [note.note.fields["front"] for note in imported_notes] == [
+        "Deck path question"
+    ]
 
 
 def test_scoped_json_restores_and_merges(
@@ -1434,9 +1553,17 @@ def test_transfer_api_scoped_exports(
 
     csv_deck = client.post(
         "/v1/export/csv",
-        json={"scope": {"kind": "deck", "deck_id": str(deck.id)}},
+        json={"scope": {"kind": "deck", "deck_id": str(deck.id)}, "format": "qa"},
     )
-    assert csv_deck.status_code == 422
+    assert csv_deck.status_code == 200, csv_deck.text
+    assert "API Scoped" in csv_deck.text
+
+    csv_collection = client.post(
+        "/v1/export/csv",
+        json={"scope": {"kind": "collection"}, "format": "qa"},
+    )
+    assert csv_collection.status_code == 200, csv_collection.text
+    assert "API Scoped" in csv_collection.text
 
     collection = client.post(
         "/v1/export/json",

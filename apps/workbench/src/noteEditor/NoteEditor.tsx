@@ -71,7 +71,7 @@ import {
 } from "../noteTypes/occlusion";
 import { TemplateSegments } from "../noteTypes/TemplateSegments";
 import { createPlatformAdapter } from "../platform";
-import { downloadText } from "../platform/download";
+import { exportedFileNotice } from "../platform/saveLocation";
 import { registerThemeRoot } from "../theme/theme";
 import { ExportMenu, type ExportFormat } from "../shell/ExportMenu";
 import { FlagButton } from "../shell/FlagButton";
@@ -358,6 +358,7 @@ export function NoteEditor({
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const fieldHandles = useRef<Record<string, FieldEditorHandle | null>>({});
@@ -1568,29 +1569,51 @@ export function NoteEditor({
     }
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       const scope = {
         kind: "notes" as const,
         note_guids: [selectedNote.guid],
       };
+      const base = exportFileBase(selectedNote);
       if (format === "json") {
         const payload = await client.exportJson({ scope });
-        downloadText(
-          `${exportFileBase(selectedNote)}.json`,
+        const result = await services.platform.saveTextFile(
+          `${base}.json`,
           JSON.stringify(payload, null, 2),
-          "application/json",
+          {
+            mime: "application/json",
+            description: "FSRS Cards Library JSON",
+            extension: "json",
+          },
+        );
+        setNotice(
+          result.saved
+            ? exportedFileNotice("the note", result)
+            : "Export cancelled.",
         );
       } else {
         const simple = format === "csv_simple";
         const csv = await client.exportCsv({
           scope,
           noteType: selectedNote.note_type,
-          format: simple ? "simple" : "full",
+          format: simple ? "simple" : "qa",
         });
-        downloadText(
-          `${exportFileBase(selectedNote)}${simple ? "-simple" : ""}.csv`,
+        const result = await services.platform.saveTextFile(
+          `${base}${simple ? "-fields" : "-qa"}.csv`,
           csv,
-          "text/csv",
+          {
+            mime: "text/csv",
+            description: simple
+              ? "FSRS Cards fields-only CSV"
+              : "FSRS Cards Q&A CSV",
+            extension: "csv",
+          },
+        );
+        setNotice(
+          result.saved
+            ? exportedFileNotice("the note", result)
+            : "Export cancelled.",
         );
       }
     } catch (caught) {
@@ -2709,6 +2732,11 @@ export function NoteEditor({
       {error ? (
         <p className={styles.error} role="alert">
           {error}
+        </p>
+      ) : null}
+      {notice ? (
+        <p className={styles.hint} data-testid="note-export-notice">
+          {notice}
         </p>
       ) : null}
 

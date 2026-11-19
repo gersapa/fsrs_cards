@@ -68,6 +68,13 @@ date: "2026-10-31"
   search, kind counts, batch restore by deletion batch, and a user-confirmed permanent
   delete that also erases their review history (REQ-CONTENT-006, schema 45, ADR 0152).
   There is no automatic expiry; restoring a note whose deck was deleted is blocked.
+- **Revision:** 2026-11-18 — CSV/TSV is the one-note-type Q&A interchange with an advisory
+  `#` header block and a drag/drop mapping preview; Notes JSON and full-metadata CSV are
+  removed, and the AI record workflow uses scoped Library JSON (REQ-TRANSFER-001, ADRs
+  0153 and 0154).
+- **Revision:** 2026-11-18 — a deck/subdeck `.fszd` archive carries the `.fsz` sections
+  scoped to a deck subtree or note set, with full/fresh modes, media, and split sets
+  (REQ-TRANSFER-001, ADR 0155). Whole-collection `.fsz` splitting remains out of scope.
 
 ## 1. Product
 
@@ -91,7 +98,9 @@ In scope:
 - Exam-date planning with replanning and capacity/forecast reporting.
 - Read-only workload forecasting and retention simulation over the active collection or a
   deck/Browser-query scope (ADR 0109).
-- Import/export: CSV/TSV, Notes JSON, and Library JSON import; CSV/TSV and native JSON export.
+- Import/export: Q&A CSV/TSV and Library JSON import; Q&A/fields-only CSV, Library JSON,
+  and the full collection archive export. Notes JSON and full-metadata CSV were removed in
+  ADR 0154.
 - One portable SQLite library per collection: `library.sqlite` for content and scheduling,
   plus a small `library.media.sqlite` metadata companion and the `library.media/` image
   folder once images are used.
@@ -611,26 +620,31 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
 
 ## 7. Import and export
 
-- CSV/TSV import with **positional** field mapping to a chosen note type and deck, a separator
-  guess and preview, optional GUID/tags/priority/retention columns, and Existing notes
-  Update/Ignore/Duplicate with a match scope. Multiple Choice maps one column per choice; the
-  cells begin `a)`/`b)` and the correct column uses `(c)` or `(b)(c)`; import also accepts the
-  legacy `a.` prefix (ADRs 0048 and 0050). CSV/TSV **export** writes one row per note with
-  `note_guid`, `revision`, `content_hash`, note type, deck path, tags, priority, retention, and the
-  selected note type's fields, so a typed export re-imports under Update (choose the destination
-  deck in Import) (ADR 0054). A **Simple** CSV variant writes only field columns with raw
-  values, for another SRS system.
-- Export is scoped (ADR 0055): a single note (GUID or note ID), a filtered set from a Browser
-  search, the current Browser selection, a saved search, or an explicit GUID list, an exact deck,
-  a deck plus its subdecks, or the whole collection. JSON carries the selected notes with cards
-  and review history; CSV is a flat note-record set and does not offer deck levels. A scoped
-  Library JSON still restores into an empty library or merges content.
-- Notes JSON (`fsrs-cards-notes` v1) with the same note-level content as CSV, and Library JSON
-  (`fsrs-cards` v2) with full fidelity: note types and prefs, decks by path, notes with stable
-  GUIDs, card definitions, scheduling state, priorities, groups, weight profiles, and retention
-  overrides. Library JSON supports restoring an empty library (preserving scheduling and review
-  history) or merging content into a non-empty library, and the library export writes the same v2
-  document. The old JSON v1 format is discarded (ADRs 0052 and 0053).
+- Q&A CSV/TSV is the universal text interchange (ADR 0153): one note type and one deck
+  per file, one row per note. An optional leading `#key:value` header block declares the
+  separator, note type, deck, fixed tags, column names, and the GUID/tags/priority/
+  retention column numbers. The header row is required; header names only suggest the
+  mapping. A drag/drop or dropdown mapping preview assigns file columns to the note type's
+  fields and the special targets, and the request sends positional column indices. The
+  columns are the note type's fields in ordinal order, then `note_guid` (default on),
+  `tags`, `priority`, and `retention`. Existing notes Update/Ignore/Duplicate and the
+  match scope are unchanged. Multiple Choice maps one column per choice; the cells begin
+  `a)`/`b)` and the correct column uses `(c)` or `(b)(c)`; import also accepts the legacy
+  `a.` prefix (ADRs 0048 and 0050). A **Fields only** variant writes raw field columns for
+  another SRS system.
+- Export is scoped (ADR 0055): a single note (GUID or note ID), a filtered set from a
+  Browser search, the current Browser selection, a saved search, or an explicit GUID list,
+  an exact deck, a deck plus its subdecks, or the whole collection. JSON carries the
+  selected notes with cards and review history; Q&A CSV supports the same note sets and
+  collection/deck/subtree levels but is one note type per file. A scoped Library JSON
+  still restores into an empty library or merges content.
+- Notes JSON (`fsrs-cards-notes` v1) was removed by ADR 0154; old files are rejected with a
+  clear message. Library JSON (`fsrs-cards` v2) remains the structured, full-fidelity
+  content document: note types and prefs, decks by path, notes with stable GUIDs, card
+  definitions, scheduling state, priorities, groups, weight profiles, and retention
+  overrides. Library JSON supports restoring an empty library (preserving scheduling and
+  review history) or merging content into a non-empty library, and the library export writes
+  the same v2 document. The old JSON v1 format is discarded (ADRs 0052 and 0053).
 - Every note has a permanent GUID (UUID v7 for new notes), a master revision, and a canonical
   SHA-256 content hash over its fields, note type, and tags. Import matches a supplied GUID first
   and otherwise the normalized first field, so re-importing changed content updates the note
@@ -650,10 +664,18 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
   (full fidelity, internal IDs and media UUIDs preserved) or content-only merge (fresh
   cards, SHA-256 media dedupe and UUID remap). Media inclusion is optional at export. The
   archive is unencrypted and is not a substitute for the SQLite backup.
+- A **deck archive** (`.fszd`, ADR 0155) is the same section container scoped to a deck
+  subtree, an exact deck, or an explicit note set. It carries the dependency closure, keeps
+  ancestors and empty subdecks, and includes only active notes/cards/decks. Full mode keeps
+  scheduling and review history; fresh mode strips repetition data and resets cards and
+  presets. Auto/restore/merge import, media inclusion, progress/cancel, and media dedupe
+  match `.fsz`. Large deck archives split into independent `fsNN.fszd` parts plus a
+  `.fszd-set.json` manifest; parts import in order. Whole-collection `.fsz` splitting is
+  deferred.
 - CSV and JSON carry `media:<uuid>` reference text like any other field text. Image bytes
-  are not included in CSV, Notes JSON, or Library JSON export; `.apkg` remains out of
-  scope. `.fsz` is the explicit media-inclusive exception. Desktop backups include the
-  paired media database.
+  are not included in CSV or Library JSON export; `.apkg` remains out of scope. `.fsz` and
+  `.fszd` are the explicit media-inclusive exceptions. Desktop backups include the paired
+  media database.
 - Session tags and session metadata are carried by a Library JSON restore so imported logs
   preserve daily-limit and statistics semantics.
 - The SQLite schema is documented and directly readable by other applications.

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from typing import Any
 
 from fsrs_core.kernel.ids import UserId
 from sqlalchemy.orm import Session, sessionmaker
@@ -12,7 +11,11 @@ from fsrs_cards_api.modules.content.service import ContentService
 
 from .csv import inspect_csv
 from .csv_parse import ParsedCsv
-from .errors import ImportValidationError, LegacyJsonFormat
+from .errors import (
+    ImportValidationError,
+    LegacyJsonFormat,
+    RetiredNotesJsonFormat,
+)
 from .library_json import (
     FORMAT as LIBRARY_FORMAT,
 )
@@ -21,20 +24,16 @@ from .library_json import (
     parse_library_json,
     summarize_library_json,
 )
-from .notes_json import (
-    FORMAT as NOTES_FORMAT,
-)
-from .notes_json import (
-    parse_notes_json,
-)
 from .schemas import (
+    CsvHeaderOut,
     CsvInspectOut,
     ImportInspectOut,
     InspectColumnOut,
     InspectNotePreviewOut,
     LibraryJsonInspectOut,
-    NotesJsonInspectOut,
 )
+
+RETIRED_NOTES_FORMAT = "fsrs-cards-notes"
 
 
 def _json_format(content: str) -> str | None:
@@ -80,6 +79,27 @@ def _csv_columns(parsed: ParsedCsv) -> list[InspectColumnOut]:
     return columns
 
 
+def _csv_header(parsed: ParsedCsv) -> CsvHeaderOut | None:
+    header = parsed.header
+    if header is None:
+        return None
+    return CsvHeaderOut(
+        separator=header.separator,
+        separator_label=header.separator_label,
+        note_type=header.note_type,
+        deck=header.deck,
+        tags=list(header.tags),
+        columns=list(header.columns) if header.columns is not None else None,
+        guid_column=header.guid_column,
+        tags_column=header.tags_column,
+        priority_column=header.priority_column,
+        retention_column=header.retention_column,
+        notetype_column=header.notetype_column,
+        deck_column=header.deck_column,
+        warnings=list(header.warnings),
+    )
+
+
 def _csv_inspect(parsed: ParsedCsv) -> CsvInspectOut:
     return CsvInspectOut(
         delimiter=parsed.delimiter,
@@ -91,36 +111,8 @@ def _csv_inspect(parsed: ParsedCsv) -> CsvInspectOut:
         data_row_count=parsed.data_row_count,
         blank_row_count=parsed.blank_count,
         warnings=list(parsed.warnings),
+        header=_csv_header(parsed),
     )
-
-
-def _notes_preview(document: Any) -> list[InspectNotePreviewOut]:
-    preview: list[InspectNotePreviewOut] = []
-    for note in document.notes[:5]:
-        fields = note.get("fields")
-        if isinstance(fields, dict):
-            values = list(fields.values())
-            first = str(values[0]) if values else ""
-        elif isinstance(fields, list):
-            first = str(fields[0]) if fields else ""
-        else:
-            first = ""
-        preview.append(
-            InspectNotePreviewOut(
-                note_type=document.note_type_hint,
-                deck=document.deck_hint,
-                first_field=first[:200],
-                tags=[
-                    str(tag)
-                    for tag in (
-                        note.get("tags")
-                        if isinstance(note.get("tags"), list)
-                        else []
-                    )
-                ],
-            )
-        )
-    return preview
 
 
 def inspect_import(
@@ -134,17 +126,8 @@ def inspect_import(
     has_header: bool | None,
 ) -> ImportInspectOut:
     fmt = _json_format(content)
-    if fmt == NOTES_FORMAT:
-        document = parse_notes_json(content)
-        return NotesJsonInspectOut(
-            format_version=1,
-            field_form=document.field_form,
-            declared_fields=list(document.declared_fields),
-            note_count=len(document.notes),
-            notes_preview=_notes_preview(document),
-            note_type_hint=document.note_type_hint,
-            deck_hint=document.deck_hint,
-        )
+    if fmt == RETIRED_NOTES_FORMAT:
+        raise RetiredNotesJsonFormat()
     if fmt == LIBRARY_FORMAT:
         payload = parse_library_json(content)
         summary = summarize_library_json(payload)
@@ -165,8 +148,7 @@ def inspect_import(
         )
     if fmt is not None:
         raise ImportValidationError(
-            f"unsupported JSON format {fmt!r}; expected {NOTES_FORMAT!r} or "
-            f"{LIBRARY_FORMAT!r}"
+            f"unsupported JSON format {fmt!r}; expected {LIBRARY_FORMAT!r}"
         )
     parsed = inspect_csv(
         content,

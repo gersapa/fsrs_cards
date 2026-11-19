@@ -349,7 +349,7 @@ describe("browse menu model", () => {
     const exports = buildSubmenuEntries("export", context());
     expect(itemIds(exports)).toEqual([
       "export-json",
-      "export-csv-full",
+      "export-csv-qa",
       "export-csv-simple",
     ]);
   });

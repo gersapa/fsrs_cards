@@ -105,7 +105,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
 | Settings | category navigation, color themes, study days, presets, daily limits, priority labels, randomization defaults, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Media Library tag-suggestion controls, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
-| Import / Export | Standard CSV/TSV, Notes JSON, Library JSON, and full collection `.fsz` import with preview and options, plus specialized UWorld `.fszc` container import (media included); scoped Library JSON v2 (note, search/selection/saved search/GUID list, deck or subtree, collection), full/simple one-row-per-note CSV, and media-inclusive `.fsz` export with download/stream and progress | implemented |
+| Import / Export | Q&A CSV/TSV with an optional `#` header block, header hints, and a drag/drop or dropdown mapping preview (fields plus GUID/tags/priority/retention), fields-only CSV, Library JSON, full collection `.fsz`, and deck `.fszd` import with preview and options, plus specialized UWorld `.fszc` container import (media included); scoped Library JSON v2 (note, search/selection/saved search/GUID list, deck or subtree, collection), Q&A/fields-only/legacy one-row-per-note CSV with collection/deck/subtree/search/note scopes, and media-inclusive `.fsz`/`.fszd` export with download/stream and progress | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
 | Deck Summary | per-deck counts, maturity, learned/unseen, done estimate, Study Now | implemented |
 | Overview | Decks activity companion: header row aligned with the summary border, a 420px-content **All Decks** summary card spanning the calendar-width column, and study-speed and review-heatmap widgets in the same column | implemented |
@@ -1627,19 +1627,21 @@ Tab) are edited in Settings → Data & backups → Transfer; they are not librar
 The Export tab's JSON block
 selects a scope — whole collection, exact deck, deck + subdecks, Browser search, Browser
 selection, saved search, or a pasted note GUID list — and writes the scoped Library JSON v2.
-The CSV block selects a source (search, Browser selection, saved search, note list), a note type,
-a delimiter, and a **Full** or **Simple** format: Full is the note-per-row format with GUID,
-revision, hash, type, deck, tags, priority, retention, and fields (it round-trips through Import
-under Update); Simple is field columns with raw values only, for another SRS. The Notes editor's
-top bar and the Browser selection bar each offer a JSON / CSV (full) / CSV (simple) export menu
-for the current note or selection. A deck row's **Export** opens this panel on the JSON deck scope.
-The Import tab reads
-CSV/TSV, Notes JSON, or Library JSON
+The CSV block selects a source (whole collection, exact deck, deck + subdecks, search,
+Browser selection, saved search, note list), a note type, a delimiter, and a **Q&A** or
+**Fields only** format. Q&A writes the fields, note GUID, tags, priority, and retention with
+a `#` header block; Fields only writes raw field columns for another SRS. The Notes editor's
+top bar and the Browser selection bar each offer a JSON / Q&A CSV / Fields-only CSV export
+menu for the current note or selection; a mixed-type Browser selection must use JSON because
+Q&A is one note type per file. A deck row's **Export** opens this panel on the JSON deck scope.
+The Import tab reads CSV/TSV or Library JSON
 and shows the file preview, Import options (note type, deck, Existing notes Update/Ignore/
 Duplicate, Match scope, tag-all/tag-updated, default priority/retention), and, for CSV, a
-positional Field mapping card (all fields plus GUID/Tags/Priority/Retention columns). Header
-text is a label only; the request sends 0-based column indices. Library JSON swaps the note-type
-and deck pickers for a Restore/Merge mode. A successful import emits `library.changed`, shows
+mapping preview with draggable columns and target slots for fields plus
+GUID/Tags/Priority/Retention. Header names only suggest the mapping; the request sends
+0-based column indices. Notes JSON was removed; opening one shows a clear error. Library
+JSON swaps the note-type and deck pickers for a Restore/Merge mode. A successful import emits
+`library.changed`, shows
 the added/updated/unchanged/ignored/skipped counts with collapsible errors and warnings, and
 offers "Review these cards" (`review.requested`); the shell focuses or adds Review.
 `transfer.deckRequested` switches to Import and preselects the deck. Imported cards are NEW
@@ -1656,6 +1658,19 @@ bar with Cancel. A fresh copy shows a warning listing what is removed. The Impor
 counts/media/`can_restore`, offers Auto/Restore/Merge plus Existing notes/Match scope/tag
 options, and imports with the same progress/cancel bar; a successful import emits
 `library.changed`. A `.fsz` is never treated as a text import.
+
+The Export tab's **Deck archive (.fszd)** block (`DeckArchiveExport.tsx`) picks a deck,
+includes its subdecks if requested, chooses Full or Fresh, includes referenced media, and
+posts `/v1/export/fszd` with a progress id. It reuses the save-location picker, streamed
+writer, and progress/cancel bar. The Import tab's `.fszd` block (`DeckArchiveImport.tsx`)
+accepts one archive, several independent archives, or a `.fszd-set.json` plus its
+`fsNN.fszd` parts. `fszdSet.ts` validates the set format/version, checks part sizes,
+reports missing or extra parts, and aggregates per-part inspections. Import shows the
+combined notes/cards/media preview, Auto/Restore/Merge, Existing notes, Match scope, and
+tag options, then imports the parts sequentially: the first may restore an empty library
+and later parts merge. Failures are reported per part and successful parts are kept.
+Progress and cancellation reuse the `.fszc` components. A `.fszd` is never treated as a
+text import.
 
 Settings includes a "Data & backups" section backed by `/v1/maintenance/backups`: it lists
 snapshots (reason, time, size, schema, image count/size, and Recent/Daily/Weekly/Monthly

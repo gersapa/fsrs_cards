@@ -42,7 +42,7 @@ export type RowMenuActionId =
   | "copy"
   | "export"
   | "export-json"
-  | "export-csv-full"
+  | "export-csv-qa"
   | "export-csv-simple"
   | "related"
   | "assistant"
@@ -126,8 +126,8 @@ export function buildRowMenuItems(
     return [
       { kind: "heading", label: "Export" },
       item("export-json", "Export JSON", { hint: "notes" }),
-      item("export-csv-full", "Export CSV (full)", { hint: "notes" }),
-      item("export-csv-simple", "Export CSV (simple)", { hint: "notes" }),
+      item("export-csv-qa", "Export Q&A CSV", { hint: "notes" }),
+      item("export-csv-simple", "Export fields-only CSV", { hint: "notes" }),
       { kind: "separator" },
       item("back", "‹ Back"),
     ];

@@ -37,6 +37,8 @@ class CsvImportCommand:
     note_type: str
     deck_id: UUID
     field_columns: tuple[int | None, ...]
+    deck_path: str | None = None
+    create_missing_decks: bool = True
     delimiter: str | None = None
     has_header: bool | None = None
     guid_column: int | None = None
@@ -169,6 +171,28 @@ def inspect_csv(
     )
 
 
+def _resolve_deck(
+    content_service: ContentService,
+    user_id: UserId,
+    deck_id: UUID,
+    deck_path: str | None,
+    *,
+    create_missing: bool,
+) -> UUID:
+    if not deck_path or not deck_path.strip():
+        return deck_id
+    path = deck_path.strip()
+    if create_missing:
+        return content_service.ensure_deck_path(user_id, path)
+    paths = content_service.deck_paths(user_id)
+    matches = [candidate for candidate, value in paths.items() if value == path]
+    if not matches:
+        raise InvalidCsvRequest(f"Unknown deck {path!r}.")
+    if len(matches) > 1:
+        raise InvalidCsvRequest(f"Deck path {path!r} is ambiguous.")
+    return matches[0]
+
+
 def import_csv(
     content_service: ContentService,
     user_id: UserId,
@@ -257,7 +281,13 @@ def import_csv(
         user_id,
         NoteImportOptions(
             note_type_key=command.note_type,
-            deck_id=command.deck_id,
+            deck_id=_resolve_deck(
+                content_service,
+                user_id,
+                command.deck_id,
+                command.deck_path,
+                create_missing=command.create_missing_decks,
+            ),
             existing_notes=command.existing_notes,
             match_scope=command.match_scope,
             tag_all=command.tag_all,

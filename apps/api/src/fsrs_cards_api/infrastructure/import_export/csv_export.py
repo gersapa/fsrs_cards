@@ -1,9 +1,9 @@
-"""CSV/TSV export aligned with the positional importer.
+"""CSV/TSV export in the Q&A and fields-only formats.
 
-One row per note. The columns are ``note_guid``, ``revision``, ``content_hash``,
-``note_type``, ``deck_path``, ``tags``, ``priority``, ``retention``, then the
-selected note type's fields in ordinal order (or the union of fields when no
-note type is selected). Scheduling state is a Library JSON concern.
+The Q&A format writes one row per note: the note type's fields, then the note GUID
+(optional), tags, priority, and retention, preceded by a ``#`` header block. The
+fields-only format writes raw field columns for another SRS. Scheduling is a Library
+JSON concern.
 """
 
 from __future__ import annotations
@@ -41,17 +41,20 @@ from fsrs_cards_api.modules.content.multiple_choice import (
     choice_letter,
     choice_number,
 )
+from fsrs_cards_api.modules.import_export.errors import InvalidCsvRequest
 
-BASE_COLUMNS = (
-    "note_guid",
-    "revision",
-    "content_hash",
-    "note_type",
-    "deck_path",
-    "tags",
-    "priority",
-    "retention",
-)
+_DELIMITER_LABELS = {
+    "\t": "Tab",
+    ",": "Comma",
+    ";": "Semicolon",
+    "|": "Pipe",
+    ":": "Colon",
+    " ": "Space",
+}
+
+
+def _delimiter_label(delimiter: str) -> str:
+    return _DELIMITER_LABELS.get(delimiter, delimiter)
 
 
 def _deck_paths(
@@ -123,13 +126,19 @@ def export_csv(
     note_type: str | None,
     delimiter: str,
     note_ids: Collection[UUID] | None = None,
-    include_metadata: bool = True,
+    deck_ids: Collection[UUID] | None = None,
+    format: str = "qa",
+    include_guid: bool = True,
 ) -> str:
     if len(delimiter) != 1:
         raise ValueError("delimiter must be a single character")
+    if format not in ("qa", "simple"):
+        raise ValueError("format must be 'qa' or 'simple'")
     conditions = [notes.c.user_id == user_id, notes.c.deleted_at.is_(None)]
     if deck_id is not None:
         conditions.append(notes.c.deck_id == deck_id)
+    if deck_ids is not None:
+        conditions.append(notes.c.deck_id.in_(deck_ids))
     selected_note_type_id: UUID | None = None
     if note_type is not None:
         selected_note_type_id = session.execute(
@@ -275,37 +284,76 @@ def export_csv(
             return "".join(f"({letter})" for letter in letters)
         return value
 
+    if format == "qa" and not field_names:
+        raise InvalidCsvRequest(
+            "the Q&A format needs a note type or at least one note"
+        )
+
     output = io.StringIO()
     writer = csv.writer(output, delimiter=delimiter, lineterminator="\n")
-    if include_metadata:
-        writer.writerow([*BASE_COLUMNS, *field_names])
-    else:
+
+    if format == "simple":
         writer.writerow(field_names)
-    for row in note_rows:
-        note = note_from_row(row, str(row["key"]))
-        if not include_metadata:
+        for row in note_rows:
+            note = note_from_row(row, str(row["key"]))
             writer.writerow([note.fields.get(name, "") for name in field_names])
-            continue
-        note_cards = [
-            fsrs_cards[definition.fsrs_card_id]
-            for definition in definitions.get(note.id, [])
-            if definition.fsrs_card_id in fsrs_cards
-        ]
-        first_card = note_cards[0] if note_cards else None
-        writer.writerow(
+        return output.getvalue()
+
+    if format == "qa":
+        note_type_keys = {str(row["key"]) for row in note_rows}
+        deck_names = {paths.get(row["deck_id"], "") for row in note_rows}
+        qa_type = note_type or (
+            next(iter(note_type_keys)) if len(note_type_keys) == 1 else None
+        )
+        qa_deck = next(iter(deck_names)) if len(deck_names) == 1 else None
+        field_count = len(field_names)
+        guid_column = field_count + 1 if include_guid else None
+        tags_column = field_count + (2 if include_guid else 1)
+        priority_column = field_count + (3 if include_guid else 2)
+        retention_column = field_count + (4 if include_guid else 3)
+        header_lines = [f"#separator:{_delimiter_label(delimiter)}"]
+        if qa_type:
+            header_lines.append(f"#notetype:{qa_type}")
+        if qa_deck:
+            header_lines.append(f"#deck:{qa_deck}")
+        if guid_column is not None:
+            header_lines.append(f"#guid column:{guid_column}")
+        header_lines.extend(
             [
-                note.guid,
-                note.revision,
-                note.content_hash,
-                note.note_type_key,
-                paths.get(note.deck_id, ""),
-                ";".join(tags_map.get(note.id, [])),
-                priorities.get(first_card.id, 3) if first_card else 3,
-                _retention_value(note_cards),
-                *(
-                    field_value(row["note_type_id"], name, note.fields)
-                    for name in field_names
-                ),
+                f"#tags column:{tags_column}",
+                f"#priority column:{priority_column}",
+                f"#retention column:{retention_column}",
             ]
         )
-    return output.getvalue()
+        output.write("\n".join(header_lines) + "\n")
+
+        header = list(field_names)
+        if include_guid:
+            header.append("note_guid")
+        header.extend(["tags", "priority", "retention"])
+        writer.writerow(header)
+        for row in note_rows:
+            note = note_from_row(row, str(row["key"]))
+            note_cards = [
+                fsrs_cards[definition.fsrs_card_id]
+                for definition in definitions.get(note.id, [])
+                if definition.fsrs_card_id in fsrs_cards
+            ]
+            first_card = note_cards[0] if note_cards else None
+            values = [
+                field_value(row["note_type_id"], name, note.fields)
+                for name in field_names
+            ]
+            if include_guid:
+                values.append(note.guid)
+            values.extend(
+                [
+                    ";".join(tags_map.get(note.id, [])),
+                    str(priorities.get(first_card.id, 3) if first_card else 3),
+                    _retention_value(note_cards),
+                ]
+            )
+            writer.writerow(values)
+        return output.getvalue()
+
+    raise ValueError("format must be 'qa' or 'simple'")

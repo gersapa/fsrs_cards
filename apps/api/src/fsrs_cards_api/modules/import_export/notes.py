@@ -1,6 +1,6 @@
 """The shared note import engine.
 
-CSV rows, Notes JSON entries, and Library JSON notes all become ``IncomingNote``
+CSV rows, Library JSON notes, and archive records all become ``IncomingNote``
 values and run through the same matching, merge, and report rules.
 """
 
@@ -126,7 +126,7 @@ class NoteImportOptions:
     source_default: str | None = None
     replace_existing_source: bool = False
     # Library JSON and `.fsz` carry stored (already normalized) choice text;
-    # CSV, Notes JSON and `.fszc` carry authoring prefixes that must be checked.
+    # CSV and `.fszc` carry authoring prefixes that must be checked.
     stored_choices: bool = False
 
 
@@ -462,7 +462,7 @@ def _create_note(
         report.error(
             "unsupported_mc_type",
             "this Multiple Choice note type needs its options; "
-            "use Notes JSON with an options array",
+            "map the CSV option columns or use Library JSON with an options array",
             row=item.row,
         )
         return

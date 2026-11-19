@@ -1,4 +1,7 @@
-import type { NoteTypeFieldOut } from "@fsrs-cards/api-client";
+import type {
+  CsvInspectOut,
+  NoteTypeFieldOut,
+} from "@fsrs-cards/api-client";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -45,6 +48,44 @@ describe("import mapping", () => {
     const mapping = suggestedMapping(reordered, fields);
     expect(mapping.guidColumn).toBe(0);
     expect(mapping.fieldColumns).toEqual([2, 1]);
+  });
+
+  it("uses declared header columns before label guesses", () => {
+    const hintedColumns = [
+      { index: 0, label: "note_guid", non_empty: 1, samples: ["g1"] },
+      { index: 1, label: "question", non_empty: 1, samples: ["Q"] },
+      { index: 2, label: "tag", non_empty: 1, samples: ["t"] },
+      { index: 3, label: "answer", non_empty: 1, samples: ["A"] },
+      { index: 4, label: "importance", non_empty: 1, samples: ["4"] },
+      { index: 5, label: "keep", non_empty: 1, samples: ["90%"] },
+    ];
+    const header = {
+      guid_column: 0,
+      tags_column: 2,
+      priority_column: 4,
+      retention_column: 5,
+    } as CsvInspectOut["header"];
+    const mapping = suggestedMapping(hintedColumns, fields, header);
+    expect(mapping.guidColumn).toBe(0);
+    expect(mapping.tagsColumn).toBe(2);
+    expect(mapping.priorityColumn).toBe(4);
+    expect(mapping.retentionColumn).toBe(5);
+    expect(mapping.fieldColumns).toEqual([1, 3]);
+  });
+
+  it("keeps unsupported per-row type/deck columns out of field mapping", () => {
+    const perRowColumns = [
+      { index: 0, label: "Kind", non_empty: 1, samples: ["Basic"] },
+      { index: 1, label: "Deck", non_empty: 1, samples: ["Deck"] },
+      { index: 2, label: "Front", non_empty: 1, samples: ["Q"] },
+      { index: 3, label: "Back", non_empty: 1, samples: ["A"] },
+    ];
+    const header = {
+      notetype_column: 0,
+      deck_column: 1,
+    } as CsvInspectOut["header"];
+    const mapping = suggestedMapping(perRowColumns, fields, header);
+    expect(mapping.fieldColumns).toEqual([2, 3]);
   });
 
   it("requires the first field to be mapped", () => {

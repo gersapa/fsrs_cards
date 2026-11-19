@@ -332,7 +332,7 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   library, missing manifest/blob, path traversal, live-set rejection), pre-migration
   local-first snapshots and fallback, maintenance API/auth, CSV-imported cards entering and
   completing a review, malformed CSV rows whose parsed column count differs from the header
-  being reported and skipped, Notes JSON and Library JSON restore/merge, GUID and first-field
+  being reported and skipped, Q&A CSV and Library JSON import/merge, GUID and first-field
   matching, Update/Ignore/Duplicate, JSON schema-version validation, client backup methods,
   the import-review and Settings-backup Playwright specs (including tier persistence and
   hidden desktop-only actions), and Rust absolute-path/manifest/blob/rollback helpers.
@@ -463,6 +463,15 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   and media ingest by `tests/integration/media/test_media_bulk_import.py`.
   Workbench helpers and the transfer panel are covered by Vitest and
   `e2e/transfer-fsz.spec.ts` when the suite runs.
+- **Deck archives:** `tests/integration/transfer/test_fszd_round_trip.py` covers a scoped
+  deck/subtree export (parent and child notes, empty subdeck, referenced media, excluded
+  other-deck notes), restore into an empty library with the tree and media intact, and
+  fresh export dropping logs and resetting card state.
+  `tests/integration/transfer/test_fszd_splitter.py` covers multi-part splitting, the set
+  manifest contract, sequential restore/merge import of every part, media reuse, and fresh
+  archives without history sections. Vitest `fszdSet.test.ts` covers manifest parsing,
+  missing/duplicate parts, size mismatches, and aggregation; `e2e/transfer-fszd.spec.ts`
+  exports through the File System Access picker and imports the bytes back.
 
 - **Note type files:** `tests/unit/import_export/test_note_type.py` covers the envelope,
   serializer, unknown-key warnings, ordinal defaults, name suffixing, and every definition

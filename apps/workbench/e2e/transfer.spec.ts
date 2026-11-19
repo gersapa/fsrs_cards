@@ -46,7 +46,9 @@ test("import/export exports JSON and CSV and imports rows", { tag: "@smoke" }, a
   await panel.getByRole("button", { name: "Export JSON" }).click();
   await expect(panel.getByLabel("JSON payload")).toHaveValue(/format_version/);
 
+  await panel.getByTestId("export-note-type").selectOption("basic");
   await panel.getByRole("button", { name: "Export CSV" }).click();
+  await expect(panel.getByLabel("CSV payload")).toHaveValue(/#separator:/);
   await expect(panel.getByLabel("CSV payload")).toHaveValue(/note_guid/);
 
   await panel.getByTestId("import-tab").click();
@@ -75,6 +77,78 @@ test("import/export exports JSON and CSV and imports rows", { tag: "@smoke" }, a
   await panel.getByRole("button", { name: "Export CSV" }).click();
   await expect(panel.getByLabel("CSV payload")).toHaveValue(/^front\tback/);
   await expect(panel.getByLabel("CSV payload")).not.toHaveValue(/note_guid/);
+});
+
+test("text exports ask for a save location and report where they saved", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const target = window as unknown as {
+      showSaveFilePicker?: (options: {
+        suggestedName: string;
+        types: { description: string; accept: Record<string, string[]> }[];
+      }) => Promise<unknown>;
+      __pickerOptions?: unknown;
+      __savedText?: string;
+    };
+    target.showSaveFilePicker = async (options) => {
+      target.__pickerOptions = options;
+      return {
+        name: options.suggestedName,
+        createWritable: async () => ({
+          write: async (text: string) => {
+            target.__savedText = text;
+          },
+          close: async () => undefined,
+          abort: async () => undefined,
+        }),
+      };
+    };
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Import / export", exact: true }).click();
+  const panel = page.getByTestId("transfer-panel");
+  await expect(panel).toBeVisible();
+  await panel.getByTestId("export-tab").click();
+
+  await panel.getByRole("button", { name: "Export JSON" }).click();
+  await expect(panel.getByTestId("export-json-notice")).toContainText(
+    "folder you chose",
+  );
+  const jsonOptions = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __pickerOptions?: { suggestedName?: string };
+        }
+      ).__pickerOptions,
+  );
+  expect(jsonOptions?.suggestedName).toMatch(/\.json$/);
+  const jsonText = await page.evaluate(
+    () =>
+      (window as unknown as { __savedText?: string }).__savedText ?? "",
+  );
+  expect(jsonText).toContain("format_version");
+
+  await panel.getByTestId("export-note-type").selectOption("basic");
+  await panel.getByRole("button", { name: "Export CSV" }).click();
+  await expect(panel.getByTestId("export-csv-notice")).toContainText(
+    "folder you chose",
+  );
+  const csvOptions = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __pickerOptions?: { suggestedName?: string };
+        }
+      ).__pickerOptions,
+  );
+  expect(csvOptions?.suggestedName).toMatch(/\.csv$/);
+  const csvText = await page.evaluate(
+    () =>
+      (window as unknown as { __savedText?: string }).__savedText ?? "",
+  );
+  expect(csvText).toContain("note_guid");
 });
 
 test("deck export opens the Transfer panel at the deck JSON scope", async ({

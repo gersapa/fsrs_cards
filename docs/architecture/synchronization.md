@@ -117,11 +117,11 @@ Rules:
 | `revision` and canonical SHA-256 `content_hash` | Implemented (schema 21) |
 | Revision increments only on master content changes | Implemented |
 | Import decides unchanged/updated by canonical hash | Implemented |
-| Notes JSON base `revision` with stale-edit error | Implemented |
-| CSV export carries `note_guid`, `revision`, `content_hash` | Implemented |
+| Notes JSON base `revision` with stale-edit error | Removed (ADR 0154) |
+| Q&A CSV carries `note_guid`, tags, priority, retention (no revision/hash) | Implemented (ADR 0153) |
 | Library JSON carries `revision`/`content_hash` | Implemented |
 | Soft-delete tombstones | Implemented (existing `deleted_at`) |
-| Library JSON v2 and note-per-row CSV export | Implemented (ADR 0054) |
+| Library JSON v2 and Q&A/fields-only CSV export | Implemented (ADRs 0054 and 0153) |
 | Scoped note/search/deck/subtree/collection export | Implemented (ADR 0055) |
 | Single-record export for AI editing | Implemented (note scope; ADR 0055) |
 | Scoped, authenticated record token for an external editor | Future |
@@ -136,11 +136,12 @@ Rules:
 
 The immediate use case is a curated edit of a few records without exposing the collection:
 
-1. Export one record (or a small selection) with its `guid`, `revision`, `content_hash`, note type,
-   fields, and tags. The export must not include unrelated records. Use the note scope (one or
-   more GUIDs or note IDs), a Browser search/selection, or a deck scope (ADR 0055).
-2. An AI or person edits the fields and returns the record in the same format, ideally keeping the
-   original `revision` as the base.
+1. Export one record as **scoped Library JSON** with its `guid`, `revision`, `content_hash`,
+   note type, fields, and tags. The export must not include unrelated records. Use the note
+   scope (one or more GUIDs or note IDs), a Browser search/selection, or a deck scope
+   (ADR 0055).
+2. An AI or person edits the fields and returns the record in the same Library JSON form,
+   ideally keeping the original `revision` as the base.
 3. The application matches by `guid`, recomputes the canonical hash, and:
    - identical hash → unchanged, no write;
    - different hash and the base revision equals the stored revision → update, revision +1;
@@ -149,10 +150,12 @@ The immediate use case is a curated edit of a few records without exposing the c
 4. Student-owned state (scheduling, review history, priority, retention) is never touched.
 
 The identifier and hash foundation and the scoped export are implemented (ADR 0055): a user can
-export a single note, a filtered set, a deck/subtree, or the collection through the same v2/CSV
-paths. A scoped, authenticated way to hand one record to an external editor — a short-lived,
-record-scoped token that cannot read the rest of the library — remains future security work; until
-then the user exports the exact scope themselves.
+export a single note, a filtered set, a deck/subtree, or the collection through the scoped
+Library JSON path. Q&A CSV carries the GUID but not `revision`/`content_hash`, so it is not the
+AI editing carrier; fields-only CSV carries neither. A scoped, authenticated way to hand one
+record to an external editor — a short-lived, record-scoped token that cannot read the rest of
+the library — remains future security work; until then the user exports the exact scope
+themselves.
 
 Security notes for that workflow: give the editor only the selected record, not a full-library
 token; prefer a read-only export followed by a separate import; treat returned content as untrusted

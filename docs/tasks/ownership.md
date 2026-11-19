@@ -201,6 +201,8 @@ stale active record.
   - `apps/workbench/src/platform/download.ts`
   - `apps/workbench/tests/`
   - `apps/workbench/e2e/transfer-fsz.spec.ts`
+  - `apps/workbench/e2e/transfer-fszd.spec.ts`
+  - `scripts/split_fszd.py`
   - `docs/decisions/0151-full-collection-archive.md`
   - `docs/tasks/slices/2026-11-17-full-collection-export.md`
   - `docs/architecture/database.md`
@@ -225,6 +227,7 @@ stale active record.
   - `cd apps/api && uv run pytest tests/unit/import_export tests/integration/transfer tests/integration/media -q`
   - `pnpm openapi:export && pnpm client:generate && pnpm client:typecheck && pnpm client:test`
   - `pnpm workbench:typecheck && pnpm workbench:test && pnpm workbench:build`
+  - `pnpm --filter @fsrs-cards/workbench e2e e2e/transfer-fszd.spec.ts`
   - `pnpm docs:generate && pnpm docs:check`
   - `cd apps/api && uv run pytest tests/architecture/test_documentation.py -q`
 - **Integration request:** integrated in the working tree on 2026-11-18. Backend full suite,

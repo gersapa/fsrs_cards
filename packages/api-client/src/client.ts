@@ -174,15 +174,10 @@ export type PlanVersionOut = Schemas["PlanVersionOut"];
 export type StaleResolution = Schemas["StaleResolutionSchema"];
 export type ImportInspect = Schemas["ImportInspectSchema"];
 export type CsvInspectOut = Schemas["CsvInspectOut"];
-export type NotesJsonInspectOut = Schemas["NotesJsonInspectOut"];
 export type LibraryJsonInspectOut = Schemas["LibraryJsonInspectOut"];
-export type ImportInspectOut =
-  | CsvInspectOut
-  | NotesJsonInspectOut
-  | LibraryJsonInspectOut;
+export type ImportInspectOut = CsvInspectOut | LibraryJsonInspectOut;
 export type ImportReport = Schemas["ImportReportOut"];
 export type CsvImport = Schemas["CsvImportSchema"];
-export type NotesJsonImport = Schemas["NotesJsonImportSchema"];
 export type LibraryJsonImport = Schemas["LibraryJsonImportSchema"];
 export type FszcInspectOut = Schemas["FszcInspectOut"];
 export type FszcProgress = Schemas["FszcProgressOut"];
@@ -372,7 +367,14 @@ export type ExportScope =
   | { kind: "search"; query: string }
   | { kind: "notes"; note_guids?: string[]; note_ids?: string[] };
 
+export type DeckExportScope =
+  | { kind: "deck"; deck_id: string; include_subdecks?: boolean }
+  | { kind: "search"; query: string }
+  | { kind: "notes"; note_guids?: string[]; note_ids?: string[] };
+
 export type CsvExportScope =
+  | { kind: "collection" }
+  | { kind: "deck"; deck_id: string; include_subdecks?: boolean }
   | { kind: "search"; query: string }
   | { kind: "notes"; note_guids?: string[]; note_ids?: string[] };
 
@@ -668,16 +670,15 @@ export interface FsrsCardsClient {
   exportJson(options?: {
     scope?: ExportScope;
   }): Promise<Record<string, unknown>>;
-  exportCsv(options?: {
-    scope?: CsvExportScope;
-    deckId?: string;
+  exportCsv(options: {
+    scope: CsvExportScope;
     noteType?: string;
     delimiter?: string;
-    format?: "full" | "simple";
+    format?: "qa" | "simple";
+    includeGuid?: boolean;
   }): Promise<string>;
   inspectImport(body: ImportInspect): Promise<ImportInspectOut>;
   importCsv(body: CsvImport): Promise<ImportReport>;
-  importNotesJson(body: NotesJsonImport): Promise<ImportReport>;
   importLibraryJson(body: LibraryJsonImport): Promise<ImportReport>;
   inspectFszc(file: File): Promise<FszcInspectOut>;
   importFszc(
@@ -706,6 +707,25 @@ export interface FsrsCardsClient {
   ): Promise<ImportReport>;
   getFszImportProgress(progressId: string): Promise<FszProgress>;
   cancelFszImport(progressId: string): Promise<FszProgress>;
+  exportFszd(
+    options: {
+      scope: DeckExportScope;
+      mode: FszExportMode;
+      includeMedia: boolean;
+      progressId?: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<Response>;
+  getFszdProgress(progressId: string): Promise<FszProgress>;
+  cancelFszdExport(progressId: string): Promise<FszProgress>;
+  inspectFszd(file: File): Promise<FszInspectOut>;
+  importFszd(
+    file: File,
+    options: FszImportOptions,
+    progressId?: string,
+  ): Promise<ImportReport>;
+  getFszdImportProgress(progressId: string): Promise<FszProgress>;
+  cancelFszdImport(progressId: string): Promise<FszProgress>;
 }
 
 export interface ClientOptions {
@@ -1558,34 +1578,21 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
             jsonBody("POST", { scope: options.scope }),
           )
         : call<Record<string, unknown>>("/v1/export/json"),
-    exportCsv: (options = {}) => {
-      if (options.scope) {
-        return callText(
-          "/v1/export/csv",
-          jsonBody("POST", {
-            scope: options.scope,
-            note_type: options.noteType ?? null,
-            delimiter: options.delimiter ?? ",",
-            format: options.format ?? "full",
-          }),
-        );
-      }
-      const params = new URLSearchParams();
-      if (options.deckId) {
-        params.set("deck_id", options.deckId);
-      }
-      if (options.noteType) {
-        params.set("note_type", options.noteType);
-      }
-      params.set("delimiter", options.delimiter ?? ",");
-      return callText(`/v1/export/csv?${params.toString()}`);
-    },
+    exportCsv: (options) =>
+      callText(
+        "/v1/export/csv",
+        jsonBody("POST", {
+          scope: options.scope,
+          note_type: options.noteType ?? null,
+          delimiter: options.delimiter ?? ",",
+          format: options.format ?? "qa",
+          include_guid: options.includeGuid ?? true,
+        }),
+      ),
     inspectImport: (body) =>
       call<ImportInspectOut>("/v1/import/inspect", jsonBody("POST", body)),
     importCsv: (body) =>
       call<ImportReport>("/v1/import/csv", jsonBody("POST", body)),
-    importNotesJson: (body) =>
-      call<ImportReport>("/v1/import/notes-json", jsonBody("POST", body)),
     importLibraryJson: (body) =>
       call<ImportReport>("/v1/import/library-json", jsonBody("POST", body)),
     inspectFszc: (file) => {
@@ -1679,6 +1686,67 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     cancelFszImport: (progressId) =>
       call<FszProgress>(
         `/v1/import/fsz/progress/${encodeURIComponent(progressId)}/cancel`,
+        { method: "POST" },
+      ),
+    exportFszd: async (options, signal) => {
+      const response = await fetchImpl(`${baseUrl}/v1/export/fszd`, {
+        method: "POST",
+        headers: {
+          Accept: "application/zip",
+          "Content-Type": "application/json",
+          ...authorization,
+        },
+        body: JSON.stringify({
+          scope: options.scope,
+          mode: options.mode,
+          include_media: options.includeMedia,
+          progress_id: options.progressId ?? null,
+        }),
+        signal,
+      });
+      if (!response.ok) {
+        const error = await errorFrom(response);
+        notifyUnauthorized(response, error);
+        throw error;
+      }
+      return response;
+    },
+    getFszdProgress: (progressId) =>
+      call<FszProgress>(
+        `/v1/export/fszd/progress/${encodeURIComponent(progressId)}`,
+      ),
+    cancelFszdExport: (progressId) =>
+      call<FszProgress>(
+        `/v1/export/fszd/progress/${encodeURIComponent(progressId)}/cancel`,
+        { method: "POST" },
+      ),
+    inspectFszd: (file) => {
+      const form = new FormData();
+      form.append("file", file, file.name || "deck.fszd");
+      return call<FszInspectOut>("/v1/import/fszd/inspect", {
+        method: "POST",
+        body: form,
+      });
+    },
+    importFszd: (file, options, progressId) => {
+      const form = new FormData();
+      form.append("file", file, file.name || "deck.fszd");
+      form.append("options", JSON.stringify(options));
+      if (progressId) {
+        form.append("progress_id", progressId);
+      }
+      return call<ImportReport>("/v1/import/fszd", {
+        method: "POST",
+        body: form,
+      });
+    },
+    getFszdImportProgress: (progressId) =>
+      call<FszProgress>(
+        `/v1/import/fszd/progress/${encodeURIComponent(progressId)}`,
+      ),
+    cancelFszdImport: (progressId) =>
+      call<FszProgress>(
+        `/v1/import/fszd/progress/${encodeURIComponent(progressId)}/cancel`,
         { method: "POST" },
       ),
   };

@@ -228,6 +228,8 @@ def load_archive(fileobj: Any) -> LoadedArchive:
             schema_version=manifest.schema_version,
             exported_at=manifest.exported_at,
             mode=manifest.mode,
+            kind=manifest.kind,
+            scope=manifest.scope,
             media_included=manifest.media_included,
             sections=manifest.sections,
             media=manifest.media,

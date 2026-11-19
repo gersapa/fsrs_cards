@@ -24,6 +24,7 @@ from fsrs_cards_api.modules.import_export.schemas import (
     FszcImportOptionsSchema,
     FszcInspectOut,
     FszcProgressOut,
+    FszdExportRequest,
     FszExportRequest,
     FszImportOptionsSchema,
     FszInspectOut,
@@ -35,7 +36,6 @@ from fsrs_cards_api.modules.import_export.schemas import (
     ImportReportOut,
     InspectNotePreviewOut,
     LibraryJsonImportSchema,
-    NotesJsonImportSchema,
     NoteTypeDocumentOut,
     NoteTypeImportInspectOut,
     NoteTypeImportInspectSchema,
@@ -107,24 +107,6 @@ def export_json_scoped(
     return service.export_json(user, scope=payload.scope)
 
 
-@router.get("/export/csv", response_class=PlainTextResponse)
-def export_csv(
-    user: LocalUserDep,
-    service: ServiceDep,
-    deck_id: UUID | None = None,
-    note_type: str | None = None,
-    delimiter: str = ",",
-) -> PlainTextResponse:
-    content = service.export_csv(
-        user,
-        deck_id=deck_id,
-        note_type=note_type,
-        delimiter=delimiter,
-    )
-    media = "text/tab-separated-values" if delimiter == "\t" else "text/csv"
-    return PlainTextResponse(content=content, media_type=media)
-
-
 @router.post("/export/csv", response_class=PlainTextResponse)
 def export_csv_scoped(
     payload: ExportCsvRequest,
@@ -136,7 +118,8 @@ def export_csv_scoped(
         scope=payload.scope,
         note_type=payload.note_type,
         delimiter=payload.delimiter,
-        include_metadata=payload.format == "full",
+        format=payload.format,
+        include_guid=payload.include_guid,
     )
     media = (
         "text/tab-separated-values"
@@ -173,6 +156,8 @@ def import_csv(
             content=payload.content,
             note_type=payload.note_type,
             deck_id=payload.deck_id,
+            deck_path=payload.deck_path,
+            create_missing_decks=payload.create_missing_decks,
             field_columns=tuple(payload.field_columns),
             delimiter=payload.delimiter,
             has_header=payload.has_header,
@@ -196,27 +181,6 @@ def import_csv(
         ),
     )
     return _report("csv", report)
-
-
-@router.post("/import/notes-json", response_model=ImportReportOut)
-def import_notes_json(
-    payload: NotesJsonImportSchema,
-    user: LocalUserDep,
-    service: ServiceDep,
-) -> ImportReportOut:
-    report = service.import_notes_json(
-        user,
-        content=payload.content,
-        note_type_key=payload.note_type,
-        deck_id=payload.deck_id,
-        existing_notes=payload.existing_notes,
-        match_scope=payload.match_scope,
-        tag_all=tuple(payload.tag_all),
-        tag_updated=tuple(payload.tag_updated),
-        default_priority=payload.default_priority,
-        default_retention=payload.default_retention,
-    )
-    return _report("notes-json", report)
 
 
 @router.post("/import/fszc/inspect", response_model=FszcInspectOut)
@@ -413,13 +377,20 @@ def cancel_export_fsz(
     return _progress(service.cancel_fsz(user, progress_id))
 
 
-def _archive_inspect_out(inspection: ArchiveInspection) -> FszInspectOut:
+def _archive_inspect_out(
+    inspection: ArchiveInspection,
+    *,
+    format: str = "fsz",
+) -> FszInspectOut:
     manifest = inspection.manifest
     return FszInspectOut(
+        format=format,  # type: ignore[arg-type]
         format_version=manifest.format_version,
         schema_version=manifest.schema_version,
         exported_at=manifest.exported_at,
         mode=manifest.mode,
+        kind=manifest.kind,  # type: ignore[arg-type]
+        scope=dict(manifest.scope) if manifest.scope is not None else None,
         counts=dict(manifest.counts),
         media_included=manifest.media_included,
         media_count=inspection.media_count,
@@ -455,7 +426,13 @@ def inspect_fsz(
     service: ServiceDep,
     file: Annotated[UploadFile, File(description="FSZ archive")],
 ) -> FszInspectOut:
-    return _archive_inspect_out(service.inspect_fsz(user, file.file))
+    return _archive_inspect_out(
+        service.inspect_fsz(
+            user,
+            file.file,
+            expected_kind="collection",
+        )
+    )
 
 
 @router.post("/import/fsz", response_model=ImportReportOut)
@@ -476,6 +453,7 @@ def import_fsz(
         tag_all=tuple(parsed.tag_all),
         tag_updated=tuple(parsed.tag_updated),
         progress_id=progress_id,
+        expected_kind="collection",
     )
     return _report("fsz", report, mode=mode, counts=counts)
 
@@ -496,6 +474,128 @@ def import_fsz_progress(
     response_model=FszcProgressOut,
 )
 def cancel_import_fsz(
+    user: LocalUserDep,
+    service: ServiceDep,
+    progress_id: ProgressId,
+) -> FszcProgressOut:
+    return _progress(service.cancel_fsz(user, progress_id))
+
+
+# -- deck/subdeck archive (.fszd) --------------------------------------------
+
+
+@router.post("/export/fszd")
+def export_fszd(
+    payload: FszdExportRequest,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> StreamingResponse:
+    bundle = service.export_fszd(
+        user,
+        scope=payload.scope,
+        mode=payload.mode,
+        include_media=payload.include_media,
+        progress_id=payload.progress_id,
+    )
+
+    def chunks() -> Iterator[bytes]:
+        try:
+            while True:
+                chunk = bundle.fileobj.read(1024 * 1024)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            bundle.close()
+
+    return StreamingResponse(
+        chunks(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{bundle.filename}"'
+            ),
+            "Content-Length": str(bundle.size),
+            "X-Fsz-Mode": payload.mode,
+            "X-Fsz-Media": "included" if bundle.media_included else "excluded",
+            "X-Fsz-Media-Count": str(bundle.media_count),
+        },
+    )
+
+
+@router.get(
+    "/export/fszd/progress/{progress_id}", response_model=FszcProgressOut
+)
+def export_fszd_progress(
+    user: LocalUserDep,
+    service: ServiceDep,
+    progress_id: ProgressId,
+) -> FszcProgressOut:
+    return _progress(service.fsz_progress(user, progress_id))
+
+
+@router.post(
+    "/export/fszd/progress/{progress_id}/cancel",
+    response_model=FszcProgressOut,
+)
+def cancel_export_fszd(
+    user: LocalUserDep,
+    service: ServiceDep,
+    progress_id: ProgressId,
+) -> FszcProgressOut:
+    return _progress(service.cancel_fsz(user, progress_id))
+
+
+@router.post("/import/fszd/inspect", response_model=FszInspectOut)
+def inspect_fszd(
+    user: LocalUserDep,
+    service: ServiceDep,
+    file: Annotated[UploadFile, File(description="FSZD archive")],
+) -> FszInspectOut:
+    return _archive_inspect_out(
+        service.inspect_fszd(user, file.file),
+        format="fszd",
+    )
+
+
+@router.post("/import/fszd", response_model=ImportReportOut)
+def import_fszd(
+    user: LocalUserDep,
+    service: ServiceDep,
+    file: Annotated[UploadFile, File(description="FSZD archive")],
+    options: Annotated[str, Form(description="JSON import options")],
+    progress_id: Annotated[str | None, Form(max_length=64)] = None,
+) -> ImportReportOut:
+    parsed = FszImportOptionsSchema.model_validate_json(options)
+    mode, report, counts = service.import_fszd(
+        user,
+        file.file,
+        mode=parsed.mode,
+        existing_notes=parsed.existing_notes,
+        match_scope=parsed.match_scope,
+        tag_all=tuple(parsed.tag_all),
+        tag_updated=tuple(parsed.tag_updated),
+        progress_id=progress_id,
+    )
+    return _report("fszd", report, mode=mode, counts=counts)
+
+
+@router.get(
+    "/import/fszd/progress/{progress_id}", response_model=FszcProgressOut
+)
+def import_fszd_progress(
+    user: LocalUserDep,
+    service: ServiceDep,
+    progress_id: ProgressId,
+) -> FszcProgressOut:
+    return _progress(service.fsz_progress(user, progress_id))
+
+
+@router.post(
+    "/import/fszd/progress/{progress_id}/cancel",
+    response_model=FszcProgressOut,
+)
+def cancel_import_fszd(
     user: LocalUserDep,
     service: ServiceDep,
     progress_id: ProgressId,

@@ -75,7 +75,7 @@ import {
 import { buildTagTree, type TagTreeNode } from "../../shell/tagTree";
 import { TODAY_SEARCHES } from "../../shell/todaySearches";
 import type { PanelProps } from "../../shell/types";
-import { downloadText } from "../../platform/download";
+import { exportedFileNotice } from "../../platform/saveLocation";
 import {
   BROWSE_COLUMNS,
   DEFAULT_VISIBLE_COLUMNS,
@@ -3746,8 +3746,8 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       case "export-json":
         void exportSelection("json");
         return;
-      case "export-csv-full":
-        void exportSelection("csv_full");
+      case "export-csv-qa":
+        void exportSelection("csv_qa");
         return;
       case "export-csv-simple":
         void exportSelection("csv_simple");
@@ -3863,8 +3863,8 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       case "export-json":
         void exportSelection("json");
         return;
-      case "export-csv-full":
-        void exportSelection("csv_full");
+      case "export-csv-qa":
+        void exportSelection("csv_qa");
         return;
       case "export-csv-simple":
         void exportSelection("csv_simple");
@@ -4235,6 +4235,16 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     if (selectedNoteIds.length === 0) {
       return;
     }
+    const simple = format === "csv_simple";
+    const qa = format === "csv_qa";
+    const noteTypes = new Set(selectedRows.map((row) => row.note_type));
+    if (qa && noteTypes.size > 1) {
+      setError(
+        "Q&A CSV needs one note type in the selection. Use JSON for a mixed selection.",
+      );
+      return;
+    }
+    const noteType = qa ? noteTypes.values().next().value : undefined;
     setBusy(true);
     setError(null);
     showMessage(null);
@@ -4243,28 +4253,48 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         const payload = await client.exportJson({
           scope: { kind: "notes", note_ids: selectedNoteIds },
         });
-        downloadText(
+        const result = await platform.saveTextFile(
           "fsrs-cards-selection.json",
           JSON.stringify(payload, null, 2),
-          "application/json",
+          {
+            mime: "application/json",
+            description: "FSRS Cards Library JSON",
+            extension: "json",
+          },
+        );
+        showMessage(
+          result.saved
+            ? exportedFileNotice("the selection", result)
+            : "Export cancelled.",
         );
       } else {
-        const simple = format === "csv_simple";
         const csv = await client.exportCsv({
           scope: { kind: "notes", note_ids: selectedNoteIds },
-          format: simple ? "simple" : "full",
+          noteType,
+          format: simple ? "simple" : "qa",
         });
-        downloadText(
+        const result = await platform.saveTextFile(
           simple
-            ? "fsrs-cards-selection-simple.csv"
-            : "fsrs-cards-selection.csv",
+            ? "fsrs-cards-selection-fields.csv"
+            : "fsrs-cards-selection-qa.csv",
           csv,
-          "text/csv",
+          {
+            mime: "text/csv",
+            description: simple
+              ? "FSRS Cards fields-only CSV"
+              : "FSRS Cards Q&A CSV",
+            extension: "csv",
+          },
+        );
+        showMessage(
+          result.saved
+            ? exportedFileNotice(
+                simple ? "“fields-only CSV”" : "“Q&A CSV”",
+                result,
+              )
+            : "Export cancelled.",
         );
       }
-      showMessage(
-        `Exported ${selectedNoteIds.length} note${selectedNoteIds.length === 1 ? "" : "s"}.`,
-      );
     } catch (caught) {
       setError(
         caught instanceof Error ? caught.message : "Could not export the notes.",

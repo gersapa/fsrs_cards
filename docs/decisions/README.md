@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0152."
+summary: "Index of every architecture decision record, numbered 0001–0155."
 status: "Active"
 date: "2026-11-18"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 152 accepted records, numbered 0001–0152; this page indexes every ADR.
+- **Status:** 155 accepted records, numbered 0001–0155; this page indexes every ADR.
 - **Date:** 2026-11-18
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -170,6 +170,9 @@ authority for its decision, status, and supersession history.
 | 0150 | [Never-empty profile registry](0150-never-empty-profile-registry.md) |
 | 0151 | [Full collection archive (.fsz)](0151-full-collection-archive.md) |
 | 0152 | [Cards and notes recycle bin with user-initiated history purge](0152-content-recycle-bin.md) |
+| 0153 | [Q&A delimited import/export and file headers](0153-qa-delimited-import-export.md) |
+| 0154 | [Retire Notes JSON and full-metadata CSV](0154-retire-notes-json-and-full-metadata-csv.md) |
+| 0155 | [Deck archive (.fszd) and split sets](0155-deck-archive-fszd.md) |
 
 ## Adding a decision
 

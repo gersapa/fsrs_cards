@@ -85,7 +85,7 @@ export type BrowseMenuActionId =
   | "find-duplicates"
   | "find-replace"
   | "export-json"
-  | "export-csv-full"
+  | "export-csv-qa"
   | "export-csv-simple"
   | "notes-delete"
   | "review-set"
@@ -654,8 +654,8 @@ export function buildSubmenuEntries(
     case "export":
       return [
         item("export-json", "Export JSON"),
-        item("export-csv-full", "Export CSV (full)"),
-        item("export-csv-simple", "Export CSV (simple)"),
+        item("export-csv-qa", "Export Q&A CSV"),
+        item("export-csv-simple", "Export fields-only CSV"),
       ];
     case "flags":
       return FLAG_LABELS.map((label, flag) =>

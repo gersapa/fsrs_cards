@@ -7,13 +7,16 @@ date: "2026-11-18"
 
 # Delivered Slice Log
 
-- **Status:** 16 delivery records; newest first.
+- **Status:** 19 delivery records; newest first.
 - **Date:** 2026-11-18
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
 
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
+| 2026-11-18 | [Retire Notes JSON and full-metadata CSV](slices/2026-11-18-retire-notes-json-and-full-metadata-csv.md) | Delivered | 0154 | — |
+| 2026-11-18 | [Q&A delimited import/export](slices/2026-11-18-qa-delimited-import-export.md) | Delivered | 0153 | — |
+| 2026-11-18 | [Deck archive (.fszd) and split sets](slices/2026-11-18-deck-archive.md) | Delivered | 0155 | 45 |
 | 2026-11-18 | [Cards and notes Recycle Bin](slices/2026-11-18-content-recycle-bin.md) | Delivered | 0152 | 45 |
 | 2026-11-17 | [Last-profile lifecycle and never-empty registry](slices/2026-11-17-last-profile-lifecycle.md) | Delivered | 0150 | 44 |
 | 2026-11-17 | [Full collection export/import (.fsz)](slices/2026-11-17-full-collection-export.md) | Delivered | 0151 | 44 |

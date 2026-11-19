@@ -24,6 +24,7 @@ from sqlalchemy import Table
 ARCHIVE_FORMAT = "fsrs-cards-archive"
 ARCHIVE_FORMAT_VERSION = 1
 ARCHIVE_EXTENSION = ".fsz"
+ARCHIVE_KINDS = ("collection", "deck", "notes")
 
 # The archive is a collection transfer, not a database snapshot, so its caps
 # are larger than .fszc's but still bounded against zip bombs.
@@ -176,6 +177,8 @@ class ParsedManifest:
     schema_version: int
     exported_at: str
     mode: Literal["full", "fresh"]
+    kind: str
+    scope: Mapping[str, Any] | None
     media_included: bool
     sections: tuple[SectionMeta, ...]
     media: tuple[MediaEntry, ...]
@@ -380,6 +383,8 @@ def build_manifest(
     media: Sequence[MediaEntry],
     media_included: bool,
     counts: Mapping[str, int],
+    kind: str = "collection",
+    scope: Mapping[str, Any] | None = None,
     generator: str = "fsrs-cards",
 ) -> dict[str, Any]:
     return {
@@ -388,6 +393,8 @@ def build_manifest(
         "schema_version": schema_version,
         "exported_at": exported_at,
         "mode": mode,
+        "kind": kind,
+        "scope": dict(scope) if scope is not None else None,
         "generator": generator,
         "media": {
             "included": media_included,
@@ -473,6 +480,16 @@ def parse_manifest(payload: Any, *, supported_schema: int) -> ParsedManifest:
     mode = payload.get("mode")
     if mode not in ("full", "fresh"):
         raise ValueError("manifest.json mode must be 'full' or 'fresh'.")
+    kind = payload.get("kind", "collection")
+    if kind not in ARCHIVE_KINDS:
+        raise ValueError("manifest.json has an invalid archive kind.")
+    scope = payload.get("scope")
+    if scope is not None and not isinstance(scope, Mapping):
+        raise ValueError("manifest.json has an invalid scope.")
+    if kind != "collection" and scope is None:
+        raise ValueError(
+            "a deck/notes archive manifest must declare a scope."
+        )
     exported_at = payload.get("exported_at")
     if not isinstance(exported_at, str) or not exported_at:
         raise ValueError("manifest.json has no exported_at timestamp.")
@@ -584,6 +601,8 @@ def parse_manifest(payload: Any, *, supported_schema: int) -> ParsedManifest:
         schema_version=schema,
         exported_at=exported_at,
         mode=_mode(mode),
+        kind=str(kind),
+        scope=dict(scope) if isinstance(scope, Mapping) else None,
         media_included=media_included,
         sections=tuple(sections),
         media=tuple(media),

@@ -944,6 +944,39 @@
         "title": "Body_import_fszc_v1_import_fszc_post",
         "type": "object"
       },
+      "Body_import_fszd_v1_import_fszd_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "FSZD archive",
+            "title": "File",
+            "type": "string"
+          },
+          "options": {
+            "description": "JSON import options",
+            "title": "Options",
+            "type": "string"
+          },
+          "progress_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Id"
+          }
+        },
+        "required": [
+          "file",
+          "options"
+        ],
+        "title": "Body_import_fszd_v1_import_fszd_post",
+        "type": "object"
+      },
       "Body_inspect_fsz_v1_import_fsz_inspect_post": {
         "properties": {
           "file": {
@@ -972,6 +1005,21 @@
           "file"
         ],
         "title": "Body_inspect_fszc_v1_import_fszc_inspect_post",
+        "type": "object"
+      },
+      "Body_inspect_fszd_v1_import_fszd_inspect_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "FSZD archive",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_inspect_fszd_v1_import_fszd_inspect_post",
         "type": "object"
       },
       "Body_upload_media_v1_media_post": {
@@ -3348,16 +3396,178 @@
         "title": "CreateUpdateProposalSchema",
         "type": "object"
       },
+      "CsvHeaderOut": {
+        "description": "Hints from the optional ``#key:value`` lines above the table.",
+        "properties": {
+          "columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Columns"
+          },
+          "deck": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck"
+          },
+          "deck_column": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck Column"
+          },
+          "guid_column": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guid Column"
+          },
+          "note_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Type"
+          },
+          "notetype_column": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notetype Column"
+          },
+          "priority_column": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority Column"
+          },
+          "retention_column": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Column"
+          },
+          "separator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Separator"
+          },
+          "separator_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Separator Label"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "tags_column": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags Column"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "title": "CsvHeaderOut",
+        "type": "object"
+      },
       "CsvImportSchema": {
         "properties": {
           "content": {
             "title": "Content",
             "type": "string"
           },
+          "create_missing_decks": {
+            "default": true,
+            "title": "Create Missing Decks",
+            "type": "boolean"
+          },
           "deck_id": {
             "format": "uuid",
             "title": "Deck Id",
             "type": "string"
+          },
+          "deck_path": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck Path"
           },
           "default_priority": {
             "default": 3,
@@ -3559,6 +3769,16 @@
           "has_header": {
             "title": "Has Header",
             "type": "boolean"
+          },
+          "header": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CsvHeaderOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "preview": {
             "items": {
@@ -3999,13 +4219,18 @@
             "type": "string"
           },
           "format": {
-            "default": "full",
+            "default": "qa",
             "enum": [
-              "full",
+              "qa",
               "simple"
             ],
             "title": "Format",
             "type": "string"
+          },
+          "include_guid": {
+            "default": true,
+            "title": "Include Guid",
+            "type": "boolean"
           },
           "note_type": {
             "anyOf": [
@@ -4022,12 +4247,20 @@
           "scope": {
             "discriminator": {
               "mapping": {
+                "collection": "#/components/schemas/CollectionScope",
+                "deck": "#/components/schemas/DeckScope",
                 "notes": "#/components/schemas/NotesScope",
                 "search": "#/components/schemas/SearchScope"
               },
               "propertyName": "kind"
             },
             "oneOf": [
+              {
+                "$ref": "#/components/schemas/CollectionScope"
+              },
+              {
+                "$ref": "#/components/schemas/DeckScope"
+              },
               {
                 "$ref": "#/components/schemas/NotesScope"
               },
@@ -4375,14 +4608,27 @@
             "type": "string"
           },
           "format": {
-            "const": "fsz",
             "default": "fsz",
+            "enum": [
+              "fsz",
+              "fszd"
+            ],
             "title": "Format",
             "type": "string"
           },
           "format_version": {
             "title": "Format Version",
             "type": "integer"
+          },
+          "kind": {
+            "default": "collection",
+            "enum": [
+              "collection",
+              "deck",
+              "notes"
+            ],
+            "title": "Kind",
+            "type": "string"
           },
           "media_bytes": {
             "title": "Media Bytes",
@@ -4414,6 +4660,18 @@
           "schema_version": {
             "title": "Schema Version",
             "type": "integer"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
           },
           "sections": {
             "items": {
@@ -4781,6 +5039,63 @@
           "fields"
         ],
         "title": "FszcRecordSampleOut",
+        "type": "object"
+      },
+      "FszdExportRequest": {
+        "properties": {
+          "include_media": {
+            "default": true,
+            "title": "Include Media",
+            "type": "boolean"
+          },
+          "mode": {
+            "default": "full",
+            "enum": [
+              "full",
+              "fresh"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "progress_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Id"
+          },
+          "scope": {
+            "discriminator": {
+              "mapping": {
+                "deck": "#/components/schemas/DeckScope",
+                "notes": "#/components/schemas/NotesScope",
+                "search": "#/components/schemas/SearchScope"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DeckScope"
+              },
+              {
+                "$ref": "#/components/schemas/NotesScope"
+              },
+              {
+                "$ref": "#/components/schemas/SearchScope"
+              }
+            ],
+            "title": "Scope"
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "title": "FszdExportRequest",
         "type": "object"
       },
       "FutureDueDayOut": {
@@ -5526,10 +5841,10 @@
           "format": {
             "enum": [
               "csv",
-              "notes-json",
               "library-json",
               "fszc",
-              "fsz"
+              "fsz",
+              "fszd"
             ],
             "title": "Format",
             "type": "string"
@@ -8760,163 +9075,6 @@
           }
         },
         "title": "NoteUpdateSchema",
-        "type": "object"
-      },
-      "NotesJsonImportSchema": {
-        "properties": {
-          "content": {
-            "title": "Content",
-            "type": "string"
-          },
-          "deck_id": {
-            "format": "uuid",
-            "title": "Deck Id",
-            "type": "string"
-          },
-          "default_priority": {
-            "default": 3,
-            "maximum": 5.0,
-            "minimum": 1.0,
-            "title": "Default Priority",
-            "type": "integer"
-          },
-          "default_retention": {
-            "anyOf": [
-              {
-                "maximum": 0.97,
-                "minimum": 0.8,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Default Retention"
-          },
-          "existing_notes": {
-            "default": "update",
-            "enum": [
-              "update",
-              "ignore",
-              "duplicate"
-            ],
-            "title": "Existing Notes",
-            "type": "string"
-          },
-          "match_scope": {
-            "default": "notetype",
-            "enum": [
-              "notetype",
-              "notetype_and_deck"
-            ],
-            "title": "Match Scope",
-            "type": "string"
-          },
-          "note_type": {
-            "maxLength": 40,
-            "minLength": 1,
-            "title": "Note Type",
-            "type": "string"
-          },
-          "tag_all": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Tag All",
-            "type": "array"
-          },
-          "tag_updated": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Tag Updated",
-            "type": "array"
-          }
-        },
-        "required": [
-          "content",
-          "note_type",
-          "deck_id"
-        ],
-        "title": "NotesJsonImportSchema",
-        "type": "object"
-      },
-      "NotesJsonInspectOut": {
-        "properties": {
-          "deck_hint": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Deck Hint"
-          },
-          "declared_fields": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Declared Fields",
-            "type": "array"
-          },
-          "field_form": {
-            "enum": [
-              "object",
-              "array"
-            ],
-            "title": "Field Form",
-            "type": "string"
-          },
-          "format": {
-            "const": "notes-json",
-            "default": "notes-json",
-            "title": "Format",
-            "type": "string"
-          },
-          "format_version": {
-            "title": "Format Version",
-            "type": "integer"
-          },
-          "note_count": {
-            "title": "Note Count",
-            "type": "integer"
-          },
-          "note_type_hint": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note Type Hint"
-          },
-          "notes_preview": {
-            "items": {
-              "$ref": "#/components/schemas/InspectNotePreviewOut"
-            },
-            "title": "Notes Preview",
-            "type": "array"
-          },
-          "warnings": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Warnings",
-            "type": "array"
-          }
-        },
-        "required": [
-          "format_version",
-          "field_form",
-          "declared_fields",
-          "note_count",
-          "notes_preview"
-        ],
-        "title": "NotesJsonInspectOut",
         "type": "object"
       },
       "NotesScope": {
@@ -17879,85 +18037,6 @@
       }
     },
     "/v1/export/csv": {
-      "get": {
-        "operationId": "export_csv_v1_export_csv_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "deck_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Deck Id"
-            }
-          },
-          {
-            "in": "query",
-            "name": "note_type",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Note Type"
-            }
-          },
-          {
-            "in": "query",
-            "name": "delimiter",
-            "required": false,
-            "schema": {
-              "default": ",",
-              "title": "Delimiter",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Export Csv",
-        "tags": [
-          "transfer"
-        ]
-      },
       "post": {
         "operationId": "export_csv_scoped_v1_export_csv_post",
         "requestBody": {
@@ -18190,6 +18269,150 @@
           }
         ],
         "summary": "Fsz Summary",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/export/fszd": {
+      "post": {
+        "operationId": "export_fszd_v1_export_fszd_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FszdExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Export Fszd",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/export/fszd/progress/{progress_id}": {
+      "get": {
+        "operationId": "export_fszd_progress_v1_export_fszd_progress__progress_id__get",
+        "parameters": [
+          {
+            "description": "Import progress id",
+            "in": "path",
+            "name": "progress_id",
+            "required": true,
+            "schema": {
+              "description": "Import progress id",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "title": "Progress Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FszcProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Export Fszd Progress",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/export/fszd/progress/{progress_id}/cancel": {
+      "post": {
+        "operationId": "cancel_export_fszd_v1_export_fszd_progress__progress_id__cancel_post",
+        "parameters": [
+          {
+            "description": "Import progress id",
+            "in": "path",
+            "name": "progress_id",
+            "required": true,
+            "schema": {
+              "description": "Import progress id",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "title": "Progress Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FszcProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Cancel Export Fszd",
         "tags": [
           "transfer"
         ]
@@ -19022,6 +19245,198 @@
         ]
       }
     },
+    "/v1/import/fszd": {
+      "post": {
+        "operationId": "import_fszd_v1_import_fszd_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_fszd_v1_import_fszd_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Import Fszd",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/fszd/inspect": {
+      "post": {
+        "operationId": "inspect_fszd_v1_import_fszd_inspect_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_inspect_fszd_v1_import_fszd_inspect_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FszInspectOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Inspect Fszd",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/fszd/progress/{progress_id}": {
+      "get": {
+        "operationId": "import_fszd_progress_v1_import_fszd_progress__progress_id__get",
+        "parameters": [
+          {
+            "description": "Import progress id",
+            "in": "path",
+            "name": "progress_id",
+            "required": true,
+            "schema": {
+              "description": "Import progress id",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "title": "Progress Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FszcProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Import Fszd Progress",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/fszd/progress/{progress_id}/cancel": {
+      "post": {
+        "operationId": "cancel_import_fszd_v1_import_fszd_progress__progress_id__cancel_post",
+        "parameters": [
+          {
+            "description": "Import progress id",
+            "in": "path",
+            "name": "progress_id",
+            "required": true,
+            "schema": {
+              "description": "Import progress id",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "title": "Progress Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FszcProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Cancel Import Fszd",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
     "/v1/import/inspect": {
       "post": {
         "operationId": "inspect_import_v1_import_inspect_post",
@@ -19043,17 +19458,13 @@
                   "discriminator": {
                     "mapping": {
                       "csv": "#/components/schemas/CsvInspectOut",
-                      "library-json": "#/components/schemas/LibraryJsonInspectOut",
-                      "notes-json": "#/components/schemas/NotesJsonInspectOut"
+                      "library-json": "#/components/schemas/LibraryJsonInspectOut"
                     },
                     "propertyName": "format"
                   },
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/CsvInspectOut"
-                    },
-                    {
-                      "$ref": "#/components/schemas/NotesJsonInspectOut"
                     },
                     {
                       "$ref": "#/components/schemas/LibraryJsonInspectOut"
@@ -19220,52 +19631,6 @@
           }
         ],
         "summary": "Inspect Note Type Import",
-        "tags": [
-          "transfer"
-        ]
-      }
-    },
-    "/v1/import/notes-json": {
-      "post": {
-        "operationId": "import_notes_json_v1_import_notes_json_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NotesJsonImportSchema"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ImportReportOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Import Notes Json",
         "tags": [
           "transfer"
         ]

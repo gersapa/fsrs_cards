@@ -48,6 +48,7 @@ from .archive_import import (
 from .csv import CsvImportCommand, import_csv
 from .errors import (
     ArchiveCancelled,
+    ArchiveFormatError,
     ExportScopeError,
     ImportProgressNotFound,
     ImportValidationError,
@@ -67,7 +68,6 @@ from .note_type import (
     parse_note_type_document,
 )
 from .notes import ImportReport, NoteImportOptions
-from .notes_json import import_notes_json
 from .progress import ImportProgressRegistry, ProgressSnapshot
 from .schemas import (
     CollectionScope,
@@ -251,6 +251,20 @@ def _invalid_note_type_preview(
     )
 
 
+def _require_archive_kind(manifest: Any, expected: str | None) -> None:
+    if expected is None:
+        return
+    kind = getattr(manifest, "kind", "collection")
+    if expected == "collection" and kind != "collection":
+        raise ArchiveFormatError(
+            "This is a deck/notes archive; use the deck archive import."
+        )
+    if expected == "deck" and kind not in ("deck", "notes"):
+        raise ArchiveFormatError(
+            "This is a full collection archive; use the collection archive import."
+        )
+
+
 class TransferService:
     def __init__(
         self,
@@ -290,14 +304,16 @@ class TransferService:
         user_id: UserId,
         *,
         deck_id: UUID | None = None,
+        deck_ids: set[UUID] | None = None,
         note_type: str | None = None,
         delimiter: str = ",",
-        scope: NotesScope | SearchScope | None = None,
-        include_metadata: bool = True,
+        scope: CollectionScope | DeckScope | NotesScope | SearchScope | None = None,
+        format: str = "qa",
+        include_guid: bool = True,
     ) -> str:
         note_ids: set[UUID] | None = None
         if scope is not None:
-            note_ids = self._resolve_csv_scope(user_id, scope)
+            note_ids, deck_ids = self._resolve_csv_scope(user_id, scope)
             deck_id = None
         if note_type is not None:
             self._content.get_note_type_by_key(user_id, note_type)
@@ -306,10 +322,12 @@ class TransferService:
                 session,
                 user_id,
                 deck_id=deck_id,
+                deck_ids=deck_ids,
                 note_type=note_type,
                 delimiter=delimiter,
                 note_ids=note_ids,
-                include_metadata=include_metadata,
+                format=format,
+                include_guid=include_guid,
             )
 
     def export_note_type(
@@ -345,6 +363,50 @@ class TransferService:
                 media_service=self._media,
                 now=self._clock.now_utc(),
                 reporter=reporter,
+            )
+        except ArchiveCancelled:
+            if reporter is not None:
+                reporter.finish()
+            raise
+        except Exception:
+            if reporter is not None:
+                reporter.fail("The export failed.")
+            raise
+        if reporter is not None:
+            reporter.finish()
+        return bundle
+
+    def export_fszd(
+        self,
+        user_id: UserId,
+        *,
+        scope: DeckScope | NotesScope | SearchScope,
+        mode: str,
+        include_media: bool,
+        progress_id: str | None = None,
+    ) -> ArchiveExportBundle:
+        note_ids, deck_ids, scope_meta = self._resolve_json_scope(
+            user_id, scope
+        )
+        kind = "deck" if isinstance(scope, DeckScope) else "notes"
+        reporter = (
+            self._progress.begin(user_id, progress_id)
+            if progress_id is not None
+            else None
+        )
+        try:
+            bundle = export_archive(
+                self._session_factory,
+                user_id,
+                mode=mode,
+                include_media=include_media,
+                media_service=self._media,
+                now=self._clock.now_utc(),
+                reporter=reporter,
+                note_ids=note_ids,
+                deck_ids=deck_ids,
+                kind=kind,
+                scope=scope_meta,
             )
         except ArchiveCancelled:
             if reporter is not None:
@@ -422,12 +484,20 @@ class TransferService:
         self,
         user_id: UserId,
         fileobj: BinaryIO,
+        *,
+        expected_kind: str | None = None,
     ) -> Any:
         loaded = load_archive(fileobj)
         try:
+            _require_archive_kind(loaded.manifest, expected_kind)
             return inspect_archive(loaded, self._session_factory, user_id)
         finally:
             loaded.close()
+
+    def inspect_fszd(self, user_id: UserId, fileobj: BinaryIO) -> Any:
+        return self.inspect_fsz(
+            user_id, fileobj, expected_kind="deck"
+        )
 
     def import_fsz(
         self,
@@ -440,6 +510,7 @@ class TransferService:
         tag_all: tuple[str, ...],
         tag_updated: tuple[str, ...],
         progress_id: str | None = None,
+        expected_kind: str | None = None,
     ) -> tuple[str, ImportReport, dict[str, int]]:
         reporter = (
             self._progress.begin(user_id, progress_id)
@@ -450,6 +521,7 @@ class TransferService:
         resolved = mode
         try:
             loaded = load_archive(fileobj)
+            _require_archive_kind(loaded.manifest, expected_kind)
             if resolved == "auto":
                 with self._session_factory() as session:
                     resolved = (
@@ -494,6 +566,30 @@ class TransferService:
             reporter.finish()
         bump_retrieval_generation()
         return resolved, report, counts
+
+    def import_fszd(
+        self,
+        user_id: UserId,
+        fileobj: BinaryIO,
+        *,
+        mode: str,
+        existing_notes: str,
+        match_scope: str,
+        tag_all: tuple[str, ...],
+        tag_updated: tuple[str, ...],
+        progress_id: str | None = None,
+    ) -> tuple[str, ImportReport, dict[str, int]]:
+        return self.import_fsz(
+            user_id,
+            fileobj,
+            mode=mode,
+            existing_notes=existing_notes,
+            match_scope=match_scope,
+            tag_all=tag_all,
+            tag_updated=tag_updated,
+            progress_id=progress_id,
+            expected_kind="deck",
+        )
 
     def fsz_progress(
         self, user_id: UserId, progress_id: str
@@ -614,13 +710,21 @@ class TransferService:
     def _resolve_csv_scope(
         self,
         user_id: UserId,
-        scope: NotesScope | SearchScope,
-    ) -> set[UUID]:
+        scope: CollectionScope | DeckScope | NotesScope | SearchScope,
+    ) -> tuple[set[UUID] | None, set[UUID] | None]:
+        if isinstance(scope, CollectionScope):
+            return None, None
+        if isinstance(scope, DeckScope):
+            subtree = self._content.deck_subtree_ids(user_id, scope.deck_id)
+            deck_ids = (
+                set(subtree) if scope.include_subdecks else {scope.deck_id}
+            )
+            return None, deck_ids
         if isinstance(scope, NotesScope):
-            return self._resolve_note_selection(user_id, scope)
+            return self._resolve_note_selection(user_id, scope), None
         if isinstance(scope, SearchScope):
-            return self._content.search_note_ids(user_id, scope.query)
-        raise ExportScopeError("CSV export supports note or search scopes only.")
+            return self._content.search_note_ids(user_id, scope.query), None
+        raise ExportScopeError("Unsupported CSV export scope.")
 
     def _resolve_note_selection(
         self,
@@ -862,31 +966,3 @@ class TransferService:
         )
         bump_retrieval_generation()
         return resolved, report, counts
-
-    def import_notes_json(
-        self,
-        user_id: UserId,
-        *,
-        content: str,
-        note_type_key: str,
-        deck_id: UUID,
-        existing_notes: str,
-        match_scope: str,
-        tag_all: tuple[str, ...],
-        tag_updated: tuple[str, ...],
-        default_priority: int,
-        default_retention: float | None,
-    ) -> ImportReport:
-        return import_notes_json(
-            self._content,
-            user_id,
-            content=content,
-            note_type_key=note_type_key,
-            deck_id=deck_id,
-            existing_notes=existing_notes,
-            match_scope=match_scope,
-            tag_all=tag_all,
-            tag_updated=tag_updated,
-            default_priority=default_priority,
-            default_retention=default_retention,
-        )

@@ -60,10 +60,29 @@ date: "2026-11-18"
   saving, and progress/cancel (ADR 0151), plus an editable media description in companion
   schema 6. Evidence is in the
   [slice record](slices/2026-11-17-full-collection-export.md).
+- **Q&A delimited import/export (2026-11-18):** CSV/TSV is now the one-note-type Q&A
+  interchange format with an advisory `#key:value` header block, header hints, a drag/drop
+  or dropdown mapping preview for fields plus GUID/tags/priority/retention, deck and
+  collection scopes, and deck-path creation. Notes JSON and the full-metadata CSV were
+  retired from the UI here and removed by ADR 0154 below. Evidence is in the
+  [slice record](slices/2026-11-18-qa-delimited-import-export.md); ADR 0153 amends
+  0011, 0052, 0054, 0055, 0125, and 0151.
+- **Legacy transfer formats removed (2026-11-18):** Notes JSON and full-metadata CSV are
+  gone from the API, client, and workbench menus; old Notes JSON files get `422
+  notes_json_retired`, the CSV `"full"` format is 422, and the legacy CSV GET is 405. Q&A
+  CSV is the default, and the AI record workflow uses scoped Library JSON. Evidence is in
+  the [slice record](slices/2026-11-18-retire-notes-json-and-full-metadata-csv.md);
+  ADR 0154 supersedes the ADR 0153 compatibility clauses.
 - **Content Recycle Bin (2026-11-18):** Slice 32 adds a separate Recycle Bin activity for
   deleted notes and cards, exact batch restore, blocked-restore reasons, and a confirmed
   permanent delete that erases review history (schema 45, ADR 0152). Evidence is in the
   [slice record](slices/2026-11-18-content-recycle-bin.md).
+- **Deck archive (2026-11-18):** a `.fszd` is the section archive scoped to a deck subtree
+  or note set, with full/fresh modes, media, auto/restore/merge import, progress/cancel,
+  and independent split parts plus a `.fszd-set.json` manifest (ADR 0155). The Transfer
+  panel has deck export/import blocks, and `scripts/split_fszd.py` produces verified parts.
+  Whole-collection `.fsz` splitting remains a documented TODO. Evidence is in the
+  [slice record](slices/2026-11-18-deck-archive.md).
 - **Front-matter rules:** values are JSON-quoted flat YAML. ADR status and date come from
   the existing metadata (the date may be embedded in the Status line); other documents use
   their recognized status word or `Active`; help topics and undated documents use
@@ -4044,6 +4063,16 @@ The desktop packaging verification (2026-10-31):
     normal libraries.
   - Index refresh after save, or background indexing, so suggestions learn from recent
     notes. Today suggestions use only explicitly indexed notes.
+- **Workbench bundle weight (measured 2026-11-18).** The Vite reporter's ">500 kB" warning
+  names only the entry chunk (965 kB minified / 258 kB gzip): `react-dom`, `dockview-core`,
+  the workbench shell, and `zod`, all required to paint the first frame. It is expected
+  output, and on desktop Tauri serves it from local disk over `tauri://localhost`, so it
+  needs no fix. Do not raise `chunkSizeWarningLimit`; the warning is the tripwire for a
+  panel losing its lazy import. The one avoidable cost is the assistant surface: the
+  secondary sidebar starts closed but statically imports `AssistantChat`, which preloads
+  the markdown stack (`lib`, 180 kB / 54 kB gzip) on every launch. Move it behind the
+  existing lazy-panel pattern when hosted-webapp cold load starts to matter. This reduces
+  first paint by roughly 60 kB gzip but does not silence the warning.
 - Other product-driven items remain in Open decisions.
 
 ## Open decisions

@@ -230,7 +230,7 @@ describe("browse row menu model", () => {
   it("offers the three export formats in a submenu", () => {
     expect(ids(buildRowMenuItems("export", context()))).toEqual([
       "export-json",
-      "export-csv-full",
+      "export-csv-qa",
       "export-csv-simple",
       "back",
     ]);
