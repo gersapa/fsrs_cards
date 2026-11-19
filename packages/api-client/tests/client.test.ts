@@ -2281,6 +2281,7 @@ describe("profile methods", () => {
     expect(JSON.parse(String(init.body))).toEqual({
       mode: "fresh",
       include_media: false,
+      include_presets: true,
       progress_id: "progress-1",
     });
     expect(response.headers.get("content-disposition")).toContain("collection.fsz");
@@ -2327,6 +2328,7 @@ describe("profile methods", () => {
       },
       mode: "full",
       include_media: true,
+      include_presets: true,
       progress_id: "progress-3",
     });
 

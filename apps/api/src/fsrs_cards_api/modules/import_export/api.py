@@ -574,6 +574,7 @@ def export_fsz(
         user,
         mode=payload.mode,
         include_media=payload.include_media,
+        include_presets=payload.include_presets,
         progress_id=payload.progress_id,
     )
 
@@ -702,6 +703,9 @@ def import_fsz(
         tag_updated=tuple(parsed.tag_updated),
         progress_id=progress_id,
         expected_kind="collection",
+        include_learning_progress=parsed.include_learning_progress,
+        notes_update=parsed.notes_update,
+        note_types_update=parsed.note_types_update,
     )
     return _stored(service, user, report, format="fsz", mode=mode, counts=counts)
 
@@ -743,6 +747,7 @@ def export_fszd(
         scope=payload.scope,
         mode=payload.mode,
         include_media=payload.include_media,
+        include_presets=payload.include_presets,
         progress_id=payload.progress_id,
     )
 
@@ -824,6 +829,9 @@ def import_fszd(
         tag_all=tuple(parsed.tag_all),
         tag_updated=tuple(parsed.tag_updated),
         progress_id=progress_id,
+        include_learning_progress=parsed.include_learning_progress,
+        notes_update=parsed.notes_update,
+        note_types_update=parsed.note_types_update,
     )
     return _stored(service, user, report, format="fszd", mode=mode, counts=counts)
 

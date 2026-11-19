@@ -323,6 +323,7 @@ class ImportReportOut(BaseModel):
 class FszExportRequest(BaseModel):
     mode: Literal["full", "fresh"] = "full"
     include_media: bool = True
+    include_presets: bool = True
     progress_id: str | None = Field(default=None, max_length=64)
 
 
@@ -330,6 +331,7 @@ class FszdExportRequest(BaseModel):
     scope: DeckExportScope
     mode: Literal["full", "fresh"] = "full"
     include_media: bool = True
+    include_presets: bool = True
     progress_id: str | None = Field(default=None, max_length=64)
 
 
@@ -374,6 +376,9 @@ class FszImportOptionsSchema(BaseModel):
     match_scope: MatchScope = "notetype"
     tag_all: list[str] = Field(default_factory=list)
     tag_updated: list[str] = Field(default_factory=list)
+    include_learning_progress: bool = True
+    notes_update: Literal["newer", "always", "never"] | None = None
+    note_types_update: Literal["newer", "always", "never"] = "newer"
 
 
 FileInspectOut = Annotated[

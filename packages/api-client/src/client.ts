@@ -198,6 +198,9 @@ export type FszImportOptions = {
   match_scope?: "notetype" | "notetype_and_deck";
   tag_all?: string[];
   tag_updated?: string[];
+  include_learning_progress?: boolean;
+  notes_update?: "newer" | "always" | "never" | null;
+  note_types_update?: "newer" | "always" | "never";
 };
 export type FszProgress = Schemas["FszcProgressOut"];
 export type FszcImportOptions = {
@@ -715,6 +718,7 @@ export interface FsrsCardsClient {
     options: {
       mode: FszExportMode;
       includeMedia: boolean;
+      includePresets?: boolean;
       progressId?: string;
     },
     signal?: AbortSignal,
@@ -734,6 +738,7 @@ export interface FsrsCardsClient {
       scope: DeckExportScope;
       mode: FszExportMode;
       includeMedia: boolean;
+      includePresets?: boolean;
       progressId?: string;
     },
     signal?: AbortSignal,
@@ -1700,6 +1705,7 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         body: JSON.stringify({
           mode: options.mode,
           include_media: options.includeMedia,
+          include_presets: options.includePresets ?? true,
           progress_id: options.progressId ?? null,
         }),
         signal,
@@ -1761,6 +1767,7 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
           scope: options.scope,
           mode: options.mode,
           include_media: options.includeMedia,
+          include_presets: options.includePresets ?? true,
           progress_id: options.progressId ?? null,
         }),
         signal,

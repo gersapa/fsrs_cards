@@ -427,6 +427,7 @@ def export_archive(
     deck_ids: set[UUID] | None = None,
     kind: str = "collection",
     scope: Mapping[str, Any] | None = None,
+    include_presets: bool = True,
 ) -> ArchiveExportBundle:
     if mode not in ("full", "fresh"):
         raise ValueError("mode must be 'full' or 'fresh'")
@@ -451,6 +452,17 @@ def export_archive(
                     if mode == "fresh"
                     else fmt.SECTION_NAMES
                 )
+                if not include_presets:
+                    section_names = tuple(
+                        name
+                        for name in section_names
+                        if name
+                        not in {
+                            "presets",
+                            "preset_options",
+                            "preset_optimizations",
+                        }
+                    )
                 selection = (
                     _scope_selection(
                         session,

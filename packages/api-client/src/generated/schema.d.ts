@@ -4934,6 +4934,11 @@ export interface components {
              */
             include_media: boolean;
             /**
+             * Include Presets
+             * @default true
+             */
+            include_presets: boolean;
+            /**
              * Mode
              * @default full
              * @enum {string}
@@ -5135,6 +5140,11 @@ export interface components {
              * @default true
              */
             include_media: boolean;
+            /**
+             * Include Presets
+             * @default true
+             */
+            include_presets: boolean;
             /**
              * Mode
              * @default full

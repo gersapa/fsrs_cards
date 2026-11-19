@@ -70,6 +70,14 @@ class StoredImportReport:
 
 def group_action_counts(report: ImportReport) -> dict[str, int]:
     """Exact New/Updated/Skipped/Failed counts for the unified log."""
+    if not report.details:
+        # Restore and older code paths only report aggregate counts.
+        return {
+            "new": report.added,
+            "updated": report.updated,
+            "skipped": report.ignored + report.unchanged,
+            "failed": report.errors_total,
+        }
     counts = {"new": 0, "updated": 0, "skipped": 0, "failed": 0}
     for detail in report.details:
         counts[detail.action] = counts.get(detail.action, 0) + 1

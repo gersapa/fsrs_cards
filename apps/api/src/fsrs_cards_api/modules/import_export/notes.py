@@ -158,6 +158,9 @@ class NoteImportOptions:
     # One UnitOfWork for the whole run: row savepoints skip bad rows and any
     # cancel/fatal error rolls back every row.
     single_transaction: bool = False
+    # Archive merge "If newer": only update a matched note when the incoming
+    # revision is strictly newer than the local one.
+    update_only_if_newer: bool = False
 
 
 @dataclass(slots=True)
@@ -899,6 +902,24 @@ def _update_note(
                 deck=deck_label,
                 code="preserved",
                 message="the note already exists",
+            )
+        )
+        return
+
+    if options.update_only_if_newer and (
+        item.revision is None or item.revision <= candidate.revision
+    ):
+        report.unchanged += 1
+        report.detail(
+            ImportDetail(
+                row=item.row,
+                action="skipped",
+                note_id=candidate.note_id,
+                guid=candidate.guid,
+                note_type=note_type.key,
+                deck=deck_label,
+                code="not_newer",
+                message="the local note is not older than the archive copy",
             )
         )
         return

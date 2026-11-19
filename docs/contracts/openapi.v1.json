@@ -4731,6 +4731,11 @@
             "title": "Include Media",
             "type": "boolean"
           },
+          "include_presets": {
+            "default": true,
+            "title": "Include Presets",
+            "type": "boolean"
+          },
           "mode": {
             "default": "full",
             "enum": [
@@ -5216,6 +5221,11 @@
           "include_media": {
             "default": true,
             "title": "Include Media",
+            "type": "boolean"
+          },
+          "include_presets": {
+            "default": true,
+            "title": "Include Presets",
             "type": "boolean"
           },
           "mode": {

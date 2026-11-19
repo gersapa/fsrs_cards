@@ -418,6 +418,7 @@ class TransferService:
         *,
         mode: str,
         include_media: bool,
+        include_presets: bool = True,
         progress_id: str | None = None,
     ) -> ArchiveExportBundle:
         reporter = (
@@ -431,6 +432,7 @@ class TransferService:
                 user_id,
                 mode=mode,
                 include_media=include_media,
+                include_presets=include_presets,
                 media_service=self._media,
                 now=self._clock.now_utc(),
                 reporter=reporter,
@@ -454,6 +456,7 @@ class TransferService:
         scope: DeckScope | NotesScope | SearchScope,
         mode: str,
         include_media: bool,
+        include_presets: bool = True,
         progress_id: str | None = None,
     ) -> ArchiveExportBundle:
         note_ids, deck_ids, scope_meta = self._resolve_json_scope(
@@ -478,6 +481,7 @@ class TransferService:
                 deck_ids=deck_ids,
                 kind=kind,
                 scope=scope_meta,
+                include_presets=include_presets,
             )
         except ArchiveCancelled:
             if reporter is not None:
@@ -736,6 +740,9 @@ class TransferService:
         tag_updated: tuple[str, ...],
         progress_id: str | None = None,
         expected_kind: str | None = None,
+        include_learning_progress: bool = True,
+        notes_update: str | None = None,
+        note_types_update: str = "newer",
     ) -> tuple[str, ImportReport, dict[str, int]]:
         reporter = (
             self._progress.begin(user_id, progress_id)
@@ -762,6 +769,11 @@ class TransferService:
                     user_id,
                     loaded,
                     reporter=reporter,
+                    include_learning_progress=include_learning_progress,
+                    target_default_preset_id=self._target_default_preset(
+                        user_id
+                    ),
+                    note_types_update=note_types_update,
                 )
             else:
                 report, counts = merge_archive(
@@ -775,6 +787,8 @@ class TransferService:
                     tag_all=tag_all,
                     tag_updated=tag_updated,
                     reporter=reporter,
+                    notes_update=notes_update,
+                    note_types_update=note_types_update,
                 )
         except ArchiveCancelled:
             if reporter is not None:
@@ -803,6 +817,9 @@ class TransferService:
         tag_all: tuple[str, ...],
         tag_updated: tuple[str, ...],
         progress_id: str | None = None,
+        include_learning_progress: bool = True,
+        notes_update: str | None = None,
+        note_types_update: str = "newer",
     ) -> tuple[str, ImportReport, dict[str, int]]:
         return self.import_fsz(
             user_id,
@@ -813,8 +830,17 @@ class TransferService:
             tag_all=tag_all,
             tag_updated=tag_updated,
             progress_id=progress_id,
+            include_learning_progress=include_learning_progress,
+            notes_update=notes_update,
+            note_types_update=note_types_update,
             expected_kind="deck",
         )
+
+    def _target_default_preset(self, user_id: UserId) -> UUID | None:
+        try:
+            return self._content.default_preset_id(user_id)
+        except Exception:  # noqa: BLE001 - empty library fallback
+            return None
 
     def fsz_progress(
         self, user_id: UserId, progress_id: str
