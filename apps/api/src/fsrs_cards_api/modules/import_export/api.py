@@ -17,10 +17,15 @@ from fsrs_cards_api.modules.import_export.csv import (
 )
 from fsrs_cards_api.modules.import_export.notes import ImportIssue, ImportReport
 from fsrs_cards_api.modules.import_export.progress import ProgressSnapshot
+from fsrs_cards_api.modules.import_export.reports import (
+    StoredImportReport,
+    group_action_counts,
+)
 from fsrs_cards_api.modules.import_export.schemas import (
     CsvImportSchema,
     ExportCsvRequest,
     ExportJsonRequest,
+    FileInspectOut,
     FszcImportOptionsSchema,
     FszcInspectOut,
     FszcProgressOut,
@@ -31,6 +36,8 @@ from fsrs_cards_api.modules.import_export.schemas import (
     FszSectionOut,
     FszSummaryOut,
     ImportDetailOut,
+    ImportGroupOut,
+    ImportGroupsOut,
     ImportInspectOut,
     ImportInspectSchema,
     ImportIssueOut,
@@ -65,16 +72,48 @@ def _issue(issue: ImportIssue) -> ImportIssueOut:
     )
 
 
+def _detail(detail: Any) -> ImportDetailOut:
+    return ImportDetailOut(
+        row=detail.row,
+        action=detail.action,
+        note_id=detail.note_id,
+        guid=detail.guid,
+        note_type=detail.note_type,
+        deck=detail.deck,
+        code=detail.code,
+        message=detail.message,
+    )
+
+
+def _groups(entry: StoredImportReport) -> ImportGroupsOut:
+    counts = group_action_counts(entry.report)
+    groups: dict[str, ImportGroupOut] = {}
+    for action in ("new", "updated", "skipped", "failed"):
+        note_ids = entry.note_ids(action)
+        details = entry.details_for(action)
+        groups[action] = ImportGroupOut(
+            count=counts.get(action, 0),
+            note_ids=note_ids[:200],
+            note_ids_total=len(note_ids),
+            details=[_detail(item) for item in details[:200]],
+        )
+    return ImportGroupsOut(**groups)
+
+
 def _report(
     format: str,
     report: ImportReport,
     *,
     mode: str | None = None,
     counts: dict[str, int] | None = None,
+    report_id: str | None = None,
+    rolled_back: bool = False,
+    groups: ImportGroupsOut | None = None,
 ) -> ImportReportOut:
     return ImportReportOut(
         format=format,  # type: ignore[arg-type]
         mode=mode,
+        report_id=report_id,
         added=report.added,
         updated=report.updated,
         unchanged=report.unchanged,
@@ -82,6 +121,7 @@ def _report(
         skipped=report.skipped,
         total_rows=report.total_rows,
         cancelled=report.cancelled,
+        rolled_back=rolled_back,
         counts=counts
         or {
             "notes": report.added + report.updated,
@@ -91,19 +131,30 @@ def _report(
         errors_total=report.errors_total,
         errors_truncated=report.errors_truncated,
         warnings=[_issue(item) for item in report.warnings[:100]],
-        details=[
-            ImportDetailOut(
-                row=detail.row,
-                action=detail.action,
-                note_id=detail.note_id,
-                guid=detail.guid,
-                note_type=detail.note_type,
-                deck=detail.deck,
-                code=detail.code,
-                message=detail.message,
-            )
-            for detail in report.details[:200]
-        ],
+        details=[_detail(detail) for detail in report.details[:200]],
+        groups=groups,
+    )
+
+
+def _stored(
+    service: TransferService,
+    user: Any,
+    report: ImportReport,
+    *,
+    format: str,
+    mode: str | None = None,
+    counts: dict[str, int] | None = None,
+) -> ImportReportOut:
+    report_id = service.store_report(user, report, format=format)
+    entry = service.get_report(user, report_id)
+    return _report(
+        format,
+        report,
+        mode=mode,
+        counts=counts,
+        report_id=report_id,
+        rolled_back=report.cancelled,
+        groups=_groups(entry),
     )
 
 
@@ -158,6 +209,56 @@ def inspect_import(
     )
 
 
+@router.post("/import/inspect/file", response_model=FileInspectOut)
+def inspect_import_file(
+    user: LocalUserDep,
+    service: ServiceDep,
+    file: Annotated[UploadFile, File(description="Import file")],
+    note_type: Annotated[str | None, Form(max_length=40)] = None,
+    delimiter: Annotated[str | None, Form(max_length=1)] = None,
+    has_header: Annotated[bool | None, Form()] = None,
+) -> FileInspectOut:
+    return service.inspect_file(
+        user,
+        file.file,
+        filename=file.filename,
+        note_type_key=note_type,
+        delimiter=delimiter,
+        has_header=has_header,
+    )
+
+
+@router.get("/import/reports/{report_id}", response_model=ImportReportOut)
+def get_import_report(
+    user: LocalUserDep,
+    service: ServiceDep,
+    report_id: str,
+) -> ImportReportOut:
+    entry = service.get_report(user, report_id)
+    return _report(
+        entry.format,
+        entry.report,
+        report_id=report_id,
+        rolled_back=entry.report.cancelled,
+        groups=_groups(entry),
+    )
+
+
+@router.get(
+    "/import/reports/{report_id}/log.csv",
+    response_class=PlainTextResponse,
+)
+def get_import_report_log(
+    user: LocalUserDep,
+    service: ServiceDep,
+    report_id: str,
+) -> PlainTextResponse:
+    return PlainTextResponse(
+        service.report_log_csv(user, report_id),
+        media_type="text/csv",
+    )
+
+
 @router.post("/import/csv", response_model=ImportReportOut)
 def import_csv(
     payload: CsvImportSchema,
@@ -201,7 +302,7 @@ def import_csv(
         ),
         progress_id=payload.progress_id,
     )
-    return _report("csv", report)
+    return _stored(service, user, report, format="csv")
 
 
 @router.get("/import/csv/progress/{progress_id}", response_model=FszcProgressOut)
@@ -246,7 +347,7 @@ def import_fszc(
     report, counts = service.import_fszc(
         user, file.file, options=parsed, progress_id=progress_id
     )
-    return _report("fszc", report, counts=counts)
+    return _stored(service, user, report, format="fszc", counts=counts)
 
 
 ProgressId = Annotated[
@@ -304,7 +405,9 @@ def import_library_json(
         tag_all=tuple(payload.tag_all),
         tag_updated=tuple(payload.tag_updated),
     )
-    return _report("library-json", report, mode=mode, counts=counts)
+    return _stored(
+        service, user, report, format="library-json", mode=mode, counts=counts
+    )
 
 
 @router.get("/export/note-type", response_model=NoteTypeDocumentOut)
@@ -497,7 +600,7 @@ def import_fsz(
         progress_id=progress_id,
         expected_kind="collection",
     )
-    return _report("fsz", report, mode=mode, counts=counts)
+    return _stored(service, user, report, format="fsz", mode=mode, counts=counts)
 
 
 @router.get(
@@ -619,7 +722,7 @@ def import_fszd(
         tag_updated=tuple(parsed.tag_updated),
         progress_id=progress_id,
     )
-    return _report("fszd", report, mode=mode, counts=counts)
+    return _stored(service, user, report, format="fszd", mode=mode, counts=counts)
 
 
 @router.get(

@@ -1022,6 +1022,56 @@
         "title": "Body_inspect_fszd_v1_import_fszd_inspect_post",
         "type": "object"
       },
+      "Body_inspect_import_file_v1_import_inspect_file_post": {
+        "properties": {
+          "delimiter": {
+            "anyOf": [
+              {
+                "maxLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delimiter"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "Import file",
+            "title": "File",
+            "type": "string"
+          },
+          "has_header": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Header"
+          },
+          "note_type": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Type"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_inspect_import_file_v1_import_inspect_file_post",
+        "type": "object"
+      },
       "Body_upload_media_v1_media_post": {
         "properties": {
           "file": {
@@ -5872,6 +5922,55 @@
         "title": "ImportDetailOut",
         "type": "object"
       },
+      "ImportGroupOut": {
+        "properties": {
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/ImportDetailOut"
+            },
+            "title": "Details",
+            "type": "array"
+          },
+          "note_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Note Ids",
+            "type": "array"
+          },
+          "note_ids_total": {
+            "default": 0,
+            "title": "Note Ids Total",
+            "type": "integer"
+          }
+        },
+        "title": "ImportGroupOut",
+        "type": "object"
+      },
+      "ImportGroupsOut": {
+        "properties": {
+          "failed": {
+            "$ref": "#/components/schemas/ImportGroupOut"
+          },
+          "new": {
+            "$ref": "#/components/schemas/ImportGroupOut"
+          },
+          "skipped": {
+            "$ref": "#/components/schemas/ImportGroupOut"
+          },
+          "updated": {
+            "$ref": "#/components/schemas/ImportGroupOut"
+          }
+        },
+        "title": "ImportGroupsOut",
+        "type": "object"
+      },
       "ImportInspectSchema": {
         "properties": {
           "content": {
@@ -6026,6 +6125,16 @@
             "title": "Format",
             "type": "string"
           },
+          "groups": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportGroupsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ignored": {
             "default": 0,
             "title": "Ignored",
@@ -6041,6 +6150,22 @@
               }
             ],
             "title": "Mode"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Id"
+          },
+          "rolled_back": {
+            "default": false,
+            "title": "Rolled Back",
+            "type": "boolean"
           },
           "skipped": {
             "default": 0,
@@ -19776,6 +19901,76 @@
         ]
       }
     },
+    "/v1/import/inspect/file": {
+      "post": {
+        "operationId": "inspect_import_file_v1_import_inspect_file_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_inspect_import_file_v1_import_inspect_file_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "csv": "#/components/schemas/CsvInspectOut",
+                      "fsz": "#/components/schemas/FszInspectOut",
+                      "fszc": "#/components/schemas/FszcInspectOut",
+                      "fszd": "#/components/schemas/FszInspectOut",
+                      "library-json": "#/components/schemas/LibraryJsonInspectOut"
+                    },
+                    "propertyName": "format"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CsvInspectOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LibraryJsonInspectOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FszInspectOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FszcInspectOut"
+                    }
+                  ],
+                  "title": "Response Inspect Import File V1 Import Inspect File Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Inspect Import File",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
     "/v1/import/library-json": {
       "post": {
         "operationId": "import_library_json_v1_import_library_json_post",
@@ -19909,6 +20104,100 @@
           }
         ],
         "summary": "Inspect Note Type Import",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/reports/{report_id}": {
+      "get": {
+        "operationId": "get_import_report_v1_import_reports__report_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get Import Report",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/reports/{report_id}/log.csv": {
+      "get": {
+        "operationId": "get_import_report_log_v1_import_reports__report_id__log_csv_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get Import Report Log",
         "tags": [
           "transfer"
         ]

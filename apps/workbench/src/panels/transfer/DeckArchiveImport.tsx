@@ -32,6 +32,7 @@ const EMPTY_REPORT: ImportReport = {
   errors_truncated: false,
   warnings: [],
   cancelled: false,
+  rolled_back: false,
 };
 
 interface DeckArchiveImportProps {

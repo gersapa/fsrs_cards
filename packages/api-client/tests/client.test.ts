@@ -733,6 +733,91 @@ describe("createFsrsCardsClient", () => {
     );
   });
 
+  it("inspects files and reads stored import reports", async () => {
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, _init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/v1/import/inspect/file")) {
+          return new Response(
+            JSON.stringify({
+              format: "csv",
+              delimiter: ",",
+              delimiter_guessed: false,
+              has_header: true,
+              column_count: 2,
+              columns: [],
+              preview: [],
+              data_row_count: 1,
+              blank_row_count: 0,
+              warnings: [],
+              header: null,
+            }),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            },
+          );
+        }
+        if (url.endsWith("/log.csv")) {
+          return new Response("row,action\n", {
+            status: 200,
+            headers: { "Content-Type": "text/csv" },
+          });
+        }
+        if (url.includes("/v1/import/reports/")) {
+          return new Response(
+            JSON.stringify({
+              format: "csv",
+              added: 1,
+              updated: 0,
+              unchanged: 0,
+              ignored: 0,
+              skipped: 0,
+              total_rows: 1,
+              cancelled: false,
+              rolled_back: false,
+              counts: {},
+              errors: [],
+              errors_total: 0,
+              errors_truncated: false,
+              warnings: [],
+            }),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            },
+          );
+        }
+        throw new Error(`unexpected request ${url}`);
+      },
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const file = new File(["front,back\nQ,A\n"], "notes.csv", {
+      type: "text/csv",
+    });
+    const inspection = await client.inspectImportFile(file, {
+      noteType: "basic",
+      hasHeader: true,
+    });
+    expect(inspection.format).toBe("csv");
+    const request = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
+    const form = request?.body as FormData;
+    expect(form.get("note_type")).toBe("basic");
+    expect(form.get("has_header")).toBe("true");
+
+    const report = await client.getImportReport("a".repeat(32));
+    expect(report.added).toBe(1);
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(
+      `/api/v1/import/reports/${"a".repeat(32)}`,
+    );
+
+    const log = await client.getImportReportLog("a".repeat(32));
+    expect(log).toContain("row,action");
+  });
+
   it("sends the configured bearer token on JSON and text requests", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
       String(input).includes("/v1/export/csv")

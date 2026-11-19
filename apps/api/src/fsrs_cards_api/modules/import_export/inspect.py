@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from fsrs_cards_api.modules.content.service import ContentService
 
+from .archive_import import ArchiveInspection
 from .csv import inspect_csv
 from .csv_parse import ParsedCsv
 from .errors import (
@@ -27,6 +28,8 @@ from .library_json import (
 from .schemas import (
     CsvHeaderOut,
     CsvInspectOut,
+    FszInspectOut,
+    FszSectionOut,
     ImportInspectOut,
     InspectColumnOut,
     InspectNotePreviewOut,
@@ -112,6 +115,49 @@ def _csv_inspect(parsed: ParsedCsv) -> CsvInspectOut:
         blank_row_count=parsed.blank_count,
         warnings=list(parsed.warnings),
         header=_csv_header(parsed),
+    )
+
+
+def archive_inspect_out(
+    inspection: ArchiveInspection,
+    *,
+    format: str = "fsz",
+) -> FszInspectOut:
+    manifest = inspection.manifest
+    return FszInspectOut(
+        format=format,  # type: ignore[arg-type]
+        format_version=manifest.format_version,
+        schema_version=manifest.schema_version,
+        exported_at=manifest.exported_at,
+        mode=manifest.mode,
+        kind=manifest.kind,  # type: ignore[arg-type]
+        scope=dict(manifest.scope) if manifest.scope is not None else None,
+        counts=dict(manifest.counts),
+        media_included=manifest.media_included,
+        media_count=inspection.media_count,
+        media_bytes=inspection.media_bytes,
+        container_size=inspection.container_size,
+        can_restore=inspection.can_restore,
+        sections=[
+            FszSectionOut(
+                name=meta.name,
+                part=meta.part,
+                parts=meta.parts,
+                records=meta.records,
+                bytes=meta.bytes,
+            )
+            for meta in inspection.sections
+        ],
+        notes_preview=[
+            InspectNotePreviewOut(
+                note_type=item.get("note_type"),
+                deck=item.get("deck"),
+                first_field=item.get("first_field", ""),
+                tags=list(item.get("tags") or []),
+            )
+            for item in inspection.notes_preview
+        ],
+        warnings=list(inspection.warnings),
     )
 
 

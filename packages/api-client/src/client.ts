@@ -176,6 +176,11 @@ export type ImportInspect = Schemas["ImportInspectSchema"];
 export type CsvInspectOut = Schemas["CsvInspectOut"];
 export type LibraryJsonInspectOut = Schemas["LibraryJsonInspectOut"];
 export type ImportInspectOut = CsvInspectOut | LibraryJsonInspectOut;
+export type FileInspectOut =
+  | CsvInspectOut
+  | LibraryJsonInspectOut
+  | FszInspectOut
+  | FszcInspectOut;
 export type ImportReport = Schemas["ImportReportOut"];
 export type CsvImport = Schemas["CsvImportSchema"];
 export type LibraryJsonImport = Schemas["LibraryJsonImportSchema"];
@@ -678,6 +683,16 @@ export interface FsrsCardsClient {
     includeGuid?: boolean;
   }): Promise<string>;
   inspectImport(body: ImportInspect): Promise<ImportInspectOut>;
+  inspectImportFile(
+    file: File,
+    options?: {
+      noteType?: string;
+      delimiter?: string;
+      hasHeader?: boolean;
+    },
+  ): Promise<FileInspectOut>;
+  getImportReport(reportId: string): Promise<ImportReport>;
+  getImportReportLog(reportId: string): Promise<string>;
   importCsv(body: CsvImport): Promise<ImportReport>;
   importLibraryJson(body: LibraryJsonImport): Promise<ImportReport>;
   inspectFszc(file: File): Promise<FszcInspectOut>;
@@ -1591,6 +1606,31 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       ),
     inspectImport: (body) =>
       call<ImportInspectOut>("/v1/import/inspect", jsonBody("POST", body)),
+    inspectImportFile: (file, options) => {
+      const form = new FormData();
+      form.append("file", file, file.name || "import");
+      if (options?.noteType) {
+        form.append("note_type", options.noteType);
+      }
+      if (options?.delimiter) {
+        form.append("delimiter", options.delimiter);
+      }
+      if (options?.hasHeader !== undefined) {
+        form.append("has_header", String(options.hasHeader));
+      }
+      return call<FileInspectOut>("/v1/import/inspect/file", {
+        method: "POST",
+        body: form,
+      });
+    },
+    getImportReport: (reportId) =>
+      call<ImportReport>(
+        `/v1/import/reports/${encodeURIComponent(reportId)}`,
+      ),
+    getImportReportLog: (reportId) =>
+      callText(
+        `/v1/import/reports/${encodeURIComponent(reportId)}/log.csv`,
+      ),
     importCsv: (body) =>
       call<ImportReport>("/v1/import/csv", jsonBody("POST", body)),
     importLibraryJson: (body) =>

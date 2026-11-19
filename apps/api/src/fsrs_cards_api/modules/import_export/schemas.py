@@ -257,9 +257,24 @@ class ImportDetailOut(BaseModel):
     message: str | None = None
 
 
+class ImportGroupOut(BaseModel):
+    count: int = 0
+    note_ids: list[UUID] = Field(default_factory=list)
+    note_ids_total: int = 0
+    details: list[ImportDetailOut] = Field(default_factory=list)
+
+
+class ImportGroupsOut(BaseModel):
+    new: ImportGroupOut = Field(default_factory=ImportGroupOut)
+    updated: ImportGroupOut = Field(default_factory=ImportGroupOut)
+    skipped: ImportGroupOut = Field(default_factory=ImportGroupOut)
+    failed: ImportGroupOut = Field(default_factory=ImportGroupOut)
+
+
 class ImportReportOut(BaseModel):
     format: Literal["csv", "library-json", "fszc", "fsz", "fszd"]
     mode: str | None = None
+    report_id: str | None = None
     added: int = 0
     updated: int = 0
     unchanged: int = 0
@@ -267,12 +282,14 @@ class ImportReportOut(BaseModel):
     skipped: int = 0
     total_rows: int = 0
     cancelled: bool = False
+    rolled_back: bool = False
     counts: dict[str, int] = Field(default_factory=dict)
     errors: list[ImportIssueOut] = Field(default_factory=list)
     errors_total: int = 0
     errors_truncated: bool = False
     warnings: list[ImportIssueOut] = Field(default_factory=list)
     details: list[ImportDetailOut] = Field(default_factory=list)
+    groups: ImportGroupsOut | None = None
 
 
 # -- full collection archive (.fsz) ------------------------------------------
@@ -332,6 +349,12 @@ class FszImportOptionsSchema(BaseModel):
     match_scope: MatchScope = "notetype"
     tag_all: list[str] = Field(default_factory=list)
     tag_updated: list[str] = Field(default_factory=list)
+
+
+FileInspectOut = Annotated[
+    CsvInspectOut | LibraryJsonInspectOut | FszInspectOut | FszcInspectOut,
+    Field(discriminator="format"),
+]
 
 
 # -- portable note type files ------------------------------------------------

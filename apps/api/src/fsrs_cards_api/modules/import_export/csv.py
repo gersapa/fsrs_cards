@@ -22,6 +22,7 @@ from fsrs_cards_api.modules.content.service import ContentService
 from .csv_parse import ParsedCsv, parse_csv
 from .errors import InvalidCsvRequest
 from .notes import (
+    ImportDetail,
     ImportIssue,
     ImportReport,
     IncomingNote,
@@ -337,6 +338,15 @@ def import_csv(
         should_cancel=should_cancel,
     )
     if base_errors:
+        base_details = tuple(
+            ImportDetail(
+                row=error.row,
+                action="failed",
+                code=error.code,
+                message=error.message,
+            )
+            for error in base_errors
+        )
         report = ImportReport(
             added=report.added,
             updated=report.updated,
@@ -349,6 +359,6 @@ def import_csv(
             warnings=report.warnings,
             errors_total=report.errors_total + len(base_errors),
             cancelled=report.cancelled,
-            details=report.details,
+            details=(*base_details, *report.details),
         )
     return report

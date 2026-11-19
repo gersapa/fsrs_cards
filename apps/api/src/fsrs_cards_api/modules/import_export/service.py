@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import io
+import json
+import zipfile
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any, BinaryIO, Literal
 from uuid import UUID
 
@@ -38,6 +42,7 @@ from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.media.service import MediaService
 from fsrs_cards_api.shared.generation import bump_retrieval_generation
 
+from .archive import ARCHIVE_FORMAT
 from .archive_export import ArchiveExportBundle, export_archive
 from .archive_import import (
     inspect_archive,
@@ -53,8 +58,8 @@ from .errors import (
     ImportProgressNotFound,
     ImportValidationError,
 )
-from .fszc import FSZC_FORMAT_VERSION, import_container, parse_container
-from .inspect import inspect_import
+from .fszc import FSZC_FORMAT, FSZC_FORMAT_VERSION, import_container, parse_container
+from .inspect import archive_inspect_out, inspect_import
 from .library_json import (
     library_is_empty,
     merge_library_json,
@@ -69,10 +74,12 @@ from .note_type import (
 )
 from .notes import ImportReport, NoteImportOptions
 from .progress import ImportProgressRegistry, ProgressSnapshot
+from .reports import ImportReportRegistry, StoredImportReport
 from .schemas import (
     CollectionScope,
     DeckScope,
     ExportScopeType,
+    FileInspectOut,
     FszcImportOptionsSchema,
     FszcInspectOut,
     FszcNoteTypeOut,
@@ -273,12 +280,14 @@ class TransferService:
         clock: Clock,
         media: MediaService,
         progress: ImportProgressRegistry | None = None,
+        reports: ImportReportRegistry | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._content = content
         self._clock = clock
         self._media = media
         self._progress = progress or ImportProgressRegistry()
+        self._reports = reports or ImportReportRegistry()
 
     def export_json(
         self,
@@ -498,6 +507,160 @@ class TransferService:
         return self.inspect_fsz(
             user_id, fileobj, expected_kind="deck"
         )
+
+    # -- unified file inspection -------------------------------------------
+
+    _EXTENSIONS = {
+        "csv": {".csv", ".tsv", ".txt"},
+        "json": {".json"},
+        "fsz": {".fsz"},
+        "fszd": {".fszd"},
+        "fszc": {".fszc"},
+    }
+
+    def inspect_file(
+        self,
+        user_id: UserId,
+        fileobj: BinaryIO,
+        *,
+        filename: str | None = None,
+        note_type_key: str | None = None,
+        delimiter: str | None = None,
+        has_header: bool | None = None,
+    ) -> FileInspectOut:
+        """Sniff an uploaded file and return the format-specific inspection.
+
+        The extension only produces a warning: the ZIP manifest or the text
+        shape decides the format.
+        """
+        data = fileobj.read()
+        if not data:
+            raise ImportValidationError("the file is empty")
+        extension = Path(filename or "").suffix.lower()
+        if data[:2] == b"PK":
+            return self._inspect_zip(user_id, data, extension)
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise ImportValidationError(
+                "the file is not UTF-8 text; archives must be .fsz, .fszd, "
+                "or .fszc"
+            ) from exc
+        if text.lstrip().startswith("{"):
+            out = self.inspect_import(
+                user_id,
+                content=text,
+                note_type_key=note_type_key,
+                delimiter=delimiter,
+                has_header=has_header,
+            )
+            self._warn_extension(out, extension, "json")
+            return out
+        out = self.inspect_import(
+            user_id,
+            content=text,
+            note_type_key=note_type_key,
+            delimiter=delimiter,
+            has_header=has_header,
+        )
+        self._warn_extension(out, extension, "csv")
+        return out
+
+    def _inspect_zip(
+        self, user_id: UserId, data: bytes, extension: str
+    ) -> FileInspectOut:
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                names = archive.namelist()
+                manifest_name = next(
+                    (
+                        name
+                        for name in names
+                        if name.rstrip("/").endswith("manifest.json")
+                    ),
+                    None,
+                )
+                if manifest_name is None:
+                    raise ImportValidationError(
+                        "The archive has no manifest.json."
+                    )
+                payload = json.loads(archive.read(manifest_name))
+        except (zipfile.BadZipFile, json.JSONDecodeError) as exc:
+            raise ImportValidationError(
+                f"The archive could not be read: {exc}"
+            ) from exc
+        if not isinstance(payload, dict):
+            raise ImportValidationError(
+                "The archive manifest must be a JSON object."
+            )
+        fmt = payload.get("format")
+        if fmt == FSZC_FORMAT:
+            container_out = self.inspect_fszc(user_id, io.BytesIO(data))
+            self._warn_extension(container_out, extension, "fszc")
+            return container_out
+        if fmt == ARCHIVE_FORMAT:
+            kind = payload.get("kind", "collection")
+            if kind == "collection":
+                collection_out = archive_inspect_out(
+                    self.inspect_fsz(
+                        user_id,
+                        io.BytesIO(data),
+                        expected_kind="collection",
+                    )
+                )
+                self._warn_extension(collection_out, extension, "fsz")
+                return collection_out
+            deck_out = archive_inspect_out(
+                self.inspect_fszd(user_id, io.BytesIO(data)),
+                format="fszd",
+            )
+            self._warn_extension(deck_out, extension, "fszd")
+            return deck_out
+        raise ImportValidationError(
+            f"unsupported archive format {fmt!r}"
+        )
+
+    def _warn_extension(
+        self, out: Any, extension: str, detected: str
+    ) -> None:
+        if not extension or extension in self._EXTENSIONS[detected]:
+            return
+        warnings = getattr(out, "warnings", None)
+        if warnings is None:
+            return
+        warnings.append(
+            f"The file extension {extension!r} does not match the "
+            f"{detected} content; the file will be handled as {detected}."
+        )
+
+    # -- import reports -----------------------------------------------------
+
+    def store_report(
+        self,
+        user_id: UserId,
+        report: ImportReport,
+        *,
+        format: str,
+    ) -> str:
+        return self._reports.store(user_id, report, format=format)
+
+    def get_report(
+        self, user_id: UserId, report_id: str
+    ) -> StoredImportReport:
+        entry = self._reports.get(user_id, report_id)
+        if entry is None:
+            raise ImportProgressNotFound(
+                "the import report id is unknown or expired"
+            )
+        return entry
+
+    def report_log_csv(self, user_id: UserId, report_id: str) -> str:
+        log = self._reports.log_csv(user_id, report_id)
+        if log is None:
+            raise ImportProgressNotFound(
+                "the import report id is unknown or expired"
+            )
+        return log
 
     def import_fsz(
         self,

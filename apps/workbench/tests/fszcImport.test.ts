@@ -23,6 +23,7 @@ function report(overrides: Partial<ImportReport> = {}): ImportReport {
     warnings: [],
     errors_total: 0,
     errors_truncated: false,
+    rolled_back: false,
     ...overrides,
   };
 }

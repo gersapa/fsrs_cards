@@ -1769,3 +1769,157 @@ def test_csv_progress_and_cancel_aliases(
     assert cancelled.done is True
     with pytest.raises(ImportProgressNotFound):
         transfer.csv_progress(user, "unknownprogress1")  # type: ignore[arg-type]
+
+
+# -- Slice 2: unified inspect and import reports -----------------------------
+
+
+def _fszc_v1_bytes() -> bytes:
+    manifest = {
+        "format": "fsrs-cards-container",
+        "format_version": 1,
+        "note_type": "Uworld",
+        "record_count": 1,
+        "media": [],
+    }
+    record = {
+        "source_id": "uw-1",
+        "fields": {"front": "Question"},
+        "tags": [],
+    }
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", json.dumps(manifest))
+        archive.writestr("records/0001.json", json.dumps(record))
+    return buffer.getvalue()
+
+
+def _export_bytes(bundle) -> bytes:
+    try:
+        return bundle.fileobj.read()
+    finally:
+        bundle.close()
+
+
+def test_inspect_file_dispatches_each_format(
+    client: TestClient,
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user)
+    response = client.post(
+        "/v1/import/inspect/file",
+        files={"file": ("notes.csv", b"front,back\nQ,A\n", "text/csv")},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["format"] == "csv"
+
+    archive = _export_bytes(
+        transfer.export_fsz(
+            user, mode="full", include_media=True  # type: ignore[arg-type]
+        )
+    )
+    response = client.post(
+        "/v1/import/inspect/file",
+        files={"file": ("library.fsz", archive, "application/zip")},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["format"] == "fsz"
+
+    deck_archive = _export_bytes(
+        transfer.export_fszd(
+            user,  # type: ignore[arg-type]
+            scope=DeckScope(kind="deck", deck_id=deck.id),
+            mode="full",
+            include_media=True,
+        )
+    )
+    response = client.post(
+        "/v1/import/inspect/file",
+        files={"file": ("deck.fszd", deck_archive, "application/zip")},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["format"] == "fszd"
+
+    response = client.post(
+        "/v1/import/inspect/file",
+        files={"file": ("uworld.fszc", _fszc_v1_bytes(), "application/zip")},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["format"] == "fszc"
+
+    document = json.dumps(transfer.export_json(user)).encode("utf-8")  # type: ignore[arg-type]
+    response = client.post(
+        "/v1/import/inspect/file",
+        files={"file": ("library.json", document, "application/json")},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["format"] == "library-json"
+
+
+def test_inspect_file_warns_when_the_extension_mismatches(
+    client: TestClient,
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    _deck(content, user)
+    archive = _export_bytes(
+        transfer.export_fsz(
+            user, mode="full", include_media=True  # type: ignore[arg-type]
+        )
+    )
+    response = client.post(
+        "/v1/import/inspect/file",
+        files={"file": ("library.csv", archive, "text/csv")},
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["format"] == "fsz"
+    assert any("does not match" in item for item in payload["warnings"])
+
+
+def test_import_report_exposes_groups_and_the_full_log(
+    client: TestClient,
+) -> None:
+    deck_id = client.get("/v1/decks").json()[0]["deck_id"]
+    rows = "\n".join(f"Question {index},Answer {index}" for index in range(250))
+    response = client.post(
+        "/v1/import/csv",
+        json={
+            "content": f"front,back\n{rows}\n",
+            "note_type": "basic",
+            "deck_id": deck_id,
+            "field_columns": [0, 1],
+            "existing_notes": "update",
+            "match_scope": "notetype",
+            "default_priority": 3,
+            "single_transaction": True,
+            "tag_separator": "semicolon",
+        },
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    report_id = payload["report_id"]
+    assert report_id
+    assert payload["groups"]["new"]["count"] == 250
+    assert len(payload["groups"]["new"]["details"]) == 200
+    assert len(payload["groups"]["new"]["note_ids"]) == 200
+    assert payload["groups"]["new"]["note_ids_total"] == 250
+
+    report = client.get(f"/v1/import/reports/{report_id}")
+    assert report.status_code == 200, report.text
+    assert report.json()["groups"]["new"]["count"] == 250
+
+    log = client.get(f"/v1/import/reports/{report_id}/log.csv")
+    assert log.status_code == 200, log.text
+    lines = log.text.splitlines()
+    assert len(lines) == 251
+    assert lines[0].startswith("row,action,note_id")
+
+    missing = client.get("/v1/import/reports/" + "0" * 32)
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "not_found"

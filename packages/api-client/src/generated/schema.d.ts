@@ -1465,6 +1465,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/import/inspect/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inspect Import File */
+        post: operations["inspect_import_file_v1_import_inspect_file_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/import/library-json": {
         parameters: {
             query?: never;
@@ -1510,6 +1527,40 @@ export interface paths {
         put?: never;
         /** Inspect Note Type Import */
         post: operations["inspect_note_type_import_v1_import_note_type_inspect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/reports/{report_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Import Report */
+        get: operations["get_import_report_v1_import_reports__report_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/reports/{report_id}/log.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Import Report Log */
+        get: operations["get_import_report_log_v1_import_reports__report_id__log_csv_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3472,6 +3523,20 @@ export interface components {
              */
             file: string;
         };
+        /** Body_inspect_import_file_v1_import_inspect_file_post */
+        Body_inspect_import_file_v1_import_inspect_file_post: {
+            /** Delimiter */
+            delimiter?: string | null;
+            /**
+             * File
+             * @description Import file
+             */
+            file: string;
+            /** Has Header */
+            has_header?: boolean | null;
+            /** Note Type */
+            note_type?: string | null;
+        };
         /** Body_upload_media_v1_media_post */
         Body_upload_media_v1_media_post: {
             /**
@@ -4807,8 +4872,7 @@ export interface components {
             /** Exported At */
             exported_at: string;
             /**
-             * Format
-             * @default fsz
+             * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             format: "fsz" | "fszd";
@@ -4879,9 +4943,8 @@ export interface components {
             /** Field Names */
             field_names: string[];
             /**
-             * Format
-             * @default fszc
-             * @constant
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
              */
             format: "fszc";
             /** Format Version */
@@ -5230,6 +5293,30 @@ export interface components {
             /** Row */
             row?: number | null;
         };
+        /** ImportGroupOut */
+        ImportGroupOut: {
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /** Details */
+            details?: components["schemas"]["ImportDetailOut"][];
+            /** Note Ids */
+            note_ids?: string[];
+            /**
+             * Note Ids Total
+             * @default 0
+             */
+            note_ids_total: number;
+        };
+        /** ImportGroupsOut */
+        ImportGroupsOut: {
+            failed?: components["schemas"]["ImportGroupOut"];
+            new?: components["schemas"]["ImportGroupOut"];
+            skipped?: components["schemas"]["ImportGroupOut"];
+            updated?: components["schemas"]["ImportGroupOut"];
+        };
         /** ImportInspectSchema */
         ImportInspectSchema: {
             /** Content */
@@ -5289,6 +5376,7 @@ export interface components {
              * @enum {string}
              */
             format: "csv" | "library-json" | "fszc" | "fsz" | "fszd";
+            groups?: components["schemas"]["ImportGroupsOut"] | null;
             /**
              * Ignored
              * @default 0
@@ -5296,6 +5384,13 @@ export interface components {
             ignored: number;
             /** Mode */
             mode?: string | null;
+            /** Report Id */
+            report_id?: string | null;
+            /**
+             * Rolled Back
+             * @default false
+             */
+            rolled_back: boolean;
             /**
              * Skipped
              * @default 0
@@ -11673,6 +11768,39 @@ export interface operations {
             };
         };
     };
+    inspect_import_file_v1_import_inspect_file_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_inspect_import_file_v1_import_inspect_file_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvInspectOut"] | components["schemas"]["LibraryJsonInspectOut"] | components["schemas"]["FszInspectOut"] | components["schemas"]["FszcInspectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     import_library_json_v1_import_library_json_post: {
         parameters: {
             query?: never;
@@ -11759,6 +11887,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoteTypeImportInspectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_import_report_v1_import_reports__report_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_import_report_log_v1_import_reports__report_id__log_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
                 };
             };
             /** @description Validation Error */
