@@ -305,6 +305,7 @@ def load_archive(fileobj: Any) -> LoadedArchive:
             media=manifest.media,
             counts=manifest.counts,
             warnings=tuple(warnings),
+            split_set=manifest.split_set,
         )
         return LoadedArchive(
             archive=archive,

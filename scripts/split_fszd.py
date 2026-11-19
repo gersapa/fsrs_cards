@@ -21,6 +21,7 @@ import os
 import re
 import shutil
 import sys
+import uuid
 import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -30,7 +31,7 @@ from typing import Any
 FSZD_FORMAT = "fsrs-cards-archive"
 FSZD_FORMAT_VERSION = 1
 FSZD_KINDS = {"deck", "notes"}
-SET_FORMAT = "fsrs-cards-archive-set"
+SET_FORMAT = "fsrs-cards-split-set"
 SET_FORMAT_VERSION = 1
 GENERATOR = "split_fszd.py"
 
@@ -43,7 +44,7 @@ MAX_MANIFEST_BYTES = 8 * 1024 * 1024
 MAX_COMPRESSION_RATIO = 1_000
 CHUNK_RECORDS = 5_000
 FIXED_DATE_TIME = (1980, 1, 1, 0, 0, 0)
-PART_NAME = re.compile(r"^fs\d+\.fszd$")
+PART_NAME = re.compile(r"^.+\.part\d+\.fszd$")
 MEDIA_REF = re.compile(
     r"(?<![A-Za-z0-9])media:"
     r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
@@ -166,7 +167,7 @@ class PartResult:
 class SplitResult:
     source: Path
     output: Path
-    manifest: Path
+    manifest: Path | None
     parts: tuple[PartResult, ...]
     warnings: tuple[str, ...]
 
@@ -174,7 +175,7 @@ class SplitResult:
         return {
             "source": str(self.source),
             "output": str(self.output),
-            "manifest": str(self.manifest),
+            "manifest": None if self.manifest is None else str(self.manifest),
             "parts": [
                 {
                     "name": part.name,
@@ -697,6 +698,7 @@ def write_part(
     output: Path,
     *,
     index: int,
+    set_block: dict[str, Any] | None = None,
 ) -> PartResult:
     sections = _part_sections(source, plan)
     media_ids = {
@@ -709,7 +711,7 @@ def write_part(
     for row in sections.get("card_presentation_options", []):
         media_ids.update(_media_refs(row.get("text") or ""))
     media = [source.media[media_id] for media_id in sorted(media_ids) if media_id in source.media]
-    name = f"fs{index:02d}.fszd"
+    name = f"{source.base}.part{index:02d}.fszd"
     path = output / name
     section_meta: list[dict[str, Any]] = []
     counts: dict[str, int] = {}
@@ -781,6 +783,8 @@ def write_part(
                 },
             }
         )
+        if set_block is not None:
+            manifest["set"] = set_block
         archive.writestr(
             "manifest.json",
             json.dumps(
@@ -812,36 +816,49 @@ def media_byte_count(media: Sequence[SourceMedia]) -> int:
     return sum(item.byte_size for item in media if item.path)
 
 
-def _set_manifest(source: Source, parts: Sequence[PartResult], part_size: int) -> dict[str, Any]:
-    ordered = [part.sha256 for part in parts]
-    return {
+def _set_block(
+    set_id: str,
+    source: Source,
+    *,
+    part: int,
+    part_count: int,
+    parts: Sequence[PartResult] | None = None,
+) -> dict[str, Any]:
+    block: dict[str, Any] = {
         "format": SET_FORMAT,
-        "format_version": SET_FORMAT_VERSION,
+        "version": SET_FORMAT_VERSION,
+        "set_id": set_id,
         "archive_name": source.base,
-        "mode": source.manifest.get("mode"),
-        "schema_version": source.manifest.get("schema_version"),
-        "part_size": part_size,
-        "part_count": len(parts),
-        "parts": [
-            {
-                "name": part.name,
-                "size": part.size,
-                "sha256": part.sha256,
-                "notes": part.notes,
-                "cards": part.cards,
-                "review_logs": part.review_logs,
-                "media_count": part.media_count,
-                "media_bytes": part.media_bytes,
-            }
-            for part in parts
-        ],
-        "total_notes": sum(part.notes for part in parts),
-        "total_media": sum(part.media_count for part in parts),
-        "total_bytes": sum(part.size for part in parts),
-        "set_sha256": _sha256_bytes("".join(ordered).encode("ascii")),
-        "created_at": source.manifest.get("exported_at"),
-        "generator": GENERATOR,
+        "part": part,
+        "part_count": part_count,
     }
+    if parts is not None:
+        block["parts"] = [
+            {
+                "name": entry.name,
+                "size": entry.size,
+                "sha256": entry.sha256,
+                "notes": entry.notes,
+                "cards": entry.cards,
+                "media_count": entry.media_count,
+                "media_bytes": entry.media_bytes,
+            }
+            for entry in parts
+        ]
+    return block
+
+
+def _set_id(source: Source, part_size: int) -> str:
+    signature = "|".join(
+        str(row.get("guid") or row.get("note_id"))
+        for row in source.sections.get("notes", [])
+    )
+    return str(
+        uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            f"{source.base}:{part_size}:{signature}",
+        )
+    )
 
 
 def verify_part(path: Path) -> None:
@@ -888,16 +905,16 @@ def split(
             if warning not in warnings:
                 warnings.append(warning)
     destination = output_dir or source_path.parent / f"{source.base}.fszd-set"
-    manifest_path = destination / f"{source.base}.fszd-set.json"
+    part_count = len(plans)
     if dry_run:
         return SplitResult(
             source=source.path,
             output=destination,
-            manifest=manifest_path,
+            manifest=None,
             parts=tuple(
                 PartResult(
-                    name=f"fs{index:02d}.fszd",
-                    path=destination / f"fs{index:02d}.fszd",
+                    name=f"{source.base}.part{index:02d}.fszd",
+                    path=destination / f"{source.base}.part{index:02d}.fszd",
                     size=plan.estimated_size,
                     sha256="",
                     notes=plan.note_count,
@@ -917,10 +934,21 @@ def split(
     if destination.exists():
         shutil.rmtree(destination)
     destination.mkdir(parents=True)
-    parts: list[PartResult] = []
+    results: dict[int, PartResult] = {}
+    set_id = _set_id(source, part_size)
     try:
-        for index, plan in enumerate(plans, start=1):
-            part = write_part(source, plan, destination, index=index)
+        # Siblings 2..N first; part01 carries the table and is written last.
+        for index in range(2, part_count + 1):
+            block = _set_block(
+                set_id, source, part=index, part_count=part_count
+            )
+            part = write_part(
+                source,
+                plans[index - 1],
+                destination,
+                index=index,
+                set_block=block,
+            )
             if part.size > part_size:
                 raise SplitError(
                     f"{part.name} is {part.size} bytes, above the requested "
@@ -928,20 +956,44 @@ def split(
                 )
             if verify:
                 verify_part(part.path)
-            parts.append(part)
+            results[index] = part
+        results[1] = PartResult(
+            name=f"{source.base}.part01.fszd",
+            path=destination / f"{source.base}.part01.fszd",
+            size=0,
+            sha256="0" * 64,
+            notes=plans[0].note_count,
+            cards=0,
+            review_logs=0,
+            media_count=len(plans[0].media_ids),
+            media_bytes=0,
+        )
+        table = [results[index] for index in range(1, part_count + 1)]
+        first_block = _set_block(
+            set_id,
+            source,
+            part=1,
+            part_count=part_count,
+            parts=table,
+        )
+        first = write_part(
+            source,
+            plans[0],
+            destination,
+            index=1,
+            set_block=first_block,
+        )
+        if verify:
+            verify_part(first.path)
+        results[1] = first
     except BaseException:
         shutil.rmtree(destination, ignore_errors=True)
         raise
-    manifest = _set_manifest(source, parts, part_size)
-    manifest_path.write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
     return SplitResult(
         source=source.path,
         output=destination,
-        manifest=manifest_path,
-        parts=tuple(parts),
+        manifest=None,
+        parts=tuple(results[index] for index in range(1, part_count + 1)),
         warnings=tuple(warnings),
     )
 
@@ -978,7 +1030,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(result.as_dict(), ensure_ascii=False, indent=2))
     else:
         print(f"Wrote {len(result.parts)} part(s) to {result.output}")
-        print(f"Set manifest: {result.manifest}")
         for warning in result.warnings:
             print(f"warning: {warning}", file=sys.stderr)
     return 0

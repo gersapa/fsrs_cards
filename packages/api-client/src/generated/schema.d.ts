@@ -1669,6 +1669,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/import/set/begin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Begin Set Import */
+        post: operations["begin_set_import_v1_import_set_begin_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/set/{set_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Set Import */
+        get: operations["get_set_import_v1_import_set__set_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Set Import */
+        delete: operations["delete_set_import_v1_import_set__set_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/set/{set_id}/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Commit Set Import */
+        post: operations["commit_set_import_v1_import_set__set_id__commit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/set/{set_id}/parts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Set Part */
+        post: operations["add_set_part_v1_import_set__set_id__parts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/maintenance/backups": {
         parameters: {
             query?: never;
@@ -3556,6 +3625,32 @@ export interface components {
             /** Valid */
             valid: boolean;
         };
+        /** Body_add_set_part_v1_import_set__set_id__parts_post */
+        Body_add_set_part_v1_import_set__set_id__parts_post: {
+            /**
+             * File
+             * @description one part of the set
+             */
+            file: string;
+        };
+        /** Body_begin_set_import_v1_import_set_begin_post */
+        Body_begin_set_import_v1_import_set_begin_post: {
+            /**
+             * File
+             * @description part01 of the set
+             */
+            file: string;
+        };
+        /** Body_commit_set_import_v1_import_set__set_id__commit_post */
+        Body_commit_set_import_v1_import_set__set_id__commit_post: {
+            /**
+             * Options
+             * @description JSON import options
+             */
+            options: string;
+            /** Progress Id */
+            progress_id?: string | null;
+        };
         /** Body_import_fsz_v1_import_fsz_post */
         Body_import_fsz_v1_import_fsz_post: {
             /**
@@ -5027,6 +5122,7 @@ export interface components {
             } | null;
             /** Sections */
             sections?: components["schemas"]["FszSectionOut"][];
+            set?: components["schemas"]["SplitSetOut"] | null;
             /** Warnings */
             warnings?: string[];
         };
@@ -5137,6 +5233,7 @@ export interface components {
             records_without_source: number;
             /** Samples */
             samples?: components["schemas"]["FszcRecordSampleOut"][];
+            set?: components["schemas"]["SplitSetOut"] | null;
             /** Source */
             source?: string | null;
             /** Warnings */
@@ -8471,12 +8568,40 @@ export interface components {
              */
             updated_at: string;
         };
+        /** SetBeginOut */
+        SetBeginOut: {
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "fszc" | "fszd";
+            /** Part Count */
+            part_count: number;
+            /** Parts */
+            parts?: components["schemas"]["SplitSetPartOut"][];
+            /** Set Id */
+            set_id: string;
+        };
         /** SetProfilePasswordSchema */
         SetProfilePasswordSchema: {
             /** Current Password */
             current_password?: string | null;
             /** New Password */
             new_password: string;
+        };
+        /** SetStagedOut */
+        SetStagedOut: {
+            /**
+             * Complete
+             * @default false
+             */
+            complete: boolean;
+            /** Missing */
+            missing?: string[];
+            /** Set Id */
+            set_id: string;
+            /** Staged */
+            staged?: string[];
         };
         /** SettingsOut */
         SettingsOut: {
@@ -8711,6 +8836,48 @@ export interface components {
              * @default 42
              */
             seed: number;
+        };
+        /** SplitSetOut */
+        SplitSetOut: {
+            /** Archive Name */
+            archive_name: string;
+            /** Part */
+            part: number;
+            /** Part Count */
+            part_count: number;
+            /** Parts */
+            parts?: components["schemas"]["SplitSetPartOut"][];
+            /** Set Id */
+            set_id: string;
+        };
+        /** SplitSetPartOut */
+        SplitSetPartOut: {
+            /**
+             * Cards
+             * @default 0
+             */
+            cards: number;
+            /**
+             * Media Bytes
+             * @default 0
+             */
+            media_bytes: number;
+            /**
+             * Media Count
+             * @default 0
+             */
+            media_count: number;
+            /** Name */
+            name: string;
+            /**
+             * Notes
+             * @default 0
+             */
+            notes: number;
+            /** Sha256 */
+            sha256: string;
+            /** Size */
+            size: number;
         };
         /** StaleResolutionSchema */
         StaleResolutionSchema: {
@@ -12388,6 +12555,169 @@ export interface operations {
                 };
                 content: {
                     "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    begin_set_import_v1_import_set_begin_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_begin_set_import_v1_import_set_begin_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetBeginOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_set_import_v1_import_set__set_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetStagedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_set_import_v1_import_set__set_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    commit_set_import_v1_import_set__set_id__commit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["Body_commit_set_import_v1_import_set__set_id__commit_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_set_part_v1_import_set__set_id__parts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_add_set_part_v1_import_set__set_id__parts_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetStagedOut"];
                 };
             };
             /** @description Validation Error */

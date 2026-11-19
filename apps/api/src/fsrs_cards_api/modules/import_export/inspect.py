@@ -34,7 +34,10 @@ from .schemas import (
     InspectColumnOut,
     InspectNotePreviewOut,
     LibraryJsonInspectOut,
+    SplitSetOut,
+    SplitSetPartOut,
 )
+from .set_manifest import SplitSet
 
 RETIRED_NOTES_FORMAT = "fsrs-cards-notes"
 
@@ -118,6 +121,29 @@ def _csv_inspect(parsed: ParsedCsv) -> CsvInspectOut:
     )
 
 
+def split_set_out(value: SplitSet | None) -> SplitSetOut | None:
+    if value is None:
+        return None
+    return SplitSetOut(
+        set_id=value.set_id,
+        archive_name=value.archive_name,
+        part=value.part,
+        part_count=value.part_count,
+        parts=[
+            SplitSetPartOut(
+                name=entry.name,
+                size=entry.size,
+                sha256=entry.sha256,
+                notes=entry.notes,
+                cards=entry.cards,
+                media_count=entry.media_count,
+                media_bytes=entry.media_bytes,
+            )
+            for entry in value.parts
+        ],
+    )
+
+
 def archive_inspect_out(
     inspection: ArchiveInspection,
     *,
@@ -158,6 +184,7 @@ def archive_inspect_out(
             for item in inspection.notes_preview
         ],
         warnings=list(inspection.warnings),
+        set=split_set_out(inspection.manifest.split_set),
     )
 
 

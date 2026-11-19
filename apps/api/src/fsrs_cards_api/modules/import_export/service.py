@@ -70,7 +70,7 @@ from .errors import (
     ImportValidationError,
 )
 from .fszc import FSZC_FORMAT, FSZC_FORMAT_VERSION, import_container, parse_container
-from .inspect import archive_inspect_out, inspect_import
+from .inspect import archive_inspect_out, inspect_import, split_set_out
 from .library_json import (
     library_is_empty,
     merge_library_json,
@@ -96,6 +96,7 @@ from .schemas import (
     FszcNoteTypeOut,
     FszcRecordIssueOut,
     FszcRecordSampleOut,
+    FszImportOptionsSchema,
     ImportInspectOut,
     NotesScope,
     NoteTypeDocumentOut,
@@ -106,6 +107,7 @@ from .schemas import (
     NoteTypeTemplatePreviewOut,
     SearchScope,
 )
+from .set_import import SetBegin, SetImportRegistry, SetState
 
 
 def _truncate(value: str, limit: int = 400) -> str:
@@ -292,6 +294,7 @@ class TransferService:
         media: MediaService,
         progress: ImportProgressRegistry | None = None,
         reports: ImportReportRegistry | None = None,
+        set_imports: SetImportRegistry | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._content = content
@@ -299,6 +302,7 @@ class TransferService:
         self._media = media
         self._progress = progress or ImportProgressRegistry()
         self._reports = reports or ImportReportRegistry()
+        self._set_imports = set_imports or SetImportRegistry()
 
     def export_json(
         self,
@@ -806,6 +810,101 @@ class TransferService:
             )
         return log
 
+    # -- staged split-set import -------------------------------------------
+
+    def begin_set_import(
+        self,
+        user_id: UserId,
+        fileobj: BinaryIO,
+        filename: str | None,
+    ) -> SetBegin:
+        return self._set_imports.begin(user_id, fileobj, filename)
+
+    def add_set_part(
+        self,
+        user_id: UserId,
+        set_id: str,
+        fileobj: BinaryIO,
+        filename: str | None,
+    ) -> SetState:
+        return self._set_imports.add_part(user_id, set_id, fileobj, filename)
+
+    def set_import_state(self, user_id: UserId, set_id: str) -> SetState:
+        return self._set_imports.state(user_id, set_id)
+
+    def delete_set_import(self, user_id: UserId, set_id: str) -> None:
+        self._set_imports.delete(user_id, set_id)
+
+    def commit_set_import(
+        self,
+        user_id: UserId,
+        set_id: str,
+        *,
+        options: str,
+        progress_id: str | None = None,
+    ) -> tuple[str, ImportReport, dict[str, int]]:
+        set_format, combined = self._set_imports.combined(user_id, set_id)
+        if set_format == "fszc":
+            parsed = FszcImportOptionsSchema.model_validate_json(options)
+            reporter = (
+                self._progress.begin(user_id, progress_id)
+                if progress_id is not None
+                else None
+            )
+            try:
+                report, counts, _key = import_container(
+                    combined,
+                    content_service=self._content,
+                    media_service=self._media,
+                    user_id=user_id,
+                    options=NoteImportOptions(
+                        note_type_key=parsed.note_type or "",
+                        deck_id=parsed.deck_id,
+                        deck_path=parsed.deck_path,
+                        existing_notes=parsed.existing_notes,
+                        match_scope=parsed.match_scope,
+                        tag_all=tuple(parsed.tag_all),
+                        tag_updated=tuple(parsed.tag_updated),
+                        default_priority=parsed.default_priority,
+                        default_retention=parsed.default_retention,
+                        source_default=parsed.source,
+                        replace_existing_source=(
+                            parsed.replace_existing_source
+                        ),
+                        single_transaction=True,
+                    ),
+                    progress=reporter,
+                )
+            except Exception:
+                if reporter is not None:
+                    reporter.fail("The set import failed.")
+                raise
+            if reporter is not None:
+                reporter.finish()
+        else:
+            parsed_archive = FszImportOptionsSchema.model_validate_json(
+                options
+            )
+            resolved, report, counts = self.import_fsz(
+                user_id,
+                combined,
+                mode=parsed_archive.mode,
+                existing_notes=parsed_archive.existing_notes,
+                match_scope=parsed_archive.match_scope,
+                tag_all=tuple(parsed_archive.tag_all),
+                tag_updated=tuple(parsed_archive.tag_updated),
+                progress_id=progress_id,
+                include_learning_progress=(
+                    parsed_archive.include_learning_progress
+                ),
+                notes_update=parsed_archive.notes_update,
+                note_types_update=parsed_archive.note_types_update,
+                expected_kind="deck",
+            )
+            set_format = "fszd"
+        self._set_imports.delete(user_id, set_id)
+        return set_format, report, counts
+
     def import_fsz(
         self,
         user_id: UserId,
@@ -1180,6 +1279,7 @@ class TransferService:
                 )
                 for error in container.record_errors
             ],
+            set=split_set_out(container.split_set),
         )
 
     def import_fszc(

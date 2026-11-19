@@ -15,6 +15,7 @@ from fsrs_cards_api.modules.import_export.csv import (
     CsvImportCommand,
     CsvOptionColumn,
 )
+from fsrs_cards_api.modules.import_export.inspect import split_set_out
 from fsrs_cards_api.modules.import_export.notes import ImportIssue, ImportReport
 from fsrs_cards_api.modules.import_export.progress import ProgressSnapshot
 from fsrs_cards_api.modules.import_export.reports import (
@@ -53,6 +54,9 @@ from fsrs_cards_api.modules.import_export.schemas import (
     NoteTypeImportInspectOut,
     NoteTypeImportInspectSchema,
     NoteTypeImportSchema,
+    SetBeginOut,
+    SetStagedOut,
+    SplitSetPartOut,
     TableSummaryOut,
 )
 from fsrs_cards_api.modules.import_export.service import TransferService
@@ -669,6 +673,7 @@ def _archive_inspect_out(
             for item in inspection.notes_preview
         ],
         warnings=list(inspection.warnings),
+        set=split_set_out(manifest.split_set),
     )
 
 
@@ -915,3 +920,97 @@ def cancel_import_fszd(
     progress_id: ProgressId,
 ) -> FszcProgressOut:
     return _progress(service.cancel_fsz(user, progress_id))
+
+
+# -- staged split sets -------------------------------------------------------
+
+
+def _set_parts(parts: Any) -> list[SplitSetPartOut]:
+    return [
+        SplitSetPartOut(
+            name=entry.name,
+            size=entry.size,
+            sha256=entry.sha256,
+            notes=entry.notes,
+            cards=entry.cards,
+            media_count=entry.media_count,
+            media_bytes=entry.media_bytes,
+        )
+        for entry in parts
+    ]
+
+
+@router.post("/import/set/begin", response_model=SetBeginOut)
+def begin_set_import(
+    user: LocalUserDep,
+    service: ServiceDep,
+    file: Annotated[UploadFile, File(description="part01 of the set")],
+) -> SetBeginOut:
+    begun = service.begin_set_import(user, file.file, file.filename)
+    return SetBeginOut(
+        set_id=begun.set_id,
+        format=begun.format,  # type: ignore[arg-type]
+        part_count=begun.part_count,
+        parts=_set_parts(begun.parts),
+    )
+
+
+@router.post("/import/set/{set_id}/parts", response_model=SetStagedOut)
+def add_set_part(
+    user: LocalUserDep,
+    service: ServiceDep,
+    set_id: str,
+    file: Annotated[UploadFile, File(description="one part of the set")],
+) -> SetStagedOut:
+    state = service.add_set_part(user, set_id, file.file, file.filename)
+    return SetStagedOut(
+        set_id=state.set_id,
+        staged=list(state.staged),
+        missing=list(state.missing),
+        complete=state.complete,
+    )
+
+
+@router.get("/import/set/{set_id}", response_model=SetStagedOut)
+def get_set_import(
+    user: LocalUserDep,
+    service: ServiceDep,
+    set_id: str,
+) -> SetStagedOut:
+    state = service.set_import_state(user, set_id)
+    return SetStagedOut(
+        set_id=state.set_id,
+        staged=list(state.staged),
+        missing=list(state.missing),
+        complete=state.complete,
+    )
+
+
+@router.post("/import/set/{set_id}/commit", response_model=ImportReportOut)
+def commit_set_import(
+    user: LocalUserDep,
+    service: ServiceDep,
+    set_id: str,
+    options: Annotated[str, Form(description="JSON import options")],
+    progress_id: Annotated[str | None, Form(max_length=64)] = None,
+) -> ImportReportOut:
+    set_format, report, counts = service.commit_set_import(
+        user,
+        set_id,
+        options=options,
+        progress_id=progress_id,
+    )
+    return _stored(
+        service, user, report, format=set_format, counts=counts
+    )
+
+
+@router.delete(
+    "/import/set/{set_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+def delete_set_import(
+    user: LocalUserDep,
+    service: ServiceDep,
+    set_id: str,
+) -> None:
+    service.delete_set_import(user, set_id)

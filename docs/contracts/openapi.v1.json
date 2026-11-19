@@ -878,6 +878,62 @@
         "title": "BackupValidationOut",
         "type": "object"
       },
+      "Body_add_set_part_v1_import_set__set_id__parts_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "one part of the set",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_add_set_part_v1_import_set__set_id__parts_post",
+        "type": "object"
+      },
+      "Body_begin_set_import_v1_import_set_begin_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "part01 of the set",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_begin_set_import_v1_import_set_begin_post",
+        "type": "object"
+      },
+      "Body_commit_set_import_v1_import_set__set_id__commit_post": {
+        "properties": {
+          "options": {
+            "description": "JSON import options",
+            "title": "Options",
+            "type": "string"
+          },
+          "progress_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Id"
+          }
+        },
+        "required": [
+          "options"
+        ],
+        "title": "Body_commit_set_import_v1_import_set__set_id__commit_post",
+        "type": "object"
+      },
       "Body_import_fsz_v1_import_fsz_post": {
         "properties": {
           "file": {
@@ -4855,6 +4911,16 @@
             "title": "Sections",
             "type": "array"
           },
+          "set": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SplitSetOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "warnings": {
             "items": {
               "type": "string"
@@ -5175,6 +5241,16 @@
             },
             "title": "Samples",
             "type": "array"
+          },
+          "set": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SplitSetOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "source": {
             "anyOf": [
@@ -14161,6 +14237,40 @@
         "title": "SessionSummaryOut",
         "type": "object"
       },
+      "SetBeginOut": {
+        "properties": {
+          "format": {
+            "enum": [
+              "fszc",
+              "fszd"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "part_count": {
+            "title": "Part Count",
+            "type": "integer"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/SplitSetPartOut"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "set_id": {
+            "title": "Set Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "set_id",
+          "format",
+          "part_count"
+        ],
+        "title": "SetBeginOut",
+        "type": "object"
+      },
       "SetProfilePasswordSchema": {
         "properties": {
           "current_password": {
@@ -14186,6 +14296,38 @@
           "new_password"
         ],
         "title": "SetProfilePasswordSchema",
+        "type": "object"
+      },
+      "SetStagedOut": {
+        "properties": {
+          "complete": {
+            "default": false,
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "set_id": {
+            "title": "Set Id",
+            "type": "string"
+          },
+          "staged": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Staged",
+            "type": "array"
+          }
+        },
+        "required": [
+          "set_id"
+        ],
+        "title": "SetStagedOut",
         "type": "object"
       },
       "SettingsOut": {
@@ -14888,6 +15030,84 @@
           }
         },
         "title": "SimulationRetentionRequest",
+        "type": "object"
+      },
+      "SplitSetOut": {
+        "properties": {
+          "archive_name": {
+            "title": "Archive Name",
+            "type": "string"
+          },
+          "part": {
+            "title": "Part",
+            "type": "integer"
+          },
+          "part_count": {
+            "title": "Part Count",
+            "type": "integer"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/SplitSetPartOut"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "set_id": {
+            "title": "Set Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "set_id",
+          "archive_name",
+          "part",
+          "part_count"
+        ],
+        "title": "SplitSetOut",
+        "type": "object"
+      },
+      "SplitSetPartOut": {
+        "properties": {
+          "cards": {
+            "default": 0,
+            "title": "Cards",
+            "type": "integer"
+          },
+          "media_bytes": {
+            "default": 0,
+            "title": "Media Bytes",
+            "type": "integer"
+          },
+          "media_count": {
+            "default": 0,
+            "title": "Media Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "default": 0,
+            "title": "Notes",
+            "type": "integer"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "title": "SplitSetPartOut",
         "type": "object"
       },
       "StaleResolutionSchema": {
@@ -20818,6 +21038,251 @@
           }
         ],
         "summary": "Get Import Report Log",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/set/begin": {
+      "post": {
+        "operationId": "begin_set_import_v1_import_set_begin_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_begin_set_import_v1_import_set_begin_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetBeginOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Begin Set Import",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/set/{set_id}": {
+      "delete": {
+        "operationId": "delete_set_import_v1_import_set__set_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "set_id",
+            "required": true,
+            "schema": {
+              "title": "Set Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Delete Set Import",
+        "tags": [
+          "transfer"
+        ]
+      },
+      "get": {
+        "operationId": "get_set_import_v1_import_set__set_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "set_id",
+            "required": true,
+            "schema": {
+              "title": "Set Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetStagedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get Set Import",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/set/{set_id}/commit": {
+      "post": {
+        "operationId": "commit_set_import_v1_import_set__set_id__commit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "set_id",
+            "required": true,
+            "schema": {
+              "title": "Set Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_commit_set_import_v1_import_set__set_id__commit_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Commit Set Import",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/set/{set_id}/parts": {
+      "post": {
+        "operationId": "add_set_part_v1_import_set__set_id__parts_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "set_id",
+            "required": true,
+            "schema": {
+              "title": "Set Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_add_set_part_v1_import_set__set_id__parts_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetStagedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Add Set Part",
         "tags": [
           "transfer"
         ]

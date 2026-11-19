@@ -117,7 +117,7 @@ def _source(
 
 
 def _parse_parts(output_dir: Path) -> list[tuple[Path, ParsedContainer]]:
-    parts = sorted(output_dir.glob("fs*.fszc"))
+    parts = sorted(output_dir.glob("*.part*.fszc"))
     parsed: list[tuple[Path, ParsedContainer]] = []
     for part in parts:
         with part.open("rb") as stream:
@@ -159,8 +159,20 @@ def test_splits_into_multiple_valid_stored_volumes(tmp_path: Path) -> None:
     )
 
     assert len(result.parts) >= 2
-    assert result.manifest_path is not None
-    assert result.manifest_path.is_file()
+    assert result.manifest_path is None
+    first = next(output.glob("*.part01.fszc"))
+    with zipfile.ZipFile(first) as archive:
+        first_manifest = json.loads(archive.read("manifest.json"))
+    assert first_manifest["set"]["part"] == 1
+    assert first_manifest["set"]["part_count"] == len(result.parts)
+    assert len(first_manifest["set"]["parts"]) == len(result.parts)
+    assert first_manifest["set"]["parts"][0]["sha256"] == "0" * 64
+    other = next(path for path in output.glob("*.part02.fszc"))
+    with zipfile.ZipFile(other) as archive:
+        other_manifest = json.loads(archive.read("manifest.json"))
+    assert other_manifest["set"]["part"] == 2
+    assert "parts" not in other_manifest["set"]
+    assert not list(output.glob("*.json"))
     parsed = _parse_parts(output)
     assert len(parsed) == len(result.parts)
     seen_ids: set[str] = set()
@@ -203,7 +215,7 @@ def test_shared_media_is_in_every_volume_that_needs_it(tmp_path: Path) -> None:
 
     assert len(result.parts) == 3
     with_shared = 0
-    for path in output.glob("fs*.fszc"):
+    for path in output.glob("*.part*.fszc"):
         with zipfile.ZipFile(path) as archive:
             manifest = json.loads(archive.read("manifest.json"))
             paths = [item["path"] for item in manifest["media"]]
@@ -231,7 +243,7 @@ def test_unreferenced_media_is_dropped_with_a_warning(
     )
 
     assert any("unreferenced" in warning for warning in result.warnings)
-    for path in output.glob("fs*.fszc"):
+    for path in output.glob("*.part*.fszc"):
         with zipfile.ZipFile(path) as archive:
             assert "media/used.png" in archive.namelist()
             assert "media/orphan.png" not in archive.namelist()
@@ -250,7 +262,7 @@ def test_record_without_media_packs(tmp_path: Path) -> None:
     )
 
     assert len(result.parts) == 1
-    with zipfile.ZipFile(output / "fs01.fszc") as archive:
+    with zipfile.ZipFile(next(output.glob("*.part01.fszc"))) as archive:
         manifest = json.loads(archive.read("manifest.json"))
         assert manifest["record_count"] == 10
         assert manifest["media"] == []
@@ -269,7 +281,7 @@ def test_a_record_larger_than_the_part_cap_raises(
             source, part_size=64 * 1024, output_dir=output, force=True
         )
 
-    assert not output.exists() or not list(output.glob("*.fszc"))
+    assert not output.exists() or not list(output.glob("*.part*.fszc"))
 
 
 def test_existing_output_requires_force(tmp_path: Path) -> None:
@@ -282,11 +294,11 @@ def test_existing_output_requires_force(tmp_path: Path) -> None:
         split.split(source, part_size=64 * 1024, output_dir=output)
 
     # A forced rerun replaces the set and removes stale parts.
-    stale = output / "fs99.fszc"
+    stale = output / "uworld.part99.fszc"
     stale.write_bytes(b"stale")
     split.split(source, part_size=64 * 1024, output_dir=output, force=True)
     assert not stale.exists()
-    assert (output / "fs01.fszc").is_file()
+    assert list(output.glob("*.part01.fszc"))
 
 
 def test_dry_run_writes_nothing(tmp_path: Path) -> None:
@@ -323,8 +335,9 @@ def test_output_is_deterministic(tmp_path: Path) -> None:
     assert [part.sha256 for part in first.parts] == [
         part.sha256 for part in second.parts
     ]
-    assert first.manifest_path is not None and second.manifest_path is not None
-    assert first.manifest_path.read_bytes() == second.manifest_path.read_bytes()
+    first_01 = next((tmp_path / "one").glob("*.part01.fszc")).read_bytes()
+    second_01 = next((tmp_path / "two").glob("*.part01.fszc")).read_bytes()
+    assert first_01 == second_01
 
 
 def test_verification_catches_a_corrupted_part(tmp_path: Path) -> None:
@@ -334,7 +347,7 @@ def test_verification_catches_a_corrupted_part(tmp_path: Path) -> None:
     output = tmp_path / "set"
     split.split(source_path, part_size=64 * 1024, output_dir=output, force=True)
 
-    part = output / "fs01.fszc"
+    part = next(output.glob("*.part01.fszc"))
     data = bytearray(part.read_bytes())
     data[40] ^= 0xFF
     part.write_bytes(bytes(data))

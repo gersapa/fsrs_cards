@@ -1,10 +1,9 @@
-"""Import a split .fszc set through the existing per-container endpoint."""
+"""Staged split-set import: begin, parts, commit, and atomicity."""
 
 from __future__ import annotations
 
 import hashlib
 import json
-import uuid
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -14,9 +13,6 @@ from fastapi.testclient import TestClient
 from tests.support import PNG_1X1, load_splitter
 
 split = load_splitter()
-
-
-_GUID_NAMESPACE = uuid.UUID("0193a7c2-7d4e-7b21-9a10-4f8c2d6e1b33")
 
 _NOTE_TYPE_DOC = {
     "format": "fsrs-cards-note-type",
@@ -51,8 +47,15 @@ _NOTE_TYPE_DOC = {
 
 
 def _record(source_id: str, front: str) -> dict[str, Any]:
+    import uuid
+
     return {
-        "guid": str(uuid.uuid5(_GUID_NAMESPACE, source_id)),
+        "guid": str(
+            uuid.uuid5(
+                uuid.UUID("0193a7c2-7d4e-7b21-9a10-4f8c2d6e1b33"),
+                source_id,
+            )
+        ),
         "fields": {
             "front": front,
             "choice_1": "a) one",
@@ -97,13 +100,9 @@ def _source(
     return path
 
 
-def _target_type(client: TestClient) -> None:
-    return None
-
-
-def _options(client: TestClient, note_type_key: str | None) -> dict[str, Any]:
+def _options(client: TestClient) -> dict[str, Any]:
     deck = client.get("/v1/decks").json()[0]
-    options: dict[str, Any] = {
+    return {
         "deck_id": deck["deck_id"],
         "existing_notes": "update",
         "match_scope": "notetype",
@@ -112,32 +111,9 @@ def _options(client: TestClient, note_type_key: str | None) -> dict[str, Any]:
         "default_priority": 3,
         "default_retention": None,
     }
-    if note_type_key:
-        options["note_type"] = note_type_key
-    return options
 
 
-def _inspect(client: TestClient, path: Path):
-    return client.post(
-        "/v1/import/fszc/inspect",
-        files={"file": (path.name, path.read_bytes(), "application/zip")},
-    )
-
-
-def _import(client: TestClient, path: Path, options: dict[str, Any]):
-    return client.post(
-        "/v1/import/fszc",
-        files={"file": (path.name, path.read_bytes(), "application/zip")},
-        data={"options": json.dumps(options)},
-    )
-
-
-def test_split_set_imports_every_part_and_dedupes_shared_media(
-    client: TestClient,
-    tmp_path: Path,
-) -> None:
-    note_type = _target_type(client)
-    options = _options(client, note_type)
+def _build_set(tmp_path: Path) -> Path:
     media = {
         "media/a.png": PNG_1X1 + b"A" * 40_000,
         "media/b.png": PNG_1X1 + b"B" * 40_000,
@@ -155,20 +131,97 @@ def test_split_set_imports_every_part_and_dedupes_shared_media(
         force=True,
     )
     assert len(result.parts) == 3
-    parts = sorted((tmp_path / "set").glob("fs*.fszc"))
-    reports = []
-    for part in parts:
-        inspected = _inspect(client, part)
-        assert inspected.status_code == 200, inspected.text
-        assert inspected.json()["record_count"] == 1
-        report = _import(client, part, options)
-        assert report.status_code == 200, report.text
-        reports.append(report.json())
+    return tmp_path / "set"
 
-    assert sum(report["added"] for report in reports) == 3
-    assert sum(report["counts"]["media_imported"] for report in reports) == 2
-    assert sum(report["counts"]["media_reused"] for report in reports) == 1
 
-    again = [_import(client, part, options).json() for part in parts]
-    assert all(report["added"] == 0 for report in again)
-    assert sum(report["counts"]["media_reused"] for report in again) == 3
+def _upload(client: TestClient, set_id: str, path: Path):
+    return client.post(
+        f"/v1/import/set/{set_id}/parts",
+        files={"file": (path.name, path.read_bytes(), "application/zip")},
+    )
+
+
+def test_split_set_imports_atomically_and_dedupes_media(
+    client: TestClient,
+    tmp_path: Path,
+) -> None:
+    output = _build_set(tmp_path)
+    parts = sorted(output.glob("*.part*.fszc"))
+
+    begun = client.post(
+        "/v1/import/set/begin",
+        files={
+            "file": (
+                parts[0].name,
+                parts[0].read_bytes(),
+                "application/zip",
+            )
+        },
+    )
+    assert begun.status_code == 200, begun.text
+    body = begun.json()
+    set_id = body["set_id"]
+    assert body["format"] == "fszc"
+    assert body["part_count"] == 3
+    assert [entry["name"] for entry in body["parts"]] == [
+        part.name for part in parts
+    ]
+
+    for part in parts[1:]:
+        staged = _upload(client, set_id, part)
+        assert staged.status_code == 200, staged.text
+        assert staged.json()["set_id"] == set_id
+    state = client.get(f"/v1/import/set/{set_id}").json()
+    assert state["complete"] is True
+    assert state["missing"] == []
+
+    committed = client.post(
+        f"/v1/import/set/{set_id}/commit",
+        data={"options": json.dumps(_options(client))},
+    )
+    assert committed.status_code == 200, committed.text
+    report = committed.json()
+    assert report["format"] == "fszc"
+    assert report["added"] == 3
+    assert report["counts"]["media_imported"] == 2
+
+    notes = client.get("/v1/notes").json()["items"]
+    assert len(notes) == 3
+    listing = client.get("/v1/media").json()
+    assert listing["total"] == 2
+
+    # The set is consumed after commit.
+    assert client.get(f"/v1/import/set/{set_id}").status_code == 422
+
+
+def test_a_mismatched_part_blocks_the_whole_set(
+    client: TestClient,
+    tmp_path: Path,
+) -> None:
+    output = _build_set(tmp_path)
+    parts = sorted(output.glob("*.part*.fszc"))
+    begun = client.post(
+        "/v1/import/set/begin",
+        files={
+            "file": (
+                parts[0].name,
+                parts[0].read_bytes(),
+                "application/zip",
+            )
+        },
+    ).json()
+    set_id = begun["set_id"]
+
+    # A same-named part with different bytes fails its SHA-256.
+    tampered = parts[1].read_bytes() + b"x"
+    response = client.post(
+        f"/v1/import/set/{set_id}/parts",
+        files={"file": (parts[1].name, tampered, "application/zip")},
+    )
+    assert response.status_code == 422
+    assert client.get("/v1/notes").json()["items"] == []
+
+    # The staging folder can be discarded.
+    deleted = client.delete(f"/v1/import/set/{set_id}")
+    assert deleted.status_code == 204
+    assert client.get(f"/v1/import/set/{set_id}").status_code == 422

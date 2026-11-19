@@ -57,6 +57,7 @@ from .notes import (
     import_notes,
 )
 from .progress import ProgressReporter
+from .set_manifest import SplitSet, parse_set_block
 
 FSZC_FORMAT = "fsrs-cards-container"
 FSZC_FORMAT_VERSION = 2
@@ -122,6 +123,7 @@ class ContainerManifest:
     generator: str | None
     source: str | None
     warnings: tuple[str, ...]
+    split_set: SplitSet | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,6 +160,10 @@ class ParsedContainer:
     @property
     def note_type_hint(self) -> str:
         return self.note_type_name
+
+    @property
+    def split_set(self) -> SplitSet | None:
+        return self.manifest.split_set
 
 
 def parse_container(fileobj: BinaryIO) -> ParsedContainer:
@@ -475,6 +481,7 @@ def _manifest(payload: Any) -> ContainerManifest:
         "created_at",
         "generator",
         "source",
+        "set",
     }
     for key in sorted(set(payload) - known):
         warnings.append(f"Ignored unknown manifest key {key!r}.")
@@ -489,6 +496,7 @@ def _manifest(payload: Any) -> ContainerManifest:
         generator=generator,
         source=source,
         warnings=tuple(warnings),
+        split_set=parse_set_block(payload.get("set")),
     )
 
 

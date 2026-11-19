@@ -21,6 +21,8 @@ from uuid import UUID
 
 from sqlalchemy import Table
 
+from .set_manifest import SplitSet, parse_set_block
+
 ARCHIVE_FORMAT = "fsrs-cards-archive"
 ARCHIVE_FORMAT_VERSION = 1
 ARCHIVE_EXTENSION = ".fsz"
@@ -184,6 +186,7 @@ class ParsedManifest:
     media: tuple[MediaEntry, ...]
     counts: Mapping[str, int]
     warnings: tuple[str, ...]
+    split_set: SplitSet | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -386,8 +389,9 @@ def build_manifest(
     kind: str = "collection",
     scope: Mapping[str, Any] | None = None,
     generator: str = "fsrs-cards",
+    set_block: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    return {
+    manifest: dict[str, Any] = {
         "format": ARCHIVE_FORMAT,
         "format_version": ARCHIVE_FORMAT_VERSION,
         "schema_version": schema_version,
@@ -438,6 +442,9 @@ def build_manifest(
             for entry in media
         ],
     }
+    if set_block is not None:
+        manifest["set"] = dict(set_block)
+    return manifest
 
 
 def write_manifest(
@@ -589,6 +596,11 @@ def parse_manifest(payload: Any, *, supported_schema: int) -> ParsedManifest:
     warnings: list[str] = []
     if not media_included:
         warnings.append("The archive does not include media bytes.")
+    split_set = parse_set_block(payload.get("set"))
+    if split_set is not None and kind == "collection":
+        raise ValueError(
+            "whole-collection archives cannot be split into a set yet."
+        )
     if mode == "full":
         declared = {meta.name for meta in sections}
         for name in REQUIRED_FULL_SECTIONS:
@@ -608,6 +620,7 @@ def parse_manifest(payload: Any, *, supported_schema: int) -> ParsedManifest:
         media=tuple(media),
         counts=counts,
         warnings=tuple(warnings),
+        split_set=split_set,
     )
 
 

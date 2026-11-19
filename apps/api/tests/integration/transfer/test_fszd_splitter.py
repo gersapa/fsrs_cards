@@ -81,13 +81,18 @@ def test_split_parts_are_complete_and_restore_as_a_set(
         force=True,
     )
     assert len(result.parts) >= 2
-    set_manifest = json.loads(result.manifest.read_text(encoding="utf-8"))
-    assert set_manifest["format"] == "fsrs-cards-archive-set"
-    assert set_manifest["part_count"] == len(result.parts)
-    assert [part["name"] for part in set_manifest["parts"]] == [
-        f"fs{index:02d}.fszd" for index in range(1, len(result.parts) + 1)
+    parts = sorted(result.output.glob("*.part*.fszd"))
+    with zipfile.ZipFile(parts[0]) as archive:
+        first_manifest = json.loads(archive.read("manifest.json"))
+    set_block = first_manifest["set"]
+    assert set_block["format"] == "fsrs-cards-split-set"
+    assert set_block["part"] == 1
+    assert set_block["part_count"] == len(result.parts)
+    assert [part["name"] for part in set_block["parts"]] == [
+        part.name for part in parts
     ]
-    assert set_manifest["total_notes"] == 4
+    assert sum(part["notes"] for part in set_block["parts"]) == 4
+    assert not list(result.output.glob("*.json"))
 
     url = sqlite_url(tmp_path / "fszd-set-restored.sqlite")
     upgrade(url)
@@ -95,19 +100,32 @@ def test_split_parts_are_complete_and_restore_as_a_set(
     try:
         second_user = second.local_profile_id()
         second.content_service.ensure_defaults(second_user)
-        for index, part in enumerate(sorted(result.output.glob("fs*.fszd"))):
+        with parts[0].open("rb") as handle:
+            begun = second.transfer_service.begin_set_import(
+                second_user, handle, parts[0].name
+            )
+        for part in parts[1:]:
             with part.open("rb") as handle:
-                resolved, report, _counts = second.transfer_service.import_fszd(
-                    second_user,
-                    handle,
-                    mode="auto" if index == 0 else "merge",
-                    existing_notes="update",
-                    match_scope="notetype",
-                    tag_all=(),
-                    tag_updated=(),
+                second.transfer_service.add_set_part(
+                    second_user, begun.set_id, handle, part.name
                 )
-            assert resolved == ("restore" if index == 0 else "merge")
-            assert report.errors == ()
+        set_format, report, _counts = (
+            second.transfer_service.commit_set_import(
+                second_user,
+                begun.set_id,
+                options=json.dumps(
+                    {
+                        "mode": "auto",
+                        "existing_notes": "update",
+                        "match_scope": "notetype",
+                        "tag_all": [],
+                        "tag_updated": [],
+                    }
+                ),
+            )
+        )
+        assert set_format == "fszd"
+        assert report.errors == ()
         restored = second.content_service.list_notes(second_user, limit=100).items
         assert {note.note.guid for note in restored} == {
             *(note.note.guid for note in notes),

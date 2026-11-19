@@ -10,6 +10,38 @@ from pydantic import BaseModel, Field
 ExistingNotes = Literal["update", "ignore", "preserve", "duplicate"]
 MatchScope = Literal["notetype", "notetype_and_deck"]
 TagSeparator = Literal["semicolon", "whitespace"]
+
+
+class SplitSetPartOut(BaseModel):
+    name: str
+    size: int
+    sha256: str
+    notes: int = 0
+    cards: int = 0
+    media_count: int = 0
+    media_bytes: int = 0
+
+
+class SplitSetOut(BaseModel):
+    set_id: str
+    archive_name: str
+    part: int
+    part_count: int
+    parts: list[SplitSetPartOut] = Field(default_factory=list)
+
+
+class SetBeginOut(BaseModel):
+    set_id: str
+    format: Literal["fszc", "fszd"]
+    part_count: int
+    parts: list[SplitSetPartOut] = Field(default_factory=list)
+
+
+class SetStagedOut(BaseModel):
+    set_id: str
+    staged: list[str] = Field(default_factory=list)
+    missing: list[str] = Field(default_factory=list)
+    complete: bool = False
 CsvExportFormat = Literal["qa", "simple"]
 
 
@@ -242,6 +274,7 @@ class FszcInspectOut(BaseModel):
     samples: list[FszcRecordSampleOut] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     errors: list[FszcRecordIssueOut] = Field(default_factory=list)
+    set: SplitSetOut | None = None
 
 
 class FszcImportOptionsSchema(BaseModel):
@@ -393,6 +426,7 @@ class FszInspectOut(BaseModel):
     sections: list[FszSectionOut] = Field(default_factory=list)
     notes_preview: list[InspectNotePreviewOut] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    set: SplitSetOut | None = None
 
 
 class FszImportOptionsSchema(BaseModel):

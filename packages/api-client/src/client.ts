@@ -186,6 +186,10 @@ export type CsvImport = Schemas["CsvImportSchema"];
 export type NotesTableRequest = Schemas["NotesTableRequest"];
 export type CardsTableRequest = Schemas["CardsTableRequest"];
 export type TableSummary = Schemas["TableSummaryOut"];
+export type SplitSetPart = Schemas["SplitSetPartOut"];
+export type SplitSet = Schemas["SplitSetOut"];
+export type SetBegin = Schemas["SetBeginOut"];
+export type SetStaged = Schemas["SetStagedOut"];
 export type LibraryJsonImport = Schemas["LibraryJsonImportSchema"];
 export type FszcInspectOut = Schemas["FszcInspectOut"];
 export type FszcProgress = Schemas["FszcProgressOut"];
@@ -704,6 +708,11 @@ export interface FsrsCardsClient {
       hasHeader?: boolean;
     },
   ): Promise<FileInspectOut>;
+  beginImportSet(file: File): Promise<SetBegin>;
+  addImportSetPart(setId: string, file: File): Promise<SetStaged>;
+  getImportSet(setId: string): Promise<SetStaged>;
+  commitImportSet(setId: string, options: string): Promise<ImportReport>;
+  deleteImportSet(setId: string): Promise<void>;
   getImportReport(reportId: string): Promise<ImportReport>;
   getImportReportLog(reportId: string): Promise<string>;
   importCsv(body: CsvImport): Promise<ImportReport>;
@@ -1664,6 +1673,46 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         method: "POST",
         body: form,
       });
+    },
+    beginImportSet: (file) => {
+      const form = new FormData();
+      form.append("file", file, file.name || "part01");
+      return call<SetBegin>("/v1/import/set/begin", {
+        method: "POST",
+        body: form,
+      });
+    },
+    addImportSetPart: (setId, file) => {
+      const form = new FormData();
+      form.append("file", file, file.name || "part");
+      return call<SetStaged>(
+        `/v1/import/set/${encodeURIComponent(setId)}/parts`,
+        { method: "POST", body: form },
+      );
+    },
+    getImportSet: (setId) =>
+      call<SetStaged>(`/v1/import/set/${encodeURIComponent(setId)}`),
+    commitImportSet: (setId, options) => {
+      const form = new FormData();
+      form.append("options", options);
+      return call<ImportReport>(
+        `/v1/import/set/${encodeURIComponent(setId)}/commit`,
+        { method: "POST", body: form },
+      );
+    },
+    deleteImportSet: async (setId) => {
+      const response = await fetchImpl(
+        `${baseUrl}/v1/import/set/${encodeURIComponent(setId)}`,
+        {
+          method: "DELETE",
+          headers: { ...authorization },
+        },
+      );
+      if (!response.ok) {
+        const error = await errorFrom(response);
+        notifyUnauthorized(response, error);
+        throw error;
+      }
     },
     getImportReport: (reportId) =>
       call<ImportReport>(
