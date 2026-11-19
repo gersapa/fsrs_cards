@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import uuid
 import zipfile
 from typing import Any
 
@@ -12,19 +13,57 @@ from fastapi.testclient import TestClient
 
 from tests.support import PNG_1X1
 
+_GUID_NAMESPACE = uuid.UUID("0193a7c2-7d4e-7b21-9a10-4f8c2d6e1b33")
+
+_NOTE_TYPE_DOC = {
+    "format": "fsrs-cards-note-type",
+    "format_version": 1,
+    "note_type": {
+        "name": "Uworld tests",
+        "schema_version": 1,
+        "fields": [
+            {"name": "front", "required": True, "ordinal": 0},
+            {"name": "choice_1", "required": True, "ordinal": 1},
+            {"name": "choice_2", "required": True, "ordinal": 2},
+            {"name": "correct", "required": True, "ordinal": 3},
+            {"name": "explanation", "required": False, "ordinal": 4},
+            {"name": "question_id", "required": True, "ordinal": 5},
+        ],
+        "templates": [
+            {
+                "key": "multiple_choice",
+                "name": "Multiple Choice",
+                "ordinal": 0,
+                "render": {
+                    "kind": "multiple_choice",
+                    "question": "{{front}}",
+                    "answer": "{{choice_1}}",
+                    "choice_fields": ["choice_1", "choice_2"],
+                    "correct_field": "correct",
+                },
+            }
+        ],
+    },
+}
+
+
+def _record_guid(name: str) -> str:
+    return str(uuid.uuid5(_GUID_NAMESPACE, name))
+
 
 def _container(
     records: list[dict[str, Any]],
     media: list[tuple[str, bytes]] | None = None,
     *,
-    note_type: str = "Uworld tests",
     record_count: int | None = None,
 ) -> bytes:
     media = media or []
     manifest: dict[str, Any] = {
         "format": "fsrs-cards-container",
-        "format_version": 1,
-        "note_type": note_type,
+        "format_version": 2,
+        "qbank_id": "uworld_step1",
+        "year": "2026",
+        "note_type": "note_type.json",
         "record_count": len(records) if record_count is None else record_count,
         "media": [
             {
@@ -39,6 +78,7 @@ def _container(
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("manifest.json", json.dumps(manifest))
+        archive.writestr("note_type.json", json.dumps(_NOTE_TYPE_DOC))
         for index, record in enumerate(records, start=1):
             archive.writestr(f"records/{index:04d}.json", json.dumps(record))
         for path, data in media:
@@ -48,18 +88,19 @@ def _container(
 
 def _record(
     *,
-    source_id: str = "uw-1",
+    guid: str = "uw-1",
     front: str = "Question stem",
     **overrides: Any,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
-        "source_id": source_id,
+        "guid": _record_guid(guid),
         "fields": {
             "front": front,
             "choice_1": "a) one",
             "choice_2": "b) two",
             "correct": "(b)",
             "explanation": "because",
+            "question_id": guid,
         },
         "tags": ["uworld::cardio"],
     }
@@ -67,19 +108,14 @@ def _record(
     return payload
 
 
-def _target_type(client: TestClient) -> str:
-    created = client.post(
-        "/v1/note-types",
-        json={"name": "Uworld tests", "clone_from": "multiple_choice"},
-    )
-    assert created.status_code == 201, created.text
-    return str(created.json()["key"])
+def _target_type(client: TestClient) -> None:
+    # The embedded note type is authoritative; no local type is needed.
+    return None
 
 
-def _options(client: TestClient, note_type_key: str) -> dict[str, Any]:
+def _options(client: TestClient, note_type_key: str | None) -> dict[str, Any]:
     deck = client.get("/v1/decks").json()[0]
-    return {
-        "note_type": note_type_key,
+    options: dict[str, Any] = {
         "deck_id": deck["deck_id"],
         "existing_notes": "update",
         "match_scope": "notetype",
@@ -88,6 +124,9 @@ def _options(client: TestClient, note_type_key: str) -> dict[str, Any]:
         "default_priority": 3,
         "default_retention": None,
     }
+    if note_type_key:
+        options["note_type"] = note_type_key
+    return options
 
 
 def _inspect(client: TestClient, data: bytes):
@@ -106,7 +145,6 @@ def _import(client: TestClient, data: bytes, options: dict[str, Any]):
 
 
 def test_inspect_and_import_adds_the_note_and_image(client: TestClient) -> None:
-    note_type = _target_type(client)
     data = _container(
         [
             _record(
@@ -122,20 +160,20 @@ def test_inspect_and_import_adds_the_note_and_image(client: TestClient) -> None:
     assert preview["format"] == "fszc"
     assert preview["record_count"] == 1
     assert preview["media_count"] == 1
+    assert preview["qbank_id"] == "uworld_step1"
+    assert preview["year"] == "2026"
+    assert preview["note_type_name"] == "Uworld tests"
     assert preview["field_names"] == [
+        "front",
         "choice_1",
         "choice_2",
         "correct",
         "explanation",
-        "front",
+        "question_id",
     ]
-    match = next(
-        item for item in preview["note_types"] if item["key"] == note_type
-    )
-    assert match["matches_hint"] is True
     assert preview["samples"][0]["fields"]["front"].startswith("Question")
 
-    imported = _import(client, data, _options(client, note_type))
+    imported = _import(client, data, _options(client, None))
     assert imported.status_code == 200, imported.text
     report = imported.json()
     assert report["format"] == "fszc"
@@ -144,11 +182,11 @@ def test_inspect_and_import_adds_the_note_and_image(client: TestClient) -> None:
     assert report["counts"]["media_imported"] == 1
 
     notes = client.get("/v1/notes").json()["items"]
-    note = next(item for item in notes if item["note_type"] == note_type)
-    assert note["guid"] == "uworld:uw-1"
+    note = next(item for item in notes if item["guid"])
+    assert note["guid"] == _record_guid("uw-1")
     assert "media:" in note["fields"]["front"]
     assert "asset:" not in note["fields"]["front"]
-    assert note["tags"] == ["uworld::cardio"]
+    assert set(note["tags"]) >= {"uworld::cardio", "qbank::uworld_step1", "year::2026"}
 
     listing = client.get("/v1/media").json()
     assert listing["total"] == 1
@@ -159,17 +197,16 @@ def test_inspect_and_import_adds_the_note_and_image(client: TestClient) -> None:
 
 
 def test_reimport_is_idempotent_and_reuses_the_blob(client: TestClient) -> None:
-    note_type = _target_type(client)
     first = _container(
         [_record(front="Question ![stem](asset:media/stem.png)")],
         [("media/stem.png", PNG_1X1)],
     )
     second = _container(
-        [_record(source_id="uw-2", front="Other ![stem](asset:media/stem.png)")],
+        [_record(guid="uw-2", front="Other ![stem](asset:media/stem.png)")],
         [("media/stem.png", PNG_1X1)],
     )
 
-    options = _options(client, note_type)
+    options = _options(client, None)
     assert _import(client, first, options).json()["added"] == 1
     again = _import(client, first, options).json()
     assert again["unchanged"] == 1
@@ -185,23 +222,26 @@ def test_reimport_is_idempotent_and_reuses_the_blob(client: TestClient) -> None:
     listing = client.get("/v1/media").json()
     assert listing["total"] == 1
     notes = client.get("/v1/notes").json()["items"]
-    assert len([item for item in notes if item["note_type"] == note_type]) == 2
+    assert len(notes) == 2
 
 
 def test_bad_record_is_reported_without_blocking_good_records(
     client: TestClient,
 ) -> None:
-    note_type = _target_type(client)
     data = _container(
         [
-            _record(source_id="uw-1"),
+            _record(guid="uw-1"),
             {
-                "source_id": "uw-2",
-                "fields": {"Question": "unknown field"},
+                "guid": _record_guid("uw-2"),
+                "fields": {
+                    "front": "Question",
+                    "question_id": "uw-2",
+                    "Question": "unknown field",
+                },
             },
         ]
     )
-    report = _import(client, data, _options(client, note_type)).json()
+    report = _import(client, data, _options(client, None)).json()
     assert report["added"] == 1
     assert report["skipped"] == 1
     assert report["errors"][0]["code"] == "invalid_note"
@@ -209,11 +249,10 @@ def test_bad_record_is_reported_without_blocking_good_records(
 
 
 def test_missing_asset_skips_the_record(client: TestClient) -> None:
-    note_type = _target_type(client)
     data = _container(
         [
             _record(
-                source_id="uw-1",
+                guid="uw-1",
                 front="Question ![x](asset:media/missing.png)",
             )
         ]
@@ -222,7 +261,7 @@ def test_missing_asset_skips_the_record(client: TestClient) -> None:
     assert inspected.status_code == 200
     assert inspected.json()["errors"][0]["code"] == "invalid_record"
 
-    report = _import(client, data, _options(client, note_type)).json()
+    report = _import(client, data, _options(client, None)).json()
     assert report["added"] == 0
     assert report["skipped"] == 1
     assert report["errors"][0]["row"] == 1
@@ -231,7 +270,6 @@ def test_missing_asset_skips_the_record(client: TestClient) -> None:
 def test_bad_checksum_skips_the_record_and_imports_nothing(
     client: TestClient,
 ) -> None:
-    note_type = _target_type(client)
     data = _container(
         [_record(front="Question ![stem](asset:media/stem.png)")],
         [("media/stem.png", PNG_1X1)],
@@ -249,7 +287,7 @@ def test_bad_checksum_skips_the_record_and_imports_nothing(
                 manifest["media"][0]["sha256"] = "0" * 64
                 content = json.dumps(manifest).encode()
             target.writestr(item, content)
-    report = _import(client, buffer.getvalue(), _options(client, note_type)).json()
+    report = _import(client, buffer.getvalue(), _options(client, None)).json()
     assert report["added"] == 0
     assert report["skipped"] == 1
     assert report["counts"]["media_invalid"] == 1
@@ -282,7 +320,7 @@ def test_malformed_and_newer_containers_are_refused(client: TestClient) -> None:
             content = original.read(item)
             if item.filename == "manifest.json":
                 manifest = json.loads(content)
-                manifest["format_version"] = 2
+                manifest["format_version"] = 3
                 content = json.dumps(manifest).encode()
             target.writestr(item, content)
     newer = client.post(

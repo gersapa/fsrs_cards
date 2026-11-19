@@ -60,6 +60,12 @@ function preview(overrides: Partial<FszcInspectOut> = {}): FszcInspectOut {
     media_count: 1,
     media_bytes: 50,
     note_type_hint: "Uworld tests",
+    note_type_name: "Uworld tests",
+    note_type_fields: ["front", "choice_1"],
+    matched_note_type_key: "uworld",
+    qbank_id: "uworld_step1",
+    year: "2026",
+    deck_path: null,
     records_without_source: 0,
     field_names: ["front", "choice_1"],
     note_types: [

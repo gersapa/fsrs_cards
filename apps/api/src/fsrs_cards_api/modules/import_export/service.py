@@ -1031,7 +1031,7 @@ class TransferService:
         fileobj: BinaryIO,
     ) -> FszcInspectOut:
         container = parse_container(fileobj)
-        hint = container.note_type_hint
+        hint = container.note_type_name
         hint_fold = hint.casefold()
         candidates = [
             note_type
@@ -1049,29 +1049,25 @@ class TransferService:
         warnings = list(container.warnings)
         if not matches:
             warnings.append(
-                f"No Multiple Choice note type matches {hint!r}; "
-                "choose the target in Import options."
+                f"No Multiple Choice note type matches {hint!r}; the "
+                "embedded note type will be used or copied."
             )
-        field_names = sorted(
-            {
-                name
-                for record in container.records
-                for name in record.fields
-            }
-        )
+        field_names = list(container.note_type_fields)
         return FszcInspectOut(
             format_version=FSZC_FORMAT_VERSION,
             note_type_hint=hint,
+            note_type_name=hint,
+            note_type_fields=field_names,
+            matched_note_type_key=matches[0].key if matches else None,
+            qbank_id=container.qbank_id,
+            year=container.year,
+            deck_path=container.deck_path,
             record_count=container.record_count,
             media_count=len(container.media),
             media_bytes=container.media_bytes,
             container_size=container.container_size,
             source=container.source,
-            records_without_source=sum(
-                1
-                for record in container.records
-                if not (record.fields.get("source") or "").strip()
-            ),
+            records_without_source=0,
             field_names=field_names,
             note_types=[
                 FszcNoteTypeOut(
@@ -1093,7 +1089,7 @@ class TransferService:
                     },
                     tags=list(record.tags),
                     guid=record.guid,
-                    source_id=record.source_id,
+                    source_id=None,
                 )
                 for record in container.records[:5]
             ],
@@ -1122,14 +1118,15 @@ class TransferService:
             else None
         )
         try:
-            report, counts = import_container(
+            report, counts, _note_type_key = import_container(
                 fileobj,
                 content_service=self._content,
                 media_service=self._media,
                 user_id=user_id,
                 options=NoteImportOptions(
-                    note_type_key=options.note_type,
+                    note_type_key=options.note_type or "",
                     deck_id=options.deck_id,
+                    deck_path=options.deck_path,
                     existing_notes=options.existing_notes,
                     match_scope=options.match_scope,
                     tag_all=tuple(options.tag_all),

@@ -17,6 +17,7 @@ from .test_fszc_import import (
     _container,
     _options,
     _record,
+    _record_guid,
     _target_type,
 )
 
@@ -59,7 +60,7 @@ class RecordingReporter:
 def test_import_reports_a_done_snapshot(client: TestClient) -> None:
     note_type = _target_type(client)
     data = _container(
-        [_record(source_id=f"uw-{index}", front=f"Question {index}") for index in range(3)]
+        [_record(guid=f"uw-{index}", front=f"Question {index}") for index in range(3)]
     )
     progress_id = "11111111-2222-4333-8444-555555555555"
     imported = client.post(
@@ -102,19 +103,22 @@ def test_import_container_reports_record_progress(
     reporter = RecordingReporter()
     data = _container(
         [
-            _record(source_id="uw-1", front="One"),
-            _record(source_id="uw-2", front="Two"),
-            {"source_id": "uw-3", "fields": {"Question": "bad field"}},
+            _record(guid="uw-1", front="One"),
+            _record(guid="uw-2", front="Two"),
+            {
+                "guid": _record_guid("uw-3"),
+                "fields": {"front": "Bad", "question_id": "uw-3", "Bogus": "x"},
+            },
         ]
     )
 
-    report, _counts = import_container(
+    report, _counts, _key = import_container(
         io.BytesIO(data),
         content_service=context.content_service,
         media_service=context.media_service,
         user_id=user,
         options=NoteImportOptions(
-            note_type_key=note_type,
+            note_type_key="",
             deck_id=deck_id,
             existing_notes="update",
             match_scope="notetype",
@@ -131,7 +135,7 @@ def test_import_container_reports_record_progress(
     assert reporter.phases[0][0] == "reading"
     assert ("notes", 1, 3) in reporter.phases
     assert reporter.advances[-1][0] == 3
-    assert reporter.advances[-1][1] == "Two"
+    assert reporter.advances[-1][1] == "uw-2"
 
 
 def test_cancel_stops_the_note_engine(
@@ -142,18 +146,18 @@ def test_cancel_stops_the_note_engine(
     reporter = RecordingReporter(cancel_after=3)
     data = _container(
         [
-            _record(source_id=f"uw-{index}", front=f"Question {index}")
+            _record(guid=f"uw-{index}", front=f"Question {index}")
             for index in range(10)
         ]
     )
 
-    report, _counts = import_container(
+    report, _counts, _key = import_container(
         io.BytesIO(data),
         content_service=context.content_service,
         media_service=context.media_service,
         user_id=user,
         options=NoteImportOptions(
-            note_type_key=note_type,
+            note_type_key="",
             deck_id=deck_id,
             existing_notes="update",
             match_scope="notetype",

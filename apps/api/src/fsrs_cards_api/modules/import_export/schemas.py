@@ -225,6 +225,12 @@ class FszcInspectOut(BaseModel):
     format: Literal["fszc"] = "fszc"
     format_version: int
     note_type_hint: str
+    note_type_name: str = ""
+    note_type_fields: list[str] = Field(default_factory=list)
+    matched_note_type_key: str | None = None
+    qbank_id: str = ""
+    year: str = ""
+    deck_path: str | None = None
     record_count: int
     media_count: int
     media_bytes: int
@@ -239,8 +245,9 @@ class FszcInspectOut(BaseModel):
 
 
 class FszcImportOptionsSchema(BaseModel):
-    note_type: str = Field(min_length=1, max_length=40)
+    note_type: str | None = Field(default=None, max_length=40)
     deck_id: UUID
+    deck_path: str | None = Field(default=None, max_length=1000)
     existing_notes: ExistingNotes = "update"
     match_scope: MatchScope = "notetype"
     tag_all: list[str] = Field(default_factory=list)

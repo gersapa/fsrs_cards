@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import uuid
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -15,15 +16,50 @@ from tests.support import PNG_1X1, load_splitter
 split = load_splitter()
 
 
+_GUID_NAMESPACE = uuid.UUID("0193a7c2-7d4e-7b21-9a10-4f8c2d6e1b33")
+
+_NOTE_TYPE_DOC = {
+    "format": "fsrs-cards-note-type",
+    "format_version": 1,
+    "note_type": {
+        "name": "Uworld tests",
+        "schema_version": 1,
+        "fields": [
+            {"name": "front", "required": True, "ordinal": 0},
+            {"name": "choice_1", "required": True, "ordinal": 1},
+            {"name": "choice_2", "required": True, "ordinal": 2},
+            {"name": "correct", "required": True, "ordinal": 3},
+            {"name": "explanation", "required": False, "ordinal": 4},
+            {"name": "question_id", "required": True, "ordinal": 5},
+        ],
+        "templates": [
+            {
+                "key": "multiple_choice",
+                "name": "Multiple Choice",
+                "ordinal": 0,
+                "render": {
+                    "kind": "multiple_choice",
+                    "question": "{{front}}",
+                    "answer": "{{choice_1}}",
+                    "choice_fields": ["choice_1", "choice_2"],
+                    "correct_field": "correct",
+                },
+            }
+        ],
+    },
+}
+
+
 def _record(source_id: str, front: str) -> dict[str, Any]:
     return {
-        "source_id": source_id,
+        "guid": str(uuid.uuid5(_GUID_NAMESPACE, source_id)),
         "fields": {
             "front": front,
             "choice_1": "a) one",
             "choice_2": "b) two",
             "correct": "(b)",
             "explanation": "because",
+            "question_id": source_id,
         },
         "tags": ["uworld::cardio"],
     }
@@ -36,8 +72,10 @@ def _source(
 ) -> Path:
     manifest = {
         "format": "fsrs-cards-container",
-        "format_version": 1,
-        "note_type": "Uworld tests",
+        "format_version": 2,
+        "qbank_id": "uworld_step1",
+        "year": "2026",
+        "note_type": "note_type.json",
         "record_count": len(records),
         "media": [
             {
@@ -51,6 +89,7 @@ def _source(
     }
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("manifest.json", json.dumps(manifest))
+        archive.writestr("note_type.json", json.dumps(_NOTE_TYPE_DOC))
         for index, record in enumerate(records, start=1):
             archive.writestr(f"records/{index:04d}.json", json.dumps(record))
         for media_path, data in media.items():
@@ -58,19 +97,13 @@ def _source(
     return path
 
 
-def _target_type(client: TestClient) -> str:
-    created = client.post(
-        "/v1/note-types",
-        json={"name": "Uworld tests", "clone_from": "multiple_choice"},
-    )
-    assert created.status_code == 201, created.text
-    return str(created.json()["key"])
+def _target_type(client: TestClient) -> None:
+    return None
 
 
-def _options(client: TestClient, note_type_key: str) -> dict[str, Any]:
+def _options(client: TestClient, note_type_key: str | None) -> dict[str, Any]:
     deck = client.get("/v1/decks").json()[0]
-    return {
-        "note_type": note_type_key,
+    options: dict[str, Any] = {
         "deck_id": deck["deck_id"],
         "existing_notes": "update",
         "match_scope": "notetype",
@@ -79,6 +112,9 @@ def _options(client: TestClient, note_type_key: str) -> dict[str, Any]:
         "default_priority": 3,
         "default_retention": None,
     }
+    if note_type_key:
+        options["note_type"] = note_type_key
+    return options
 
 
 def _inspect(client: TestClient, path: Path):

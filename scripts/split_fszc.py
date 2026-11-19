@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 FSZC_FORMAT = "fsrs-cards-container"
-FSZC_FORMAT_VERSION = 1
+FSZC_FORMAT_VERSION = 2
 MAX_CONTAINER_BYTES = 4_000_000_000
 MAX_UNCOMPRESSED_BYTES = 6 * 1024 * 1024 * 1024
 MAX_ENTRIES = 20_000
@@ -100,6 +100,10 @@ class Source:
     path: Path
     base: str
     note_type: str
+    qbank_id: str
+    year: str
+    deck_path: str | None
+    note_type_bytes: bytes
     created_at: str | None
     records: tuple[SourceRecord, ...]
     media: dict[str, SourceMedia]
@@ -247,7 +251,7 @@ def _read_json(
 
 def _manifest(
     payload: Any,
-) -> tuple[str, int, list[dict[str, Any]], str | None]:
+) -> tuple[dict[str, Any], int, list[dict[str, Any]], str | None]:
     if not isinstance(payload, dict):
         raise SplitError("manifest.json must be a JSON object.")
     if payload.get("format") != FSZC_FORMAT:
@@ -262,9 +266,27 @@ def _manifest(
     if version != FSZC_FORMAT_VERSION:
         raise SplitError(f"Unsupported container version {version}.")
 
-    hint = payload.get("note_type")
-    if not isinstance(hint, str) or not hint.strip() or len(hint) > 120:
-        raise SplitError("manifest.json must name the target note type.")
+    qbank_id = payload.get("qbank_id")
+    if not isinstance(qbank_id, str) or not qbank_id.strip():
+        raise SplitError("manifest.json must declare qbank_id.")
+    raw_year = payload.get("year")
+    if isinstance(raw_year, bool) or not isinstance(raw_year, (str, int)):
+        raise SplitError("manifest.json must declare a four-digit year.")
+    year = str(raw_year).strip()
+    if len(year) != 4 or not year.isdigit():
+        raise SplitError("manifest.json must declare a four-digit year.")
+    note_type = payload.get("note_type")
+    if note_type != "note_type.json":
+        raise SplitError(
+            "manifest.json note_type must name 'note_type.json'."
+        )
+    deck_path = payload.get("deck_path")
+    if deck_path is not None and not isinstance(deck_path, str):
+        raise SplitError("deck_path must be a string.")
+    source = payload.get("source")
+    if source is not None and not isinstance(source, str):
+        raise SplitError("source must be a string.")
+
     record_count = payload.get("record_count")
     if (
         not isinstance(record_count, int)
@@ -321,7 +343,14 @@ def _manifest(
     created_at = payload.get("created_at")
     if created_at is not None and not isinstance(created_at, str):
         raise SplitError("created_at must be a string.")
-    return hint.strip(), record_count, media, created_at
+    header = {
+        "qbank_id": qbank_id.strip(),
+        "year": year,
+        "note_type": "note_type.json",
+        "deck_path": deck_path,
+        "source": source,
+    }
+    return header, record_count, media, created_at
 
 
 def _record_assets(
@@ -396,6 +425,13 @@ def parse_source(path: Path, archive: zipfile.ZipFile) -> Source:
     hint, record_count, raw_media, created_at = _manifest(
         _read_json(archive, infos[manifest_name], MAX_MANIFEST_BYTES)
     )
+    note_type_name = f"{prefix}note_type.json"
+    note_type_info = infos.get(note_type_name)
+    if note_type_info is None:
+        raise SplitError("The source has no note_type.json.")
+    if note_type_info.file_size > MAX_MANIFEST_BYTES:
+        raise SplitError("note_type.json is larger than the manifest limit.")
+    note_type_bytes = archive.read(note_type_info)
 
     media: dict[str, SourceMedia] = {}
     for item in raw_media:
@@ -481,7 +517,13 @@ def parse_source(path: Path, archive: zipfile.ZipFile) -> Source:
     return Source(
         path=path,
         base=_base_name(path),
-        note_type=hint,
+        note_type=str(hint["note_type"]),
+        qbank_id=str(hint["qbank_id"]),
+        year=str(hint["year"]),
+        deck_path=(
+            str(hint["deck_path"]) if hint.get("deck_path") else None
+        ),
+        note_type_bytes=note_type_bytes,
         created_at=created_at,
         records=tuple(records),
         media=media,
@@ -514,11 +556,15 @@ def _manifest_bytes(
     payload: dict[str, Any] = {
         "format": FSZC_FORMAT,
         "format_version": FSZC_FORMAT_VERSION,
-        "note_type": source.note_type,
+        "qbank_id": source.qbank_id,
+        "year": source.year,
+        "note_type": "note_type.json",
         "record_count": len(records),
         "media": media_list,
         "generator": GENERATOR,
     }
+    if source.deck_path:
+        payload["deck_path"] = source.deck_path
     if source.created_at is not None:
         payload["created_at"] = source.created_at
     return (
@@ -550,7 +596,11 @@ def build_plan(
     manifest = _manifest_bytes(source, records, media_paths)
     estimated = 22 + 56 + 20
     estimated += _entry_overhead("manifest.json", len(manifest)) + len(manifest)
-    uncompressed = len(manifest)
+    estimated += (
+        _entry_overhead("note_type.json", len(source.note_type_bytes))
+        + len(source.note_type_bytes)
+    )
+    uncompressed = len(manifest) + len(source.note_type_bytes)
     media_bytes = 0
     for record in records:
         estimated += _record_estimate(record)
@@ -580,7 +630,7 @@ def _fits(plan: VolumePlan, part_size: int) -> bool:
         plan.estimated_size <= part_size - _safety(part_size)
         and plan.uncompressed <= MAX_UNCOMPRESSED_BYTES
         and len(plan.records) <= MAX_RECORDS
-        and 1 + len(plan.records) + len(plan.media) <= MAX_ENTRIES
+        and 1 + len(plan.records) + len(plan.media) + 1 <= MAX_ENTRIES
         and len(plan.manifest) <= MAX_MANIFEST_BYTES
     )
 
@@ -626,7 +676,7 @@ def plan_volumes(source: Source, part_size: int) -> tuple[VolumePlan, ...]:
             estimate += addition
             if (
                 len(chosen) >= MAX_RECORDS
-                or 1 + len(chosen) + len(media) >= MAX_ENTRIES
+                or 1 + len(chosen) + len(media) + 1 >= MAX_ENTRIES
             ):
                 break
 
@@ -677,6 +727,10 @@ def write_part(
     ) as out:
         out.writestr(
             _zipinfo("manifest.json", zipfile.ZIP_DEFLATED), plan.manifest
+        )
+        out.writestr(
+            _zipinfo("note_type.json", zipfile.ZIP_DEFLATED),
+            source.note_type_bytes,
         )
         for record in plan.records:
             with source_archive.open(record.info, "r") as src, out.open(
@@ -729,7 +783,7 @@ def verify_part(
                 raise VerificationError(f"{path.name} failed its CRC check.")
             names = set(archive.namelist())
             expected = (
-                {"manifest.json"}
+                {"manifest.json", "note_type.json"}
                 | {record.filename for record in plan.records}
                 | set(plan.media)
             )

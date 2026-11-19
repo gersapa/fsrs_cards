@@ -1775,17 +1775,54 @@ def test_csv_progress_and_cancel_aliases(
 # -- Slice 2: unified inspect and import reports -----------------------------
 
 
-def _fszc_v1_bytes() -> bytes:
+def _fszc_v2_bytes() -> bytes:
+    note_type = {
+        "format": "fsrs-cards-note-type",
+        "format_version": 1,
+        "note_type": {
+            "name": "Uworld",
+            "schema_version": 1,
+            "fields": [
+                {"name": "front", "required": True, "ordinal": 0},
+                {"name": "choice_1", "required": True, "ordinal": 1},
+                {"name": "choice_2", "required": True, "ordinal": 2},
+                {"name": "correct", "required": True, "ordinal": 3},
+                {"name": "question_id", "required": True, "ordinal": 4},
+            ],
+            "templates": [
+                {
+                    "key": "multiple_choice",
+                    "name": "Multiple Choice",
+                    "ordinal": 0,
+                    "render": {
+                        "kind": "multiple_choice",
+                        "question": "{{front}}",
+                        "answer": "{{choice_1}}",
+                        "choice_fields": ["choice_1", "choice_2"],
+                        "correct_field": "correct",
+                    },
+                }
+            ],
+        },
+    }
     manifest = {
         "format": "fsrs-cards-container",
-        "format_version": 1,
-        "note_type": "Uworld",
+        "format_version": 2,
+        "qbank_id": "uworld_step1",
+        "year": "2026",
+        "note_type": "note_type.json",
         "record_count": 1,
         "media": [],
     }
     record = {
-        "source_id": "uw-1",
-        "fields": {"front": "Question"},
+        "guid": "0193a7c2-7d4e-7b21-9a10-4f8c2d6e1b33",
+        "fields": {
+            "front": "Question",
+            "choice_1": "a) one",
+            "choice_2": "b) two",
+            "correct": "(a)",
+            "question_id": "uw-1",
+        },
         "tags": [],
     }
     import zipfile
@@ -1793,6 +1830,7 @@ def _fszc_v1_bytes() -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("manifest.json", json.dumps(manifest))
+        archive.writestr("note_type.json", json.dumps(note_type))
         archive.writestr("records/0001.json", json.dumps(record))
     return buffer.getvalue()
 
@@ -1847,7 +1885,7 @@ def test_inspect_file_dispatches_each_format(
 
     response = client.post(
         "/v1/import/inspect/file",
-        files={"file": ("uworld.fszc", _fszc_v1_bytes(), "application/zip")},
+        files={"file": ("uworld.fszc", _fszc_v2_bytes(), "application/zip")},
     )
     assert response.status_code == 200, response.text
     assert response.json()["format"] == "fszc"

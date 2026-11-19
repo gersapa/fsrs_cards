@@ -5026,6 +5026,8 @@ export interface components {
         FszcInspectOut: {
             /** Container Size */
             container_size: number;
+            /** Deck Path */
+            deck_path?: string | null;
             /** Errors */
             errors?: components["schemas"]["FszcRecordIssueOut"][];
             /** Field Names */
@@ -5037,14 +5039,28 @@ export interface components {
             format: "fszc";
             /** Format Version */
             format_version: number;
+            /** Matched Note Type Key */
+            matched_note_type_key?: string | null;
             /** Media Bytes */
             media_bytes: number;
             /** Media Count */
             media_count: number;
+            /** Note Type Fields */
+            note_type_fields?: string[];
             /** Note Type Hint */
             note_type_hint: string;
+            /**
+             * Note Type Name
+             * @default
+             */
+            note_type_name: string;
             /** Note Types */
             note_types?: components["schemas"]["FszcNoteTypeOut"][];
+            /**
+             * Qbank Id
+             * @default
+             */
+            qbank_id: string;
             /** Record Count */
             record_count: number;
             /**
@@ -5058,6 +5074,11 @@ export interface components {
             source?: string | null;
             /** Warnings */
             warnings?: string[];
+            /**
+             * Year
+             * @default
+             */
+            year: string;
         };
         /** FszcNoteTypeOut */
         FszcNoteTypeOut: {

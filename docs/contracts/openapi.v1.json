@@ -4949,6 +4949,17 @@
             "title": "Container Size",
             "type": "integer"
           },
+          "deck_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck Path"
+          },
           "errors": {
             "items": {
               "$ref": "#/components/schemas/FszcRecordIssueOut"
@@ -4973,6 +4984,17 @@
             "title": "Format Version",
             "type": "integer"
           },
+          "matched_note_type_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Note Type Key"
+          },
           "media_bytes": {
             "title": "Media Bytes",
             "type": "integer"
@@ -4981,8 +5003,20 @@
             "title": "Media Count",
             "type": "integer"
           },
+          "note_type_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Note Type Fields",
+            "type": "array"
+          },
           "note_type_hint": {
             "title": "Note Type Hint",
+            "type": "string"
+          },
+          "note_type_name": {
+            "default": "",
+            "title": "Note Type Name",
             "type": "string"
           },
           "note_types": {
@@ -4991,6 +5025,11 @@
             },
             "title": "Note Types",
             "type": "array"
+          },
+          "qbank_id": {
+            "default": "",
+            "title": "Qbank Id",
+            "type": "string"
           },
           "record_count": {
             "title": "Record Count",
@@ -5025,6 +5064,11 @@
             },
             "title": "Warnings",
             "type": "array"
+          },
+          "year": {
+            "default": "",
+            "title": "Year",
+            "type": "string"
           }
         },
         "required": [
