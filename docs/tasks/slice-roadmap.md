@@ -92,9 +92,16 @@ date: "2026-11-18"
   `docs/tasks/slices/YYYY-MM-DD-<slug>.md` with front matter (`title`, `summary`, `status`,
   `date`, optional `adrs` and `schema`). Records are append-only; the delivered log is
   generated from them. `pnpm docs:check` is current.
-- **Next:** review-log storage compaction is planned as slices 22–24 (ADR 0142), with an
-  owner approval gate after each slice. Start with the read-only benchmark harness. Declare
-  owned paths in [Ownership](ownership.md) and run the scoped checks, not the full baseline.
+- **Transfer redesign (in progress, 2026-11-19):** the approved plan replaces the
+  format-oriented Transfer panel with one Import/Export surface, a shared positional CSV
+  engine for mixed note types, in-memory import reports, notes/cards table exports, UWorld
+  `.fszc` v2, and `partNN` split sets with atomic set import (ADRs 0156, 0157). Slice 0
+  (baseline, decisions, and this pointer) is delivered; implementation follows slice by
+  slice on branch `transfer-redesign`. Evidence is in the
+  [foundation record](slices/2026-11-19-transfer-redesign-foundation.md).
+- **Next:** the transfer redesign slices 1–12, then review-log storage compaction (slices
+  22–24, ADR 0142). Start with the read-only benchmark harness. Declare owned paths in
+  [Ownership](ownership.md) and run the scoped checks, not the full baseline.
 - **Resume:**
 
   ```powershell

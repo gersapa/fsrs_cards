@@ -59,7 +59,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 155 accepted records, numbered 0001–0155.
+- [ADR index](decisions/README.md) — 157 accepted records, numbered 0001–0157.
 
 ## Online help
 
@@ -83,6 +83,7 @@ authority.
 
 ## Slice records
 
+- [Import/export redesign foundation](tasks/slices/2026-11-19-transfer-redesign-foundation.md) — Verify the ADR 0153–0155 transfer baseline and record ADRs 0156–0157 for the unified transfer surface, mixed CSV, reports, table exports, UWorld v2, split sets, and atomic set import.
 - [Retire Notes JSON and full-metadata CSV](tasks/slices/2026-11-18-retire-notes-json-and-full-metadata-csv.md) — Remove the legacy Notes JSON import and full-metadata CSV export, including the legacy CSV GET, and update the client, workbench menus, tests, and docs.
 - [Q&A delimited import/export](tasks/slices/2026-11-18-qa-delimited-import-export.md) — Q&A CSV/TSV with advisory file headers, a drag/drop mapping preview, deck scopes, deck-path creation, and UI retirement of Notes JSON and full-metadata CSV.
 - [Deck archive (.fszd) and split sets](tasks/slices/2026-11-18-deck-archive.md) — A scoped section archive for a deck subtree or note set, with full/fresh modes, media, auto/restore/merge import, and independent split parts.

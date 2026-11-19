@@ -2,18 +2,19 @@
 title: "Delivered Slice Log"
 summary: "Append-only delivery records for work delivered under the workstream policy."
 status: "Active"
-date: "2026-11-18"
+date: "2026-11-19"
 ---
 
 # Delivered Slice Log
 
-- **Status:** 19 delivery records; newest first.
-- **Date:** 2026-11-18
+- **Status:** 20 delivery records; newest first.
+- **Date:** 2026-11-19
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
 
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
+| 2026-11-19 | [Import/export redesign foundation](slices/2026-11-19-transfer-redesign-foundation.md) | Delivered | 0156, 0157 | 45 |
 | 2026-11-18 | [Retire Notes JSON and full-metadata CSV](slices/2026-11-18-retire-notes-json-and-full-metadata-csv.md) | Delivered | 0154 | — |
 | 2026-11-18 | [Q&A delimited import/export](slices/2026-11-18-qa-delimited-import-export.md) | Delivered | 0153 | — |
 | 2026-11-18 | [Deck archive (.fszd) and split sets](slices/2026-11-18-deck-archive.md) | Delivered | 0155 | 45 |
