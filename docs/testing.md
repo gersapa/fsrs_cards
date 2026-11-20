@@ -453,8 +453,11 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   The unified report is covered by `tests/unit/import_export/test_reports.py` and the
   report routes in `tests/integration/transfer/test_transfer.py`, plus
   `e2e/transfer-report.spec.ts` (group counts, detail cap, full-log CSV, Show in Browser,
-  first-200 notice). Vitest `exportModel.test.ts` covers formats, scopes, table requests,
-  UWorld availability, blocking reasons, summary lines, filenames, and intents;
+  first-200 notice). `test_transfer.py` also covers unknown note types as row failures
+  (valid rows still import), note-type cells resolved by display name, and the notes-table
+  export writing display names. `e2e/transfer.spec.ts` checks the same row-failure path and
+  that the import notice clears. Vitest `exportModel.test.ts` covers formats, scopes, table
+  requests, UWorld availability, blocking reasons, summary lines, filenames, and intents;
   `browseNotesIntent.test.ts` covers the pending note-ID handoff.
 - **Full collection archives:** `tests/unit/import_export/test_archive.py` covers the
   manifest format/version/schema gate, unknown sections, chunked section writing,

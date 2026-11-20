@@ -158,7 +158,11 @@ def export_notes_table(
         conditions.append(notes.c.note_type_id == selected_type_id)
 
     note_rows = session.execute(
-        select(notes, note_types.c.key)
+        select(
+            notes,
+            note_types.c.key,
+            note_types.c.name.label("type_name"),
+        )
         .join(note_types, note_types.c.note_type_id == notes.c.note_type_id)
         .where(*conditions)
         .order_by(notes.c.created_at, notes.c.note_id)
@@ -335,16 +339,16 @@ def export_notes_table(
         f"#html:{'true' if html else 'false'}",
         f"#tag separator:{_TAG_LABELS[tag_separator]}",
     ]
-    single_type_key = (
-        str(note_rows[0]["key"]) if note_rows and not mixed else None
+    single_type_label = (
+        str(note_rows[0]["type_name"]) if note_rows and not mixed else None
     )
     if selected_type_id is not None and not note_rows and note_type is not None:
-        single_type_key = note_type
+        single_type_label = note_type
     deck_paths = {deck_map.get(row["deck_id"], "") for row in note_rows}
     single_deck = next(iter(deck_paths)) if len(deck_paths) == 1 else None
     if include_note_type:
-        if single_type_key and not mixed:
-            header_lines.append(f"#notetype:{single_type_key}")
+        if single_type_label and not mixed:
+            header_lines.append(f"#notetype:{single_type_label}")
         else:
             header_lines.append(
                 f"#notetype column:{column_index['note_type']}"
@@ -389,7 +393,7 @@ def export_notes_table(
         ]
         first_card = note_cards[0] if note_cards else None
         if include_note_type:
-            values.append(str(row["key"]))
+            values.append(str(row["type_name"]))
         if include_deck:
             values.append(deck_map.get(note.deck_id, ""))
         if include_tags:

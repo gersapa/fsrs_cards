@@ -48,7 +48,10 @@ UWorld note-type mode. The destination, tag text, and field mapping are per run.
 - One shared **positional** mapping applies to every note type: regular column N feeds field
   N of the row’s note type. Special columns are excluded from field numbering.
 - Six special columns: **note type**, **deck**, **tags**, **GUID**, **priority**, and
-  **retention**.
+  **retention**. The note-type cell carries the display name; import also accepts a note-type
+  key. An unknown note type is a row error: the other rows still import and the report lists
+  the failed rows with the type name. For a new profile, prefer a deck archive because it
+  carries the note type definitions.
 - `#key:value` header lines are editable hints. They can declare the separator, note type,
   deck, tags, columns, HTML, tag separator, and special-column numbers.
 - Tag separator is Semicolon (default) or Whitespace.
@@ -236,9 +239,10 @@ The notes table supports every scope. It writes a visible header plus `#separato
 - Six optional special columns: note type, deck, tags, GUID, priority, and retention. Defaults
   are tags, GUID, priority, and retention on; note type and deck off.
 - A single note type uses its real field names. Mixed note types use `Field 1`…`Field N`,
-  where N is the widest type in the scope, and force the note type column. Rows of a shorter
-  note type leave the trailing field columns empty; that is expected. To move a deck with
-  its exact fields, use the Deck archive instead of the notes table.
+  where N is the widest type in the scope, and force the note type column. The column writes
+  the display name; import accepts a name or key. Rows of a shorter note type leave the
+  trailing field columns empty; that is expected. To move a deck with its exact fields and
+  note types, use the Deck archive instead of the notes table.
 - HTML is on by default. The delimiter is Tab by default; Comma, Semicolon, Pipe, Colon, and
   Space are available. The tag separator is Semicolon or Whitespace.
 - The table round-trips into the CSV importer.

@@ -15,8 +15,11 @@ from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
 
-from fsrs_cards_api.modules.content.errors import InvalidNoteType
-from fsrs_cards_api.modules.content.models import NoteOptionInput
+from fsrs_cards_api.modules.content.errors import (
+    InvalidNoteType,
+    NoteTypeNotFound,
+)
+from fsrs_cards_api.modules.content.models import NoteOptionInput, NoteType
 from fsrs_cards_api.modules.content.service import ContentService
 
 from .csv_parse import ParsedCsv, parse_csv
@@ -127,6 +130,29 @@ _SPECIAL_NAMES = {
 }
 
 
+def _resolve_note_type(
+    content_service: ContentService,
+    user_id: UserId,
+    value: str,
+) -> NoteType:
+    """Resolve a mixed-table note-type cell by key, then by display name."""
+    try:
+        return content_service.get_note_type_by_key(user_id, value)
+    except NoteTypeNotFound:
+        matches = [
+            note_type
+            for note_type in content_service.list_note_types(user_id)
+            if note_type.name == value
+        ]
+        if len(matches) == 1:
+            return matches[0]
+        if len(matches) > 1:
+            raise InvalidCsvRequest(
+                f"Note type name is ambiguous: {value!r}; use the note type key."
+            ) from None
+        raise
+
+
 def _validate_mapping(
     command: CsvImportCommand,
     column_count: int,
@@ -223,6 +249,8 @@ def import_csv(
 
     base_errors: list[ImportIssue] = []
     items: list[IncomingNote] = []
+    resolved_note_types: dict[str, NoteType] = {}
+    missing_note_types: set[str] = set()
     for row in parsed.rows:
         if row.error is not None:
             base_errors.append(
@@ -238,9 +266,31 @@ def import_csv(
                 _cell(row.cells, command.notetype_column).strip()
                 or command.note_type
             )
-            note_type = content_service.get_note_type_by_key(
-                user_id, note_type_key
-            )
+            note_type = resolved_note_types.get(note_type_key)
+            if note_type is None and note_type_key not in missing_note_types:
+                try:
+                    note_type = _resolve_note_type(
+                        content_service, user_id, note_type_key
+                    )
+                except NoteTypeNotFound:
+                    missing_note_types.add(note_type_key)
+                    note_type = None
+                if note_type is not None:
+                    resolved_note_types[note_type_key] = note_type
+                    resolved_note_types[note_type.key] = note_type
+                    resolved_note_types[note_type.name] = note_type
+            if note_type is None:
+                # The shared engine reports the row-level failure with the
+                # note-type value, so the rest of the file still imports.
+                items.append(
+                    IncomingNote(
+                        fields={},
+                        row=row.record_number,
+                        note_type_key=note_type_key,
+                        deck_path=command.deck_path,
+                    )
+                )
+                continue
             fields = {
                 field.name: (
                     row.cells[column]
@@ -292,7 +342,7 @@ def import_csv(
                     retention=retention,
                     options=options,
                     row=row.record_number,
-                    note_type_key=note_type_key,
+                    note_type_key=note_type.key,
                     deck_id=deck_id,
                     deck_path=deck_path,
                 )

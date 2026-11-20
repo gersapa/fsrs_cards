@@ -14,7 +14,11 @@ from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
 
-from fsrs_cards_api.modules.content.errors import InvalidNote, InvalidPriority
+from fsrs_cards_api.modules.content.errors import (
+    InvalidNote,
+    InvalidPriority,
+    NoteTypeNotFound,
+)
 from fsrs_cards_api.modules.content.hashing import canonical_tag, note_content_hash
 from fsrs_cards_api.modules.content.models import (
     CreateNoteCommand,
@@ -358,6 +362,7 @@ class _ImportRun:
         self.options = options
         self.guid_entries = content_service.list_note_guid_index(user_id)
         self._types: dict[str, _TypeContext] = {}
+        self._type_errors: dict[str, Exception] = {}
         self._indexes: dict[tuple[str, UUID | None], ImportCandidateIndex] = {}
         self.deck_labels: dict[UUID, str] = dict(
             content_service.deck_paths(user_id)
@@ -368,11 +373,22 @@ class _ImportRun:
         context = self._types.get(key)
         if context is not None:
             return context
-        note_type = self.content_service.get_note_type_by_key(
-            self.user_id, key
-        )
+        error = self._type_errors.get(key)
+        if error is not None:
+            # The lookup must stay outside the import transaction on SQLite;
+            # replay the pre-resolved failure instead of opening a new session.
+            raise error
+        try:
+            note_type = self.content_service.get_note_type_by_key(
+                self.user_id, key
+            )
+        except NoteTypeNotFound as exc:
+            self._type_errors[key] = exc
+            raise
         if not note_type.fields:
-            raise InvalidNote("the note type has no fields")
+            error = InvalidNote("the note type has no fields")
+            self._type_errors[key] = error
+            raise error
         context = _TypeContext(
             note_type=note_type,
             first_field=note_type.fields[0].name,
@@ -469,7 +485,12 @@ def _prepare_run(run: _ImportRun, items: list[IncomingNote]) -> None:
     options = run.options
     for item in items:
         key = item.note_type_key or options.note_type_key
-        context = run.type_context(key)
+        try:
+            context = run.type_context(key)
+        except (NoteTypeNotFound, InvalidNote):
+            # The row reports the missing or invalid type itself; one bad row
+            # must not abort the whole run.
+            continue
         if options.match_scope == "notetype":
             run.index(context, options.deck_id)
         elif item.deck_id is not None:
@@ -761,6 +782,15 @@ def _apply_item(
         report.error(
             "invalid_priority",
             "priority must be between 1 and 5",
+            row=row,
+            note_type=note_type_name,
+            deck=deck_label,
+        )
+    except NoteTypeNotFound as exc:
+        report.error(
+            "note_type_not_found",
+            f"{exc}. Import the note type first, or use a deck archive, "
+            "which carries note types.",
             row=row,
             note_type=note_type_name,
             deck=deck_label,

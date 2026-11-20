@@ -1604,6 +1604,57 @@ def test_csv_mixed_note_types_share_positional_mapping(
     assert by_type["cloze"].note.fields["back_extra"] == "extra"
 
 
+def test_csv_unknown_note_type_is_a_row_error_and_valid_rows_import(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user)
+    report = transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        _csv(
+            "note_type,front,back\n"
+            "basic,Valid question,Valid answer\n"
+            "missing_type,Bad question,Bad answer\n",
+            deck.id,
+            notetype_column=0,
+            field_columns=(1, 2),
+            has_header=True,
+        ),
+    )
+    assert report.added == 1
+    assert report.errors_total == 1
+    failed = [detail for detail in report.details if detail.action == "failed"]
+    assert len(failed) == 1
+    assert failed[0].code == "note_type_not_found"
+    assert "missing_type" in (failed[0].message or "")
+    assert [
+        note.note.fields["front"] for note in _notes(content, user, deck.id)
+    ] == ["Valid question"]
+
+
+def test_csv_note_type_cell_accepts_a_display_name(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user)
+    report = transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        _csv(
+            "note_type,front,back\nBasic,Name question,Name answer\n",
+            deck.id,
+            notetype_column=0,
+            field_columns=(1, 2),
+            has_header=True,
+        ),
+    )
+    assert (report.added, report.errors) == (1, ())
+    notes = _notes(content, user, deck.id)
+    assert [note.note.fields["front"] for note in notes] == ["Name question"]
+    assert notes[0].note.note_type_key == "basic"
+
+
 def test_csv_resolves_note_type_and_deck_per_row(
     content: ContentService,
     user: object,
@@ -2025,7 +2076,7 @@ def test_notes_table_mixed_types_use_field_labels_and_force_note_type(
     assert "note_type" in header
     assert "#notetype column:" in result.content
     assert result.rows == 2
-    assert "basic" in result.content and "cloze" in result.content
+    assert "Basic" in result.content and "Cloze" in result.content
 
 
 def test_notes_table_options_and_deck_scope(
@@ -2052,7 +2103,7 @@ def test_notes_table_options_and_deck_scope(
     assert "Included" in result.content
     assert "Excluded" not in result.content
     assert "#deck:Export Deck" in result.content
-    assert "#notetype:basic" in result.content
+    assert "#notetype:Basic" in result.content
 
 
 def test_notes_table_html_off_strips_markup(

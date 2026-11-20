@@ -458,9 +458,14 @@ export function ImportScreen({
       defaultRetention: options.defaultRetention,
     });
     setNotice("Importing CSV…");
-    const result = await client.importCsv(body);
-    setNotice(null);
-    announce(result);
+    try {
+      const result = await client.importCsv(body);
+      setNotice(null);
+      announce(result);
+    } catch (caught) {
+      setNotice(null);
+      throw caught;
+    }
   }
 
   function startArchivePolling(snapshot: FileInspectOut): void {

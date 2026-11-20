@@ -199,6 +199,31 @@ test("deck export opens the Transfer panel at the deck archive scope", async ({
   await expect(panel.getByTestId("export-deck")).not.toHaveValue("");
 });
 
+test("an unknown note type is a row failure, not a stuck import", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Import / export", exact: true }).click();
+  const panel = page.getByTestId("transfer-panel");
+  await expect(panel).toBeVisible();
+
+  await panel.getByTestId("import-file-input").setInputFiles({
+    name: "mixed.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "note_type,front,back\nBasic,Valid question,Valid answer\nmissing_type,Bad question,Bad answer\n",
+    ),
+  });
+  await expect(panel.getByTestId("mapping-preview")).toBeVisible();
+  await panel.getByTestId("import-button").click();
+  await expect(panel.getByTestId("import-report")).toContainText("1 added");
+  await expect(panel.getByTestId("import-groups")).toContainText("Failed 1");
+  await expect(panel.getByTestId("import-group-failed")).toContainText(
+    "missing_type",
+  );
+  await expect(panel.getByTestId("import-notice")).toHaveCount(0);
+});
+
 test("the field mapping preview caps rows and truncates long cells", async ({
   page,
 }) => {
