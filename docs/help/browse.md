@@ -27,8 +27,8 @@ right-click menu also stays in that window.
   editor layout (bottom/right), show the editor, open it in a window, detach it to a Notes
   pane, cards/notes mode (soon), full screen (soon), zoom (soon).
 - **Notes** — add, edit, edit in the Notes panel, copy, add/remove tags, mark, suspend or
-  bury the note, change note type (soon), manage note types, clear unused tags (soon),
-  export, find duplicates (soon), find & replace (soon), delete.
+  bury the note, change note type, manage note types, clear unused tags (soon), export,
+  find duplicates (soon), find & replace (soon), delete.
 - **Cards** — review the set now, change deck, reschedule, reset (forget), grade now
   (soon), reposition (soon), suspend, bury, flag, priority, retention, card info.
 - **Go** — find, sidebar filter, card list, first/previous/next/last card, quick search.
@@ -489,6 +489,13 @@ pane is open and returns when the pane is hidden:
 - **Bury** hides a card until tomorrow.
 - **Flag…** sets one of the six flags (or No flag).
 - **Delete** moves the selected notes and all of their cards to the Recycle Bin, after confirmation. Restore or purge them from the Recycle Bin activity.
+
+**Change Note Type…** in the row menu, or in the Notes menu, converts every selected note
+to one target type. Values map by position (field 1 to field 1, and so on); the dialog
+lists values that will be dropped and refuses Image Occlusion or Multiple Choice changes
+the target forbids. Cards are regenerated from the target templates; review history stays
+append-only. This is the fastest way to move a whole imported set from a duplicate type
+(such as “Uworld Qbank (imported 2)”) to the type you want.
 
 The card editor below or beside the table edits the first selected card's note, including
 its fields, tags, preview, type, deck, retention, and priority.

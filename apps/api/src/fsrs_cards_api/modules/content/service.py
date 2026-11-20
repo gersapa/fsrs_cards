@@ -4080,7 +4080,7 @@ class ContentService:
         """Set or clear the card's desired-retention override.
 
         ``None`` clears the override and restores the deck/preset value. The
-        supported band is 0.80â€“0.95; higher targets add workload without a
+        supported band is 0.80–0.95; higher targets add workload without a
         meaningful recall gain.
         """
 

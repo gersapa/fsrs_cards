@@ -448,11 +448,11 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
         }),
         item("note-bury", "Bury Note", { disabled: !idle || notes === 0 }),
         separator,
-        soon(
-          "note-type-change",
-          "Change Note Type…",
-          "Convert a single note in the Notes editor; bulk conversion is not implemented.",
-        ),
+        item("note-type-change", "Change Note Type…", {
+          disabled: !idle || notes === 0,
+          description:
+            "Convert the selected notes to another note type by mapping fields by position.",
+        }),
         item("note-types-open", "Manage Note Types…"),
         separator,
         item("export", "Export Notes", { submenu: "export" }),

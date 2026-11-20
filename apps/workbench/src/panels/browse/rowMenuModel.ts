@@ -29,6 +29,7 @@ export type RowMenuActionId =
   | "review"
   | "edit"
   | "edit-notes"
+  | "change-note-type"
   | "suspend"
   | "unsuspend"
   | "bury"
@@ -149,6 +150,9 @@ export function buildRowMenuItems(
     item("edit-notes", "Edit in Notes panel", {
       disabled: !oneNote,
       hint: oneNote ? undefined : "one note",
+    }),
+    item("change-note-type", "Change Note Type…", {
+      disabled: busy || notes === 0,
     }),
     { kind: "separator" },
     item("suspend", "Suspend", {

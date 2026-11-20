@@ -49,8 +49,8 @@ date: "2026-11-20"
   automatic leech action, and deletes the review so it leaves history, statistics, the
   optimizer, exports, and the daily allowance. Stream, active, and paused reviews are
   eligible; a manually ended set, a newer session, or a newer review refuses. Schema 46
-  (ADR 0164). Evidence is in the
-  [slice record](slices/2026-11-20-one-step-review-undo.md).
+  (ADR 0164). Evidence is
+  in the [slice record](slices/2026-11-20-one-step-review-undo.md).
 - **Serial suite:** a one-worker full run passed 277/281 in 33m 24s. The four failures all
   pass in isolation and at four workers: one Browse focus assertion whose snapshot showed a
   lost search state, one transient `ECONNREFUSED` to a worker API, and two media tests that
@@ -89,6 +89,14 @@ date: "2026-11-20"
   registry stays `profiles.json`, and switching still restarts the backend and reloads the
   workbench (ADR 0150). Evidence is in the
   [slice record](slices/2026-11-17-last-profile-lifecycle.md).
+- **Profile action modals (2026-11-20):** switch, create, rename, password set/change/
+  remove, delete, erase, and remove-missing-folder now use one shared floating dialog
+  across the Profiles window, picker, Settings, and lock screen. Escape/backdrop cancel,
+  busy blocks dismissal, and validation stays inside the dialog. Evidence is in the
+  [slice record](slices/2026-11-20-profile-modal-dialogs.md).
+- **Profile list order (2026-11-20):** the current profile stays first and the rest sort
+  case-insensitively A–Z (numeric-aware), so switching no longer reshuffles the list.
+  Evidence is in the [slice record](slices/2026-11-20-profile-sort-order.md).
 - **Full collection archive (2026-11-17):** Slice 31 adds a media-inclusive,
   section-based `.fsz` archive with full and fresh modes, restore/merge import, streamed
   saving, and progress/cancel (ADR 0151), plus an editable media description in companion
@@ -158,6 +166,13 @@ date: "2026-11-20"
   header chooser offers **Note GUID** and **Card ID**, both unchecked and display-only.
   Card info and the row menu copy either value, with clipboard writes routed through the
   owning window so detached popouts work (ADR 0162).
+- **Browser Change Note Type (2026-11-20):** the row menu and Notes → **Change Note
+  Type…** convert every selected note to one target type. The dialog shows the selected
+  source types, per-type counts, the positional mapping, dropped values, and the
+  Image Occlusion/Multiple Choice restrictions shared with the Notes editor; it sends one
+  `PATCH /v1/notes/{id}` per note with bounded concurrency and refreshes the table and
+  sidebar. A new `noteTypes.changed` event also refreshes the Browse Note Types section
+  after Note Types panel clone/rename/import/delete/restore/save (ADR 0165).
 - **Next:** review-log storage compaction (slices 22–24, ADR 0142). Declare owned paths in
   [Ownership](ownership.md) and run the scoped checks, not the full baseline.
 - **Resume:**

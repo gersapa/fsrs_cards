@@ -114,6 +114,7 @@ describe("browse row menu model", () => {
       "review",
       "edit",
       "edit-notes",
+      "change-note-type",
       "suspend",
       "unsuspend",
       "bury",
@@ -156,6 +157,7 @@ describe("browse row menu model", () => {
     expect(lookup.get("mark")).toMatchObject({ label: "Unmark notes" });
     expect(lookup.get("copy")).toMatchObject({ disabled: false });
     expect(lookup.get("info")).toMatchObject({ disabled: false });
+    expect(lookup.get("change-note-type")).toMatchObject({ disabled: false });
   });
 
   it("offers Review set now as the first action of a selection", () => {
@@ -260,12 +262,13 @@ describe("browse row menu model", () => {
     expect(items[nextEnabledMenuIndex(items, first, 1)]).toMatchObject({
       id: "edit",
     });
-    // Edit in Notes panel is disabled for two notes, so focus lands on Suspend.
+    // Edit in Notes panel is disabled for two notes; bulk Change Note Type is
+    // enabled, so focus lands there before Suspend.
     const editIndex = items.findIndex(
       (item) => item.kind === "item" && item.id === "edit",
     );
     expect(items[nextEnabledMenuIndex(items, editIndex, 1)]).toMatchObject({
-      id: "suspend",
+      id: "change-note-type",
     });
     expect(items[nextEnabledMenuIndex(items, first, -1)]).toMatchObject({
       id: "delete",

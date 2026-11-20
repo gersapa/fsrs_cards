@@ -112,7 +112,11 @@ import {
   type AvailableField,
 } from "./BrowseColumnMenu";
 import { BrowseMenuBar } from "./BrowseMenuBar";
-import { BrowseDeckDialog, BrowseTagsDialog } from "./BrowseMenuDialogs";
+import {
+  BrowseDeckDialog,
+  BrowseNoteTypeDialog,
+  BrowseTagsDialog,
+} from "./BrowseMenuDialogs";
 import { SemanticIndexDialog } from "./SemanticIndexDialog";
 import { BrowseRowPreview } from "./BrowseRowPreview";
 import { buildDeckTree, type DeckTreeNode } from "./browseDeckTree";
@@ -513,6 +517,13 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   const [schedulingTools, setSchedulingTools] =
     useState<SchedulingToolsPreferences>(getSchedulingTools);
   const [cardInfo, setCardInfo] = useState<BrowserRowOut | null>(null);
+  const [noteTypeDialog, setNoteTypeDialog] = useState<{
+    rows: BrowserRowOut[];
+    noteTypes: NoteTypeOut[];
+  } | null>(null);
+  const [noteTypeError, setNoteTypeError] = useState<string | null>(null);
+  /** Bumped after a type change so the embedded editor reloads the saved note. */
+  const [editorReloadToken, setEditorReloadToken] = useState(0);
   const liveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestGenerationRef = useRef(0);
   /** Note ids and hits for the committed semantic query, reused across sort/page changes. */
@@ -1121,6 +1132,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       }),
       events.on("library.changed", reload),
       events.on("decks.changed", reload),
+      events.on("noteTypes.changed", reload),
       events.on("settings.changed", reload),
     ];
     return () => {
@@ -4079,6 +4091,9 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       case "note-bury":
         void setNoteState("bury");
         return;
+      case "note-type-change":
+        void openNoteTypeChange(selectedRows);
+        return;
       case "note-types-open":
         events.emit("pane.openRequested", { type: "note-types" });
         return;
@@ -4157,6 +4172,74 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     }
   }
 
+  async function openNoteTypeChange(rows: BrowserRowOut[]) {
+    const byNote = new Map<string, BrowserRowOut>();
+    for (const row of rows) {
+      if (!byNote.has(row.note_id)) {
+        byNote.set(row.note_id, row);
+      }
+    }
+    const noteRows = [...byNote.values()];
+    if (noteRows.length === 0) {
+      return;
+    }
+    let types = noteTypes;
+    const known = new Set(types.map((type) => type.key));
+    if (noteRows.some((row) => !known.has(row.note_type))) {
+      try {
+        types = await client.listNoteTypes();
+        setNoteTypes(types);
+      } catch (caught) {
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "Could not load the note types.",
+        );
+        return;
+      }
+    }
+    setNoteTypeError(null);
+    setNoteTypeDialog({ rows: noteRows, noteTypes: types });
+  }
+
+  async function applyNoteTypeChange(target: NoteTypeOut) {
+    const current = noteTypeDialog;
+    if (!current || busy) {
+      return;
+    }
+    setBusy(true);
+    setNoteTypeError(null);
+    try {
+      await runBounded(current.rows, (row) =>
+        client.updateNote(row.note_id, { note_type: target.key }),
+      );
+      setNoteTypeDialog(null);
+      setSelected([]);
+      setFocusedCardId(null);
+      setEditorNoteId(null);
+      setEditingNew(false);
+      setEditorReloadToken((value) => value + 1);
+      showMessage(
+        `Note type changed to ${target.name} on ${current.rows.length} note${
+          current.rows.length === 1 ? "" : "s"
+        }.`,
+      );
+      events.emit("cards.changed", {});
+      events.emit("noteTypes.changed", {});
+    } catch (caught) {
+      setNoteTypeError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not change the note type.",
+      );
+      // Some notes may have changed before the failure; refresh both surfaces.
+      events.emit("cards.changed", {});
+      events.emit("noteTypes.changed", {});
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function handleRowMenuAction(id: RowMenuActionId, _view: RowMenuView) {
     if (id.startsWith("flag-")) {
       closeRowMenu("action");
@@ -4180,6 +4263,15 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         if (menuRow) {
           events.emit("note.editRequested", { noteId: menuRow.note_id });
         }
+        return;
+      case "change-note-type":
+        void openNoteTypeChange(
+          selectedRows.length > 0
+            ? selectedRows
+            : menuRow
+              ? [menuRow]
+              : [],
+        );
         return;
       case "suspend":
       case "unsuspend":
@@ -5028,6 +5120,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       >
         <div className={styles.editorHost}>
           <BrowserEditCard
+            key={`${editingNew ? "new" : editorNoteId ?? "none"}:${editorReloadToken}`}
             noteId={editingNew ? null : editorNoteId}
             initialCardId={editingNew ? null : editorCardId}
             previewPosition={editorPane.dock === "right" ? "bottom" : "side"}
@@ -6305,6 +6398,17 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
           busy={busy}
           onSubmit={(deckId) => void changeDeck(deckId)}
           onClose={() => setDeckDialog(false)}
+        />
+      ) : null}
+
+      {noteTypeDialog ? (
+        <BrowseNoteTypeDialog
+          rows={noteTypeDialog.rows}
+          noteTypes={noteTypeDialog.noteTypes}
+          busy={busy}
+          error={noteTypeError}
+          onSubmit={(target) => void applyNoteTypeChange(target)}
+          onClose={() => setNoteTypeDialog(null)}
         />
       ) : null}
 

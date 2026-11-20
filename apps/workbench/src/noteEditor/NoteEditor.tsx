@@ -29,6 +29,7 @@ import { createRoot, type Root } from "react-dom/client";
 import {
   droppedPositionalValues,
   mapFieldsPositionally,
+  noteTypeChangeBlocked,
 } from "./noteTypeMapping";
 import { FieldsEditor, type FieldSaveChanges } from "../noteTypes/FieldsEditor";
 import { setEditorDirty } from "../shell/editorDirtyState";
@@ -1040,27 +1041,7 @@ export function NoteEditor({
     if (mode !== "edit" || !selectedNote || !selectedType) {
       return null;
     }
-    if (
-      (selectedType.kind === "image_occlusion" ||
-        target.kind === "image_occlusion") &&
-      selectedType.kind !== target.kind
-    ) {
-      return "Image Occlusion notes cannot change note type.";
-    }
-    if (
-      selectedType.kind === "multiple_choice" &&
-      target.kind !== "multiple_choice"
-    ) {
-      return "Multiple Choice notes can only change between Multiple Choice variants.";
-    }
-    if (
-      selectedType.kind === "multiple_choice" &&
-      selectedType.allows_multiple_correct &&
-      !target.allows_multiple_correct
-    ) {
-      return "A multi-answer Multiple Choice note cannot change to a single-answer type.";
-    }
-    return null;
+    return noteTypeChangeBlocked(selectedType, target);
   }
 
   function sanitizeCorrectForType(

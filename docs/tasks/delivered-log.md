@@ -7,7 +7,7 @@ date: "2026-11-20"
 
 # Delivered Slice Log
 
-- **Status:** 27 delivery records; newest first.
+- **Status:** 29 delivery records; newest first.
 - **Date:** 2026-11-20
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
@@ -15,6 +15,8 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
 | 2026-11-20 | [Semantic index auto-maintenance](slices/2026-11-20-semantic-index-maintenance.md) | Delivered | 0161 | — |
+| 2026-11-20 | [Profile list sort order](slices/2026-11-20-profile-sort-order.md) | Delivered | — | — |
+| 2026-11-20 | [Profile action modal dialogs](slices/2026-11-20-profile-modal-dialogs.md) | Delivered | — | — |
 | 2026-11-20 | [One-step review undo](slices/2026-11-20-one-step-review-undo.md) | Delivered | 0164 | 46 |
 | 2026-11-20 | [Tab/Pipe delimited transfer grammar](slices/2026-11-20-delimited-transfer-grammar.md) | Delivered | 0160 | 45 |
 | 2026-11-20 | [Capture shortcuts](slices/2026-11-20-capture-shortcuts.md) | Delivered | 0163 | — |

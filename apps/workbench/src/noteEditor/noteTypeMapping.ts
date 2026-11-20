@@ -43,3 +43,38 @@ export function droppedPositionalValues(
     .slice(targetType.fields.length)
     .filter((name) => (sourceFields[name] ?? "").trim() !== "");
 }
+
+/**
+ * Directional note-type rules shared by the Notes editor and the Browser.
+ *
+ * New notes may start on any type, but a saved Multiple Choice note cannot
+ * leave the Multiple Choice family, and Image Occlusion cannot change type.
+ * The backend applies the same rules; this copy keeps the picker's blocked
+ * targets explainable before a request.
+ */
+export function noteTypeChangeBlocked(
+  sourceType: NoteTypeOut,
+  targetType: NoteTypeOut,
+): string | null {
+  if (
+    (sourceType.kind === "image_occlusion" ||
+      targetType.kind === "image_occlusion") &&
+    sourceType.kind !== targetType.kind
+  ) {
+    return "Image Occlusion notes cannot change note type.";
+  }
+  if (
+    sourceType.kind === "multiple_choice" &&
+    targetType.kind !== "multiple_choice"
+  ) {
+    return "Multiple Choice notes can only change between Multiple Choice variants.";
+  }
+  if (
+    sourceType.kind === "multiple_choice" &&
+    sourceType.allows_multiple_correct &&
+    !targetType.allows_multiple_correct
+  ) {
+    return "A multi-answer Multiple Choice note cannot change to a single-answer type.";
+  }
+  return null;
+}

@@ -68,6 +68,7 @@ and the compare-and-set wording) and relates to ADR 0061, 0070, 0143, 0145, and 
 ## Evidence
 
 - Retrieval unit/integration, OpenAPI snapshot, ownership, and documentation tests passed.
+- `pnpm ci:backend` passed: 1,170 passed, 7 skipped in 14m 46s.
 - Ruff and mypy passed.
 - Client typecheck passed; 54 client tests passed.
 - `pnpm ci:frontend` passed; workbench typecheck and build passed; 1,030 workbench

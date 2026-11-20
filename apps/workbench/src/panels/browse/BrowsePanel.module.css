@@ -1469,6 +1469,18 @@
   color: var(--text-secondary);
 }
 
+.modalError {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.modalWarning {
+  margin: 0;
+  font-size: 12px;
+  color: var(--warning);
+}
+
 .modalLabel {
   font-size: 11px;
   color: var(--text-muted);

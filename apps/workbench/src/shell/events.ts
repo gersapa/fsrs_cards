@@ -17,6 +17,8 @@ export interface WorkbenchEventMap {
   };
   "note.saved": { noteId: string };
   "note.deleted": { noteId: string };
+  // A note-type definition or a note's type assignment changed.
+  "noteTypes.changed": Record<string, never>;
   "note.editRequested": { noteId: string };
   // Opens the Notes editor on a new note; the deck, when given, is preselected.
   "note.addRequested": { deckId: string | null };

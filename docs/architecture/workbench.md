@@ -423,7 +423,13 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   narrows it to the clicked row, and view/search changes, a table refresh, or **Select
   none** drop it. Row-scoped actions (edit, card info, priority, retention, reschedule)
   are disabled for a whole-match selection; flag, tags, deck, mark, suspend, bury, reset,
-  delete, review, and export use every selected row. Keyboard selection delays the embedded editor swap by 250 ms so
+  delete, review, export, and **Change Note Type…** use every selected row. Change Note
+  Type converts each selected note to one target type through the shared positional
+  mapping and the same Image Occlusion/Multiple Choice rules as the Notes editor; the
+  dialog lists the selected source types and any dropped values, refuses the whole
+  selection when a source is blocked, sends one `PATCH /v1/notes/{id}` per note with
+  bounded concurrency, and bumps `noteTypes.changed` so the sidebar counts and Note Types
+  panel refresh (ADR 0165). Keyboard selection delays the embedded editor swap by 250 ms so
   arrow browsing does not remount it per key, and a modifier-click never starts a drag.
   Right-click opens a portaled, viewport-clamped row menu whose roving focus supports
   arrows, Enter, Left/Right, and Escape, restoring focus to the row on Escape or an
@@ -926,14 +932,14 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   while this pane holds the latest grade and labelled with its rating. The Review header
   repeats the same action while it is available, so the final grade remains undoable even
   when its auto-completed set leaves no card on screen. It works on the current card and
-  after the next card is shown; the server restores the graded card, and the pane returns
-  to that card with a fresh question side, cleared typed answer and multiple-choice
-  selection, a reset timer, and its Stats pane refreshed. The review leaves history,
-  statistics, session counts, the daily allowance, and exports. Undo is available for
-  stream reviews and for an active or paused session; a session that this review completed
-  is reopened, but a manually ended session refuses; once any newer session exists, the
-  server refuses the older session's grades. Starting a different session retires the item,
-  and the menu emits `review.undone` so the other panels refresh.
+  after the next card is shown; the server restores the graded card, and
+  the pane returns to that card with a fresh question side, cleared typed answer and
+  multiple-choice selection, a reset timer, and its Stats pane refreshed. The review leaves
+  history, statistics, session counts, the daily allowance, and exports. Undo is available
+  for stream reviews and for an active or paused session; a session that this review
+  completed is reopened, but a manually ended session refuses; once any newer session
+  exists, the server refuses the older session's grades. Starting a different session
+  retires the item, and the menu emits `review.undone` so the other panels refresh.
 - **Settings:** study timezone and day-start hour, default preset, preset retention/daily
   limits, card retention choices (one to five whole percentages 80–97; defaults 80, 85,
   90, 95, 97), and priority labels use the content APIs. The card menu's retention

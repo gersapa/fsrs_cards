@@ -56,7 +56,7 @@ name a different integrator for that file.
 
 ## Active workstreams
 
-None.
+None. The profile-modal-dialogs workstream closed on 2026-11-20.
 
 ## Shared files and the integrator
 
@@ -109,6 +109,65 @@ release gate, not a per-session requirement.
 release sequence remain the integration baseline.
 
 ## Closed workstreams
+
+### WS-2026-11-20-profile-sort-order
+
+- **Slice:** Profile list sort order (UI refinement)
+- **Owner:** Claude Code (profile-sort-order)
+- **Status:** closed
+- **Integrator:** Claude Code (profile-sort-order)
+- **Owned paths (write):**
+  - `apps/workbench/src/shell/profile/profileModel.ts`
+  - `apps/workbench/tests/profileModel.test.ts`
+  - `docs/tasks/slices/2026-11-20-profile-sort-order.md`
+- **Shared files needed (no write):**
+  - `docs/tasks/ownership.md` — integrator: Claude Code (profile-sort-order)
+  - `docs/tasks/slice-roadmap.md` — integrator: Claude Code (profile-sort-order)
+  - `docs/tasks/delivered-log.md` — integrator: Claude Code (profile-sort-order)
+  - `docs/README.md` — integrator: Claude Code (profile-sort-order)
+- **Scoped verification:**
+  - `pnpm --filter @fsrs-cards/workbench exec vitest run tests/profileModel.test.ts`
+  - `pnpm workbench:typecheck`
+  - `pnpm ci:frontend`
+  - `pnpm docs:check`
+- **Integration request:** Delivered 2026-11-20; evidence in
+  `docs/tasks/slices/2026-11-20-profile-sort-order.md`. `ci:frontend` passed (54 client,
+  1,075 workbench, typechecks, build); ownership test 5 passed; `docs:check` current. The
+  architecture documentation suite has one unrelated failure: `docs/help/review.md`'s
+  summary exceeds 200 characters, owned by the concurrent help-topic workstream.
+
+### WS-2026-11-20-profile-modal-dialogs
+
+- **Slice:** Profile action modal dialogs (UI refinement)
+- **Owner:** Claude Code (profile-modal-dialogs)
+- **Status:** closed
+- **Integrator:** Claude Code (profile-modal-dialogs)
+- **Owned paths (write):**
+  - `apps/workbench/src/shell/profile/`
+  - `apps/workbench/src/panels/settings/ProfileSettingsSection.tsx`
+  - `apps/workbench/src/styles/tokens.css`
+  - `apps/workbench/tests/profileModel.test.ts`
+  - `docs/help/profiles.md`
+  - `docs/architecture/workbench.md`
+  - `docs/tasks/slices/2026-11-20-profile-modal-dialogs.md`
+- **Shared files needed (no write):**
+  - `docs/tasks/ownership.md` — integrator: Claude Code (profile-modal-dialogs)
+  - `docs/tasks/slice-roadmap.md` — integrator: Claude Code (profile-modal-dialogs)
+  - `docs/tasks/delivered-log.md` — integrator: Claude Code (profile-modal-dialogs)
+  - `docs/testing.md` — integrator: Claude Code (profile-modal-dialogs)
+  - `docs/README.md` — integrator: Claude Code (profile-modal-dialogs)
+- **Scoped verification:**
+  - `pnpm workbench:typecheck`
+  - `pnpm --filter @fsrs-cards/workbench exec vitest run tests/profileModel.test.ts`
+  - `pnpm workbench:test`
+  - `pnpm workbench:build`
+  - `pnpm ci:frontend`
+  - `cd apps/api && uv run pytest tests/architecture/test_documentation.py tests/architecture/test_ownership.py -q`
+  - `pnpm docs:check`
+- **Integration request:** Delivered 2026-11-20; evidence in
+  `docs/tasks/slices/2026-11-20-profile-modal-dialogs.md`. `ci:frontend` passed
+  (54 client, 1,074 workbench, typechecks, build); docs/ownership tests passed. Packaged
+  manual drill not run.
 
 ### WS-2026-11-20-semantic-index-maintenance
 

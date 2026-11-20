@@ -164,6 +164,12 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   sidebar and column toggles, sort and editor layout, tag and deck dialogs with API checks,
   mark, card info, disabled planned items, Go navigation, shortcuts, and a detached popout
   that keeps its menu and row menu in the popup window.
+- **Browser Change Note Type:** the shared `noteTypeChangeBlocked` rules are unit-tested
+  for ordinary, Multiple Choice, multi-answer, and Image Occlusion sources; the row and
+  Notes menus enable the action for the whole selection. Playwright
+  `e2e/browse-note-type.spec.ts` converts two selected notes from a duplicate type to the
+  target type, checks the API rows and the Note Types sidebar count, and verifies a blocked
+  Image Occlusion target disables the confirm.
 - **Browse columns, thumbnail, and reschedule:** pure tests for the ordered column model,
   short/long labels, formatting of retention/interval/first-last/reviews/postponed/
   retrievability/difficulty/ED/time, the Due cell's `—` for new cards and its state tones

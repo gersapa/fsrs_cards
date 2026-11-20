@@ -322,7 +322,6 @@ describe("browse menu model", () => {
       "full-screen",
       "zoom",
       "tags-clear-unused",
-      "note-type-change",
       "find-duplicates",
       "find-replace",
       "grade-now",
@@ -334,6 +333,22 @@ describe("browse menu model", () => {
         expect(entry.description).toBeTruthy();
       }
     }
+  });
+
+  it("enables Change Note Type for a note selection", () => {
+    expect(findItem(entriesOf("notes", context()), "note-type-change")).toMatchObject({
+      label: "Change Note Type…",
+      disabled: false,
+    });
+    expect(
+      findItem(
+        entriesOf("notes", context({ noteCount: 0, cardCount: 0 })),
+        "note-type-change",
+      ),
+    ).toMatchObject({ disabled: true });
+    expect(
+      findItem(entriesOf("notes", context({ busy: true })), "note-type-change"),
+    ).toMatchObject({ disabled: true });
   });
 
   it("checks search, view, and editor state", () => {

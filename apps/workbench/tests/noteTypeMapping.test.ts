@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   droppedPositionalValues,
   mapFieldsPositionally,
+  noteTypeChangeBlocked,
 } from "../src/noteEditor/noteTypeMapping";
 
 function noteType(key: string, fieldNames: string[]): NoteTypeOut {
@@ -99,5 +100,62 @@ describe("positional note-type mapping", () => {
     expect(
       droppedPositionalValues(basic, cloze, { front: "Q", back: "A" }),
     ).toEqual([]);
+  });
+});
+
+describe("directional note-type change rules", () => {
+  it("allows ordinary changes, including into Multiple Choice", () => {
+    const basic = noteType("basic", ["front", "back"]);
+    const reversed = noteType("basic_reversed", ["front", "back"]);
+    const multipleChoice = {
+      ...noteType("multiple_choice", ["front", "choice_1", "correct"]),
+      kind: "multiple_choice",
+    };
+
+    expect(noteTypeChangeBlocked(basic, reversed)).toBeNull();
+    expect(noteTypeChangeBlocked(basic, multipleChoice)).toBeNull();
+  });
+
+  it("refuses leaving the Multiple Choice family", () => {
+    const basic = noteType("basic", ["front", "back"]);
+    const multipleChoice = {
+      ...noteType("multiple_choice", ["front", "choice_1", "correct"]),
+      kind: "multiple_choice",
+    };
+
+    expect(noteTypeChangeBlocked(multipleChoice, basic)).toContain(
+      "Multiple Choice notes can only change",
+    );
+  });
+
+  it("refuses a multi-answer Multiple Choice target", () => {
+    const multi = {
+      ...noteType("multiple_choice_multi", ["front", "choice_1", "correct"]),
+      kind: "multiple_choice",
+      allows_multiple_correct: true,
+    };
+    const single = {
+      ...noteType("multiple_choice", ["front", "choice_1", "correct"]),
+      kind: "multiple_choice",
+    };
+
+    expect(noteTypeChangeBlocked(multi, single)).toContain(
+      "multi-answer Multiple Choice",
+    );
+  });
+
+  it("refuses Image Occlusion changes", () => {
+    const basic = noteType("basic", ["front", "back"]);
+    const occlusion = {
+      ...noteType("image_occlusion", ["header", "back_extra", "occlusion"]),
+      kind: "image_occlusion",
+    };
+
+    expect(noteTypeChangeBlocked(occlusion, basic)).toContain(
+      "Image Occlusion",
+    );
+    expect(noteTypeChangeBlocked(basic, occlusion)).toContain(
+      "Image Occlusion",
+    );
   });
 });

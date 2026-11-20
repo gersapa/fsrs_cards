@@ -141,11 +141,20 @@ export function NoteTypesPanel({ instance }: PanelProps) {
   }, [refresh]);
 
   useEffect(() => {
-    return events.on("library.changed", () => {
+    const reload = () => {
       void refresh().catch((caught: unknown) => {
         setError(message(caught, "Could not refresh note types."));
       });
-    });
+    };
+    const unsubscribes = [
+      events.on("library.changed", reload),
+      events.on("noteTypes.changed", reload),
+    ];
+    return () => {
+      for (const unsubscribe of unsubscribes) {
+        unsubscribe();
+      }
+    };
   }, [events, refresh]);
 
   useEffect(() => {
@@ -425,6 +434,7 @@ export function NoteTypesPanel({ instance }: PanelProps) {
       setSelectedId(created.note_type_id);
       setDialog(null);
       setNotice(`Imported “${created.name}”.`);
+      events.emit("noteTypes.changed", {});
     } catch (caught) {
       setDialogError(message(caught, "Could not import the note type."));
     } finally {
@@ -462,6 +472,7 @@ export function NoteTypesPanel({ instance }: PanelProps) {
         setNotice(`Renamed to “${renamed.name}”.`);
       }
       setDialog(null);
+      events.emit("noteTypes.changed", {});
     } catch (caught) {
       if (
         caught instanceof FsrsCardsApiError &&
@@ -487,6 +498,7 @@ export function NoteTypesPanel({ instance }: PanelProps) {
       setSelectedId(null);
       setNotice(`Deleted “${selected.name}”.`);
       setDialog(null);
+      events.emit("noteTypes.changed", {});
     } catch (caught) {
       setDialogError(message(caught, "Could not delete the note type."));
     } finally {
@@ -506,6 +518,7 @@ export function NoteTypesPanel({ instance }: PanelProps) {
       setSelectedId(restored.note_type_id);
       setNotice(`Restored “${restored.name}”.`);
       setDialog(null);
+      events.emit("noteTypes.changed", {});
     } catch (caught) {
       setDialogError(message(caught, "Could not restore the note type."));
     } finally {
@@ -517,6 +530,7 @@ export function NoteTypesPanel({ instance }: PanelProps) {
     await refresh();
     setSelectedId(updated.note_type_id);
     setNotice(`Saved “${updated.name}”.`);
+    events.emit("noteTypes.changed", {});
   }
 
   const nameDialog =
