@@ -4641,6 +4641,35 @@ export interface components {
             title?: string | null;
         };
         /**
+         * CsvColumnProfileOut
+         * @description A low-cardinality column, so the panel can preview one row per value.
+         *
+         *     ``total`` counts every distinct non-empty value; ``truncated`` means more
+         *     values exist than ``values`` carries. ``blank_count`` counts empty cells,
+         *     which the importer resolves with the selected note type.
+         */
+        CsvColumnProfileOut: {
+            /** Blank Count */
+            blank_count: number;
+            /** Column */
+            column: number;
+            /** Total */
+            total: number;
+            /** Truncated */
+            truncated: boolean;
+            /** Values */
+            values: components["schemas"]["CsvColumnProfileValueOut"][];
+        };
+        /** CsvColumnProfileValueOut */
+        CsvColumnProfileValueOut: {
+            /** Count */
+            count: number;
+            /** Samples */
+            samples: string[][];
+            /** Value */
+            value: string;
+        };
+        /**
          * CsvHeaderOut
          * @description Hints from the optional ``#key:value`` lines above the table.
          */
@@ -4775,6 +4804,8 @@ export interface components {
             header?: components["schemas"]["CsvHeaderOut"] | null;
             /** Preview */
             preview: string[][];
+            /** Profiles */
+            profiles?: components["schemas"]["CsvColumnProfileOut"][];
             /** Warnings */
             warnings: string[];
         };

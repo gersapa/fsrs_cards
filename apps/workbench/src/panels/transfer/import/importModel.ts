@@ -17,10 +17,6 @@ import {
 } from "../importMapping";
 
 export const MAX_DISPLAY_COLUMNS = 200;
-export const DEFAULT_PREVIEW_ROWS = 5;
-export const SPACIOUS_PREVIEW_ROWS = 10;
-/** A pane at least this tall may show ten preview rows instead of five. */
-export const SPACIOUS_PREVIEW_MIN_HEIGHT = 760;
 
 export type ExistingNotes = "update" | "preserve" | "duplicate";
 export type MatchScope = "notetype" | "notetype_and_deck";
@@ -315,15 +311,6 @@ export function displayColumns(
   return inspection.columns.slice(0, MAX_DISPLAY_COLUMNS);
 }
 
-export function previewRowLimit(paneHeight?: number | null): number {
-  if (paneHeight === null || paneHeight === undefined) {
-    return DEFAULT_PREVIEW_ROWS;
-  }
-  return paneHeight >= SPACIOUS_PREVIEW_MIN_HEIGHT
-    ? SPACIOUS_PREVIEW_ROWS
-    : DEFAULT_PREVIEW_ROWS;
-}
-
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) {
     return "0 B";
@@ -534,6 +521,301 @@ export function fieldLabelsFor(
   }
   const type = noteTypes.find((entry) => entry.key === fallbackKey);
   return type?.fields.map((field) => field.name) ?? [];
+}
+
+export interface TypePreviewGroup {
+  label: string;
+  noteTypeKey: string | null;
+  count: number | null;
+  rows: string[][];
+}
+
+export interface CsvTypePreview {
+  groups: TypePreviewGroup[];
+  totalTypes: number;
+  mixed: boolean;
+  fieldLabels: string[];
+  truncated: boolean;
+  partial: boolean;
+  singleTypeLabel: string | null;
+  singleTypeKnown: boolean;
+}
+
+/** The preview shows up to ten rows in total, grouped by note type. */
+export const PREVIEW_ROW_BUDGET = 10;
+/** The hard cap for distinct note types shown in the preview. */
+export const MAX_PREVIEW_TYPES = 30;
+
+function normalizedTypeName(value: string): string {
+  return value
+    .replace(/[_-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+const GENERATED_KEY = /^(.+)_(?:import)?[0-9a-f]{8,}$/;
+
+/**
+ * Mirror the importer's note-type resolution: key, name, an earlier
+ * ``Name (imported)`` copy, then the base of an old generated key.
+ */
+function findNoteType(
+  noteTypes: NoteTypeOut[],
+  value: string,
+): NoteTypeOut | null {
+  const raw = value.trim();
+  if (!raw) {
+    return null;
+  }
+  const byKey = noteTypes.find((type) => type.key === raw);
+  if (byKey) {
+    return byKey;
+  }
+  const exact = noteTypes.filter((type) => type.name === raw);
+  if (exact.length === 1) {
+    return exact[0] ?? null;
+  }
+  if (exact.length > 1) {
+    return null;
+  }
+  const imported = noteTypes.filter((type) =>
+    type.name.startsWith(`${raw} (imported`),
+  );
+  if (imported.length === 1) {
+    return imported[0] ?? null;
+  }
+  if (imported.length > 1) {
+    return null;
+  }
+  const generated = GENERATED_KEY.exec(raw);
+  const base = generated?.[1];
+  if (!base) {
+    return null;
+  }
+  const byBaseKey = noteTypes.find((type) => type.key === base);
+  if (byBaseKey) {
+    return byBaseKey;
+  }
+  const baseName = normalizedTypeName(base);
+  const byBaseName = noteTypes.filter(
+    (type) =>
+      normalizedTypeName(type.name) === baseName ||
+      normalizedTypeName(type.name).startsWith(`${baseName} (imported`),
+  );
+  return byBaseName.length === 1 ? (byBaseName[0] ?? null) : null;
+}
+
+function positionalFieldLabels(
+  noteTypes: NoteTypeOut[],
+  present: NoteTypeOut[],
+): string[] {
+  const widths = present.map((type) => type.fields.length);
+  const widest = widths.length
+    ? Math.max(...widths)
+    : Math.max(0, ...noteTypes.map((type) => type.fields.length));
+  return Array.from({ length: widest }, (_, index) => `Field ${index + 1}`);
+}
+
+function fieldLabelsForGroups(
+  noteTypes: NoteTypeOut[],
+  groups: TypePreviewGroup[],
+  single: boolean,
+): string[] {
+  const only = groups.length === 1 ? groups[0] : undefined;
+  if (single && only) {
+    const type =
+      (only.noteTypeKey
+        ? noteTypes.find((entry) => entry.key === only.noteTypeKey)
+        : null) ?? findNoteType(noteTypes, only.label);
+    if (type) {
+      return type.fields.map((field) => field.name);
+    }
+    return positionalFieldLabels(noteTypes, []);
+  }
+  const present = groups
+    .map((group) =>
+      group.noteTypeKey
+        ? noteTypes.find((entry) => entry.key === group.noteTypeKey)
+        : findNoteType(noteTypes, group.label),
+    )
+    .filter((type): type is NoteTypeOut => type !== null && type !== undefined);
+  return positionalFieldLabels(noteTypes, present);
+}
+
+/**
+ * Group the preview rows by note type.
+ *
+ * The inspect response profiles low-cardinality columns; the profile of the
+ * mapped note-type column supplies one sample row per type without a second
+ * upload. A column without a profile falls back to the sample rows and is
+ * marked partial.
+ */
+export function csvTypePreview(
+  inspection: CsvInspectOut,
+  noteTypes: NoteTypeOut[],
+  defaultNoteType: string,
+  notetypeColumn: number | null,
+): CsvTypePreview {
+  const defaultType =
+    noteTypes.find((type) => type.key === defaultNoteType) ?? null;
+  const column =
+    notetypeColumn !== null &&
+    notetypeColumn >= 0 &&
+    notetypeColumn < inspection.column_count
+      ? notetypeColumn
+      : null;
+
+  if (column === null) {
+    const rows = inspection.preview.slice(0, PREVIEW_ROW_BUDGET);
+    const label = defaultType?.name ?? "Selected note type";
+    return {
+      groups: [
+        {
+          label,
+          noteTypeKey: defaultType?.key ?? null,
+          count: inspection.data_row_count,
+          rows,
+        },
+      ],
+      totalTypes: 1,
+      mixed: false,
+      fieldLabels: defaultType?.fields.map((field) => field.name) ?? [],
+      truncated: false,
+      partial: false,
+      singleTypeLabel: defaultType?.name ?? null,
+      singleTypeKnown: defaultType !== null,
+    };
+  }
+
+  const profile = (inspection.profiles ?? []).find(
+    (entry) => entry.column === column,
+  );
+  if (!profile) {
+    return sampleTypePreview(inspection, noteTypes, defaultType, column);
+  }
+
+  const groups: TypePreviewGroup[] = [];
+  const byKey = new Map<string, TypePreviewGroup>();
+  for (const value of profile.values) {
+    const type = findNoteType(noteTypes, value.value);
+    const key = type
+      ? `type:${type.key}`
+      : `name:${value.value.toLowerCase()}`;
+    let group = byKey.get(key);
+    if (!group) {
+      group = {
+        label: type?.name ?? value.value,
+        noteTypeKey: type?.key ?? null,
+        count: 0,
+        rows: [],
+      };
+      byKey.set(key, group);
+      groups.push(group);
+    }
+    group.count = (group.count ?? 0) + value.count;
+    group.rows.push(...value.samples);
+  }
+  if (profile.blank_count > 0) {
+    const key = defaultType
+      ? `type:${defaultType.key}`
+      : "name:selected note type";
+    let group = byKey.get(key);
+    if (!group) {
+      group = {
+        label: defaultType?.name ?? "Selected note type",
+        noteTypeKey: defaultType?.key ?? null,
+        count: 0,
+        rows: [],
+      };
+      byKey.set(key, group);
+      groups.push(group);
+    }
+    group.count = (group.count ?? 0) + profile.blank_count;
+    for (const row of inspection.preview) {
+      const cell = (row[column] ?? "").trim();
+      if (cell === "") {
+        group.rows.push([...row]);
+      }
+      if (group.rows.length >= PREVIEW_ROW_BUDGET) {
+        break;
+      }
+    }
+  }
+
+  const resolvedTypes = groups.length;
+  const totalTypes = profile.truncated
+    ? Math.max(profile.total, resolvedTypes)
+    : resolvedTypes;
+  const mixed = resolvedTypes > 1;
+  if (mixed) {
+    const visible = Math.min(groups.length, MAX_PREVIEW_TYPES);
+    const perType = Math.max(1, Math.floor(PREVIEW_ROW_BUDGET / visible));
+    for (const group of groups.slice(0, visible)) {
+      group.rows = group.rows.slice(0, perType);
+    }
+    groups.length = visible;
+  } else {
+    const group = groups[0];
+    if (group && inspection.preview.length > 0) {
+      group.rows = inspection.preview.slice(0, PREVIEW_ROW_BUDGET);
+    }
+  }
+
+  const single = !mixed;
+  const singleGroup = single ? groups[0] : undefined;
+  return {
+    groups,
+    totalTypes,
+    mixed,
+    fieldLabels: fieldLabelsForGroups(noteTypes, groups, single),
+    truncated: resolvedTypes > MAX_PREVIEW_TYPES,
+    partial: false,
+    singleTypeLabel: singleGroup?.label ?? null,
+    singleTypeKnown: Boolean(singleGroup?.noteTypeKey),
+  };
+}
+
+function sampleTypePreview(
+  inspection: CsvInspectOut,
+  noteTypes: NoteTypeOut[],
+  defaultType: NoteTypeOut | null,
+  column: number,
+): CsvTypePreview {
+  const byKey = new Map<string, TypePreviewGroup>();
+  const groups: TypePreviewGroup[] = [];
+  for (const row of inspection.preview) {
+    const cell = (row[column] ?? "").trim();
+    const type = cell ? findNoteType(noteTypes, cell) : defaultType;
+    const key = type
+      ? `type:${type.key}`
+      : `name:${(cell || defaultType?.name || "").toLowerCase()}`;
+    let group = byKey.get(key);
+    if (!group) {
+      group = {
+        label: type?.name ?? (cell || defaultType?.name || "Unknown type"),
+        noteTypeKey: type?.key ?? null,
+        count: null,
+        rows: [],
+      };
+      byKey.set(key, group);
+      groups.push(group);
+    }
+    group.rows.push([...row]);
+  }
+  const mixed = true;
+  const visible = Math.min(groups.length, MAX_PREVIEW_TYPES);
+  groups.length = visible;
+  return {
+    groups,
+    totalTypes: groups.length,
+    mixed,
+    fieldLabels: fieldLabelsForGroups(noteTypes, groups, false),
+    truncated: false,
+    partial: true,
+    singleTypeLabel: null,
+    singleTypeKnown: false,
+  };
 }
 
 export interface CsvMappingSuggestion {

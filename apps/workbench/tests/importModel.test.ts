@@ -15,13 +15,14 @@ import {
   buildFszcOptions,
   buildPreflightLines,
   csvHtmlDetected,
+  csvTypePreview,
   detectImport,
   extensionMismatch,
   fieldLabelsFor,
   firstRowLooksLikeHeader,
   importBlockingReason,
+  MAX_PREVIEW_TYPES,
   notesPreview,
-  previewRowLimit,
   resolveHtmlOption,
   retentionProblem,
   setPartProblem,
@@ -244,6 +245,233 @@ describe("import detection", () => {
   });
 });
 
+describe("csvTypePreview", () => {
+  it("uses the real field names when every row has one type", () => {
+    const preview = csvTypePreview(
+      csvInspection({
+        preview: [["Basic", "question", "answer"]],
+        data_row_count: 3,
+        profiles: [
+          {
+            column: 0,
+            values: [
+              {
+                value: "Basic",
+                count: 3,
+                samples: [["Basic", "question", "answer"]],
+              },
+            ],
+            total: 1,
+            truncated: false,
+            blank_count: 0,
+          },
+        ],
+      }),
+      noteTypes,
+      "basic",
+      0,
+    );
+    expect(preview.mixed).toBe(false);
+    expect(preview.fieldLabels).toEqual(["front", "back"]);
+    expect(preview.groups).toHaveLength(1);
+    expect(preview.groups[0]?.label).toBe("Basic");
+  });
+
+  it("groups rows by type and shares the ten-row budget", () => {
+    const basicRows = Array.from({ length: 5 }, (_, index) => [
+      "Basic",
+      `q${index}`,
+      `a${index}`,
+    ]);
+    const uworldRows = Array.from({ length: 5 }, (_, index) => [
+      "Uworld Qbank",
+      `u${index}`,
+      `s${index}`,
+    ]);
+    const preview = csvTypePreview(
+      csvInspection({
+        preview: [...basicRows, ...uworldRows],
+        profiles: [
+          {
+            column: 0,
+            values: [
+              { value: "Basic", count: 5, samples: basicRows },
+              { value: "Uworld Qbank", count: 5, samples: uworldRows },
+            ],
+            total: 2,
+            truncated: false,
+            blank_count: 0,
+          },
+        ],
+      }),
+      noteTypes,
+      "basic",
+      0,
+    );
+    expect(preview.mixed).toBe(true);
+    expect(preview.groups).toHaveLength(2);
+    expect(preview.groups.map((group) => group.rows.length)).toEqual([5, 5]);
+    expect(preview.fieldLabels).toEqual(["Field 1", "Field 2", "Field 3"]);
+  });
+
+  it("caps the preview at thirty types and reports truncation", () => {
+    const values = Array.from({ length: 31 }, (_, index) => ({
+      value: `type${index}`,
+      count: 1,
+      samples: [[`type${index}`, "q", "a"]],
+    }));
+    const preview = csvTypePreview(
+      csvInspection({
+        preview: [["type0", "q", "a"]],
+        profiles: [
+          {
+            column: 0,
+            values,
+            total: 31,
+            truncated: true,
+            blank_count: 0,
+          },
+        ],
+      }),
+      noteTypes,
+      "basic",
+      0,
+    );
+    expect(preview.groups).toHaveLength(MAX_PREVIEW_TYPES);
+    expect(preview.totalTypes).toBe(31);
+    expect(preview.truncated).toBe(true);
+  });
+
+  it("treats an all-blank note-type column as the selected type", () => {
+    const preview = csvTypePreview(
+      csvInspection({
+        preview: [["", "q1", "a1"]],
+        profiles: [
+          {
+            column: 0,
+            values: [],
+            total: 0,
+            truncated: false,
+            blank_count: 3,
+          },
+        ],
+      }),
+      noteTypes,
+      "basic",
+      0,
+    );
+    expect(preview.mixed).toBe(false);
+    expect(preview.fieldLabels).toEqual(["front", "back"]);
+    expect(preview.groups).toHaveLength(1);
+    expect(preview.groups[0]?.count).toBe(3);
+  });
+
+  it("resolves an earlier imported copy by its original name", () => {
+    const wideFields = [
+      "front",
+      "stem_media",
+      ...Array.from({ length: 12 }, (_, index) => `choice_${index + 1}`),
+      "correct",
+      "explanation",
+      "explanation_media",
+      "source",
+      "question_id",
+      "user_notes",
+      "agent_notes",
+    ];
+    const imported = {
+      key: "uworld_imported",
+      name: "Uworld Qbank (imported)",
+      kind: "multiple_choice",
+      fields: wideFields.map((name) => ({ name })),
+    } as unknown as NoteTypeOut;
+    const preview = csvTypePreview(
+      csvInspection({
+        preview: [["Uworld Qbank", "q", "a"]],
+        profiles: [
+          {
+            column: 0,
+            values: [
+              {
+                value: "Uworld Qbank",
+                count: 1,
+                samples: [["Uworld Qbank", "q", "a"]],
+              },
+            ],
+            total: 1,
+            truncated: false,
+            blank_count: 0,
+          },
+        ],
+      }),
+      [noteTypes[0]!, imported],
+      "basic",
+      0,
+    );
+    expect(preview.mixed).toBe(false);
+    expect(preview.fieldLabels).toHaveLength(21);
+    expect(preview.fieldLabels[0]).toBe("front");
+  });
+
+  it("resolves the base of an old generated key", () => {
+    const preview = csvTypePreview(
+      csvInspection({
+        preview: [["basic_7c4b5651", "q", "a"]],
+        profiles: [
+          {
+            column: 0,
+            values: [
+              {
+                value: "basic_7c4b5651",
+                count: 1,
+                samples: [["basic_7c4b5651", "q", "a"]],
+              },
+            ],
+            total: 1,
+            truncated: false,
+            blank_count: 0,
+          },
+        ],
+      }),
+      [noteTypes[0]!],
+      "basic",
+      0,
+    );
+    expect(preview.mixed).toBe(false);
+    expect(preview.fieldLabels).toEqual(["front", "back"]);
+  });
+
+  it("merges blank cells into the selected note type", () => {
+    const preview = csvTypePreview(
+      csvInspection({
+        preview: [["", "q1", "a1"]],
+        profiles: [
+          {
+            column: 0,
+            values: [
+              {
+                value: "Basic",
+                count: 2,
+                samples: [["Basic", "q2", "a2"]],
+              },
+            ],
+            total: 1,
+            truncated: false,
+            blank_count: 1,
+          },
+        ],
+      }),
+      noteTypes,
+      "basic",
+      0,
+    );
+    expect(preview.mixed).toBe(false);
+    expect(preview.groups).toHaveLength(1);
+    expect(preview.groups[0]?.count).toBe(3);
+    expect(preview.groups[0]?.rows).toHaveLength(1);
+  });
+});
+
 describe("preflight and preview", () => {
   it("builds compact preflight lines per format", () => {
     const csvLines = buildPreflightLines(csvInspection({ blank_row_count: 1 }));
@@ -255,12 +483,6 @@ describe("preflight and preview", () => {
     const containerLines = buildPreflightLines(fszcInspection());
     expect(containerLines[1]?.value).toContain("uworld_step1");
     expect(containerLines[2]?.value).toContain("Uworld Qbank");
-  });
-
-  it("shows five samples by default and ten with spare height", () => {
-    expect(previewRowLimit(null)).toBe(5);
-    expect(previewRowLimit(500)).toBe(5);
-    expect(previewRowLimit(800)).toBe(10);
   });
 
   it("detects HTML and resolves the editable toggle", () => {

@@ -9,6 +9,9 @@ date: "2026-11-19"
 
 - **Status:** Accepted
 - **Date:** 2026-11-19
+- **Amended:** 2026-11-20 — the CSV mapping renders as two selector lists (special columns
+  and fields) without drag targets, and the preview groups rows by note type; see the slice
+  follow-up.
 - **Implementation:** delivered on branch `transfer-redesign` in slices 1–11; see
   [Import/export redesign](../tasks/slices/2026-11-19-transfer-redesign.md).
 - **Amends:** 0011 (import/export scope), 0048 (Multiple Choice CSV convention), 0052
@@ -79,8 +82,11 @@ ADR changes the surface, the CSV model, and the report/table contracts.
 - Files are UTF-8/BOM tolerant with comments, RFC-style quoting, delimiter detection, short
   rows padded, extra cells ignored, and blank lines skipped. Missing deck paths are created;
   unknown note types are row errors. An empty first field is a row error.
-- Preview shows 5 rows by default and 10 only with spare height, capped at 200 displayed
-  columns.
+- Preview shows up to 10 rows, grouped by the mapped note-type column (every type gets a
+  row past ten types, capped at 30 with a notice), capped at 200 displayed columns. The
+  mapping is two selector lists — special columns and the note type's fields — with no drag
+  targets; a single resolved type shows its real field names and several types show
+  `Field 1…N`.
 - Import runs in **one transaction**: row-level savepoints skip invalid rows; a fatal error
   or cancel rolls back every row. This is a deliberate change from the chunked default and
   is opt-in through the shared engine.

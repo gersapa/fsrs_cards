@@ -26,6 +26,8 @@ from .library_json import (
     summarize_library_json,
 )
 from .schemas import (
+    CsvColumnProfileOut,
+    CsvColumnProfileValueOut,
     CsvHeaderOut,
     CsvInspectOut,
     FszInspectOut,
@@ -40,6 +42,16 @@ from .schemas import (
 from .set_manifest import SplitSet
 
 RETIRED_NOTES_FORMAT = "fsrs-cards-notes"
+
+# Column profiles let the panel preview one sample row per note type without
+# uploading the file again. Only low-cardinality columns with short values are
+# profiled: a front, GUID, or question_id column is never a note-type column.
+MAX_PROFILE_VALUES = 31
+MAX_PROFILE_SAMPLES = 5
+MAX_PROFILE_DISTINCT = 200
+MAX_PROFILE_COLUMNS = 32
+MAX_PROFILE_VALUE_LENGTH = 120
+NOTE_TYPE_LABELS = {"note type", "notetype", "note_type", "type name"}
 
 
 def _json_format(content: str) -> str | None:
@@ -106,6 +118,93 @@ def _csv_header(parsed: ParsedCsv) -> CsvHeaderOut | None:
     )
 
 
+def _profile_column_order(parsed: ParsedCsv) -> list[int]:
+    """Profile the hinted note-type column first, then label matches."""
+    preferred: list[int] = []
+    header = parsed.header
+    hinted = header.notetype_column if header is not None else None
+    if hinted is not None and 0 <= hinted < parsed.column_count:
+        preferred.append(hinted)
+    for index in range(parsed.column_count):
+        if index in preferred:
+            continue
+        label = (
+            parsed.labels[index].strip().casefold()
+            if index < len(parsed.labels)
+            else ""
+        )
+        if label in NOTE_TYPE_LABELS:
+            preferred.append(index)
+    return preferred + [
+        index
+        for index in range(parsed.column_count)
+        if index not in preferred
+    ]
+
+
+def _column_profile(
+    parsed: ParsedCsv, index: int
+) -> CsvColumnProfileOut | None:
+    counts: dict[str, int] = {}
+    samples: dict[str, list[list[str]]] = {}
+    distinct: set[str] = set()
+    blank_count = 0
+    for row in parsed.rows:
+        value = row.cells[index].strip() if index < len(row.cells) else ""
+        if not value:
+            blank_count += 1
+            continue
+        if len(value) > MAX_PROFILE_VALUE_LENGTH:
+            return None
+        distinct.add(value)
+        if len(distinct) > MAX_PROFILE_DISTINCT:
+            return None
+        if value in counts:
+            counts[value] += 1
+        elif len(counts) < MAX_PROFILE_VALUES:
+            counts[value] = 1
+            samples[value] = []
+        else:
+            continue
+        bucket = samples.get(value)
+        if bucket is not None and len(bucket) < MAX_PROFILE_SAMPLES:
+            bucket.append(list(row.cells))
+    if not distinct and blank_count == 0:
+        return None
+    # A truncated profile can only show one row per visible type anyway, so
+    # keep the response small for columns with more values than the cap.
+    sample_limit = (
+        MAX_PROFILE_SAMPLES
+        if len(distinct) <= MAX_PROFILE_VALUES
+        else 1
+    )
+    return CsvColumnProfileOut(
+        column=index,
+        values=[
+            CsvColumnProfileValueOut(
+                value=value,
+                count=counts[value],
+                samples=samples[value][:sample_limit],
+            )
+            for value in counts
+        ],
+        total=len(distinct),
+        truncated=len(distinct) > MAX_PROFILE_VALUES,
+        blank_count=blank_count,
+    )
+
+
+def _csv_profiles(parsed: ParsedCsv) -> list[CsvColumnProfileOut]:
+    profiles: list[CsvColumnProfileOut] = []
+    for index in _profile_column_order(parsed):
+        if len(profiles) >= MAX_PROFILE_COLUMNS:
+            break
+        profile = _column_profile(parsed, index)
+        if profile is not None:
+            profiles.append(profile)
+    return profiles
+
+
 def _csv_inspect(parsed: ParsedCsv) -> CsvInspectOut:
     return CsvInspectOut(
         delimiter=parsed.delimiter,
@@ -118,6 +217,7 @@ def _csv_inspect(parsed: ParsedCsv) -> CsvInspectOut:
         blank_row_count=parsed.blank_count,
         warnings=list(parsed.warnings),
         header=_csv_header(parsed),
+        profiles=_csv_profiles(parsed),
     )
 
 

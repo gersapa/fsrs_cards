@@ -145,6 +145,27 @@ class CsvHeaderOut(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+class CsvColumnProfileValueOut(BaseModel):
+    value: str
+    count: int
+    samples: list[list[str]]
+
+
+class CsvColumnProfileOut(BaseModel):
+    """A low-cardinality column, so the panel can preview one row per value.
+
+    ``total`` counts every distinct non-empty value; ``truncated`` means more
+    values exist than ``values`` carries. ``blank_count`` counts empty cells,
+    which the importer resolves with the selected note type.
+    """
+
+    column: int
+    values: list[CsvColumnProfileValueOut]
+    total: int
+    truncated: bool
+    blank_count: int
+
+
 class CsvInspectOut(BaseModel):
     format: Literal["csv"] = "csv"
     delimiter: str
@@ -157,6 +178,7 @@ class CsvInspectOut(BaseModel):
     blank_row_count: int
     warnings: list[str]
     header: CsvHeaderOut | None = None
+    profiles: list[CsvColumnProfileOut] = Field(default_factory=list)
 
 
 class InspectNotePreviewOut(BaseModel):

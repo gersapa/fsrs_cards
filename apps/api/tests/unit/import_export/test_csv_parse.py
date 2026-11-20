@@ -107,5 +107,5 @@ def test_preview_supports_the_ten_row_overflow() -> None:
         has_header=True,
         field_names=("front", "back"),
     )
-    assert len(parsed.preview()) == 5
-    assert len(parsed.preview(10)) == 10
+    assert len(parsed.preview()) == 10
+    assert len(parsed.preview(5)) == 5

@@ -225,6 +225,41 @@ def test_reimport_is_idempotent_and_reuses_the_blob(client: TestClient) -> None:
     assert len(notes) == 2
 
 
+def test_import_reuses_a_definition_compatible_note_type(
+    client: TestClient,
+) -> None:
+    # A .fsznt import stores the same definition under "(imported)" because
+    # the original name was taken. A container that still carries the
+    # original name must reuse that type, not create another copy.
+    imported_document = json.loads(json.dumps(_NOTE_TYPE_DOC))
+    imported_document["note_type"]["name"] = "Uworld tests (imported)"
+    created = client.post(
+        "/v1/import/note-type",
+        json={"content": json.dumps(imported_document)},
+    )
+    assert created.status_code == 201, created.text
+    imported_type = created.json()
+    before = {
+        item["note_type_id"] for item in client.get("/v1/note-types").json()
+    }
+
+    report = _import(client, _container([_record()]), _options(client, None))
+    assert report.status_code == 200, report.text
+    assert report.json()["added"] == 1
+
+    after = {
+        item["note_type_id"] for item in client.get("/v1/note-types").json()
+    }
+    assert after == before
+
+    note = next(
+        item
+        for item in client.get("/v1/notes").json()["items"]
+        if item["guid"] == _record_guid("uw-1")
+    )
+    assert note["note_type"] == imported_type["key"]
+
+
 def test_bad_record_is_reported_without_blocking_good_records(
     client: TestClient,
 ) -> None:

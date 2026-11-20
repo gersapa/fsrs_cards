@@ -202,9 +202,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   ranking is cached by meaning, effective grammar, settings, and library refresh. The
   retrieval `matched` count drives the “closest N of M” cap hint. An incomplete index shows
   `Semantic index: indexed/total` with **Index now** batches below the toolbar. Search
-  preferences (semantic result count, minimum similarity, cards per page, index batch
-  size) persist under `fsrs-cards.search.v1` and are edited in Settings → **Browser
-  search**.
+  preferences (semantic result count, minimum similarity, cards per page 50/100/200,
+  index batch size) persist under `fsrs-cards.search.v1` and are edited in Settings →
+  **Browser search**.
   The **pin** (chip; persisted under `fsrs-cards.browse.pinned-search.v2`) commits the
   whole search as `{ grammar, meaning }`; a pre-v2 `pinned-filter.v1` string migrates to
   `{ grammar: old, meaning: "" }`. Pinning snapshots the effective search and clears both
@@ -319,7 +319,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   SQLite/PostgreSQL and SQL/Python disagreement for mixed libraries and page windows.
   Retrievability is
   display-only because it changes with the clock; every other column sorts server-side
-  and pages 100 rows at a time. Hovering a row for 800 ms shows a portaled scaled replica
+  and pages 50, 100, or 200 rows at a time (default 100). Hovering a row for 800 ms shows a portaled scaled replica
   of the review show-answer face, anchored 20 px to the right of the pointer and
   top-aligned to it (vertically clamped). The frame is at most 450 px wide (capped to the
   viewport) and shrinks to the card content, never taller than 4:3 (height = width × 3/4
@@ -387,7 +387,13 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   roving tab stop: one row is focusable, Arrow/Home/End/Page move focus and select, Shift
   extends from the anchor, Ctrl/Cmd moves focus only, Space toggles, Enter opens the editor,
   Escape clears, Ctrl/Cmd+A selects the page, Delete moves the selected notes to the Recycle Bin, and Shift+F10 or the Menu key
-  opens the row menu. Keyboard selection delays the embedded editor swap by 250 ms so
+  opens the row menu. When the result spans pages, **Select all N matching** loads the
+  whole match set page by page (up to 2,000 rows) into the action selection while the table
+  keeps showing one page (ADR 0158). The pager preserves that selection, the row menu
+  narrows it to the clicked row, and view/search changes, a table refresh, or **Select
+  none** drop it. Row-scoped actions (edit, card info, priority, retention, reschedule)
+  are disabled for a whole-match selection; flag, tags, deck, mark, suspend, bury, reset,
+  delete, review, and export use every selected row. Keyboard selection delays the embedded editor swap by 250 ms so
   arrow browsing does not remount it per key, and a modifier-click never starts a drag.
   Right-click opens a portaled, viewport-clamped row menu whose roving focus supports
   arrows, Enter, Left/Right, and Escape, restoring focus to the row on Escape or an
@@ -444,7 +450,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   intact. The floating window is an overlay: opening it closes the embedded pane, so the bar
   is visible while the floating window is open. The top bar's pager (Previous/Next) only
   appears when the result exceeds the page size; the result count then reads `1–100 of 240`
-  instead of the total. Visible
+  with the default page size instead of the total. Visible
   columns, column widths, saved searches, and the pane's dock/size geometry persist in
   this browser profile under `fsrs-cards.browse.*`; the split/preview toggle is
   host-owned while embedded. The pane starts hidden when the Browser opens unless the
@@ -1614,11 +1620,19 @@ text, and mapping are per run. A sticky `ActionBar` owns Import, the progress bo
 blocking reason, so Import is disabled only for an error the user can see.
 
 CSV import maps regular column N to field N of each row's note type and resolves the note
-type and deck per row. The six special columns (note type, deck, tags, GUID, priority,
-retention) are excluded from field numbering. `#key:value` headers are hints, not authority.
-The action sends column indices. A single-transaction mode uses row savepoints and rolls
-back every row on cancel or a fatal error. One note type and one deck per row are supported;
-mixed-type selections use sequential columns.
+type and deck per row. `FieldMappingSection` and `MappingPreview` render two selector lists:
+**Special columns** (note type, deck, GUID, tags, priority, retention) and **Fields**. Source
+options read `3. front` with a header and `Column 3` without one; there is no drag or drop.
+The fields list keeps ten rows visible and scrolls. The right column shows the real field
+names when every row resolves to one note type and `Field 1…N` when the file carries several;
+the distinction is the resolved type count, not whether a note-type column is mapped. Inspect
+returns low-cardinality column profiles (up to 31 values, each with a count and up to five
+sample rows) so the preview can group one row per type without a second upload. The preview
+shares a ten-row budget, gives every type at least one row past ten types, and caps at 30
+types with a truncation notice. `#key:value` headers are hints, not authority. The action
+sends column indices. A single-transaction mode uses row savepoints and rolls back every row
+on cancel or a fatal error. One note type and one deck per row are supported; mixed-type
+selections use sequential columns.
 
 Archives (`.fsz`, `.fszd`) show a preflight summary and note samples, then Auto, Restore, or
 Merge plus notes/note-type update conditions, safe note-type copy, the Restore-only

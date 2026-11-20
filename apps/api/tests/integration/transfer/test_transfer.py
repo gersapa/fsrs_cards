@@ -435,6 +435,37 @@ def test_inspect_csv_and_json(
         )
 
 
+def test_inspect_profiles_low_cardinality_columns(
+    transfer: TransferService,
+    user: object,
+) -> None:
+    long_value = "Q" * 130
+    rows = ["note_type,front,back"]
+    rows.extend(
+        f"type{index},{long_value},A{index}" for index in range(32)
+    )
+    rows.append(",fallback,A32")
+    result = transfer.inspect_import(
+        user,  # type: ignore[arg-type]
+        content="\n".join(rows) + "\n",
+        note_type_key="basic",
+        delimiter=None,
+        has_header=True,
+    )
+    assert isinstance(result, CsvInspectOut)
+    profile = next(item for item in result.profiles if item.column == 0)
+    assert profile.total == 32
+    assert profile.truncated is True
+    assert len(profile.values) == 31
+    assert profile.blank_count == 1
+    assert profile.values[0].value == "type0"
+    assert profile.values[0].count == 1
+    assert profile.values[0].samples[0][0] == "type0"
+    assert profile.values[0].samples[0][1] == long_value
+    # The long front column is not a note-type candidate.
+    assert all(item.column != 1 for item in result.profiles)
+
+
 def _library_payload(
     deck_id: object,
     preset_id: object,

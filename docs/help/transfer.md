@@ -75,8 +75,19 @@ UWorld note-type mode. The destination, tag text, and field mapping are per run.
   short rows padded, extra cells ignored, and blank lines skipped.
 - Missing deck paths are created. Unknown note types and an empty first field are row
   errors.
-- The preview shows 5 rows, or 10 when the pane has spare height, and caps displayed columns
-  at 200. Hover a truncated cell to see its full value.
+- The mapping section is two lists: **Special columns** on the left and the note type's
+  **Fields** on the right. Every row is a selector; source options read `3. front` when the
+  file has a header and `Column 3` when it does not. There is no drag interaction. The fields
+  list keeps ten rows visible and scrolls for a longer note type.
+- A file whose rows all resolve to one note type shows that type's real field names; a file
+  with several types shows `Field 1`…`Field N`. The note-type column decides per row; the
+  **Note type** selector is the fallback for empty cells. The cell resolves by key, display
+  name, an earlier `Name (imported)` copy, or the base of an old generated key, matching the
+  importer.
+- The preview groups rows by the mapped note-type column: ten rows are shared across the
+  types, every type gets at least one row when there are more than ten, and at most 30 types
+  are shown with a notice when the file has more. The table caps displayed columns at 200 and
+  scrolls horizontally and vertically. Hover a truncated cell to see its full value.
 - An import is **one transaction**: row savepoints skip invalid rows; a fatal error or
   cancel rolls back every row from that run.
 
@@ -113,7 +124,9 @@ media. Version 1 containers are rejected.
   deck, and creates missing paths.
 - `note_type.json` is the authoritative `.fsznt` document. Import uses it by default with
   safe match-or-copy: reuse an exact matching type, otherwise create a suffixed copy; never
-  overwrite a local definition. You may instead choose an existing Multiple Choice type.
+  overwrite a local definition. Matching compares fields, templates, and options, not the
+  display name, so an earlier `Name (imported)` copy is reused. You may instead choose an
+  existing Multiple Choice type.
 - Every record requires a normal UUID `guid` and a non-empty `question_id` field.
 - Import adds `qbank::<id>` and `year::<year>` tags. GUID is the only identity; there is no
   automatic qbank duplicate matching.

@@ -3549,6 +3549,72 @@
         "title": "CreateUpdateProposalSchema",
         "type": "object"
       },
+      "CsvColumnProfileOut": {
+        "description": "A low-cardinality column, so the panel can preview one row per value.\n\n``total`` counts every distinct non-empty value; ``truncated`` means more\nvalues exist than ``values`` carries. ``blank_count`` counts empty cells,\nwhich the importer resolves with the selected note type.",
+        "properties": {
+          "blank_count": {
+            "title": "Blank Count",
+            "type": "integer"
+          },
+          "column": {
+            "title": "Column",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/CsvColumnProfileValueOut"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "column",
+          "values",
+          "total",
+          "truncated",
+          "blank_count"
+        ],
+        "title": "CsvColumnProfileOut",
+        "type": "object"
+      },
+      "CsvColumnProfileValueOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "samples": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Samples",
+            "type": "array"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "count",
+          "samples"
+        ],
+        "title": "CsvColumnProfileValueOut",
+        "type": "object"
+      },
       "CsvHeaderOut": {
         "description": "Hints from the optional ``#key:value`` lines above the table.",
         "properties": {
@@ -4014,6 +4080,13 @@
               "type": "array"
             },
             "title": "Preview",
+            "type": "array"
+          },
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/CsvColumnProfileOut"
+            },
+            "title": "Profiles",
             "type": "array"
           },
           "warnings": {

@@ -624,7 +624,8 @@ stays 6.
   `source_id` is an error. Version 1 containers are rejected. `note_type.json` is the
   authoritative `.fsznt` document; import uses it by default with safe match-or-copy and
   never overwrites a local definition, or the user may choose an existing Multiple Choice
-  type. Every record requires a UUID `guid` and a non-empty `question_id` field. Import adds
+  type. Matching compares the definition, not the display name, so a type stored earlier as
+  `Name (imported)` is reused instead of copied again. Every record requires a UUID `guid` and a non-empty `question_id` field. Import adds
   `qbank::<id>` and `year::<year>` tags. `deck_path` is an optional import hint. The app
   exports version 2 from exactly one Multiple Choice type: GUID, `question_id`, fields, tags,
   priority/retention, the embedded note type, qbank/year, the deck hint, and referenced media.

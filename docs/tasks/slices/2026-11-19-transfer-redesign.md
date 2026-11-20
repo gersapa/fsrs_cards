@@ -127,6 +127,27 @@ their normal paste. Old notes tables whose note-type cells are generated local k
 resolve by the key's base or normalized display name, including an `(imported)` copy, so a
 pre-fix export can still import into a profile that has the built-in or imported type.
 
+## Follow-up (2026-11-20)
+
+The CSV field mapping was redesigned. The draggable column chips and drop targets are gone;
+the panel now has **Special columns** and **Fields** selector lists, option labels read
+`3. front` with a header and `Column 3` without one, and the fields list keeps ten rows
+visible before scrolling. The right column shows the resolved type's real field names when
+every row resolves to one type and `Field 1…N` when the file carries several; a mapped
+note-type column alone no longer means "mixed". CSV inspect now returns low-cardinality
+column profiles (up to 31 values with counts and sample rows) so the preview can group rows
+by type without a second upload. The preview shares ten rows across the types, gives every
+type one row past ten, caps at 30 types with a notice, shows mapped targets only, and scrolls
+horizontally and vertically. The suggestion extends field mappings instead of trimming them
+when the first render's label count is smaller, so a 21-field type maps every positional
+column.
+
+The `.fszc` embedded note type now matches by definition rather than display name: an earlier
+`Name (imported)` copy with identical fields, templates, and options is reused instead of
+creating another suffix copy. The panel's note-type resolution mirrors the importer (key,
+name, `(imported)` copy, old generated-key base) so the preview labels and widths agree with
+the rows that will import.
+
 ## Evidence
 
 - `pnpm ci:backend`: ruff and mypy clean; 1,110 passed, 7 skipped.

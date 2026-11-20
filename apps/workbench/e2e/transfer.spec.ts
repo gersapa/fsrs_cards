@@ -224,6 +224,125 @@ test("an unknown note type is a row failure, not a stuck import", async ({
   await expect(panel.getByTestId("import-notice")).toHaveCount(0);
 });
 
+test("a mixed file maps every positional field of the widest type", async ({
+  page,
+  request,
+}) => {
+  const fields = [
+    "front",
+    "stem_media",
+    ...Array.from({ length: 12 }, (_, index) => `choice_${index + 1}`),
+    "correct",
+    "explanation",
+    "explanation_media",
+    "source",
+    "question_id",
+    "user_notes",
+    "agent_notes",
+  ];
+  const noteType = {
+    format: "fsrs-cards-note-type",
+    format_version: 1,
+    note_type: {
+      name: "Uworld Qbank",
+      schema_version: 1,
+      fields: fields.map((name, ordinal) => ({
+        name,
+        ordinal,
+        required: name === "front" || name.startsWith("choice_"),
+      })),
+      templates: [
+        {
+          key: "multiple_choice",
+          name: "Multiple Choice",
+          ordinal: 0,
+          render: {
+            kind: "multiple_choice",
+            question: "{{front}}{{stem_media}}",
+            answer: "{{choice_1}}",
+            choice_fields: Array.from(
+              { length: 12 },
+              (_, index) => `choice_${index + 1}`,
+            ),
+            correct_field: "correct",
+          },
+        },
+      ],
+    },
+  };
+  const created = await request.post("/v1/import/note-type", {
+    data: { content: JSON.stringify(noteType) },
+  });
+  expect(created.ok()).toBe(true);
+
+  const header = [
+    ...Array.from({ length: 21 }, (_, index) => `Field ${index + 1}`),
+    "note_type",
+    "tags",
+    "guid",
+    "priority",
+    "retention",
+  ].join("\t");
+  const rows = [
+    header,
+    ["Basic", "Basic question", ...Array.from({ length: 19 }, () => ""), "Basic", "", "", "", ""].join("\t"),
+    [
+      "Uworld question",
+      ...Array.from({ length: 20 }, (_, index) => `value ${index + 2}`),
+      "Uworld Qbank",
+      "",
+      "",
+      "3",
+      "",
+    ].join("\t"),
+  ];
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Import / export", exact: true }).click();
+  const panel = page.getByTestId("transfer-panel");
+  await expect(panel).toBeVisible();
+  await panel.getByTestId("import-file-input").setInputFiles({
+    name: "wide.tsv",
+    mimeType: "text/tab-separated-values",
+    buffer: Buffer.from(`${rows.join("\n")}\n`),
+  });
+
+  const selects = panel.getByTestId("mapping-fields").locator("select");
+  await expect(selects).toHaveCount(21);
+  await expect(selects.nth(20)).toHaveValue("20");
+  await expect(panel.getByTestId("mapping-preview")).toContainText(
+    "Field 21",
+  );
+});
+
+test("a single-type file with a note-type column uses its field names", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Import / export", exact: true }).click();
+  const panel = page.getByTestId("transfer-panel");
+  await expect(panel).toBeVisible();
+
+  await panel.getByTestId("import-file-input").setInputFiles({
+    name: "typed.tsv",
+    mimeType: "text/tab-separated-values",
+    buffer: Buffer.from(
+      "front\tback\tnote_type\nTyped question\tTyped answer\tBasic\nSecond question\tSecond answer\tBasic\n",
+    ),
+  });
+
+  await expect(panel.getByTestId("mapping-target-field:0")).toContainText(
+    "front",
+  );
+  await expect(panel.getByTestId("mapping-target-field:1")).toContainText(
+    "back",
+  );
+  await expect(panel.getByTestId("field-mapping-mixed-hint")).toHaveCount(0);
+  await expect(panel.getByTestId("mapping-preview")).toContainText(
+    "Typed question",
+  );
+});
+
 test("a headerless text file keeps its first row as data", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Import / export", exact: true }).click();

@@ -42,13 +42,12 @@ import {
   buildCsvImport,
   buildFszcOptions,
   csvHtmlDetected,
+  csvTypePreview,
   detectImport,
   detectTextDelimiter,
   extensionMismatch,
-  fieldLabelsFor,
   firstRowLooksLikeHeader,
   importBlockingReason,
-  previewRowLimit,
   resolveHtmlOption,
   retentionProblem,
   setFormatOf,
@@ -188,7 +187,6 @@ export function ImportScreen({
   const setAbortRef = useRef<AbortController | null>(null);
   const setIdRef = useRef<string | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
-  const [paneHeight, setPaneHeight] = useState<number | null>(null);
   const rememberedHeaderRef = useRef(behavior.csvFirstRowHeader);
   const chooseSequenceRef = useRef(0);
   const chooseFileRef = useRef<(next: File) => void>(() => undefined);
@@ -204,11 +202,20 @@ export function ImportScreen({
   const mismatch = Boolean(
     file && inspection && extensionMismatch(file.name, inspection),
   );
-  const mixed = mapping.notetypeColumn !== null;
-  const fieldLabels = useMemo(
-    () => fieldLabelsFor(noteTypes, defaultNoteType, mixed),
-    [defaultNoteType, mixed, noteTypes],
+  const typePreview = useMemo(
+    () =>
+      csvInspection
+        ? csvTypePreview(
+            csvInspection,
+            noteTypes,
+            defaultNoteType,
+            mapping.notetypeColumn,
+          )
+        : null,
+    [csvInspection, defaultNoteType, mapping.notetypeColumn, noteTypes],
   );
+  const mixed = typePreview?.mixed ?? false;
+  const fieldLabels = typePreview?.fieldLabels ?? [];
   const htmlDetected = csvHtmlDetected(csvInspection);
   const retentionError = retentionProblem(options.defaultRetention);
   const canRestore =
@@ -279,20 +286,6 @@ export function ImportScreen({
         : (noteTypes[0]?.key ?? ""),
     );
   }, [noteTypes]);
-
-  useEffect(() => {
-    const element = surfaceRef.current;
-    if (!element || typeof ResizeObserver === "undefined") {
-      return;
-    }
-    const observer = new ResizeObserver(() => {
-      setPaneHeight(element.clientHeight);
-    });
-    observer.observe(element);
-    setPaneHeight(element.clientHeight);
-    return () => observer.disconnect();
-  }, []);
-  const rowLimit = previewRowLimit(paneHeight);
 
   useEffect(() => {
     if (!file) {
@@ -377,24 +370,25 @@ export function ImportScreen({
   }, [csvInspection, defaultNoteType, mappingTouched, noteTypes]);
 
   useEffect(() => {
-    if (!mixed) {
-      return;
-    }
-    setMapping((current) =>
-      current.fieldColumns.length >= fieldLabels.length
-        ? current
-        : {
-            ...current,
-            fieldColumns: [
-              ...current.fieldColumns,
-              ...Array.from(
-                { length: fieldLabels.length - current.fieldColumns.length },
-                () => null,
-              ),
-            ],
-          },
-    );
-  }, [fieldLabels.length, mixed]);
+    setMapping((current) => {
+      if (current.fieldColumns.length >= fieldLabels.length) {
+        // Do not trim: the suggestion may have mapped more fields than the
+        // first render's labels knew about, and extra slots are ignored by a
+        // note type with fewer fields.
+        return current;
+      }
+      return {
+        ...current,
+        fieldColumns: [
+          ...current.fieldColumns,
+          ...Array.from(
+            { length: fieldLabels.length - current.fieldColumns.length },
+            () => null,
+          ),
+        ],
+      };
+    });
+  }, [fieldLabels.length]);
 
   useEffect(
     () => () => {
@@ -976,12 +970,17 @@ export function ImportScreen({
               inspection={csvInspection}
               fieldLabels={fieldLabels}
               mixed={mixed}
+              groups={typePreview?.groups ?? []}
+              totalTypes={typePreview?.totalTypes ?? 1}
+              truncated={typePreview?.truncated ?? false}
+              partial={typePreview?.partial ?? false}
+              singleTypeLabel={typePreview?.singleTypeLabel ?? null}
+              singleTypeKnown={typePreview?.singleTypeKnown ?? true}
               mapping={mapping}
               onChange={(next) => {
                 setMappingTouched(true);
                 setMapping(next);
               }}
-              rowLimit={rowLimit}
             />
           ) : null}
 

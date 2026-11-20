@@ -795,8 +795,15 @@ def import_container(
 
 
 def _type_signature(definition: NoteTypeDefinition) -> tuple[Any, ...]:
+    """Identify a definition for reuse, ignoring its local display name.
+
+    A note type imported from a file may be stored as ``Name (imported)``
+    while a later container still carries the original name. Matching on the
+    name would create another copy of an otherwise identical type and make
+    every later update land on a different type. The name is chosen
+    separately from the matching candidates.
+    """
     return (
-        definition.name,
         definition.schema_version,
         tuple(
             (
@@ -805,7 +812,9 @@ def _type_signature(definition: NoteTypeDefinition) -> tuple[Any, ...]:
                 field.required,
                 field.ordinal,
             )
-            for field in definition.fields
+            for field in sorted(
+                definition.fields, key=lambda field: field.ordinal
+            )
         ),
         tuple(
             (
@@ -814,7 +823,9 @@ def _type_signature(definition: NoteTypeDefinition) -> tuple[Any, ...]:
                 template.ordinal,
                 tuple(sorted(template.render.items())),
             )
-            for template in definition.templates
+            for template in sorted(
+                definition.templates, key=lambda template: template.ordinal
+            )
         ),
         definition.latex_header,
         definition.latex_footer,
@@ -841,11 +852,24 @@ def _resolve_container_note_type(
             )
         return note_type
     signature = _type_signature(container.note_type_definition)
-    for note_type in content_service.list_note_types(
-        user_id, include_hidden=True
-    ):
-        if _type_signature(note_type_definition(note_type)) == signature:
-            return note_type
+    source_name = container.note_type_definition.name
+    candidates = [
+        note_type
+        for note_type in content_service.list_note_types(
+            user_id, include_hidden=True
+        )
+        if _type_signature(note_type_definition(note_type)) == signature
+    ]
+    if candidates:
+        exact = next(
+            (
+                note_type
+                for note_type in candidates
+                if note_type.name.casefold() == source_name.casefold()
+            ),
+            None,
+        )
+        return exact if exact is not None else candidates[0]
     try:
         created = content_service.create_note_type_from_definition(
             user_id, container.note_type_definition
