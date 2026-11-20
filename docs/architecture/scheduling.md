@@ -57,9 +57,12 @@ Rules the app must not break:
 - Learning/relearning reviews bypass daily limits; learning grace keeps same-day steps at
   engine elapsed 0.
 - Review logs are append-only and carry `sequence`, preset version, parameter hash, and
-  before/after state. The only exception is the user-confirmed **Delete permanently**
+  before/after state. Two exceptions exist: the user-confirmed **Delete permanently**
   action in the content Recycle Bin, which erases the selected cards' logs and related
-  rows in one transaction (ADR 0152).
+  rows in one transaction (ADR 0152), and the reviewer's one-step undo (ADR 0164), which
+  restores the card from the log's before-state and removes only the card's latest log.
+  Undo never recomputes FSRS math; it restores the stored pre-review row, holding the
+  previous `due` and `last_review` in `review_undo_snapshots`.
 - Do not call `fsrs_core._native`, py-fsrs, `Card.to_dict`/`from_dict`, or
   `Scheduler.reschedule_card`. `PyFsrsEngine` (now the Rust engine) and `RustOptimizer`
   live inside `fsrs-full`; the app receives them through ports.

@@ -106,6 +106,7 @@ export function SimulationPanel({ instance }: PanelProps) {
     const unsubscribe = [
       events.on("cards.changed", bump),
       events.on("review.submitted", bump),
+      events.on("review.undone", bump),
       events.on("settings.changed", bump),
       events.on("library.changed", bump),
       events.on("decks.changed", bump),

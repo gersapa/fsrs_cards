@@ -48,6 +48,7 @@ export function TodaySection() {
     const offs = [
       events.on("cards.changed", load),
       events.on("review.submitted", load),
+      events.on("review.undone", load),
       events.on("session.ended", load),
       events.on("library.changed", load),
       events.on("decks.changed", load),

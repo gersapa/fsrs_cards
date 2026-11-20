@@ -583,13 +583,22 @@ Multiple Choice rules (ADRs 0046, 0050, and 0128):
   kind breakdown, and mark an active exam plan stale.
 - The ahead prompt is off by default; a warning is visible by default because early
   reviews can change future intervals.
+- **One-step undo (REQ-SESS-015, ADR 0164).** The Card tab offers **Undo grade** for the
+  learner's most recent review. The card returns to its exact pre-review scheduling state,
+  the session item returns to pending (reopening a set that this review completed), a
+  multiple-choice presentation becomes answerable again, an automatic leech side effect is
+  reversed, and the review is removed from history, statistics, the optimizer, exports, and
+  the daily allowance. Undo covers stream reviews and active or paused sets while no newer
+  session exists; a superseded review, a manually ended set, a newer session, or a card
+  changed since the review refuses.
 - Standard flow: show prompt → reveal answer → choose a rating → persist card + log
   atomically.
 - Keyboard-first controls; accessible focus management.
 - Review history and scheduling previews are visible.
 - Editing content never mutates FSRS memory state.
 - Deleting a card removes only that card; deleting a note removes all its cards. Review
-  history stays append-only; v1 uses soft deletion for content.
+  history stays append-only except the one-step undo (REQ-SESS-015) and the user-confirmed
+  Recycle Bin purge (REQ-CONTENT-006); v1 uses soft deletion for content.
 
 ## 6. Exam-date planning
 

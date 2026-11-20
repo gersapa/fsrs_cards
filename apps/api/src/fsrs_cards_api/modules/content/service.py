@@ -5513,15 +5513,59 @@ class ContentService:
                 uow.commit()
                 return "suspend"
             existing = list(uow.tags.list_for_note(user_id, definition.note_id))
-            if "leech" not in existing:
-                ensured = uow.tags.ensure(user_id, (*existing, "leech"), now=now)
-                uow.tags.set_for_note(
-                    user_id,
-                    definition.note_id,
-                    [tag_id for _, tag_id in ensured],
-                )
+            if "leech" in existing:
+                # Nothing changed, so undo must leave the tag alone.
+                return "tag_present"
+            ensured = uow.tags.ensure(user_id, (*existing, "leech"), now=now)
+            uow.tags.set_for_note(
+                user_id,
+                definition.note_id,
+                [tag_id for _, tag_id in ensured],
+            )
             uow.commit()
             return "tag"
+
+    def reverse_leech_action(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        action: str | None,
+    ) -> None:
+        """Undo exactly the automatic leech side effect recorded by a review.
+
+        Suspension is removed only while it is still the leech suspension; a
+        tag is removed only when the review added it. Manual changes made after
+        the review therefore survive an undo.
+        """
+
+        if action == "suspend":
+            with self._uow() as uow:
+                if uow.suspensions.reason_for(user_id, card_id) != "leech":
+                    return
+                uow.suspensions.unsuspend(user_id, card_id)
+                uow.commit()
+            return
+        if action != "tag":
+            return
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            definition = uow.card_definitions.find_active_by_fsrs_card(
+                user_id,
+                CardId(card_id),
+            )
+            if definition is None:
+                return
+            existing = list(uow.tags.list_for_note(user_id, definition.note_id))
+            if "leech" not in existing:
+                return
+            wanted = [name for name in existing if name != "leech"]
+            pairs = uow.tags.ensure(user_id, wanted, now=now)
+            uow.tags.set_for_note(
+                user_id,
+                definition.note_id,
+                [tag_id for _name, tag_id in pairs],
+            )
+            uow.commit()
 
     # -- settings ----------------------------------------------------------
 

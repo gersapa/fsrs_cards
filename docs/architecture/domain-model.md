@@ -276,10 +276,13 @@ interval, fuzz, daily new/review limits, version. Owned by `fsrs-full` semantics
 
 **Card** — `fsrs_core.domain.Card`: state, step, stability, difficulty, due, last_review,
 reps, lapses, retention override, version, preset. The only place memory state is stored.
+The internal `review_undo_snapshots` row keeps a pre-review `due`/`last_review` copy for
+undo only; it is never read by scheduling and is removed with the review.
 
 **ReviewLog** — append-only, exactly the `fsrs_core.domain.ReviewLog` fields: rating,
 review time, stored study day, timezone/day-start snapshot, elapsed days, retention
-source, before/after state, intervals, duration, sequence.
+source, before/after state, intervals, duration, sequence. The user-triggered one-step
+undo (ADR 0164) is the only non-administrative removal.
 
 **UserSettings** — IANA timezone, day-start hour, default preset, version.
 
@@ -352,10 +355,14 @@ Plan ─► PlanVersion ─► PlanDay ─► PlannedReview ──(card_id, stud
 1. A card belongs to exactly one note and one card type (created by one template);
    `fsrs_card_id` is unique per user.
 2. No module stores stability, difficulty, due, reps, lapses, or FSRS version outside
-   `cards`.
-3. Review logs are append-only; corrections are new rows. The sole exception is the
+   `cards`. The one exception is the internal pre-review `due`/`last_review` copy in
+   `review_undo_snapshots`, which only restores an undone review and is never read by
+   scheduling (ADR 0164).
+3. Review logs are append-only; corrections are new rows. There are two exceptions: the
    user-confirmed **Delete permanently** action in the content Recycle Bin, which erases the
-   selected content's history in one transaction (ADR 0152).
+   selected content's history in one transaction (ADR 0152), and the reviewer's one-step
+   undo, which removes only the card's latest review after restoring its pre-review state
+   (ADR 0164).
 4. Notes and cards are separate; deleting a card never deletes the note's content. When it
    is the note's last active card, the empty note moves to the same Recycle Bin batch.
 5. Deleting a note removes every card generated from it.

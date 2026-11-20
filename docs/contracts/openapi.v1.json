@@ -15669,6 +15669,35 @@
         "title": "TodayStatsOut",
         "type": "object"
       },
+      "UndoReviewOut": {
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/ReviewCardOut"
+          },
+          "log_id": {
+            "format": "uuid",
+            "title": "Log Id",
+            "type": "string"
+          },
+          "session": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionStateOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "log_id",
+          "card",
+          "session"
+        ],
+        "title": "UndoReviewOut",
+        "type": "object"
+      },
       "UnlockProfileSchema": {
         "properties": {
           "password": {
@@ -25622,6 +25651,54 @@
           }
         ],
         "summary": "Preview Review",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/v1/reviews/{log_id}/undo": {
+      "post": {
+        "operationId": "undo_review_v1_reviews__log_id__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "log_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Log Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UndoReviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Undo Review",
         "tags": [
           "reviews"
         ]

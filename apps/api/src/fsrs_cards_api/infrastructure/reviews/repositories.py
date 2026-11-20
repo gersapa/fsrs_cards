@@ -8,19 +8,28 @@ from typing import Any, cast
 from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
-from sqlalchemy import insert, select, update
+from sqlalchemy import delete, insert, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from fsrs_cards_api.infrastructure.content.browser_index import (
+    SqlBrowserIndexRepository,
+)
+from fsrs_cards_api.infrastructure.fsrs_adapter.models import review_logs
 from fsrs_cards_api.modules.reviews.errors import PresentationConflict
 from fsrs_cards_api.modules.reviews.models import (
     PresentationOptionRecord,
     PresentationRecord,
+    ReviewUndoSnapshot,
 )
 
 from .mappers import presentation_from_row, presentation_to_values
-from .models import card_presentation_options, card_presentations
+from .models import (
+    card_presentation_options,
+    card_presentations,
+    review_undo_snapshots,
+)
 
 
 def _execute_update(session: Session, statement: Any) -> int:
@@ -194,3 +203,116 @@ class SqlPresentationRepository:
             .values(review_log_id=log_id)
         )
         return updated == 1
+
+    def reset_for_log(
+        self,
+        user_id: UserId,
+        log_id: UUID,
+    ) -> tuple[UUID, ...]:
+        """Make presentations linked to an undone review answerable again."""
+        ids = tuple(
+            self._session.execute(
+                select(card_presentations.c.presentation_id).where(
+                    card_presentations.c.user_id == user_id,
+                    card_presentations.c.review_log_id == log_id,
+                )
+            ).scalars()
+        )
+        if not ids:
+            return ()
+        self._session.execute(
+            update(card_presentations)
+            .where(
+                card_presentations.c.user_id == user_id,
+                card_presentations.c.presentation_id.in_(ids),
+            )
+            .values(
+                review_log_id=None,
+                answered_at=None,
+                selected_option_id=None,
+                is_correct=None,
+            )
+        )
+        self._session.execute(
+            update(card_presentation_options)
+            .where(card_presentation_options.c.presentation_id.in_(ids))
+            .values(selected=False)
+        )
+        return ids
+
+
+class SqlReviewUndoRepository:
+    """Undo-only snapshot reads and the review-log removal."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+        self._browser_index = SqlBrowserIndexRepository(session)
+
+    def get_snapshot(
+        self,
+        user_id: UserId,
+        log_id: UUID,
+    ) -> ReviewUndoSnapshot | None:
+        row = self._session.execute(
+            select(review_undo_snapshots).where(
+                review_undo_snapshots.c.user_id == user_id,
+                review_undo_snapshots.c.log_id == log_id,
+            )
+        ).mappings().first()
+        if row is None:
+            return None
+        return ReviewUndoSnapshot(
+            log_id=row["log_id"],
+            user_id=row["user_id"],
+            card_id=row["card_id"],
+            due_before=row["due_before"],
+            last_review_before=row["last_review_before"],
+            leech_action=row["leech_action"],
+            created_at=row["created_at"],
+        )
+
+    def set_leech_action(
+        self,
+        user_id: UserId,
+        log_id: UUID,
+        action: str | None,
+    ) -> None:
+        self._session.execute(
+            update(review_undo_snapshots)
+            .where(
+                review_undo_snapshots.c.user_id == user_id,
+                review_undo_snapshots.c.log_id == log_id,
+            )
+            .values(leech_action=action)
+        )
+
+    def delete_review(
+        self,
+        user_id: UserId,
+        log_id: UUID,
+    ) -> bool:
+        card_id = self._session.execute(
+            select(review_logs.c.card_id).where(
+                review_logs.c.user_id == user_id,
+                review_logs.c.log_id == log_id,
+            )
+        ).scalar_one_or_none()
+        if card_id is None:
+            return False
+        self._session.execute(
+            delete(review_undo_snapshots).where(
+                review_undo_snapshots.c.user_id == user_id,
+                review_undo_snapshots.c.log_id == log_id,
+            )
+        )
+        removed = _execute_update(
+            self._session,
+            delete(review_logs).where(
+                review_logs.c.user_id == user_id,
+                review_logs.c.log_id == log_id,
+            ),
+        )
+        if removed != 1:
+            return False
+        self._browser_index.sync_review_stats(user_id, card_id)
+        return True

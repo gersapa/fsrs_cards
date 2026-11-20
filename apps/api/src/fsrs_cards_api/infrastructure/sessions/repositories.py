@@ -71,6 +71,25 @@ class SqlSessionRepository:
         ).mappings().first()
         return session_from_row(row) if row is not None else None
 
+    def exists_after(
+        self,
+        user_id: UserId,
+        *,
+        created_at: datetime,
+        exclude_session_id: UUID,
+    ) -> bool:
+        found = self._session.execute(
+            select(review_sessions.c.session_id)
+            .where(
+                review_sessions.c.user_id == user_id,
+                review_sessions.c.deleted_at.is_(None),
+                review_sessions.c.created_at > created_at,
+                review_sessions.c.session_id != exclude_session_id,
+            )
+            .limit(1)
+        ).scalar_one_or_none()
+        return found is not None
+
     def list_for_user(
         self,
         user_id: UserId,
@@ -187,6 +206,19 @@ class SqlSessionItemRepository:
         ).mappings().first()
         return item_from_row(row) if row is not None else None
 
+    def find_by_log(
+        self,
+        user_id: UserId,
+        log_id: ReviewLogId,
+    ) -> SessionItem | None:
+        row = self._session.execute(
+            select(review_session_items).where(
+                review_session_items.c.user_id == user_id,
+                review_session_items.c.log_id == log_id,
+            )
+        ).mappings().first()
+        return item_from_row(row) if row is not None else None
+
     def add_many(self, user_id: UserId, items: Sequence[SessionItem]) -> None:
         for item in items:
             if item.user_id != user_id:
@@ -239,6 +271,30 @@ class SqlSessionItemRepository:
                 review_session_items.c.status == "planned",
             )
             .values(status="skipped", updated_at=updated_at),
+        )
+        return updated == 1
+
+    def revert_review(
+        self,
+        user_id: UserId,
+        item_id: UUID,
+        *,
+        updated_at: datetime,
+    ) -> bool:
+        updated = _execute_update(
+            self._session,
+            update(review_session_items)
+            .where(
+                review_session_items.c.user_id == user_id,
+                review_session_items.c.item_id == item_id,
+                review_session_items.c.status == "reviewed",
+            )
+            .values(
+                status="planned",
+                log_id=None,
+                reviewed_at=None,
+                updated_at=updated_at,
+            ),
         )
         return updated == 1
 

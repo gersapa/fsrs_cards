@@ -2460,6 +2460,14 @@ class SqlCardSuspensionRepository:
             is not None
         )
 
+    def reason_for(self, user_id: UserId, card_id: UUID) -> str | None:
+        return self._session.execute(
+            select(card_suspensions.c.reason).where(
+                card_suspensions.c.user_id == user_id,
+                card_suspensions.c.card_id == card_id,
+            )
+        ).scalar_one_or_none()
+
     def suspended_ids(
         self,
         user_id: UserId,

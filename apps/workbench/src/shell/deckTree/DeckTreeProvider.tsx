@@ -235,6 +235,7 @@ export function DeckTreeProvider({
       events.on("library.changed", load),
       events.on("cards.changed", loadCounts),
       events.on("review.submitted", loadCounts),
+      events.on("review.undone", loadCounts),
     ];
     return () => {
       active = false;

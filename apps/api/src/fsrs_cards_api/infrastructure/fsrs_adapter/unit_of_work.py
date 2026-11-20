@@ -22,6 +22,7 @@ from fsrs_cards_api.infrastructure.content.browser_index import (
     discard_browser_index_changes,
     flush_browser_index,
 )
+from fsrs_cards_api.infrastructure.reviews.undo import ReviewUndoSnapshotWriter
 
 from .repositories import (
     SqlCardRepository,
@@ -41,8 +42,15 @@ class SqlUnitOfWork:
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session = session_factory()
         self._finished = False
-        self.cards: CardRepository = SqlCardRepository(self._session)
-        self.review_logs: ReviewLogRepository = SqlReviewLogRepository(self._session)
+        self._undo_writer = ReviewUndoSnapshotWriter(self._session)
+        self.cards: CardRepository = SqlCardRepository(
+            self._session,
+            undo_writer=self._undo_writer,
+        )
+        self.review_logs: ReviewLogRepository = SqlReviewLogRepository(
+            self._session,
+            undo_writer=self._undo_writer,
+        )
         self.presets: PresetRepository = SqlPresetRepository(self._session)
         self.settings: UserSettingsRepository = SqlUserSettingsRepository(self._session)
 
@@ -64,6 +72,7 @@ class SqlUnitOfWork:
 
     def rollback(self) -> None:
         discard_browser_index_changes(self._session)
+        self._undo_writer.clear()
         self._session.rollback()
         self._finished = False
 

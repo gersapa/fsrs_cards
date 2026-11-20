@@ -261,8 +261,8 @@ library, so a fresh checkout can start the server before running migrations.
 - UUID primary keys generated in the application, stored with SQLAlchemy `Uuid`
   (32-character hex on SQLite, native `uuid` on PostgreSQL). `review_logs.log_id`,
   `review_session_items.log_id`, and `card_presentations.review_log_id` are the deliberate
-  exception: SQLite stores those three as 16-byte BLOBs (schema 44); PostgreSQL keeps native
-  `uuid`.
+  exception: SQLite stores those three, plus `review_undo_snapshots.log_id`, as 16-byte
+  BLOBs (schema 44 and 46); PostgreSQL keeps native `uuid`.
 - Every user-owned table has indexed `user_id` and a foreign key to `users`.
 - Timestamps are UTC-aware in the application and stored as canonical UTC. SQLite has no
   timezone type; `UtcDateTime` normalizes on write/read and rejects naive values.
@@ -284,7 +284,10 @@ library, so a fresh checkout can start the server before running migrations.
   by the user-confirmed Recycle Bin purge (ADR 0152), which also erases the matching review
   history.
 - `review_logs` are append-only and immutable, except for the user-confirmed content
-  Recycle Bin purge (ADR 0152). Migration `0045_review_log_compact`
+  Recycle Bin purge (ADR 0152) and the reviewer's one-step undo (ADR 0164). Undo restores
+  the card and deletes exactly one log; `review_undo_snapshots` carries the pre-review
+  `due`/`last_review` copy and the recorded leech action, is replaced by the card's next
+  review, and cascades away with the log. Migration `0045_review_log_compact`
   (schema 43) gives them the compact SQLite layout described above and replaces the two
   daily-statistics indexes with one `(user_id, preset_id, study_day, state_before, rating)`
   index; the history index remains. Migration `0046_review_log_id_blob` (schema 44) stores
@@ -388,6 +391,7 @@ weighted, ahead, and filtered modes later.
 |---|---|
 | `review_sessions` | `session_id`, `user_id`, `mode`, `allow_ahead`, versioned `scope_json` and `settings_json`, `seed`, `target_count`, `coverage_json`, `queue_as_of`, `status` (`active`/`paused`/`ended`/`abandoned`), `ended_reason`, timestamps, and nullable `deleted_at` for the recycle bin. Partial unique index `uq_review_sessions_active_user` on `(user_id) WHERE status = 'active'`; `ix_review_sessions_user_id_deleted_at` serves the bin list. Deleted sessions keep their item rows and logs (ADR 0081). |
 | `review_session_items` | `item_id`, `session_id`, `card_id`, `source_kind`, `status` (`planned`/`reviewed`/`skipped`), nullable `log_id` (16-byte BLOB on SQLite, native UUID on PostgreSQL), `ordinal`, `original_due`, stored `study_day`, timestamps. Unique `(session_id, ordinal)`, `(session_id, card_id)`, and `(user_id, log_id)`. |
+| `review_undo_snapshots` | One row per card's latest review: `log_id` (PK), `user_id`, `card_id`, `due_before`, nullable `last_review_before`, nullable `leech_action` (`suspend`/`tag`/`tag_present`), `created_at`. Unique `(user_id, card_id)`; composite FKs cascade from the log and card. It is internal undo state, never exported, and is replaced by the card's next review (ADR 0164). |
 
 Rules enforced by the module:
 
@@ -819,7 +823,7 @@ Choice type to six choice fields, cleans its notes and option mirror, raises the
 (ADR 0128). `0044_long_note_tags` widens tag names and bumps to **42**. `0045_review_log_compact`
 gives `review_logs` its compact SQLite layout, merges the daily-statistics indexes, and
 bumps to **43** (ADR 0142). `0046_review_log_id_blob` stores the three connected review-log
-identifiers as 16-byte SQLite BLOBs and bumps to **44** (ADR 0144). `0047_content_recycle_bin` adds `deleted_reason` and `deletion_batch_id` to `notes` and `card_definitions`, indexes `(user_id, deleted_at)`, and bumps to **45** (ADR 0152). Each downgrade reverses
+identifiers as 16-byte SQLite BLOBs and bumps to **44** (ADR 0144). `0047_content_recycle_bin` adds `deleted_reason` and `deletion_batch_id` to `notes` and `card_definitions`, indexes `(user_id, deleted_at)`, and bumps to **45** (ADR 0152). `0048_review_undo_snapshots` adds the internal undo snapshot table and bumps to **46** (ADR 0164). Each downgrade reverses
 its changes and
 restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`

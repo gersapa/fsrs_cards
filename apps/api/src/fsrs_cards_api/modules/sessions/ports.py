@@ -19,6 +19,7 @@ from fsrs_core.ports.repositories import (
 from fsrs_core.ports.unit_of_work import UnitOfWorkFactory
 
 from fsrs_cards_api.modules.content.ports import PriorityRepository
+from fsrs_cards_api.modules.reviews.ports import ReviewUndoRepository
 
 from .models import ReviewSession, SessionCounts, SessionItem
 
@@ -34,6 +35,14 @@ class SessionRepository(Protocol):
     ) -> ReviewSession | None: ...
 
     def get_active(self, user_id: UserId) -> ReviewSession | None: ...
+
+    def exists_after(
+        self,
+        user_id: UserId,
+        *,
+        created_at: datetime,
+        exclude_session_id: UUID,
+    ) -> bool: ...
 
     def list_for_user(
         self,
@@ -66,6 +75,12 @@ class SessionItemRepository(Protocol):
         card_id: CardId,
     ) -> SessionItem | None: ...
 
+    def find_by_log(
+        self,
+        user_id: UserId,
+        log_id: ReviewLogId,
+    ) -> SessionItem | None: ...
+
     def add_many(self, user_id: UserId, items: Sequence[SessionItem]) -> None: ...
 
     def mark_reviewed(
@@ -78,6 +93,14 @@ class SessionItemRepository(Protocol):
     ) -> bool: ...
 
     def mark_skipped(
+        self,
+        user_id: UserId,
+        item_id: UUID,
+        *,
+        updated_at: datetime,
+    ) -> bool: ...
+
+    def revert_review(
         self,
         user_id: UserId,
         item_id: UUID,
@@ -117,6 +140,12 @@ class PresentationLinkRepository(Protocol):
         linked_at: datetime,
     ) -> bool: ...
 
+    def reset_for_log(
+        self,
+        user_id: UserId,
+        log_id: UUID,
+    ) -> tuple[UUID, ...]: ...
+
 
 class SessionUnitOfWork(Protocol):
     sessions: SessionRepository
@@ -128,6 +157,7 @@ class SessionUnitOfWork(Protocol):
     settings: UserSettingsRepository
     review_logs: ReviewLogRepository
     priorities: PriorityRepository
+    undo: ReviewUndoRepository
 
     def __enter__(self) -> Self: ...
 

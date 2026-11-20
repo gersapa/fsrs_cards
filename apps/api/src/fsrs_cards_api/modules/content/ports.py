@@ -518,6 +518,8 @@ class PresetOptionsRepository(Protocol):
 class CardSuspensionRepository(Protocol):
     def is_suspended(self, user_id: UserId, card_id: UUID) -> bool: ...
 
+    def reason_for(self, user_id: UserId, card_id: UUID) -> str | None: ...
+
     def suspended_ids(
         self,
         user_id: UserId,

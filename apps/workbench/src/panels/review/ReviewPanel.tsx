@@ -81,6 +81,12 @@ import {
   type ReviewCardView,
   type StreamCountTone,
 } from "./reviewStream";
+import {
+  forcedItem,
+  nextUndo,
+  undoHint,
+  type LastGrade,
+} from "./undoModel";
 import styles from "./ReviewPanel.module.css";
 
 const STATS_OPEN_KEY = "fsrs-cards.review.stats-open.v1";
@@ -151,6 +157,7 @@ interface PausedStats {
   preview: PreviewOut | null;
   history: ReviewLogOut[];
 }
+
 
 function formatInterval(seconds: number): string {
   if (seconds < 60) {
@@ -280,6 +287,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const loadSeqRef = useRef(0);
   const streamLogIdRef = useRef<{ key: string; id: string } | null>(null);
   const cardActionVersionRef = useRef(0);
+  // One-step undo: the latest grade this pane wrote, and the restored card it
+  // should show after an undo (the server already made it the next item).
+  const [lastGrade, setLastGrade] = useState<LastGrade | null>(null);
+  const [forcedCardId, setForcedCardId] = useState<string | null>(null);
   // The optional Next card gate: when enabled, the front of each newly shown
   // card stays hidden until the learner opens it. `openedCardKey` is compared
   // with `displayKey` during render so a new card never flashes its front.
@@ -419,8 +430,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     };
   }, [client, summaryOpen]);
 
-  const sessionItem = currentSessionItem(state);
-  const streamItem = streamFirstItem(stream);
+  const forcedSessionItem = forcedItem(state?.items, forcedCardId);
+  const forcedStreamItem = forcedItem(stream?.items, forcedCardId);
+  const sessionItem = forcedSessionItem ?? currentSessionItem(state);
+  const streamItem = forcedStreamItem ?? streamFirstItem(stream);
   const mode: "session" | "stream" =
     state?.session.status === "active" ? "session" : "stream";
   const deckById = useMemo(
@@ -477,6 +490,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         ? fromStreamItem(streamItem)
         : null;
   const sessionId = mode === "session" && state ? state.session.session_id : null;
+  // Starting a different session retires the previous grade's undo.
+  useEffect(() => {
+    const activeId =
+      state?.session.status === "active" ? state.session.session_id : null;
+    setLastGrade((current) => nextUndo(current, activeId));
+  }, [state]);
   const cardId = item?.cardId ?? null;
   const noteId = item?.content.note_id ?? null;
   const isMultipleChoice = item?.content.kind === "multiple_choice";
@@ -1332,6 +1351,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           ? { presentation_id: presentation.presentation_id }
           : {}),
       });
+      setLastGrade({
+        logId: result.review.log_id,
+        cardId: item.cardId,
+        rating,
+        sessionId: currentSessionId,
+      });
+      setForcedCardId(null);
       setRevealed(false);
       closeGate();
       if (nextCardEnabledRef.current) {
@@ -1373,6 +1399,61 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not submit the review.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /**
+   * Undo the latest grade. The server restores the card's exact pre-review
+   * state, removes the review everywhere, and reopens the card; this pane just
+   * puts the reviewer back on that card with a fresh question side.
+   */
+  async function undoGrade() {
+    if (!lastGrade || busy) {
+      return;
+    }
+    const target = lastGrade;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await client.undoReview(target.logId);
+      setLastGrade(null);
+      // A fresh grade needs a fresh idempotency id, never the removed log's.
+      streamLogIdRef.current = null;
+      setForcedCardId(result.card.card_id);
+      setRevealed(false);
+      setSelectedOptionIds([]);
+      setTypedInput("");
+      setTypedInputs({});
+      setPresentation(null);
+      servedPresentationRef.current = null;
+      setPresentationEpoch((value) => value + 1);
+      frozenMsRef.current = null;
+      setTimerFrozenMs(null);
+      setTimerEpoch((value) => value + 1);
+      pausedStatsSeqRef.current += 1;
+      setPausedStats(null);
+      summaryOpenRef.current = false;
+      setSummaryOpen(false);
+      escapeGateRef.current = false;
+      setEscapeGate(false);
+      events.emit("review.undone", {
+        cardId: target.cardId,
+        rating: target.rating,
+      });
+      if (result.session) {
+        setState(result.session);
+        if (result.session.session.status !== "active") {
+          await load();
+        }
+      } else {
+        await load();
+      }
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not undo the grade.",
+      );
     } finally {
       setBusy(false);
     }
@@ -1457,6 +1538,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     setBusy(true);
     try {
       setState(await client.skipSessionItem(item.itemId));
+      setForcedCardId(null);
       setRevealed(false);
       closeGate();
     } catch (caught) {
@@ -1482,6 +1564,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           sessionId: currentId,
           status: next.session.status,
         });
+        // An explicit end closes this set's undo; only auto-completion reopens.
+        setLastGrade(null);
+        setForcedCardId(null);
       }
       await load();
     } catch (caught) {
@@ -1862,6 +1947,21 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       </section>
     ) : null;
 
+  // The card menu is the primary undo path, but the final grade can leave no
+  // card on screen (an auto-completed set with nothing else due). The header
+  // keeps the same one-step undo reachable there.
+  const undoAction = lastGrade ? (
+    <button
+      className={styles.ghost}
+      type="button"
+      disabled={busy}
+      title={`Undo the last grade (${RATING_LABELS[lastGrade.rating] ?? "grade"})`}
+      onClick={() => void undoGrade()}
+    >
+      Undo grade
+    </button>
+  ) : null;
+
   if (loading) {
     return (
       <section className={styles.panel} data-testid="review-panel">
@@ -1897,6 +1997,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               <h1>Review</h1>
             </div>
             <div className={styles.actions}>
+              {undoAction}
               {mode === "stream" ? scopeControls : null}
             </div>
           </header>
@@ -1933,6 +2034,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             <p className={styles.muted}>{emptyMessage}</p>
           </div>
           <div className={styles.actions}>
+            {undoAction}
             {mode === "stream" ? scopeControls : null}
           </div>
         </header>
@@ -1982,6 +2084,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         <div className={styles.headerTop}>
           <h1>Review</h1>
           <div className={styles.actions}>
+            {undoAction}
             {mode === "session" ? (
               <>
                 <button className={styles.ghost} type="button" onClick={() => void lifecycle("pause")} disabled={busy}>
@@ -2276,6 +2379,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           retention={cardRetention}
           retentionOptions={retentionOptions}
           busy={busy || actionBusy}
+          undoLabel={undoHint(lastGrade, RATING_LABELS)}
+          onUndo={() => void undoGrade()}
           onFlag={(value) => void setCardFlagValue(value)}
           onBuryCard={() => {
             if (cardId) {

@@ -42,6 +42,9 @@ export interface CardActionsMenuProps {
   retention: { retention: number; source: string } | null;
   retentionOptions: number[];
   busy: boolean;
+  /** The latest grade's rating label, or null when there is nothing to undo. */
+  undoLabel: string | null;
+  onUndo: () => void;
   onFlag: (flag: number) => void;
   onBuryCard: () => void;
   onResetCard: () => void;
@@ -254,6 +257,22 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                     })}
                   </span>
                 </div>
+                <button
+                  className={styles.item}
+                  type="button"
+                  disabled={props.undoLabel === null}
+                  title={
+                    props.undoLabel === null
+                      ? "No grade to undo"
+                      : "Undo the latest grade and return to the card"
+                  }
+                  onClick={() => run(props.onUndo)}
+                >
+                  <span>Undo grade</span>
+                  {props.undoLabel === null ? null : (
+                    <span className={styles.itemHint}>{props.undoLabel}</span>
+                  )}
+                </button>
                 <button
                   className={styles.item}
                   type="button"

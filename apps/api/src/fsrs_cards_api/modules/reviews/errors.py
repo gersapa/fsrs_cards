@@ -39,3 +39,33 @@ class InvalidPresentationOption(PresentationError, ValueError):
         message: str = "The selected option is not part of this presentation",
     ) -> None:
         super().__init__(message)
+
+
+class ReviewUndoError(Exception):
+    """Base class for review-undo failures."""
+
+
+class ReviewNotFound(ReviewUndoError, LookupError):
+    def __init__(self, log_id: object) -> None:
+        super().__init__(f"Review not found: {log_id}")
+        self.log_id = log_id
+
+
+class ReviewNotLatest(ReviewUndoError):
+    def __init__(self) -> None:
+        super().__init__("Only the latest review of a card can be undone")
+
+
+class ReviewUndoUnavailable(ReviewUndoError):
+    def __init__(self) -> None:
+        super().__init__("This review can no longer be undone")
+
+
+class ReviewUndoConflict(ReviewUndoError):
+    def __init__(self, message: str = "The card changed since this review") -> None:
+        super().__init__(message)
+
+
+class ReviewUndoSessionClosed(ReviewUndoError):
+    def __init__(self, message: str = "The session is closed; undo is unavailable") -> None:
+        super().__init__(message)

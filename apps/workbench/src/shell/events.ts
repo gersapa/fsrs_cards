@@ -45,6 +45,8 @@ export interface WorkbenchEventMap {
   // A recycle-bin set was permanently removed.
   "session.purged": { sessionId: string };
   "review.submitted": { cardId: string; rating: number };
+  // The latest review was undone; the review no longer counts anywhere.
+  "review.undone": { cardId: string; rating: number };
   "library.changed": { imported: number };
   "decks.changed": Record<string, never>;
   "deck.selected": { deckId: string | null };

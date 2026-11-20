@@ -5,11 +5,12 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 from fsrs_core.application.review_service import ReviewService as CoreReviewService
 from fsrs_core.application.stats_service import StatsService
+from fsrs_core.domain.card import Card
 from fsrs_core.domain.dto import ReviewPreview, ReviewResult
 from fsrs_core.domain.review_log import ReviewLog
 from fsrs_core.kernel.clock import Clock
@@ -39,10 +40,19 @@ from fsrs_cards_api.modules.sessions.ports import (
 from fsrs_cards_api.modules.sessions.service import SessionService
 from fsrs_cards_api.shared.generation import library_generation
 
-from .errors import PresentationConflict, PresentationNotAnswered
+from .errors import (
+    PresentationConflict,
+    PresentationNotAnswered,
+    ReviewNotFound,
+    ReviewNotLatest,
+    ReviewUndoConflict,
+    ReviewUndoSessionClosed,
+    ReviewUndoUnavailable,
+)
 from .models import (
     HistoryRescheduleItem,
     ReviewSubmission,
+    ReviewUndo,
     StatsReport,
     SubmitReviewCommand,
 )
@@ -50,6 +60,29 @@ from .ports import StalenessNotifier
 from .presentation_service import PresentationService
 
 logger = logging.getLogger(__name__)
+
+
+def _close(left: float | None, right: float | None) -> bool:
+    if left is None or right is None:
+        return left is None and right is None
+    return abs(left - right) <= 1e-9
+
+
+def _card_matches_log_after(card: Card, log: ReviewLog) -> bool:
+    """True when the stored card is still exactly the state this review wrote."""
+
+    if card.state is not log.state_after or card.step != log.step_after:
+        return False
+    if not _close(card.stability, log.stability_after):
+        return False
+    if not _close(card.difficulty, log.difficulty_after):
+        return False
+    if card.reps != log.sequence + 1:
+        return False
+    if card.last_review != log.review_time:
+        return False
+    expected_due = log.review_time + timedelta(seconds=log.scheduled_interval_seconds)
+    return abs((card.due - expected_due).total_seconds()) <= 1
 
 
 class ReviewSubmissionService:
@@ -496,15 +529,28 @@ class ReviewSubmissionService:
         command: SubmitReviewCommand,
         result: ReviewResult,
     ) -> None:
-        if result.log.rating is Rating.AGAIN and result.log.state_before is State.REVIEW:
-            try:
-                self._content.apply_leech_action(
-                    user_id,
-                    command.card_id,
-                    lapses=result.card.lapses,
-                )
-            except Exception:  # noqa: BLE001 - never fail a committed review
-                logger.exception("Leech action failed after review")
+        if not (
+            result.log.rating is Rating.AGAIN
+            and result.log.state_before is State.REVIEW
+        ):
+            return
+        try:
+            action = self._content.apply_leech_action(
+                user_id,
+                command.card_id,
+                lapses=result.card.lapses,
+            )
+        except Exception:  # noqa: BLE001 - never fail a committed review
+            logger.exception("Leech action failed after review")
+            return
+        if action is None:
+            return
+        try:
+            with self._session_uow() as uow:
+                uow.undo.set_leech_action(user_id, result.log.id, action)
+                uow.commit()
+        except Exception:  # noqa: BLE001 - undo just cannot reverse the leech
+            logger.exception("Leech action could not be recorded for undo")
 
     def _ensure_presentation_linked(
         self,
@@ -572,6 +618,137 @@ class ReviewSubmissionService:
                         ),
                     )
             uow.commit()
+
+    # -- undo --------------------------------------------------------------
+
+    def undo(self, user_id: UserId, log_id: UUID) -> ReviewUndo:
+        """Restore the card and remove its latest review in one transaction.
+
+        The undo is available only for the card's latest review, only while the
+        card still matches what that review wrote, and only while the review is
+        still open for undo: an active or paused session, or a session that
+        completed with this review and has no competing active session. The
+        review disappears from history, statistics, exports, and the daily
+        allowance because the log row is removed.
+        """
+
+        now = self._clock.now_utc()
+        with self._session_uow() as uow:
+            log = uow.review_logs.get(user_id, ReviewLogId(log_id))
+            if log is None:
+                raise ReviewNotFound(log_id)
+            card = uow.cards.get(user_id, log.card_id)
+            if card is None:
+                raise ReviewUndoConflict("The card no longer exists")
+            latest = uow.review_logs.list_for_card(
+                user_id,
+                log.card_id,
+                ascending=False,
+                limit=1,
+            )
+            if not latest or latest[0].id != log.id:
+                raise ReviewNotLatest()
+            if not _card_matches_log_after(card, log):
+                raise ReviewUndoConflict()
+            snapshot = uow.undo.get_snapshot(user_id, log.id)
+            if snapshot is None:
+                raise ReviewUndoUnavailable()
+
+            item = uow.session_items.find_by_log(user_id, log.id)
+            session = None
+            reopen = False
+            if item is not None:
+                session = uow.sessions.get(user_id, item.session_id)
+                if session is None:
+                    raise SessionNotFound(item.session_id)
+                if uow.sessions.exists_after(
+                    user_id,
+                    created_at=session.created_at,
+                    exclude_session_id=session.id,
+                ):
+                    raise ReviewUndoSessionClosed(
+                        "Another session was started after this one; "
+                        "this review cannot be undone"
+                    )
+                if session.status == "ended":
+                    if session.ended_reason != "completed":
+                        raise ReviewUndoSessionClosed()
+                    active = uow.sessions.get_active(user_id)
+                    if active is not None and active.id != session.id:
+                        raise ReviewUndoSessionClosed(
+                            "Another session is active; this review cannot be undone"
+                        )
+                    reopen = True
+                elif session.status not in ("active", "paused"):
+                    raise ReviewUndoSessionClosed()
+
+            lapsed = (
+                1
+                if log.rating is Rating.AGAIN and log.state_before is State.REVIEW
+                else 0
+            )
+            lapses_before = card.lapses - lapsed
+            if lapses_before < 0:
+                raise ReviewUndoConflict()
+            restored = Card(
+                id=card.id,
+                user_id=user_id,
+                preset_id=card.preset_id,
+                state=log.state_before,
+                step=log.step_before,
+                stability=log.stability_before,
+                difficulty=log.difficulty_before,
+                due=snapshot.due_before,
+                last_review=snapshot.last_review_before,
+                created_at=card.created_at,
+                updated_at=now,
+                reps=log.sequence,
+                lapses=lapses_before,
+                retention_override=card.retention_override,
+                version=card.version,
+            )
+            saved = uow.cards.save(user_id, restored, expected_version=card.version)
+            uow.presentation_links.reset_for_log(user_id, log.id)
+            if item is not None:
+                if not uow.session_items.revert_review(
+                    user_id,
+                    item.id,
+                    updated_at=now,
+                ):
+                    raise ReviewUndoConflict(
+                        "The session item changed since this review"
+                    )
+                if reopen and session is not None:
+                    uow.sessions.save(
+                        user_id,
+                        replace(
+                            session,
+                            status="active",
+                            ended_reason=None,
+                            ended_at=None,
+                            updated_at=now,
+                        ),
+                    )
+            if not uow.undo.delete_review(user_id, log.id):
+                raise ReviewUndoConflict("The review could not be removed")
+            uow.commit()
+
+        if snapshot.leech_action is not None:
+            try:
+                self._content.reverse_leech_action(
+                    user_id,
+                    log.card_id,
+                    snapshot.leech_action,
+                )
+            except Exception:  # noqa: BLE001 - undo already committed
+                logger.exception("Leech reversal failed after undo")
+
+        state = (
+            self._sessions.get_session_state(user_id, item.session_id)
+            if item is not None
+            else None
+        )
+        return ReviewUndo(log=log, card=saved, session=state)
 
     # -- preview and history ----------------------------------------------
 
