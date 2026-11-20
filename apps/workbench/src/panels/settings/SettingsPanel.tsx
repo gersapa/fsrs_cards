@@ -36,6 +36,7 @@ import { BackupsSection } from "./BackupsSection";
 import { TransferSettingsSection } from "./TransferSettingsSection";
 import { BrowserEditorSettingsSection } from "./BrowserEditorSettingsSection";
 import { BrowserSearchSettingsSection } from "./BrowserSearchSettingsSection";
+import { CaptureSettingsSection } from "./CaptureSettingsSection";
 import { QuickSearchSettingsSection } from "./QuickSearchSettingsSection";
 import { ProfileSettingsSection } from "./ProfileSettingsSection";
 import { ReviewNextCardSettingsSection } from "./ReviewNextCardSettingsSection";
@@ -87,7 +88,7 @@ const SETTINGS_CATEGORIES = [
     id: "study",
     title: "Study",
     summary:
-      "Calendar, presets, daily limits, review shortcuts, the Next card gate, and priority labels.",
+      "Calendar, presets, daily limits, review and capture shortcuts, the Next card gate, and priority labels.",
   },
   {
     id: "scheduling",
@@ -533,6 +534,8 @@ export function SettingsPanel({ instance }: PanelProps) {
 
             <SettingsCategory category={SETTINGS_CATEGORIES[1]}>
               <ReviewNextCardSettingsSection />
+
+              <CaptureSettingsSection />
 
               <section className={styles.block}>
                 <h2>Study calendar</h2>

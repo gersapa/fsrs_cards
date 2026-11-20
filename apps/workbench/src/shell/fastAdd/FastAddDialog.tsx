@@ -29,6 +29,8 @@ import {
   type TextInsertionTarget,
 } from "../../media/editorMedia";
 import { useMediaContext } from "../../media/MediaContext";
+import { getCapturePreferences } from "../../noteTypes/capturePreferences";
+import { parseCaptureSyntax } from "../../noteTypes/captureSyntax";
 import {
   insertClozeDeletion,
   quickAddTypes,
@@ -60,6 +62,10 @@ import {
   saveLastFastAddDeck,
   saveLastFastAddType,
 } from "./fastAddPreferences";
+import {
+  prepareFastAddCapture,
+  type FastAddCaptureNotice,
+} from "./fastAddCapture";
 import styles from "./FastAddDialog.module.css";
 import { useTagSuggestions } from "../../tagSuggestions/useTagSuggestions";
 
@@ -69,6 +75,15 @@ interface FormError {
 }
 
 type FastAddField = "question" | "answer";
+
+type CaptureNotice =
+  | { kind: FastAddCaptureNotice }
+  | {
+      kind: "auto-switch";
+      previousTypeId: string | null;
+      previousQuestion: string;
+      previousAnswer: string;
+    };
 
 export function FastAddDialog({
   open,
@@ -105,6 +120,10 @@ export function FastAddDialog({
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const [uploadingMedia, setUploadingMedia] = useState(0);
   const [mediaNotice, setMediaNotice] = useState<string | null>(null);
+  const [typeManuallyChosen, setTypeManuallyChosen] = useState(false);
+  const [captureNotice, setCaptureNotice] = useState<CaptureNotice | null>(
+    null,
+  );
 
   const media = useMediaContext();
   const questionRef = useRef<HTMLTextAreaElement>(null);
@@ -128,7 +147,7 @@ export function FastAddDialog({
   const questionLabel = first ? humanizeFieldName(first.name) : "Question";
   const answerLabel = second ? humanizeFieldName(second.name) : "Answer";
   const questionPlaceholder = isCloze
-    ? "Text with {{c1::cloze deletions}}"
+    ? "Text with {{c1::cloze deletions}} or ==answer|hint=="
     : "Question";
 
   const deckById = useMemo(
@@ -146,7 +165,13 @@ export function FastAddDialog({
   const deckLabel =
     deckOptions.find((option) => option.id === deckId)?.label ?? "deck";
 
-  const draft: FastAddDraft = { question, answer, tagsText, deckId };
+  const draft: FastAddDraft = {
+    question,
+    answer,
+    tagsText,
+    deckId,
+    typeId: selectedTypeId,
+  };
 
   // Restore the unsaved draft for this profile, once.
   const restoredUserRef = useRef<string | null>(null);
@@ -161,6 +186,9 @@ export function FastAddDialog({
       setAnswer(stored.answer);
       setTagsText(stored.tagsText);
       setDeckId((current) => current || stored.deckId);
+      if (stored.typeId) {
+        setSelectedTypeId(stored.typeId);
+      }
     }
   }, [userId]);
 
@@ -170,7 +198,7 @@ export function FastAddDialog({
     } else {
       saveFastAddDraft(userId, draft);
     }
-  }, [userId, question, answer, tagsText, deckId]);
+  }, [userId, question, answer, tagsText, deckId, selectedTypeId]);
 
   const loadReferenceData = useCallback(async () => {
     try {
@@ -230,6 +258,8 @@ export function FastAddDialog({
           : null;
       setError(null);
       setMediaNotice(null);
+      setTypeManuallyChosen(false);
+      setCaptureNotice(null);
       window.setTimeout(() => questionRef.current?.focus(), 0);
     }
     openRef.current = open;
@@ -295,7 +325,21 @@ export function FastAddDialog({
     (noteTypeId: string) => {
       setSelectedTypeId(noteTypeId);
       saveLastFastAddType(userId, noteTypeId);
+      setTypeManuallyChosen(true);
+      setCaptureNotice(null);
       setError(null);
+      const nextType = availableTypes.find(
+        (item) => item.note_type_id === noteTypeId,
+      );
+      if (nextType?.kind === "cloze" && getCapturePreferences().clozeSugar) {
+        const converted = parseCaptureSyntax(question, {
+          cloze: true,
+          split: false,
+        });
+        if (converted.changed) {
+          setQuestion(converted.text);
+        }
+      }
       window.setTimeout(() => {
         const element = questionRef.current;
         if (!element) {
@@ -306,7 +350,7 @@ export function FastAddDialog({
         element.setSelectionRange(end, end);
       }, 0);
     },
-    [userId],
+    [availableTypes, question, userId],
   );
 
   function insertCloze() {
@@ -488,6 +532,38 @@ export function FastAddDialog({
           .filter((file): file is File => file !== null);
         if (attachMedia(field, event.currentTarget, files)) {
           event.preventDefault();
+          return;
+        }
+        if (field !== "question") {
+          return;
+        }
+        const text = event.clipboardData.getData("text/plain");
+        if (!text) {
+          return;
+        }
+        const element = event.currentTarget;
+        const start = element.selectionStart ?? question.length;
+        const end = element.selectionEnd ?? start;
+        const next = `${question.slice(0, start)}${text}${question.slice(end)}`;
+        const result = prepareFastAddCapture({
+          question: next,
+          answer,
+          type,
+          types: availableTypes,
+          preferences: getCapturePreferences(),
+          allowAutoSwitch: !typeManuallyChosen,
+          source: "paste",
+          cursor: start + text.length,
+        });
+        if (result.handled) {
+          event.preventDefault();
+          applyCaptureResult(result, {
+            typeId: type?.note_type_id ?? null,
+            question: next,
+            answer,
+          });
+        } else if (result.notice) {
+          setCaptureNotice({ kind: result.notice });
         }
       },
       onDragOver: (event: ReactDragEvent<HTMLTextAreaElement>) => {
@@ -553,6 +629,94 @@ export function FastAddDialog({
     return () => window.removeEventListener("keydown", onWindowKeyDown);
   }, [open, close]);
 
+  const applyCaptureResult = useCallback(
+    (
+      result: ReturnType<typeof prepareFastAddCapture>,
+      previous: {
+        typeId: string | null;
+        question: string;
+        answer: string;
+      },
+    ) => {
+      if (!result.handled) {
+        if (result.notice) {
+          setCaptureNotice({ kind: result.notice });
+        }
+        return;
+      }
+      setQuestion(result.question);
+      setAnswer(result.answer);
+      if (result.switched && result.type) {
+        setSelectedTypeId(result.type.note_type_id);
+        setCaptureNotice({
+          kind: "auto-switch",
+          previousTypeId: previous.typeId,
+          previousQuestion: previous.question,
+          previousAnswer: previous.answer,
+        });
+      } else {
+        setCaptureNotice(null);
+      }
+      if (result.cursor !== null) {
+        const cursor = result.cursor;
+        window.requestAnimationFrame(() => {
+          const element = questionRef.current;
+          if (!element) {
+            return;
+          }
+          const position = Math.min(cursor, element.value.length);
+          element.setSelectionRange(position, position);
+        });
+      }
+    },
+    [],
+  );
+
+  function undoCaptureSwitch() {
+    if (captureNotice?.kind !== "auto-switch") {
+      return;
+    }
+    if (captureNotice.previousTypeId) {
+      setSelectedTypeId(captureNotice.previousTypeId);
+    }
+    setQuestion(captureNotice.previousQuestion);
+    setAnswer(captureNotice.previousAnswer);
+    setCaptureNotice(null);
+    setTypeManuallyChosen(false);
+    const length = captureNotice.previousQuestion.length;
+    window.requestAnimationFrame(() => {
+      const element = questionRef.current;
+      if (element) {
+        element.focus();
+        element.setSelectionRange(length, length);
+      }
+    });
+  }
+
+  function switchToCloze() {
+    const clozeType = availableTypes.find((item) => item.kind === "cloze");
+    if (!clozeType) {
+      return;
+    }
+    selectType(clozeType.note_type_id);
+    setCaptureNotice(null);
+  }
+
+  function captureNoticeMessage(notice: CaptureNotice): string {
+    switch (notice.kind) {
+      case "auto-switch":
+        return "Switched to Cloze for the ==...== shortcut.";
+      case "manual-type":
+        return "Cloze syntax detected. Switch to Cloze to use it.";
+      case "no-cloze":
+        return "Cloze syntax needs a Cloze note type. Mark one for Quick note or use the full editor.";
+      case "cloze-answer":
+        return "Cloze syntax was left as text because the answer field is not empty.";
+      case "split-answer":
+        return "Q/A split was left as text because the answer field is not empty.";
+    }
+  }
+
   const save = useCallback(
     async (closeAfter: boolean) => {
       if (savingRef.current) {
@@ -561,7 +725,17 @@ export function FastAddDialog({
       if (pendingUploadsRef.current > 0) {
         return;
       }
-      if (!type) {
+      const prepared = prepareFastAddCapture({
+        question,
+        answer,
+        type,
+        types: availableTypes,
+        preferences: getCapturePreferences(),
+        allowAutoSwitch: !typeManuallyChosen,
+        source: "save",
+      });
+      const effectiveType = prepared.type ?? type;
+      if (!effectiveType) {
         setError({
           field: null,
           message:
@@ -569,8 +743,25 @@ export function FastAddDialog({
         });
         return;
       }
+      if (prepared.handled || prepared.notice) {
+        applyCaptureResult(prepared, {
+          typeId: type?.note_type_id ?? null,
+          question,
+          answer,
+        });
+      }
+      const effectiveDraft: FastAddDraft = {
+        question: prepared.question,
+        answer: prepared.answer,
+        tagsText,
+        deckId,
+      };
       const hasDeck = decks.some((deck) => deck.deck_id === deckId);
-      const validation = validateFastAddDraft(type, draft, hasDeck);
+      const validation = validateFastAddDraft(
+        effectiveType,
+        effectiveDraft,
+        hasDeck,
+      );
       if (validation) {
         setError(validation);
         focusField(validation.field);
@@ -598,7 +789,7 @@ export function FastAddDialog({
       setError(null);
       try {
         const created = await client.createNote(
-          buildFastAddPayload(type, draft, tags),
+          buildFastAddPayload(effectiveType, effectiveDraft, tags),
         );
         events.emit("note.saved", { noteId: created.note_id });
         events.emit("cards.changed", {});
@@ -610,6 +801,8 @@ export function FastAddDialog({
         setTagsTouched(false);
         setRemovedSuggestions(new Set());
         setMediaNotice(null);
+        setCaptureNotice(null);
+        setTypeManuallyChosen(false);
         setSavedMessage(`Saved to ${deckLabel}`);
         if (closeAfter) {
           close();
@@ -641,6 +834,8 @@ export function FastAddDialog({
       }
     },
     [
+      applyCaptureResult,
+      availableTypes,
       client,
       close,
       deckId,
@@ -653,6 +848,7 @@ export function FastAddDialog({
       removedSuggestions,
       tagsText,
       type,
+      typeManuallyChosen,
       userId,
       visibleSuggestions,
       question,
@@ -876,7 +1072,38 @@ export function FastAddDialog({
                 value={question}
                 {...mediaHandlers("question")}
                 onChange={(event) => {
-                  setQuestion(event.target.value);
+                  const next = event.target.value;
+                  const composing = (event.nativeEvent as InputEvent).isComposing;
+                  if (!composing) {
+                    const result = prepareFastAddCapture({
+                      question: next,
+                      answer,
+                      type,
+                      types: availableTypes,
+                      preferences: getCapturePreferences(),
+                      allowAutoSwitch: !typeManuallyChosen,
+                      source: "change",
+                      cursor: event.target.selectionStart,
+                    });
+                    if (result.handled) {
+                      applyCaptureResult(result, {
+                        typeId: type?.note_type_id ?? null,
+                        question: next,
+                        answer,
+                      });
+                    } else {
+                      setQuestion(next);
+                      if (result.notice) {
+                        setCaptureNotice({ kind: result.notice });
+                      } else {
+                        setCaptureNotice((current) =>
+                          current?.kind === "auto-switch" ? current : null,
+                        );
+                      }
+                    }
+                  } else {
+                    setQuestion(next);
+                  }
                   if (error?.field === "question") {
                     setError(null);
                   }
@@ -916,6 +1143,35 @@ export function FastAddDialog({
                       uploadingMedia === 1 ? "" : "s"
                     }… Save after it finishes.`
                   : mediaNotice}
+              </p>
+            ) : null}
+
+            {captureNotice ? (
+              <p
+                className={styles.suggestionHint}
+                role="status"
+                aria-live="polite"
+                data-testid="capture-notice"
+              >
+                {captureNoticeMessage(captureNotice)}
+                {captureNotice.kind === "auto-switch" ? (
+                  <button
+                    className={styles.link}
+                    type="button"
+                    onClick={undoCaptureSwitch}
+                  >
+                    Undo
+                  </button>
+                ) : null}
+                {captureNotice.kind === "manual-type" ? (
+                  <button
+                    className={styles.link}
+                    type="button"
+                    onClick={switchToCloze}
+                  >
+                    Switch to Cloze
+                  </button>
+                ) : null}
               </p>
             ) : null}
 

@@ -59,13 +59,14 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 162 accepted records, numbered 0001–0162.
+- [ADR index](decisions/README.md) — 163 accepted records, numbered 0001–0163.
 
 ## Online help
 
 - [Assistant](help/assistant.md) — The assistant is an optional chat in the right-hand secondary sidebar. It helps you reason about a card, explain an answer, and think through study plans. It…
 - [Backups and external copies](help/backups.md) — The reminder nudges the active profile to make an external copy. It is on by default and weekly. It never copies anything by itself and only appears while the…
 - [Browse](help/browse.md) — Browse is the card browser: every card in the library in one sortable table, with Anki-style search and filters. Select Browse on the activity bar, then choose…
+- [Capture shortcuts](help/capture-shortcuts.md) — Type ==answer|hint== for a cloze and question::answer for two fields in Fast Add and the note editor.
 - [Templates and card types](help/card-types.md) — A note type presents a note's content through one or more templates. Each template creates one card type — the presentation shape you review, such as Forward,…
 - [Graphics Statistics](help/graphics-statistics.md) — The Graphics Statistics window shows the same review history as Anki's graphs. Select Graphics statistics on the fixed activity bar, then choose Open Graphics…
 - [Media](help/media.md) — Images, video, and audio can be uploaded into card fields and shown in the editor preview, Review, Browse hover previews, Quick Search, and the Preview window.
@@ -85,6 +86,7 @@ authority.
 
 - [Semantic index auto-maintenance](tasks/slices/2026-11-20-semantic-index-maintenance.md) — Maintain the semantic index from the workbench while idle, with write-through saves, explicit large builds, a Browser dialog, and a hash-only status read.
 - [Tab/Pipe delimited transfer grammar](tasks/slices/2026-11-20-delimited-transfer-grammar.md) — Restrict delimited fields to Tab or Pipe, make comma the tag separator with quoting, share the tag codec across the UI, and remove the tag-separator option.
+- [Capture shortcuts](tasks/slices/2026-11-20-capture-shortcuts.md) — Add ==answer|hint== cloze sugar and question::answer splitting to Fast Add and the note editor, with guarded type switching, undo, and profile-local toggles.
 - [Browse filter sidebar stack and full tree](tasks/slices/2026-11-20-browse-sidebar-stack.md) — Remove the tag-tree cap, make the Browse sidebar a single-scroll accordion with sticky headers, and add collapse-all to both sidebars.
 - [Browse whole-match selection](tasks/slices/2026-11-20-browse-match-selection.md) — Add Select all matching across pages within the 50/100/200-row table, with a 2,000-row fetch cap, whole-set actions, and corrected page-size help.
 - [Import/export redesign](tasks/slices/2026-11-19-transfer-redesign.md) — Deliver the unified Import/Export surface, shared positional CSV engine, import reports, notes/cards table exports, UWorld .fszc v2 with app export, and partNN atomic split sets.

@@ -37,8 +37,13 @@ export interface MarkdownFieldEditorProps {
   fontSize: number | null;
   placeholderText?: string;
   focusRequest: FieldFocusRequest | null;
-  onChange(value: string): void;
+  onChange(value: string, cursor?: number): void;
   onFocus(): void;
+  /** Handle plain-text paste; returning true suppresses the default paste. */
+  onPasteText?(
+    target: { start: number; end: number; snapshot: string },
+    text: string,
+  ): boolean;
   onPasteFiles(
     target: { start: number; end: number; snapshot: string },
     files: File[],
@@ -81,6 +86,7 @@ export const MarkdownFieldEditor = forwardRef<
     focusRequest,
     onChange,
     onFocus,
+    onPasteText,
     onPasteFiles,
     onDropFiles,
     onOpenMediaLink,
@@ -96,6 +102,7 @@ export const MarkdownFieldEditor = forwardRef<
   const callbacksRef = useRef({
     onChange,
     onFocus,
+    onPasteText,
     onPasteFiles,
     onDropFiles,
     onOpenMediaLink,
@@ -104,6 +111,7 @@ export const MarkdownFieldEditor = forwardRef<
   callbacksRef.current = {
     onChange,
     onFocus,
+    onPasteText,
     onPasteFiles,
     onDropFiles,
     onOpenMediaLink,
@@ -149,7 +157,10 @@ export const MarkdownFieldEditor = forwardRef<
             const doc = update.state.doc.toString();
             update.view.contentDOM.dataset.fieldValue = doc;
             if (!externalSyncRef.current) {
-              callbacksRef.current.onChange(doc);
+              callbacksRef.current.onChange(
+                doc,
+                update.state.selection.main.head,
+              );
             }
           }),
           EditorView.domEventHandlers({
@@ -158,19 +169,30 @@ export const MarkdownFieldEditor = forwardRef<
               return false;
             },
             paste: (event, view) => {
+              const selection = view.state.selection.main;
+              const target = {
+                start: selection.from,
+                end: selection.to,
+                snapshot: view.state.doc.toString(),
+              };
               const files = filesFrom(event.clipboardData);
-              if (files.length === 0) {
+              if (files.length > 0) {
+                const handled = callbacksRef.current.onPasteFiles(
+                  target,
+                  files,
+                );
+                if (handled) {
+                  event.preventDefault();
+                  return true;
+                }
                 return false;
               }
-              const selection = view.state.selection.main;
-              const handled = callbacksRef.current.onPasteFiles(
-                {
-                  start: selection.from,
-                  end: selection.to,
-                  snapshot: view.state.doc.toString(),
-                },
-                files,
-              );
+              const text = event.clipboardData?.getData("text/plain") ?? "";
+              if (!text) {
+                return false;
+              }
+              const handled =
+                callbacksRef.current.onPasteText?.(target, text) ?? false;
               if (handled) {
                 event.preventDefault();
                 return true;

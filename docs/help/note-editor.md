@@ -73,7 +73,10 @@ The Notes panel is a create/edit window, not a library list.
   show their input in Review; cloze
   `{{c1::text::hint}}` shows `[hint]` on the question. A filled **back_extra** field
   follows the revealed cloze on the answer; the Cloze toolbar only inserts deletions into
-  the cloze text field, because deletions elsewhere never generate cards.
+  the cloze text field, because deletions elsewhere never generate cards. Typing
+  `==answer|hint==` in the front or cloze field converts it to the native marker and
+  switches a new note to Cloze when it is safe; `question::answer` splits into the first
+  two fields on paste or save. See [Capture shortcuts](capture-shortcuts.md).
   Deleting a note moves it to the Recycle Bin instead of removing it; use the Recycle Bin activity to restore or permanently delete it.
 
 Multiple Choice templates can place the generated `{{choices}}` and `{{correct_answers}}`

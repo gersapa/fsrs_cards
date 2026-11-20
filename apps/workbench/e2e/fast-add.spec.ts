@@ -5,6 +5,7 @@ import {
   type Page,
 } from "./fixtures/test";
 
+import { pasteText } from "./support/fields";
 import { PNG_1X1, WEBP_1X1 } from "./support/media";
 
 
@@ -436,6 +437,113 @@ test("Fast Add wraps a selection with the cloze icon", async ({
   expect(body.items[0]!.fields.text).toBe(
     `${token}: the {{c1::powerhouse}} of the cell`,
   );
+});
+
+test("Fast Add turns ==answer|hint== into a Cloze note and can undo", async ({
+  page,
+  request,
+}) => {
+  const dialog = await openFastAdd(page);
+  const token = `Cloze sugar ${Date.now()}`;
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  const value = `${token} is ==red|basic color==`;
+
+  await question.fill(value);
+  await expect(
+    dialog.getByLabel("Note type").locator("option:checked"),
+  ).toHaveText("Cloze");
+  await expect(dialog.getByRole("textbox", { name: "Text" })).toHaveValue(
+    `${token} is {{c1::red::basic color}}`,
+  );
+  await expect(dialog.getByTestId("capture-notice")).toContainText(
+    "Switched to Cloze",
+  );
+
+  await dialog.getByRole("button", { name: "Undo" }).click();
+  await expect(
+    dialog.getByLabel("Note type").locator("option:checked"),
+  ).toHaveText("Basic");
+  await expect(
+    dialog.getByRole("textbox", { name: "Front" }),
+  ).toHaveValue(value);
+
+  const restored = dialog.getByRole("textbox", { name: "Front" });
+  await restored.fill("");
+  await restored.fill(value);
+  await expect(dialog.getByRole("textbox", { name: "Text" })).toHaveValue(
+    `${token} is {{c1::red::basic color}}`,
+  );
+  await page.keyboard.press("Control+Enter");
+  await expect(dialog.getByRole("textbox", { name: "Text" })).toHaveValue("");
+
+  const response = await request.get(`/v1/browser/cards`, {
+    params: { query: token },
+  });
+  expect(response.ok()).toBeTruthy();
+  const body = (await response.json()) as {
+    total: number;
+    items: Array<{ fields: Record<string, string> }>;
+  };
+  expect(body.total).toBe(1);
+  expect(body.items[0]!.fields.text).toBe(
+    `${token} is {{c1::red::basic color}}`,
+  );
+});
+
+test("Fast Add splits a pasted question::answer", async ({
+  page,
+  request,
+}) => {
+  const dialog = await openFastAdd(page);
+  const token = `Split ${Date.now()}`;
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  const answer = dialog.getByRole("textbox", { name: "Back" });
+
+  await pasteText(question, `${token}::Pasted answer`);
+  await expect(question).toHaveValue(token);
+  await expect(answer).toHaveValue("Pasted answer");
+
+  await page.keyboard.press("Control+Enter");
+  await expect(question).toHaveValue("");
+
+  const response = await request.get(`/v1/browser/cards`, {
+    params: { query: token },
+  });
+  const body = (await response.json()) as {
+    total: number;
+    items: Array<{ fields: Record<string, string> }>;
+  };
+  expect(body.total).toBe(1);
+  expect(body.items[0]!.fields.front).toBe(token);
+  expect(body.items[0]!.fields.back).toBe("Pasted answer");
+});
+
+test("Fast Add splits a pasted multiline note at a :: line", async ({
+  page,
+  request,
+}) => {
+  const dialog = await openFastAdd(page);
+  const token = `Multiline ${Date.now()}`;
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  const answer = dialog.getByRole("textbox", { name: "Back" });
+
+  await pasteText(question, `${token}\nsecond line\n::\nFour`);
+  await expect(question).toHaveValue(`${token}\nsecond line`);
+  await expect(answer).toHaveValue("Four");
+
+  await page.keyboard.press("Control+Enter");
+  await expect(question).toHaveValue("");
+
+  const response = await request.get(`/v1/browser/cards`, {
+    params: { query: token },
+  });
+  const body = (await response.json()) as {
+    total: number;
+    items: Array<{ fields: Record<string, string> }>;
+  };
+  expect(body.total).toBe(1);
+  expect(body.items[0]!.fields.front).toBe(`${token}\nsecond line`);
+  expect(body.items[0]!.fields.back).toBe("Four");
 });
 
 test("Fast Add rejects a cloze note without a deletion", async ({ page }) => {

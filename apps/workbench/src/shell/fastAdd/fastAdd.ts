@@ -20,6 +20,8 @@ export interface FastAddDraft {
   answer: string;
   tagsText: string;
   deckId: string;
+  /** The type selected in this unsaved draft, including an automatic switch. */
+  typeId?: string | null;
 }
 
 export interface FastAddValidation {

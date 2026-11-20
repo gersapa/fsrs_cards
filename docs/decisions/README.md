@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0162."
+summary: "Index of every architecture decision record, numbered 0001–0163."
 status: "Active"
 date: "2026-11-20"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 162 accepted records, numbered 0001–0162; this page indexes every ADR.
+- **Status:** 163 accepted records, numbered 0001–0163; this page indexes every ADR.
 - **Date:** 2026-11-20
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -180,6 +180,7 @@ authority for its decision, status, and supersession history.
 | 0160 | [Tab/Pipe field separators and quoted comma tag lists](0160-delimited-transfer-grammar.md) |
 | 0161 | [Client-driven semantic index maintenance](0161-client-driven-semantic-index-maintenance.md) |
 | 0162 | [Note GUID and card ID columns in the Browser](0162-browser-identifier-columns.md) |
+| 0163 | [Capture shortcuts for Fast Add and the note editor](0163-capture-shortcuts.md) |
 
 ## Adding a decision
 

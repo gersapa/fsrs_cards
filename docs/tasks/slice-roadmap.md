@@ -2,7 +2,7 @@
 title: "Slice Roadmap and Handoff"
 summary: "Current work, delivery log, resume instructions, and verification commands for fsrs_cards."
 status: "Active"
-date: "2026-11-18"
+date: "2026-11-20"
 ---
 
 # Slice Roadmap and Handoff
@@ -23,6 +23,11 @@ date: "2026-11-18"
   status-bar chip. `status`/`index_batch` use hash-only reads; `index-notes` targets explicit
   notes with a post-embed re-check (ADR 0161). Evidence is in the
   [slice record](slices/2026-11-20-semantic-index-maintenance.md).
+- **Capture shortcuts (2026-11-20):** Fast Add and the note editor convert
+  `==answer|hint==` to native cloze markers and split `question::answer` (including a
+  standalone `::` line) on paste and save, with guarded type switching, an Undo notice, and
+  two profile-local toggles in Settings → Study (ADR 0163). Evidence is in the
+  [slice record](slices/2026-11-20-capture-shortcuts.md).
 - **Serial suite:** a one-worker full run passed 277/281 in 33m 24s. The four failures all
   pass in isolation and at four workers: one Browse focus assertion whose snapshot showed a
   lost search state, one transient `ECONNREFUSED` to a worker API, and two media tests that

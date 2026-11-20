@@ -382,6 +382,23 @@ and cards; a last-card note returns with its card; permanent delete removes the 
 definition, card, logs, session items, and presentations; blocked entries stay purgeable;
 the confirmation warns about review history; and the full checks pass.
 
+**REQ-CONTENT-007 — Capture shortcuts.** Fast Add and the note editor accept two authoring
+shortcuts in the question/front field. `==answer==` and `==answer|hint==` become native
+`{{cN::answer}}` / `{{cN::answer::hint}}` markers while typing; multiple pairs number in
+order after existing deletions. A first top-level `::` splits `question::answer` into the
+first two fields on paste or save, and a line containing only `::` does the same for a
+multiline note. Existing cloze markers, code spans and fences, Markdown links, URLs, IPv6
+literals, and escaped `\::`/`\==` markers are left alone; when both shortcuts appear, the
+cloze sugar wins. A Basic note switches to Cloze only when a cloze type is available, the
+answer is empty, and the type was not chosen by hand (Fast Add) or the note is new (editor);
+the switch shows an Undo notice, while a saved note uses the existing type picker. If the
+answer/second field is already filled, the shortcut stays literal and a notice explains
+why. Two profile-local toggles in Settings → Study → Capture shortcuts turn each shortcut
+off. Native markers and rendering are unchanged; no schema or API change. Acceptance: both
+forms convert and render the hint; the type switch and Undo work; a pasted Q/A line fills
+both fields; `::` inside code, links, and cloze markers is untouched; the toggles disable
+each shortcut; and the existing cloze and Fast Add suites pass.
+
 **Preset** — the FSRS-6 parameters, desired retention, learning/relearning steps, maximum
 interval, fuzz, and daily limits. Presets are owned by `fsrs-full`.
 

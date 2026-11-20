@@ -92,7 +92,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Panel | Responsibility | Status |
 |---|---|---|
 | Welcome | Product, API health, current slice | implemented |
-| Notes / Card Editor | Type/Deck, live card preview, fields and MC authoring, retention/priority card options, Fields/Cards menus, resizable split or single-pane layout; shared `noteEditor/NoteEditor` also embedded by Browse | implemented |
+| Notes / Card Editor | Type/Deck, live card preview, fields and MC authoring, capture shortcuts, retention/priority card options, Fields/Cards menus, resizable split or single-pane layout; shared `noteEditor/NoteEditor` also embedded by Browse | implemented |
 | Browse | Anki-style card browser: search syntax, filter sidebar, sortable columns, semantic search, selection, card actions, and an embedded card editor docked bottom or right | implemented |
 | Quick Search | Compact middle-pane Browser search without the filter tree: grammar + meaning fields, as-you-type main/back results, row/block selection, Review, and a delayed front-card preview | implemented |
 | Media Library | Companion media store browser: type/usage/name filters, sortable list and thumbnail grid, paging, hover previews, used-by details, confirmed soft delete, and a Recycle Bin with restore, purge, and empty | implemented |
@@ -104,7 +104,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
-| Settings | category navigation, color themes, study days, presets, daily limits, priority labels, randomization defaults, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Media Library tag-suggestion controls, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
+| Settings | category navigation, color themes, study days, presets, daily limits, priority labels, randomization defaults, capture shortcuts, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Media Library tag-suggestion controls, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
 | Import / Export | One file-first Import surface for auto-detected Tab/Pipe-delimited text, collection `.fsz`, deck `.fszd`, split sets, and UWorld `.fszc` v2, with preflight, destination, options, shared positional mapping, comma tag lists with quoting, source fill, staged atomic set import, progress/cancel, and a unified New/Updated/Skipped/Failed report with full-log download and Show in Browser; one five-format Export surface (`.fsz`, `.fszd`, notes table, cards table, `.fszc`) with a shared scope, format-specific options, live summary, save/progress/cancel, and a result banner | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
 | Deck Summary | per-deck counts, maturity, learned/unseen, done estimate, Study Now | implemented |
@@ -1516,6 +1516,17 @@ not a dockview panel: `Workbench` mounts `FastAddDialog` permanently and toggles
   past the highest existing deletion. The button preserves the textarea selection and
   sits before the textarea in DOM, so forward Tab is unchanged. Saving a cloze note with
   no deletion shows a local error instead of calling the API.
+- **Capture shortcuts.** `==answer==` and `==answer|hint==` convert to native
+  `{{cN::…}}` markers while typing; a Basic note switches to the built-in Cloze type when
+  the answer is empty and the type was not chosen by hand, with an Undo notice. The first
+  top-level `::` splits `question::answer` on paste and save; a line containing only `::`
+  splits a multiline note. `==` wins when both appear. Existing cloze markers, code spans
+  and fences, links, URLs, IPv6 literals, and escaped markers are ignored. Two
+  profile-local toggles live in Settings → Study → **Capture shortcuts** (ADR 0163). The
+  note editor runs the same parser but auto-switches only a new, untouched note; a saved
+  note uses the note-type picker, whose positional warning and confirmation still apply.
+  The editor applies the shortcuts only to Basic and Cloze types; Multiple Choice and
+  Image Occlusion keep their own fields.
 - **Images.** The question and answer textareas accept PNG, JPEG, or WebP images pasted
   from the clipboard or dropped onto the field, up to 10 MB each (ADR 0107). Each file
   uploads through `POST /v1/media` and inserts `![name](media:<uuid>)` at the captured

@@ -235,15 +235,22 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   (Ctrl/Cmd+Enter, Shift, Escape, composition, repeat, AltGr), per-profile draft isolation,
   the user-scoped last-deck and last-type keys, the 100-neighbour suggestion request,
   suggestion gating, and the shared captured-selection insertion and media-reference
-  stripping helpers. Playwright
+  stripping helpers. The capture-shortcut suite adds `captureSyntax.test.ts` (cloze sugar,
+  hints, ordinals, protected ranges, split and escape rules), `fastAddCapture.test.ts`
+  (auto-switch guards, manual-type fallback, split triggers, answers already present), and
+  `capturePreferences.test.ts` (defaults and normalization). Playwright
   `e2e/fast-add.spec.ts` covers icon entry, keyboard-only capture, question-only saves,
   clear-and-refocus, Escape focus restoration and draft retention, auto-grow, empty
   question errors, double-submit protection, the Basic/Cloze selector and remembered type,
-  braces-button cloze insertion, missing-deletion errors, auto-included semantic tags,
-  opt-in chips after typing a tag, the restored included state after clearing the tags
-  field, the muted diagnostics for a thin index or unavailable search, pasting an image
-  into the question, dropping one into the answer, several images in one batch, an
-  unsupported GIF, and Save (including Ctrl+Enter) waiting for an in-flight upload.
+  braces-button cloze insertion, missing-deletion errors, `==answer|hint==` conversion with
+  the auto-switch and Undo, a pasted `question::answer`, a multiline standalone `::` line,
+  auto-included semantic tags, opt-in chips after typing a tag, the restored included state
+  after clearing the tags field, the muted diagnostics for a thin index or unavailable
+  search, pasting an image into the question, dropping one into the answer, several images
+  in one batch, an unsupported GIF, and Save (including Ctrl+Enter) waiting for an
+  in-flight upload. `notes-authoring.spec.ts` covers the editor's new-note Cloze switch and
+  a pasted `::` split into the first two fields; `capture-settings.spec.ts` unchecks the
+  cloze toggle and verifies the literal `==` text and Basic type.
   `zz-note-types-panel.spec.ts` covers the options
   checkbox, a marked custom type appearing in Fast Add, and an ineligible Multiple Choice
   type staying hidden; `notes-editor.spec.ts` checks the Manage Options checkbox;

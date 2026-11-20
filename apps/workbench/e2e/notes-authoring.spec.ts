@@ -6,7 +6,7 @@ import {
   openPanelFromSidebar,
   selectActivity,
 } from "./support/activity";
-import { expectFieldValue } from "./support/fields";
+import { expectFieldValue, pasteText } from "./support/fields";
 import { raiseDailyLimits } from "./support/sessions";
 import { setBrowserEditorOpen } from "./support/settings";
 
@@ -56,6 +56,69 @@ test("a basic note can be authored and deleted from the library", async ({ page 
   await notesPanel.getByRole("button", { name: "Delete note" }).click();
   await notesPanel.getByRole("button", { name: "Confirm delete note" }).click();
   await expect(notesPanel.getByText(front)).toHaveCount(0);
+});
+
+test("capture sugar switches a new note to Cloze", async ({ page }) => {
+  const front = `Capture sugar ${Date.now()}`;
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+
+  await notes.getByRole("button", { name: "New", exact: true }).first().click();
+  await notes.getByLabel("Note deck").selectOption({ label: "Default" });
+  await notes
+    .getByRole("textbox", { name: /front/i })
+    .fill(`${front} is ==red|basic color==`);
+
+  await expect(notes.getByRole("button", { name: "Note type" })).toContainText(
+    "Cloze",
+  );
+  await expectFieldValue(
+    notes.getByRole("textbox", { name: /text/i }),
+    `${front} is {{c1::red::basic color}}`,
+  );
+  await expect(notes.getByTestId("capture-notice")).toContainText(
+    "Switched to Cloze",
+  );
+
+  await notes.getByRole("button", { name: "Save" }).click();
+  const preview = notes.getByRole("complementary", { name: "Note preview" });
+  await expect(preview.getByText("[basic color]")).toBeVisible();
+});
+
+test("the note editor splits a pasted question::answer", async ({ page }) => {
+  const front = `Editor split ${Date.now()}`;
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+
+  await notes.getByRole("button", { name: "New", exact: true }).first().click();
+  await notes.getByLabel("Note deck").selectOption({ label: "Default" });
+  await pasteText(
+    notes.getByRole("textbox", { name: /front/i }),
+    `${front}::Editor answer`,
+  );
+
+  await expectFieldValue(
+    notes.getByRole("textbox", { name: /front/i }),
+    front,
+  );
+  await expectFieldValue(
+    notes.getByRole("textbox", { name: /back/i }),
+    "Editor answer",
+  );
+
+  await notes.getByRole("button", { name: "Save" }).click();
+  await expectFieldValue(
+    notes.getByRole("textbox", { name: /front/i }),
+    front,
+  );
+  await expectFieldValue(
+    notes.getByRole("textbox", { name: /back/i }),
+    "Editor answer",
+  );
 });
 
 test("creating a note requires an explicit deck", async ({ page }) => {

@@ -47,6 +47,15 @@ import {
   renderPreview,
 } from "../noteTypes/preview";
 import { normalizeExternalUrl } from "../noteTypes/cardMarkdownPolicy";
+import { getCapturePreferences } from "../noteTypes/capturePreferences";
+import {
+  captureClozeType,
+  isCaptureShortcutType,
+  orderedNoteTypeFields,
+  parseCaptureSyntax,
+  primaryCaptureFieldName,
+  secondaryCaptureFieldName,
+} from "../noteTypes/captureSyntax";
 import {
   applyTextInsertion,
   captureTextInsertion,
@@ -157,6 +166,13 @@ const PANE_MODE_KEY = "fsrs-cards.notes.pane-mode.v1";
 
 type PaneMode = "split" | "editor";
 type PreviewFace = "front" | "back";
+
+type CaptureNotice =
+  | { kind: "auto-switch"; previousTypeKey: string }
+  | { kind: "manual" }
+  | { kind: "edit-type" }
+  | { kind: "no-cloze" }
+  | { kind: "answer" };
 
 function readPreviewWidth(): number {
   try {
@@ -358,6 +374,10 @@ export function NoteEditor({
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [captureNotice, setCaptureNotice] = useState<CaptureNotice | null>(
+    null,
+  );
+  const [typeManuallyChosen, setTypeManuallyChosen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const fieldHandles = useRef<Record<string, FieldEditorHandle | null>>({});
@@ -761,6 +781,8 @@ export function NoteEditor({
       setIoResetGeneration((value) => value + 1);
       setConfirmDelete(false);
       setError(null);
+      setCaptureNotice(null);
+      setTypeManuallyChosen(false);
       setNewDeckName("");
     },
     [replaceFields, resetFieldHistory],
@@ -827,6 +849,8 @@ export function NoteEditor({
     setIoResetGeneration((value) => value + 1);
     setConfirmDelete(false);
     setError(null);
+    setCaptureNotice(null);
+    setTypeManuallyChosen(false);
   }, [replaceFields, resetFieldHistory]);
 
   const loadNote = useCallback(
@@ -1066,7 +1090,19 @@ export function NoteEditor({
     const mapped = saved
       ? { ...saved.fields }
       : mapFieldsPositionally(selectedType, target, fields);
-    const nextFields = sanitizeCorrectForType(target, mapped);
+    let nextFields = sanitizeCorrectForType(target, mapped);
+    if (target.kind === "cloze" && getCapturePreferences().clozeSugar) {
+      const primary = primaryCaptureFieldName(target);
+      if (primary) {
+        const converted = parseCaptureSyntax(nextFields[primary] ?? "", {
+          cloze: true,
+          split: false,
+        });
+        if (converted.changed) {
+          nextFields = { ...nextFields, [primary]: converted.text };
+        }
+      }
+    }
     const nextOptions = saved
       ? saved.options.map((option) => ({ ...option }))
       : target.kind === "multiple_choice"
@@ -1098,6 +1134,8 @@ export function NoteEditor({
       setError(blocked);
       return;
     }
+    setTypeManuallyChosen(true);
+    setCaptureNotice(null);
     // A new note can switch freely; the per-type drafts keep the values. A
     // saved note needs the positional warning before the change is staged.
     if (mode !== "edit" || !selectedNote) {
@@ -1117,6 +1155,208 @@ export function NoteEditor({
       return;
     }
     applyTypeChange(nextKey);
+  }
+
+  function switchToClozeCapture(value: string, auto: boolean): void {
+    if (!selectedType) {
+      return;
+    }
+    const target =
+      selectedType.kind === "cloze"
+        ? selectedType
+        : captureClozeType(noteTypes, selectedType);
+    if (!target || target.kind !== "cloze") {
+      return;
+    }
+    const sourceField = primaryCaptureFieldName(selectedType);
+    const targetField = primaryCaptureFieldName(target);
+    if (!sourceField || !targetField) {
+      return;
+    }
+    const converted = parseCaptureSyntax(value, {
+      cloze: true,
+      split: false,
+    });
+    if (!converted.changed) {
+      return;
+    }
+    const current = { ...fieldsRef.current, [sourceField]: value };
+    typeDraftsRef.current[typeKey] = {
+      fields: current,
+      options: options.map((option) => ({ ...option })),
+    };
+    const mapped = mapFieldsPositionally(selectedType, target, current);
+    const firstTargetField = orderedNoteTypeFields(target)[0]?.name;
+    if (
+      firstTargetField &&
+      firstTargetField !== targetField &&
+      mapped[firstTargetField] === value
+    ) {
+      mapped[firstTargetField] = "";
+    }
+    mapped[targetField] = converted.text;
+    const previousTypeKey = typeKey;
+    setTypeKey(target.key);
+    resetFieldHistory();
+    setSourceFields({});
+    replaceFields(mapped);
+    setOptions([]);
+    setPreviewIndex(0);
+    setPreviewFace("front");
+    setFocusedField(null);
+    setIoMaskEditorVisible(true);
+    setIoResetGeneration((generation) => generation + 1);
+    setError(null);
+    setTypeManuallyChosen(!auto);
+    setCaptureNotice(
+      auto ? { kind: "auto-switch", previousTypeKey } : null,
+    );
+    requestFieldFocus(
+      targetField,
+      converted.cursor ?? converted.text.length,
+    );
+  }
+
+  function handleFieldCapture(
+    fieldName: string,
+    value: string,
+    cursor: number | null,
+    source: "change" | "paste",
+  ): boolean {
+    if (!selectedType || !isCaptureShortcutType(selectedType)) {
+      return false;
+    }
+    const primary = primaryCaptureFieldName(selectedType);
+    if (!primary || fieldName !== primary) {
+      return false;
+    }
+    const prefs = getCapturePreferences();
+    if (!value.includes("==") && !value.includes("::")) {
+      setCaptureNotice((current) =>
+        current?.kind === "auto-switch" ? current : null,
+      );
+    }
+    if (!prefs.clozeSugar && !prefs.splitShortcut) {
+      return false;
+    }
+    const detection = parseCaptureSyntax(value, {
+      cloze: false,
+      split: false,
+    });
+    if (detection.detectedCloze) {
+      if (!prefs.clozeSugar) {
+        return false;
+      }
+      if (selectedType.kind === "cloze") {
+        const converted = parseCaptureSyntax(value, {
+          cloze: true,
+          split: false,
+          cursor,
+        });
+        if (!converted.changed) {
+          return false;
+        }
+        commitFields(
+          (current) => ({ ...current, [fieldName]: converted.text }),
+          { boundary: true },
+        );
+        setCaptureNotice(null);
+        if (converted.cursor !== null) {
+          requestFieldFocus(fieldName, converted.cursor);
+        }
+        return true;
+      }
+      const clozeType = captureClozeType(noteTypes, selectedType);
+      if (!clozeType) {
+        setCaptureNotice({ kind: "no-cloze" });
+        return false;
+      }
+      if (mode !== "new") {
+        setCaptureNotice({ kind: "edit-type" });
+        return false;
+      }
+      const otherFilled = Object.entries(fieldsRef.current).some(
+        ([name, text]) => name !== fieldName && text.trim() !== "",
+      );
+      if (typeManuallyChosen || otherFilled) {
+        setCaptureNotice({ kind: "manual" });
+        return false;
+      }
+      switchToClozeCapture(value, true);
+      return true;
+    }
+    if (!prefs.splitShortcut || source === "change") {
+      return false;
+    }
+    const second = secondaryCaptureFieldName(selectedType);
+    if (!second) {
+      return false;
+    }
+    const split = parseCaptureSyntax(value, {
+      cloze: false,
+      split: true,
+      cursor,
+    });
+    const parts = split.split;
+    if (!parts) {
+      if (split.detectedSplit) {
+        setCaptureNotice({ kind: "answer" });
+      }
+      return false;
+    }
+    if ((fieldsRef.current[second] ?? "").trim() !== "") {
+      setCaptureNotice({ kind: "answer" });
+      return false;
+    }
+    commitFields(
+      (current) => ({
+        ...current,
+        [fieldName]: parts.front,
+        [second]: parts.back,
+      }),
+      { boundary: true },
+    );
+    setCaptureNotice(null);
+    requestFieldFocus(fieldName, parts.front.length);
+    return true;
+  }
+
+  function handleFieldPaste(
+    fieldName: string,
+    target: { start: number; end: number; snapshot: string },
+    text: string,
+  ): boolean {
+    if (!selectedType || !isCaptureShortcutType(selectedType)) {
+      return false;
+    }
+    const primary = primaryCaptureFieldName(selectedType);
+    if (!primary || fieldName !== primary) {
+      return false;
+    }
+    const next = `${target.snapshot.slice(0, target.start)}${text}${
+      target.snapshot.slice(target.end)
+    }`;
+    return handleFieldCapture(
+      fieldName,
+      next,
+      target.start + text.length,
+      "paste",
+    );
+  }
+
+  function captureNoticeMessage(notice: CaptureNotice): string {
+    switch (notice.kind) {
+      case "auto-switch":
+        return "Switched to Cloze for the ==...== shortcut.";
+      case "manual":
+        return "Cloze syntax detected. Switch to Cloze to use it.";
+      case "edit-type":
+        return "Choose the Cloze note type to use the ==...== shortcut.";
+      case "no-cloze":
+        return "Cloze syntax needs a Cloze note type.";
+      case "answer":
+        return "The shortcut was left as text because the next field is not empty.";
+    }
   }
 
   function updateOption(index: number, patch: Partial<OptionDraft>) {
@@ -1174,6 +1414,46 @@ export function NoteEditor({
     if (choiceError) {
       setError(choiceError);
       return;
+    }
+    const prefs = getCapturePreferences();
+    const primary = isCaptureShortcutType(selectedType)
+      ? primaryCaptureFieldName(selectedType)
+      : null;
+    if (primary && selectedType.kind === "cloze" && prefs.clozeSugar) {
+      const converted = parseCaptureSyntax(
+        fieldsRef.current[primary] ?? "",
+        { cloze: true, split: false },
+      );
+      if (converted.changed) {
+        commitFields(
+          { ...fieldsRef.current, [primary]: converted.text },
+          { boundary: true },
+        );
+      }
+    }
+    if (primary && prefs.splitShortcut) {
+      const second = secondaryCaptureFieldName(selectedType);
+      if (second) {
+        const split = parseCaptureSyntax(
+          fieldsRef.current[primary] ?? "",
+          { cloze: false, split: true },
+        );
+        if (split.split) {
+          if ((fieldsRef.current[second] ?? "").trim() !== "") {
+            setCaptureNotice({ kind: "answer" });
+          } else {
+            commitFields(
+              {
+                ...fieldsRef.current,
+                [primary]: split.split.front,
+                [second]: split.split.back,
+              },
+              { boundary: true },
+            );
+            setCaptureNotice(null);
+          }
+        }
+      }
     }
     setBusy(true);
     setError(null);
@@ -1233,6 +1513,8 @@ export function NoteEditor({
         }
         events.emit("note.saved", { noteId: updated.note_id });
       }
+      setCaptureNotice(null);
+      setTypeManuallyChosen(false);
       await refreshReferenceData();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save the note.");
@@ -2688,6 +2970,45 @@ export function NoteEditor({
           {notice}
         </p>
       ) : null}
+      {captureNotice ? (
+        <p
+          className={styles.hint}
+          role="status"
+          data-testid="capture-notice"
+        >
+          {captureNoticeMessage(captureNotice)}
+          {captureNotice.kind === "auto-switch" ? (
+            <button
+              className={styles.link}
+              type="button"
+              onClick={() => {
+                applyTypeChange(captureNotice.previousTypeKey);
+                setCaptureNotice(null);
+              }}
+            >
+              Undo
+            </button>
+          ) : null}
+          {captureNotice.kind === "manual" ? (
+            <button
+              className={styles.link}
+              type="button"
+              onClick={() => {
+                const primary =
+                  primaryCaptureFieldName(selectedType);
+                if (primary) {
+                  switchToClozeCapture(
+                    fieldsRef.current[primary] ?? "",
+                    false,
+                  );
+                }
+              }}
+            >
+              Switch to Cloze
+            </button>
+          ) : null}
+        </p>
+      ) : null}
 
       <div
         className={stackedPreview ? styles.bodyStacked : styles.body}
@@ -3394,6 +3715,9 @@ export function NoteEditor({
                       }
                       setFocusedField(field.name);
                     }}
+                    onPasteText={(target, text) =>
+                      handleFieldPaste(field.name, target, text)
+                    }
                     onPasteFiles={(target, files) =>
                       insertMediaFromFiles(field.name, target, files)
                     }
@@ -3406,7 +3730,17 @@ export function NoteEditor({
                     onOpenExternalLink={(url) =>
                       void createPlatformAdapter().openExternal(url)
                     }
-                    onChange={(value) => {
+                    onChange={(value, cursor) => {
+                      if (
+                        handleFieldCapture(
+                          field.name,
+                          value,
+                          cursor ?? null,
+                          "change",
+                        )
+                      ) {
+                        return;
+                      }
                       commitFields((current) => {
                         const next = { ...current, [field.name]: value };
                         // Clearing a choice also unmarks it as correct.

@@ -67,3 +67,22 @@ export async function expectFieldValue(
 ): Promise<void> {
   await expect(field).toHaveAttribute("data-field-value", expected);
 }
+
+/** Dispatch a plain-text paste, for a textarea or a CodeMirror field. */
+export async function pasteText(
+  field: Locator,
+  text: string,
+): Promise<void> {
+  await field.click();
+  await field.evaluate((element, value) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", value);
+    element.dispatchEvent(
+      new ClipboardEvent("paste", {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: data,
+      }),
+    );
+  }, text);
+}
