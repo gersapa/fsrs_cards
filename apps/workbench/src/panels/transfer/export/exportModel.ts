@@ -31,8 +31,6 @@ export type ResolvedExportScope =
   | { kind: "search"; query: string }
   | { kind: "notes"; note_guids?: string[]; note_ids?: string[] };
 
-export type TagSeparator = "semicolon" | "whitespace";
-
 export interface ExportFormatOption {
   id: ExportFormatId;
   label: string;
@@ -203,9 +201,8 @@ export interface ExportOptionsState {
   mode: FszExportMode;
   includeMedia: boolean;
   includePresets: boolean;
-  delimiter: TransferDelimiter;
+  delimiter: "\t" | "|";
   html: boolean;
-  tagSeparator: TagSeparator;
   noteType: string;
   includeNoteType: boolean;
   includeDeck: boolean;
@@ -227,7 +224,6 @@ export function defaultExportOptions(
     includePresets: true,
     delimiter: delimiter === "" ? "\t" : delimiter,
     html: true,
-    tagSeparator: "semicolon",
     noteType: "",
     includeNoteType: false,
     includeDeck: false,
@@ -256,7 +252,6 @@ export function buildNotesTableRequest(
     include_guid: options.includeGuid,
     include_priority: options.includePriority,
     include_retention: options.includeRetention,
-    tag_separator: options.tagSeparator,
   };
 }
 
@@ -286,7 +281,6 @@ export function countNotesRequest(
     include_guid: false,
     include_priority: false,
     include_retention: false,
-    tag_separator: "semicolon",
   };
 }
 
@@ -427,7 +421,7 @@ export interface ExportFileNameInput {
 /** A readable suggested filename; the save dialog still chooses the folder. */
 export function exportFileName(input: ExportFileNameInput): string {
   const stamp = dateStamp(input.now ?? new Date());
-  const extension = input.delimiter === "\t" ? "tsv" : "csv";
+  const extension = input.delimiter === "\t" ? "tsv" : "txt";
   switch (input.format) {
     case "fsz":
       return `fsrs-cards-${

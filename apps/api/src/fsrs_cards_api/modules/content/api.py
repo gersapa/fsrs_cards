@@ -186,6 +186,7 @@ def _browser_row_out(row: BrowserRow) -> BrowserRowOut:
         card_id=row.card_id,
         card_definition_id=row.card_definition_id,
         note_id=row.note_id,
+        guid=row.guid,
         note_type=row.note_type,
         note_type_name=row.note_type_name,
         template=row.template,

@@ -54,10 +54,10 @@ describe("transfer preferences", () => {
 
   it("reads stored values and falls back for invalid ones", () => {
     const storage = fakeStorage({
-      [TRANSFER_IMPORT_DELIMITER_KEY]: ";",
+      [TRANSFER_IMPORT_DELIMITER_KEY]: "|",
       [TRANSFER_EXPORT_DELIMITER_KEY]: "|",
     });
-    expect(readTransferImportDelimiter(storage)).toBe(";");
+    expect(readTransferImportDelimiter(storage)).toBe("|");
     expect(readTransferExportDelimiter(storage)).toBe("|");
 
     const invalid = fakeStorage({
@@ -73,11 +73,11 @@ describe("transfer preferences", () => {
     const listener = vi.fn();
     const unsubscribe = subscribeTransferDelimiters(listener);
 
-    writeTransferImportDelimiter(",", storage);
-    writeTransferExportDelimiter(";", storage);
+    writeTransferImportDelimiter("|", storage);
+    writeTransferExportDelimiter("\t", storage);
 
-    expect(storage.values.get(TRANSFER_IMPORT_DELIMITER_KEY)).toBe(",");
-    expect(storage.values.get(TRANSFER_EXPORT_DELIMITER_KEY)).toBe(";");
+    expect(storage.values.get(TRANSFER_IMPORT_DELIMITER_KEY)).toBe("|");
+    expect(storage.values.get(TRANSFER_EXPORT_DELIMITER_KEY)).toBe("\t");
     expect(listener).toHaveBeenCalledTimes(2);
     unsubscribe();
     writeTransferImportDelimiter("\t", storage);
@@ -85,18 +85,14 @@ describe("transfer preferences", () => {
   });
 
   it("recognizes only the supported separators", () => {
-    const supported: TransferDelimiter[] = [
-      "",
-      "\t",
-      ",",
-      ";",
-      "|",
-      ":",
-      " ",
-    ];
+    const supported: TransferDelimiter[] = ["", "\t", "|"];
     for (const value of supported) {
       expect(isTransferDelimiter(value)).toBe(true);
     }
+    expect(isTransferDelimiter(",")).toBe(false);
+    expect(isTransferDelimiter(";")).toBe(false);
+    expect(isTransferDelimiter(":")).toBe(false);
+    expect(isTransferDelimiter(" ")).toBe(false);
     expect(isTransferDelimiter("x")).toBe(false);
     expect(isTransferDelimiter(null)).toBe(false);
   });

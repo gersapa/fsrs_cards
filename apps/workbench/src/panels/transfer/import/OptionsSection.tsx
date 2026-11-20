@@ -2,6 +2,10 @@ import type { FileInspectOut } from "@fsrs-cards/api-client";
 
 import { HelpButton } from "../../../shell/HelpButton";
 import {
+  TRANSFER_IMPORT_DELIMITER_OPTIONS,
+  type TransferDelimiter,
+} from "../../../transfer/transferPreferences";
+import {
   archiveOptionVisibility,
   retentionProblem,
   uworldHasSourceField,
@@ -10,7 +14,6 @@ import {
   type ExistingNotes,
   type HtmlMode,
   type MatchScope,
-  type TagSeparator,
   type UpdateCondition,
   type UworldTypeMode,
 } from "./importModel";
@@ -19,8 +22,7 @@ import styles from "../TransferPanel.module.css";
 
 export interface ImportOptionsState {
   firstRowHeader: boolean;
-  delimiter: string;
-  tagSeparator: TagSeparator;
+  delimiter: TransferDelimiter;
   htmlMode: HtmlMode;
   existingNotes: ExistingNotes;
   matchScope: MatchScope;
@@ -121,7 +123,7 @@ function noteOptions(
         <input
           data-testid="import-tag-all"
           value={options.tagAll}
-          placeholder="tag; another"
+          placeholder="tag, another"
           onChange={(event) => onChange({ tagAll: event.target.value })}
         />
       </label>
@@ -130,7 +132,7 @@ function noteOptions(
         <input
           data-testid="import-tag-updated"
           value={options.tagUpdated}
-          placeholder="tag; another"
+          placeholder="tag, another"
           onChange={(event) => onChange({ tagUpdated: event.target.value })}
         />
       </label>
@@ -179,29 +181,16 @@ function CsvOptions({
           data-testid="import-delimiter"
           value={options.delimiter}
           onChange={(event) =>
-            onChange({ delimiter: event.target.value })
+            onChange({
+              delimiter: event.target.value as TransferDelimiter,
+            })
           }
         >
-          <option value="">Guess from the file</option>
-          <option value=",">Comma</option>
-          <option value={"\t"}>Tab</option>
-          <option value=";">Semicolon</option>
-          <option value="|">Pipe</option>
-          <option value=":">Colon</option>
-          <option value=" ">Space</option>
-        </select>
-      </label>
-      <label className={styles.field}>
-        <span>Tag separator</span>
-        <select
-          data-testid="import-tag-separator"
-          value={options.tagSeparator}
-          onChange={(event) =>
-            onChange({ tagSeparator: event.target.value as TagSeparator })
-          }
-        >
-          <option value="semicolon">Semicolon</option>
-          <option value="whitespace">Whitespace</option>
+          {TRANSFER_IMPORT_DELIMITER_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
         </select>
       </label>
       <div className={styles.field}>
@@ -358,7 +347,7 @@ function ArchiveOptions({
         <input
           data-testid="import-tag-all"
           value={options.tagAll}
-          placeholder="tag; another"
+          placeholder="tag, another"
           onChange={(event) => onChange({ tagAll: event.target.value })}
         />
       </label>
@@ -367,7 +356,7 @@ function ArchiveOptions({
         <input
           data-testid="import-tag-updated"
           value={options.tagUpdated}
-          placeholder="tag; another"
+          placeholder="tag, another"
           onChange={(event) => onChange({ tagUpdated: event.target.value })}
         />
       </label>

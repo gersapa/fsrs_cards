@@ -19,12 +19,13 @@ Sort By, Columns, Editor Layout, Export, Flag, Priority, Retention) open in the 
 with a **‹ Back** row. The menu works the same in a detached window, and the row
 right-click menu also stays in that window.
 
-- **Edit** — undo/redo a drag update, select all or none, invert the selection, clear it,
-  save the current search, move the selected notes to the Recycle Bin, close the pane.
-- **View** — filter sidebar, Live search, Match case, Semantic search and index, saved
-  searches, sort direction and column, columns, editor layout (bottom/right), show the
-  editor, open it in a window, detach it to a Notes pane, cards/notes mode (soon), full
-  screen (soon), zoom (soon).
+- **Edit** — undo/redo a drag update, select the page or all matching cards, select none,
+  invert the selection, clear it, save the current search, move the selected notes to the
+  Recycle Bin, close the pane.
+- **View** — filter sidebar, collapse or expand all filter sections, Live search, Match
+  case, Semantic search and index, saved searches, sort direction and column, columns,
+  editor layout (bottom/right), show the editor, open it in a window, detach it to a Notes
+  pane, cards/notes mode (soon), full screen (soon), zoom (soon).
 - **Notes** — add, edit, edit in the Notes panel, copy, add/remove tags, mark, suspend or
   bury the note, change note type (soon), manage note types, clear unused tags (soon),
   export, find duplicates (soon), find & replace (soon), delete.
@@ -131,8 +132,8 @@ field works with **Live**. Note fields marked **exclude from search** are not em
 their text does not affect semantic matches; `field:name` in the grammar can still find
 them explicitly.
 
-The number of notes to return (1–100, default 40), the minimum similarity, cards per page,
-and the index batch size are in Settings → **Browser search**. When the limit truncates the
+The number of notes to return (1–100, default 40), the minimum similarity, cards per page
+(50/100/200, default 100), and the index batch size are in Settings → **Browser search**. When the limit truncates the
 result, the bar below the toolbar says “Showing the closest N of M notes”. The left filter
 tree stays live in every search state and edits the grammar layer only. Use the grammar
 field or the tree to narrow the candidates; the old Scope control is gone.
@@ -225,15 +226,24 @@ workload counts.
   just before the row's name and collapses a branch, and choosing a parent includes its
   descendants. **Untagged** sits at the top of Tags and selects notes with no tags
   (`-tag:*`); it has no count. Tag rows show how many notes carry that tag and everything
-  below it. Hairlines separate the sidebar sections.
+  below it. The whole tree is always present, and every branch can be collapsed with its
+  arrow; the section stack scrolls as one column. Hairlines separate the sidebar sections.
 
-The chevron immediately before each of the five reorderable section titles (Flags, Card
-State, Decks, Note Types, Tags) collapses that section. Clicking the title itself clears
-both the search text and the pinned filter and shows the whole collection; it does nothing
-when the collection is already unfiltered. **Saved Searches** and **Today** stay at the top
-and keep a single click-to-toggle header. Drag a reorderable title onto another to move it
-before or after that section, or use Alt+↑/↓ on the focused title. The order is remembered
-in this browser profile, and dragging never reorders the entries inside a section.
+Click a section header — the chevron or the title — to expand or collapse it. Sections
+size to their content; there is one scrollbar for the whole filter stack, below the fixed
+Filter box, and section headers stay pinned at the top while you browse a long tree. Drag
+a reorderable title onto another to move it before or after that section, or use Alt+↑/↓
+on the focused title. The order is remembered in this browser profile, and dragging never
+reorders the entries inside a section. **Saved Searches** and **Today** stay at the top;
+Flags, Card State, Decks, Note Types, and Tags are reorderable.
+
+The `↺` button in a reorderable header clears both the typed search and the pinned filter
+and shows the whole collection; it is disabled when there is nothing to clear. The `⊟`/`⊞`
+button beside the Filter box collapses or expands every section at once, and the View menu
+has the same **Collapse All Sections** / **Expand All Sections** commands. Every section
+can be collapsed; the sidebar then shows only headers. The collapse state is remembered in
+this browser profile. The Tags tree always covers the whole filtered collection, including
+tags beyond any previous display limit.
 
 ## Columns, sorting, and selection
 
@@ -284,6 +294,12 @@ of every note field in the collection (front, back, pronunciation, and so on); c
 fields become columns immediately after Sort Field and sort by that field. The rest of
 the chooser lists every scheduling column in a fixed order. The **☰ Browse** menu's View
 → Columns opens the same fixed list. The old toolbar Columns button is gone.
+
+Two identity columns are available in the same chooser and start unchecked:
+**Note GUID** is the note's stable identity and is the same on every card generated from
+that note; **Card ID** is unique to the row. Both show the full value and do not sort.
+Right-click one row and choose **Copy note GUID** or **Copy card ID**, or use the Copy
+buttons beside them in **Card info**.
 
 The chooser's **Pin** section freezes the clicked column and every visible column to its
 left. The other columns scroll under the pinned edge, like an Excel freeze pane. **Unpin
@@ -347,8 +363,16 @@ for marked notes, matching Anki's precedence.
 
 Click a row to select it, Ctrl-click (Cmd-click on macOS) to add or remove a separated row,
 and Shift-click to extend the selection from the last clicked row to this one. **Select
-all** selects the current page. Double-click a row (or press Enter) to load its note into
-the card editor pane.
+all** selects the current page. When the result spans more than one page, **Select all N
+matching** selects every matching card (up to 2,000) without changing the table's page; the
+result remains one page, but every action applies to the whole selection and the pager keeps
+it while moving, and the top bar's result count adds **· all N selected**. **Select none**
+clears either kind. Changing the search, clearing it, or refreshing the table drops a
+whole-match selection. Actions that need one visible row —
+edit, card info, priority, retention, and reschedule — stay disabled for a whole-match
+selection; flag, tags, deck, mark, suspend, bury, reset, delete, review, and export apply to
+every selected card. Double-click a row (or press Enter) to load its note into the card
+editor pane.
 
 ### Keyboard
 
@@ -374,8 +398,9 @@ Moving past the last row of a page stops there; use the pager to change pages.
 ### Right-click menu
 
 Right-click a row to act on it; right-clicking a row that is not selected selects it first,
-while right-clicking inside a multi-selection keeps that selection. Every action applies to
-the whole selection. Sections:
+while right-clicking inside a multi-selection keeps that selection. A whole-match selection
+is narrowed to the clicked row before the menu opens, because the row menu is row-scoped.
+Every action applies to the whole selection. Sections:
 
 - **Review set now** studies the selected cards as a bounded filtered set (ADR 0045):
   Review opens with those cards, and the set can be resumed from Session History if you
@@ -392,7 +417,9 @@ the whole selection. Sections:
 - **Mark notes** / **Unmark notes** and **Create copy** (one note).
 - **Export** (notes table or cards table) opens the Import/Export panel with the selection as
   the scope, **Find related notes**, and **Ask assistant**. The panel owns the options, save
-  dialog, and result banner.
+  dialog, and result banner. Export is note-scoped: it carries the selected notes, so the
+  cards table includes every card of those notes, including sibling cards that did not match
+  the filter.
 - **Delete notes…**, which moves them to the Recycle Bin after an in-panel confirmation.
 
 The menu also opens from the keyboard with Shift+F10 or the Menu key, and arrow keys,
@@ -490,6 +517,11 @@ the editor.
 
 ## Paging
 
-The browser loads 100 cards per page. When a result has more than one page, the top bar's
-result count reads a range such as **1–100 of 240**, and **Previous** and **Next** beside it
-move through the result. With a single page the count shows the total, such as **72 cards**.
+The browser shows one page at a time: **50**, **100**, or **200** cards, chosen in
+Settings → **Browser search** → **Cards per page** (default 100). When a result has more
+than one page, the top bar's result count reads a range such as **1–100 of 240**, and
+**Previous** and **Next** beside it move through the result. With a single page the count
+shows the total, such as **72 cards**. The pager keeps a whole-match selection intact, and
+the table still shows one page. **Select all matching** is capped at 2,000 cards; for a
+larger set, use Transfer → Export → **Search** scope, which resolves the whole result
+without loading it into the table.

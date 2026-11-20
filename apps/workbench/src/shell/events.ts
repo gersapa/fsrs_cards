@@ -63,6 +63,10 @@ export interface WorkbenchEventMap {
   "browse.notesRequested": BrowseNotesIntent;
   // The shell hands the note-ID request to an already-open Browse panel.
   "browse.notesIntent": BrowseNotesIntent;
+  // Open or focus Browse on its semantic index dialog.
+  "browse.semanticIndexRequested": Record<string, never>;
+  // The shell hands the dialog request to an already-open Browse panel.
+  "browse.semanticIndexIntent": Record<string, never>;
   "deck.optionsRequested": { deckId: string };
   // Review asks the shell to float this card's Deck Options over the reviewer.
   "review.deckOptionsRequested": { deckId: string; panelId: string };

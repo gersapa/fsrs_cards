@@ -2860,6 +2860,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/retrieval/index-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retrieval Index Notes */
+        post: operations["retrieval_index_notes_v1_retrieval_index_notes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/retrieval/rebuild": {
         parameters: {
             query?: never;
@@ -4096,6 +4113,8 @@ export interface components {
             first_review_day: string | null;
             /** Flag */
             flag: number;
+            /** Guid */
+            guid: string;
             /** Interval Days */
             interval_days: number | null;
             /** Lapses */
@@ -4444,8 +4463,9 @@ export interface components {
             /**
              * Delimiter
              * @default
+             * @enum {string}
              */
-            delimiter: string;
+            delimiter: "\t" | "|";
             /**
              * Html
              * @default true
@@ -4727,7 +4747,7 @@ export interface components {
             /** Default Retention */
             default_retention?: number | null;
             /** Delimiter */
-            delimiter?: string | null;
+            delimiter?: ("\t" | "|") | null;
             /**
              * Existing Notes
              * @default update
@@ -4769,12 +4789,6 @@ export interface components {
             single_transaction: boolean;
             /** Tag All */
             tag_all?: string[];
-            /**
-             * Tag Separator
-             * @default semicolon
-             * @enum {string}
-             */
-            tag_separator: "semicolon" | "whitespace";
             /** Tag Updated */
             tag_updated?: string[];
             /** Tags Column */
@@ -4973,9 +4987,10 @@ export interface components {
         ExportCsvRequest: {
             /**
              * Delimiter
-             * @default ,
+             * @default
+             * @enum {string}
              */
-            delimiter: string;
+            delimiter: "\t" | "|";
             /**
              * Format
              * @default qa
@@ -5631,7 +5646,7 @@ export interface components {
             /** Content */
             content: string;
             /** Delimiter */
-            delimiter?: string | null;
+            delimiter?: ("\t" | "|") | null;
             /** Has Header */
             has_header?: boolean | null;
             /** Note Type */
@@ -6881,8 +6896,9 @@ export interface components {
             /**
              * Delimiter
              * @default
+             * @enum {string}
              */
-            delimiter: string;
+            delimiter: "\t" | "|";
             /**
              * Html
              * @default true
@@ -6922,12 +6938,6 @@ export interface components {
             note_type?: string | null;
             /** Scope */
             scope: components["schemas"]["CollectionScope"] | components["schemas"]["DeckScope"] | components["schemas"]["NotesScope"] | components["schemas"]["SearchScope"];
-            /**
-             * Tag Separator
-             * @default semicolon
-             * @enum {string}
-             */
-            tag_separator: "semicolon" | "whitespace";
         };
         /** OcclusionShapeOut */
         OcclusionShapeOut: {
@@ -7954,6 +7964,20 @@ export interface components {
             score: number;
             /** Tags */
             tags: string[];
+        };
+        /** RetrievalIndexNotesOut */
+        RetrievalIndexNotesOut: {
+            /** Model Id */
+            model_id: string;
+            /** Processed */
+            processed: number;
+            /** Skipped */
+            skipped: number;
+        };
+        /** RetrievalIndexNotesSchema */
+        RetrievalIndexNotesSchema: {
+            /** Note Ids */
+            note_ids: string[];
         };
         /** RetrievalIndexOut */
         RetrievalIndexOut: {
@@ -15262,6 +15286,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetrievalIndexOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retrieval_index_notes_v1_retrieval_index_notes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetrievalIndexNotesSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetrievalIndexNotesOut"];
                 };
             };
             /** @description Validation Error */

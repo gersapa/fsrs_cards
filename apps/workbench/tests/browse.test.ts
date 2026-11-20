@@ -111,6 +111,7 @@ function row(overrides: Partial<BrowserRowOut> = {}): BrowserRowOut {
     card_id: "card-1",
     card_definition_id: "definition-1",
     note_id: "note-1",
+    guid: "01900000-0000-7000-8000-000000000001",
     note_type: "basic",
     note_type_name: "Basic",
     template: "basic_forward",
@@ -405,6 +406,10 @@ describe("browse search helpers", () => {
     const card = row();
     expect(cellText(card, "sort_field")).toBe("Hola");
     expect(cellText(card, "answer")).toBe("Hello");
+    expect(cellText(card, "guid")).toBe(
+      "01900000-0000-7000-8000-000000000001",
+    );
+    expect(cellText(card, "card_id")).toBe("card-1");
     expect(cellText(card, "deck")).toBe("Default > Spanish");
     expect(
       cellText(
@@ -554,6 +559,15 @@ describe("browse search helpers", () => {
     expect(BROWSE_COLUMNS.some((column) => column.id === "state")).toBe(true);
     expect(visibleColumns(DEFAULT_VISIBLE_COLUMNS)).toHaveLength(15);
     expect(visibleColumns([])).toEqual([]);
+  });
+
+  it("offers note GUID and card ID columns without showing them by default", () => {
+    for (const id of ["guid", "card_id"] as const) {
+      expect(BROWSE_COLUMNS.find((column) => column.id === id)).toMatchObject({
+        defaultVisible: false,
+      });
+      expect(DEFAULT_VISIBLE_COLUMNS).not.toContain(id);
+    }
   });
 
   it("inserts field columns after the sort field in field order", () => {

@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 ExistingNotes = Literal["update", "ignore", "preserve", "duplicate"]
 MatchScope = Literal["notetype", "notetype_and_deck"]
-TagSeparator = Literal["semicolon", "whitespace"]
+Delimiter = Literal["\t", "|"]
 
 
 class SplitSetPartOut(BaseModel):
@@ -83,7 +83,7 @@ class ExportJsonRequest(BaseModel):
 class ExportCsvRequest(BaseModel):
     scope: CsvExportScope
     note_type: str | None = Field(default=None, max_length=40)
-    delimiter: str = Field(",", min_length=1, max_length=1)
+    delimiter: Delimiter = "\t"
     format: CsvExportFormat = "qa"
     include_guid: bool = True
 
@@ -91,7 +91,7 @@ class ExportCsvRequest(BaseModel):
 class NotesTableRequest(BaseModel):
     scope: CsvExportScope
     note_type: str | None = Field(default=None, max_length=40)
-    delimiter: str = Field("\t", min_length=1, max_length=1)
+    delimiter: Delimiter = "\t"
     html: bool = True
     include_note_type: bool = False
     include_deck: bool = False
@@ -99,12 +99,11 @@ class NotesTableRequest(BaseModel):
     include_guid: bool = True
     include_priority: bool = True
     include_retention: bool = True
-    tag_separator: TagSeparator = "semicolon"
 
 
 class CardsTableRequest(BaseModel):
     scope: CsvExportScope
-    delimiter: str = Field("\t", min_length=1, max_length=1)
+    delimiter: Delimiter = "\t"
     html: bool = True
 
 
@@ -116,7 +115,7 @@ class TableSummaryOut(BaseModel):
 class ImportInspectSchema(BaseModel):
     content: str
     note_type: str | None = Field(default=None, max_length=40)
-    delimiter: str | None = Field(default=None, min_length=1, max_length=1)
+    delimiter: Delimiter | None = None
     has_header: bool | None = None
 
 
@@ -221,7 +220,7 @@ class CsvImportSchema(BaseModel):
     deck_path: str | None = Field(default=None, max_length=1000)
     create_missing_decks: bool = True
     field_columns: list[int | None]
-    delimiter: str | None = Field(default=None, min_length=1, max_length=1)
+    delimiter: Delimiter | None = None
     has_header: bool | None = None
     first_row_header: bool | None = None
     guid_column: int | None = Field(default=None, ge=0)
@@ -230,7 +229,6 @@ class CsvImportSchema(BaseModel):
     retention_column: int | None = Field(default=None, ge=0)
     notetype_column: int | None = Field(default=None, ge=0)
     deck_column: int | None = Field(default=None, ge=0)
-    tag_separator: TagSeparator = "semicolon"
     html: bool | None = None
     option_columns: list[CsvOptionColumnSchema] = Field(default_factory=list)
     existing_notes: ExistingNotes = "update"

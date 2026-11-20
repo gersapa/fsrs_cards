@@ -18,14 +18,14 @@ def test_imported_question_is_reviewable(client: TestClient) -> None:
         "/v1/import/csv",
         json={
             "content": (
-                "front,back,tags,priority\n"
-                "What is ATP?,Adenosine triphosphate,biology,3\n"
-                "What is 7 x 8?,56,math,2\n"
+                "front\tback\ttags\tpriority\n"
+                "What is ATP?\tAdenosine triphosphate\tbiology\t3\n"
+                "What is 7 x 8?\t56\tmath\t2\n"
             ),
             "note_type": "basic",
             "deck_id": deck_id,
             "field_columns": [0, 1],
-            "delimiter": ",",
+            "delimiter": "\t",
             "tags_column": 2,
             "priority_column": 3,
         },

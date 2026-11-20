@@ -38,6 +38,8 @@ export type RowMenuActionId =
   | "reschedule-history"
   | "flags"
   | "info"
+  | "copy-guid"
+  | "copy-card-id"
   | "mark"
   | "copy"
   | "export"
@@ -183,6 +185,14 @@ export function buildRowMenuItems(
           : FLAG_LABELS[context.commonFlag] ?? undefined,
     }),
     item("info", "Card info", { disabled: !oneCard }),
+    item("copy-guid", "Copy note GUID", {
+      disabled: !oneNote,
+      hint: oneNote ? undefined : "one note",
+    }),
+    item("copy-card-id", "Copy card ID", {
+      disabled: !oneCard,
+      hint: oneCard ? undefined : "one card",
+    }),
     { kind: "separator" },
     item("mark", context.allMarked ? "Unmark notes" : "Mark notes", {
       disabled: busy || notes === 0,

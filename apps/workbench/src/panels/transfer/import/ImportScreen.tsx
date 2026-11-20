@@ -161,7 +161,6 @@ export function ImportScreen({
   const [options, setOptions] = useState<ImportOptionsState>(() => ({
     firstRowHeader: behavior.csvFirstRowHeader,
     delimiter: readTransferImportDelimiter(),
-    tagSeparator: behavior.csvTagSeparator,
     htmlMode: behavior.csvHtmlMode,
     existingNotes: behavior.csvExistingNotes,
     matchScope: behavior.csvMatchScope,
@@ -228,7 +227,6 @@ export function ImportScreen({
   useEffect(() => {
     writeTransferBehavior({
       csvFirstRowHeader: rememberedHeaderRef.current,
-      csvTagSeparator: options.tagSeparator,
       csvHtmlMode: options.htmlMode,
       csvExistingNotes: options.existingNotes,
       csvCreateMissingDecks: createMissingDecks,
@@ -253,7 +251,6 @@ export function ImportScreen({
     options.matchScope,
     options.noteTypesUpdate,
     options.notesUpdate,
-    options.tagSeparator,
     options.uworldTypeMode,
   ]);
 
@@ -543,7 +540,6 @@ export function ImportScreen({
       createMissingDecks,
       firstRowHeader: options.firstRowHeader,
       delimiter: effectiveDelimiter,
-      tagSeparator: options.tagSeparator,
       html: resolveHtmlOption(options.htmlMode),
       existingNotes: options.existingNotes,
       matchScope: options.matchScope,

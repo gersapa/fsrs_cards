@@ -8,10 +8,10 @@ import type {
   SplitSet,
 } from "@fsrs-cards/api-client";
 
+import { parseTagList } from "../../../tags/tagList";
 import {
   mappingIsReady,
   parseRetention,
-  splitTags,
   suggestedPositionalMapping,
   type ColumnMapping,
 } from "../importMapping";
@@ -20,7 +20,6 @@ export const MAX_DISPLAY_COLUMNS = 200;
 
 export type ExistingNotes = "update" | "preserve" | "duplicate";
 export type MatchScope = "notetype" | "notetype_and_deck";
-export type TagSeparator = "semicolon" | "whitespace";
 export type HtmlMode = "auto" | "on" | "off";
 export type ArchiveMode = "auto" | "restore" | "merge";
 export type UpdateCondition = "newer" | "always" | "never";
@@ -99,7 +98,7 @@ function splitHeaderRow(line: string): {
   cells: string[];
   delimiter: string | null;
 } {
-  const delimiters = ["\t", ",", ";", "|", ":"];
+  const delimiters = ["\t", "|"];
   let delimiter: string | null = null;
   let best = 0;
   for (const candidate of delimiters) {
@@ -425,18 +424,10 @@ export function buildPreflightLines(
 
 export function delimiterLabel(delimiter: string): string {
   switch (delimiter) {
-    case ",":
-      return "Comma";
     case "\t":
       return "Tab";
-    case ";":
-      return "Semicolon";
     case "|":
       return "Pipe";
-    case ":":
-      return "Colon";
-    case " ":
-      return "Space";
     default:
       return delimiter || "Guessed";
   }
@@ -858,8 +849,7 @@ export interface CsvImportSettings {
   deckId: string;
   createMissingDecks: boolean;
   firstRowHeader: boolean;
-  delimiter: string | null;
-  tagSeparator: TagSeparator;
+  delimiter: "\t" | "|" | null;
   html: boolean | null;
   existingNotes: ExistingNotes;
   matchScope: MatchScope;
@@ -889,12 +879,11 @@ export function buildCsvImport(
     retention_column: mapping.retentionColumn,
     notetype_column: mapping.notetypeColumn,
     deck_column: mapping.deckColumn,
-    tag_separator: settings.tagSeparator,
     html: settings.html,
     existing_notes: settings.existingNotes,
     match_scope: settings.matchScope,
-    tag_all: splitTags(settings.tagAll),
-    tag_updated: splitTags(settings.tagUpdated),
+    tag_all: parseTagList(settings.tagAll),
+    tag_updated: parseTagList(settings.tagUpdated),
     default_priority: settings.defaultPriority,
     default_retention: parseRetention(settings.defaultRetention),
     single_transaction: true,
@@ -924,8 +913,8 @@ export function buildArchiveOptions(
         ? "ignore"
         : settings.existingNotes,
     match_scope: settings.matchScope,
-    tag_all: splitTags(settings.tagAll),
-    tag_updated: splitTags(settings.tagUpdated),
+    tag_all: parseTagList(settings.tagAll),
+    tag_updated: parseTagList(settings.tagUpdated),
     include_learning_progress: settings.includeLearningProgress,
     notes_update: settings.notesUpdate,
     note_types_update: settings.noteTypesUpdate,
@@ -1035,7 +1024,7 @@ export function buildFszcOptions(
         ? "ignore"
         : settings.existingNotes,
     match_scope: settings.matchScope,
-    tag_all: splitTags(settings.tagAll),
+    tag_all: parseTagList(settings.tagAll),
     tag_updated: [],
     default_priority: settings.defaultPriority,
     default_retention: parseRetention(settings.defaultRetention),

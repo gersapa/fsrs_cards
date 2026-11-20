@@ -10,6 +10,8 @@ date: "2026-11-18"
 - **Status:** Accepted
 - **Date:** 2026-11-18
 - **Amended:** 2026-11-19 — the Q&A CSV UI is replaced by the shared notes/cards table and mixed positional CSV engine; see ADR 0156.
+- **Amended:** 2026-11-20 — field separators are Tab or Pipe only and tag lists use commas
+  with quoting; see ADR 0160.
 - **Amends:** 0011 (import/export scope), 0052 (import formats and positional mapping),
   0054 (CSV export), 0055 (scoped export levels), 0125 (`.fszc` specialized container),
   0151 (full collection archive).

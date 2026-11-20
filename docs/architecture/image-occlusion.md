@@ -160,7 +160,7 @@ mask editor is visible. It mirrors native Anki's editor:
   render but are no longer offered as tools.
 - The note editor preview, template preview, preview window, Review, Browser hover, and
   Quick Search render the same masks and annotations.
-- Fast Add does not author occlusion notes (no quick-add compatibility). CSV import maps the
+- Fast Add does not author occlusion notes (no quick-add compatibility). Delimited import maps the
   JSON and media reference as raw text; Library JSON carries them normally.
 
 ### Review and preview

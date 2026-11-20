@@ -14,16 +14,11 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
 
 from .errors import InvalidCsvRequest
+from .tag_list import parse_tag_list
 
-DELIMITER_CANDIDATES: tuple[str, ...] = ("\t", ",", ";", "|", ":", " ")
-DELIMITER_NAMES: dict[str, str] = {
-    "\t": "Tab",
-    ",": "Comma",
-    ";": "Semicolon",
-    "|": "Pipe",
-    ":": "Colon",
-    " ": "Space",
-}
+DELIMITER_CANDIDATES: tuple[str, ...] = ("\t", "|")
+DELIMITER_NAMES: dict[str, str] = {"\t": "Tab", "|": "Pipe"}
+DEFAULT_DELIMITER = "\t"
 SAMPLE_BYTES = 8192
 SAMPLE_RECORDS = 20
 MAX_PREVIEW_ROWS = 10
@@ -73,7 +68,6 @@ class CsvHeaderBlock:
     notetype_column: int | None = None
     deck_column: int | None = None
     html: bool | None = None
-    tag_separator: str | None = None
     warnings: tuple[str, ...] = field(default_factory=tuple)
 
 
@@ -107,20 +101,17 @@ def strip_bom(content: str) -> str:
 def validate_delimiter(delimiter: str) -> str:
     if len(delimiter) != 1:
         raise InvalidCsvRequest("delimiter must be a single character")
-    if delimiter in {'"', "\r", "\n"}:
-        raise InvalidCsvRequest("delimiter cannot be a quote or a line break")
+    if delimiter not in DELIMITER_NAMES:
+        raise InvalidCsvRequest("delimiter must be Tab or Pipe")
     return delimiter
 
 
+def delimiter_label(delimiter: str) -> str:
+    return DELIMITER_NAMES.get(delimiter, delimiter)
+
+
 _HEADER_LINE = re.compile(r"^#\s*([A-Za-z][A-Za-z ]*?)\s*:\s*(.*)$")
-_HEADER_SEPARATOR_NAMES = {
-    "comma": ",",
-    "tab": "\t",
-    "semicolon": ";",
-    "pipe": "|",
-    "colon": ":",
-    "space": " ",
-}
+_HEADER_SEPARATOR_NAMES = {"tab": "\t", "pipe": "|"}
 _SPECIAL_COLUMN_KEYS = (
     "guid column",
     "tags column",
@@ -188,7 +179,6 @@ def parse_header_block(content: str) -> tuple[CsvHeaderBlock | None, str]:
     tags: tuple[str, ...] = ()
     columns_raw: str | None = None
     html: bool | None = None
-    tag_separator: str | None = None
     special: dict[str, int] = {}
     warnings: list[str] = []
     for key, value in header_lines:
@@ -196,7 +186,8 @@ def parse_header_block(content: str) -> tuple[CsvHeaderBlock | None, str]:
             resolved = _resolve_header_separator(value)
             if resolved is None:
                 warnings.append(
-                    f"Unknown #separator value {value.strip()!r}; the separator was guessed."
+                    f"Unsupported #separator value {value.strip()!r}; only "
+                    "Tab and Pipe are accepted, so the separator was guessed."
                 )
             else:
                 separator, separator_label = resolved
@@ -205,9 +196,7 @@ def parse_header_block(content: str) -> tuple[CsvHeaderBlock | None, str]:
         elif key == "deck":
             deck = value.strip() or None
         elif key == "tags":
-            tags = tuple(
-                tag.strip() for tag in value.split(";") if tag.strip()
-            )
+            tags = parse_tag_list(value)
         elif key == "columns":
             columns_raw = value
         elif key in _SPECIAL_COLUMN_KEYS:
@@ -237,14 +226,11 @@ def parse_header_block(content: str) -> tuple[CsvHeaderBlock | None, str]:
                     f"#html needs a boolean value; got {value.strip()!r}."
                 )
         elif key in {"tag separator", "tags separator", "tag_separator"}:
-            name = value.strip().casefold()
-            if name in {"semicolon", "whitespace"}:
-                tag_separator = name
-            else:
-                warnings.append(
-                    f"#{key} must be Semicolon or Whitespace; "
-                    f"got {value.strip()!r}."
-                )
+            warnings.append(
+                "#tag separator is no longer used; tag lists are always "
+                "comma-separated, with quotes around a tag that contains a "
+                "comma or quote."
+            )
         else:
             warnings.append(f"Unknown header #{key} was ignored.")
 
@@ -281,7 +267,6 @@ def parse_header_block(content: str) -> tuple[CsvHeaderBlock | None, str]:
             notetype_column=special.get("notetype column"),
             deck_column=special.get("deck column"),
             html=html,
-            tag_separator=tag_separator,
             warnings=tuple(warnings),
         ),
         remainder,
@@ -333,11 +318,15 @@ def _column_counts(content: str, delimiter: str) -> list[int]:
     return counts
 
 
-def guess_delimiter(content: str) -> str:
-    """Guess a separator from the first few records, preferring stable widths."""
+def guess_delimiter(content: str) -> str | None:
+    """Guess Tab or Pipe from the first few records, preferring stable widths.
+
+    Returns ``None`` when neither candidate produces more than one column; the
+    caller then falls back to Tab and explains why.
+    """
     sample = _sample(content)
     best: tuple[float, int, int] | None = None
-    best_delimiter = ","
+    best_delimiter: str | None = None
     for preference, candidate in enumerate(DELIMITER_CANDIDATES):
         counts = _column_counts(sample, candidate)
         if not counts:
@@ -346,8 +335,6 @@ def guess_delimiter(content: str) -> str:
         if modal <= 1:
             continue
         consistency = frequency / len(counts)
-        if candidate in {" ", ":"} and consistency < 0.8:
-            continue
         score = (consistency, min(modal, 10), -preference)
         if best is None or score > best:
             best = score
@@ -409,13 +396,19 @@ def parse_csv(
         raise InvalidCsvRequest("the file is empty")
 
     guessed = False
+    fell_back = False
     if delimiter is not None:
         resolved_delimiter = validate_delimiter(delimiter)
     elif header is not None and header.separator is not None:
         resolved_delimiter = header.separator
     else:
-        resolved_delimiter = guess_delimiter(source)
+        guessed_delimiter = guess_delimiter(source)
         guessed = True
+        if guessed_delimiter is None:
+            resolved_delimiter = DEFAULT_DELIMITER
+            fell_back = True
+        else:
+            resolved_delimiter = guessed_delimiter
 
     header_warnings: list[str] = (
         list(header.warnings) if header is not None else []
@@ -506,7 +499,21 @@ def parse_csv(
         )
 
     warnings: list[str] = list(header_warnings)
-    if guessed:
+    if fell_back:
+        warnings.append(
+            "No Tab or Pipe separator was detected; the file was read as "
+            "Tab-delimited."
+        )
+        first_line = source.splitlines()[0] if source.splitlines() else ""
+        if column_count == 1 and any(
+            candidate in first_line for candidate in (",", ";", ":")
+        ):
+            warnings.append(
+                "This file appears to use commas, semicolons, or colons as "
+                "separators. Only Tab and Pipe are supported now; convert the "
+                "file to Tab or Pipe."
+            )
+    elif guessed:
         warnings.append(
             f"separator guessed as {DELIMITER_NAMES.get(resolved_delimiter, resolved_delimiter)}"
         )

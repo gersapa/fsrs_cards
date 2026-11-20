@@ -196,19 +196,17 @@ def export_csv_scoped(
         format=payload.format,
         include_guid=payload.include_guid,
     )
-    media = (
-        "text/tab-separated-values"
-        if payload.delimiter == "\t"
-        else "text/csv"
+    return PlainTextResponse(
+        content=content,
+        media_type=_table_media(payload.delimiter),
     )
-    return PlainTextResponse(content=content, media_type=media)
 
 
 def _table_media(delimiter: str) -> str:
     return (
         "text/tab-separated-values"
         if delimiter == "\t"
-        else "text/csv"
+        else "text/plain"
     )
 
 
@@ -230,7 +228,6 @@ def export_notes_table(
         include_guid=payload.include_guid,
         include_priority=payload.include_priority,
         include_retention=payload.include_retention,
-        tag_separator=payload.tag_separator,
     )
     return PlainTextResponse(
         content=result.content,
@@ -260,7 +257,6 @@ def notes_table_summary(
         include_guid=payload.include_guid,
         include_priority=payload.include_priority,
         include_retention=payload.include_retention,
-        tag_separator=payload.tag_separator,
     )
     return TableSummaryOut(rows=result.rows, columns=result.columns)
 
@@ -393,7 +389,6 @@ def import_csv(
             retention_column=payload.retention_column,
             notetype_column=payload.notetype_column,
             deck_column=payload.deck_column,
-            tag_separator=payload.tag_separator,
             html=payload.html,
             option_columns=tuple(
                 CsvOptionColumn(

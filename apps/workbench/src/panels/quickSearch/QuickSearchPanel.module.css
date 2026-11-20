@@ -222,26 +222,6 @@
   border-radius: var(--radius-sm);
 }
 
-.indexButton {
-  padding: 3px 8px;
-  font: inherit;
-  font-size: 11px;
-  color: var(--text-primary);
-  cursor: pointer;
-  background: var(--surface-2);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-}
-
-.indexButton:hover:not(:disabled) {
-  background: var(--surface-3);
-}
-
-.indexButton:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
 .contextMenu {
   position: fixed;
   z-index: 80;

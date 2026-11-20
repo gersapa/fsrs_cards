@@ -8,7 +8,6 @@ import {
   assignMappingColumn,
   mappingIsReady,
   parseRetention,
-  splitTags,
   suggestedMapping,
   suggestedPositionalMapping,
   type ColumnMapping,
@@ -102,12 +101,11 @@ describe("import mapping", () => {
     ).toBe(false);
   });
 
-  it("parses retention values and tag lists", () => {
+  it("parses retention values", () => {
     expect(parseRetention("")).toBeNull();
     expect(parseRetention("0.9")).toBe(0.9);
     expect(parseRetention("90")).toBe(0.9);
     expect(parseRetention("90%")).toBe(0.9);
-    expect(splitTags("one; two,three")).toEqual(["one", "two", "three"]);
   });
 });
 

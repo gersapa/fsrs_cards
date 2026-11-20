@@ -740,6 +740,7 @@ class BrowserRecord:
     card_id: UUID
     card_definition_id: UUID
     note_id: UUID
+    guid: str
     note_type_id: UUID
     deck_id: UUID
     template_key: str
@@ -781,6 +782,7 @@ class BrowserRow:
     card_id: UUID
     card_definition_id: UUID
     note_id: UUID
+    guid: str
     note_type: str
     note_type_name: str
     template: str

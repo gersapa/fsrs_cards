@@ -105,6 +105,8 @@ export type BrowseColumnId =
   | "card"
   | "card_type"
   | "note_type"
+  | "guid"
+  | "card_id"
   | "state"
   | "tags"
   | "flag"
@@ -327,6 +329,23 @@ export const BROWSE_COLUMNS: readonly BrowseColumn[] = [
     minChars: 6,
   },
   {
+    id: "guid",
+    heading: "GUID",
+    label: "Note GUID",
+    description:
+      "The note's stable identity, shared by every card generated from that note.",
+    defaultVisible: false,
+    minChars: 12,
+  },
+  {
+    id: "card_id",
+    heading: "Card ID",
+    label: "Card ID",
+    description: "The card's own UUID, unique to this browser row.",
+    defaultVisible: false,
+    minChars: 12,
+  },
+  {
     id: "state",
     heading: "State",
     label: "State",
@@ -391,6 +410,11 @@ export const FIELD_COLUMN_PREFIX = "field:";
 
 export function fieldColumnId(name: string): BrowseFieldColumnId {
   return `${FIELD_COLUMN_PREFIX}${name}`;
+}
+
+/** Note GUID and card ID cells use a monospace face for easier matching. */
+export function isIdentifierColumn(id: BrowseColumnKey | string): boolean {
+  return id === "guid" || id === "card_id";
 }
 
 export function isFieldColumnId(
@@ -733,6 +757,10 @@ export function cellText(
       return row.template_name;
     case "note_type":
       return row.note_type_name;
+    case "guid":
+      return row.guid;
+    case "card_id":
+      return row.card_id;
     case "deck":
       return displayDeckPath(row.deck_path);
     case "priority":

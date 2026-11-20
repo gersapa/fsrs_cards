@@ -49,6 +49,8 @@ import {
   setPendingBrowseNotesIntent,
   type BrowseNotesIntent,
 } from "./browseNotesIntent";
+import { setPendingSemanticIndexIntent } from "./semanticIndexIntent";
+import { useSemanticIndex } from "./SemanticIndexProvider";
 import {
   setPendingBrowseSearchIntent,
   type BrowseSearchIntent,
@@ -216,6 +218,7 @@ export function Workbench({
   user?: AuthUser | null;
   onSignOut?: () => void;
 }) {
+  const semanticIndex = useSemanticIndex();
   const apiRef = useRef<DockviewApi | null>(null);
   const panelsRef = useRef<PanelInstance[]>([]);
   const activePanelRef = useRef<string | null>(null);
@@ -1288,6 +1291,26 @@ export function Workbench({
     return services.events.on("browse.notesRequested", requestBrowseNotes);
   }, [requestBrowseNotes, services.events]);
 
+  const requestSemanticIndex = useCallback(() => {
+    const existing = panelsRef.current.find(
+      (panel) => panel.type === "browse",
+    );
+    if (existing) {
+      focusPanel(existing.id);
+      services.events.emit("browse.semanticIndexIntent", {});
+    } else {
+      setPendingSemanticIndexIntent();
+      addPanel("browse");
+    }
+  }, [addPanel, focusPanel, services.events]);
+
+  useEffect(() => {
+    return services.events.on(
+      "browse.semanticIndexRequested",
+      requestSemanticIndex,
+    );
+  }, [requestSemanticIndex, services.events]);
+
   const requestQuickSearch = useCallback(
     (intent: QuickSearchIntent) => {
       const existing = panelsRef.current.find(
@@ -2012,6 +2035,15 @@ export function Workbench({
         activeTitle={activeTitle}
         hint={statusHint}
         libraryLabel={libraryLabel}
+        chip={
+          semanticIndex.state.chip
+            ? {
+                ...semanticIndex.state.chip,
+                title: "Manage the semantic index",
+                onClick: requestSemanticIndex,
+              }
+            : null
+        }
       />
       {profileManagerOpen ? (
         <ProfileManager

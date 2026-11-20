@@ -16,12 +16,38 @@ import styles from "./BrowsePanel.module.css";
  * Read-only card facts for one browser row. Everything shown is already in the
  * row, so opening it issues no request.
  */
+function IdentifierFact({
+  label,
+  value,
+  onCopy,
+}: {
+  label: string;
+  value: string;
+  onCopy: () => void;
+}) {
+  return (
+    <span className={styles.identifierFact}>
+      <span className={styles.identifierValue}>{value}</span>
+      <button
+        type="button"
+        className={styles.textButton}
+        aria-label={`Copy ${label}`}
+        onClick={onCopy}
+      >
+        Copy
+      </button>
+    </span>
+  );
+}
+
 export function BrowseCardInfoDialog({
   row,
   onClose,
+  onCopy,
 }: {
   row: BrowserRowOut;
   onClose: () => void;
+  onCopy: (value: string, label: string) => void;
 }) {
   const facts: Array<[string, ReactNode]> = [
     ["Note type", row.note_type_name || row.note_type],
@@ -41,6 +67,22 @@ export function BrowseCardInfoDialog({
     ["Last review", formatTimestamp(row.last_review)],
     ["Added", formatTimestamp(row.created_at)],
     ["Edited", formatTimestamp(row.updated_at)],
+    [
+      "Note GUID",
+      <IdentifierFact
+        label="Note GUID"
+        value={row.guid}
+        onCopy={() => onCopy(row.guid, "Note GUID")}
+      />,
+    ],
+    [
+      "Card ID",
+      <IdentifierFact
+        label="Card ID"
+        value={row.card_id}
+        onCopy={() => onCopy(row.card_id, "Card ID")}
+      />,
+    ],
   ];
 
   return (

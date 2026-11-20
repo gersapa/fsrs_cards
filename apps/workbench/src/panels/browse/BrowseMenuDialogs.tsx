@@ -3,20 +3,11 @@ import { useState } from "react";
 import type { DeckOut } from "@fsrs-cards/api-client";
 
 import { deckPathLabel } from "../../shell/deckPath";
+import { parseTagList } from "../../tags/tagList";
 import styles from "./BrowsePanel.module.css";
 
 function parseTags(value: string): string[] {
-  const seen = new Set<string>();
-  const tags: string[] = [];
-  for (const part of value.split(",")) {
-    const tag = part.trim();
-    if (tag === "" || seen.has(tag)) {
-      continue;
-    }
-    seen.add(tag);
-    tags.push(tag);
-  }
-  return tags;
+  return [...new Set(parseTagList(value))];
 }
 
 /** Add or remove exact tags on every selected note. */

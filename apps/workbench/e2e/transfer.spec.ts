@@ -67,9 +67,9 @@ test("import/export imports rows and exports notes and cards tables", { tag: "@s
   await expect(panel).toBeVisible();
 
   await panel.getByTestId("import-file-input").setInputFiles({
-    name: "rows.csv",
-    mimeType: "text/csv",
-    buffer: Buffer.from("front,back\nTransfer import question,Answer\n"),
+    name: "rows.tsv",
+    mimeType: "text/tab-separated-values",
+    buffer: Buffer.from("front\tback\nTransfer import question\tAnswer\n"),
   });
   await expect(panel.getByTestId("mapping-preview")).toBeVisible();
   const importButton = panel.getByTestId("import-button");
@@ -208,10 +208,10 @@ test("an unknown note type is a row failure, not a stuck import", async ({
   await expect(panel).toBeVisible();
 
   await panel.getByTestId("import-file-input").setInputFiles({
-    name: "mixed.csv",
-    mimeType: "text/csv",
+    name: "mixed.tsv",
+    mimeType: "text/tab-separated-values",
     buffer: Buffer.from(
-      "note_type,front,back\nBasic,Valid question,Valid answer\nmissing_type,Bad question,Bad answer\n",
+      "note_type\tfront\tback\nBasic\tValid question\tValid answer\nmissing_type\tBad question\tBad answer\n",
     ),
   });
   await expect(panel.getByTestId("mapping-preview")).toBeVisible();
@@ -399,12 +399,12 @@ test("paste is ignored while a file is selected", async ({ page }) => {
   await expect(panel).toBeVisible();
 
   await panel.getByTestId("import-file-input").setInputFiles({
-    name: "selected.csv",
-    mimeType: "text/csv",
-    buffer: Buffer.from("Selected question,Selected answer\n"),
+    name: "selected.tsv",
+    mimeType: "text/tab-separated-values",
+    buffer: Buffer.from("Selected question\tSelected answer\n"),
   });
   await expect(panel.getByTestId("import-file-section")).toContainText(
-    "selected.csv",
+    "selected.tsv",
   );
   await page.evaluate(() => {
     const data = new DataTransfer();
@@ -414,7 +414,7 @@ test("paste is ignored while a file is selected", async ({ page }) => {
     document.dispatchEvent(event);
   });
   await expect(panel.getByTestId("import-file-section")).toContainText(
-    "selected.csv",
+    "selected.tsv",
   );
   await expect(panel.getByTestId("mapping-preview")).not.toContainText(
     "Pasted question",
@@ -435,12 +435,12 @@ test("the field mapping preview caps rows and truncates long cells", async ({
   const longValue = "L".repeat(120);
   const rows = Array.from(
     { length: 12 },
-    (_, index) => `${index === 0 ? longValue : `question ${index}`},answer ${index}`,
+    (_, index) => `${index === 0 ? longValue : `question ${index}`}\tanswer ${index}`,
   );
   await panel.getByTestId("import-file-input").setInputFiles({
-    name: "many.csv",
-    mimeType: "text/csv",
-    buffer: Buffer.from(`front,back\n${rows.join("\n")}\n`),
+    name: "many.tsv",
+    mimeType: "text/tab-separated-values",
+    buffer: Buffer.from(`front\tback\n${rows.join("\n")}\n`),
   });
 
   const preview = panel.getByTestId("mapping-preview");

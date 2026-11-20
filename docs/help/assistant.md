@@ -56,8 +56,10 @@ In **Browse**, select exactly one card and choose **Related**. The Related
 notes panel shows the notes closest in meaning, with their fields, tags, and a
 similarity score.
 
-- The first time, choose **Index** in the panel. Indexing runs in bounded local
-  batches with visible progress. Edited notes are re-indexed on the next batch.
+- The index updates in the background while the app is idle. Saving a note
+  updates it immediately; imports and larger changes wait for an idle pass or an
+  explicit build. Manage it from Browser's View → **Semantic Index…** (or the
+  status-bar chip). Edited notes are re-indexed on the next pass.
 - The index is a derived cache beside the library, not part of the library or
   its backups. Deleting it loses nothing; rebuild it from the notes.
 - The model is multilingual (English, Spanish, Portuguese, and more) and runs on

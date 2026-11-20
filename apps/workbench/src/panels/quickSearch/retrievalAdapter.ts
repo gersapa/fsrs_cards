@@ -14,14 +14,7 @@ export interface RetrievalStatusLite {
   indexed: number;
   total: number;
   coverage: number;
-  stale: boolean;
-}
-
-export interface RetrievalIndexLite {
-  processed: number;
-  indexed: number;
-  total: number;
-  remaining: number;
+  stale: number;
 }
 
 export interface SemanticSearchLite {
@@ -36,7 +29,7 @@ interface RetrievalClient {
     indexed: number;
     total: number;
     coverage: number;
-    stale?: boolean;
+    stale?: number;
   }>;
   searchRetrieval?: (
     body: {
@@ -47,7 +40,6 @@ interface RetrievalClient {
     },
     options?: { signal?: AbortSignal },
   ) => Promise<{ items: SemanticHit[]; matched?: number }>;
-  indexRetrievalBatch?: (limit?: number) => Promise<RetrievalIndexLite>;
 }
 
 function retrievalClient(client: FsrsCardsClient): RetrievalClient | null {
@@ -69,7 +61,7 @@ export async function getRetrievalStatusLite(
       indexed: Number(status.indexed) || 0,
       total: Number(status.total) || 0,
       coverage: Number(status.coverage) || 0,
-      stale: status.stale === true,
+      stale: Number(status.stale) || 0,
     };
   } catch {
     return null;
@@ -117,17 +109,3 @@ export async function searchSemantic(
   }
 }
 
-export async function indexSemanticBatch(
-  client: FsrsCardsClient,
-  limit = 100,
-): Promise<RetrievalIndexLite | null> {
-  const candidate = retrievalClient(client);
-  if (!candidate?.indexRetrievalBatch) {
-    return null;
-  }
-  try {
-    return await candidate.indexRetrievalBatch(limit);
-  } catch {
-    return null;
-  }
-}

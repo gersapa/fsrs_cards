@@ -8,8 +8,10 @@ import {
   type SidebarStackState,
 } from "../src/shell/sidebarStack";
 import {
+  collapseAllSections,
   computeLayout,
   effectiveMaxFraction,
+  expandAllSections,
   expandedSectionIds,
   resizePair,
   splitterPairs,
@@ -102,8 +104,8 @@ describe("sidebar stack state", () => {
     expect(state.pinned.fraction).toBeLessThanOrEqual(1);
     expect(state.decks.fraction).toBeGreaterThanOrEqual(0);
     expect("mystery" in state).toBe(false);
-    // Nothing was expanded, so Decks is opened.
-    expect(state.decks.expanded).toBe(true);
+    // Collapse-all is a valid persisted state; loading does not force one open.
+    expect(state.decks.expanded).toBe(false);
   });
 });
 
@@ -142,15 +144,37 @@ describe("sidebar stack layout", () => {
     );
   });
 
-  it("keeps at least one visible section expanded", () => {
+  it("allows every section to be collapsed", () => {
     const state = defaultSidebarStackState();
     state.tags = { enabled: true, expanded: true, fraction: 0.3 };
     state.decks = { ...state.decks, expanded: false };
     const collapsed = toggleSection(state, "tags");
-    expect(collapsed).toBe(state);
+    expect(collapsed.tags.expanded).toBe(false);
+    expect(expandedSectionIds(collapsed)).toEqual([]);
+    expect(computeLayout(collapsed).every((entry) => !entry.expanded)).toBe(
+      true,
+    );
 
-    const expanded = toggleSection(state, "today");
+    const expanded = toggleSection(collapsed, "today");
     expect(expanded.today.expanded).toBe(true);
+  });
+
+  it("collapses and expands every visible section together", () => {
+    const collapsed = collapseAllSections(
+      forces({ decks: 0.5, tags: 0.3, today: 0.2 }),
+    );
+    expect(expandedSectionIds(collapsed)).toEqual([]);
+
+    const expanded = expandAllSections(collapsed);
+    expect(expandedSectionIds(expanded)).toEqual([
+      "pinned",
+      "decks",
+      "tags",
+      "today",
+    ]);
+    expect(
+      computeLayout(expanded).reduce((sum, entry) => sum + entry.grow, 0),
+    ).toBeCloseTo(1);
   });
 
   it("redistributes the available space on collapse", () => {
@@ -216,13 +240,14 @@ describe("sidebar stack custom section order", () => {
     ]);
   });
 
-  it("still keeps one section open under a custom order", () => {
+  it("allows every section to collapse under a custom order", () => {
     const state = defaultSidebarStackState();
     state.tags = { ...state.tags, expanded: true };
     state.decks = { ...state.decks, expanded: false };
     const collapsed = toggleSection(state, "tags", [], custom);
-    expect(collapsed).toBe(state);
-    const expanded = toggleSection(state, "today", [], custom);
+    expect(collapsed.tags.expanded).toBe(false);
+    expect(expandedSectionIds(collapsed, [], custom)).toEqual([]);
+    const expanded = toggleSection(collapsed, "today", [], custom);
     expect(expanded.today.expanded).toBe(true);
   });
 });

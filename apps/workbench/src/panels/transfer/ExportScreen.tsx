@@ -517,7 +517,7 @@ export function ExportScreen({
         format === "notes"
           ? await client.exportNotesTable(buildNotesTableRequest(options, target))
           : await client.exportCardsTable(buildCardsTableRequest(options, target));
-      const extension = options.delimiter === "\t" ? "tsv" : "csv";
+      const extension = options.delimiter === "\t" ? "tsv" : "txt";
       const name = exportFileName({
         format,
         scopeLabel,
@@ -530,7 +530,7 @@ export function ExportScreen({
         mime:
           options.delimiter === "\t"
             ? "text/tab-separated-values"
-            : "text/csv",
+            : "text/plain",
         description:
           format === "notes"
             ? "FSRS Cards notes table"

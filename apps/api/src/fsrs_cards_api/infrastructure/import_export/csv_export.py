@@ -41,20 +41,12 @@ from fsrs_cards_api.modules.content.multiple_choice import (
     choice_letter,
     choice_number,
 )
+from fsrs_cards_api.modules.import_export.csv_parse import (
+    delimiter_label,
+    validate_delimiter,
+)
 from fsrs_cards_api.modules.import_export.errors import InvalidCsvRequest
-
-_DELIMITER_LABELS = {
-    "\t": "Tab",
-    ",": "Comma",
-    ";": "Semicolon",
-    "|": "Pipe",
-    ":": "Colon",
-    " ": "Space",
-}
-
-
-def _delimiter_label(delimiter: str) -> str:
-    return _DELIMITER_LABELS.get(delimiter, delimiter)
+from fsrs_cards_api.modules.import_export.tag_list import format_tag_list
 
 
 def _deck_paths(
@@ -130,8 +122,7 @@ def export_csv(
     format: str = "qa",
     include_guid: bool = True,
 ) -> str:
-    if len(delimiter) != 1:
-        raise ValueError("delimiter must be a single character")
+    validate_delimiter(delimiter)
     if format not in ("qa", "simple"):
         raise ValueError("format must be 'qa' or 'simple'")
     conditions = [notes.c.user_id == user_id, notes.c.deleted_at.is_(None)]
@@ -311,7 +302,7 @@ def export_csv(
         tags_column = field_count + (2 if include_guid else 1)
         priority_column = field_count + (3 if include_guid else 2)
         retention_column = field_count + (4 if include_guid else 3)
-        header_lines = [f"#separator:{_delimiter_label(delimiter)}"]
+        header_lines = [f"#separator:{delimiter_label(delimiter)}"]
         if qa_type:
             header_lines.append(f"#notetype:{qa_type}")
         if qa_deck:
@@ -348,7 +339,7 @@ def export_csv(
                 values.append(note.guid)
             values.extend(
                 [
-                    ";".join(tags_map.get(note.id, [])),
+                    format_tag_list(tags_map.get(note.id, [])),
                     str(priorities.get(first_card.id, 3) if first_card else 3),
                     _retention_value(note_cards),
                 ]

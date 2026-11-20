@@ -56,6 +56,7 @@ export type RetrievalHitOut = Schemas["RetrievalHitOut"];
 export type RetrievalSearchOut = Schemas["RetrievalSearchOut"];
 export type RetrievalStatusOut = Schemas["RetrievalStatusOut"];
 export type RetrievalIndexOut = Schemas["RetrievalIndexOut"];
+export type RetrievalIndexNotesOut = Schemas["RetrievalIndexNotesOut"];
 export type RetrievalSearchRequest = Schemas["RetrievalSearchSchema"];
 export type RetrievalSuggestOut = Schemas["RetrievalSuggestOut"];
 export type RetrievalSuggestRequest = Schemas["RetrievalSuggestSchema"];
@@ -589,6 +590,7 @@ export interface FsrsCardsClient {
   ): Promise<RetrievalSearchOut>;
   suggestRetrieval(body: RetrievalSuggestRequest): Promise<RetrievalSuggestOut>;
   indexRetrievalBatch(limit?: number): Promise<RetrievalIndexOut>;
+  indexRetrievalNotes(noteIds: string[]): Promise<RetrievalIndexNotesOut>;
   rebuildRetrievalIndex(): Promise<RetrievalStatusOut>;
 
   listPresets(): Promise<PresetOut[]>;
@@ -691,7 +693,7 @@ export interface FsrsCardsClient {
   exportCsv(options: {
     scope: CsvExportScope;
     noteType?: string;
-    delimiter?: string;
+    delimiter?: "\t" | "|";
     format?: "qa" | "simple";
     includeGuid?: boolean;
   }): Promise<string>;
@@ -704,7 +706,7 @@ export interface FsrsCardsClient {
     file: File,
     options?: {
       noteType?: string;
-      delimiter?: string;
+      delimiter?: "\t" | "|";
       hasHeader?: boolean;
     },
   ): Promise<FileInspectOut>;
@@ -1387,6 +1389,11 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         "/v1/retrieval/index",
         jsonBody("POST", { limit }),
       ),
+    indexRetrievalNotes: (noteIds) =>
+      call<RetrievalIndexNotesOut>(
+        "/v1/retrieval/index-notes",
+        jsonBody("POST", { note_ids: noteIds }),
+      ),
     rebuildRetrievalIndex: () =>
       call<RetrievalStatusOut>("/v1/retrieval/rebuild", {
         method: "POST",
@@ -1636,7 +1643,7 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         jsonBody("POST", {
           scope: options.scope,
           note_type: options.noteType ?? null,
-          delimiter: options.delimiter ?? ",",
+          delimiter: options.delimiter ?? "\t",
           format: options.format ?? "qa",
           include_guid: options.includeGuid ?? true,
         }),

@@ -120,3 +120,78 @@ test("the pager lives in the top toolbar and moves pages", async ({
   await expect(browse).toContainText("101–120 of 120");
   await expect(next).toBeDisabled();
 });
+
+test("select all matching spans pages while the table keeps one page", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  await resetBrowserEditorSetting(request);
+  const stamp = Date.now();
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
+    deck_id: string;
+  }>;
+  const created = await request.post(`/v1/notes`, {
+    data: {
+      note_type: "basic",
+      deck_id: decks[0]!.deck_id,
+      fields: { front: `Match set ${stamp}`, back: "Answer" },
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  const seeded = (await (
+    await request.get(
+      `/v1/browser/cards?query=${encodeURIComponent(`front:${stamp}`)}&limit=1&offset=0`,
+    )
+  ).json()) as { items: Array<Record<string, unknown>> };
+  const template = seeded.items[0]!;
+  const cardId = (index: number) =>
+    `${String(template.card_id).slice(0, -12)}${(index + 1)
+      .toString(16)
+      .padStart(12, "0")}`;
+
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "fsrs-cards.search.v1",
+      JSON.stringify({ pageSize: 50 }),
+    );
+  });
+  await page.route("**/v1/browser/cards**", async (route) => {
+    const url = new URL(route.request().url());
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Number(url.searchParams.get("limit") ?? 50);
+    const total = 120;
+    const count = Math.max(0, Math.min(limit, total - offset));
+    await route.fulfill({
+      json: {
+        items: Array.from({ length: count }, (_, index) => ({
+          ...template,
+          card_id: cardId(offset + index),
+        })),
+        limit,
+        offset,
+        total,
+      },
+    });
+  });
+
+  await page.goto("/");
+  await openActivityPanel(page, "Browse", "Browse");
+  const browse = page.getByTestId("browse-panel");
+  const count = browse.getByTestId("browse-selection-count");
+  await expect(browse).toContainText("1–50 of 120");
+
+  await browse.getByTestId("browse-select-matching").click();
+  await expect(count).toHaveText("All 120 matching cards selected");
+
+  await browse
+    .getByTestId("browse-pager")
+    .getByRole("button", { name: "Next" })
+    .click();
+  await expect(browse).toContainText("51–100 of 120");
+  await expect(count).toHaveText("All 120 matching cards selected");
+
+  await browse.getByRole("button", { name: "Select none" }).click();
+  await expect(count).toHaveText("0 of 120 cards selected");
+  await expect(browse.getByTestId("browse-select-matching")).toBeVisible();
+});

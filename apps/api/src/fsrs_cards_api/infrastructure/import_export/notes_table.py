@@ -3,7 +3,7 @@
 This is the importable companion to the shared CSV engine. A single note type
 writes its real field names; mixed note types write ``Field N`` labels and force
 the note-type column. A ``#key:value`` header block carries the separator, HTML,
-tag separator, and special-column directives.
+and special-column directives.
 """
 
 from __future__ import annotations
@@ -45,17 +45,13 @@ from fsrs_cards_api.modules.content.multiple_choice import (
     choice_letter,
     choice_number,
 )
+from fsrs_cards_api.modules.import_export.csv_parse import (
+    delimiter_label,
+    validate_delimiter,
+)
 from fsrs_cards_api.modules.import_export.errors import InvalidCsvRequest
+from fsrs_cards_api.modules.import_export.tag_list import format_tag_list
 
-_DELIMITER_LABELS = {
-    "\t": "Tab",
-    ",": "Comma",
-    ";": "Semicolon",
-    "|": "Pipe",
-    ":": "Colon",
-    " ": "Space",
-}
-_TAG_LABELS = {"semicolon": "Semicolon", "whitespace": "Whitespace"}
 _TAG = re.compile(r"<[^>]*>")
 _MAX_FIELD_COLUMNS = 200
 
@@ -65,10 +61,6 @@ class TableExport:
     content: str
     rows: int
     columns: int
-
-
-def _delimiter_label(delimiter: str) -> str:
-    return _DELIMITER_LABELS.get(delimiter, delimiter)
 
 
 def _plain(text: str) -> str:
@@ -135,12 +127,8 @@ def export_notes_table(
     include_guid: bool = True,
     include_priority: bool = True,
     include_retention: bool = True,
-    tag_separator: str = "semicolon",
 ) -> TableExport:
-    if len(delimiter) != 1:
-        raise InvalidCsvRequest("delimiter must be a single character")
-    if tag_separator not in _TAG_LABELS:
-        raise InvalidCsvRequest("tag separator must be Semicolon or Whitespace")
+    validate_delimiter(delimiter)
 
     conditions = [notes.c.user_id == user_id, notes.c.deleted_at.is_(None)]
     if deck_ids is not None:
@@ -335,9 +323,8 @@ def export_notes_table(
     }
 
     header_lines = [
-        f"#separator:{_delimiter_label(delimiter)}",
+        f"#separator:{delimiter_label(delimiter)}",
         f"#html:{'true' if html else 'false'}",
-        f"#tag separator:{_TAG_LABELS[tag_separator]}",
     ]
     single_type_label = (
         str(note_rows[0]["type_name"]) if note_rows and not mixed else None
@@ -397,8 +384,7 @@ def export_notes_table(
         if include_deck:
             values.append(deck_map.get(note.deck_id, ""))
         if include_tags:
-            separator = ";" if tag_separator == "semicolon" else " "
-            values.append(separator.join(tags_map.get(note.id, [])))
+            values.append(format_tag_list(tags_map.get(note.id, [])))
         if include_guid:
             values.append(note.guid)
         if include_priority:

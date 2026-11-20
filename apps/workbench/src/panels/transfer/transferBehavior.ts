@@ -11,7 +11,6 @@ import type {
   ExistingNotes,
   HtmlMode,
   MatchScope,
-  TagSeparator,
   UpdateCondition,
   UworldTypeMode,
 } from "./import/importModel";
@@ -20,7 +19,6 @@ export const TRANSFER_BEHAVIOR_KEY = "fsrs-cards.transfer.behavior.v1";
 
 export interface TransferBehavior {
   csvFirstRowHeader: boolean;
-  csvTagSeparator: TagSeparator;
   csvHtmlMode: HtmlMode;
   csvExistingNotes: ExistingNotes;
   csvCreateMissingDecks: boolean;
@@ -36,7 +34,6 @@ export interface TransferBehavior {
 
 export const DEFAULT_TRANSFER_BEHAVIOR: TransferBehavior = {
   csvFirstRowHeader: true,
-  csvTagSeparator: "semicolon",
   csvHtmlMode: "auto",
   csvExistingNotes: "update",
   csvCreateMissingDecks: true,
@@ -56,7 +53,6 @@ const EXISTING_NOTES: readonly ExistingNotes[] = [
   "duplicate",
 ];
 const MATCH_SCOPES: readonly MatchScope[] = ["notetype", "notetype_and_deck"];
-const TAG_SEPARATORS: readonly TagSeparator[] = ["semicolon", "whitespace"];
 const HTML_MODES: readonly HtmlMode[] = ["auto", "on", "off"];
 const ARCHIVE_MODES: readonly ArchiveMode[] = ["auto", "restore", "merge"];
 const UPDATE_CONDITIONS: readonly UpdateCondition[] = [
@@ -110,11 +106,6 @@ export function normalizeTransferBehavior(
     csvFirstRowHeader: bool(
       raw.csvFirstRowHeader,
       DEFAULT_TRANSFER_BEHAVIOR.csvFirstRowHeader,
-    ),
-    csvTagSeparator: pick(
-      raw.csvTagSeparator,
-      TAG_SEPARATORS,
-      DEFAULT_TRANSFER_BEHAVIOR.csvTagSeparator,
     ),
     csvHtmlMode: pick(
       raw.csvHtmlMode,

@@ -538,8 +538,6 @@ def _convert_library_to_v1(
         if not isinstance(fields, dict):
             raise ImportValidationError(f"note {index}: 'fields' must be an object")
         tag_list = data.get("tags") or []
-        if isinstance(tag_list, str):
-            tag_list = [tag for tag in tag_list.split(";") if tag]
         if not isinstance(tag_list, list):
             raise ImportValidationError(f"note {index}: 'tags' must be an array")
         tag_names.update(str(tag) for tag in tag_list)

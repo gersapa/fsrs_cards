@@ -1,6 +1,7 @@
 import {
   Fragment,
-  useEffect,
+  forwardRef,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -24,8 +25,10 @@ import {
   type SidebarStackState,
 } from "../sidebarStack";
 import {
+  collapseAllSections,
   computeLayout,
   effectiveMaxFraction,
+  expandAllSections,
   minFractionFor,
   resizePair,
   splitterPairs,
@@ -61,15 +64,19 @@ function sectionDropPosition(
   return clientY < rect.top + rect.height / 2 ? "before" : "after";
 }
 
-export function SidebarStack({
-  panes,
-  menus,
-  hidden = NO_HIDDEN,
-}: {
-  panes: Record<SidebarSectionId, ReactNode>;
-  menus?: Partial<Record<SidebarSectionId, ReactNode>>;
-  hidden?: readonly SidebarSectionId[];
-}) {
+export interface SidebarStackHandle {
+  collapseAll: () => void;
+  expandAll: () => void;
+}
+
+export const SidebarStack = forwardRef<
+  SidebarStackHandle,
+  {
+    panes: Record<SidebarSectionId, ReactNode>;
+    menus?: Partial<Record<SidebarSectionId, ReactNode>>;
+    hidden?: readonly SidebarSectionId[];
+  }
+>(function SidebarStack({ panes, menus, hidden = NO_HIDDEN }, ref) {
   const [state, setState] = useState<SidebarStackState>(() =>
     loadSidebarStackState(),
   );
@@ -101,29 +108,21 @@ export function SidebarStack({
     () => new Map(layout.map((entry) => [entry.id, entry])),
     [layout],
   );
-  const hasExpanded = layout.some((entry) => entry.expanded);
-
-  // Organize mode hides Pinned; if it was the only open section, open Decks so
-  // the stack never collapses to a wall of headers.
-  useEffect(() => {
-    if (visible.length === 0 || hasExpanded) {
-      return;
-    }
-    const target = visible.includes("decks") ? "decks" : visible[0];
-    if (!target) {
-      return;
-    }
-    setState((current) => {
-      const next = toggleSection(current, target, hidden, order);
-      saveSidebarStackState(next);
-      return next;
-    });
-  }, [hasExpanded, hidden, order, visible]);
 
   function commit(next: SidebarStackState) {
     setState(next);
     saveSidebarStackState(next);
   }
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      collapseAll: () => commit(collapseAllSections(stateRef.current)),
+      expandAll: () =>
+        commit(expandAllSections(stateRef.current, hidden, order)),
+    }),
+    [hidden, order],
+  );
 
   function toggle(id: SidebarSectionId) {
     commit(toggleSection(state, id, hidden, order));
@@ -382,4 +381,4 @@ export function SidebarStack({
       })}
     </div>
   );
-}
+});

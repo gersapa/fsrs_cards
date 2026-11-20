@@ -349,6 +349,7 @@ class BrowserRowOut(BaseModel):
     card_id: UUID
     card_definition_id: UUID
     note_id: UUID
+    guid: str
     note_type: str
     note_type_name: str
     template: str

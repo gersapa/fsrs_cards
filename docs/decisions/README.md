@@ -1,14 +1,14 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0157."
+summary: "Index of every architecture decision record, numbered 0001–0162."
 status: "Active"
-date: "2026-11-19"
+date: "2026-11-20"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 157 accepted records, numbered 0001–0157; this page indexes every ADR.
-- **Date:** 2026-11-19
+- **Status:** 162 accepted records, numbered 0001–0162; this page indexes every ADR.
+- **Date:** 2026-11-20
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -175,6 +175,11 @@ authority for its decision, status, and supersession history.
 | 0155 | [Deck archive (.fszd) and split sets](0155-deck-archive-fszd.md) |
 | 0156 | [Unified transfer surface, mixed CSV, import reports, and table exports](0156-unified-transfer-surface.md) |
 | 0157 | [UWorld .fszc v2, app export, standard split sets, and atomic set import](0157-uworld-v2-and-split-sets.md) |
+| 0158 | [Browser whole-match selection](0158-browser-match-set-selection.md) |
+| 0159 | [Browse filter sidebar single-scroll accordion and full tag tree](0159-browse-sidebar-section-stack.md) |
+| 0160 | [Tab/Pipe field separators and quoted comma tag lists](0160-delimited-transfer-grammar.md) |
+| 0161 | [Client-driven semantic index maintenance](0161-client-driven-semantic-index-maintenance.md) |
+| 0162 | [Note GUID and card ID columns in the Browser](0162-browser-identifier-columns.md) |
 
 ## Adding a decision
 

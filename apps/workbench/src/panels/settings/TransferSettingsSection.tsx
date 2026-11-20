@@ -36,9 +36,10 @@ export function TransferSettingsSection() {
     <section className={styles.block} data-testid="transfer-settings">
       <h2>Transfer</h2>
       <p className={styles.blockHint}>
-        Default column separators for standard CSV/TSV import and export. Import
-        guesses the separator from the file unless you choose one; each import
+        Default column separators for Tab/Pipe-delimited import and export.
+        Import guesses between Tab and Pipe unless you choose one; each import
         can still override it. Standard export is tab-delimited by default.
+        Tag lists always use commas.
       </p>
       <div className={styles.row}>
         <label>

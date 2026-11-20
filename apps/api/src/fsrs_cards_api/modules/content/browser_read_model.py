@@ -102,6 +102,7 @@ def browser_row(
         card_id=record.card_id,
         card_definition_id=record.card_definition_id,
         note_id=record.note_id,
+        guid=record.guid,
         note_type=note_type.key if note_type is not None else "",
         note_type_name=(
             note_type.name if note_type is not None else record.note_type_name

@@ -12,6 +12,7 @@ import {
   quickAddClozeField,
   quickAddTypes,
 } from "../../noteTypes/quickAdd";
+import { parseTagList } from "../../tags/tagList";
 
 /** A question/answer draft held by the Fast Add dialog. */
 export interface FastAddDraft {
@@ -90,8 +91,8 @@ export function buildFastAddFields(
 export function parseFastAddTags(text: string): string[] {
   const seen = new Set<string>();
   const tags: string[] = [];
-  for (const raw of text.split(",")) {
-    const name = raw.trim();
+  for (const raw of parseTagList(text)) {
+    const name = raw;
     if (!name) {
       continue;
     }

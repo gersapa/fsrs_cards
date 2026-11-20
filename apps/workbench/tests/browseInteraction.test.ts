@@ -122,6 +122,8 @@ describe("browse row menu model", () => {
       "reschedule",
       "flags",
       "info",
+      "copy-guid",
+      "copy-card-id",
       "mark",
       "copy",
       "export",
@@ -179,7 +181,23 @@ describe("browse row menu model", () => {
     expect(lookup.get("copy")).toMatchObject({ disabled: true });
     expect(lookup.get("related")).toMatchObject({ disabled: true });
     expect(lookup.get("edit-notes")).toMatchObject({ disabled: true });
+    expect(lookup.get("copy-guid")).toMatchObject({ disabled: true });
+    expect(lookup.get("copy-card-id")).toMatchObject({ disabled: true });
     expect(lookup.get("export")).toMatchObject({ disabled: false });
+  });
+
+  it("copies identifiers for a single card and note", () => {
+    const lookup = byId(
+      buildRowMenuItems("main", context({ cardCount: 1, noteCount: 1 })),
+    );
+    expect(lookup.get("copy-guid")).toMatchObject({
+      label: "Copy note GUID",
+      disabled: false,
+    });
+    expect(lookup.get("copy-card-id")).toMatchObject({
+      label: "Copy card ID",
+      disabled: false,
+    });
   });
 
   it("disables mutating actions while busy", () => {

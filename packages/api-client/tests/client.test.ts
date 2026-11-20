@@ -576,7 +576,7 @@ describe("createFsrsCardsClient", () => {
         return new Response(
           JSON.stringify({
             format: "csv",
-            delimiter: ",",
+            delimiter: "\t",
             delimiter_guessed: true,
             has_header: true,
             column_count: 1,
@@ -656,7 +656,7 @@ describe("createFsrsCardsClient", () => {
     await client.exportCsv({
       scope: { kind: "search", query: "tag:pharm" },
       noteType: "basic",
-      delimiter: ",",
+      delimiter: "\t",
       format: "simple",
     });
     expect(fetchMock).toHaveBeenCalledWith(
@@ -666,7 +666,7 @@ describe("createFsrsCardsClient", () => {
         body: JSON.stringify({
           scope: { kind: "search", query: "tag:pharm" },
           note_type: "basic",
-          delimiter: ",",
+          delimiter: "\t",
           format: "simple",
           include_guid: true,
         }),
@@ -674,7 +674,7 @@ describe("createFsrsCardsClient", () => {
     );
 
     const inspection = await client.inspectImport({
-      content: "front,back\nQ,A\n",
+      content: "front\tback\nQ\tA\n",
       note_type: "basic",
     });
     expect(inspection.format).toBe("csv");
@@ -683,14 +683,14 @@ describe("createFsrsCardsClient", () => {
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({
-          content: "front,back\nQ,A\n",
+          content: "front\tback\nQ\tA\n",
           note_type: "basic",
         }),
       }),
     );
 
     const report = await client.importCsv({
-      content: "front,back\nQ,A\n",
+      content: "front\tback\nQ\tA\n",
       note_type: "basic",
       deck_id: "deck-1",
       create_missing_decks: true,
@@ -699,7 +699,6 @@ describe("createFsrsCardsClient", () => {
       match_scope: "notetype",
       default_priority: 3,
       single_transaction: true,
-      tag_separator: "semicolon",
     });
     expect(report.added).toBe(2);
     expect(fetchMock).toHaveBeenCalledWith(
@@ -707,7 +706,7 @@ describe("createFsrsCardsClient", () => {
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({
-          content: "front,back\nQ,A\n",
+          content: "front\tback\nQ\tA\n",
           note_type: "basic",
           deck_id: "deck-1",
           create_missing_decks: true,
@@ -716,7 +715,6 @@ describe("createFsrsCardsClient", () => {
           match_scope: "notetype",
           default_priority: 3,
           single_transaction: true,
-          tag_separator: "semicolon",
         }),
       }),
     );
@@ -741,7 +739,7 @@ describe("createFsrsCardsClient", () => {
           return new Response(
             JSON.stringify({
               format: "csv",
-              delimiter: ",",
+              delimiter: "\t",
               delimiter_guessed: false,
               has_header: true,
               column_count: 2,
@@ -1934,6 +1932,60 @@ describe("bulk card action methods", () => {
       }),
     );
     expect(result.tags[0].name).toBe("biology");
+  });
+
+  it("indexes explicit notes for write-through", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          processed: 1,
+          skipped: 1,
+          model_id: "test-model",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const result = await client.indexRetrievalNotes(["note-1", "note-2"]);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/retrieval/index-notes",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ note_ids: ["note-1", "note-2"] }),
+      }),
+    );
+    expect(result).toEqual({
+      processed: 1,
+      skipped: 1,
+      model_id: "test-model",
+    });
+  });
+
+  it("surfaces a busy index as a 409 client error", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            code: "retrieval_busy",
+            message: "another indexing request is running",
+            details: null,
+          },
+        }),
+        { status: 409, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(client.indexRetrievalNotes(["note-1"])).rejects.toMatchObject({
+      status: 409,
+      code: "retrieval_busy",
+    });
   });
 
   it("shares one in-flight GET between concurrent callers", async () => {

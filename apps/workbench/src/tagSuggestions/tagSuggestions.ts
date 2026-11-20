@@ -6,11 +6,10 @@
  * merged silently, so saving an existing note cannot gain tags by accident.
  */
 
+import { formatTagList, parseTagList } from "../tags/tagList";
+
 export function splitTagText(text: string): string[] {
-  return text
-    .split(",")
-    .map((tag) => tag.trim())
-    .filter(Boolean);
+  return parseTagList(text);
 }
 
 export function tagKeys(text: string): Set<string> {
@@ -38,5 +37,5 @@ export function appendSuggestedTag(tagsText: string, name: string): string {
   if (tags.some((existing) => existing.toLowerCase() === tag.toLowerCase())) {
     return tagsText;
   }
-  return [...tags, tag].join(", ");
+  return formatTagList([...tags, tag]);
 }

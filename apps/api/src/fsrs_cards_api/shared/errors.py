@@ -120,6 +120,7 @@ from fsrs_cards_api.modules.planning.errors import (
 )
 from fsrs_cards_api.modules.recycle_bin.errors import RecycleBinConflict
 from fsrs_cards_api.modules.retrieval.errors import (
+    RetrievalBusy,
     RetrievalError,
     RetrievalUnavailable,
 )
@@ -321,6 +322,7 @@ def install_error_handlers(app: FastAPI) -> None:
         (BridgeRateLimited, 429, "rate_limited"),
         (AssistantError, 422, "assistant_error"),
         (RetrievalUnavailable, 503, "retrieval_unavailable"),
+        (RetrievalBusy, 409, "retrieval_busy"),
         (RetrievalError, 422, "retrieval_error"),
         (SimulationRequestTooLarge, 422, "simulation_too_large"),
     ]

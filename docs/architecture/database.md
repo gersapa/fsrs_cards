@@ -522,14 +522,16 @@ edits it. Enter and Space are not stored — they always submit Good.
 
 ## Import and export
 
-ADR 0156 defines the unified surface, mixed positional CSV, the import report registry, and
-notes/cards table exports. ADR 0157 defines `.fszc` v2, app export, `partNN` split sets, and
-atomic set import. ADR 0011 defines import/export scope; 0052 and 0053 define identity;
-0048, 0054, 0055, 0151, 0153, 0154, and 0155 define the surviving CSV, archive, and deck
-semantics. No schema change is required: the main schema stays 45 and the media companion
-stays 6.
+ADR 0156 defines the unified surface, mixed positional delimited text, the import report
+registry, and notes/cards table exports. ADR 0157 defines `.fszc` v2, app export, `partNN`
+split sets, and atomic set import. ADR 0160 restricts delimited fields to Tab or Pipe and
+makes comma the tag-list separator with quoting. ADR 0011 defines import/export scope; 0052
+and 0053 define identity; 0048, 0054, 0055, 0151, 0153, 0154, and 0155 define the surviving
+delimited, archive, and deck semantics. No schema change is required: the main schema stays
+45 and the media companion stays 6.
 
-- **Mixed positional CSV/TSV** (ADR 0156): one row per note. `field_columns` holds 0-based
+- **Mixed positional delimited text** (ADRs 0156, 0160): one row per note. Fields use Tab or
+  Pipe; a comma is always a tag-list boundary, never a field boundary. `field_columns` holds 0-based
   source-column indices aligned with the row's note type; a per-row note-type column and deck
   column resolve the target, and missing deck paths are created inside the same unit of work.
   Six special columns are excluded from field numbering: note type, deck, tags, GUID,
@@ -537,15 +539,18 @@ stays 6.
   key or name, and an old generated key is resolved by its base key or normalized display
   name (including an `(imported)` copy). An unknown note type is a row error, so the rest of
   the file still imports and the failed rows keep the type label. Header names only suggest
-  the mapping; the request sends column indices. Optional `#key:value` lines declare the separator, note type, deck, tags, columns,
-  HTML, tag separator, and special-column numbers. Priority is 1–5; retention accepts `90`,
-  `90%`, or `0.90`. Existing notes are Update, Preserve (the former `ignore`), or Duplicate;
-  in Duplicate mode an existing supplied GUID is skipped and a new note gets a fresh GUID.
-  Files are UTF-8/BOM tolerant with comments, RFC-style quoting, delimiter detection, padded
-  short rows, ignored extra cells, skipped blank lines, and a 200-column display cap. An
+  the mapping; the request sends column indices. Optional `#key:value` lines declare the
+  separator (Tab or Pipe), note type, deck, tags, columns, HTML, and special-column numbers.
+  Tag lists use commas; a tag containing a comma, quote, or line break is double-quoted with
+  internal quotes doubled, and `::` nesting is literal. Priority is 1–5; retention accepts
+  `90`, `90%`, or `0.90`. Existing notes are Update, Preserve (the former `ignore`), or
+  Duplicate; in Duplicate mode an existing supplied GUID is skipped and a new note gets a
+  fresh GUID. Files are UTF-8/BOM tolerant with comments, RFC-style quoting, Tab/Pipe
+  detection, padded short rows, ignored extra cells, skipped blank lines, and a 200-column
+  display cap. An
   empty first field is a row error. The shared engine supports a **single-transaction** mode:
   one unit of work, per-row savepoints, and a full rollback on cancel or a fatal error. The
-  CSV import endpoint also accepts `deck_path`, `create_missing_decks`, `progress_id`, and
+  delimited import endpoint also accepts `deck_path`, `create_missing_decks`, `progress_id`, and
   the CSV progress/cancel aliases.
 - **Import reports** (ADR 0156): `ImportReportRegistry` is user-scoped, in-memory, bounded by
   entry count and detail count, and expiring. It stores the complete detail log for a run and
@@ -582,7 +587,7 @@ stays 6.
   and `content_hash`; the notes table carries `note_guid`; the cards table and the import log
   carry neither. A stale base revision with different content is a row error. See ADR 0053
   and `docs/architecture/synchronization.md`.
-- **Media:** field text carries `media:<uuid>` references in CSV and Library JSON. Media
+- **Media:** field text carries `media:<uuid>` references in delimited text and Library JSON. Media
   bytes are not part of those documents, so a reference without its companion store renders
   the alt-text fallback. Desktop snapshots pair the companion (see
   [Backups and restore](#backups-and-restore)). `.fsz`, `.fszd`, and `.fszc` carry referenced
@@ -663,21 +668,23 @@ stays 6.
   options, priorities). Groups, weight profiles, and sessions are kept only when every member
   card/deck is in scope. A non-collection payload carries a `scope` object; the collection GET is
   unchanged. The UI no longer calls it.
-- **Notes table export** (ADR 0156): supports every scope and writes a visible header plus
-  `#separator`, `#html`, `#tags`, `#guid`, `#priority`, `#retention`, `#note-type`, and `#deck`
-  directives. Six optional special columns; a single note type uses real field names, mixed
-  types use `Field 1`…`Field N` and force the note-type column. Tab is the default delimiter;
-  HTML and the tag separator are options. The table round-trips into the CSV importer.
+- **Notes table export** (ADRs 0156, 0160): supports every scope and writes a visible header
+  plus `#separator`, `#html`, `#tags column`, `#guid column`, `#priority column`,
+  `#retention column`, `#note-type`, and `#deck` directives. Six optional special columns; a
+  single note type uses real field names, mixed types use `Field 1`…`Field N` and force the
+  note-type column. Tab is the default delimiter and Pipe is the alternative; tags use the
+  comma codec. Tab writes `.tsv`/`text/tab-separated-values`, Pipe writes
+  `.txt`/`text/plain`. The table round-trips into the delimited importer.
   `POST /v1/export/notes-table` returns text with `X-Export-Rows` and `X-Export-Columns`;
   `/summary` returns the counts.
-- **Cards table export** (ADR 0156): one row per active card with visible `Question` and
-  `Answer` headers, tab delimiter, and HTML on; no metadata. `POST /v1/export/cards-table`
-  and `/summary`. It is presentation-only.
+- **Cards table export** (ADRs 0156, 0160): one row per active card with visible `Question`
+  and `Answer` headers, Tab (default) or Pipe delimiter, and HTML on; no metadata.
+  `POST /v1/export/cards-table` and `/summary`. It is presentation-only.
 - **Legacy CSV export:** `POST /v1/export/csv` remains during rollout for automation clients.
   `format: "qa"` writes one note type per file, fields in ordinal order, optional
-  `note_guid`, tags, priority, and retention with a `#` header block; `"simple"` writes raw
-  field columns. The UI no longer offers either block. The full-metadata format and its GET
-  route were removed by ADR 0154.
+  `note_guid`, comma-separated tags, priority, and retention with a `#` header block;
+  `"simple"` writes raw field columns. Fields are Tab (default) or Pipe. The UI no longer
+  offers either block. The full-metadata format and its GET route were removed by ADR 0154.
 - **Note type file** (`.fsznt`, `format: "fsrs-cards-note-type"`, `format_version: 1`,
   ADR 0134): a single ID-free JSON document carrying one note type's fields, field
   metadata, templates (front/back, CSS, gating, typed answer, Cloze/Image Occlusion

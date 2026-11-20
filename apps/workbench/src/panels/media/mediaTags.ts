@@ -1,5 +1,7 @@
 import type { MediaTagSuggestionOut } from "@fsrs-cards/api-client";
 
+import { formatTagList, parseTagList } from "../../tags/tagList";
+
 /** Pure helpers for media tag inputs and chips. */
 
 export const MAX_MEDIA_TAG_LENGTH = 64;
@@ -8,8 +10,8 @@ export const MAX_MEDIA_TAGS = 32;
 export function parseTagInput(value: string): string[] {
   const seen = new Set<string>();
   const tags: string[] = [];
-  for (const part of value.split(",")) {
-    const tag = part.trim().toLocaleLowerCase();
+  for (const part of parseTagList(value)) {
+    const tag = part.toLocaleLowerCase();
     if (!tag || seen.has(tag)) {
       continue;
     }
@@ -20,7 +22,7 @@ export function parseTagInput(value: string): string[] {
 }
 
 export function tagsInputValue(tags: readonly string[]): string {
-  return tags.join(", ");
+  return formatTagList(tags);
 }
 
 export function tagMatches(tag: string, filter: string): boolean {

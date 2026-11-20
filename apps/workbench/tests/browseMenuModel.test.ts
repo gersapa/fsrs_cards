@@ -51,6 +51,8 @@ function context(patch: Partial<BrowseMenuContext> = {}): BrowseMenuContext {
     semanticTotal: 10,
     indexing: false,
     filtersVisible: true,
+    anySectionExpanded: true,
+    anySectionCollapsed: true,
     editorOpen: true,
     editorDock: "bottom",
     editorNoteId: "note-1",
@@ -159,6 +161,97 @@ describe("browse menu model", () => {
     expect(
       findItem(entriesOf("notes", single), "note-copy"),
     ).toMatchObject({ disabled: false });
+  });
+
+  it("offers section collapse and expand commands with their state", () => {
+    const view = entriesOf("view", context());
+    expect(findItem(view, "collapse-sections")).toMatchObject({
+      label: "Collapse All Sections",
+      disabled: false,
+    });
+    expect(findItem(view, "expand-sections")).toMatchObject({
+      label: "Expand All Sections",
+      disabled: false,
+    });
+
+    const collapsed = entriesOf(
+      "view",
+      context({ anySectionExpanded: false, anySectionCollapsed: true }),
+    );
+    expect(findItem(collapsed, "collapse-sections")).toMatchObject({
+      disabled: true,
+    });
+    expect(findItem(collapsed, "expand-sections")).toMatchObject({
+      disabled: false,
+    });
+
+    const expanded = entriesOf(
+      "view",
+      context({ anySectionExpanded: true, anySectionCollapsed: false }),
+    );
+    expect(findItem(expanded, "collapse-sections")).toMatchObject({
+      disabled: false,
+    });
+    expect(findItem(expanded, "expand-sections")).toMatchObject({
+      disabled: true,
+    });
+  });
+
+  it("offers a whole-match selection only when the result exceeds the page", () => {
+    const paged = context({ rowCount: 100, total: 800 });
+    const edit = entriesOf("edit", paged);
+    expect(findItem(edit, "select-matching")).toMatchObject({
+      label: "Select All 800 Matching",
+      disabled: false,
+    });
+
+    const singlePage = context({ rowCount: 40, total: 40 });
+    expect(
+      findItem(entriesOf("edit", singlePage), "select-matching"),
+    ).toBeUndefined();
+
+    const matched = context({ rowCount: 100, total: 800, matchSet: true });
+    expect(
+      findItem(entriesOf("edit", matched), "select-matching"),
+    ).toBeUndefined();
+    expect(findItem(entriesOf("edit", matched), "invert-selection")).toMatchObject({
+      disabled: true,
+    });
+  });
+
+  it("keeps row-scoped actions off a whole-match selection", () => {
+    const match = context({
+      rowCount: 100,
+      total: 800,
+      matchSet: true,
+      cardCount: 800,
+      noteCount: 600,
+    });
+
+    const notes = entriesOf("notes", match);
+    expect(findItem(notes, "note-edit")).toMatchObject({ disabled: true });
+    expect(findItem(notes, "note-edit-panel")).toMatchObject({
+      disabled: true,
+    });
+    expect(findItem(notes, "note-copy")).toMatchObject({ disabled: true });
+    expect(findItem(notes, "tags-add")).toMatchObject({ disabled: false });
+    expect(findItem(notes, "notes-delete")).toMatchObject({ disabled: false });
+
+    const cards = entriesOf("cards", match);
+    expect(findItem(cards, "reschedule")).toMatchObject({ disabled: true });
+    expect(findItem(cards, "priority")).toMatchObject({ disabled: true });
+    expect(findItem(cards, "retention")).toMatchObject({ disabled: true });
+    expect(findItem(cards, "card-info")).toMatchObject({ disabled: true });
+    expect(findItem(cards, "suspend-toggle")).toMatchObject({
+      label: "Suspend",
+      disabled: false,
+    });
+    expect(findItem(cards, "reset-cards")).toMatchObject({ disabled: false });
+    expect(findItem(cards, "review-set")).toMatchObject({ disabled: false });
+
+    expect(
+      findItem(entriesOf("assistant", match), "assistant-related"),
+    ).toMatchObject({ disabled: true });
   });
 
   it("reflects history, busy, suspension, burial, mark, and due state", () => {

@@ -540,12 +540,10 @@ def _record(
         raise ValueError("the question_id field is required")
 
     tags_value = payload.get("tags", [])
-    if isinstance(tags_value, str):
-        tags_value = [tag for tag in tags_value.split(";") if tag.strip()]
     if not isinstance(tags_value, list) or any(
         not isinstance(tag, str) for tag in tags_value
     ):
-        raise ValueError("tags must be a list of strings or a ';'-separated string.")
+        raise ValueError("tags must be a list of strings.")
     try:
         tags = normalize_note_tags(tags_value)
     except InvalidNote as exc:

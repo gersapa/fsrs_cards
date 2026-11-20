@@ -26,14 +26,14 @@ test("imported CSV questions refresh the library and can be reviewed", async ({
   await expect(transfer).toBeVisible();
 
   await transfer.getByTestId("import-file-input").setInputFiles({
-    name: "sample-cards.csv",
-    mimeType: "text/csv",
+    name: "sample-cards.tsv",
+    mimeType: "text/tab-separated-values",
     buffer: Buffer.from(
-      "front,back,tags,priority\n" +
-        "What is the capital of France?,Paris,geography;europe,3\n" +
-        "What is 7 x 8?,56,math,2\n" +
-        "Which organ pumps blood?,The heart,biology,4\n" +
-        "What does HTTP stand for?,HyperText Transfer Protocol,computing,3\n",
+      "front\tback\ttags\tpriority\n" +
+        "What is the capital of France?\tParis\tgeography,europe\t3\n" +
+        "What is 7 x 8?\t56\tmath\t2\n" +
+        "Which organ pumps blood?\tThe heart\tbiology\t4\n" +
+        "What does HTTP stand for?\tHyperText Transfer Protocol\tcomputing\t3\n",
     ),
   });
   await expect(transfer.getByTestId("mapping-preview")).toContainText(

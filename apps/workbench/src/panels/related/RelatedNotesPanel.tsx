@@ -6,7 +6,6 @@ import type {
 import { useCallback, useEffect, useState } from "react";
 
 import { useServices } from "../../shell/PanelServicesContext";
-import { getSearchPrefs } from "../../shell/searchPreferences";
 import type { PanelProps } from "../../shell/types";
 import styles from "./RelatedNotesPanel.module.css";
 
@@ -26,7 +25,6 @@ export function RelatedNotesPanel({ instance }: PanelProps) {
   const [status, setStatus] = useState<RetrievalStatusOut | null>(null);
   const [result, setResult] = useState<RetrievalSearchOut | null>(null);
   const [loading, setLoading] = useState(true);
-  const [indexing, setIndexing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -69,43 +67,6 @@ export function RelatedNotesPanel({ instance }: PanelProps) {
     });
   }, [events]);
 
-  async function indexLibrary() {
-    setIndexing(true);
-    setError(null);
-    try {
-      for (let round = 0; round < 200; round += 1) {
-        const batch = await client.indexRetrievalBatch(
-          getSearchPrefs().indexBatchSize,
-        );
-        setStatus((current) =>
-          current
-            ? {
-                ...current,
-                indexed: batch.indexed,
-                total: batch.total,
-                stale: batch.remaining,
-                coverage: batch.total
-                  ? batch.indexed / batch.total
-                  : 0,
-              }
-            : current,
-        );
-        if (batch.remaining === 0) {
-          break;
-        }
-      }
-      await load();
-    } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "Could not index the library.",
-      );
-    } finally {
-      setIndexing(false);
-    }
-  }
-
   const coverage = status?.coverage ?? 0;
 
   return (
@@ -122,7 +83,7 @@ export function RelatedNotesPanel({ instance }: PanelProps) {
           type="button"
           className={styles.secondary}
           onClick={() => void load()}
-          disabled={loading || indexing}
+          disabled={loading}
         >
           Refresh
         </button>
@@ -140,19 +101,9 @@ export function RelatedNotesPanel({ instance }: PanelProps) {
             {status.available
               ? `Indexed ${status.indexed} of ${status.total} notes (${Math.round(
                   coverage * 100,
-                )}%)`
+                )}%) — updates in the background. Manage it in Browser.`
               : "Semantic retrieval is off."}
           </span>
-          {status.available && status.stale > 0 ? (
-            <button
-              type="button"
-              className={styles.primary}
-              disabled={indexing}
-              onClick={() => void indexLibrary()}
-            >
-              {indexing ? "Indexing…" : `Index ${status.stale} note${status.stale === 1 ? "" : "s"}`}
-            </button>
-          ) : null}
         </div>
       ) : null}
 

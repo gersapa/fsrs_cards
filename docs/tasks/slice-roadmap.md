@@ -99,9 +99,33 @@ date: "2026-11-18"
   `transfer-redesign`; slice 12 adds the documentation and the release verification. Evidence
   is in [the slice record](slices/2026-11-19-transfer-redesign.md) and the separately committed
   slice records listed there.
-- **Next:** finish slice 12 (documentation and verification), then review-log storage
-  compaction (slices 22–24, ADR 0142). Declare owned paths in [Ownership](ownership.md) and
-  run the scoped checks, not the full baseline.
+- **Browse whole-match selection (2026-11-20):** when a result spans pages, **Select all N
+  matching** resolves the whole set through the existing paged endpoint (200 per request,
+  capped at 2,000 rows) and actions apply to it while the table keeps one page; row-scoped
+  actions are disabled, page sizes stay 50/100/200, and the help's stale "100 per page"
+  statement is corrected (ADR 0158). Evidence is in
+  [the slice record](slices/2026-11-20-browse-match-selection.md).
+- **Browse sidebar single-scroll accordion and full tag tree (2026-11-20):** the Browse
+  filter sidebar is a single-scroll accordion with natural-height sections, sticky
+  headers, remembered collapse, all-collapsed support, Collapse All / Expand All in the
+  View menu and above the filter box, and a header reset icon; the Tags tree reaches the
+  whole collection with no 300-tag cap, backed by an indexed tree builder and memoized
+  rows. The Decks sidebar keeps its resizable stack and also offers Collapse All / Expand
+  All (ADR 0159). Evidence is in
+  [the slice record](slices/2026-11-20-browse-sidebar-stack.md).
+- **Tab/Pipe delimited transfer grammar (2026-11-20):** delimited fields are Tab or Pipe
+  only; tag lists always use commas, with RFC-4180-style quoting for a tag that contains a
+  comma or quote; one shared codec covers the editor, Fast Add, media tags, suggestions,
+  Browse dialogs, and transfer. The tag-separator option is removed, Tab exports are `.tsv`,
+  and Pipe exports are `.txt` (ADR 0160). Evidence is in
+  [the slice record](slices/2026-11-20-delimited-transfer-grammar.md).
+- **Browser identity columns (2026-11-20):** the Browser row payload now carries the
+  note's stable `guid` (joined from `notes`; no schema migration), and the right-click
+  header chooser offers **Note GUID** and **Card ID**, both unchecked and display-only.
+  Card info and the row menu copy either value, with clipboard writes routed through the
+  owning window so detached popouts work (ADR 0162).
+- **Next:** review-log storage compaction (slices 22–24, ADR 0142). Declare owned paths in
+  [Ownership](ownership.md) and run the scoped checks, not the full baseline.
 - **Resume:**
 
   ```powershell
@@ -114,7 +138,9 @@ date: "2026-11-18"
 
   Read this section, `docs/tasks/ownership.md`, and the delivered slice records under
   `docs/tasks/slices/` for the redesign evidence.
-- **Working tree:** committed on `transfer-redesign`; no merge, tag, or push was made.
+- **Working tree:** the transfer redesign is committed on `transfer-redesign`; the
+  whole-match selection, the Browse sidebar stack/full tree, and the Tab/Pipe delimited
+  grammar slices are in the working tree. No merge, tag, or push was made.
 
 ## Delivery log
 

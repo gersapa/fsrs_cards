@@ -37,6 +37,7 @@ from fsrs_cards_api.modules.import_export.schemas import (
     SearchScope,
 )
 from fsrs_cards_api.modules.import_export.service import TransferService
+from fsrs_cards_api.modules.import_export.tag_list import format_tag_list
 from fsrs_cards_api.modules.reviews.models import SubmitReviewCommand
 from fsrs_cards_api.modules.sessions.models import (
     SessionScope,
@@ -63,6 +64,20 @@ def _notes(content: ContentService, user: object, deck_id: object):
     ).items
 
 
+def _tabulated(content: str) -> str:
+    """Convert a readable comma fixture to the Tab-only transfer grammar.
+
+    Fixtures stay readable; the importer and exporter now accept Tab or Pipe
+    only, so this keeps the integration tests on the real grammar.
+    """
+    if "\t" in content or "|" in content:
+        return content
+    rows = csv.reader(io.StringIO(content))
+    output = io.StringIO()
+    csv.writer(output, delimiter="\t", lineterminator="\n").writerows(rows)
+    return output.getvalue()
+
+
 def _csv(
     content: str,
     deck_id: object,
@@ -72,7 +87,7 @@ def _csv(
     **kwargs: object,
 ) -> CsvImportCommand:
     return CsvImportCommand(
-        content=content,
+        content=_tabulated(content),
         note_type=note_type,
         deck_id=deck_id,  # type: ignore[arg-type]
         field_columns=field_columns,
@@ -89,7 +104,7 @@ def test_csv_adds_updates_and_is_idempotent(
     report = transfer.import_csv(
         user,  # type: ignore[arg-type]
         _csv(
-            "front,back,tags,priority\nQ1,A1,t1,2\nQ2,A2,t2;t3,5\n",
+            'front,back,tags,priority\nQ1,A1,t1,2\nQ2,A2,"t2,t3",5\n',
             deck.id,
             tags_column=2,
             priority_column=3,
@@ -105,7 +120,7 @@ def test_csv_adds_updates_and_is_idempotent(
     repeat = transfer.import_csv(
         user,  # type: ignore[arg-type]
         _csv(
-            "front,back,tags,priority\nQ1,A1,t1,2\nQ2,A2,t2;t3,5\n",
+            'front,back,tags,priority\nQ1,A1,t1,2\nQ2,A2,"t2,t3",5\n',
             deck.id,
             tags_column=2,
             priority_column=3,
@@ -407,13 +422,13 @@ def test_inspect_csv_and_json(
 ) -> None:
     csv_result = transfer.inspect_import(
         user,  # type: ignore[arg-type]
-        content="front;back\nQ;A\nQ2;A2\n",
+        content="front|back\nQ|A\nQ2|A2\n",
         note_type_key="basic",
         delimiter=None,
         has_header=None,
     )
     assert isinstance(csv_result, CsvInspectOut)
-    assert csv_result.delimiter == ";"
+    assert csv_result.delimiter == "|"
     assert csv_result.delimiter_guessed is True
     assert csv_result.has_header is True
     assert csv_result.column_count == 2
@@ -440,11 +455,11 @@ def test_inspect_profiles_low_cardinality_columns(
     user: object,
 ) -> None:
     long_value = "Q" * 130
-    rows = ["note_type,front,back"]
+    rows = ["note_type\tfront\tback"]
     rows.extend(
-        f"type{index},{long_value},A{index}" for index in range(32)
+        f"type{index}\t{long_value}\tA{index}" for index in range(32)
     )
-    rows.append(",fallback,A32")
+    rows.append("\tfallback\tA32")
     result = transfer.inspect_import(
         user,  # type: ignore[arg-type]
         content="\n".join(rows) + "\n",
@@ -1006,11 +1021,11 @@ def test_csv_export_is_note_per_row_and_round_trips(
         format="qa",
     )
     lines = exported.splitlines()
-    assert "#separator:Comma" in lines
+    assert "#separator:Tab" in lines
     header_index = next(
         index for index, line in enumerate(lines) if not line.startswith("#")
     )
-    rows = list(csv.reader(lines[header_index:]))
+    rows = list(csv.reader(lines[header_index:], delimiter="\t"))
     assert rows[0] == [
         "front",
         "back",
@@ -1047,7 +1062,7 @@ def test_legacy_full_csv_still_imports(
     exported = (
         "note_guid,revision,content_hash,note_type,deck_path,tags,priority,"
         "retention,front,back\n"
-        "LEGACY1,1,hash,basic,Import,legacy;csv,2,,Legacy Q,Legacy A\n"
+        'LEGACY1,1,hash,basic,Import,"legacy,csv",2,,Legacy Q,Legacy A\n'
     )
     report = transfer.import_csv(
         user,  # type: ignore[arg-type]
@@ -1088,7 +1103,7 @@ def test_transfer_api_exports_and_imports(
 
     inspected = client.post(
         "/v1/import/inspect",
-        json={"content": "front,back\nQ,A\n", "note_type": "basic"},
+        json={"content": "front\tback\nQ\tA\n", "note_type": "basic"},
     )
     assert inspected.status_code == 200, inspected.text
     assert inspected.json()["format"] == "csv"
@@ -1096,7 +1111,7 @@ def test_transfer_api_exports_and_imports(
     imported = client.post(
         "/v1/import/csv",
         json={
-            "content": "front,back\nHTTP,Q\n",
+            "content": "front\tback\nHTTP\tQ\n",
             "note_type": "basic",
             "deck_id": str(deck.id),
             "field_columns": [0, 1],
@@ -1266,7 +1281,7 @@ def test_scoped_csv_search_notes_and_simple_format(
         scope=SearchScope(kind="search", query="tag:alpha"),
         format="qa",
     )
-    assert "#separator:Comma" in qa.splitlines()
+    assert "#separator:Tab" in qa.splitlines()
     assert "note_guid" in qa
     assert "CSV Alpha" in qa
     assert "CSV Beta" not in qa
@@ -1284,7 +1299,7 @@ def test_scoped_csv_search_notes_and_simple_format(
         note_type="basic",
         format="simple",
     )
-    rows = list(csv.reader(io.StringIO(simple)))
+    rows = list(csv.reader(io.StringIO(simple), delimiter="\t"))
     assert rows[0] == ["front", "back"]
     assert rows[1] == ["CSV Alpha", "CSV A"]
     assert "note_guid" not in simple
@@ -1309,7 +1324,7 @@ def test_scoped_csv_search_notes_and_simple_format(
         note_type="multiple_choice",
         format="simple",
     )
-    mc_rows = list(csv.reader(io.StringIO(mc_simple)))
+    mc_rows = list(csv.reader(io.StringIO(mc_simple), delimiter="\t"))
     values = dict(zip(mc_rows[0], mc_rows[1], strict=True))
     assert values["choice_1"] == "First"
     assert values["correct"] == "a"
@@ -1344,7 +1359,7 @@ def test_qa_csv_has_header_block_and_round_trips(
         format="qa",
     )
     lines = exported.splitlines()
-    assert lines[0] == "#separator:Comma"
+    assert lines[0] == "#separator:Tab"
     assert "#notetype:basic" in lines
     assert f"#deck:{content.deck_paths(user)[deck.id]}" in lines
     assert "#guid column:3" in lines
@@ -1355,7 +1370,7 @@ def test_qa_csv_has_header_block_and_round_trips(
     header_index = next(
         index for index, line in enumerate(lines) if not line.startswith("#")
     )
-    rows = list(csv.reader(lines[header_index:]))
+    rows = list(csv.reader(lines[header_index:], delimiter="\t"))
     assert rows[0] == [
         "front",
         "back",
@@ -1366,7 +1381,7 @@ def test_qa_csv_has_header_block_and_round_trips(
     ]
     assert rows[1][0:2] == ["QA Front", "QA Back"]
     assert rows[1][2] == note.note.guid
-    assert rows[1][3] == "nested::tag;qa"
+    assert rows[1][3] == "nested::tag, qa"
     assert rows[1][4] == "3"
     assert rows[1][5] == ""
 
@@ -1401,7 +1416,9 @@ def test_qa_csv_has_header_block_and_round_trips(
         for index, line in enumerate(no_guid_lines)
         if not line.startswith("#")
     )
-    no_guid_rows = list(csv.reader(no_guid_lines[no_guid_header:]))
+    no_guid_rows = list(
+        csv.reader(no_guid_lines[no_guid_header:], delimiter="\t")
+    )
     assert no_guid_rows[0] == [
         "front",
         "back",
@@ -1576,7 +1593,7 @@ def test_transfer_api_scoped_exports(
         },
     )
     assert simple.status_code == 200, simple.text
-    assert simple.text.splitlines()[0] == "front,back"
+    assert simple.text.splitlines()[0] == "front\tback"
     assert "note_guid" not in simple.text
 
     unknown = client.post(
@@ -1880,25 +1897,28 @@ def test_csv_preserve_aliases_the_ignore_mode(
     assert _notes(content, user, deck.id)[0].note.fields["back"] == "First"
 
 
-def test_csv_whitespace_tag_separator(
+def test_csv_tag_list_supports_commas_and_quotes(
     content: ContentService,
     user: object,
     transfer: TransferService,
 ) -> None:
     deck = _deck(content, user)
+    tags = format_tag_list(("high yield, boards", 'say "hi"'))
+    output = io.StringIO()
+    writer = csv.writer(output, delimiter="\t", lineterminator="\n")
+    writer.writerow(["front", "back", "tags"])
+    writer.writerow(["Q", "A", tags])
     transfer.import_csv(
         user,  # type: ignore[arg-type]
         _csv(
-            "front,back,tags\nQ,A,one two  three\n",
+            output.getvalue(),
             deck.id,
             tags_column=2,
-            tag_separator="whitespace",
         ),
     )
     assert set(_notes(content, user, deck.id)[0].tags) == {
-        "one",
-        "two",
-        "three",
+        "high yield, boards",
+        'say "hi"',
     }
 
 
@@ -2124,11 +2144,11 @@ def test_import_report_exposes_groups_and_the_full_log(
     client: TestClient,
 ) -> None:
     deck_id = client.get("/v1/decks").json()[0]["deck_id"]
-    rows = "\n".join(f"Question {index},Answer {index}" for index in range(250))
+    rows = "\n".join(f"Question {index}\tAnswer {index}" for index in range(250))
     response = client.post(
         "/v1/import/csv",
         json={
-            "content": f"front,back\n{rows}\n",
+            "content": f"front\tback\n{rows}\n",
             "note_type": "basic",
             "deck_id": deck_id,
             "field_columns": [0, 1],
@@ -2136,7 +2156,6 @@ def test_import_report_exposes_groups_and_the_full_log(
             "match_scope": "notetype",
             "default_priority": 3,
             "single_transaction": True,
-            "tag_separator": "semicolon",
         },
     )
     assert response.status_code == 200, response.text

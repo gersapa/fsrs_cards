@@ -25,6 +25,7 @@ def row(index: int, **overrides: object) -> BrowserRow:
         card_id=card_id,
         card_definition_id=UUID("00000000-0000-4000-8000-0000000000cc"),
         note_id=NOTE,
+        guid="01900000-0000-7000-8000-0000000000bb",
         note_type="basic",
         note_type_name="Basic",
         template="card-1",

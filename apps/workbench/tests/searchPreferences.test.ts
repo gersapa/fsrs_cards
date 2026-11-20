@@ -27,7 +27,7 @@ describe("search preferences", () => {
     vi.unstubAllGlobals();
   });
 
-  it("defaults to 40 notes, no threshold, 100 cards, and 100 per batch", () => {
+  it("defaults to 40 notes, no threshold, 100 cards, 100 per batch, and auto indexing on", () => {
     vi.stubGlobal("localStorage", fakeStorage());
     expect(loadSearchPrefs()).toEqual(DEFAULT_SEARCH_PREFS);
     expect(DEFAULT_SEARCH_PREFS).toEqual({
@@ -35,6 +35,7 @@ describe("search preferences", () => {
       minSimilarity: 0,
       pageSize: 100,
       indexBatchSize: 100,
+      autoIndexEnabled: true,
     });
   });
 
@@ -47,6 +48,7 @@ describe("search preferences", () => {
       minSimilarity: 40,
       pageSize: 200,
       indexBatchSize: 150,
+      autoIndexEnabled: false,
     });
 
     expect(saved).toEqual({
@@ -54,6 +56,7 @@ describe("search preferences", () => {
       minSimilarity: 40,
       pageSize: 200,
       indexBatchSize: 150,
+      autoIndexEnabled: false,
     });
     expect(JSON.parse(storage.values.get(SEARCH_PREFERENCES_STORAGE) ?? ""))
       .toEqual(saved);
@@ -73,6 +76,7 @@ describe("search preferences", () => {
       minSimilarity: 0,
       pageSize: 100,
       indexBatchSize: 25,
+      autoIndexEnabled: true,
     });
     expect(
       normalizeSearchPrefs({
@@ -86,12 +90,25 @@ describe("search preferences", () => {
       minSimilarity: 90,
       pageSize: 200,
       indexBatchSize: 200,
+      autoIndexEnabled: true,
     });
     expect(normalizeSearchPrefs({ semanticLimit: 30.6 })).toEqual({
       ...DEFAULT_SEARCH_PREFS,
       semanticLimit: 31,
     });
     expect(normalizeSearchPrefs(null)).toEqual(DEFAULT_SEARCH_PREFS);
+  });
+
+  it("keeps an explicit auto-index off and defaults anything else on", () => {
+    expect(
+      normalizeSearchPrefs({ autoIndexEnabled: false }).autoIndexEnabled,
+    ).toBe(false);
+    expect(
+      normalizeSearchPrefs({ autoIndexEnabled: true }).autoIndexEnabled,
+    ).toBe(true);
+    expect(
+      normalizeSearchPrefs({ autoIndexEnabled: "no" }).autoIndexEnabled,
+    ).toBe(true);
   });
 
   it("notifies subscribers on save", () => {

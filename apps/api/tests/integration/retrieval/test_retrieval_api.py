@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 
@@ -66,6 +66,15 @@ def _seed(client: TestClient) -> dict[str, str]:
 
 def _index(client: TestClient) -> dict[str, object]:
     response = client.post("/v1/retrieval/index", json={"limit": 100})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _index_notes(client: TestClient, note_ids: list[str]) -> dict[str, object]:
+    response = client.post(
+        "/v1/retrieval/index-notes",
+        json={"note_ids": note_ids},
+    )
     assert response.status_code == 200, response.text
     return response.json()
 
@@ -482,6 +491,75 @@ def test_edited_note_becomes_stale_and_is_reindexed(client: TestClient) -> None:
     indexed = _index(client)
     assert indexed["processed"] == 1
     assert indexed["remaining"] == 0
+
+
+def test_targeted_index_embeds_only_stale_notes(client: TestClient) -> None:
+    seeded = _seed(client)
+    _index(client)
+    response = client.patch(
+        f"/v1/notes/{seeded['mitosis']}",
+        json={
+            "fields": {
+                "front": "Mitosis revised",
+                "back": "A revised explanation of mitotic cell division.",
+            }
+        },
+    )
+    assert response.status_code == 200, response.text
+
+    result = _index_notes(client, [seeded["mitosis"], seeded["paris"]])
+    assert result["processed"] == 1
+    assert result["skipped"] == 1
+    assert result["model_id"] == "fsrs-test-hash-384-v1"
+    assert client.get("/v1/retrieval/status").json()["stale"] == 0
+
+    again = _index_notes(client, [seeded["mitosis"]])
+    assert again["processed"] == 0
+    assert again["skipped"] == 1
+
+
+def test_targeted_index_skips_missing_and_deleted_notes(
+    client: TestClient,
+) -> None:
+    seeded = _seed(client)
+    response = client.delete(f"/v1/notes/{seeded['paris']}")
+    assert response.status_code == 204, response.text
+
+    result = _index_notes(
+        client,
+        [seeded["mitosis"], str(uuid4())],
+    )
+    assert result["processed"] == 1
+    assert result["skipped"] == 1
+
+
+def test_targeted_index_validates_note_id_bounds(client: TestClient) -> None:
+    empty = client.post("/v1/retrieval/index-notes", json={"note_ids": []})
+    assert empty.status_code == 422, empty.text
+    too_many = client.post(
+        "/v1/retrieval/index-notes",
+        json={"note_ids": [str(uuid4()) for _ in range(201)]},
+    )
+    assert too_many.status_code == 422, too_many.text
+
+
+def test_targeted_index_unavailable_without_a_model(
+    database_url: str,
+) -> None:
+    context = create_app_context(
+        database_url=database_url,
+        environment="production",
+    )
+    try:
+        client = TestClient(create_app(context), raise_server_exceptions=False)
+        response = client.post(
+            "/v1/retrieval/index-notes",
+            json={"note_ids": [str(uuid4())]},
+        )
+        assert response.status_code == 503
+        assert response.json()["error"]["code"] == "retrieval_unavailable"
+    finally:
+        context.dispose()
 
 
 def test_deleted_note_disappears_from_results(client: TestClient) -> None:
