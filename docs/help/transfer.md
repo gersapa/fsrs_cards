@@ -235,8 +235,10 @@ The notes table supports every scope. It writes a visible header plus `#separato
 
 - Six optional special columns: note type, deck, tags, GUID, priority, and retention. Defaults
   are tags, GUID, priority, and retention on; note type and deck off.
-- A single note type uses its real field names. Mixed note types use `Field 1`…`Field N` and
-  force the note type column.
+- A single note type uses its real field names. Mixed note types use `Field 1`…`Field N`,
+  where N is the widest type in the scope, and force the note type column. Rows of a shorter
+  note type leave the trailing field columns empty; that is expected. To move a deck with
+  its exact fields, use the Deck archive instead of the notes table.
 - HTML is on by default. The delimiter is Tab by default; Comma, Semicolon, Pipe, Colon, and
   Space are available. The tag separator is Semicolon or Whitespace.
 - The table round-trips into the CSV importer.

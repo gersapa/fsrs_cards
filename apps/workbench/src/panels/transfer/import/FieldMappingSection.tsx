@@ -45,6 +45,13 @@ export function FieldMappingSection({
                 }`}
         </span>
       </div>
+      {mixed ? (
+        <p className={styles.hint} data-testid="field-mapping-mixed-hint">
+          This file carries multiple note types. Each row uses only the first
+          fields of its type, so trailing field columns are empty by design. To
+          move a deck with its exact fields, use Deck archive (.fszd) instead.
+        </p>
+      ) : null}
       <MappingPreview
         columns={columns}
         preview={inspection.preview}

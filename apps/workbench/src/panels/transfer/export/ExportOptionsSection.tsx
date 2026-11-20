@@ -128,6 +128,12 @@ function NotesTableOptions({
             ? "Mixed types write Field 1…N labels and always include the note-type column."
             : "One note type writes its real field names."}
         </span>
+        {mixed ? (
+          <span className={styles.hint} data-testid="export-mixed-hint">
+            Rows of a shorter note type leave the trailing field columns empty.
+            Use Deck archive to move a deck with its exact fields.
+          </span>
+        ) : null}
       </label>
       <label className={styles.field}>
         <span>Delimiter</span>
