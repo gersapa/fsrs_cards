@@ -260,9 +260,11 @@ class NoteTypeDefaultOut(BaseModel):
 class NoteTypeCreateSchema(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     clone_from: str = Field(min_length=1, max_length=40)
+    reuse_reserved_name: bool = False
 
 class NoteTypeUpdateSchema(BaseModel):
     name: str = Field(min_length=1, max_length=100)
+    reuse_reserved_name: bool = False
 
 
 class NoteTypeOptionsUpdateSchema(BaseModel):

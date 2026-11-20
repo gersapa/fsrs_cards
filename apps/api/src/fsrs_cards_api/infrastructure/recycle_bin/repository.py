@@ -29,6 +29,7 @@ from fsrs_cards_api.infrastructure.content.models import (
     note_search_fields,
     note_tags,
     note_type_fields,
+    note_type_prefs,
     note_types,
     notes,
 )
@@ -583,6 +584,68 @@ class SqlRecycleBinRepository:
             user_id=user_id,
         )
         return PurgeCounts(card_ids=card_ids, review_logs_deleted=log_count)
+
+    def delete_orphaned_hidden_note_types(self, user_id: UserId) -> int:
+        """Remove deleted custom types that no longer own any note or card.
+
+        A custom type is hidden while its soft-deleted notes keep it alive.
+        Purging those notes leaves a tombstone with nothing to preserve; the
+        name should not stay reserved and the row should not be exported.
+        Built-in defaults are shared rows and are never removed here.
+        """
+        hidden = select(note_type_prefs.c.note_type_id).where(
+            note_type_prefs.c.user_id == user_id,
+            note_type_prefs.c.hidden.is_(True),
+        )
+        has_note = (
+            select(notes.c.note_id)
+            .where(notes.c.note_type_id == note_types.c.note_type_id)
+            .exists()
+        )
+        has_card = (
+            select(card_definitions.c.card_definition_id)
+            .join(
+                card_templates,
+                card_templates.c.template_id == card_definitions.c.template_id,
+            )
+            .where(card_templates.c.note_type_id == note_types.c.note_type_id)
+            .exists()
+        )
+        orphan_ids = tuple(
+            self._session.execute(
+                select(note_types.c.note_type_id).where(
+                    note_types.c.user_id == user_id,
+                    note_types.c.note_type_id.in_(hidden),
+                    ~has_note,
+                    ~has_card,
+                )
+            ).scalars()
+        )
+        if not orphan_ids:
+            return 0
+        self._session.execute(
+            delete(note_type_fields).where(
+                note_type_fields.c.note_type_id.in_(orphan_ids)
+            )
+        )
+        self._session.execute(
+            delete(card_templates).where(
+                card_templates.c.note_type_id.in_(orphan_ids)
+            )
+        )
+        self._session.execute(
+            delete(note_type_prefs).where(
+                note_type_prefs.c.user_id == user_id,
+                note_type_prefs.c.note_type_id.in_(orphan_ids),
+            )
+        )
+        self._session.execute(
+            delete(note_types).where(
+                note_types.c.user_id == user_id,
+                note_types.c.note_type_id.in_(orphan_ids),
+            )
+        )
+        return len(orphan_ids)
 
     def _count_logs(self, user_id: UserId, card_ids: Sequence[UUID]) -> int:
         total = 0

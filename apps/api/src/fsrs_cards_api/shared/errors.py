@@ -69,6 +69,7 @@ from fsrs_cards_api.modules.content.errors import (
     NoteTypeInUse,
     NoteTypeNotFound,
     PresetReferencedByDeck,
+    ReservedNoteTypeName,
     TagChangeConflict,
     WeightProfileNotFound,
 )
@@ -231,6 +232,7 @@ def install_error_handlers(app: FastAPI) -> None:
         (PresetReferencedByDeck, 409, "conflict"),
         (DuplicateName, 409, "conflict"),
         (DuplicateNoteType, 409, "conflict"),
+        (ReservedNoteTypeName, 409, "note_type_name_reserved"),
         (NoteTypeInUse, 409, "conflict"),
         (ContentEditConflict, 409, "conflict"),
         (TagChangeConflict, 409, "conflict"),

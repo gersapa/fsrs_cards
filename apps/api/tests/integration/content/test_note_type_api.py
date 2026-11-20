@@ -1301,7 +1301,7 @@ def _hide_custom_type(client: TestClient, deck_id: str, name: str) -> None:
     assert name not in _by_key(client)
 
 
-def test_hidden_note_type_names_are_reusable(client: TestClient) -> None:
+def test_hidden_note_type_names_need_explicit_reuse(client: TestClient) -> None:
     deck = client.get("/v1/decks").json()[0]
 
     _hide_custom_type(client, deck["deck_id"], "Reusable hidden")
@@ -1309,17 +1309,81 @@ def test_hidden_note_type_names_are_reusable(client: TestClient) -> None:
         "/v1/note-types",
         json={"name": "Fresh copy", "clone_from": "basic"},
     ).json()
-    renamed = client.patch(
+    blocked = client.patch(
         f"/v1/note-types/{fresh['note_type_id']}",
         json={"name": "Reusable hidden"},
+    )
+    assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["error"]["code"] == "note_type_name_reserved"
+    assert "deleted note type" in blocked.json()["error"]["message"]
+
+    renamed = client.patch(
+        f"/v1/note-types/{fresh['note_type_id']}",
+        json={"name": "Reusable hidden", "reuse_reserved_name": True},
     )
     assert renamed.status_code == 200, renamed.text
     assert renamed.json()["name"] == "Reusable hidden"
 
     _hide_custom_type(client, deck["deck_id"], "Reusable clone")
-    cloned = client.post(
+    blocked_clone = client.post(
         "/v1/note-types",
         json={"name": "Reusable clone", "clone_from": "basic"},
     )
+    assert blocked_clone.status_code == 409, blocked_clone.text
+    cloned = client.post(
+        "/v1/note-types",
+        json={
+            "name": "Reusable clone",
+            "clone_from": "basic",
+            "reuse_reserved_name": True,
+        },
+    )
     assert cloned.status_code == 201, cloned.text
     assert cloned.json()["name"] == "Reusable clone"
+
+
+def test_purging_deleted_notes_frees_the_hidden_type_name(
+    client: TestClient,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    name = "Purged hidden"
+    clone = client.post(
+        "/v1/note-types",
+        json={"name": name, "clone_from": "basic"},
+    ).json()
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": clone["key"],
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "Question", "back": "Answer"},
+        },
+    ).json()
+    assert client.delete(f"/v1/notes/{note['note_id']}").status_code in (200, 204)
+    assert client.delete(f"/v1/note-types/{clone['note_type_id']}").status_code == 204
+
+    fresh = client.post(
+        "/v1/note-types",
+        json={"name": "Purged fresh", "clone_from": "basic"},
+    ).json()
+    blocked = client.patch(
+        f"/v1/note-types/{fresh['note_type_id']}",
+        json={"name": name},
+    )
+    assert blocked.status_code == 409
+    assert "1 deleted note(s)" in blocked.json()["error"]["message"]
+
+    purged = client.post(
+        "/v1/recycle-bin/notes/purge",
+        json={"note_ids": [note["note_id"]]},
+    )
+    assert purged.status_code == 200, purged.text
+    assert purged.json()["purged"] == [note["note_id"]]
+
+    # The tombstone had nothing left to preserve, so the name is free.
+    renamed = client.patch(
+        f"/v1/note-types/{fresh['note_type_id']}",
+        json={"name": name},
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["name"] == name

@@ -8550,6 +8550,11 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "reuse_reserved_name": {
+            "default": false,
+            "title": "Reuse Reserved Name",
+            "type": "boolean"
           }
         },
         "required": [
@@ -9656,6 +9661,11 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "reuse_reserved_name": {
+            "default": false,
+            "title": "Reuse Reserved Name",
+            "type": "boolean"
           }
         },
         "required": [

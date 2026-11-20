@@ -1068,9 +1068,13 @@ class TransferService:
             "A note type file carries no notes, cards, decks, media, or "
             "review history."
         )
-        # Hidden rows are deletion tombstones; they do not reserve a name.
+        # Hidden tombstones are included so the preview proposes the same
+        # "(imported)" suffix the import would use instead of stopping.
         taken = {
-            note_type.name for note_type in self._content.list_note_types(user_id)
+            note_type.name
+            for note_type in self._content.list_note_types(
+                user_id, include_hidden=True
+            )
         }
         return _note_type_preview(
             definition,

@@ -28,7 +28,36 @@ class NoteTypeInUse(ContentError, ValueError):
 
 class DuplicateNoteType(ContentError, ValueError):
     def __init__(self, name: str) -> None:
-        super().__init__(f"A note type named {name!r} already exists")
+        super().__init__(
+            f"A visible note type named {name!r} already exists; "
+            "rename or delete it first"
+        )
+        self.name = name
+
+
+class ReservedNoteTypeName(ContentError, ValueError):
+    """A hidden note type still keeps the requested name."""
+
+    def __init__(
+        self,
+        name: str,
+        *,
+        deleted_notes: int,
+        builtin: bool,
+    ) -> None:
+        if builtin:
+            owner = "a hidden default note type"
+        elif deleted_notes:
+            owner = (
+                "a deleted note type kept for "
+                f"{deleted_notes} deleted note(s)' review history"
+            )
+        else:
+            owner = "a deleted note type kept for review history"
+        super().__init__(
+            f"The name {name!r} is kept by {owner}; "
+            "choose another name or reuse it explicitly"
+        )
         self.name = name
 
 

@@ -272,3 +272,49 @@ test("the note type options control the Fast Add quick selector", async ({ page 
   await remove.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(panel.getByRole("button", { name: new RegExp(name) })).toHaveCount(0);
 });
+
+test("a deleted note type's name asks before reuse", async ({
+  page,
+  request,
+}) => {
+  const suffix = Date.now();
+  const name = `Reserved ${suffix}`;
+  const decks = (await (await request.get("/v1/decks")).json()) as Array<{
+    deck_id: string;
+  }>;
+  const created = await request.post("/v1/note-types", {
+    data: { name, clone_from: "basic" },
+  });
+  expect(created.ok()).toBeTruthy();
+  const type = (await created.json()) as {
+    note_type_id: string;
+    key: string;
+  };
+  const note = await request.post("/v1/notes", {
+    data: {
+      note_type: type.key,
+      deck_id: decks[0]!.deck_id,
+      fields: { front: "Question", back: "Answer" },
+    },
+  });
+  expect(note.ok()).toBeTruthy();
+  const noteBody = (await note.json()) as { note_id: string };
+  expect((await request.delete(`/v1/notes/${noteBody.note_id}`)).ok()).toBeTruthy();
+  expect(
+    (await request.delete(`/v1/note-types/${type.note_type_id}`)).ok(),
+  ).toBeTruthy();
+
+  await page.goto("/");
+  await openActivityPanel(page, "Note types", "Note Types");
+  const panel = page.getByTestId("note-types-panel");
+  await panel.getByRole("button", { name: /^Basic\b/ }).first().click();
+  await panel.getByRole("button", { name: "Note type menu" }).click();
+  await panel.getByRole("menuitem", { name: "Clone…" }).click();
+  const dialog = panel.getByRole("dialog", { name: "Clone note type" });
+  await dialog.getByRole("textbox", { name: "Note type name" }).fill(name);
+  await dialog.getByRole("button", { name: "Clone", exact: true }).click();
+  await expect(dialog.getByText(/deleted note type/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Reuse name" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: new RegExp(name) })).toHaveCount(1);
+});

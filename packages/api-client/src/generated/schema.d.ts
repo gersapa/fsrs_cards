@@ -6435,6 +6435,11 @@ export interface components {
             clone_from: string;
             /** Name */
             name: string;
+            /**
+             * Reuse Reserved Name
+             * @default false
+             */
+            reuse_reserved_name: boolean;
         };
         /** NoteTypeDefaultOut */
         NoteTypeDefaultOut: {
@@ -6859,6 +6864,11 @@ export interface components {
         NoteTypeUpdateSchema: {
             /** Name */
             name: string;
+            /**
+             * Reuse Reserved Name
+             * @default false
+             */
+            reuse_reserved_name: boolean;
         };
         /** NoteUpdateSchema */
         NoteUpdateSchema: {

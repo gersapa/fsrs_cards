@@ -58,6 +58,10 @@ class RecycleBinRepository(Protocol):
         self, user_id: UserId, definition_id: UUID
     ) -> PurgeCounts: ...
 
+    def delete_orphaned_hidden_note_types(self, user_id: UserId) -> int:
+        """Remove hidden custom types that no longer own a note or card."""
+        ...
+
 
 class RecycleBinUnitOfWork(ContentUnitOfWork, Protocol):
     recycle_bin: RecycleBinRepository

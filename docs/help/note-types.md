@@ -39,8 +39,10 @@ another divider, and **Restore…**.
 - **Delete…** warns first. It is refused while any saved note still uses the type; in that
   case the dialog shows the count and disables Delete. Notes you deleted keep their review
   history, so a type that only those notes reference is hidden for your profile instead of
-  erased. A hidden type does not reserve its name: you can clone or rename another type to
-  the same name afterwards. Deleting a built-in also only hides it for your profile.
+  erased. A hidden type keeps its name reserved; renaming or cloning to that name shows
+  why and asks you to reuse it explicitly. Permanently deleting its notes in the Recycle
+  Bin removes the hidden type and frees the name. Deleting a built-in also only hides it
+  for your profile.
 - **Restore…** lists the default types, including hidden ones, with a Hidden, Modified, or
   Default status. Restoring a default makes it visible again and resets your name, LaTeX,
   multi-answer, and Fast Add overrides. Customized copies and their notes are not changed;

@@ -410,7 +410,12 @@ def create_note_type(
     user: UserDep,
     service: ServiceDep,
 ) -> NoteTypeOut:
-    note_type = service.create_note_type(user, payload.name, payload.clone_from)
+    note_type = service.create_note_type(
+        user,
+        payload.name,
+        payload.clone_from,
+        reuse_reserved_name=payload.reuse_reserved_name,
+    )
     return note_type_out(note_type)
 
 
@@ -421,7 +426,12 @@ def rename_note_type(
     user: UserDep,
     service: ServiceDep,
 ) -> NoteTypeOut:
-    note_type = service.rename_note_type(user, note_type_id, payload.name)
+    note_type = service.rename_note_type(
+        user,
+        note_type_id,
+        payload.name,
+        reuse_reserved_name=payload.reuse_reserved_name,
+    )
     counts = service.note_type_note_counts(user)
     return note_type_out(note_type, counts.get(note_type.id, 0))
 

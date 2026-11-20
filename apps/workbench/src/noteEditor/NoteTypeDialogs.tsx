@@ -325,6 +325,7 @@ export function ManageNoteTypesDialog({
             await client.createNoteType({
               name,
               clone_from: cloneFrom ?? "basic",
+              reuse_reserved_name: false,
             });
             await onChanged();
             setNotice(`Added “${name}”.`);
@@ -349,7 +350,10 @@ export function ManageNoteTypesDialog({
         onSubmit={async (name) => {
           setBusy(true);
           try {
-            await client.renameNoteType(selected.note_type_id, { name });
+            await client.renameNoteType(selected.note_type_id, {
+              name,
+              reuse_reserved_name: false,
+            });
             await onChanged();
             setNotice(`Renamed to “${name}”.`);
             setMode({ kind: "list" });

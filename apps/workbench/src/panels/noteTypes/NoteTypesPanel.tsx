@@ -1,7 +1,8 @@
-import type {
-  NoteTypeDefaultOut,
-  NoteTypeImportInspectOut,
-  NoteTypeOut,
+import {
+  FsrsCardsApiError,
+  type NoteTypeDefaultOut,
+  type NoteTypeImportInspectOut,
+  type NoteTypeOut,
 } from "@fsrs-cards/api-client";
 import {
   useCallback,
@@ -100,6 +101,7 @@ export function NoteTypesPanel({ instance }: PanelProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
+  const [reservedName, setReservedName] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [listWidth, setListWidth] = useState(() => readNoteTypeListWidth());
@@ -430,7 +432,7 @@ export function NoteTypesPanel({ instance }: PanelProps) {
     }
   }
 
-  async function submitNameDialog() {
+  async function submitNameDialog(reuseReservedName = false) {
     if (!dialog || (dialog.kind !== "clone" && dialog.kind !== "rename")) {
       return;
     }
@@ -440,11 +442,13 @@ export function NoteTypesPanel({ instance }: PanelProps) {
     }
     setBusy(true);
     setDialogError(null);
+    setReservedName(false);
     try {
       if (dialog.kind === "clone") {
         const created = await client.createNoteType({
           name: value,
           clone_from: dialog.sourceKey,
+          reuse_reserved_name: reuseReservedName,
         });
         await refresh();
         setSelectedId(created.note_type_id);
@@ -452,12 +456,19 @@ export function NoteTypesPanel({ instance }: PanelProps) {
       } else if (selected) {
         const renamed = await client.renameNoteType(selected.note_type_id, {
           name: value,
+          reuse_reserved_name: reuseReservedName,
         });
         await refresh();
         setNotice(`Renamed to “${renamed.name}”.`);
       }
       setDialog(null);
     } catch (caught) {
+      if (
+        caught instanceof FsrsCardsApiError &&
+        caught.code === "note_type_name_reserved"
+      ) {
+        setReservedName(true);
+      }
       setDialogError(message(caught, "Could not save the note type."));
     } finally {
       setBusy(false);
@@ -801,6 +812,7 @@ export function NoteTypesPanel({ instance }: PanelProps) {
                   value={nameDialog.name}
                   onChange={(event) => {
                     const name = event.target.value;
+                    setReservedName(false);
                     setDialog((current) =>
                       current &&
                       (current.kind === "clone" || current.kind === "rename")
@@ -828,6 +840,16 @@ export function NoteTypesPanel({ instance }: PanelProps) {
                       ? "Clone"
                       : "Rename"}
                 </button>
+                {reservedName ? (
+                  <button
+                    className={styles.secondary}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void submitNameDialog(true)}
+                  >
+                    Reuse name
+                  </button>
+                ) : null}
                 <button
                   className={styles.secondary}
                   type="button"
@@ -995,8 +1017,12 @@ export function NoteTypesPanel({ instance }: PanelProps) {
               </p>
               <p className={styles.dialogHint}>
                 {selected.is_builtin
-                  ? "This built-in is hidden for your profile only."
-                  : "This custom note type will be removed."}
+                  ? "This built-in is hidden for your profile only; its name "
+                    + "stays reserved for it."
+                  : "This custom note type will be removed. If it has deleted "
+                    + "notes, a hidden copy keeps their review history and the "
+                    + "name stays reserved; you can reuse the name explicitly "
+                    + "later."}
               </p>
               {selected.note_count > 0 ? (
                 <p className={styles.dialogWarning}>
