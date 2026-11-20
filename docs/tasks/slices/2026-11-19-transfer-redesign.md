@@ -148,6 +148,10 @@ creating another suffix copy. The panel's note-type resolution mirrors the impor
 name, `(imported)` copy, old generated-key base) so the preview labels and widths agree with
 the rows that will import.
 
+The follow-up gates: `pnpm ci:backend` (ruff and mypy clean; 1,118 passed, 7 skipped),
+`pnpm ci:frontend` (52 client tests, 966 workbench tests, typecheck, and build), the transfer
+E2E set (18 passed), and the documentation and OpenAPI checks.
+
 ## Evidence
 
 - `pnpm ci:backend`: ruff and mypy clean; 1,110 passed, 7 skipped.
