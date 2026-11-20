@@ -65,19 +65,6 @@ export function BrowserSearchSettingsSection() {
           </select>
         </label>
         <label>
-          Index batch size
-          <input
-            type="number"
-            min={25}
-            max={200}
-            step={25}
-            value={prefs.indexBatchSize}
-            onChange={(event) =>
-              update({ indexBatchSize: Number(event.target.value) })
-            }
-          />
-        </label>
-        <label>
           <input
             type="checkbox"
             data-testid="semantic-auto-index-toggle"
@@ -93,11 +80,10 @@ export function BrowserSearchSettingsSection() {
         Semantic results is how many closest notes the Browser asks for (1–100,
         default 40); its cards fill the table. Minimum similarity hides weaker
         matches; 0 turns it off. Cards per page and the Quick Search row limit
-        change how much is shown, not what matches. Index batch size is 25–200;
-        larger finishes sooner but each step takes longer. Automatic maintenance
-        indexes a few notes at a time after a minute of inactivity, pauses for
-        active reviews, and never runs while the setting is off. Changes save
-        immediately.
+        change how much is shown, not what matches. Automatic maintenance indexes
+        a few notes at a time after a minute of inactivity, pauses for active
+        reviews, and never runs while the setting is off. Manual builds from
+        Browser use a larger batch. Changes save immediately.
       </p>
     </section>
   );

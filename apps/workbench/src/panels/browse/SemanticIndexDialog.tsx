@@ -175,9 +175,7 @@ export function SemanticIndexDialog() {
                 data-testid="semantic-index-build"
                 onClick={() => void startManual()}
               >
-                {state.buildReason === null && stale > 0
-                  ? "Continue"
-                  : "Build now"}
+                {state.phase === "paused" ? "Continue" : "Build now"}
               </button>
             )
           ) : null}

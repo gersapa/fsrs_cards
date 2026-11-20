@@ -83,6 +83,7 @@ authority.
 
 ## Slice records
 
+- [Semantic index auto-maintenance](tasks/slices/2026-11-20-semantic-index-maintenance.md) — Maintain the semantic index from the workbench while idle, with write-through saves, explicit large builds, a Browser dialog, and a hash-only status read.
 - [Tab/Pipe delimited transfer grammar](tasks/slices/2026-11-20-delimited-transfer-grammar.md) — Restrict delimited fields to Tab or Pipe, make comma the tag separator with quoting, share the tag codec across the UI, and remove the tag-separator option.
 - [Browse filter sidebar stack and full tree](tasks/slices/2026-11-20-browse-sidebar-stack.md) — Remove the tag-tree cap, make the Browse sidebar a single-scroll accordion with sticky headers, and add collapse-all to both sidebars.
 - [Browse whole-match selection](tasks/slices/2026-11-20-browse-match-selection.md) — Add Select all matching across pages within the 50/100/200-row table, with a 2,000-row fetch cap, whole-set actions, and corrected page-size help.

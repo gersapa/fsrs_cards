@@ -133,14 +133,19 @@ their text does not affect semantic matches; `field:name` in the grammar can sti
 them explicitly.
 
 The number of notes to return (1–100, default 40), the minimum similarity, cards per page
-(50/100/200, default 100), and the index batch size are in Settings → **Browser search**. When the limit truncates the
-result, the bar below the toolbar says “Showing the closest N of M notes”. The left filter
-tree stays live in every search state and edits the grammar layer only. Use the grammar
-field or the tree to narrow the candidates; the old Scope control is gone.
+(50/100/200, default 100), and whether the index updates automatically are in Settings →
+**Browser search**. When the limit truncates the result, the bar below the toolbar says
+“Showing the closest N of M notes”. The left filter tree stays live in every search state
+and edits the grammar layer only. Use the grammar field or the tree to narrow the
+candidates; the old Scope control is gone.
 
-If the semantic index is incomplete, a bar below the toolbar shows
-`Semantic index: indexed/total` with **Index now**; it indexes the library in batches until
-every note is covered. An empty search box lists every card.
+The index updates in the background while the app is idle and pauses for active reviews.
+Saving a note updates it immediately. If the index is incomplete, a bar below the toolbar
+shows `Semantic index: indexed/total` with **Manage index…**; the same action is in View →
+**Semantic Index…**, and the status-bar chip opens it from anywhere. The dialog shows
+coverage, the model, the estimate, and Build/Continue, Stop, Refresh, and Rebuild. A
+1,000-note backlog or a changed model needs an explicit Build. An empty search box lists
+every card.
 
 ## Pinned search
 

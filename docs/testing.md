@@ -304,7 +304,14 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   once-only calibration, per-role routing, fallback, and env overrides. The ONNX-gated
   quality tests pin `FSRS_EMBEDDING_PROVIDER=cpu`; `scripts/benchmark_embedding.py` reports
   the active provider and per-text latency, and `scripts/simulate_semantic_searches.py`
-  runs the 10,000-search workload; neither is part of the gate.
+  runs the 10,000-search workload; neither is part of the gate. Automatic index maintenance
+  is covered by `tests/semanticIndexPolicy.test.ts` (idle, budget, chip, write-through and
+  model-change decisions) and `tests/semanticIndexer.test.ts` (fake timers for idle start,
+  activity and session pauses, the manual budget, write-through debounce, model change,
+  the setting, and the cross-tab lease), with `tests/semanticIndexIntent.test.ts` for the
+  dialog handoff; Playwright `e2e/semantic-index.spec.ts` exercises the status chip, an
+  idle pass, and the Browser dialog with a manual build. The E2E harness sets
+  `__FSRS_SEMANTIC_INDEX_DISABLED__` so existing flows do not race background indexing.
 - **Browser search:** the shared corpus in
   `tests/integration/content/search_corpus.py` runs the SQL and Python paths side by
   side (every query, sort, direction, and paging offset) and compares totals, ordered

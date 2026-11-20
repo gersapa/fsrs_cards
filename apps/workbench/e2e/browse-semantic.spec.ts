@@ -237,7 +237,14 @@ test("the meaning field indexes, filters the table, and leaves the sidebar live"
   await meaning.fill("semantic question");
   await meaning.press("Enter");
   await expect(browse).toContainText("Semantic index: 0/2");
-  await browse.getByRole("button", { name: "Index now" }).click();
+  await browse.getByRole("button", { name: "Manage index…" }).click();
+  const semanticDialog = page.getByTestId("semantic-index-dialog");
+  await expect(semanticDialog).toBeVisible();
+  await semanticDialog.getByTestId("semantic-index-build").click();
+  await expect(
+    semanticDialog.getByRole("button", { name: "Close" }),
+  ).toBeEnabled();
+  await semanticDialog.getByRole("button", { name: "Close" }).click();
   await expect(browse).not.toContainText("Semantic index: 0/2");
   await expect(browse.locator("tbody tr", { hasText: targetFront })).toHaveCount(
     1,
