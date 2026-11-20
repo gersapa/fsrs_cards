@@ -810,7 +810,7 @@ def test_library_json_export_round_trip(
     payload = transfer.export_json(user)  # type: ignore[arg-type]
     assert payload["format"] == "fsrs-cards"
     assert payload["format_version"] == 2
-    assert payload["schema_version"] == 45
+    assert payload["schema_version"] == 46
     exported_session = payload["sessions"][0]
     assert exported_session["deleted_at"] is not None
     exported = payload["notes"][0]

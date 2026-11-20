@@ -24,8 +24,13 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.repositories import (
     SqlReviewLogRepository,
     SqlUserSettingsRepository,
 )
-from fsrs_cards_api.infrastructure.reviews.repositories import SqlPresentationRepository
+from fsrs_cards_api.infrastructure.reviews.repositories import (
+    SqlPresentationRepository,
+    SqlReviewUndoRepository,
+)
+from fsrs_cards_api.infrastructure.reviews.undo import ReviewUndoSnapshotWriter
 from fsrs_cards_api.modules.content.ports import PriorityRepository
+from fsrs_cards_api.modules.reviews.ports import ReviewUndoRepository
 from fsrs_cards_api.modules.sessions.ports import (
     PresentationLinkRepository,
     SessionCardRepository,
@@ -49,6 +54,7 @@ class SqlSessionUnitOfWork:
         self._finished = False
         self._before_commit = before_commit
         self._hook_done = False
+        self._undo_writer = ReviewUndoSnapshotWriter(self._session)
 
         self.sessions: SessionRepository = SqlSessionRepository(self._session)
         self.session_items: SessionItemRepository = SqlSessionItemRepository(
@@ -57,7 +63,10 @@ class SqlSessionUnitOfWork:
         self.presentation_links: PresentationLinkRepository = (
             SqlPresentationRepository(self._session)
         )
-        card_repository = SqlCardRepository(self._session)
+        card_repository = SqlCardRepository(
+            self._session,
+            undo_writer=self._undo_writer,
+        )
         self.cards: CardRepository = card_repository
         self.session_cards: SessionCardRepository = card_repository
         self.presets: PresetRepository = SqlPresetRepository(self._session)
@@ -65,8 +74,10 @@ class SqlSessionUnitOfWork:
         self.review_logs: ReviewLogRepository = SqlReviewLogRepository(
             self._session,
             bypass_claims=bypass_claims,
+            undo_writer=self._undo_writer,
         )
         self.priorities: PriorityRepository = SqlPriorityRepository(self._session)
+        self.undo: ReviewUndoRepository = SqlReviewUndoRepository(self._session)
 
     def __enter__(self) -> Self:
         return self
@@ -89,6 +100,7 @@ class SqlSessionUnitOfWork:
 
     def rollback(self) -> None:
         discard_browser_index_changes(self._session)
+        self._undo_writer.clear()
         self._session.rollback()
         self._finished = False
         self._hook_done = False

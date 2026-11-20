@@ -22,12 +22,14 @@ from fsrs_cards_api.modules.reviews.schemas import (
     StatsSummaryOut,
     SubmitReviewOut,
     SubmitReviewSchema,
+    UndoReviewOut,
     history_reschedule_out,
     presentation_out,
     preview_out,
     review_log_out,
     stats_summary_out,
     submit_review_out,
+    undo_review_out,
 )
 from fsrs_cards_api.modules.reviews.service import ReviewSubmissionService
 from fsrs_cards_api.shared.dependencies import ContextDep, LocalUserDep
@@ -112,6 +114,15 @@ def submit_review(
         ),
     )
     return submit_review_out(submission.result, submission.state)
+
+
+@router.post("/reviews/{log_id}/undo", response_model=UndoReviewOut)
+def undo_review(
+    log_id: UUID,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> UndoReviewOut:
+    return undo_review_out(service.undo(user, log_id))
 
 
 @router.get("/reviews/preview", response_model=PreviewOut)

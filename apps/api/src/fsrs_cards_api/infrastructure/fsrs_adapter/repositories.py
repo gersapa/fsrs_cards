@@ -12,7 +12,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
 from itertools import pairwise
-from typing import Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 from uuid import UUID
 
 from fsrs_core.domain.card import Card
@@ -58,6 +58,9 @@ from .mappers import (
     settings_to_values,
 )
 from .models import cards, presets, review_logs, user_settings
+
+if TYPE_CHECKING:
+    from fsrs_cards_api.infrastructure.reviews.undo import ReviewUndoSnapshotWriter
 
 _MAX_INTERVAL_BIN = 2**31 - 1
 
@@ -121,9 +124,15 @@ def _stats_conditions(
 
 
 class SqlCardRepository:
-    def __init__(self, session: Session) -> None:
+    def __init__(
+        self,
+        session: Session,
+        *,
+        undo_writer: ReviewUndoSnapshotWriter | None = None,
+    ) -> None:
         self._session = session
         self._browser_index = SqlBrowserIndexRepository(session)
+        self._undo_writer = undo_writer
         # Presets resolved in this unit of work; a note import creates every
         # card in one UoW, so the same preset is checked once, not per card.
         self._presets: set[tuple[UserId, PresetId]] = set()
@@ -193,6 +202,10 @@ class SqlCardRepository:
         self._require_preset(user_id, card.preset_id)
         if existing.version != expected_version:
             raise ConcurrencyConflict(expected_version, existing.version)
+        if self._undo_writer is not None:
+            # Hand the pre-update row to the log repository; only a matching
+            # log appended in this transaction turns it into an undo snapshot.
+            self._undo_writer.capture(user_id, existing)
 
         saved = replace(card, version=expected_version + 1)
         updated_rows = _execute_update(
@@ -372,11 +385,18 @@ class SqlCardRepository:
 
 
 class SqlReviewLogRepository:
-    def __init__(self, session: Session, *, bypass_claims: bool = False) -> None:
+    def __init__(
+        self,
+        session: Session,
+        *,
+        bypass_claims: bool = False,
+        undo_writer: ReviewUndoSnapshotWriter | None = None,
+    ) -> None:
         self._session = session
         self._bypass_claims = bypass_claims
         self._reservations: dict[SlotKey, int] = {}
         self._browser_index = SqlBrowserIndexRepository(session)
+        self._undo_writer = undo_writer
 
     def add(self, user_id: UserId, log: ReviewLog) -> None:
         if log.user_id != user_id:
@@ -399,6 +419,8 @@ class SqlReviewLogRepository:
         # the card-row sync cannot see this review yet. Refresh the derived
         # review columns after the log insert, inside the same transaction.
         self._browser_index.sync_review_stats(user_id, log.card_id)
+        if self._undo_writer is not None:
+            self._undo_writer.record(user_id, log)
 
     def get(self, user_id: UserId, log_id: ReviewLogId) -> ReviewLog | None:
         row = self._session.execute(

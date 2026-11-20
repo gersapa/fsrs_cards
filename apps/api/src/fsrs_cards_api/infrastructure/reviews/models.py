@@ -79,6 +79,48 @@ Index(
     card_presentations.c.answered_at,
 )
 
+# One row per card's latest review. It carries only the values the review log
+# cannot supply (the pre-review due and last review) plus the automatic leech
+# action, so undo restores the card exactly. A newer review for the same card
+# replaces the row; deleting the log cascades the row.
+review_undo_snapshots = Table(
+    "review_undo_snapshots",
+    metadata,
+    Column("log_id", UuidBlob(), primary_key=True),
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("card_id", Uuid(as_uuid=True), nullable=False),
+    Column("due_before", UtcDateTime(), nullable=False),
+    Column("last_review_before", UtcDateTime(), nullable=True),
+    Column("leech_action", String(16), nullable=True),
+    Column("created_at", UtcDateTime(), nullable=False),
+    ForeignKeyConstraint(
+        ["user_id", "log_id"],
+        ["review_logs.user_id", "review_logs.log_id"],
+        name="fk_review_undo_snapshots_user_id_log_id_review_logs",
+        ondelete="CASCADE",
+    ),
+    ForeignKeyConstraint(
+        ["user_id", "card_id"],
+        ["cards.user_id", "cards.card_id"],
+        name="fk_review_undo_snapshots_user_id_card_id_cards",
+        ondelete="CASCADE",
+    ),
+    UniqueConstraint(
+        "user_id",
+        "card_id",
+        name="uq_review_undo_snapshots_user_id_card_id",
+    ),
+    CheckConstraint(
+        "leech_action IS NULL OR leech_action IN ('suspend', 'tag', 'tag_present')",
+        name="ck_review_undo_snapshots_leech_action",
+    ),
+)
+
 card_presentation_options = Table(
     "card_presentation_options",
     metadata,

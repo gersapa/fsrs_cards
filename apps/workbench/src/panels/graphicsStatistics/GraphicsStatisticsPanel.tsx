@@ -369,6 +369,9 @@ export function GraphicsStatisticsPanel({ instance }: PanelProps) {
     const offReview = events.on("review.submitted", () => {
       void load();
     });
+    const offUndo = events.on("review.undone", () => {
+      void load();
+    });
     const offEnded = events.on("session.ended", () => {
       void load();
     });
@@ -384,6 +387,7 @@ export function GraphicsStatisticsPanel({ instance }: PanelProps) {
     return () => {
       offVisibility();
       offReview();
+      offUndo();
       offEnded();
       offLibrary();
       offCards();

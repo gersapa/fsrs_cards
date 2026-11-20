@@ -153,6 +153,7 @@ export type ReviewStreamItemOut = Schemas["ReviewStreamItemOut"];
 export type ReviewStreamCountsOut = Schemas["ReviewStreamCountsOut"];
 export type SubmitReview = Schemas["SubmitReviewSchema"];
 export type SubmitReviewOut = Schemas["SubmitReviewOut"];
+export type UndoReviewOut = Schemas["UndoReviewOut"];
 export type PreviewOut = Schemas["PreviewOut"];
 export type ReviewLogOut = Schemas["ReviewLogOut"];
 export type StatsSummaryOut = Schemas["StatsSummaryOut"];
@@ -656,6 +657,7 @@ export interface FsrsCardsClient {
     includeNew?: boolean;
   }): Promise<ReviewStreamOut>;
   submitReview(body: SubmitReview): Promise<SubmitReviewOut>;
+  undoReview(logId: string): Promise<UndoReviewOut>;
   previewReview(cardId: string): Promise<PreviewOut>;
   getCardHistory(cardId: string, limit?: number): Promise<ReviewLogOut[]>;
   getStatsSummary(options?: StatsRangeOptions): Promise<StatsSummaryOut>;
@@ -1524,6 +1526,10 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     },
     submitReview: (body) =>
       call<SubmitReviewOut>("/v1/reviews", jsonBody("POST", body)),
+    undoReview: (logId) =>
+      call<UndoReviewOut>(`/v1/reviews/${logId}/undo`, {
+        method: "POST",
+      }),
     previewReview: (cardId) =>
       call<PreviewOut>(`/v1/reviews/preview?card_id=${cardId}`),
     getCardHistory: (cardId, limit = 50) =>

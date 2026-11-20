@@ -89,6 +89,7 @@ export function DeckSummaryPanel({ instance }: PanelProps) {
     void load();
     const offs = [
       events.on("review.submitted", () => void load()),
+      events.on("review.undone", () => void load()),
       events.on("session.ended", () => void load()),
       events.on("library.changed", () => void load()),
       events.on("decks.changed", () => void load()),

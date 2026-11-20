@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
+from fsrs_core.domain.card import Card
 from fsrs_core.domain.dto import ReviewPreview, ReviewResult, StatsSummary
 from fsrs_core.domain.review_log import ReviewLog
 from fsrs_core.kernel.study_day import StudyDay
@@ -80,6 +81,32 @@ class ReviewSubmission:
 
 
 @dataclass(frozen=True, slots=True)
+class ReviewUndoSnapshot:
+    """The pre-review values a review log cannot carry.
+
+    Only the card's previous ``due`` and ``last_review`` are missing from the
+    log; every other pre-review value comes from the log's ``*_before`` fields
+    and ``sequence``. ``leech_action`` records an automatic leech side effect so
+    undo can reverse exactly that action.
+    """
+
+    log_id: UUID
+    user_id: UUID
+    card_id: UUID
+    due_before: datetime
+    last_review_before: datetime | None
+    leech_action: str | None
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewUndo:
+    log: ReviewLog
+    card: Card
+    session: SessionState | None
+
+
+@dataclass(frozen=True, slots=True)
 class HistoryRescheduleItem:
     """One card's outcome from a full-history reschedule.
 
@@ -118,6 +145,8 @@ __all__ = [
     "ReviewLog",
     "ReviewPreview",
     "ReviewSubmission",
+    "ReviewUndo",
+    "ReviewUndoSnapshot",
     "StatsReport",
     "SubmitReviewCommand",
 ]

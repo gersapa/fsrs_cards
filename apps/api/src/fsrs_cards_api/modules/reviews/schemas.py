@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from fsrs_cards_api.modules.reviews.models import (
     HistoryRescheduleItem,
     PresentationView,
+    ReviewUndo,
     StatsReport,
 )
 from fsrs_cards_api.modules.sessions.models import SessionState
@@ -102,6 +103,12 @@ class ReviewCardOut(BaseModel):
 
 class SubmitReviewOut(BaseModel):
     review: ReviewLogOut
+    card: ReviewCardOut
+    session: SessionStateOut | None
+
+
+class UndoReviewOut(BaseModel):
+    log_id: UUID
     card: ReviewCardOut
     session: SessionStateOut | None
 
@@ -272,6 +279,25 @@ def submit_review_out(
         ),
         session=(
             session_state_out(session_state) if session_state is not None else None
+        ),
+    )
+
+
+def undo_review_out(undo: ReviewUndo) -> UndoReviewOut:
+    return UndoReviewOut(
+        log_id=undo.log.id,
+        card=ReviewCardOut(
+            card_id=undo.card.id,
+            state=int(undo.card.state),
+            due=undo.card.due,
+            version=undo.card.version,
+            reps=undo.card.reps,
+            lapses=undo.card.lapses,
+            stability=undo.card.stability,
+            difficulty=undo.card.difficulty,
+        ),
+        session=(
+            session_state_out(undo.session) if undo.session is not None else None
         ),
     )
 

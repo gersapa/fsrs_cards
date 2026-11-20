@@ -28,6 +28,15 @@ date: "2026-11-20"
   standalone `::` line) on paste and save, with guarded type switching, an Undo notice, and
   two profile-local toggles in Settings → Study (ADR 0163). Evidence is in the
   [slice record](slices/2026-11-20-capture-shortcuts.md).
+- **One-step review undo (2026-11-20):** the reviewer's Card tab offers **Undo grade** for
+  its latest grade. The server restores the exact pre-review card from the log's before-state
+  plus an internal `review_undo_snapshots` row, returns the session item to `planned`
+  (reopening an auto-completed set), resets the multiple-choice presentation, reverses an
+  automatic leech action, and deletes the review so it leaves history, statistics, the
+  optimizer, exports, and the daily allowance. Stream, active, and paused reviews are
+  eligible; a manually ended set, a newer session, or a newer review refuses. Schema 46
+  (ADR 0164). Evidence is in the
+  [slice record](slices/2026-11-20-one-step-review-undo.md).
 - **Serial suite:** a one-worker full run passed 277/281 in 33m 24s. The four failures all
   pass in isolation and at four workers: one Browse focus assertion whose snapshot showed a
   lost search state, one transient `ECONNREFUSED` to a worker API, and two media tests that

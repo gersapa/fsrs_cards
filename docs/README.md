@@ -59,7 +59,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 163 accepted records, numbered 0001–0163.
+- [ADR index](decisions/README.md) — 164 accepted records, numbered 0001–0164.
 
 ## Online help
 
@@ -85,6 +85,7 @@ authority.
 ## Slice records
 
 - [Semantic index auto-maintenance](tasks/slices/2026-11-20-semantic-index-maintenance.md) — Maintain the semantic index from the workbench while idle, with write-through saves, explicit large builds, a Browser dialog, and a hash-only status read.
+- [One-step review undo](tasks/slices/2026-11-20-one-step-review-undo.md) — Let the reviewer undo its latest grade: restore the card exactly, remove the review everywhere, return the session item, reset the presentation, and reverse an automatic leech side effect (schema 46).
 - [Tab/Pipe delimited transfer grammar](tasks/slices/2026-11-20-delimited-transfer-grammar.md) — Restrict delimited fields to Tab or Pipe, make comma the tag separator with quoting, share the tag codec across the UI, and remove the tag-separator option.
 - [Capture shortcuts](tasks/slices/2026-11-20-capture-shortcuts.md) — Add ==answer|hint== cloze sugar and question::answer splitting to Fast Add and the note editor, with guarded type switching, undo, and profile-local toggles.
 - [Browse filter sidebar stack and full tree](tasks/slices/2026-11-20-browse-sidebar-stack.md) — Remove the tag-tree cap, make the Browse sidebar a single-scroll accordion with sticky headers, and add collapse-all to both sidebars.

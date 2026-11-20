@@ -915,6 +915,18 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   `note.editRequested`; the shell focuses the Notes panel (opening it with a `noteId`
   config when absent). Card info shows `Due: New` and no Original due for a card that has
   never been studied.
+- **Undo the last grade (ADR 0164):** the Card tab starts with **Undo grade**, enabled only
+  while this pane holds the latest grade and labelled with its rating. The Review header
+  repeats the same action while it is available, so the final grade remains undoable even
+  when its auto-completed set leaves no card on screen. It works on the current card and
+  after the next card is shown; the server restores the graded card, and the pane returns
+  to that card with a fresh question side, cleared typed answer and multiple-choice
+  selection, a reset timer, and its Stats pane refreshed. The review leaves history,
+  statistics, session counts, the daily allowance, and exports. Undo is available for
+  stream reviews and for an active or paused session; a session that this review completed
+  is reopened, but a manually ended session refuses; once any newer session exists, the
+  server refuses the older session's grades. Starting a different session retires the item,
+  and the menu emits `review.undone` so the other panels refresh.
 - **Settings:** study timezone and day-start hour, default preset, preset retention/daily
   limits, card retention choices (one to five whole percentages 80–97; defaults 80, 85,
   90, 95, 97), and priority labels use the content APIs. The card menu's retention
@@ -1056,6 +1068,8 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - `session.restored` — a recycle-bin set returned to history with its previous status.
 - `session.purged` — a recycle-bin set was permanently removed.
 - `review.submitted` — a rating was persisted; statistics and history refresh.
+- `review.undone` — the latest rating was undone and removed; the same panels refresh
+  against the restored card (ADR 0164).
 - `review.scopeRequested` — Study Now asked the Review panel to show a deck-scoped stream;
   the shell stores the scope and focuses Review. `review.requested` resets the scope to all
   decks.

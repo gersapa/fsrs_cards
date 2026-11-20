@@ -31,11 +31,15 @@ export function StatisticsPanel({ instance }: PanelProps) {
     const offReview = events.on("review.submitted", () => {
       void load();
     });
+    const offUndo = events.on("review.undone", () => {
+      void load();
+    });
     const offEnded = events.on("session.ended", () => {
       void load();
     });
     return () => {
       offReview();
+      offUndo();
       offEnded();
     };
   }, [events, load]);

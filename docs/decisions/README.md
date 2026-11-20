@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0163."
+summary: "Index of every architecture decision record, numbered 0001–0164."
 status: "Active"
 date: "2026-11-20"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 163 accepted records, numbered 0001–0163; this page indexes every ADR.
+- **Status:** 164 accepted records, numbered 0001–0164; this page indexes every ADR.
 - **Date:** 2026-11-20
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -181,6 +181,7 @@ authority for its decision, status, and supersession history.
 | 0161 | [Client-driven semantic index maintenance](0161-client-driven-semantic-index-maintenance.md) |
 | 0162 | [Note GUID and card ID columns in the Browser](0162-browser-identifier-columns.md) |
 | 0163 | [Capture shortcuts for Fast Add and the note editor](0163-capture-shortcuts.md) |
+| 0164 | [One-step undo of the latest review](0164-one-step-review-undo.md) |
 
 ## Adding a decision
 
