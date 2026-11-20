@@ -533,11 +533,11 @@ class ContentService:
             source = uow.note_types.get_by_key(user_id, clone_from_key)
             if source is None:
                 raise NoteTypeNotFound(clone_from_key)
+            # Hidden rows are deleted types kept only for soft-deleted notes;
+            # their names are free again.
             existing = {
                 note_type.name.casefold()
-                for note_type in uow.note_types.list_for_user(
-                    user_id, include_hidden=True
-                )
+                for note_type in uow.note_types.list_for_user(user_id)
             }
             if cleaned.casefold() in existing:
                 raise DuplicateNoteType(cleaned)
@@ -855,16 +855,23 @@ class ContentService:
         )
         now = self._clock.now_utc()
         with self._uow() as uow:
-            existing = uow.note_types.list_for_user(
-                user_id, include_hidden=True
-            )
-            taken = {note_type.name.casefold() for note_type in existing}
+            # Keys stay unique across hidden tombstones, but only visible types
+            # reserve a name.
+            taken = {
+                note_type.name.casefold()
+                for note_type in uow.note_types.list_for_user(user_id)
+            }
             name = (
                 base_name
                 if base_name.casefold() not in taken
                 else suffixed_note_type_name(base_name, taken)
             )
-            used_keys = {note_type.key for note_type in existing}
+            used_keys = {
+                note_type.key
+                for note_type in uow.note_types.list_for_user(
+                    user_id, include_hidden=True
+                )
+            }
             key = custom_note_type_key(name, f"import{uuid4().hex[:8]}")
             while key in used_keys:
                 key = custom_note_type_key(name, f"import{uuid4().hex[:8]}")
@@ -890,11 +897,11 @@ class ContentService:
             note_type = uow.note_types.get(user_id, note_type_id)
             if note_type is None:
                 raise NoteTypeNotFound(str(note_type_id))
+            # A hidden custom type is a deletion tombstone, not a claim on the
+            # name; only the names the user can see are reserved.
             existing = {
                 other.name.casefold()
-                for other in uow.note_types.list_for_user(
-                    user_id, include_hidden=True
-                )
+                for other in uow.note_types.list_for_user(user_id)
                 if other.id != note_type_id
             }
             if cleaned.casefold() in existing:
@@ -1003,11 +1010,11 @@ class ContentService:
             )
             if state is None:
                 raise NoteTypeNotFound(str(note_type_id))
+            # Only visible types can collide with the restored name; hidden
+            # tombstones stay invisible and do not force a "(restored)" suffix.
             taken = {
                 other.name.casefold()
-                for other in uow.note_types.list_for_user(
-                    user_id, include_hidden=True
-                )
+                for other in uow.note_types.list_for_user(user_id)
                 if other.id != note_type_id
             }
             name: str | None = None

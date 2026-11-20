@@ -1277,3 +1277,49 @@ def test_multiple_choice_uses_choice_1_through_choice_12(
     )
     assert refused.status_code == 422
     assert "choice_1 through choice_12" in refused.text
+
+
+def _hide_custom_type(client: TestClient, deck_id: str, name: str) -> None:
+    """Delete a type that has review history, which leaves a hidden tombstone."""
+    clone = client.post(
+        "/v1/note-types",
+        json={"name": name, "clone_from": "basic"},
+    ).json()
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": clone["key"],
+            "deck_id": deck_id,
+            "fields": {"front": "Question", "back": "Answer"},
+        },
+    )
+    assert note.status_code == 201, note.text
+    deleted_note = client.delete(f"/v1/notes/{note.json()['note_id']}")
+    assert deleted_note.status_code in (200, 204), deleted_note.text
+    deleted_type = client.delete(f"/v1/note-types/{clone['note_type_id']}")
+    assert deleted_type.status_code == 204, deleted_type.text
+    assert name not in _by_key(client)
+
+
+def test_hidden_note_type_names_are_reusable(client: TestClient) -> None:
+    deck = client.get("/v1/decks").json()[0]
+
+    _hide_custom_type(client, deck["deck_id"], "Reusable hidden")
+    fresh = client.post(
+        "/v1/note-types",
+        json={"name": "Fresh copy", "clone_from": "basic"},
+    ).json()
+    renamed = client.patch(
+        f"/v1/note-types/{fresh['note_type_id']}",
+        json={"name": "Reusable hidden"},
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["name"] == "Reusable hidden"
+
+    _hide_custom_type(client, deck["deck_id"], "Reusable clone")
+    cloned = client.post(
+        "/v1/note-types",
+        json={"name": "Reusable clone", "clone_from": "basic"},
+    )
+    assert cloned.status_code == 201, cloned.text
+    assert cloned.json()["name"] == "Reusable clone"
