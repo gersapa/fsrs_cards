@@ -528,6 +528,31 @@ export function FastAddDialog({
     onClose();
   }, [onClose]);
 
+  // Escape must close the modal even when the click that preceded it landed on
+  // a non-focusable part of the dialog (the title, a label, or empty space), so
+  // the keydown no longer bubbles through the dialog's own handler. The React
+  // handler runs first while focus is inside and marks the event handled;
+  // otherwise this window listener is the fallback.
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const onWindowKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        event.repeat ||
+        event.isComposing
+      ) {
+        return;
+      }
+      event.preventDefault();
+      close();
+    };
+    window.addEventListener("keydown", onWindowKeyDown);
+    return () => window.removeEventListener("keydown", onWindowKeyDown);
+  }, [open, close]);
+
   const save = useCallback(
     async (closeAfter: boolean) => {
       if (savingRef.current) {

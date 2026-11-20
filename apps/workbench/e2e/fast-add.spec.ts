@@ -174,6 +174,20 @@ test("Escape closes Fast Add, restores focus, and keeps the draft", async ({
   await expect(question).toHaveValue(draft);
 });
 
+test("Escape closes Fast Add when focus is outside a field", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("add-note-shortcut").click();
+  const dialog = page.getByRole("dialog", { name: "Add note" });
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole("heading", { name: "Add note" }).click();
+  await page.keyboard.press("Escape");
+
+  await expect(dialog).toHaveCount(0);
+});
+
 test("Fast Add grows with the text and rejects an empty question", async ({
   page,
 }) => {
