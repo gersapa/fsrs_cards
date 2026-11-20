@@ -884,14 +884,17 @@ export function DeckTreeProvider({
 
   function exportDeck(deck: DeckOut) {
     events.emit("transfer.exportRequested", {
-      format: "json",
-      scopeKind: "deck",
-      deckId: deck.deck_id,
+      format: "fszd",
+      scope: {
+        kind: "deck",
+        deck_id: deck.deck_id,
+        include_subdecks: true,
+      },
     });
   }
 
   function importDeck(deck: DeckOut) {
-    events.emit("transfer.deckRequested", { deckId: deck.deck_id });
+    events.emit("transfer.importRequested", { deckId: deck.deck_id });
   }
 
   function deleteDeck(deck: DeckOut) {

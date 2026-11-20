@@ -7,6 +7,7 @@ import type {
   RestoreOutcome,
   SaveTextFileResult,
 } from "./types";
+import { pickArchiveSetFiles } from "./saveStream";
 
 const POLL_INTERVAL_MS = 75;
 const STARTUP_TIMEOUT_MS = 900_000;
@@ -90,6 +91,37 @@ export const tauriPlatform: PlatformAdapter = {
       fileName: path.split(/[\\/]/).pop() || suggestedName,
       path,
     };
+  },
+  async saveBinaryResponse(response, suggestedName, options, onProgress) {
+    const buffer = await response.arrayBuffer();
+    onProgress?.(buffer.byteLength);
+    const { invoke } = await import("@tauri-apps/api/core");
+    const path = await invoke<string | null>("save_binary_file", {
+      suggestedName,
+      contents: Array.from(new Uint8Array(buffer)),
+      filterName: options.description,
+      extension: options.extension,
+    });
+    if (path === null) {
+      return {
+        saved: false,
+        fileName: suggestedName,
+        usedPicker: true,
+      };
+    }
+    return {
+      saved: true,
+      fileName: path.split(/[\\/]/).pop() || suggestedName,
+      path,
+      usedPicker: true,
+    };
+  },
+  async resolveArchiveSet(parent, expectedNames) {
+    const parts = await pickArchiveSetFiles(expectedNames);
+    if (parts === null) {
+      return null;
+    }
+    return { parent, parts };
   },
   async listProfiles(): Promise<ProfilesList> {
     const { invoke } = await import("@tauri-apps/api/core");

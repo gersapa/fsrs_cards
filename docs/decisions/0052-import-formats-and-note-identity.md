@@ -9,6 +9,7 @@ date: "2026-11-03"
 
 - **Status:** Accepted
 - **Date:** 2026-11-03
+- **Amended:** 2026-11-19 — the shared positional CSV engine, per-row note type and deck, and single-transaction mode are defined by ADR 0156.
 - **Amended:** 2026-11-03 — the GUID, revision, and canonical content-hash rules are refined by
   ADR 0053: new notes use UUID v7, master content is versioned by `revision`/`content_hash`, and
   Notes JSON may carry a base revision.

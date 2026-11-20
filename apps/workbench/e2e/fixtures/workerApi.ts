@@ -175,12 +175,21 @@ export const test = base.extend<
         if (child) {
           await stopProcess(child);
         }
-        rmSync(directory, {
-          force: true,
-          maxRetries: 5,
-          recursive: true,
-          retryDelay: 200,
-        });
+        try {
+          rmSync(directory, {
+            force: true,
+            maxRetries: 20,
+            recursive: true,
+            retryDelay: 250,
+          });
+        } catch (error) {
+          // Windows can keep a handle briefly after the API process exits.
+          // The library is disposable; a delayed cleanup must not fail a green
+          // test run.
+          appendLog(
+            `[worker] could not remove ${directory}: ${String(error)}\n`,
+          );
+        }
       }
     },
     { scope: "worker" },

@@ -352,10 +352,19 @@ def downgrade(url: str) -> None:
 
 def load_splitter() -> ModuleType:
     """Load the stdlib-only ``scripts/split_fszc.py`` for tests."""
-    path = API_ROOT.parents[1] / "scripts" / "split_fszc.py"
-    spec = importlib.util.spec_from_file_location("split_fszc", path)
+    return load_script("split_fszc.py")
+
+
+def load_fszd_splitter() -> ModuleType:
+    """Load the stdlib-only ``scripts/split_fszd.py`` for tests."""
+    return load_script("split_fszd.py")
+
+
+def load_script(name: str) -> ModuleType:
+    path = API_ROOT.parents[1] / "scripts" / name
+    spec = importlib.util.spec_from_file_location(path.stem, path)
     if spec is None or spec.loader is None:
-        raise RuntimeError("The split_fszc script could not be loaded.")
+        raise RuntimeError(f"The {name} script could not be loaded.")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)

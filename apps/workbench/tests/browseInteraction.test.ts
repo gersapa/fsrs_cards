@@ -227,11 +227,10 @@ describe("browse row menu model", () => {
     expect(flagItem).toMatchObject({ hint: "mixed" });
   });
 
-  it("offers the three export formats in a submenu", () => {
+  it("offers the two table formats in a submenu", () => {
     expect(ids(buildRowMenuItems("export", context()))).toEqual([
-      "export-json",
-      "export-csv-full",
-      "export-csv-simple",
+      "export-notes-table",
+      "export-cards-table",
       "back",
     ]);
   });

@@ -24,12 +24,22 @@ test("imported CSV questions refresh the library and can be reviewed", async ({
   await page.getByTestId("contextual-sidebar").getByRole("button", { name: "Import / export" }).click();
   const transfer = page.getByTestId("transfer-panel");
   await expect(transfer).toBeVisible();
-  await transfer.getByTestId("deck-select").selectOption({ label: name });
 
-  await transfer.getByRole("button", { name: "Load sample CSV" }).click();
-  await expect(transfer.getByTestId("import-preview")).toContainText(
+  await transfer.getByTestId("import-file-input").setInputFiles({
+    name: "sample-cards.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "front,back,tags,priority\n" +
+        "What is the capital of France?,Paris,geography;europe,3\n" +
+        "What is 7 x 8?,56,math,2\n" +
+        "Which organ pumps blood?,The heart,biology,4\n" +
+        "What does HTTP stand for?,HyperText Transfer Protocol,computing,3\n",
+    ),
+  });
+  await expect(transfer.getByTestId("mapping-preview")).toContainText(
     "capital of France",
   );
+  await transfer.getByTestId("import-deck").selectOption({ label: name });
   const importButton = transfer.getByTestId("import-button");
   await expect(importButton).toBeEnabled();
   await importButton.click();

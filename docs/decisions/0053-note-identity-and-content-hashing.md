@@ -9,6 +9,8 @@ date: "2026-11-03"
 
 - **Status:** Accepted
 - **Date:** 2026-11-03
+- **Amended:** 2026-11-19 — a supplied GUID that already exists under a definition-compatible note type updates that note under its own type instead of failing as a cross-type conflict; the note type never changes, and incompatible types remain a conflict (ADRs 0156 and 0157 merge behavior).
+- **Amended:** 2026-11-19 — GUID identity now also covers UWorld containers and import report note IDs; see ADR 0157.
 - **Amends:** ADR 0052 (import identity: the GUID and version rules).
 - **Related:** `docs/architecture/synchronization.md` (the future master/student sync design).
 

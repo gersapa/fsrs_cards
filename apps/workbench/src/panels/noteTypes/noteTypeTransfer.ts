@@ -30,14 +30,6 @@ export function noteTypeExportFileName(
   );
 }
 
-/** The folder part of a desktop save path, or "" when there is no separator. */
-export function parentFolder(path: string): string {
-  const index = Math.max(
-    path.lastIndexOf("\\"),
-    path.lastIndexOf("/"),
-  );
-  return index > 0 ? path.slice(0, index) : "";
-}
 
 export function importPreviewSummary(
   preview: Pick<

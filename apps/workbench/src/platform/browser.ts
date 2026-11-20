@@ -1,4 +1,5 @@
 import { downloadText } from "./download";
+import { pickArchiveSetFiles, saveResponseToFile } from "./saveStream";
 import { browserStorage, loadSessionToken, saveSessionToken } from "./session";
 import type {
   BackendInfo,
@@ -134,6 +135,21 @@ export const browserPlatform: PlatformAdapter = {
     }
     downloadText(suggestedName, text, options.mime);
     return { saved: true, fileName: suggestedName };
+  },
+  async saveBinaryResponse(response, suggestedName, options, onProgress) {
+    return saveResponseToFile(
+      response,
+      suggestedName,
+      options,
+      onProgress,
+    );
+  },
+  async resolveArchiveSet(parent, expectedNames) {
+    const parts = await pickArchiveSetFiles(expectedNames);
+    if (parts === null) {
+      return null;
+    }
+    return { parent, parts };
   },
   async listProfiles(): Promise<ProfilesList> {
     return { activeProfileId: null, profiles: [] };

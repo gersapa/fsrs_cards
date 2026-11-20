@@ -968,6 +968,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/export/cards-table": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Cards Table */
+        post: operations["export_cards_table_v1_export_cards_table_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/export/cards-table/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cards Table Summary */
+        post: operations["cards_table_summary_v1_export_cards_table_summary_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/export/csv": {
         parameters: {
             query?: never;
@@ -975,8 +1009,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Export Csv */
-        get: operations["export_csv_v1_export_csv_get"];
+        get?: never;
         put?: never;
         /** Export Csv Scoped */
         post: operations["export_csv_scoped_v1_export_csv_post"];
@@ -1054,6 +1087,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/export/fszc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Fszc */
+        post: operations["export_fszc_v1_export_fszc_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/export/fszc/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fszc Export Summary */
+        post: operations["fszc_export_summary_v1_export_fszc_summary_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/export/fszd": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Fszd */
+        post: operations["export_fszd_v1_export_fszd_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/export/fszd/progress/{progress_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Fszd Progress */
+        get: operations["export_fszd_progress_v1_export_fszd_progress__progress_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/export/fszd/progress/{progress_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Export Fszd */
+        post: operations["cancel_export_fszd_v1_export_fszd_progress__progress_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/export/json": {
         parameters: {
             query?: never;
@@ -1083,6 +1201,40 @@ export interface paths {
         get: operations["export_note_type_v1_export_note_type_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/export/notes-table": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Notes Table */
+        post: operations["export_notes_table_v1_export_notes_table_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/export/notes-table/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Notes Table Summary */
+        post: operations["notes_table_summary_v1_export_notes_table_summary_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1154,6 +1306,40 @@ export interface paths {
         put?: never;
         /** Import Csv */
         post: operations["import_csv_v1_import_csv_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/csv/progress/{progress_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Csv Progress */
+        get: operations["csv_progress_v1_import_csv_progress__progress_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/csv/progress/{progress_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Csv Progress */
+        post: operations["cancel_csv_progress_v1_import_csv_progress__progress_id__cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1296,6 +1482,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/import/fszd": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Fszd */
+        post: operations["import_fszd_v1_import_fszd_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/fszd/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inspect Fszd */
+        post: operations["inspect_fszd_v1_import_fszd_inspect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/fszd/progress/{progress_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Import Fszd Progress */
+        get: operations["import_fszd_progress_v1_import_fszd_progress__progress_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/fszd/progress/{progress_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Import Fszd */
+        post: operations["cancel_import_fszd_v1_import_fszd_progress__progress_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/import/inspect": {
         parameters: {
             query?: never;
@@ -1307,6 +1561,23 @@ export interface paths {
         put?: never;
         /** Inspect Import */
         post: operations["inspect_import_v1_import_inspect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/inspect/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inspect Import File */
+        post: operations["inspect_import_file_v1_import_inspect_file_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1364,7 +1635,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/import/notes-json": {
+    "/v1/import/reports/{report_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Import Report */
+        get: operations["get_import_report_v1_import_reports__report_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/reports/{report_id}/log.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Import Report Log */
+        get: operations["get_import_report_log_v1_import_reports__report_id__log_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/set/begin": {
         parameters: {
             query?: never;
             header?: never;
@@ -1373,8 +1678,60 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Import Notes Json */
-        post: operations["import_notes_json_v1_import_notes_json_post"];
+        /** Begin Set Import */
+        post: operations["begin_set_import_v1_import_set_begin_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/set/{set_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Set Import */
+        get: operations["get_set_import_v1_import_set__set_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Set Import */
+        delete: operations["delete_set_import_v1_import_set__set_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/set/{set_id}/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Commit Set Import */
+        post: operations["commit_set_import_v1_import_set__set_id__commit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/set/{set_id}/parts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Set Part */
+        post: operations["add_set_part_v1_import_set__set_id__parts_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3268,6 +3625,32 @@ export interface components {
             /** Valid */
             valid: boolean;
         };
+        /** Body_add_set_part_v1_import_set__set_id__parts_post */
+        Body_add_set_part_v1_import_set__set_id__parts_post: {
+            /**
+             * File
+             * @description one part of the set
+             */
+            file: string;
+        };
+        /** Body_begin_set_import_v1_import_set_begin_post */
+        Body_begin_set_import_v1_import_set_begin_post: {
+            /**
+             * File
+             * @description part01 of the set
+             */
+            file: string;
+        };
+        /** Body_commit_set_import_v1_import_set__set_id__commit_post */
+        Body_commit_set_import_v1_import_set__set_id__commit_post: {
+            /**
+             * Options
+             * @description JSON import options
+             */
+            options: string;
+            /** Progress Id */
+            progress_id?: string | null;
+        };
         /** Body_import_fsz_v1_import_fsz_post */
         Body_import_fsz_v1_import_fsz_post: {
             /**
@@ -3298,6 +3681,21 @@ export interface components {
             /** Progress Id */
             progress_id?: string | null;
         };
+        /** Body_import_fszd_v1_import_fszd_post */
+        Body_import_fszd_v1_import_fszd_post: {
+            /**
+             * File
+             * @description FSZD archive
+             */
+            file: string;
+            /**
+             * Options
+             * @description JSON import options
+             */
+            options: string;
+            /** Progress Id */
+            progress_id?: string | null;
+        };
         /** Body_inspect_fsz_v1_import_fsz_inspect_post */
         Body_inspect_fsz_v1_import_fsz_inspect_post: {
             /**
@@ -3313,6 +3711,28 @@ export interface components {
              * @description FSZC container
              */
             file: string;
+        };
+        /** Body_inspect_fszd_v1_import_fszd_inspect_post */
+        Body_inspect_fszd_v1_import_fszd_inspect_post: {
+            /**
+             * File
+             * @description FSZD archive
+             */
+            file: string;
+        };
+        /** Body_inspect_import_file_v1_import_inspect_file_post */
+        Body_inspect_import_file_v1_import_inspect_file_post: {
+            /** Delimiter */
+            delimiter?: string | null;
+            /**
+             * File
+             * @description Import file
+             */
+            file: string;
+            /** Has Header */
+            has_header?: boolean | null;
+            /** Note Type */
+            note_type?: string | null;
         };
         /** Body_upload_media_v1_media_post */
         Body_upload_media_v1_media_post: {
@@ -4019,6 +4439,21 @@ export interface components {
              */
             template_id: string;
         };
+        /** CardsTableRequest */
+        CardsTableRequest: {
+            /**
+             * Delimiter
+             * @default
+             */
+            delimiter: string;
+            /**
+             * Html
+             * @default true
+             */
+            html: boolean;
+            /** Scope */
+            scope: components["schemas"]["CollectionScope"] | components["schemas"]["DeckScope"] | components["schemas"]["NotesScope"] | components["schemas"]["SearchScope"];
+        };
         /** CategoryCountOut */
         CategoryCountOut: {
             /** Count */
@@ -4205,15 +4640,85 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /**
+         * CsvColumnProfileOut
+         * @description A low-cardinality column, so the panel can preview one row per value.
+         *
+         *     ``total`` counts every distinct non-empty value; ``truncated`` means more
+         *     values exist than ``values`` carries. ``blank_count`` counts empty cells,
+         *     which the importer resolves with the selected note type.
+         */
+        CsvColumnProfileOut: {
+            /** Blank Count */
+            blank_count: number;
+            /** Column */
+            column: number;
+            /** Total */
+            total: number;
+            /** Truncated */
+            truncated: boolean;
+            /** Values */
+            values: components["schemas"]["CsvColumnProfileValueOut"][];
+        };
+        /** CsvColumnProfileValueOut */
+        CsvColumnProfileValueOut: {
+            /** Count */
+            count: number;
+            /** Samples */
+            samples: string[][];
+            /** Value */
+            value: string;
+        };
+        /**
+         * CsvHeaderOut
+         * @description Hints from the optional ``#key:value`` lines above the table.
+         */
+        CsvHeaderOut: {
+            /** Columns */
+            columns?: string[] | null;
+            /** Deck */
+            deck?: string | null;
+            /** Deck Column */
+            deck_column?: number | null;
+            /** Guid Column */
+            guid_column?: number | null;
+            /** Note Type */
+            note_type?: string | null;
+            /** Notetype Column */
+            notetype_column?: number | null;
+            /** Priority Column */
+            priority_column?: number | null;
+            /** Retention Column */
+            retention_column?: number | null;
+            /** Separator */
+            separator?: string | null;
+            /** Separator Label */
+            separator_label?: string | null;
+            /** Tags */
+            tags?: string[];
+            /** Tags Column */
+            tags_column?: number | null;
+            /** Warnings */
+            warnings?: string[];
+        };
         /** CsvImportSchema */
         CsvImportSchema: {
             /** Content */
             content: string;
             /**
+             * Create Missing Decks
+             * @default true
+             */
+            create_missing_decks: boolean;
+            /** Deck Column */
+            deck_column?: number | null;
+            /**
              * Deck Id
              * Format: uuid
              */
             deck_id: string;
+            /** Deck Path */
+            deck_path?: string | null;
             /**
              * Default Priority
              * @default 3
@@ -4228,13 +4733,17 @@ export interface components {
              * @default update
              * @enum {string}
              */
-            existing_notes: "update" | "ignore" | "duplicate";
+            existing_notes: "update" | "ignore" | "preserve" | "duplicate";
             /** Field Columns */
             field_columns: (number | null)[];
+            /** First Row Header */
+            first_row_header?: boolean | null;
             /** Guid Column */
             guid_column?: number | null;
             /** Has Header */
             has_header?: boolean | null;
+            /** Html */
+            html?: boolean | null;
             /**
              * Match Scope
              * @default notetype
@@ -4243,14 +4752,29 @@ export interface components {
             match_scope: "notetype" | "notetype_and_deck";
             /** Note Type */
             note_type: string;
+            /** Notetype Column */
+            notetype_column?: number | null;
             /** Option Columns */
             option_columns?: components["schemas"]["CsvOptionColumnSchema"][];
             /** Priority Column */
             priority_column?: number | null;
+            /** Progress Id */
+            progress_id?: string | null;
             /** Retention Column */
             retention_column?: number | null;
+            /**
+             * Single Transaction
+             * @default true
+             */
+            single_transaction: boolean;
             /** Tag All */
             tag_all?: string[];
+            /**
+             * Tag Separator
+             * @default semicolon
+             * @enum {string}
+             */
+            tag_separator: "semicolon" | "whitespace";
             /** Tag Updated */
             tag_updated?: string[];
             /** Tags Column */
@@ -4277,8 +4801,11 @@ export interface components {
             format: "csv";
             /** Has Header */
             has_header: boolean;
+            header?: components["schemas"]["CsvHeaderOut"] | null;
             /** Preview */
             preview: string[][];
+            /** Profiles */
+            profiles?: components["schemas"]["CsvColumnProfileOut"][];
             /** Warnings */
             warnings: string[];
         };
@@ -4451,14 +4978,19 @@ export interface components {
             delimiter: string;
             /**
              * Format
-             * @default full
+             * @default qa
              * @enum {string}
              */
-            format: "full" | "simple";
+            format: "qa" | "simple";
+            /**
+             * Include Guid
+             * @default true
+             */
+            include_guid: boolean;
             /** Note Type */
             note_type?: string | null;
             /** Scope */
-            scope: components["schemas"]["NotesScope"] | components["schemas"]["SearchScope"];
+            scope: components["schemas"]["CollectionScope"] | components["schemas"]["DeckScope"] | components["schemas"]["NotesScope"] | components["schemas"]["SearchScope"];
         };
         /** ExportJsonRequest */
         ExportJsonRequest: {
@@ -4562,6 +5094,11 @@ export interface components {
              */
             include_media: boolean;
             /**
+             * Include Presets
+             * @default true
+             */
+            include_presets: boolean;
+            /**
              * Mode
              * @default full
              * @enum {string}
@@ -4583,13 +5120,18 @@ export interface components {
             /** Exported At */
             exported_at: string;
             /**
-             * Format
-             * @default fsz
-             * @constant
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
              */
-            format: "fsz";
+            format: "fsz" | "fszd";
             /** Format Version */
             format_version: number;
+            /**
+             * Kind
+             * @default collection
+             * @enum {string}
+             */
+            kind: "collection" | "deck" | "notes";
             /** Media Bytes */
             media_bytes: number;
             /** Media Count */
@@ -4605,8 +5147,13 @@ export interface components {
             notes_preview?: components["schemas"]["InspectNotePreviewOut"][];
             /** Schema Version */
             schema_version: number;
+            /** Scope */
+            scope?: {
+                [key: string]: unknown;
+            } | null;
             /** Sections */
             sections?: components["schemas"]["FszSectionOut"][];
+            set?: components["schemas"]["SplitSetOut"] | null;
             /** Warnings */
             warnings?: string[];
         };
@@ -4636,30 +5183,78 @@ export interface components {
             /** Review Logs */
             review_logs: number;
         };
+        /** FszcExportRequest */
+        FszcExportRequest: {
+            /** Deck Path */
+            deck_path?: string | null;
+            /**
+             * Include Media
+             * @default true
+             */
+            include_media: boolean;
+            /** Qbank Id */
+            qbank_id: string;
+            /** Scope */
+            scope: components["schemas"]["CollectionScope"] | components["schemas"]["DeckScope"] | components["schemas"]["NotesScope"] | components["schemas"]["SearchScope"];
+            /** Year */
+            year: string;
+        };
+        /** FszcExportSummaryOut */
+        FszcExportSummaryOut: {
+            /**
+             * Media Count
+             * @default 0
+             */
+            media_count: number;
+            /** Note Type */
+            note_type?: string | null;
+            /** Records */
+            records: number;
+        };
+        /** FszcExportSummaryRequest */
+        FszcExportSummaryRequest: {
+            /** Scope */
+            scope: components["schemas"]["CollectionScope"] | components["schemas"]["DeckScope"] | components["schemas"]["NotesScope"] | components["schemas"]["SearchScope"];
+        };
         /** FszcInspectOut */
         FszcInspectOut: {
             /** Container Size */
             container_size: number;
+            /** Deck Path */
+            deck_path?: string | null;
             /** Errors */
             errors?: components["schemas"]["FszcRecordIssueOut"][];
             /** Field Names */
             field_names: string[];
             /**
-             * Format
-             * @default fszc
-             * @constant
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
              */
             format: "fszc";
             /** Format Version */
             format_version: number;
+            /** Matched Note Type Key */
+            matched_note_type_key?: string | null;
             /** Media Bytes */
             media_bytes: number;
             /** Media Count */
             media_count: number;
+            /** Note Type Fields */
+            note_type_fields?: string[];
             /** Note Type Hint */
             note_type_hint: string;
+            /**
+             * Note Type Name
+             * @default
+             */
+            note_type_name: string;
             /** Note Types */
             note_types?: components["schemas"]["FszcNoteTypeOut"][];
+            /**
+             * Qbank Id
+             * @default
+             */
+            qbank_id: string;
             /** Record Count */
             record_count: number;
             /**
@@ -4669,10 +5264,16 @@ export interface components {
             records_without_source: number;
             /** Samples */
             samples?: components["schemas"]["FszcRecordSampleOut"][];
+            set?: components["schemas"]["SplitSetOut"] | null;
             /** Source */
             source?: string | null;
             /** Warnings */
             warnings?: string[];
+            /**
+             * Year
+             * @default
+             */
+            year: string;
         };
         /** FszcNoteTypeOut */
         FszcNoteTypeOut: {
@@ -4747,6 +5348,29 @@ export interface components {
             source_id?: string | null;
             /** Tags */
             tags?: string[];
+        };
+        /** FszdExportRequest */
+        FszdExportRequest: {
+            /**
+             * Include Media
+             * @default true
+             */
+            include_media: boolean;
+            /**
+             * Include Presets
+             * @default true
+             */
+            include_presets: boolean;
+            /**
+             * Mode
+             * @default full
+             * @enum {string}
+             */
+            mode: "full" | "fresh";
+            /** Progress Id */
+            progress_id?: string | null;
+            /** Scope */
+            scope: components["schemas"]["DeckScope"] | components["schemas"]["NotesScope"] | components["schemas"]["SearchScope"];
         };
         /** FutureDueDayOut */
         FutureDueDayOut: {
@@ -4956,6 +5580,52 @@ export interface components {
             /** Success Rate */
             success_rate: number | null;
         };
+        /** ImportDetailOut */
+        ImportDetailOut: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "new" | "updated" | "skipped" | "failed";
+            /** Code */
+            code?: string | null;
+            /** Deck */
+            deck?: string | null;
+            /** Guid */
+            guid?: string | null;
+            /** Message */
+            message?: string | null;
+            /** Note Id */
+            note_id?: string | null;
+            /** Note Type */
+            note_type?: string | null;
+            /** Row */
+            row?: number | null;
+        };
+        /** ImportGroupOut */
+        ImportGroupOut: {
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /** Details */
+            details?: components["schemas"]["ImportDetailOut"][];
+            /** Note Ids */
+            note_ids?: string[];
+            /**
+             * Note Ids Total
+             * @default 0
+             */
+            note_ids_total: number;
+        };
+        /** ImportGroupsOut */
+        ImportGroupsOut: {
+            failed?: components["schemas"]["ImportGroupOut"];
+            new?: components["schemas"]["ImportGroupOut"];
+            skipped?: components["schemas"]["ImportGroupOut"];
+            updated?: components["schemas"]["ImportGroupOut"];
+        };
         /** ImportInspectSchema */
         ImportInspectSchema: {
             /** Content */
@@ -4996,6 +5666,8 @@ export interface components {
             counts?: {
                 [key: string]: number;
             };
+            /** Details */
+            details?: components["schemas"]["ImportDetailOut"][];
             /** Errors */
             errors?: components["schemas"]["ImportIssueOut"][];
             /**
@@ -5012,7 +5684,8 @@ export interface components {
              * Format
              * @enum {string}
              */
-            format: "csv" | "notes-json" | "library-json" | "fszc" | "fsz";
+            format: "csv" | "library-json" | "fszc" | "fsz" | "fszd";
+            groups?: components["schemas"]["ImportGroupsOut"] | null;
             /**
              * Ignored
              * @default 0
@@ -5020,6 +5693,13 @@ export interface components {
             ignored: number;
             /** Mode */
             mode?: string | null;
+            /** Report Id */
+            report_id?: string | null;
+            /**
+             * Rolled Back
+             * @default false
+             */
+            rolled_back: boolean;
             /**
              * Skipped
              * @default 0
@@ -5145,7 +5825,7 @@ export interface components {
              * @default update
              * @enum {string}
              */
-            existing_notes: "update" | "ignore" | "duplicate";
+            existing_notes: "update" | "ignore" | "preserve" | "duplicate";
             /**
              * Match Scope
              * @default notetype
@@ -6184,68 +6864,6 @@ export interface components {
             /** Tags */
             tags?: string[] | null;
         };
-        /** NotesJsonImportSchema */
-        NotesJsonImportSchema: {
-            /** Content */
-            content: string;
-            /**
-             * Deck Id
-             * Format: uuid
-             */
-            deck_id: string;
-            /**
-             * Default Priority
-             * @default 3
-             */
-            default_priority: number;
-            /** Default Retention */
-            default_retention?: number | null;
-            /**
-             * Existing Notes
-             * @default update
-             * @enum {string}
-             */
-            existing_notes: "update" | "ignore" | "duplicate";
-            /**
-             * Match Scope
-             * @default notetype
-             * @enum {string}
-             */
-            match_scope: "notetype" | "notetype_and_deck";
-            /** Note Type */
-            note_type: string;
-            /** Tag All */
-            tag_all?: string[];
-            /** Tag Updated */
-            tag_updated?: string[];
-        };
-        /** NotesJsonInspectOut */
-        NotesJsonInspectOut: {
-            /** Deck Hint */
-            deck_hint?: string | null;
-            /** Declared Fields */
-            declared_fields: string[];
-            /**
-             * Field Form
-             * @enum {string}
-             */
-            field_form: "object" | "array";
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            format: "notes-json";
-            /** Format Version */
-            format_version: number;
-            /** Note Count */
-            note_count: number;
-            /** Note Type Hint */
-            note_type_hint?: string | null;
-            /** Notes Preview */
-            notes_preview: components["schemas"]["InspectNotePreviewOut"][];
-            /** Warnings */
-            warnings?: string[];
-        };
         /** NotesScope */
         NotesScope: {
             /**
@@ -6257,6 +6875,59 @@ export interface components {
             note_guids?: string[];
             /** Note Ids */
             note_ids?: string[];
+        };
+        /** NotesTableRequest */
+        NotesTableRequest: {
+            /**
+             * Delimiter
+             * @default
+             */
+            delimiter: string;
+            /**
+             * Html
+             * @default true
+             */
+            html: boolean;
+            /**
+             * Include Deck
+             * @default false
+             */
+            include_deck: boolean;
+            /**
+             * Include Guid
+             * @default true
+             */
+            include_guid: boolean;
+            /**
+             * Include Note Type
+             * @default false
+             */
+            include_note_type: boolean;
+            /**
+             * Include Priority
+             * @default true
+             */
+            include_priority: boolean;
+            /**
+             * Include Retention
+             * @default true
+             */
+            include_retention: boolean;
+            /**
+             * Include Tags
+             * @default true
+             */
+            include_tags: boolean;
+            /** Note Type */
+            note_type?: string | null;
+            /** Scope */
+            scope: components["schemas"]["CollectionScope"] | components["schemas"]["DeckScope"] | components["schemas"]["NotesScope"] | components["schemas"]["SearchScope"];
+            /**
+             * Tag Separator
+             * @default semicolon
+             * @enum {string}
+             */
+            tag_separator: "semicolon" | "whitespace";
         };
         /** OcclusionShapeOut */
         OcclusionShapeOut: {
@@ -7928,12 +8599,40 @@ export interface components {
              */
             updated_at: string;
         };
+        /** SetBeginOut */
+        SetBeginOut: {
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "fszc" | "fszd";
+            /** Part Count */
+            part_count: number;
+            /** Parts */
+            parts?: components["schemas"]["SplitSetPartOut"][];
+            /** Set Id */
+            set_id: string;
+        };
         /** SetProfilePasswordSchema */
         SetProfilePasswordSchema: {
             /** Current Password */
             current_password?: string | null;
             /** New Password */
             new_password: string;
+        };
+        /** SetStagedOut */
+        SetStagedOut: {
+            /**
+             * Complete
+             * @default false
+             */
+            complete: boolean;
+            /** Missing */
+            missing?: string[];
+            /** Set Id */
+            set_id: string;
+            /** Staged */
+            staged?: string[];
         };
         /** SettingsOut */
         SettingsOut: {
@@ -8169,6 +8868,48 @@ export interface components {
              */
             seed: number;
         };
+        /** SplitSetOut */
+        SplitSetOut: {
+            /** Archive Name */
+            archive_name: string;
+            /** Part */
+            part: number;
+            /** Part Count */
+            part_count: number;
+            /** Parts */
+            parts?: components["schemas"]["SplitSetPartOut"][];
+            /** Set Id */
+            set_id: string;
+        };
+        /** SplitSetPartOut */
+        SplitSetPartOut: {
+            /**
+             * Cards
+             * @default 0
+             */
+            cards: number;
+            /**
+             * Media Bytes
+             * @default 0
+             */
+            media_bytes: number;
+            /**
+             * Media Count
+             * @default 0
+             */
+            media_count: number;
+            /** Name */
+            name: string;
+            /**
+             * Notes
+             * @default 0
+             */
+            notes: number;
+            /** Sha256 */
+            sha256: string;
+            /** Size */
+            size: number;
+        };
         /** StaleResolutionSchema */
         StaleResolutionSchema: {
             /**
@@ -8279,6 +9020,13 @@ export interface components {
             max_tags?: number | null;
             /** Tag Min Similarity */
             tag_min_similarity?: number | null;
+        };
+        /** TableSummaryOut */
+        TableSummaryOut: {
+            /** Columns */
+            columns: number;
+            /** Rows */
+            rows: number;
         };
         /** TagOut */
         TagOut: {
@@ -10410,18 +11158,18 @@ export interface operations {
             };
         };
     };
-    export_csv_v1_export_csv_get: {
+    export_cards_table_v1_export_cards_table_post: {
         parameters: {
-            query?: {
-                deck_id?: string | null;
-                note_type?: string | null;
-                delimiter?: string;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardsTableRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -10430,6 +11178,39 @@ export interface operations {
                 };
                 content: {
                     "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cards_table_summary_v1_export_cards_table_summary_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardsTableRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableSummaryOut"];
                 };
             };
             /** @description Validation Error */
@@ -10604,6 +11385,169 @@ export interface operations {
             };
         };
     };
+    export_fszc_v1_export_fszc_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FszcExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fszc_export_summary_v1_export_fszc_summary_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FszcExportSummaryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszcExportSummaryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_fszd_v1_export_fszd_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FszdExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_fszd_progress_v1_export_fszd_progress__progress_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import progress id */
+                progress_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszcProgressOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_export_fszd_v1_export_fszd_progress__progress_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import progress id */
+                progress_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszcProgressOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     export_json_v1_export_json_get: {
         parameters: {
             query?: never;
@@ -10679,6 +11623,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoteTypeDocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_notes_table_v1_export_notes_table_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotesTableRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    notes_table_summary_v1_export_notes_table_summary_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotesTableRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableSummaryOut"];
                 };
             };
             /** @description Validation Error */
@@ -10895,6 +11905,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    csv_progress_v1_import_csv_progress__progress_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import progress id */
+                progress_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszcProgressOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_csv_progress_v1_import_csv_progress__progress_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import progress id */
+                progress_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszcProgressOut"];
                 };
             };
             /** @description Validation Error */
@@ -11168,6 +12242,136 @@ export interface operations {
             };
         };
     };
+    import_fszd_v1_import_fszd_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_fszd_v1_import_fszd_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_fszd_v1_import_fszd_inspect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_inspect_fszd_v1_import_fszd_inspect_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszInspectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_fszd_progress_v1_import_fszd_progress__progress_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import progress id */
+                progress_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszcProgressOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_import_fszd_v1_import_fszd_progress__progress_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import progress id */
+                progress_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszcProgressOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     inspect_import_v1_import_inspect_post: {
         parameters: {
             query?: never;
@@ -11187,7 +12391,40 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CsvInspectOut"] | components["schemas"]["NotesJsonInspectOut"] | components["schemas"]["LibraryJsonInspectOut"];
+                    "application/json": components["schemas"]["CsvInspectOut"] | components["schemas"]["LibraryJsonInspectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_import_file_v1_import_inspect_file_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_inspect_import_file_v1_import_inspect_file_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvInspectOut"] | components["schemas"]["LibraryJsonInspectOut"] | components["schemas"]["FszInspectOut"] | components["schemas"]["FszcInspectOut"];
                 };
             };
             /** @description Validation Error */
@@ -11300,7 +12537,69 @@ export interface operations {
             };
         };
     };
-    import_notes_json_v1_import_notes_json_post: {
+    get_import_report_v1_import_reports__report_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_import_report_log_v1_import_reports__report_id__log_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    begin_set_import_v1_import_set_begin_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -11309,7 +12608,102 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NotesJsonImportSchema"];
+                "multipart/form-data": components["schemas"]["Body_begin_set_import_v1_import_set_begin_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetBeginOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_set_import_v1_import_set__set_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetStagedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_set_import_v1_import_set__set_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    commit_set_import_v1_import_set__set_id__commit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["Body_commit_set_import_v1_import_set__set_id__commit_post"];
             };
         };
         responses: {
@@ -11320,6 +12714,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_set_part_v1_import_set__set_id__parts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_add_set_part_v1_import_set__set_id__parts_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetStagedOut"];
                 };
             };
             /** @description Validation Error */

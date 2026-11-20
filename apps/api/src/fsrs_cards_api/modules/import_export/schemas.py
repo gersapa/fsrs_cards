@@ -7,9 +7,42 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-ExistingNotes = Literal["update", "ignore", "duplicate"]
+ExistingNotes = Literal["update", "ignore", "preserve", "duplicate"]
 MatchScope = Literal["notetype", "notetype_and_deck"]
-CsvExportFormat = Literal["full", "simple"]
+TagSeparator = Literal["semicolon", "whitespace"]
+
+
+class SplitSetPartOut(BaseModel):
+    name: str
+    size: int
+    sha256: str
+    notes: int = 0
+    cards: int = 0
+    media_count: int = 0
+    media_bytes: int = 0
+
+
+class SplitSetOut(BaseModel):
+    set_id: str
+    archive_name: str
+    part: int
+    part_count: int
+    parts: list[SplitSetPartOut] = Field(default_factory=list)
+
+
+class SetBeginOut(BaseModel):
+    set_id: str
+    format: Literal["fszc", "fszd"]
+    part_count: int
+    parts: list[SplitSetPartOut] = Field(default_factory=list)
+
+
+class SetStagedOut(BaseModel):
+    set_id: str
+    staged: list[str] = Field(default_factory=list)
+    missing: list[str] = Field(default_factory=list)
+    complete: bool = False
+CsvExportFormat = Literal["qa", "simple"]
 
 
 class CollectionScope(BaseModel):
@@ -34,9 +67,13 @@ class NotesScope(BaseModel):
 
 
 ExportScopeType = CollectionScope | DeckScope | SearchScope | NotesScope
-CsvExportScopeType = NotesScope | SearchScope
+CsvExportScopeType = (
+    CollectionScope | DeckScope | NotesScope | SearchScope
+)
+DeckExportScopeType = DeckScope | NotesScope | SearchScope
 ExportScope = Annotated[ExportScopeType, Field(discriminator="kind")]
 CsvExportScope = Annotated[CsvExportScopeType, Field(discriminator="kind")]
+DeckExportScope = Annotated[DeckExportScopeType, Field(discriminator="kind")]
 
 
 class ExportJsonRequest(BaseModel):
@@ -47,7 +84,33 @@ class ExportCsvRequest(BaseModel):
     scope: CsvExportScope
     note_type: str | None = Field(default=None, max_length=40)
     delimiter: str = Field(",", min_length=1, max_length=1)
-    format: CsvExportFormat = "full"
+    format: CsvExportFormat = "qa"
+    include_guid: bool = True
+
+
+class NotesTableRequest(BaseModel):
+    scope: CsvExportScope
+    note_type: str | None = Field(default=None, max_length=40)
+    delimiter: str = Field("\t", min_length=1, max_length=1)
+    html: bool = True
+    include_note_type: bool = False
+    include_deck: bool = False
+    include_tags: bool = True
+    include_guid: bool = True
+    include_priority: bool = True
+    include_retention: bool = True
+    tag_separator: TagSeparator = "semicolon"
+
+
+class CardsTableRequest(BaseModel):
+    scope: CsvExportScope
+    delimiter: str = Field("\t", min_length=1, max_length=1)
+    html: bool = True
+
+
+class TableSummaryOut(BaseModel):
+    rows: int
+    columns: int
 
 
 class ImportInspectSchema(BaseModel):
@@ -64,6 +127,45 @@ class InspectColumnOut(BaseModel):
     samples: list[str]
 
 
+class CsvHeaderOut(BaseModel):
+    """Hints from the optional ``#key:value`` lines above the table."""
+
+    separator: str | None = None
+    separator_label: str | None = None
+    note_type: str | None = None
+    deck: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    columns: list[str] | None = None
+    guid_column: int | None = None
+    tags_column: int | None = None
+    priority_column: int | None = None
+    retention_column: int | None = None
+    notetype_column: int | None = None
+    deck_column: int | None = None
+    warnings: list[str] = Field(default_factory=list)
+
+
+class CsvColumnProfileValueOut(BaseModel):
+    value: str
+    count: int
+    samples: list[list[str]]
+
+
+class CsvColumnProfileOut(BaseModel):
+    """A low-cardinality column, so the panel can preview one row per value.
+
+    ``total`` counts every distinct non-empty value; ``truncated`` means more
+    values exist than ``values`` carries. ``blank_count`` counts empty cells,
+    which the importer resolves with the selected note type.
+    """
+
+    column: int
+    values: list[CsvColumnProfileValueOut]
+    total: int
+    truncated: bool
+    blank_count: int
+
+
 class CsvInspectOut(BaseModel):
     format: Literal["csv"] = "csv"
     delimiter: str
@@ -75,6 +177,8 @@ class CsvInspectOut(BaseModel):
     data_row_count: int
     blank_row_count: int
     warnings: list[str]
+    header: CsvHeaderOut | None = None
+    profiles: list[CsvColumnProfileOut] = Field(default_factory=list)
 
 
 class InspectNotePreviewOut(BaseModel):
@@ -82,18 +186,6 @@ class InspectNotePreviewOut(BaseModel):
     deck: str | None = None
     first_field: str
     tags: list[str] = Field(default_factory=list)
-
-
-class NotesJsonInspectOut(BaseModel):
-    format: Literal["notes-json"] = "notes-json"
-    format_version: int
-    field_form: Literal["object", "array"]
-    declared_fields: list[str]
-    note_count: int
-    notes_preview: list[InspectNotePreviewOut]
-    note_type_hint: str | None = None
-    deck_hint: str | None = None
-    warnings: list[str] = Field(default_factory=list)
 
 
 class LibraryJsonInspectOut(BaseModel):
@@ -112,7 +204,7 @@ class LibraryJsonInspectOut(BaseModel):
 
 
 ImportInspectOut = Annotated[
-    CsvInspectOut | NotesJsonInspectOut | LibraryJsonInspectOut,
+    CsvInspectOut | LibraryJsonInspectOut,
     Field(discriminator="format"),
 ]
 
@@ -126,13 +218,20 @@ class CsvImportSchema(BaseModel):
     content: str
     note_type: str = Field(min_length=1, max_length=40)
     deck_id: UUID
+    deck_path: str | None = Field(default=None, max_length=1000)
+    create_missing_decks: bool = True
     field_columns: list[int | None]
     delimiter: str | None = Field(default=None, min_length=1, max_length=1)
     has_header: bool | None = None
+    first_row_header: bool | None = None
     guid_column: int | None = Field(default=None, ge=0)
     tags_column: int | None = Field(default=None, ge=0)
     priority_column: int | None = Field(default=None, ge=0)
     retention_column: int | None = Field(default=None, ge=0)
+    notetype_column: int | None = Field(default=None, ge=0)
+    deck_column: int | None = Field(default=None, ge=0)
+    tag_separator: TagSeparator = "semicolon"
+    html: bool | None = None
     option_columns: list[CsvOptionColumnSchema] = Field(default_factory=list)
     existing_notes: ExistingNotes = "update"
     match_scope: MatchScope = "notetype"
@@ -140,18 +239,8 @@ class CsvImportSchema(BaseModel):
     tag_updated: list[str] = Field(default_factory=list)
     default_priority: int = Field(default=3, ge=1, le=5)
     default_retention: float | None = Field(default=None, ge=0.80, le=0.97)
-
-
-class NotesJsonImportSchema(BaseModel):
-    content: str
-    note_type: str = Field(min_length=1, max_length=40)
-    deck_id: UUID
-    existing_notes: ExistingNotes = "update"
-    match_scope: MatchScope = "notetype"
-    tag_all: list[str] = Field(default_factory=list)
-    tag_updated: list[str] = Field(default_factory=list)
-    default_priority: int = Field(default=3, ge=1, le=5)
-    default_retention: float | None = Field(default=None, ge=0.80, le=0.97)
+    single_transaction: bool = True
+    progress_id: str | None = Field(default=None, max_length=64)
 
 
 class LibraryJsonImportSchema(BaseModel):
@@ -190,6 +279,12 @@ class FszcInspectOut(BaseModel):
     format: Literal["fszc"] = "fszc"
     format_version: int
     note_type_hint: str
+    note_type_name: str = ""
+    note_type_fields: list[str] = Field(default_factory=list)
+    matched_note_type_key: str | None = None
+    qbank_id: str = ""
+    year: str = ""
+    deck_path: str | None = None
     record_count: int
     media_count: int
     media_bytes: int
@@ -201,11 +296,13 @@ class FszcInspectOut(BaseModel):
     samples: list[FszcRecordSampleOut] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     errors: list[FszcRecordIssueOut] = Field(default_factory=list)
+    set: SplitSetOut | None = None
 
 
 class FszcImportOptionsSchema(BaseModel):
-    note_type: str = Field(min_length=1, max_length=40)
+    note_type: str | None = Field(default=None, max_length=40)
     deck_id: UUID
+    deck_path: str | None = Field(default=None, max_length=1000)
     existing_notes: ExistingNotes = "update"
     match_scope: MatchScope = "notetype"
     tag_all: list[str] = Field(default_factory=list)
@@ -236,9 +333,35 @@ class ImportIssueOut(BaseModel):
     field: str | None = None
 
 
+class ImportDetailOut(BaseModel):
+    row: int | None = None
+    action: Literal["new", "updated", "skipped", "failed"]
+    note_id: UUID | None = None
+    guid: str | None = None
+    note_type: str | None = None
+    deck: str | None = None
+    code: str | None = None
+    message: str | None = None
+
+
+class ImportGroupOut(BaseModel):
+    count: int = 0
+    note_ids: list[UUID] = Field(default_factory=list)
+    note_ids_total: int = 0
+    details: list[ImportDetailOut] = Field(default_factory=list)
+
+
+class ImportGroupsOut(BaseModel):
+    new: ImportGroupOut = Field(default_factory=ImportGroupOut)
+    updated: ImportGroupOut = Field(default_factory=ImportGroupOut)
+    skipped: ImportGroupOut = Field(default_factory=ImportGroupOut)
+    failed: ImportGroupOut = Field(default_factory=ImportGroupOut)
+
+
 class ImportReportOut(BaseModel):
-    format: Literal["csv", "notes-json", "library-json", "fszc", "fsz"]
+    format: Literal["csv", "library-json", "fszc", "fsz", "fszd"]
     mode: str | None = None
+    report_id: str | None = None
     added: int = 0
     updated: int = 0
     unchanged: int = 0
@@ -246,11 +369,14 @@ class ImportReportOut(BaseModel):
     skipped: int = 0
     total_rows: int = 0
     cancelled: bool = False
+    rolled_back: bool = False
     counts: dict[str, int] = Field(default_factory=dict)
     errors: list[ImportIssueOut] = Field(default_factory=list)
     errors_total: int = 0
     errors_truncated: bool = False
     warnings: list[ImportIssueOut] = Field(default_factory=list)
+    details: list[ImportDetailOut] = Field(default_factory=list)
+    groups: ImportGroupsOut | None = None
 
 
 # -- full collection archive (.fsz) ------------------------------------------
@@ -259,7 +385,34 @@ class ImportReportOut(BaseModel):
 class FszExportRequest(BaseModel):
     mode: Literal["full", "fresh"] = "full"
     include_media: bool = True
+    include_presets: bool = True
     progress_id: str | None = Field(default=None, max_length=64)
+
+
+class FszdExportRequest(BaseModel):
+    scope: DeckExportScope
+    mode: Literal["full", "fresh"] = "full"
+    include_media: bool = True
+    include_presets: bool = True
+    progress_id: str | None = Field(default=None, max_length=64)
+
+
+class FszcExportRequest(BaseModel):
+    scope: CsvExportScope
+    qbank_id: str = Field(min_length=1, max_length=64)
+    year: str = Field(pattern=r"^\d{4}$")
+    deck_path: str | None = Field(default=None, max_length=1000)
+    include_media: bool = True
+
+
+class FszcExportSummaryOut(BaseModel):
+    records: int
+    note_type: str | None = None
+    media_count: int = 0
+
+
+class FszcExportSummaryRequest(BaseModel):
+    scope: CsvExportScope
 
 
 class FszSummaryOut(BaseModel):
@@ -279,11 +432,13 @@ class FszSectionOut(BaseModel):
 
 
 class FszInspectOut(BaseModel):
-    format: Literal["fsz"] = "fsz"
+    format: Literal["fsz", "fszd"] = "fsz"
     format_version: int
     schema_version: int
     exported_at: str
     mode: Literal["full", "fresh"]
+    kind: Literal["collection", "deck", "notes"] = "collection"
+    scope: dict[str, Any] | None = None
     counts: dict[str, int] = Field(default_factory=dict)
     media_included: bool
     media_count: int
@@ -293,6 +448,7 @@ class FszInspectOut(BaseModel):
     sections: list[FszSectionOut] = Field(default_factory=list)
     notes_preview: list[InspectNotePreviewOut] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    set: SplitSetOut | None = None
 
 
 class FszImportOptionsSchema(BaseModel):
@@ -301,6 +457,15 @@ class FszImportOptionsSchema(BaseModel):
     match_scope: MatchScope = "notetype"
     tag_all: list[str] = Field(default_factory=list)
     tag_updated: list[str] = Field(default_factory=list)
+    include_learning_progress: bool = True
+    notes_update: Literal["newer", "always", "never"] | None = None
+    note_types_update: Literal["newer", "always", "never"] = "newer"
+
+
+FileInspectOut = Annotated[
+    CsvInspectOut | LibraryJsonInspectOut | FszInspectOut | FszcInspectOut,
+    Field(discriminator="format"),
+]
 
 
 # -- portable note type files ------------------------------------------------

@@ -9,6 +9,7 @@ date: "2026-11-03"
 
 - **Status:** Accepted
 - **Date:** 2026-11-03
+- **Amended:** 2026-11-19 — Library JSON is API-only in the UI; the notes/cards table exports replace the positional CSV surface (ADR 0156).
 - **Amends:** ADR 0011 (export scope) and ADR 0052 (export was left unchanged in the import slice).
 - **Related:** ADR 0053, ADR 0055, and `docs/architecture/synchronization.md`.
 

@@ -110,6 +110,73 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-11-19-transfer-redesign
+
+- **Slice:** Import/export redesign, slices 0–12 (ADRs 0156, 0157)
+- **Owner:** fsrs-cards-transfer-redesign
+- **Status:** closed
+- **Integrator:** fsrs-cards-transfer-redesign
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/modules/import_export/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/import_export/`
+  - `apps/api/src/fsrs_cards_api/modules/content/`
+  - `apps/api/tests/unit/import_export/`
+  - `apps/api/tests/integration/transfer/`
+  - `apps/api/tests/integration/content/`
+  - `scripts/split_fszc.py`
+  - `scripts/split_fszd.py`
+  - `scripts/make_fszc_sample.py`
+  - `scripts/make_fszc_set_sample.py`
+  - `packages/api-client/src/client.ts`
+  - `packages/api-client/tests/client.test.ts`
+  - `apps/workbench/src/panels/transfer/`
+  - `apps/workbench/src/panels/browse/`
+  - `apps/workbench/src/noteEditor/NoteEditor.tsx`
+  - `apps/workbench/src/shell/transferExport.ts`
+  - `apps/workbench/src/shell/browseNotesIntent.ts`
+  - `apps/workbench/src/shell/ExportMenu.tsx`
+  - `apps/workbench/src/shell/events.ts`
+  - `apps/workbench/src/shell/Workbench.tsx`
+  - `apps/workbench/src/shell/deckTree/DeckTreeProvider.tsx`
+  - `apps/workbench/src/platform/saveStream.ts`
+  - `apps/workbench/src/platform/saveLocation.ts`
+  - `apps/workbench/src/platform/types.ts`
+  - `apps/workbench/src/platform/browser.ts`
+  - `apps/workbench/src/platform/tauri.ts`
+  - `apps/workbench/tests/`
+  - `apps/workbench/e2e/`
+  - `docs/decisions/0156-unified-transfer-surface.md`
+  - `docs/decisions/0157-uworld-v2-and-split-sets.md`
+  - `docs/tasks/slices/2026-11-19-transfer-redesign*.md`
+  - `docs/help/transfer.md`
+  - `docs/architecture/database.md`
+  - `docs/architecture/workbench.md`
+  - `docs/architecture/overview.md`
+  - `docs/architecture/synchronization.md`
+  - `docs/product/PROJECT_BRIEF.md`
+  - `docs/testing.md`
+  - `CLAUDE.md`
+- **Shared files needed (no write):**
+  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-transfer-redesign
+  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-transfer-redesign
+  - `docs/tasks/ownership.md` — integrator: fsrs-cards-transfer-redesign
+  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-transfer-redesign
+  - `docs/tasks/delivered-log.md` — integrator: fsrs-cards-transfer-redesign
+  - `docs/README.md` — integrator: fsrs-cards-transfer-redesign
+  - `docs/decisions/README.md` — integrator: fsrs-cards-transfer-redesign
+  - `apps/api/tests/architecture/` — integrator: fsrs-cards-transfer-redesign
+- **Scoped verification:**
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `cd apps/api && uv run pytest tests/unit/import_export tests/integration/transfer tests/integration/content -q`
+  - `pnpm openapi:export && pnpm client:generate && pnpm client:typecheck && pnpm client:test`
+  - `pnpm ci:frontend`
+  - `cd apps/workbench && pnpm exec playwright test e2e/transfer.spec.ts e2e/transfer-fsz.spec.ts e2e/transfer-fszd.spec.ts e2e/transfer-fszc.spec.ts e2e/transfer-fszc-set.spec.ts e2e/transfer-report.spec.ts e2e/import-review.spec.ts`
+  - `pnpm docs:generate && pnpm docs:check`
+  - `cd apps/api && uv run pytest tests/architecture/test_documentation.py tests/test_openapi_snapshot.py -q`
+- **Integration request:** Delivered 2026-11-19 on branch `transfer-redesign`
+  (`466b72e..2f947c7`, plus the documentation commit). Evidence and per-slice commits are in
+  `docs/tasks/slices/2026-11-19-transfer-redesign.md`.
+
 ### WS-2026-11-18-content-recycle-bin
 
 - **Slice:** Slice 32 — Cards and notes Recycle Bin (ADR 0152)
@@ -201,6 +268,8 @@ stale active record.
   - `apps/workbench/src/platform/download.ts`
   - `apps/workbench/tests/`
   - `apps/workbench/e2e/transfer-fsz.spec.ts`
+  - `apps/workbench/e2e/transfer-fszd.spec.ts`
+  - `scripts/split_fszd.py`
   - `docs/decisions/0151-full-collection-archive.md`
   - `docs/tasks/slices/2026-11-17-full-collection-export.md`
   - `docs/architecture/database.md`
@@ -225,6 +294,7 @@ stale active record.
   - `cd apps/api && uv run pytest tests/unit/import_export tests/integration/transfer tests/integration/media -q`
   - `pnpm openapi:export && pnpm client:generate && pnpm client:typecheck && pnpm client:test`
   - `pnpm workbench:typecheck && pnpm workbench:test && pnpm workbench:build`
+  - `pnpm --filter @fsrs-cards/workbench e2e e2e/transfer-fszd.spec.ts`
   - `pnpm docs:generate && pnpm docs:check`
   - `cd apps/api && uv run pytest tests/architecture/test_documentation.py -q`
 - **Integration request:** integrated in the working tree on 2026-11-18. Backend full suite,

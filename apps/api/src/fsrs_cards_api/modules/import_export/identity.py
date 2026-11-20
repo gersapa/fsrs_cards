@@ -33,6 +33,7 @@ class MatchResult:
     warning: str | None = None
     error_code: str | None = None
     error_message: str | None = None
+    skip: bool = False
 
 
 class ImportCandidateIndex:
@@ -99,6 +100,10 @@ class ImportCandidateIndex:
         duplicate: bool,
     ) -> MatchResult:
         if duplicate:
+            # Duplicate mode always creates a fresh identity, but a supplied
+            # GUID that already exists must not be reused: skip the row.
+            if guid and (guid in self._by_guid or guid in self._guid_entries):
+                return MatchResult(skip=True)
             return MatchResult()
 
         if guid:
@@ -111,7 +116,8 @@ class ImportCandidateIndex:
                     return MatchResult(
                         error_code="guid_conflict",
                         error_message=(
-                            "the GUID belongs to a note of another type"
+                            "the GUID belongs to a note of another type "
+                            f"({entry.note_type_key})"
                         ),
                     )
                 if entry.deleted_at is not None:

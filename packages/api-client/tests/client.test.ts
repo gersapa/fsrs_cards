@@ -596,9 +596,7 @@ describe("createFsrsCardsClient", () => {
         JSON.stringify({
           format: url.includes("library-json")
             ? "library-json"
-            : url.includes("notes-json")
-              ? "notes-json"
-              : "csv",
+            : "csv",
           added: 2,
           updated: 0,
           unchanged: 0,
@@ -622,15 +620,22 @@ describe("createFsrsCardsClient", () => {
     });
 
     const csv = await client.exportCsv({
-      deckId: "deck-1",
+      scope: { kind: "deck", deck_id: "deck-1" },
       noteType: "basic",
       delimiter: "\t",
     });
     expect(csv).toContain("note_guid");
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/export/csv?deck_id=deck-1&note_type=basic&delimiter=%09",
+      "/api/v1/export/csv",
       expect.objectContaining({
-        headers: { Accept: "text/csv, text/tab-separated-values" },
+        method: "POST",
+        body: JSON.stringify({
+          scope: { kind: "deck", deck_id: "deck-1" },
+          note_type: "basic",
+          delimiter: "\t",
+          format: "qa",
+          include_guid: true,
+        }),
       }),
     );
 
@@ -663,6 +668,7 @@ describe("createFsrsCardsClient", () => {
           note_type: "basic",
           delimiter: ",",
           format: "simple",
+          include_guid: true,
         }),
       }),
     );
@@ -687,10 +693,13 @@ describe("createFsrsCardsClient", () => {
       content: "front,back\nQ,A\n",
       note_type: "basic",
       deck_id: "deck-1",
+      create_missing_decks: true,
       field_columns: [0, 1],
       existing_notes: "update",
       match_scope: "notetype",
       default_priority: 3,
+      single_transaction: true,
+      tag_separator: "semicolon",
     });
     expect(report.added).toBe(2);
     expect(fetchMock).toHaveBeenCalledWith(
@@ -701,25 +710,15 @@ describe("createFsrsCardsClient", () => {
           content: "front,back\nQ,A\n",
           note_type: "basic",
           deck_id: "deck-1",
+          create_missing_decks: true,
           field_columns: [0, 1],
           existing_notes: "update",
           match_scope: "notetype",
           default_priority: 3,
+          single_transaction: true,
+          tag_separator: "semicolon",
         }),
       }),
-    );
-
-    await client.importNotesJson({
-      content: "{}",
-      note_type: "basic",
-      deck_id: "deck-1",
-      existing_notes: "update",
-      match_scope: "notetype",
-      default_priority: 3,
-    });
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/import/notes-json",
-      expect.objectContaining({ method: "POST" }),
     );
 
     await client.importLibraryJson({
@@ -732,6 +731,91 @@ describe("createFsrsCardsClient", () => {
       "/api/v1/import/library-json",
       expect.objectContaining({ method: "POST" }),
     );
+  });
+
+  it("inspects files and reads stored import reports", async () => {
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, _init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/v1/import/inspect/file")) {
+          return new Response(
+            JSON.stringify({
+              format: "csv",
+              delimiter: ",",
+              delimiter_guessed: false,
+              has_header: true,
+              column_count: 2,
+              columns: [],
+              preview: [],
+              data_row_count: 1,
+              blank_row_count: 0,
+              warnings: [],
+              header: null,
+            }),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            },
+          );
+        }
+        if (url.endsWith("/log.csv")) {
+          return new Response("row,action\n", {
+            status: 200,
+            headers: { "Content-Type": "text/csv" },
+          });
+        }
+        if (url.includes("/v1/import/reports/")) {
+          return new Response(
+            JSON.stringify({
+              format: "csv",
+              added: 1,
+              updated: 0,
+              unchanged: 0,
+              ignored: 0,
+              skipped: 0,
+              total_rows: 1,
+              cancelled: false,
+              rolled_back: false,
+              counts: {},
+              errors: [],
+              errors_total: 0,
+              errors_truncated: false,
+              warnings: [],
+            }),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            },
+          );
+        }
+        throw new Error(`unexpected request ${url}`);
+      },
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const file = new File(["front,back\nQ,A\n"], "notes.csv", {
+      type: "text/csv",
+    });
+    const inspection = await client.inspectImportFile(file, {
+      noteType: "basic",
+      hasHeader: true,
+    });
+    expect(inspection.format).toBe("csv");
+    const request = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
+    const form = request?.body as FormData;
+    expect(form.get("note_type")).toBe("basic");
+    expect(form.get("has_header")).toBe("true");
+
+    const report = await client.getImportReport("a".repeat(32));
+    expect(report.added).toBe(1);
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(
+      `/api/v1/import/reports/${"a".repeat(32)}`,
+    );
+
+    const log = await client.getImportReportLog("a".repeat(32));
+    expect(log).toContain("row,action");
   });
 
   it("sends the configured bearer token on JSON and text requests", async () => {
@@ -760,13 +844,15 @@ describe("createFsrsCardsClient", () => {
       }),
     );
 
-    await client.exportCsv();
+    await client.exportCsv({ scope: { kind: "collection" } });
     expect(fetchMock).toHaveBeenLastCalledWith(
-      "http://127.0.0.1:43123/v1/export/csv?delimiter=%2C",
+      "http://127.0.0.1:43123/v1/export/csv",
       expect.objectContaining({
+        method: "POST",
         headers: {
           Accept: "text/csv, text/tab-separated-values",
           Authorization: "Bearer launch-token",
+          "Content-Type": "application/json",
         },
       }),
     );
@@ -2195,9 +2281,73 @@ describe("profile methods", () => {
     expect(JSON.parse(String(init.body))).toEqual({
       mode: "fresh",
       include_media: false,
+      include_presets: true,
       progress_id: "progress-1",
     });
     expect(response.headers.get("content-disposition")).toContain("collection.fsz");
+  });
+
+  it("posts the .fszd export scope and uses deck archive routes", async () => {
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) =>
+      url.endsWith("/v1/export/fszd")
+        ? new Response(new Uint8Array([80, 75]), {
+            status: 200,
+            headers: {
+              "Content-Type": "application/zip",
+              "Content-Disposition": 'attachment; filename="deck.fszd"',
+            },
+          })
+        : new Response("{}", {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+    const file = new File([new Uint8Array([80, 75])], "deck.fszd");
+
+    await client.exportFszd({
+      scope: {
+        kind: "deck",
+        deck_id: "deck-1",
+        include_subdecks: true,
+      },
+      mode: "full",
+      includeMedia: true,
+      progressId: "progress-3",
+    });
+    const exportInit = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(fetchMock.mock.calls[0]?.[0]).toContain("/v1/export/fszd");
+    expect(JSON.parse(String(exportInit.body))).toEqual({
+      scope: {
+        kind: "deck",
+        deck_id: "deck-1",
+        include_subdecks: true,
+      },
+      mode: "full",
+      include_media: true,
+      include_presets: true,
+      progress_id: "progress-3",
+    });
+
+    await client.inspectFszd(file);
+    await client.importFszd(
+      file,
+      { mode: "auto", existing_notes: "update" },
+      "progress-4",
+    );
+    expect(fetchMock.mock.calls[1]?.[0]).toContain(
+      "/v1/import/fszd/inspect",
+    );
+    expect(fetchMock.mock.calls[2]?.[0]).toContain("/v1/import/fszd");
+    const form = fetchMock.mock.calls[2]?.[1]?.body as FormData;
+    expect(form.get("progress_id")).toBe("progress-4");
+    expect(JSON.parse(String(form.get("options")))).toMatchObject({
+      mode: "auto",
+      existing_notes: "update",
+    });
   });
 
   it("inspects and imports a .fsz with multipart options", async () => {

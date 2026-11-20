@@ -15,7 +15,7 @@ backend is a FastAPI modular monolith over a portable SQLite library pair (Postg
 This is a fresh repository: do not import or copy code from the sibling `learning-app`;
 reuse its proven patterns only. Current state: v1 slices 0–19, desktop packaging, hosted
 identity, library safety, refinements, browser search, the browser column/metric/
-thumbnail/reschedule slices, image media, the Image Occlusion note type, read-only simulation, the Media Library browser, content-addressed media, tiered automatic backups, desktop local profiles, external backup reminders, Media Library maintenance (resizable columns/thumbnails, rename, Zotero-style tags, name+tag search, confirmed delete, Recycle Bin, context-aware tag suggestions with advanced settings), the specialized `.fszc` UWorld container import (including multi-volume sets), standalone note type export/import as a single `.fsznt` file, video/audio media, the 21-field Uworld Qbank exporter spec with source fill, 512-character nested note tags, and per-record `.fszc` import progress with cooperative cancel are complete. Active schema versions are in [Database](docs/architecture/database.md); the decision history is in the [ADR index](docs/decisions/README.md); [roadmap](docs/tasks/slice-roadmap.md) is the handoff.
+thumbnail/reschedule slices, image media, the Image Occlusion note type, read-only simulation, the Media Library browser, content-addressed media, tiered automatic backups, desktop local profiles, external backup reminders, Media Library maintenance (resizable columns/thumbnails, rename, Zotero-style tags, name+tag search, confirmed delete, Recycle Bin, context-aware tag suggestions with advanced settings), the unified Import/Export redesign (file-first mixed CSV, `.fsz`/`.fszd` archives, UWorld `.fszc` v2 with app export, notes/cards tables, unified import reports, and `partNN` atomic split sets), standalone note type export/import as a single `.fsznt` file, video/audio media, the 21-field Uworld Qbank exporter spec with source fill, 512-character nested note tags, and per-record import progress with cooperative cancel are complete. Active schema versions are in [Database](docs/architecture/database.md); the decision history is in the [ADR index](docs/decisions/README.md); [roadmap](docs/tasks/slice-roadmap.md) is the handoff.
 
 ## Read before you work
 
@@ -33,7 +33,7 @@ Every substantial session reads this file, [docs/SDLC-GOVERNANCE.md](docs/SDLC-G
 | Storage, schema, migrations, backups, media store | [Database](docs/architecture/database.md) | 0003, 0021, 0023, 0024, 0105, 0115, 0116, 0117, 0118, 0129 |
 | UI, panels, layout, events, assistant | [Workbench](docs/architecture/workbench.md), [Assistant](docs/architecture/assistant.md) | 0009, 0029, 0035–0044, 0051, 0059–0062 |
 | Note identity and future sync | [Synchronization](docs/architecture/synchronization.md) | 0053 |
-| Import/export formats and scopes | [Database](docs/architecture/database.md), [Transfer help](docs/help/transfer.md) | 0011, 0048, 0052, 0054, 0055 |
+| Import/export formats and scopes | [Database](docs/architecture/database.md), [Transfer help](docs/help/transfer.md) | 0011, 0048, 0052, 0054, 0055, 0125, 0132, 0137, 0151, 0153, 0154, 0155, 0156, 0157 |
 | Tests and verification | [Testing](docs/testing.md) | — |
 
 Every document is indexed in [docs/README.md](docs/README.md), and decision history is in
@@ -192,8 +192,8 @@ from `apps/api`. Report what was tested and what remains unimplemented.
   `docs/architecture/*.md` plus a routing row. Adding, moving, or deleting a document
   requires front matter and `pnpm docs:generate`; a new ADR is picked up by the generator.
   Update architecture docs when a contract or invariant changes, and the roadmap every
-  slice. The documentation test enforces generated-output currency, index coverage, links,
-  this budget, and help-topic parity.
+  slice. A `.fszc` change updates the companion exporter project in
+  `Wscrap_Editor/uworld-fsrs-cards-export`; the documentation test enforces the gates.
 - Dialogs carry no Help button: use `HelpButton` (`?`), which emits `status.hint` and opens
   `docs/help/<topic>.md`.
 - Runtime artifacts (`__pycache__`, `.venv`, `node_modules`, `dist`, caches, `data/`) are

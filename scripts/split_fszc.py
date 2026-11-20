@@ -22,6 +22,7 @@ import os
 import re
 import shutil
 import sys
+import uuid
 import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -29,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 FSZC_FORMAT = "fsrs-cards-container"
-FSZC_FORMAT_VERSION = 1
+FSZC_FORMAT_VERSION = 2
 MAX_CONTAINER_BYTES = 4_000_000_000
 MAX_UNCOMPRESSED_BYTES = 6 * 1024 * 1024 * 1024
 MAX_ENTRIES = 20_000
@@ -48,14 +49,14 @@ ZIP64_LIMIT = 2_147_483_647
 CHUNK_BYTES = 1024 * 1024
 FIXED_DATE_TIME = (1980, 1, 1, 0, 0, 0)
 GENERATOR = "split_fszc.py"
-SET_FORMAT = "fsrs-cards-container-set"
+SET_FORMAT = "fsrs-cards-split-set"
 SET_FORMAT_VERSION = 1
 
 _ASSET_PATTERN = re.compile(r"asset:([A-Za-z0-9._/-]+)")
 _SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 _PATH_PATTERN = re.compile(r"^[A-Za-z0-9._/-]+$")
 _ALLOWED_COMPRESSION = frozenset({zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED})
-_PART_NAME = re.compile(r"^fs\d+\.fszc$")
+_PART_NAME = re.compile(r"^.+\.part\d+\.fszc$")
 
 
 class SplitError(Exception):
@@ -100,6 +101,10 @@ class Source:
     path: Path
     base: str
     note_type: str
+    qbank_id: str
+    year: str
+    deck_path: str | None
+    note_type_bytes: bytes
     created_at: str | None
     records: tuple[SourceRecord, ...]
     media: dict[str, SourceMedia]
@@ -247,7 +252,7 @@ def _read_json(
 
 def _manifest(
     payload: Any,
-) -> tuple[str, int, list[dict[str, Any]], str | None]:
+) -> tuple[dict[str, Any], int, list[dict[str, Any]], str | None]:
     if not isinstance(payload, dict):
         raise SplitError("manifest.json must be a JSON object.")
     if payload.get("format") != FSZC_FORMAT:
@@ -262,9 +267,27 @@ def _manifest(
     if version != FSZC_FORMAT_VERSION:
         raise SplitError(f"Unsupported container version {version}.")
 
-    hint = payload.get("note_type")
-    if not isinstance(hint, str) or not hint.strip() or len(hint) > 120:
-        raise SplitError("manifest.json must name the target note type.")
+    qbank_id = payload.get("qbank_id")
+    if not isinstance(qbank_id, str) or not qbank_id.strip():
+        raise SplitError("manifest.json must declare qbank_id.")
+    raw_year = payload.get("year")
+    if isinstance(raw_year, bool) or not isinstance(raw_year, (str, int)):
+        raise SplitError("manifest.json must declare a four-digit year.")
+    year = str(raw_year).strip()
+    if len(year) != 4 or not year.isdigit():
+        raise SplitError("manifest.json must declare a four-digit year.")
+    note_type = payload.get("note_type")
+    if note_type != "note_type.json":
+        raise SplitError(
+            "manifest.json note_type must name 'note_type.json'."
+        )
+    deck_path = payload.get("deck_path")
+    if deck_path is not None and not isinstance(deck_path, str):
+        raise SplitError("deck_path must be a string.")
+    source = payload.get("source")
+    if source is not None and not isinstance(source, str):
+        raise SplitError("source must be a string.")
+
     record_count = payload.get("record_count")
     if (
         not isinstance(record_count, int)
@@ -321,7 +344,14 @@ def _manifest(
     created_at = payload.get("created_at")
     if created_at is not None and not isinstance(created_at, str):
         raise SplitError("created_at must be a string.")
-    return hint.strip(), record_count, media, created_at
+    header = {
+        "qbank_id": qbank_id.strip(),
+        "year": year,
+        "note_type": "note_type.json",
+        "deck_path": deck_path,
+        "source": source,
+    }
+    return header, record_count, media, created_at
 
 
 def _record_assets(
@@ -396,6 +426,13 @@ def parse_source(path: Path, archive: zipfile.ZipFile) -> Source:
     hint, record_count, raw_media, created_at = _manifest(
         _read_json(archive, infos[manifest_name], MAX_MANIFEST_BYTES)
     )
+    note_type_name = f"{prefix}note_type.json"
+    note_type_info = infos.get(note_type_name)
+    if note_type_info is None:
+        raise SplitError("The source has no note_type.json.")
+    if note_type_info.file_size > MAX_MANIFEST_BYTES:
+        raise SplitError("note_type.json is larger than the manifest limit.")
+    note_type_bytes = archive.read(note_type_info)
 
     media: dict[str, SourceMedia] = {}
     for item in raw_media:
@@ -481,7 +518,13 @@ def parse_source(path: Path, archive: zipfile.ZipFile) -> Source:
     return Source(
         path=path,
         base=_base_name(path),
-        note_type=hint,
+        note_type=str(hint["note_type"]),
+        qbank_id=str(hint["qbank_id"]),
+        year=str(hint["year"]),
+        deck_path=(
+            str(hint["deck_path"]) if hint.get("deck_path") else None
+        ),
+        note_type_bytes=note_type_bytes,
         created_at=created_at,
         records=tuple(records),
         media=media,
@@ -497,6 +540,8 @@ def _manifest_bytes(
     source: Source,
     records: Sequence[SourceRecord],
     media_paths: Sequence[str],
+    *,
+    set_block: dict[str, Any] | None = None,
 ) -> bytes:
     media_list = [
         {
@@ -514,13 +559,19 @@ def _manifest_bytes(
     payload: dict[str, Any] = {
         "format": FSZC_FORMAT,
         "format_version": FSZC_FORMAT_VERSION,
-        "note_type": source.note_type,
+        "qbank_id": source.qbank_id,
+        "year": source.year,
+        "note_type": "note_type.json",
         "record_count": len(records),
         "media": media_list,
         "generator": GENERATOR,
     }
+    if source.deck_path:
+        payload["deck_path"] = source.deck_path
     if source.created_at is not None:
         payload["created_at"] = source.created_at
+    if set_block is not None:
+        payload["set"] = set_block
     return (
         json.dumps(payload, indent=2, sort_keys=True).encode("utf-8") + b"\n"
     )
@@ -550,7 +601,11 @@ def build_plan(
     manifest = _manifest_bytes(source, records, media_paths)
     estimated = 22 + 56 + 20
     estimated += _entry_overhead("manifest.json", len(manifest)) + len(manifest)
-    uncompressed = len(manifest)
+    estimated += (
+        _entry_overhead("note_type.json", len(source.note_type_bytes))
+        + len(source.note_type_bytes)
+    )
+    uncompressed = len(manifest) + len(source.note_type_bytes)
     media_bytes = 0
     for record in records:
         estimated += _record_estimate(record)
@@ -580,7 +635,7 @@ def _fits(plan: VolumePlan, part_size: int) -> bool:
         plan.estimated_size <= part_size - _safety(part_size)
         and plan.uncompressed <= MAX_UNCOMPRESSED_BYTES
         and len(plan.records) <= MAX_RECORDS
-        and 1 + len(plan.records) + len(plan.media) <= MAX_ENTRIES
+        and 1 + len(plan.records) + len(plan.media) + 1 <= MAX_ENTRIES
         and len(plan.manifest) <= MAX_MANIFEST_BYTES
     )
 
@@ -626,7 +681,7 @@ def plan_volumes(source: Source, part_size: int) -> tuple[VolumePlan, ...]:
             estimate += addition
             if (
                 len(chosen) >= MAX_RECORDS
-                or 1 + len(chosen) + len(media) >= MAX_ENTRIES
+                or 1 + len(chosen) + len(media) + 1 >= MAX_ENTRIES
             ):
                 break
 
@@ -667,6 +722,7 @@ def write_part(
     plan: VolumePlan,
     path: Path,
     part_size: int,
+    manifest_bytes: bytes,
 ) -> None:
     with zipfile.ZipFile(
         path,
@@ -676,7 +732,11 @@ def write_part(
         compresslevel=6,
     ) as out:
         out.writestr(
-            _zipinfo("manifest.json", zipfile.ZIP_DEFLATED), plan.manifest
+            _zipinfo("manifest.json", zipfile.ZIP_DEFLATED), manifest_bytes
+        )
+        out.writestr(
+            _zipinfo("note_type.json", zipfile.ZIP_DEFLATED),
+            source.note_type_bytes,
         )
         for record in plan.records:
             with source_archive.open(record.info, "r") as src, out.open(
@@ -729,7 +789,7 @@ def verify_part(
                 raise VerificationError(f"{path.name} failed its CRC check.")
             names = set(archive.namelist())
             expected = (
-                {"manifest.json"}
+                {"manifest.json", "note_type.json"}
                 | {record.filename for record in plan.records}
                 | set(plan.media)
             )
@@ -780,8 +840,8 @@ def verify_part(
         raise VerificationError(f"{path.name} is not a valid ZIP.") from exc
 
 
-def _part_name(index: int) -> str:
-    return f"fs{index:02d}.fszc"
+def _part_name(base: str, index: int) -> str:
+    return f"{base}.part{index:02d}.fszc"
 
 
 def _base_name(path: Path) -> str:
@@ -794,40 +854,45 @@ def _base_name(path: Path) -> str:
     return name or "container"
 
 
-def _set_manifest_bytes(
+def _set_block(
+    set_id: str,
     source: Source,
-    parts: Sequence[PartResult],
-    part_size: int,
-) -> bytes:
-    ordered_hashes = "".join(part.sha256 for part in parts).encode("ascii")
-    payload: dict[str, Any] = {
+    *,
+    part: int,
+    part_count: int,
+    parts: Sequence[PartResult] | None = None,
+) -> dict[str, Any]:
+    block: dict[str, Any] = {
         "format": SET_FORMAT,
-        "format_version": SET_FORMAT_VERSION,
-        "container_name": source.base,
-        "note_type": source.note_type,
-        "part_size": part_size,
-        "part_count": len(parts),
-        "total_records": sum(part.record_count for part in parts),
-        "total_media": sum(part.media_count for part in parts),
-        "total_bytes": sum(part.size for part in parts),
-        "parts": [
-            {
-                "name": part.name,
-                "size": part.size,
-                "sha256": part.sha256,
-                "record_count": part.record_count,
-                "media_count": part.media_count,
-                "media_bytes": part.media_bytes,
-            }
-            for part in parts
-        ],
-        "set_sha256": hashlib.sha256(ordered_hashes).hexdigest(),
-        "generator": GENERATOR,
+        "version": SET_FORMAT_VERSION,
+        "set_id": set_id,
+        "archive_name": source.base,
+        "part": part,
+        "part_count": part_count,
     }
-    if source.created_at is not None:
-        payload["created_at"] = source.created_at
-    return (
-        json.dumps(payload, indent=2, sort_keys=True).encode("utf-8") + b"\n"
+    if parts is not None:
+        block["parts"] = [
+            {
+                "name": entry.name,
+                "size": entry.size,
+                "sha256": entry.sha256,
+                "notes": entry.record_count,
+                "cards": 0,
+                "media_count": entry.media_count,
+                "media_bytes": entry.media_bytes,
+            }
+            for entry in parts
+        ]
+    return block
+
+
+def _set_id(source: Source, part_size: int) -> str:
+    signature = "|".join(record.filename for record in source.records)
+    return str(
+        uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            f"{source.base}:{part_size}:{signature}",
+        )
     )
 
 
@@ -849,7 +914,6 @@ def split(
         raise SplitError(f"The source does not exist: {source_path}")
     base = _base_name(source_path)
     destination = output_dir or source_path.parent / f"{base}.fszc-set"
-    manifest_path = destination / f"{base}.fszc-set.json"
 
     try:
         source_archive = zipfile.ZipFile(source_path, "r")
@@ -859,11 +923,10 @@ def split(
     with source_archive:
         source = parse_source(source_path, source_archive)
         plans = plan_volumes(source, part_size)
-        names = [_part_name(index) for index in range(1, len(plans) + 1)]
+        part_count = len(plans)
+        names = [_part_name(base, index) for index in range(1, part_count + 1)]
         finals = [destination / name for name in names]
-        if not force and (
-            manifest_path.exists() or any(path.exists() for path in finals)
-        ):
+        if not force and any(path.exists() for path in finals):
             raise OutputExistsError(
                 f"{destination} already contains a set; use --force to replace it."
             )
@@ -881,32 +944,92 @@ def split(
 
         destination.mkdir(parents=True, exist_ok=True)
         temps = [destination / f".{name}.tmp" for name in names]
-        manifest_temp = destination / f".{manifest_path.name}.tmp"
-        for temp in (*temps, manifest_temp):
+        for temp in temps:
             temp.unlink(missing_ok=True)
+        set_id = _set_id(source, part_size)
+        results: dict[int, PartResult] = {}
         try:
-            for plan, temp in zip(plans, temps, strict=True):
+            # Siblings 2..N first; part01 carries the table and is written last.
+            for index in range(2, part_count + 1):
+                plan = plans[index - 1]
+                block = _set_block(
+                    set_id,
+                    source,
+                    part=index,
+                    part_count=part_count,
+                )
+                manifest = _manifest_bytes(
+                    source,
+                    plan.records,
+                    plan.media,
+                    set_block=block,
+                )
                 write_part(
-                    source_archive, source, plan, temp, part_size
+                    source_archive,
+                    source,
+                    plan,
+                    temps[index - 1],
+                    part_size,
+                    manifest,
                 )
                 if verify:
-                    verify_part(temp, source, plan, part_size)
-            parts = tuple(
-                PartResult(
-                    name=name,
-                    path=final,
-                    size=temp.stat().st_size,
-                    sha256=_sha256_file(temp),
+                    verify_part(
+                        temps[index - 1], source, plan, part_size
+                    )
+                results[index] = PartResult(
+                    name=names[index - 1],
+                    path=finals[index - 1],
+                    size=temps[index - 1].stat().st_size,
+                    sha256=_sha256_file(temps[index - 1]),
                     record_count=len(plan.records),
                     media_count=len(plan.media),
                     media_bytes=plan.media_bytes,
                 )
-                for name, final, temp, plan in zip(
-                    names, finals, temps, plans, strict=True
-                )
+
+            first_plan = plans[0]
+            results[1] = PartResult(
+                name=names[0],
+                path=finals[0],
+                size=0,
+                sha256="0" * 64,
+                record_count=len(first_plan.records),
+                media_count=len(first_plan.media),
+                media_bytes=first_plan.media_bytes,
             )
-            manifest_bytes = _set_manifest_bytes(source, parts, part_size)
-            manifest_temp.write_bytes(manifest_bytes)
+            table = [results[index] for index in range(1, part_count + 1)]
+            first_block = _set_block(
+                set_id,
+                source,
+                part=1,
+                part_count=part_count,
+                parts=table,
+            )
+            first_manifest = _manifest_bytes(
+                source,
+                first_plan.records,
+                first_plan.media,
+                set_block=first_block,
+            )
+            write_part(
+                source_archive,
+                source,
+                first_plan,
+                temps[0],
+                part_size,
+                first_manifest,
+            )
+            if verify:
+                verify_part(temps[0], source, first_plan, part_size)
+            results[1] = PartResult(
+                name=names[0],
+                path=finals[0],
+                size=temps[0].stat().st_size,
+                sha256=_sha256_file(temps[0]),
+                record_count=len(first_plan.records),
+                media_count=len(first_plan.media),
+                media_bytes=first_plan.media_bytes,
+            )
+            parts = tuple(results[index] for index in range(1, part_count + 1))
             if force:
                 for stale in destination.iterdir():
                     if (
@@ -917,9 +1040,8 @@ def split(
                         stale.unlink()
             for temp, final in zip(temps, finals, strict=True):
                 os.replace(temp, final)
-            os.replace(manifest_temp, manifest_path)
         except BaseException:
-            for temp in (*temps, manifest_temp):
+            for temp in temps:
                 temp.unlink(missing_ok=True)
             raise
 
@@ -928,7 +1050,7 @@ def split(
         output_dir=destination,
         part_size=part_size,
         parts=parts,
-        manifest_path=manifest_path,
+        manifest_path=None,
         plans=plans,
         warnings=source.warnings,
         dry_run=False,
@@ -997,7 +1119,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         for index, plan in enumerate(result.plans, 1):
             print(
-                f"  {_part_name(index)}: {len(plan.records)} records, "
+                f"  {_part_name(result.source.stem, index)}: "
+                f"{len(plan.records)} records, "
                 f"{len(plan.media)} media, about {plan.estimated_size:,} bytes"
             )
         return 0
@@ -1006,7 +1129,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"wrote {part.name}: {part.size:,} bytes, "
             f"{part.record_count} records, {part.media_count} media"
         )
-    print(f"set manifest: {result.manifest_path}")
     return 0
 
 

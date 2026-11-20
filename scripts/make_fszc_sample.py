@@ -48,8 +48,11 @@ def build(destination: Path) -> None:
     sha256 = hashlib.sha256(PNG_STEM).hexdigest()
     manifest = {
         "format": "fsrs-cards-container",
-        "format_version": 1,
-        "note_type": "Uworld Qbank",
+        "format_version": 2,
+        "qbank_id": "uworld_step1",
+        "year": "2026",
+        "deck_path": "UWorld Step 1::2026",
+        "note_type": "note_type.json",
         "source": "UWorld Step 1",
         "created_at": "2026-11-13T00:00:00Z",
         "record_count": 1,
@@ -69,8 +72,43 @@ def build(destination: Path) -> None:
         ],
         "generator": "make_fszc_sample.py",
     }
+    note_type = {
+        "format": "fsrs-cards-note-type",
+        "format_version": 1,
+        "note_type": {
+            "name": "Uworld Qbank",
+            "schema_version": 1,
+            "fields": [
+                {"name": "front", "required": True, "ordinal": 0},
+                {"name": "stem_media", "required": False, "ordinal": 1},
+                {"name": "choice_1", "required": True, "ordinal": 2},
+                {"name": "choice_2", "required": True, "ordinal": 3},
+                {"name": "choice_3", "required": False, "ordinal": 4},
+                {"name": "correct", "required": True, "ordinal": 5},
+                {"name": "explanation", "required": False, "ordinal": 6},
+                {"name": "explanation_media", "required": False, "ordinal": 7},
+                {"name": "question_id", "required": True, "ordinal": 8},
+            ],
+            "templates": [
+                {
+                    "key": "multiple_choice",
+                    "name": "Multiple Choice",
+                    "ordinal": 0,
+                    "render": {
+                        "kind": "multiple_choice",
+                        "question": "{{front}}{{stem_media}}",
+                        "answer": "{{choice_1}}",
+                        "choice_fields": [
+                            "choice_1", "choice_2", "choice_3"
+                        ],
+                        "correct_field": "correct",
+                    },
+                }
+            ],
+        },
+    }
     record = {
-        "source_id": "12345",
+        "guid": "0193a7c2-7d4e-7b21-9a10-4f8c2d6e1b33",
         "fields": {
             "front": "Which enzyme is deficient in von Gierke disease?",
             "stem_media": "![stem](asset:media/stem.png)",
@@ -93,6 +131,12 @@ def build(destination: Path) -> None:
             archive,
             "manifest.json",
             json.dumps(manifest, indent=2, sort_keys=True).encode("utf-8"),
+            stored=False,
+        )
+        _write(
+            archive,
+            "note_type.json",
+            json.dumps(note_type, indent=2, sort_keys=True).encode("utf-8"),
             stored=False,
         )
         _write(

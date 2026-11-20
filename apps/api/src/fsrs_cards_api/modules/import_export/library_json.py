@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -209,6 +209,45 @@ def _type_matches(existing: NoteType, data: Mapping[str, Any]) -> bool:
     )
 
 
+def _compatible_type(
+    current_types: Sequence[NoteType],
+    data: Mapping[str, Any],
+) -> NoteType | None:
+    """Find a local type with the same fields/templates under an import name.
+
+    A ``.fsznt`` or earlier import can create ``Name (imported)`` for a
+    definition that later arrives under its original key. Reusing that type
+    keeps GUID identity on the same note type instead of creating a duplicate
+    type and reporting a cross-type GUID conflict for every note.
+    """
+    source_name = str(data.get("name") or data.get("key") or "")
+    candidates = [
+        note_type
+        for note_type in current_types
+        if _type_matches(note_type, data)
+    ]
+    if not candidates:
+        return None
+    exact = next(
+        (note_type for note_type in candidates if note_type.name == source_name),
+        None,
+    )
+    if exact is not None:
+        return exact
+    if source_name:
+        imported = next(
+            (
+                note_type
+                for note_type in candidates
+                if note_type.name.startswith(f"{source_name} (imported")
+            ),
+            None,
+        )
+        if imported is not None:
+            return imported
+    return None
+
+
 def _type_v1(
     data: Mapping[str, Any],
     *,
@@ -276,7 +315,11 @@ def _unique_key(base: str, used: set[str]) -> str:
 def _convert_note_types(
     payload: Mapping[str, Any],
     current_types: Sequence[NoteType],
+    *,
+    note_types_update: str = "newer",
 ) -> tuple[dict[str, str], dict[str, dict[str, Any]], set[str], list[str]]:
+    if note_types_update not in {"newer", "always", "never"}:
+        raise ImportValidationError("invalid note-type update condition")
     mapping: dict[str, str] = {}
     v1_by_source: dict[str, dict[str, Any]] = {}
     warnings: list[str] = []
@@ -300,6 +343,39 @@ def _convert_note_types(
                 template_ids=[template.id for template in existing.templates],
             )
             continue
+        if existing is not None and note_types_update == "never":
+            # Never overwrite a local definition: map the notes onto the
+            # existing type and warn instead of creating a differing copy.
+            mapping[key] = key
+            v1_by_source[key] = _type_v1(
+                data,
+                note_type_id=existing.id,
+                key=key,
+                template_ids=[template.id for template in existing.templates],
+            )
+            warnings.append(
+                f"note type {key!r} differs from the local definition; the "
+                "local definition was kept"
+            )
+            continue
+        if existing is None:
+            compatible = _compatible_type(current_types, data)
+            if compatible is not None:
+                mapping[key] = compatible.key
+                v1_by_source[key] = _type_v1(
+                    data,
+                    note_type_id=compatible.id,
+                    key=compatible.key,
+                    template_ids=[
+                        template.id for template in compatible.templates
+                    ],
+                )
+                if compatible.name != str(data.get("name") or key):
+                    warnings.append(
+                        f"note type {key!r} matched the existing "
+                        f"{compatible.name!r} by fields; the local type was kept"
+                    )
+                continue
         if builtin and existing is None:
             raise ImportValidationError(
                 f"built-in note type {key!r} is not available in this application"
@@ -331,6 +407,8 @@ def _convert_decks(
     payload: Mapping[str, Any],
     *,
     default_preset_id: str,
+    valid_preset_ids: Collection[str] | None = None,
+    warnings: list[str] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, str]]:
     path_to_id: dict[str, str] = {}
     for data in payload.get("decks", []):
@@ -339,24 +417,40 @@ def _convert_decks(
             continue
         path_to_id[path] = str(data.get("deck_id") or uuid4())
     converted: list[dict[str, Any]] = []
+    remapped = 0
     for data in payload.get("decks", []):
         path = str(data.get("path") or "").strip()
         if not path:
             continue
         parts = [part for part in path.split("::") if part]
         parent_path = "::".join(parts[:-1])
+        preset_id = (
+            str(data.get("preset_id")) if data.get("preset_id") else None
+        )
+        if (
+            preset_id is not None
+            and valid_preset_ids is not None
+            and preset_id not in valid_preset_ids
+        ):
+            preset_id = None
+            remapped += 1
         converted.append(
             {
                 "deck_id": path_to_id[path],
                 "parent_deck_id": path_to_id.get(parent_path),
                 "name": parts[-1] if parts else path,
-                "preset_id": str(data.get("preset_id") or default_preset_id),
+                "preset_id": preset_id or default_preset_id,
                 "retention_override": data.get("retention_override"),
                 "position": int(data.get("position", 0)),
                 "deleted_at": data.get("deleted_at"),
                 "created_at": _stamp(payload, data.get("created_at")),
                 "updated_at": _stamp(payload, data.get("updated_at")),
             }
+        )
+    if remapped and warnings is not None:
+        warnings.append(
+            f"{remapped} deck preset reference(s) were not in the archive; "
+            "they use the target default preset"
         )
     return converted, path_to_id
 
@@ -388,12 +482,21 @@ def _convert_library_to_v1(
     *,
     current_types: Sequence[NoteType],
     default_preset_id: str,
+    note_types_update: str = "newer",
 ) -> tuple[dict[str, Any], list[str]]:
     type_mapping, v1_by_source, _existing, warnings = _convert_note_types(
-        payload, current_types
+        payload, current_types, note_types_update=note_types_update
     )
+    valid_preset_ids = {
+        str(preset.get("preset_id"))
+        for preset in payload.get("presets", [])
+        if preset.get("preset_id")
+    }
     deck_rows, path_to_id = _convert_decks(
-        payload, default_preset_id=default_preset_id
+        payload,
+        default_preset_id=default_preset_id,
+        valid_preset_ids=valid_preset_ids,
+        warnings=warnings,
     )
     template_ids: dict[tuple[str, str], str] = {}
     for source_key, v1 in v1_by_source.items():
@@ -485,10 +588,16 @@ def _convert_library_to_v1(
             card_ids[(guid, template_key, ordinal)] = card_id
             card_created = _stamp(payload, fsrs.get("created_at"))
             card_updated = _stamp(payload, fsrs.get("updated_at"))
+            card_preset_id = str(fsrs.get("preset_id") or default_preset_id)
+            if (
+                valid_preset_ids
+                and card_preset_id not in valid_preset_ids
+            ):
+                card_preset_id = default_preset_id
             v1_cards.append(
                 {
                     "card_id": card_id,
-                    "preset_id": str(fsrs.get("preset_id") or default_preset_id),
+                    "preset_id": card_preset_id,
                     "state": int(fsrs.get("state", 0)),
                     "step": fsrs.get("step"),
                     "stability": fsrs.get("stability"),
@@ -534,9 +643,7 @@ def _convert_library_to_v1(
                 converted = dict(log)
                 converted["card_id"] = card_id
                 converted["preset_id"] = str(
-                    log.get("preset_id")
-                    or fsrs.get("preset_id")
-                    or default_preset_id
+                    log.get("preset_id") or card_preset_id
                 )
                 converted.setdefault("review_time", log.get("reviewed_at"))
                 v1_logs.append(converted)
@@ -709,12 +816,20 @@ def merge_library_json(
     match_scope: str,
     tag_all: tuple[str, ...],
     tag_updated: tuple[str, ...],
+    notes_update: str | None = None,
+    note_types_update: str = "newer",
 ) -> tuple[ImportReport, dict[str, int]]:
+    if notes_update is not None:
+        if notes_update not in {"newer", "always", "never"}:
+            raise ImportValidationError("invalid note update condition")
+        existing_notes = (
+            "ignore" if notes_update == "never" else "update"
+        )
     current_types = content_service.list_note_types(
         user_id, include_hidden=True
     )
     type_mapping, v1_by_source, existing_keys, warnings = _convert_note_types(
-        payload, current_types
+        payload, current_types, note_types_update=note_types_update
     )
 
     to_create = [
@@ -757,6 +872,8 @@ def merge_library_json(
             options = _note_options(note.get("options"))
         except ImportValidationError:
             options = None
+        if options == ():
+            options = None
         groups[(mapped_type, deck_id)].append(
             IncomingNote(
                 fields={str(key): str(value) for key, value in fields.items()},
@@ -774,9 +891,13 @@ def merge_library_json(
                 ),
                 options=options,
                 revision=(
-                    int(note["revision"])
-                    if note.get("revision") is not None
-                    else None
+                    None
+                    if notes_update == "always"
+                    else (
+                        int(note["revision"])
+                        if note.get("revision") is not None
+                        else None
+                    )
                 ),
                 content_hash=note.get("content_hash"),
                 row=index,
@@ -796,6 +917,7 @@ def merge_library_json(
                 tag_all=tag_all,
                 tag_updated=tag_updated,
                 stored_choices=True,
+                update_only_if_newer=notes_update == "newer",
             ),
             items,
         )
@@ -824,6 +946,8 @@ def merge_library_json(
             ),
         ),
         errors_total=report.errors_total,
+        cancelled=report.cancelled,
+        details=report.details,
     )
     counts = {
         "notes": report.added + report.updated,

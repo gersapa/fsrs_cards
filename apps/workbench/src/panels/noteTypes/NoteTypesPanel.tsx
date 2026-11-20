@@ -18,6 +18,7 @@ import {
 import { FieldsEditor } from "../../noteTypes/FieldsEditor";
 import { OptionsForm } from "../../noteTypes/OptionsForm";
 import { TemplatesEditor } from "../../noteTypes/TemplatesEditor";
+import { exportedFileNotice } from "../../platform/saveLocation";
 import { HelpButton } from "../../shell/HelpButton";
 import { usePlatform, useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
@@ -25,7 +26,6 @@ import {
   importPreviewSummary,
   kindLabel,
   noteTypeExportFileName,
-  parentFolder,
 } from "./noteTypeTransfer";
 import {
   MAX_NOTE_TYPE_LIST_WIDTH,
@@ -348,24 +348,10 @@ export function NoteTypesPanel({ instance }: PanelProps) {
         },
       );
       if (!result.saved) {
+        setNotice("Export cancelled.");
         return;
       }
-      if (result.path) {
-        const folder = parentFolder(result.path);
-        setNotice(
-          folder
-            ? `Exported “${selected.name}” to ${folder}.`
-            : `Exported “${selected.name}” as ${result.fileName}.`,
-        );
-      } else if (result.usedPicker) {
-        setNotice(
-          `Exported “${selected.name}” as ${result.fileName} to the folder you chose.`,
-        );
-      } else {
-        setNotice(
-          `Exported “${selected.name}” as ${result.fileName} (check your browser's download location).`,
-        );
-      }
+      setNotice(exportedFileNotice(`“${selected.name}”`, result));
     } catch (caught) {
       setError(message(caught, "Could not export the note type."));
     } finally {

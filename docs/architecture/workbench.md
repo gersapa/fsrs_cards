@@ -105,7 +105,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
 | Settings | category navigation, color themes, study days, presets, daily limits, priority labels, randomization defaults, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Media Library tag-suggestion controls, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
-| Import / Export | Standard CSV/TSV, Notes JSON, Library JSON, and full collection `.fsz` import with preview and options, plus specialized UWorld `.fszc` container import (media included); scoped Library JSON v2 (note, search/selection/saved search/GUID list, deck or subtree, collection), full/simple one-row-per-note CSV, and media-inclusive `.fsz` export with download/stream and progress | implemented |
+| Import / Export | One file-first Import surface for auto-detected CSV/TSV, collection `.fsz`, deck `.fszd`, split sets, and UWorld `.fszc` v2, with preflight, destination, options, shared positional CSV mapping, source fill, staged atomic set import, progress/cancel, and a unified New/Updated/Skipped/Failed report with full-log download and Show in Browser; one five-format Export surface (`.fsz`, `.fszd`, notes table, cards table, `.fszc`) with a shared scope, format-specific options, live summary, save/progress/cancel, and a result banner | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
 | Deck Summary | per-deck counts, maturity, learned/unseen, done estimate, Study Now | implemented |
 | Overview | Decks activity companion: header row aligned with the summary border, a 420px-content **All Decks** summary card spanning the calendar-width column, and study-speed and review-heatmap widgets in the same column | implemented |
@@ -202,9 +202,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   ranking is cached by meaning, effective grammar, settings, and library refresh. The
   retrieval `matched` count drives the “closest N of M” cap hint. An incomplete index shows
   `Semantic index: indexed/total` with **Index now** batches below the toolbar. Search
-  preferences (semantic result count, minimum similarity, cards per page, index batch
-  size) persist under `fsrs-cards.search.v1` and are edited in Settings → **Browser
-  search**.
+  preferences (semantic result count, minimum similarity, cards per page 50/100/200,
+  index batch size) persist under `fsrs-cards.search.v1` and are edited in Settings →
+  **Browser search**.
   The **pin** (chip; persisted under `fsrs-cards.browse.pinned-search.v2`) commits the
   whole search as `{ grammar, meaning }`; a pre-v2 `pinned-filter.v1` string migrates to
   `{ grammar: old, meaning: "" }`. Pinning snapshots the effective search and clears both
@@ -319,7 +319,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   SQLite/PostgreSQL and SQL/Python disagreement for mixed libraries and page windows.
   Retrievability is
   display-only because it changes with the clock; every other column sorts server-side
-  and pages 100 rows at a time. Hovering a row for 800 ms shows a portaled scaled replica
+  and pages 50, 100, or 200 rows at a time (default 100). Hovering a row for 800 ms shows a portaled scaled replica
   of the review show-answer face, anchored 20 px to the right of the pointer and
   top-aligned to it (vertically clamped). The frame is at most 450 px wide (capped to the
   viewport) and shrinks to the card content, never taller than 4:3 (height = width × 3/4
@@ -387,7 +387,13 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   roving tab stop: one row is focusable, Arrow/Home/End/Page move focus and select, Shift
   extends from the anchor, Ctrl/Cmd moves focus only, Space toggles, Enter opens the editor,
   Escape clears, Ctrl/Cmd+A selects the page, Delete moves the selected notes to the Recycle Bin, and Shift+F10 or the Menu key
-  opens the row menu. Keyboard selection delays the embedded editor swap by 250 ms so
+  opens the row menu. When the result spans pages, **Select all N matching** loads the
+  whole match set page by page (up to 2,000 rows) into the action selection while the table
+  keeps showing one page (ADR 0158). The pager preserves that selection, the row menu
+  narrows it to the clicked row, and view/search changes, a table refresh, or **Select
+  none** drop it. Row-scoped actions (edit, card info, priority, retention, reschedule)
+  are disabled for a whole-match selection; flag, tags, deck, mark, suspend, bury, reset,
+  delete, review, and export use every selected row. Keyboard selection delays the embedded editor swap by 250 ms so
   arrow browsing does not remount it per key, and a modifier-click never starts a drag.
   Right-click opens a portaled, viewport-clamped row menu whose roving focus supports
   arrows, Enter, Left/Right, and Escape, restoring focus to the row on Escape or an
@@ -444,7 +450,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   intact. The floating window is an overlay: opening it closes the embedded pane, so the bar
   is visible while the floating window is open. The top bar's pager (Previous/Next) only
   appears when the result exceeds the page size; the result count then reads `1–100 of 240`
-  instead of the total. Visible
+  with the default page size instead of the total. Visible
   columns, column widths, saved searches, and the pane's dock/size geometry persist in
   this browser profile under `fsrs-cards.browse.*`; the split/preview toggle is
   host-owned while embedded. The pane starts hidden when the Browser opens unless the
@@ -1038,6 +1044,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   library.
 - `browse.selectionChanged` — the Browser's current selection, deduplicated to note IDs,
   for the Transfer panel's selection export scope.
+- `browse.notesRequested` — an import result group's **Show in Browser** asks the shell to
+  focus or open the Browser on a fixed note-ID set; `browse.notesIntent` hands it to an
+  already-open panel, which replaces its filter and shows a first-200 notice when the group
+  was capped.
 - `overview.scopeRequested` — a deck or tag row was clicked; the shell sets the shared
   Overview scope and focuses or opens the Overview panel. An empty payload (the virtual
   **All decks** row, the **All decks** action, or the Overview's **← All Decks** shortcut)
@@ -1058,10 +1068,12 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   current repetition after the floating Deck Options window closed (`{ panelId }`).
 - `deck.summaryRequested` — a deck row's **Open deck summary** item asks the shell to
   focus or open the Deck Summary panel for that `deckId`.
-- `transfer.deckRequested` — a deck's Import action asks the shell to focus or open
-  Import / Export with that deck preselected.
+- `transfer.importRequested` — a deck's Import action asks the shell to focus or open
+  Import / Export on Import with that deck preselected; `transfer.importIntent` hands the
+  request to an already-open panel.
 - `transfer.exportRequested` — a pane asks the shell to open the Transfer panel at an
-  export scope; `transfer.exportIntent` hands that scope to an already-open panel.
+  export format and scope (`fsz`, `fszd`, `notes`, `cards`, or `fszc`);
+  `transfer.exportIntent` hands that scope to an already-open panel.
   Scopes come from the note editor, the Browser selection, a saved search, or a deck.
 - `note.editRequested` — the Review card-actions menu asks the shell to open or focus the
   Notes panel on a note; `note.edit` carries the same request to an already-mounted Notes
@@ -1212,9 +1224,9 @@ land. Event payloads carry IDs; panels fetch through their services.
   Browser**, **Open deck summary**, Export, Import, Delete, and Reset deck; it is portaled
   at the pointer so section scrolling cannot clip it. There is no per-row cog. Open in Browser
   focuses/opens the Browser with the deck's `deck:<path>` query. Open deck summary opens or
-  focuses the `deck-summary` panel for that deck. Export opens Transfer on
-  the deck's JSON scope, Import preselects the deck, and Options opens or focuses Deck
-  Options. Rename uses an in-app dialog. Pinned rows have a right-click context menu with
+  focuses the `deck-summary` panel for that deck. Export opens Transfer on the deck-archive
+scope, Import focuses Transfer on Import and preselects the deck, and Options opens or
+focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-click context menu with
   **Open in Browser**, **Unpin deck**, and **Undo**/**Redo** pin changes. Pin history is
   session-local (last 50 changes); the Pinned section's `⋯` menu repeats Undo/Redo so an
   accidental unpin is recoverable even when the list is empty. The Study
@@ -1589,73 +1601,75 @@ Browser sessions store only the raw token in `localStorage`
 calls `/v1/auth/logout`, clears the token, and returns to login. A 401 on a session-bearing
 client clears the token and returns to login; local/Tauri clients do not show login.
 
-## Import and backups in the UI
+## Import and export in the UI
 
-The Transfer panel first chooses **Standard** or **Specialized**. Standard keeps the
-**Import | Export** segmented control described below. Specialized is a one-way UWorld
-`.fszc` import (`SpecializedImport.tsx`): a multi-file picker, a read-only preview of
-manifest version, record/media counts, note-type candidates, field names, warnings, and
-record errors, then the note-type/deck/Existing notes/Match scope/tag/default options. When
-the selection includes a `*.fszc-set.json` manifest, the panel matches the selected
-`fsNN.fszc` parts by name and manifest order, blocks missing/renamed/duplicate/
-size-mismatched parts, inspects every part, and shows a set summary plus a per-part table
-(`fszcSet.ts`, ADR 0132). Without a manifest, multiple selected containers are independent.
-It imports one file per request, aggregates per-container reports with
-`mergeImportReports`, shows a part counter, and emits `library.changed` and
-`review.requested` like the standard flow. While a part is importing, the panel sends a
-per-part `progress_id` and polls `GET /v1/import/fszc/progress/{id}` every 250 ms
-(`fszcProgress.ts`, ADR 0148). The progress box beside the Import button shows a dotted
-bar with `n / N` records and a percentage, the current record (question id or stripped
-first field), a rolling throughput and ETA, and a Cancel button that posts to the cancel
-route. Records already handled in a cancelled import stay committed; the box reports the
-partial count and the report says the import was cancelled. The progress registry is
-process-local, so a missing snapshot leaves the bar indeterminate without affecting the
-import. Before the first snapshot the box shows the upload stage; inspection supplies the
-overall record total, and finished parts contribute their record counts so the bar spans a
-set. The preview preselects a Multiple Choice type
-whose key or name matches the manifest hint; the request sends the resolved key. When the
-selected type has a `source` field, the Specialized options also show a Source field
-prefilled from the manifest or the last used source; a profile-local recent-source list
-(`fsrs-cards.transfer.sources.v1`) supplies suggestions. The source fills only empty
-`source` values, a record or existing note value wins, and Replace existing source values
-is off by default. A preview with records that have no source shows the count and a
-**Use batch tag** action that appends `import::<type>::<date>` to Tag all notes. Two
-profile-local separator preferences (`fsrs-cards.transfer.default-import-delimiter.v1`
-defaulting to Guess, and `fsrs-cards.transfer.default-export-delimiter.v1` defaulting to
-Tab) are edited in Settings → Data & backups → Transfer; they are not library data.
+The Transfer panel has two tabs, `Import` and `Export`, with a complete ARIA tab list and
+keyboard navigation (`TransferTabs`). Import is file-first. `FileSection` accepts one file;
+`ImportScreen` inspects it with `POST /v1/import/inspect/file`, and `PreflightSummary` shows
+the manifest-authoritative format, counts, samples, warnings, and record errors. The
+extension is only a hint: a mismatch warns and requires confirmation. With no file selected,
+a paste event on the active Import tab reads TSV/CSV text from the clipboard, ignores
+editable targets, and feeds an in-memory `.txt` file through the same inspect path; a
+selected file ignores further paste. For text files, `importModel.ts` detects the first
+content row as a header only when enough cells are known field or table labels, so a leading
+blank line or a Q&A first row stays data. The screen then renders `DestinationSection`,
+`OptionsSection`, and, for CSV, `FieldMappingSection` with the shared positional mapping.
+Behavior settings are profile-local
+(`fsrs-cards.transfer.default-import-delimiter.v1` and the behavior record); destination, tag
+text, and mapping are per run. A sticky `ActionBar` owns Import, the progress box, and the
+blocking reason, so Import is disabled only for an error the user can see.
 
-The Export tab's JSON block
-selects a scope — whole collection, exact deck, deck + subdecks, Browser search, Browser
-selection, saved search, or a pasted note GUID list — and writes the scoped Library JSON v2.
-The CSV block selects a source (search, Browser selection, saved search, note list), a note type,
-a delimiter, and a **Full** or **Simple** format: Full is the note-per-row format with GUID,
-revision, hash, type, deck, tags, priority, retention, and fields (it round-trips through Import
-under Update); Simple is field columns with raw values only, for another SRS. The Notes editor's
-top bar and the Browser selection bar each offer a JSON / CSV (full) / CSV (simple) export menu
-for the current note or selection. A deck row's **Export** opens this panel on the JSON deck scope.
-The Import tab reads
-CSV/TSV, Notes JSON, or Library JSON
-and shows the file preview, Import options (note type, deck, Existing notes Update/Ignore/
-Duplicate, Match scope, tag-all/tag-updated, default priority/retention), and, for CSV, a
-positional Field mapping card (all fields plus GUID/Tags/Priority/Retention columns). Header
-text is a label only; the request sends 0-based column indices. Library JSON swaps the note-type
-and deck pickers for a Restore/Merge mode. A successful import emits `library.changed`, shows
-the added/updated/unchanged/ignored/skipped counts with collapsible errors and warnings, and
-offers "Review these cards" (`review.requested`); the shell focuses or adds Review.
-`transfer.deckRequested` switches to Import and preselects the deck. Imported cards are NEW
-unless a Library JSON restore carried explicit scheduling state.
+CSV import maps regular column N to field N of each row's note type and resolves the note
+type and deck per row. `FieldMappingSection` and `MappingPreview` render two selector lists:
+**Special columns** (note type, deck, GUID, tags, priority, retention) and **Fields**. Source
+options read `3. front` with a header and `Column 3` without one; there is no drag or drop.
+The fields list keeps ten rows visible and scrolls. The right column shows the real field
+names when every row resolves to one note type and `Field 1…N` when the file carries several;
+the distinction is the resolved type count, not whether a note-type column is mapped. Inspect
+returns low-cardinality column profiles (up to 31 values, each with a count and up to five
+sample rows) so the preview can group one row per type without a second upload. The preview
+shares a ten-row budget, gives every type at least one row past ten types, and caps at 30
+types with a truncation notice. `#key:value` headers are hints, not authority. The action
+sends column indices. A single-transaction mode uses row savepoints and rolls back every row
+on cancel or a fatal error. One note type and one deck per row are supported; mixed-type
+selections use sequential columns.
 
-The Export tab also has a **Full collection (.fsz)** block (`FullCollectionExport.tsx`): a
-mode selector (Full collection / Shareable copy (fresh)), an Include referenced media
-checkbox, and a live summary from `GET /v1/export/fsz/summary`. Export posts
-`/v1/export/fsz` with a progress id, polls `/v1/export/fsz/progress/{id}`, writes the
-response body in chunks to the file picked with the File System Access API
-(`platform/saveStream.ts`; a Blob download is the fallback), and reuses the `.fszc` progress
-bar with Cancel. A fresh copy shows a warning listing what is removed. The Import tab's
-`.fsz` block inspects the file (`POST /v1/import/fsz/inspect`), shows mode/schema/section
-counts/media/`can_restore`, offers Auto/Restore/Merge plus Existing notes/Match scope/tag
-options, and imports with the same progress/cancel bar; a successful import emits
-`library.changed`. A `.fsz` is never treated as a text import.
+Archives (`.fsz`, `.fszd`) show a preflight summary and note samples, then Auto, Restore, or
+Merge plus notes/note-type update conditions, safe note-type copy, the Restore-only
+learning-progress toggle, and tag options. UWorld containers show the embedded note type,
+note-type mode, deck path, source, and shared note options. A split set is detected from
+`part01`; `setImport.ts` stages every part, validates the set block, and commits once.
+Progress and cancellation reuse `fszcProgress.ts` and `ArchiveProgressBar`, including part
+counts for sets.
+
+`ImportResult` renders the unified New / Updated / Skipped / Failed report: exact counts, up
+to 200 detail rows per group, the format/mode/media/source summary, a full-log download from
+`GET /v1/import/reports/{id}/log.csv`, and **Show in Browser**. Show in Browser emits
+`browse.notesRequested`; the Browser replaces its filter with the group's note IDs and shows
+a first-200 notice when the group was capped. A successful import emits `library.changed`
+and offers **Review these cards** (`review.requested`).
+
+The Export tab uses `FormatSelector`, `ScopeSection`, `ExportOptionsSection`,
+`ExportSummary`, and `ExportResult`. It offers collection archive (`.fsz`), deck archive
+(`.fszd`), notes table, cards table, and UWorld container (`.fszc`) over one shared scope:
+whole collection, deck, deck + subdecks, search, Browser selection, saved search, or note
+GUID list. A normal open defaults to Deck archive, a deck row opens Deck archive at that
+deck, and the Browser selection and Note Editor open Notes table. UWorld export is offered
+only when the live summary resolves the scope to one Multiple Choice note type.
+
+Live summaries come from `/v1/export/fsz/summary`, `/v1/export/notes-table/summary`,
+`/v1/export/cards-table/summary`, and `/v1/export/fszc/summary`. Saving uses
+`platform.saveBinaryResponse` for archives and containers and `platform.saveTextFile` for
+tables. Archives and containers use a progress id and Cancel; a cancelled save is reported
+without leaving a partial file. The result banner reports the saved path, counts, **Show in
+folder** when the platform provides a path, and **Export again**.
+
+The Browser and Note Editor no longer save JSON or CSV copies directly. Their **Export**
+menus emit `transfer.exportRequested` with the current note or selection as a notes- or
+cards-table scope. A deck row's Export emits the deck-archive scope. A deck row's Import
+emits `transfer.importRequested`. The shell retargets an already-open Transfer panel through
+`transfer.importIntent` and `transfer.exportIntent`; it opens a new panel and passes a
+pending intent when none exists. Library JSON remains API-only.
 
 Settings includes a "Data & backups" section backed by `/v1/maintenance/backups`: it lists
 snapshots (reason, time, size, schema, image count/size, and Recent/Daily/Weekly/Monthly

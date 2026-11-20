@@ -42,7 +42,10 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.models import (
 from fsrs_cards_api.infrastructure.import_export.export_v2 import (
     _is_field_based_mc,
 )
-from fsrs_cards_api.infrastructure.import_export.library import import_library
+from fsrs_cards_api.infrastructure.import_export.library import (
+    _preset_dict,
+    import_library,
+)
 from fsrs_cards_api.infrastructure.planning.models import (
     revision_capacity_observations,
     revision_plan_adjustments,
@@ -163,6 +166,73 @@ _EXTRA_SECTIONS = (
 )
 
 
+_LEARNING_SECTIONS = frozenset(
+    {
+        "cards",
+        "review_logs",
+        "review_sessions",
+        "review_session_items",
+        "card_flags",
+        "card_suspensions",
+        "card_burials",
+        "card_schedule_changes",
+        "card_presentations",
+        "card_presentation_options",
+        "preset_optimizations",
+        "revision_plans",
+        "revision_plan_versions",
+        "revision_plan_days",
+        "revision_planned_reviews",
+        "revision_capacity_observations",
+        "revision_plan_adjustments",
+        "assistant_proposal_batches",
+        "assistant_proposal_items",
+        "assistant_proposal_events",
+    }
+)
+
+
+def _fresh_fsrs(fsrs: Mapping[str, Any]) -> dict[str, Any]:
+    """A new card's state, keeping only identity and presentation choices."""
+    return {
+        "preset_id": fsrs.get("preset_id"),
+        "state": 0,
+        "step": 0,
+        "stability": None,
+        "difficulty": None,
+        "due": None,
+        "last_review": None,
+        "created_at": fsrs.get("created_at"),
+        "updated_at": fsrs.get("updated_at"),
+        "reps": 0,
+        "lapses": 0,
+        "retention_override": fsrs.get("retention_override"),
+        "version": 0,
+    }
+
+
+def _strip_learning_progress(
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    """Content-only restore: fresh cards, no review history or sessions."""
+    notes: list[dict[str, Any]] = []
+    for note in payload.get("notes", []):
+        cards = [
+            {
+                **card,
+                "review_logs": [],
+                "fsrs": _fresh_fsrs(card.get("fsrs") or {}),
+            }
+            for card in note.get("cards", [])
+        ]
+        notes.append({**note, "cards": cards})
+    stripped = {**payload, "notes": notes}
+    stripped.pop("sessions", None)
+    stripped.pop("groups", None)
+    stripped.pop("weight_profiles", None)
+    return stripped
+
+
 def load_archive(fileobj: Any) -> LoadedArchive:
     """Open and validate the archive structure without writing anything."""
     archive, size = zip_guard.open_zip(
@@ -228,11 +298,14 @@ def load_archive(fileobj: Any) -> LoadedArchive:
             schema_version=manifest.schema_version,
             exported_at=manifest.exported_at,
             mode=manifest.mode,
+            kind=manifest.kind,
+            scope=manifest.scope,
             media_included=manifest.media_included,
             sections=manifest.sections,
             media=manifest.media,
             counts=manifest.counts,
             warnings=tuple(warnings),
+            split_set=manifest.split_set,
         )
         return LoadedArchive(
             archive=archive,
@@ -301,8 +374,21 @@ def restore_archive(
     loaded: LoadedArchive,
     *,
     reporter: ProgressReporter | None = None,
+    include_learning_progress: bool = True,
+    target_default_preset_id: UUID | None = None,
+    note_types_update: str = "newer",
 ) -> tuple[ImportReport, dict[str, int]]:
-    sections = _read_sections(loaded, reporter)
+    read_sections = _read_sections(loaded, reporter)
+    sections = read_sections
+    extra_sections = (
+        read_sections
+        if include_learning_progress
+        else {
+            name: rows
+            for name, rows in read_sections.items()
+            if name not in _LEARNING_SECTIONS
+        }
+    )
     media_map = ingest_archive_media(
         loaded.archive,
         loaded.manifest.media,
@@ -314,12 +400,60 @@ def restore_archive(
         root_prefix=loaded.root_prefix,
     )
     payload = _build_payload(loaded, sections, media_map.remap)
+    if not include_learning_progress:
+        payload = _strip_learning_progress(payload)
     current_types = content_service.list_note_types(user_id, include_hidden=True)
-    default_preset = _default_preset_id(payload)
+    extra_warnings: list[str] = []
+    try:
+        default_preset = _default_preset_id(payload)
+    except ArchiveValidationError:
+        if target_default_preset_id is None:
+            raise
+        default_preset = str(target_default_preset_id)
+        extra_warnings.append(
+            "The archive has no scheduling preset; decks use the target "
+            "default preset."
+        )
+    else:
+        if not payload.get("presets") and target_default_preset_id is not None:
+            default_preset = str(target_default_preset_id)
+    if not include_learning_progress:
+        extra_warnings.append(
+            "Learning progress was not restored; cards start fresh with no "
+            "review history."
+        )
+    if not payload.get("presets"):
+        # Archives exported without presets still need the target's default
+        # preset so decks and settings keep valid references.
+        presets = list(content_service.list_presets(user_id))
+        target = next(
+            (
+                preset
+                for preset in presets
+                if str(preset.id) == str(default_preset)
+            ),
+            presets[0] if presets else None,
+        )
+        if target is None:
+            raise ArchiveValidationError(
+                "The archive has no scheduling preset and the library has no "
+                "default preset."
+            )
+        payload["presets"] = [_preset_dict(target)]
+        settings = payload.get("settings")
+        if not isinstance(settings, dict):
+            settings = {}
+        settings["default_preset_id"] = str(target.id)
+        payload["settings"] = settings
+        extra_warnings.append(
+            "The archive has no scheduling preset; decks use the target "
+            "default preset."
+        )
     v1, warnings = _convert_library_to_v1(
         payload,
         current_types=current_types,
         default_preset_id=str(default_preset),
+        note_types_update=note_types_update,
     )
     if reporter is not None:
         reporter.phase(
@@ -330,7 +464,7 @@ def restore_archive(
             raise LibraryNotEmpty()
         _delete_extras(session, user_id)
         counts = import_library(session, user_id, v1)
-        _insert_extras(session, user_id, sections)
+        _insert_extras(session, user_id, extra_sections)
         session.commit()
     if reporter is not None:
         reporter.advance(len(payload.get("notes", [])))
@@ -340,7 +474,7 @@ def restore_archive(
         total_rows=len(payload.get("notes", [])),
         warnings=tuple(
             ImportIssue(code="note_type_drift", message=message)
-            for message in warnings
+            for message in (*warnings, *extra_warnings)
         ),
     )
     counts = {
@@ -364,6 +498,8 @@ def merge_archive(
     tag_all: tuple[str, ...],
     tag_updated: tuple[str, ...],
     reporter: ProgressReporter | None = None,
+    notes_update: str | None = None,
+    note_types_update: str = "newer",
 ) -> tuple[ImportReport, dict[str, int]]:
     sections = _read_sections(loaded, reporter)
     media_map = ingest_archive_media(
@@ -411,6 +547,8 @@ def merge_archive(
         match_scope=match_scope,
         tag_all=tag_all,
         tag_updated=tag_updated,
+        notes_update=notes_update,
+        note_types_update=note_types_update,
     )
     if reporter is not None:
         reporter.advance(len(payload["notes"]))

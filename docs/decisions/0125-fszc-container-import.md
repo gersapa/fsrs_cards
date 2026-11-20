@@ -9,6 +9,7 @@ date: "2026-11-12"
 
 - **Status:** Accepted
 - **Date:** 2026-11-12
+- **Amended:** 2026-11-19 — the v2 contract, embedded note type, required GUID/question_id, and app export are defined by ADR 0157; v1 containers are rejected.
 - **Amends:** ADR 0011, ADR 0052, ADR 0105, ADR 0116
 
 ## Context

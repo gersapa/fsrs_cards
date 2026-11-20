@@ -36,48 +36,138 @@ async function endActiveSession(
   }
 }
 
-test("import/export exports JSON and CSV and imports rows", { tag: "@smoke" }, async ({ page }) => {
+test("import/export imports rows and exports notes and cards tables", { tag: "@smoke" }, async ({ page }) => {
+  await page.addInitScript(() => {
+    const target = window as unknown as {
+      showSaveFilePicker?: (options: {
+        suggestedName: string;
+      }) => Promise<unknown>;
+      __pickerOptions?: unknown;
+      __savedText?: string;
+    };
+    target.showSaveFilePicker = async (options) => {
+      target.__pickerOptions = options;
+      return {
+        name: options.suggestedName,
+        createWritable: async () => ({
+          write: async (data: string | BufferSource) => {
+            if (typeof data === "string") {
+              target.__savedText = data;
+            }
+          },
+          close: async () => undefined,
+          abort: async () => undefined,
+        }),
+      };
+    };
+  });
   await page.goto("/");
   await page.getByRole("button", { name: "Import / export", exact: true }).click();
   const panel = page.getByTestId("transfer-panel");
   await expect(panel).toBeVisible();
 
-  await panel.getByTestId("export-tab").click();
-  await panel.getByRole("button", { name: "Export JSON" }).click();
-  await expect(panel.getByLabel("JSON payload")).toHaveValue(/format_version/);
-
-  await panel.getByRole("button", { name: "Export CSV" }).click();
-  await expect(panel.getByLabel("CSV payload")).toHaveValue(/note_guid/);
-
-  await panel.getByTestId("import-tab").click();
-  await panel.getByTestId("csv-file-input").setInputFiles({
+  await panel.getByTestId("import-file-input").setInputFiles({
     name: "rows.csv",
     mimeType: "text/csv",
     buffer: Buffer.from("front,back\nTransfer import question,Answer\n"),
   });
-  await expect(panel.getByTestId("import-preview")).toBeVisible();
+  await expect(panel.getByTestId("mapping-preview")).toBeVisible();
   const importButton = panel.getByTestId("import-button");
   await expect(importButton).toBeEnabled();
   await importButton.click();
   await expect(panel.getByTestId("import-report")).toContainText("1 added");
 
-  await panel.getByTestId("export-tab").click();
-  await panel.getByTestId("export-json-scope").selectOption("search");
+  await panel.getByTestId("transfer-tab-export").click();
+  await panel.getByTestId("export-format-notes").click();
+  await panel.getByTestId("export-scope-kind").selectOption("search");
   await panel
-    .getByTestId("export-json-search")
+    .getByTestId("export-search")
     .fill("Transfer import question");
-  await panel.getByRole("button", { name: "Export JSON" }).click();
-  await expect(panel.getByLabel("JSON payload")).toHaveValue(
-    /Transfer import question/,
+  await expect(panel.getByTestId("export-summary")).toContainText("1 notes");
+  await panel.getByTestId("export-button").click();
+  await expect(panel.getByTestId("export-result")).toContainText("Exported");
+  const notesOptions = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __pickerOptions?: { suggestedName?: string };
+        }
+      ).__pickerOptions,
   );
+  expect(notesOptions?.suggestedName).toMatch(/\.tsv$/);
+  const notesText = await page.evaluate(
+    () =>
+      (window as unknown as { __savedText?: string }).__savedText ?? "",
+  );
+  expect(notesText).toContain("#separator:");
+  expect(notesText).toContain("guid");
 
-  await panel.getByTestId("export-csv-format").selectOption("simple");
-  await panel.getByRole("button", { name: "Export CSV" }).click();
-  await expect(panel.getByLabel("CSV payload")).toHaveValue(/^front\tback/);
-  await expect(panel.getByLabel("CSV payload")).not.toHaveValue(/note_guid/);
+  await panel.getByTestId("export-format-cards").click();
+  await panel.getByTestId("export-button").click();
+  await expect(panel.getByTestId("export-result")).toContainText("Exported");
+  const cardsText = await page.evaluate(
+    () =>
+      (window as unknown as { __savedText?: string }).__savedText ?? "",
+  );
+  expect(cardsText).toContain("Question");
+  expect(cardsText).toContain("Answer");
 });
 
-test("deck export opens the Transfer panel at the deck JSON scope", async ({
+test("text exports ask for a save location and report where they saved", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const target = window as unknown as {
+      showSaveFilePicker?: (options: {
+        suggestedName: string;
+        types: { description: string; accept: Record<string, string[]> }[];
+      }) => Promise<unknown>;
+      __pickerOptions?: unknown;
+      __savedText?: string;
+    };
+    target.showSaveFilePicker = async (options) => {
+      target.__pickerOptions = options;
+      return {
+        name: options.suggestedName,
+        createWritable: async () => ({
+          write: async (text: string) => {
+            target.__savedText = text;
+          },
+          close: async () => undefined,
+          abort: async () => undefined,
+        }),
+      };
+    };
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Import / export", exact: true }).click();
+  const panel = page.getByTestId("transfer-panel");
+  await expect(panel).toBeVisible();
+  await panel.getByTestId("transfer-tab-export").click();
+
+  await panel.getByTestId("export-format-notes").click();
+  await panel.getByTestId("export-scope-kind").selectOption("collection");
+  await panel.getByTestId("export-button").click();
+  await expect(panel.getByTestId("export-result")).toContainText(
+    "folder you chose",
+  );
+  const notesOptions = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __pickerOptions?: { suggestedName?: string };
+        }
+      ).__pickerOptions,
+  );
+  expect(notesOptions?.suggestedName).toMatch(/\.tsv$/);
+  const notesText = await page.evaluate(
+    () =>
+      (window as unknown as { __savedText?: string }).__savedText ?? "",
+  );
+  expect(notesText).toContain("#separator:");
+});
+
+test("deck export opens the Transfer panel at the deck archive scope", async ({
   page,
 }) => {
   await page.goto("/");
@@ -95,22 +185,243 @@ test("deck export opens the Transfer panel at the deck JSON scope", async ({
 
   const panel = page.getByTestId("transfer-panel");
   await expect(panel).toBeVisible();
-  await expect(panel.getByTestId("export-tab")).toHaveAttribute(
+  await expect(panel.getByTestId("transfer-tab-export")).toHaveAttribute(
     "aria-selected",
     "true",
   );
-  await expect(panel.getByTestId("export-json-scope")).toHaveValue("deck");
-  await panel.getByRole("button", { name: "Export JSON" }).click();
-  await expect(panel.getByLabel("JSON payload")).toHaveValue(/"kind": "deck"/);
+  await expect(panel.getByTestId("export-format-fszd")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(panel.getByTestId("export-scope-kind")).toHaveValue(
+    "deck_subtrees",
+  );
+  await expect(panel.getByTestId("export-deck")).not.toHaveValue("");
+});
 
-  await panel.getByTestId("export-json-scope").selectOption("deck_subtrees");
-  await panel.getByRole("button", { name: "Export JSON" }).click();
-  await expect(panel.getByLabel("JSON payload")).toHaveValue(
-    /"include_subdecks": true/,
+test("an unknown note type is a row failure, not a stuck import", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Import / export", exact: true }).click();
+  const panel = page.getByTestId("transfer-panel");
+  await expect(panel).toBeVisible();
+
+  await panel.getByTestId("import-file-input").setInputFiles({
+    name: "mixed.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "note_type,front,back\nBasic,Valid question,Valid answer\nmissing_type,Bad question,Bad answer\n",
+    ),
+  });
+  await expect(panel.getByTestId("mapping-preview")).toBeVisible();
+  await panel.getByTestId("import-button").click();
+  await expect(panel.getByTestId("import-report")).toContainText("1 added");
+  await expect(panel.getByTestId("import-groups")).toContainText("Failed 1");
+  await expect(panel.getByTestId("import-group-failed")).toContainText(
+    "missing_type",
+  );
+  await expect(panel.getByTestId("import-notice")).toHaveCount(0);
+});
+
+test("a mixed file maps every positional field of the widest type", async ({
+  page,
+  request,
+}) => {
+  const fields = [
+    "front",
+    "stem_media",
+    ...Array.from({ length: 12 }, (_, index) => `choice_${index + 1}`),
+    "correct",
+    "explanation",
+    "explanation_media",
+    "source",
+    "question_id",
+    "user_notes",
+    "agent_notes",
+  ];
+  const noteType = {
+    format: "fsrs-cards-note-type",
+    format_version: 1,
+    note_type: {
+      name: "Uworld Qbank",
+      schema_version: 1,
+      fields: fields.map((name, ordinal) => ({
+        name,
+        ordinal,
+        required: name === "front" || name.startsWith("choice_"),
+      })),
+      templates: [
+        {
+          key: "multiple_choice",
+          name: "Multiple Choice",
+          ordinal: 0,
+          render: {
+            kind: "multiple_choice",
+            question: "{{front}}{{stem_media}}",
+            answer: "{{choice_1}}",
+            choice_fields: Array.from(
+              { length: 12 },
+              (_, index) => `choice_${index + 1}`,
+            ),
+            correct_field: "correct",
+          },
+        },
+      ],
+    },
+  };
+  const created = await request.post("/v1/import/note-type", {
+    data: { content: JSON.stringify(noteType) },
+  });
+  expect(created.ok()).toBe(true);
+
+  const header = [
+    ...Array.from({ length: 21 }, (_, index) => `Field ${index + 1}`),
+    "note_type",
+    "tags",
+    "guid",
+    "priority",
+    "retention",
+  ].join("\t");
+  const rows = [
+    header,
+    ["Basic", "Basic question", ...Array.from({ length: 19 }, () => ""), "Basic", "", "", "", ""].join("\t"),
+    [
+      "Uworld question",
+      ...Array.from({ length: 20 }, (_, index) => `value ${index + 2}`),
+      "Uworld Qbank",
+      "",
+      "",
+      "3",
+      "",
+    ].join("\t"),
+  ];
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Import / export", exact: true }).click();
+  const panel = page.getByTestId("transfer-panel");
+  await expect(panel).toBeVisible();
+  await panel.getByTestId("import-file-input").setInputFiles({
+    name: "wide.tsv",
+    mimeType: "text/tab-separated-values",
+    buffer: Buffer.from(`${rows.join("\n")}\n`),
+  });
+
+  const selects = panel.getByTestId("mapping-fields").locator("select");
+  await expect(selects).toHaveCount(21);
+  await expect(selects.nth(20)).toHaveValue("20");
+  await expect(panel.getByTestId("mapping-preview")).toContainText(
+    "Field 21",
   );
 });
 
-test("the import preview scrolls horizontally and caps field widths", async ({
+test("a single-type file with a note-type column uses its field names", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Import / export", exact: true }).click();
+  const panel = page.getByTestId("transfer-panel");
+  await expect(panel).toBeVisible();
+
+  await panel.getByTestId("import-file-input").setInputFiles({
+    name: "typed.tsv",
+    mimeType: "text/tab-separated-values",
+    buffer: Buffer.from(
+      "front\tback\tnote_type\nTyped question\tTyped answer\tBasic\nSecond question\tSecond answer\tBasic\n",
+    ),
+  });
+
+  await expect(panel.getByTestId("mapping-target-field:0")).toContainText(
+    "front",
+  );
+  await expect(panel.getByTestId("mapping-target-field:1")).toContainText(
+    "back",
+  );
+  await expect(panel.getByTestId("field-mapping-mixed-hint")).toHaveCount(0);
+  await expect(panel.getByTestId("mapping-preview")).toContainText(
+    "Typed question",
+  );
+});
+
+test("a headerless text file keeps its first row as data", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Import / export", exact: true }).click();
+  const panel = page.getByTestId("transfer-panel");
+  await expect(panel).toBeVisible();
+
+  await panel.getByTestId("import-file-input").setInputFiles({
+    name: "biology.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      "\r\nWhat is the basic structural and functional unit of life?\tThe cell.\r\nWhich organelle produces most ATP?\tThe mitochondrion.\r\n",
+    ),
+  });
+  await expect(panel.getByTestId("import-header-detected")).toContainText(
+    "No column-name row detected",
+  );
+  await expect(panel.getByTestId("mapping-preview")).toContainText(
+    "What is the basic structural",
+  );
+  await panel.getByTestId("import-button").click();
+  await expect(panel.getByTestId("import-report")).toContainText("2 added");
+});
+
+test("pasting TSV text imports it as a table", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Import / export", exact: true }).click();
+  const panel = page.getByTestId("transfer-panel");
+  await expect(panel).toBeVisible();
+
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData(
+      "text/plain",
+      "Pasted question\tPasted answer\nSecond question\tSecond answer\n",
+    );
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: data });
+    document.dispatchEvent(event);
+  });
+  await expect(panel.getByTestId("import-header-detected")).toContainText(
+    "No column-name row detected",
+  );
+  await expect(panel.getByTestId("mapping-preview")).toContainText(
+    "Pasted question",
+  );
+  await panel.getByTestId("import-button").click();
+  await expect(panel.getByTestId("import-report")).toContainText("2 added");
+});
+
+test("paste is ignored while a file is selected", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Import / export", exact: true }).click();
+  const panel = page.getByTestId("transfer-panel");
+  await expect(panel).toBeVisible();
+
+  await panel.getByTestId("import-file-input").setInputFiles({
+    name: "selected.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Selected question,Selected answer\n"),
+  });
+  await expect(panel.getByTestId("import-file-section")).toContainText(
+    "selected.csv",
+  );
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "Pasted question\tPasted answer\n");
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: data });
+    document.dispatchEvent(event);
+  });
+  await expect(panel.getByTestId("import-file-section")).toContainText(
+    "selected.csv",
+  );
+  await expect(panel.getByTestId("mapping-preview")).not.toContainText(
+    "Pasted question",
+  );
+});
+
+test("the field mapping preview caps rows and truncates long cells", async ({
   page,
 }) => {
   await page.goto("/");
@@ -119,87 +430,50 @@ test("the import preview scrolls horizontally and caps field widths", async ({
     .click();
   const panel = page.getByTestId("transfer-panel");
   await expect(panel).toBeVisible();
-  await panel.getByTestId("import-tab").click();
+  await panel.getByTestId("transfer-tab-import").click();
 
-  const headers = [
-    "front",
-    "a-very-long-column-name-that-needs-truncating",
-    "empty",
-    "four",
-    "five",
-    "six",
-    "seven",
-    "eight",
-    "nine",
-    "ten",
-    "eleven",
-    "twelve",
-    "thirteen",
-    "fourteen",
-    "fifteen",
-    "sixteen",
-  ];
   const longValue = "L".repeat(120);
-  const values = [
-    longValue,
-    "short",
-    "",
-    "four",
-    "five",
-    "six",
-    "seven",
-    "eight",
-    "nine",
-    "ten",
-    "eleven",
-    "twelve",
-    "thirteen",
-    "fourteen",
-    "fifteen",
-    "sixteen",
-  ];
-  await panel.getByTestId("csv-file-input").setInputFiles({
-    name: "wide.csv",
+  const rows = Array.from(
+    { length: 12 },
+    (_, index) => `${index === 0 ? longValue : `question ${index}`},answer ${index}`,
+  );
+  await panel.getByTestId("import-file-input").setInputFiles({
+    name: "many.csv",
     mimeType: "text/csv",
-    buffer: Buffer.from(`${headers.join(",")}\n${values.join(",")}\n`),
+    buffer: Buffer.from(`front,back\n${rows.join("\n")}\n`),
   });
 
-  const preview = panel.getByTestId("import-preview");
+  const preview = panel.getByTestId("mapping-preview");
   await expect(preview).toBeVisible();
-  const wrap = panel.getByTestId("import-preview-wrap");
+  const wrap = panel.getByTestId("mapping-preview-wrap");
   expect(
-    await wrap.evaluate((element) => element.scrollWidth > element.clientWidth),
+    await wrap.evaluate(
+      (element) => getComputedStyle(element).overflowX === "auto",
+    ),
   ).toBe(true);
 
+  const rowCount = await preview.locator("tbody tr").count();
+  expect(rowCount).toBeGreaterThan(0);
+  expect(rowCount).toBeLessThanOrEqual(10);
+
+  const frontHeader = preview
+    .locator("thead th")
+    .filter({ hasText: "front" })
+    .first();
+  const frontIndex = await frontHeader.evaluate((element) =>
+    Array.from(element.parentElement?.children ?? []).indexOf(element),
+  );
   const firstRow = preview.locator("tbody tr").first();
-  const longCell = firstRow.locator("td").first().locator("span");
+  const longCell = firstRow.locator("td").nth(frontIndex);
+  await expect(longCell).toHaveAttribute("title", longValue);
+  const longSpan = longCell.locator("span");
   expect(
-    await longCell.evaluate((element) => element.scrollWidth > element.clientWidth),
-  ).toBe(true);
-  expect(
-    await longCell.evaluate(
+    await longSpan.evaluate(
       (element) => getComputedStyle(element).textOverflow,
     ),
   ).toBe("ellipsis");
-  await expect(firstRow.locator("td").first()).toHaveAttribute("title", longValue);
-
-  const emptyCell = firstRow.locator("td").nth(2);
-  await expect(emptyCell).toHaveText("—");
-  const emptySpan = emptyCell.locator("span");
   expect(
-    await emptySpan.evaluate(
-      (element) => getComputedStyle(element).minWidth !== "0px",
-    ),
-  ).toBe(true);
-  expect(
-    await emptySpan.evaluate(
-      (element) => element.getBoundingClientRect().width,
-    ),
-  ).toBeGreaterThan(0);
-
-  const longHeader = preview.locator("thead th").nth(1).locator("span span").last();
-  expect(
-    await longHeader.evaluate(
+    await longSpan.evaluate(
       (element) => element.scrollWidth > element.clientWidth,
     ),
   ).toBe(true);

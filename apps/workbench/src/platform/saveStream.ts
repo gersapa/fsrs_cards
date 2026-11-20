@@ -117,6 +117,69 @@ function isAbort(error: unknown): boolean {
   );
 }
 
+/** Ask for a folder and return its files, or null when the user cancels. */
+export async function pickDirectoryFiles(): Promise<File[] | null> {
+  const directoryPicker = (
+    globalThis as unknown as {
+      showDirectoryPicker?: () => Promise<{
+        values(): AsyncIterable<{ getFile(): Promise<File> }>;
+      }>;
+    }
+  ).showDirectoryPicker;
+  if (typeof directoryPicker === "function") {
+    try {
+      const directory = await directoryPicker();
+      const files: File[] = [];
+      for await (const handle of directory.values()) {
+        files.push(await handle.getFile());
+      }
+      return files;
+    } catch (error) {
+      if (isAbort(error)) {
+        return null;
+      }
+      throw error;
+    }
+  }
+  if (typeof document === "undefined") {
+    return null;
+  }
+  return new Promise<File[] | null>((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.multiple = true;
+    input.setAttribute("webkitdirectory", "");
+    input.style.display = "none";
+    input.addEventListener("change", () => {
+      const files = input.files ? Array.from(input.files) : [];
+      input.remove();
+      resolve(files.length > 0 ? files : null);
+    });
+    input.addEventListener("cancel", () => {
+      input.remove();
+      resolve(null);
+    });
+    document.body.appendChild(input);
+    input.click();
+  });
+}
+
+/** Pick a folder and match the expected split-set part names in order. */
+export async function pickArchiveSetFiles(
+  expectedNames: string[],
+): Promise<File[] | null> {
+  const files = await pickDirectoryFiles();
+  if (files === null) {
+    return null;
+  }
+  const byName = new Map(files.map((file) => [file.name, file]));
+  const matched = expectedNames.map((name) => byName.get(name));
+  if (matched.some((file) => file === undefined)) {
+    return null;
+  }
+  return matched as File[];
+}
+
 /**
  * Writes the response body in chunks to a Chromium save picker. Falls back to
  * a normal Blob download when the File System Access API is unavailable.

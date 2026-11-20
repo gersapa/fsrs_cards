@@ -68,6 +68,19 @@ date: "2026-10-31"
   search, kind counts, batch restore by deletion batch, and a user-confirmed permanent
   delete that also erases their review history (REQ-CONTENT-006, schema 45, ADR 0152).
   There is no automatic expiry; restoring a note whose deck was deleted is blocked.
+- **Revision:** 2026-11-18 — CSV/TSV is the one-note-type Q&A interchange with an advisory
+  `#` header block and a drag/drop mapping preview; Notes JSON and full-metadata CSV are
+  removed, and the AI record workflow uses scoped Library JSON (REQ-TRANSFER-001, ADRs
+  0153 and 0154).
+- **Revision:** 2026-11-18 — a deck/subdeck `.fszd` archive carries the `.fsz` sections
+  scoped to a deck subtree or note set, with full/fresh modes, media, and split sets
+  (REQ-TRANSFER-001, ADR 0155). Whole-collection `.fsz` splitting remains out of scope.
+- **Revision:** 2026-11-19 — Transfer is one file-first Import surface and one five-format
+  Export surface (REQ-TRANSFER-001, ADRs 0156 and 0157). Mixed positional CSV with per-row
+  note type and deck, import reports with a full log and Show in Browser, notes/cards table
+  exports, `.fszc` v2 with an embedded note type and app export, and `partNN` atomic split
+  sets replace the format-first blocks. Library JSON is API-only; Notes JSON and the CSV/JSON
+  export blocks are removed.
 
 ## 1. Product
 
@@ -91,7 +104,11 @@ In scope:
 - Exam-date planning with replanning and capacity/forecast reporting.
 - Read-only workload forecasting and retention simulation over the active collection or a
   deck/Browser-query scope (ADR 0109).
-- Import/export: CSV/TSV, Notes JSON, and Library JSON import; CSV/TSV and native JSON export.
+- Import/export: one file-first Import surface for mixed CSV/TSV, `.fsz`/`.fszd` archives,
+  split sets, and UWorld `.fszc` v2 containers, with a unified import report; one five-format
+  Export surface for `.fsz`, `.fszd`, notes table, cards table, and `.fszc`, with a shared
+  scope and live summary. Library JSON remains an API-only contract; Notes JSON and
+  full-metadata CSV were removed in ADR 0154.
 - One portable SQLite library per collection: `library.sqlite` for content and scheduling,
   plus a small `library.media.sqlite` metadata companion and the `library.media/` image
   folder once images are used.
@@ -611,49 +628,91 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
 
 ## 7. Import and export
 
-- CSV/TSV import with **positional** field mapping to a chosen note type and deck, a separator
-  guess and preview, optional GUID/tags/priority/retention columns, and Existing notes
-  Update/Ignore/Duplicate with a match scope. Multiple Choice maps one column per choice; the
-  cells begin `a)`/`b)` and the correct column uses `(c)` or `(b)(c)`; import also accepts the
-  legacy `a.` prefix (ADRs 0048 and 0050). CSV/TSV **export** writes one row per note with
-  `note_guid`, `revision`, `content_hash`, note type, deck path, tags, priority, retention, and the
-  selected note type's fields, so a typed export re-imports under Update (choose the destination
-  deck in Import) (ADR 0054). A **Simple** CSV variant writes only field columns with raw
-  values, for another SRS system.
-- Export is scoped (ADR 0055): a single note (GUID or note ID), a filtered set from a Browser
-  search, the current Browser selection, a saved search, or an explicit GUID list, an exact deck,
-  a deck plus its subdecks, or the whole collection. JSON carries the selected notes with cards
-  and review history; CSV is a flat note-record set and does not offer deck levels. A scoped
-  Library JSON still restores into an empty library or merges content.
-- Notes JSON (`fsrs-cards-notes` v1) with the same note-level content as CSV, and Library JSON
-  (`fsrs-cards` v2) with full fidelity: note types and prefs, decks by path, notes with stable
-  GUIDs, card definitions, scheduling state, priorities, groups, weight profiles, and retention
-  overrides. Library JSON supports restoring an empty library (preserving scheduling and review
-  history) or merging content into a non-empty library, and the library export writes the same v2
-  document. The old JSON v1 format is discarded (ADRs 0052 and 0053).
+- **One surface.** The Transfer panel has **Import** and **Export** tabs. Import is
+  file-first: the extension is a hint and the archive/container manifest is authoritative. A
+  mismatch warns and requires confirmation; ambiguous or unsupported files stop before any
+  write. One run imports one logical item; a split set is selected by its `part01` parent.
+  The flow is File → Destination → Options → Field mapping with a compact preflight and a
+  sticky action bar. Behavior settings are remembered; destination, tag text, and mapping are
+  per run. Export is context-aware: a normal open defaults to Deck archive, a deck row opens
+  Deck archive, and the Browser selection or Note Editor opens Notes table.
+- **Mixed CSV/TSV** is the text interchange (ADR 0156): one row per note, with an optional
+  header row and one shared positional mapping. Regular column N feeds field N of the row's
+  note type; six special columns are excluded from numbering: note type, deck, tags, GUID,
+  priority, and retention. `#key:value` headers are hints. Tag separator is Semicolon or
+  Whitespace; HTML is auto-detected with a toggle. Existing notes are Update, Preserve, or
+  Duplicate; a supplied GUID is authoritative, and a duplicate-mode existing GUID is skipped.
+  Priority is 1–5 and retention accepts `90`, `90%`, or `0.90`. Missing decks are created;
+  unknown note types and an empty first field are row errors. Import is one transaction with
+  per-row savepoints; cancel or a fatal error rolls back every row.
+- **Import reports** are one unified New / Updated / Skipped / Failed log with exact counts,
+  up to 200 detail rows per group, and a downloadable full CSV log. **Show in Browser** opens
+  the Browser on the group's note IDs; when the group exceeds 200 IDs, the first 200 open
+  with a notice and the full log remains available. A cancelled CSV import reports that no
+  changes were made and keeps the file and options ready to retry.
+- **Collection archive (`.fsz`, ADR 0151).** One ZIP carries a manifest, one JSON table per
+  user-owned section, and content-addressed media bytes. **Full collection** preserves notes,
+  cards, FSRS state and due dates, review logs, note types, decks, tags, presets, settings,
+  groups, sessions, priorities, card actions, presentations, revision plans, assistant
+  proposal history, referenced media, media tags, and media descriptions, including
+  soft-deleted notes and cards. **Fresh copy** strips repetition data and resets presets,
+  FSRS parameters, and settings to defaults while keeping notes, note types, decks, tags,
+  media bytes, media tags, and descriptions; cards become new. Import supports restore into
+  an empty library (full fidelity, internal IDs and media UUIDs preserved) or content-only
+  merge (fresh cards, SHA-256 media dedupe and UUID remap). Merge accepts If newer / Always /
+  Never update conditions and safe note-type copy-on-difference. Media inclusion and deck
+  presets are optional at export. The archive is unencrypted and is not a substitute for the
+  SQLite backup.
+- **Deck archive (`.fszd`, ADR 0155).** The same section container scoped to a deck subtree,
+  an exact deck, or an explicit note set. It carries the dependency closure, keeps ancestors
+  and empty subdecks, and includes only active notes/cards/decks. Full mode keeps scheduling
+  and review history; fresh mode strips repetition data and resets cards and presets.
+  Auto/restore/merge import, media inclusion, progress/cancel, and media dedupe match `.fsz`.
+- **UWorld container (`.fszc` v2, ADR 0157).** The manifest requires `qbank_id` and `year`,
+  forbids `source_id`, and carries an embedded `note_type.json`; version 1 is rejected. Import
+  uses the embedded type by default with safe match-or-copy, or an existing Multiple Choice
+  type. Every record requires a UUID `guid` and a non-empty `question_id`; import adds
+  `qbank::<id>` and `year::<year>` tags. `deck_path` is an optional hint. The app exports
+  version 2 from exactly one Multiple Choice type, including the embedded type, GUID,
+  `question_id`, fields, tags, priority/retention, qbank/year, deck hint, and referenced
+  media. Source fill and replace-source apply as before.
+- **Notes table export.** Supports every scope and writes a visible header plus `#separator`,
+  `#html`, `#tags`, `#guid`, `#priority`, `#retention`, `#note-type`, and `#deck` directives.
+  Six optional special columns; a single note type uses real field names, mixed types use
+  `Field 1`…`Field N` and force the note-type column. Tab is the default delimiter. The table
+  round-trips into the CSV importer.
+- **Cards table export.** One row per active card with visible `Question` and `Answer`
+  headers, tab delimiter, and HTML on; no metadata. It is presentation-only.
+- **Shared export scope.** Collection archive covers the whole library; deck archive covers
+  one deck or a deck with subdecks. Notes table, cards table, and UWorld containers accept
+  collection, deck, deck + subdecks, search, Browser selection, saved search, and note GUID
+  list scopes. UWorld export is offered only when the scope resolves to exactly one Multiple
+  Choice note type. Export shows a live summary before saving and a result banner after
+  saving, with the path, counts, Show in folder, and Export again. Filenames use a readable
+  scope name and `YYYYMMDD`; the save dialog chooses the location.
+- **Split sets.** `.fszc` and `.fszd` parts are `<base>.part01.<ext>`, `<base>.part02.<ext>`,
+  and so on. Every part carries an in-archive `set` block; `part01` carries the full parts
+  table and is written last. There is no sidecar JSON. The Browser selects the containing
+  folder; the desktop selects `part01` and resolves siblings. Set import stages and validates
+  every part, then imports once in one transaction; a failed part or cancel applies no set
+  rows. Old sidecar sets are not supported. Whole-collection `.fsz` splitting is deferred.
+- **Library JSON** (`fsrs-cards` v2) remains the structured, full-fidelity content document
+  and an API-only contract for automation and the assistant record workflow. It carries note
+  types and prefs, decks by path, notes with stable GUIDs, card definitions, scheduling
+  state, priorities, groups, weight profiles, and retention overrides. It restores an empty
+  library (preserving scheduling and review history) or merges content. Notes JSON
+  (`fsrs-cards-notes` v1) is removed; old files are rejected with a clear message. The legacy
+  `/v1/export/csv` route remains for automation during rollout, but the UI no longer offers
+  the JSON/CSV blocks.
 - Every note has a permanent GUID (UUID v7 for new notes), a master revision, and a canonical
-  SHA-256 content hash over its fields, note type, and tags. Import matches a supplied GUID first
-  and otherwise the normalized first field, so re-importing changed content updates the note
-  instead of duplicating it; a stale base revision with different content is refused. This is the
-  foundation for future master/student synchronization (ADR 0053).
-- A **full collection archive** (`.fsz`) is the media-inclusive, portable transfer format
-  (ADR 0151). One ZIP carries a manifest, one JSON table per user-owned section, and
-  content-addressed media bytes. **Full collection** preserves notes, cards, FSRS state and
-  due dates, review logs, note types, decks, tags, presets, settings, groups, sessions,
-  priorities, card actions, presentations, revision plans, assistant proposal history,
-  referenced media, media tags, and media descriptions, including soft-deleted notes and
-  cards. **Shareable copy (fresh)** strips repetition data (review logs, FSRS memory state,
-  due dates, sessions, presentations, plans, assistant proposals, priorities, groups,
-  weight profiles, flags, suspensions, burials) and resets presets, FSRS parameters, and
-  settings to defaults while keeping notes, note types, decks, tags, media bytes, media
-  tags, and descriptions; cards become new. Import supports restore into an empty library
-  (full fidelity, internal IDs and media UUIDs preserved) or content-only merge (fresh
-  cards, SHA-256 media dedupe and UUID remap). Media inclusion is optional at export. The
-  archive is unencrypted and is not a substitute for the SQLite backup.
-- CSV and JSON carry `media:<uuid>` reference text like any other field text. Image bytes
-  are not included in CSV, Notes JSON, or Library JSON export; `.apkg` remains out of
-  scope. `.fsz` is the explicit media-inclusive exception. Desktop backups include the
-  paired media database.
+  SHA-256 content hash over its fields, note type, and tags. Import matches a supplied GUID
+  first and otherwise the normalized first field, so re-importing changed content updates
+  the note instead of duplicating it; a stale base revision with different content is
+  refused. This is the foundation for future master/student synchronization (ADR 0053).
+- CSV and Library JSON carry `media:<uuid>` reference text like any other field text. Image
+  bytes are not included there; `.fsz`, `.fszd`, and `.fszc` are the explicit
+  media-inclusive formats. `.apkg` remains out of scope. Desktop backups include the paired
+  media database.
 - Session tags and session metadata are carried by a Library JSON restore so imported logs
   preserve daily-limit and statistics semantics.
 - The SQLite schema is documented and directly readable by other applications.

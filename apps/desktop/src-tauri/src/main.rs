@@ -97,6 +97,45 @@ async fn save_text_file(
 }
 
 #[tauri::command]
+async fn save_binary_file(
+    app: tauri::AppHandle,
+    suggested_name: String,
+    contents: Vec<u8>,
+    filter_name: String,
+    extension: String,
+) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri_plugin_dialog::DialogExt;
+        let path = app
+            .dialog()
+            .file()
+            .set_file_name(suggested_name)
+            .add_filter(filter_name, &[extension.as_str()])
+            .blocking_save_file()
+            .and_then(|file| file.into_path().ok());
+        let Some(path) = path else {
+            return Ok(None);
+        };
+        let file_name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let part = path.with_file_name(format!("{file_name}.part"));
+        if let Err(error) = std::fs::write(&part, &contents) {
+            let _ = std::fs::remove_file(&part);
+            return Err(format!("could not save the file: {error}"));
+        }
+        if let Err(error) = std::fs::rename(&part, &path) {
+            let _ = std::fs::remove_file(&part);
+            return Err(format!("could not finish the save: {error}"));
+        }
+        Ok(Some(path.display().to_string()))
+    })
+    .await
+    .map_err(|error| format!("save dialog failed: {error}"))?
+}
+
+#[tauri::command]
 fn profiles_list(app: tauri::AppHandle) -> Result<profiles::ProfilesList, String> {
     backend::list_profiles(&app)
 }
@@ -177,6 +216,7 @@ fn main() {
             choose_backup_folder,
             choose_backup_file,
             save_text_file,
+            save_binary_file,
             profiles_list,
             profile_create,
             profile_switch,

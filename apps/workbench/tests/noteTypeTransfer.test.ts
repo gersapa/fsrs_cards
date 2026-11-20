@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { parentFolder } from "../src/platform/saveLocation";
 import {
   importPreviewSummary,
   kindLabel,
   noteTypeExportFileName,
-  parentFolder,
 } from "../src/panels/noteTypes/noteTypeTransfer";
 
 describe("noteTypeTransfer", () => {

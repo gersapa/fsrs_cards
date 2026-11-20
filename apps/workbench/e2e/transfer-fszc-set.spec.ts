@@ -1,12 +1,54 @@
+import { readFileSync } from "node:fs";
+import { basename } from "node:path";
+
 import { expect, test } from "./fixtures/test";
 
 const FIXTURE_DIR = "e2e/fixtures/uworld-sample-set";
-const MANIFEST = `${FIXTURE_DIR}/uworld-sample-set.fszc-set.json`;
-const PARTS = ["fs01.fszc", "fs02.fszc", "fs03.fszc"].map(
-  (name) => `${FIXTURE_DIR}/${name}`,
-);
+const PARTS = [
+  "uworld-sample-set.part01.fszc",
+  "uworld-sample-set.part02.fszc",
+  "uworld-sample-set.part03.fszc",
+].map((name) => `${FIXTURE_DIR}/${name}`);
 
-async function openSpecialized(page: import("@playwright/test").Page) {
+interface BrowserFixture {
+  name: string;
+  base64: string;
+}
+
+function browserParts(names: string[]): BrowserFixture[] {
+  return names.map((path) => ({
+    name: basename(path),
+    base64: readFileSync(path).toString("base64"),
+  }));
+}
+
+async function installDirectoryPicker(
+  page: import("@playwright/test").Page,
+  parts: BrowserFixture[],
+) {
+  await page.addInitScript((files: BrowserFixture[]) => {
+    const target = window as unknown as {
+      showDirectoryPicker?: () => Promise<unknown>;
+    };
+    target.showDirectoryPicker = async () => ({
+      values: async function* () {
+        for (const file of files) {
+          const binary = atob(file.base64);
+          const bytes = new Uint8Array(binary.length);
+          for (let index = 0; index < binary.length; index += 1) {
+            bytes[index] = binary.charCodeAt(index);
+          }
+          yield {
+            getFile: async () =>
+              new File([bytes], file.name, { type: "application/zip" }),
+          };
+        }
+      },
+    });
+  }, parts);
+}
+
+async function openImport(page: import("@playwright/test").Page) {
   await page.goto("/");
   await page.getByTestId("notes-shortcut").click();
   await expect(page.getByTestId("notes-panel")).toBeVisible();
@@ -16,24 +58,13 @@ async function openSpecialized(page: import("@playwright/test").Page) {
     .click();
   const transfer = page.getByTestId("transfer-panel");
   await expect(transfer).toBeVisible();
-  await transfer.getByTestId("transfer-mode-specialized").click();
-  const specialized = transfer.getByTestId("fszc-specialized");
-  await expect(specialized).toBeVisible();
-  return { transfer, specialized };
+  return transfer;
 }
 
 test("a split .fszc set previews and imports as one group", async ({
   page,
   request,
 }) => {
-  const noteType = await request.post(`/v1/note-types`, {
-    data: {
-      name: `Uworld set ${Date.now()}`,
-      clone_from: "multiple_choice",
-    },
-  });
-  expect(noteType.ok()).toBeTruthy();
-  const noteTypeKey = ((await noteType.json()) as { key: string }).key;
   const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     preset_id: string;
   }>;
@@ -43,43 +74,29 @@ test("a split .fszc set previews and imports as one group", async ({
   });
   expect(deck.ok()).toBeTruthy();
 
-  const { transfer, specialized } = await openSpecialized(page);
-  await specialized
-    .getByTestId("fszc-file-input")
-    .setInputFiles([MANIFEST, ...PARTS]);
+  await installDirectoryPicker(
+    page,
+    browserParts([PARTS[1]!, PARTS[2]!]),
+  );
+  const transfer = await openImport(page);
+  await transfer.getByTestId("import-file-input").setInputFiles(PARTS[0]!);
 
-  await expect(transfer.getByTestId("fszc-selection-mode")).toContainText(
-    "Set of 3 parts",
+  await expect(transfer.getByTestId("preflight-set")).toContainText("3 parts");
+  await expect(transfer.getByTestId("preflight-set")).toContainText(
+    "part 1 of 3",
   );
-  await expect(transfer.getByTestId("fszc-set-summary")).toContainText(
-    "3 parts",
+  await expect(transfer.getByTestId("preflight-samples")).toContainText(
+    "Shared image one",
   );
-  await expect(transfer.getByTestId("fszc-set-summary")).toContainText(
-    "3 records",
-  );
-  await expect(transfer.getByTestId("fszc-set-parts")).toContainText(
-    "fs01.fszc",
-  );
-  await expect(transfer.getByTestId("fszc-preview")).toContainText("3 records");
 
-  await specialized
-    .getByTestId("fszc-note-type-select")
-    .selectOption(noteTypeKey);
-  await specialized
-    .getByTestId("fszc-deck-select")
-    .selectOption({ label: deckName });
-  await specialized.getByTestId("fszc-import").click();
-  await expect(transfer.getByTestId("fszc-report")).toContainText("3 added");
-  await expect(transfer.getByTestId("fszc-report")).toContainText(
-    "Media: 2 added, 1 reused",
+  await transfer.getByTestId("import-deck").selectOption({ label: deckName });
+  await transfer.getByTestId("import-button").click();
+  await expect(transfer.getByTestId("import-report")).toContainText("3 added");
+  await expect(transfer.getByTestId("import-media-summary")).toContainText(
+    "Media:",
   );
-  const progress = transfer.getByTestId("fszc-progress");
-  await expect(progress).toContainText("3 / 3 records");
-  await expect(progress).toContainText("100%");
-  await expect(progress).toContainText("Part 3 of 3");
-  await expect(progress.getByRole("progressbar")).toHaveAttribute(
-    "aria-valuemax",
-    "3",
+  await expect(transfer.getByTestId("set-staging")).toContainText(
+    "All 3 parts staged",
   );
 
   const notes = (await (await request.get(`/v1/notes`)).json()) as {
@@ -89,9 +106,9 @@ test("a split .fszc set previews and imports as one group", async ({
       tags: string[];
     }>;
   };
-  for (const sourceId of ["set-1", "set-2", "set-3"]) {
+  for (const questionId of ["set-1", "set-2", "set-3"]) {
     const imported = notes.items.find(
-      (note) => note.guid === `uworld:${sourceId}`,
+      (note) => note.fields.question_id === questionId,
     );
     expect(imported).toBeTruthy();
     expect(imported?.fields.front).toContain("media:");
@@ -100,14 +117,17 @@ test("a split .fszc set previews and imports as one group", async ({
   }
 });
 
-test("a missing set part blocks the import", async ({ page }) => {
-  const { transfer, specialized } = await openSpecialized(page);
-  await specialized
-    .getByTestId("fszc-file-input")
-    .setInputFiles([MANIFEST, PARTS[0] as string]);
+test("a missing set part cancels the import without writing", async ({
+  page,
+}) => {
+  await installDirectoryPicker(page, browserParts([PARTS[1]!]));
+  const transfer = await openImport(page);
+  await transfer.getByTestId("import-file-input").setInputFiles(PARTS[0]!);
+  await expect(transfer.getByTestId("preflight-set")).toContainText("3 parts");
 
-  await expect(transfer.getByTestId("fszc-set-errors")).toContainText(
-    "Missing set part",
+  await transfer.getByTestId("import-button").click();
+  await expect(transfer.getByTestId("import-notice")).toContainText(
+    "No changes were made",
   );
-  await expect(specialized.getByTestId("fszc-import")).toBeDisabled();
+  await expect(transfer.getByTestId("import-report")).toHaveCount(0);
 });

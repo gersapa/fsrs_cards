@@ -84,9 +84,8 @@ export type BrowseMenuActionId =
   | "note-types-open"
   | "find-duplicates"
   | "find-replace"
-  | "export-json"
-  | "export-csv-full"
-  | "export-csv-simple"
+  | "export-notes-table"
+  | "export-cards-table"
   | "notes-delete"
   | "review-set"
   | "deck-change"
@@ -653,9 +652,8 @@ export function buildSubmenuEntries(
       ];
     case "export":
       return [
-        item("export-json", "Export JSON"),
-        item("export-csv-full", "Export CSV (full)"),
-        item("export-csv-simple", "Export CSV (simple)"),
+        item("export-notes-table", "Export notes table"),
+        item("export-cards-table", "Export cards table"),
       ];
     case "flags":
       return FLAG_LABELS.map((label, flag) =>

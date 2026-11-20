@@ -17,8 +17,57 @@ from fsrs_cards_api.modules.import_export.errors import (
 from fsrs_cards_api.modules.import_export.fszc import parse_container
 from tests.support import PNG_1X1
 
+_NOTE_TYPE_DOC = {
+    "format": "fsrs-cards-note-type",
+    "format_version": 1,
+    "note_type": {
+        "name": "Uworld tests",
+        "schema_version": 1,
+        "fields": [
+            {"name": "front", "required": True, "ordinal": 0},
+            {"name": "choice_1", "required": True, "ordinal": 1},
+            {"name": "choice_2", "required": True, "ordinal": 2},
+            {"name": "correct", "required": True, "ordinal": 3},
+            {"name": "question_id", "required": True, "ordinal": 4},
+        ],
+        "templates": [
+            {
+                "key": "multiple_choice",
+                "name": "Multiple Choice",
+                "ordinal": 0,
+                "render": {
+                    "kind": "multiple_choice",
+                    "question": "{{front}}",
+                    "answer": "{{choice_1}}",
+                    "choice_fields": ["choice_1", "choice_2"],
+                    "correct_field": "correct",
+                },
+            }
+        ],
+    },
+}
+
+_GUID = "0193a7c2-7d4e-7b21-9a10-4f8c2d6e1b33"
+
 
 def _zip(entries: list[tuple[str, bytes]], **kwargs: object) -> io.BytesIO:
+    names = {name for name, _ in entries}
+    if "note_type.json" not in names:
+        manifest = next(
+            (
+                name
+                for name in names
+                if name == "manifest.json"
+                or name.endswith("/manifest.json")
+            ),
+            None,
+        )
+        if manifest is not None:
+            prefix = manifest[: -len("manifest.json")]
+            entries = [
+                *entries,
+                (f"{prefix}note_type.json", _json(_NOTE_TYPE_DOC)),
+            ]
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", **kwargs) as archive:  # type: ignore[arg-type]
         for name, data in entries:
@@ -34,8 +83,10 @@ def _json(value: object) -> bytes:
 def _manifest(**overrides: object) -> dict[str, object]:
     payload: dict[str, object] = {
         "format": "fsrs-cards-container",
-        "format_version": 1,
-        "note_type": "Uworld tests",
+        "format_version": 2,
+        "qbank_id": "uworld_step1",
+        "year": "2026",
+        "note_type": "note_type.json",
         "record_count": 1,
         "media": [],
     }
@@ -45,12 +96,13 @@ def _manifest(**overrides: object) -> dict[str, object]:
 
 def _record(**overrides: object) -> dict[str, object]:
     payload: dict[str, object] = {
-        "source_id": "uw-1",
+        "guid": _GUID,
         "fields": {
             "front": "Question?",
             "choice_1": "a) one",
             "choice_2": "b) two",
             "correct": "(b)",
+            "question_id": "12345",
         },
         "tags": ["uworld::cardio"],
     }
@@ -94,6 +146,7 @@ def test_parses_a_single_record_and_assets() -> None:
                         "choice_1": "a) one",
                         "choice_2": "b) two",
                         "correct": "(b)",
+                        "question_id": "12345",
                     }
                 )
             )),
@@ -117,7 +170,7 @@ def test_rejects_wrong_format_and_newer_version() -> None:
     with pytest.raises(ContainerFormatError):
         parse_container(_basic(format="something-else"))  # type: ignore[arg-type]
     with pytest.raises(UnsupportedContainerVersion):
-        parse_container(_basic(format_version=2))
+        parse_container(_basic(format_version=3))
 
 
 def test_rejects_record_count_mismatch() -> None:
@@ -263,6 +316,7 @@ def test_collects_record_errors_instead_of_failing_the_container() -> None:
                             "choice_1": "a) one",
                             "choice_2": "b) two",
                             "correct": "(b)",
+                            "question_id": "12345",
                             "front_extra": "asset:media/missing.png",
                         }
                     )
@@ -284,12 +338,12 @@ def test_validates_identity_and_scalar_fields() -> None:
     buffer = _zip(
         [
             ("manifest.json", _json(_manifest())),
-            ("records/0001.json", _json(_record(guid="x" * 65))),
+            ("records/0001.json", _json(_record(guid="not-a-uuid"))),
         ]
     )
     container = parse_container(buffer)
     assert container.record_errors[0].code == "invalid_record"
-    assert "64 characters" in container.record_errors[0].message
+    assert "UUID" in container.record_errors[0].message
 
 
 def test_warns_about_unknown_entries_and_unused_media() -> None:

@@ -1,14 +1,14 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0152."
+summary: "Index of every architecture decision record, numbered 0001–0157."
 status: "Active"
-date: "2026-11-18"
+date: "2026-11-19"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 152 accepted records, numbered 0001–0152; this page indexes every ADR.
-- **Date:** 2026-11-18
+- **Status:** 157 accepted records, numbered 0001–0157; this page indexes every ADR.
+- **Date:** 2026-11-19
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -170,6 +170,11 @@ authority for its decision, status, and supersession history.
 | 0150 | [Never-empty profile registry](0150-never-empty-profile-registry.md) |
 | 0151 | [Full collection archive (.fsz)](0151-full-collection-archive.md) |
 | 0152 | [Cards and notes recycle bin with user-initiated history purge](0152-content-recycle-bin.md) |
+| 0153 | [Q&A delimited import/export and file headers](0153-qa-delimited-import-export.md) |
+| 0154 | [Retire Notes JSON and full-metadata CSV](0154-retire-notes-json-and-full-metadata-csv.md) |
+| 0155 | [Deck archive (.fszd) and split sets](0155-deck-archive-fszd.md) |
+| 0156 | [Unified transfer surface, mixed CSV, import reports, and table exports](0156-unified-transfer-surface.md) |
+| 0157 | [UWorld .fszc v2, app export, standard split sets, and atomic set import](0157-uworld-v2-and-split-sets.md) |
 
 ## Adding a decision
 

@@ -38,7 +38,17 @@ class InvalidCsvRequest(TransferError, ValueError):
 
 
 class InvalidImportRequest(TransferError, ValueError):
-    """An import request (CSV, Notes JSON, or Library JSON) is malformed."""
+    """An import request (CSV or Library JSON) is malformed."""
+
+
+class RetiredNotesJsonFormat(ImportValidationError):
+    """A Notes JSON payload was supplied after the format was removed."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Notes JSON (format 'fsrs-cards-notes') is no longer supported; "
+            "import CSV/TSV for Q&A text, or Library JSON for a full document."
+        )
 
 
 class ContainerFormatError(TransferError, ValueError):

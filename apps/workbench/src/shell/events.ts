@@ -1,4 +1,5 @@
 import type { AssistantOpenRequest } from "./assistantContext";
+import type { BrowseNotesIntent } from "./browseNotesIntent";
 import type { BrowseSearchIntent } from "./browseSearchIntent";
 import type { QuickSearchIntent } from "./quickSearchIntent";
 import type { TransferExportIntent } from "./transferExport";
@@ -58,6 +59,10 @@ export interface WorkbenchEventMap {
   "browse.searchRequested": BrowseSearchIntent;
   // The shell hands the request to an already-open Browse panel.
   "browse.searchIntent": BrowseSearchIntent;
+  // Focus or open Browse on a fixed set of note IDs (an import result group).
+  "browse.notesRequested": BrowseNotesIntent;
+  // The shell hands the note-ID request to an already-open Browse panel.
+  "browse.notesIntent": BrowseNotesIntent;
   "deck.optionsRequested": { deckId: string };
   // Review asks the shell to float this card's Deck Options over the reviewer.
   "review.deckOptionsRequested": { deckId: string; panelId: string };
@@ -65,7 +70,10 @@ export interface WorkbenchEventMap {
   // floating Deck Options window closed.
   "review.repetitionRestartRequested": { panelId: string };
   "deck.summaryRequested": { deckId: string };
-  "transfer.deckRequested": { deckId: string };
+  // Focus or open the Transfer panel at Import, optionally preselecting a deck.
+  "transfer.importRequested": { deckId?: string | null };
+  // The shell hands the import request to an already-open Transfer panel.
+  "transfer.importIntent": { deckId: string | null };
   // A pane asks the shell to open the Transfer panel at an export scope.
   "transfer.exportRequested": TransferExportIntent;
   // The shell hands the scope to an already-open Transfer panel.

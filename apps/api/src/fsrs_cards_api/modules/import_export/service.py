@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import io
+import json
+import zipfile
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any, BinaryIO, Literal
 from uuid import UUID
 
@@ -23,9 +27,19 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.models import (
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import (
     review_logs,
 )
+from fsrs_cards_api.infrastructure.import_export.cards_table import (
+    export_cards_table,
+)
 from fsrs_cards_api.infrastructure.import_export.csv_export import export_csv
 from fsrs_cards_api.infrastructure.import_export.export_v2 import (
     export_library_v2,
+)
+from fsrs_cards_api.infrastructure.import_export.fszc_export import (
+    export_fszc,
+)
+from fsrs_cards_api.infrastructure.import_export.notes_table import (
+    TableExport,
+    export_notes_table,
 )
 from fsrs_cards_api.modules.content.errors import InvalidNoteType
 from fsrs_cards_api.modules.content.models import NoteType
@@ -37,7 +51,9 @@ from fsrs_cards_api.modules.content.note_type_definition import (
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.media.service import MediaService
 from fsrs_cards_api.shared.generation import bump_retrieval_generation
+from fsrs_cards_api.shared.media_references import media_ids_in_text
 
+from .archive import ARCHIVE_FORMAT
 from .archive_export import ArchiveExportBundle, export_archive
 from .archive_import import (
     inspect_archive,
@@ -48,12 +64,13 @@ from .archive_import import (
 from .csv import CsvImportCommand, import_csv
 from .errors import (
     ArchiveCancelled,
+    ArchiveFormatError,
     ExportScopeError,
     ImportProgressNotFound,
     ImportValidationError,
 )
-from .fszc import FSZC_FORMAT_VERSION, import_container, parse_container
-from .inspect import inspect_import
+from .fszc import FSZC_FORMAT, FSZC_FORMAT_VERSION, import_container, parse_container
+from .inspect import archive_inspect_out, inspect_import, split_set_out
 from .library_json import (
     library_is_empty,
     merge_library_json,
@@ -67,17 +84,19 @@ from .note_type import (
     parse_note_type_document,
 )
 from .notes import ImportReport, NoteImportOptions
-from .notes_json import import_notes_json
 from .progress import ImportProgressRegistry, ProgressSnapshot
+from .reports import ImportReportRegistry, StoredImportReport
 from .schemas import (
     CollectionScope,
     DeckScope,
     ExportScopeType,
+    FileInspectOut,
     FszcImportOptionsSchema,
     FszcInspectOut,
     FszcNoteTypeOut,
     FszcRecordIssueOut,
     FszcRecordSampleOut,
+    FszImportOptionsSchema,
     ImportInspectOut,
     NotesScope,
     NoteTypeDocumentOut,
@@ -88,6 +107,7 @@ from .schemas import (
     NoteTypeTemplatePreviewOut,
     SearchScope,
 )
+from .set_import import SetBegin, SetImportRegistry, SetState
 
 
 def _truncate(value: str, limit: int = 400) -> str:
@@ -251,6 +271,20 @@ def _invalid_note_type_preview(
     )
 
 
+def _require_archive_kind(manifest: Any, expected: str | None) -> None:
+    if expected is None:
+        return
+    kind = getattr(manifest, "kind", "collection")
+    if expected == "collection" and kind != "collection":
+        raise ArchiveFormatError(
+            "This is a deck/notes archive; use the deck archive import."
+        )
+    if expected == "deck" and kind not in ("deck", "notes"):
+        raise ArchiveFormatError(
+            "This is a full collection archive; use the collection archive import."
+        )
+
+
 class TransferService:
     def __init__(
         self,
@@ -259,12 +293,16 @@ class TransferService:
         clock: Clock,
         media: MediaService,
         progress: ImportProgressRegistry | None = None,
+        reports: ImportReportRegistry | None = None,
+        set_imports: SetImportRegistry | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._content = content
         self._clock = clock
         self._media = media
         self._progress = progress or ImportProgressRegistry()
+        self._reports = reports or ImportReportRegistry()
+        self._set_imports = set_imports or SetImportRegistry()
 
     def export_json(
         self,
@@ -290,14 +328,16 @@ class TransferService:
         user_id: UserId,
         *,
         deck_id: UUID | None = None,
+        deck_ids: set[UUID] | None = None,
         note_type: str | None = None,
         delimiter: str = ",",
-        scope: NotesScope | SearchScope | None = None,
-        include_metadata: bool = True,
+        scope: CollectionScope | DeckScope | NotesScope | SearchScope | None = None,
+        format: str = "qa",
+        include_guid: bool = True,
     ) -> str:
         note_ids: set[UUID] | None = None
         if scope is not None:
-            note_ids = self._resolve_csv_scope(user_id, scope)
+            note_ids, deck_ids = self._resolve_csv_scope(user_id, scope)
             deck_id = None
         if note_type is not None:
             self._content.get_note_type_by_key(user_id, note_type)
@@ -306,10 +346,67 @@ class TransferService:
                 session,
                 user_id,
                 deck_id=deck_id,
+                deck_ids=deck_ids,
                 note_type=note_type,
                 delimiter=delimiter,
                 note_ids=note_ids,
-                include_metadata=include_metadata,
+                format=format,
+                include_guid=include_guid,
+            )
+
+    def export_notes_table(
+        self,
+        user_id: UserId,
+        *,
+        scope: CollectionScope | DeckScope | NotesScope | SearchScope,
+        note_type: str | None = None,
+        delimiter: str = "\t",
+        html: bool = True,
+        include_note_type: bool = False,
+        include_deck: bool = False,
+        include_tags: bool = True,
+        include_guid: bool = True,
+        include_priority: bool = True,
+        include_retention: bool = True,
+        tag_separator: str = "semicolon",
+    ) -> TableExport:
+        note_ids, deck_ids = self._resolve_csv_scope(user_id, scope)
+        with self._session_factory() as session:
+            return export_notes_table(
+                session,
+                user_id,
+                note_ids=note_ids,
+                deck_ids=deck_ids,
+                note_type=note_type,
+                delimiter=delimiter,
+                html=html,
+                include_note_type=include_note_type,
+                include_deck=include_deck,
+                include_tags=include_tags,
+                include_guid=include_guid,
+                include_priority=include_priority,
+                include_retention=include_retention,
+                tag_separator=tag_separator,
+            )
+
+    def export_cards_table(
+        self,
+        user_id: UserId,
+        *,
+        scope: CollectionScope | DeckScope | NotesScope | SearchScope,
+        delimiter: str = "\t",
+        html: bool = True,
+    ) -> TableExport:
+        note_ids, deck_ids = self._resolve_csv_scope(user_id, scope)
+        with self._session_factory() as session:
+            return export_cards_table(
+                session,
+                self._content,
+                user_id,
+                note_ids=note_ids,
+                deck_ids=deck_ids,
+                delimiter=delimiter,
+                html=html,
             )
 
     def export_note_type(
@@ -323,14 +420,131 @@ class TransferService:
             exported_at=self._clock.now_utc(),
         )
 
+    def export_fszc(
+        self,
+        user_id: UserId,
+        *,
+        scope: CollectionScope | DeckScope | NotesScope | SearchScope,
+        qbank_id: str,
+        year: str,
+        deck_path: str | None,
+        include_media: bool,
+    ) -> ArchiveExportBundle:
+        note_ids, deck_ids = self._resolve_csv_scope(user_id, scope)
+        return export_fszc(
+            self._session_factory,
+            user_id,
+            content_service=self._content,
+            media_service=self._media,
+            note_ids=note_ids,
+            deck_ids=deck_ids,
+            qbank_id=qbank_id,
+            year=year,
+            deck_path=deck_path,
+            include_media=include_media,
+            now=self._clock.now_utc(),
+        )
+
+    def export_fszc_summary(
+        self,
+        user_id: UserId,
+        *,
+        scope: CollectionScope | DeckScope | NotesScope | SearchScope,
+    ) -> dict[str, Any]:
+        note_ids, deck_ids = self._resolve_csv_scope(user_id, scope)
+        conditions = [
+            notes_table.c.user_id == user_id,
+            notes_table.c.deleted_at.is_(None),
+        ]
+        if deck_ids is not None:
+            conditions.append(notes_table.c.deck_id.in_(list(deck_ids)))
+        with self._session_factory() as session:
+            rows = session.execute(
+                select(
+                    notes_table.c.note_id,
+                    notes_table.c.note_type_id,
+                    notes_table.c.fields,
+                )
+                .where(*conditions)
+            ).all()
+        if note_ids is not None:
+            wanted = set(note_ids)
+            rows = [row for row in rows if row[0] in wanted]
+        type_ids = {row[1] for row in rows}
+        note_type_name: str | None = None
+        if len(type_ids) == 1:
+            note_type = self._content.get_note_type(
+                user_id, next(iter(type_ids))
+            )
+            note_type_name = note_type.name
+        media_ids: set[UUID] = set()
+        for _note_id, _type_id, fields in rows:
+            envelope = fields or {}
+            values = (
+                envelope.get("values")
+                if isinstance(envelope, dict)
+                else None
+            )
+            for value in (values or envelope).values():
+                if isinstance(value, str):
+                    media_ids.update(media_ids_in_text(value))
+        return {
+            "records": len(rows),
+            "note_type": note_type_name,
+            "media_count": len(media_ids),
+        }
+
     def export_fsz(
         self,
         user_id: UserId,
         *,
         mode: str,
         include_media: bool,
+        include_presets: bool = True,
         progress_id: str | None = None,
     ) -> ArchiveExportBundle:
+        reporter = (
+            self._progress.begin(user_id, progress_id)
+            if progress_id is not None
+            else None
+        )
+        try:
+            bundle = export_archive(
+                self._session_factory,
+                user_id,
+                mode=mode,
+                include_media=include_media,
+                include_presets=include_presets,
+                media_service=self._media,
+                now=self._clock.now_utc(),
+                reporter=reporter,
+            )
+        except ArchiveCancelled:
+            if reporter is not None:
+                reporter.finish()
+            raise
+        except Exception:
+            if reporter is not None:
+                reporter.fail("The export failed.")
+            raise
+        if reporter is not None:
+            reporter.finish()
+        return bundle
+
+    def export_fszd(
+        self,
+        user_id: UserId,
+        *,
+        scope: DeckScope | NotesScope | SearchScope,
+        mode: str,
+        include_media: bool,
+        include_presets: bool = True,
+        progress_id: str | None = None,
+    ) -> ArchiveExportBundle:
+        note_ids, deck_ids, scope_meta = self._resolve_json_scope(
+            user_id, scope
+        )
+        kind = "deck" if isinstance(scope, DeckScope) else "notes"
         reporter = (
             self._progress.begin(user_id, progress_id)
             if progress_id is not None
@@ -345,6 +559,11 @@ class TransferService:
                 media_service=self._media,
                 now=self._clock.now_utc(),
                 reporter=reporter,
+                note_ids=note_ids,
+                deck_ids=deck_ids,
+                kind=kind,
+                scope=scope_meta,
+                include_presets=include_presets,
             )
         except ArchiveCancelled:
             if reporter is not None:
@@ -422,12 +641,269 @@ class TransferService:
         self,
         user_id: UserId,
         fileobj: BinaryIO,
+        *,
+        expected_kind: str | None = None,
     ) -> Any:
         loaded = load_archive(fileobj)
         try:
+            _require_archive_kind(loaded.manifest, expected_kind)
             return inspect_archive(loaded, self._session_factory, user_id)
         finally:
             loaded.close()
+
+    def inspect_fszd(self, user_id: UserId, fileobj: BinaryIO) -> Any:
+        return self.inspect_fsz(
+            user_id, fileobj, expected_kind="deck"
+        )
+
+    # -- unified file inspection -------------------------------------------
+
+    _EXTENSIONS = {
+        "csv": {".csv", ".tsv", ".txt"},
+        "json": {".json"},
+        "fsz": {".fsz"},
+        "fszd": {".fszd"},
+        "fszc": {".fszc"},
+    }
+
+    def inspect_file(
+        self,
+        user_id: UserId,
+        fileobj: BinaryIO,
+        *,
+        filename: str | None = None,
+        note_type_key: str | None = None,
+        delimiter: str | None = None,
+        has_header: bool | None = None,
+    ) -> FileInspectOut:
+        """Sniff an uploaded file and return the format-specific inspection.
+
+        The extension only produces a warning: the ZIP manifest or the text
+        shape decides the format.
+        """
+        data = fileobj.read()
+        if not data:
+            raise ImportValidationError("the file is empty")
+        extension = Path(filename or "").suffix.lower()
+        if data[:2] == b"PK":
+            return self._inspect_zip(user_id, data, extension)
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise ImportValidationError(
+                "the file is not UTF-8 text; archives must be .fsz, .fszd, "
+                "or .fszc"
+            ) from exc
+        if text.lstrip().startswith("{"):
+            out = self.inspect_import(
+                user_id,
+                content=text,
+                note_type_key=note_type_key,
+                delimiter=delimiter,
+                has_header=has_header,
+            )
+            self._warn_extension(out, extension, "json")
+            return out
+        out = self.inspect_import(
+            user_id,
+            content=text,
+            note_type_key=note_type_key,
+            delimiter=delimiter,
+            has_header=has_header,
+        )
+        self._warn_extension(out, extension, "csv")
+        return out
+
+    def _inspect_zip(
+        self, user_id: UserId, data: bytes, extension: str
+    ) -> FileInspectOut:
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                names = archive.namelist()
+                manifest_name = next(
+                    (
+                        name
+                        for name in names
+                        if name.rstrip("/").endswith("manifest.json")
+                    ),
+                    None,
+                )
+                if manifest_name is None:
+                    raise ImportValidationError(
+                        "The archive has no manifest.json."
+                    )
+                payload = json.loads(archive.read(manifest_name))
+        except (zipfile.BadZipFile, json.JSONDecodeError) as exc:
+            raise ImportValidationError(
+                f"The archive could not be read: {exc}"
+            ) from exc
+        if not isinstance(payload, dict):
+            raise ImportValidationError(
+                "The archive manifest must be a JSON object."
+            )
+        fmt = payload.get("format")
+        if fmt == FSZC_FORMAT:
+            container_out = self.inspect_fszc(user_id, io.BytesIO(data))
+            self._warn_extension(container_out, extension, "fszc")
+            return container_out
+        if fmt == ARCHIVE_FORMAT:
+            kind = payload.get("kind", "collection")
+            if kind == "collection":
+                collection_out = archive_inspect_out(
+                    self.inspect_fsz(
+                        user_id,
+                        io.BytesIO(data),
+                        expected_kind="collection",
+                    )
+                )
+                self._warn_extension(collection_out, extension, "fsz")
+                return collection_out
+            deck_out = archive_inspect_out(
+                self.inspect_fszd(user_id, io.BytesIO(data)),
+                format="fszd",
+            )
+            self._warn_extension(deck_out, extension, "fszd")
+            return deck_out
+        raise ImportValidationError(
+            f"unsupported archive format {fmt!r}"
+        )
+
+    def _warn_extension(
+        self, out: Any, extension: str, detected: str
+    ) -> None:
+        if not extension or extension in self._EXTENSIONS[detected]:
+            return
+        warnings = getattr(out, "warnings", None)
+        if warnings is None:
+            return
+        warnings.append(
+            f"The file extension {extension!r} does not match the "
+            f"{detected} content; the file will be handled as {detected}."
+        )
+
+    # -- import reports -----------------------------------------------------
+
+    def store_report(
+        self,
+        user_id: UserId,
+        report: ImportReport,
+        *,
+        format: str,
+    ) -> str:
+        return self._reports.store(user_id, report, format=format)
+
+    def get_report(
+        self, user_id: UserId, report_id: str
+    ) -> StoredImportReport:
+        entry = self._reports.get(user_id, report_id)
+        if entry is None:
+            raise ImportProgressNotFound(
+                "the import report id is unknown or expired"
+            )
+        return entry
+
+    def report_log_csv(self, user_id: UserId, report_id: str) -> str:
+        log = self._reports.log_csv(user_id, report_id)
+        if log is None:
+            raise ImportProgressNotFound(
+                "the import report id is unknown or expired"
+            )
+        return log
+
+    # -- staged split-set import -------------------------------------------
+
+    def begin_set_import(
+        self,
+        user_id: UserId,
+        fileobj: BinaryIO,
+        filename: str | None,
+    ) -> SetBegin:
+        return self._set_imports.begin(user_id, fileobj, filename)
+
+    def add_set_part(
+        self,
+        user_id: UserId,
+        set_id: str,
+        fileobj: BinaryIO,
+        filename: str | None,
+    ) -> SetState:
+        return self._set_imports.add_part(user_id, set_id, fileobj, filename)
+
+    def set_import_state(self, user_id: UserId, set_id: str) -> SetState:
+        return self._set_imports.state(user_id, set_id)
+
+    def delete_set_import(self, user_id: UserId, set_id: str) -> None:
+        self._set_imports.delete(user_id, set_id)
+
+    def commit_set_import(
+        self,
+        user_id: UserId,
+        set_id: str,
+        *,
+        options: str,
+        progress_id: str | None = None,
+    ) -> tuple[str, ImportReport, dict[str, int]]:
+        set_format, combined = self._set_imports.combined(user_id, set_id)
+        if set_format == "fszc":
+            parsed = FszcImportOptionsSchema.model_validate_json(options)
+            reporter = (
+                self._progress.begin(user_id, progress_id)
+                if progress_id is not None
+                else None
+            )
+            try:
+                report, counts, _key = import_container(
+                    combined,
+                    content_service=self._content,
+                    media_service=self._media,
+                    user_id=user_id,
+                    options=NoteImportOptions(
+                        note_type_key=parsed.note_type or "",
+                        deck_id=parsed.deck_id,
+                        deck_path=parsed.deck_path,
+                        existing_notes=parsed.existing_notes,
+                        match_scope=parsed.match_scope,
+                        tag_all=tuple(parsed.tag_all),
+                        tag_updated=tuple(parsed.tag_updated),
+                        default_priority=parsed.default_priority,
+                        default_retention=parsed.default_retention,
+                        source_default=parsed.source,
+                        replace_existing_source=(
+                            parsed.replace_existing_source
+                        ),
+                        single_transaction=True,
+                    ),
+                    progress=reporter,
+                )
+            except Exception:
+                if reporter is not None:
+                    reporter.fail("The set import failed.")
+                raise
+            if reporter is not None:
+                reporter.finish()
+        else:
+            parsed_archive = FszImportOptionsSchema.model_validate_json(
+                options
+            )
+            resolved, report, counts = self.import_fsz(
+                user_id,
+                combined,
+                mode=parsed_archive.mode,
+                existing_notes=parsed_archive.existing_notes,
+                match_scope=parsed_archive.match_scope,
+                tag_all=tuple(parsed_archive.tag_all),
+                tag_updated=tuple(parsed_archive.tag_updated),
+                progress_id=progress_id,
+                include_learning_progress=(
+                    parsed_archive.include_learning_progress
+                ),
+                notes_update=parsed_archive.notes_update,
+                note_types_update=parsed_archive.note_types_update,
+                expected_kind="deck",
+            )
+            set_format = "fszd"
+        self._set_imports.delete(user_id, set_id)
+        return set_format, report, counts
 
     def import_fsz(
         self,
@@ -440,6 +916,10 @@ class TransferService:
         tag_all: tuple[str, ...],
         tag_updated: tuple[str, ...],
         progress_id: str | None = None,
+        expected_kind: str | None = None,
+        include_learning_progress: bool = True,
+        notes_update: str | None = None,
+        note_types_update: str = "newer",
     ) -> tuple[str, ImportReport, dict[str, int]]:
         reporter = (
             self._progress.begin(user_id, progress_id)
@@ -450,6 +930,7 @@ class TransferService:
         resolved = mode
         try:
             loaded = load_archive(fileobj)
+            _require_archive_kind(loaded.manifest, expected_kind)
             if resolved == "auto":
                 with self._session_factory() as session:
                     resolved = (
@@ -465,6 +946,11 @@ class TransferService:
                     user_id,
                     loaded,
                     reporter=reporter,
+                    include_learning_progress=include_learning_progress,
+                    target_default_preset_id=self._target_default_preset(
+                        user_id
+                    ),
+                    note_types_update=note_types_update,
                 )
             else:
                 report, counts = merge_archive(
@@ -478,6 +964,8 @@ class TransferService:
                     tag_all=tag_all,
                     tag_updated=tag_updated,
                     reporter=reporter,
+                    notes_update=notes_update,
+                    note_types_update=note_types_update,
                 )
         except ArchiveCancelled:
             if reporter is not None:
@@ -494,6 +982,42 @@ class TransferService:
             reporter.finish()
         bump_retrieval_generation()
         return resolved, report, counts
+
+    def import_fszd(
+        self,
+        user_id: UserId,
+        fileobj: BinaryIO,
+        *,
+        mode: str,
+        existing_notes: str,
+        match_scope: str,
+        tag_all: tuple[str, ...],
+        tag_updated: tuple[str, ...],
+        progress_id: str | None = None,
+        include_learning_progress: bool = True,
+        notes_update: str | None = None,
+        note_types_update: str = "newer",
+    ) -> tuple[str, ImportReport, dict[str, int]]:
+        return self.import_fsz(
+            user_id,
+            fileobj,
+            mode=mode,
+            existing_notes=existing_notes,
+            match_scope=match_scope,
+            tag_all=tag_all,
+            tag_updated=tag_updated,
+            progress_id=progress_id,
+            include_learning_progress=include_learning_progress,
+            notes_update=notes_update,
+            note_types_update=note_types_update,
+            expected_kind="deck",
+        )
+
+    def _target_default_preset(self, user_id: UserId) -> UUID | None:
+        try:
+            return self._content.default_preset_id(user_id)
+        except Exception:  # noqa: BLE001 - empty library fallback
+            return None
 
     def fsz_progress(
         self, user_id: UserId, progress_id: str
@@ -614,13 +1138,21 @@ class TransferService:
     def _resolve_csv_scope(
         self,
         user_id: UserId,
-        scope: NotesScope | SearchScope,
-    ) -> set[UUID]:
+        scope: CollectionScope | DeckScope | NotesScope | SearchScope,
+    ) -> tuple[set[UUID] | None, set[UUID] | None]:
+        if isinstance(scope, CollectionScope):
+            return None, None
+        if isinstance(scope, DeckScope):
+            subtree = self._content.deck_subtree_ids(user_id, scope.deck_id)
+            deck_ids = (
+                set(subtree) if scope.include_subdecks else {scope.deck_id}
+            )
+            return None, deck_ids
         if isinstance(scope, NotesScope):
-            return self._resolve_note_selection(user_id, scope)
+            return self._resolve_note_selection(user_id, scope), None
         if isinstance(scope, SearchScope):
-            return self._content.search_note_ids(user_id, scope.query)
-        raise ExportScopeError("CSV export supports note or search scopes only.")
+            return self._content.search_note_ids(user_id, scope.query), None
+        raise ExportScopeError("Unsupported CSV export scope.")
 
     def _resolve_note_selection(
         self,
@@ -676,7 +1208,7 @@ class TransferService:
         fileobj: BinaryIO,
     ) -> FszcInspectOut:
         container = parse_container(fileobj)
-        hint = container.note_type_hint
+        hint = container.note_type_name
         hint_fold = hint.casefold()
         candidates = [
             note_type
@@ -694,29 +1226,25 @@ class TransferService:
         warnings = list(container.warnings)
         if not matches:
             warnings.append(
-                f"No Multiple Choice note type matches {hint!r}; "
-                "choose the target in Import options."
+                f"No Multiple Choice note type matches {hint!r}; the "
+                "embedded note type will be used or copied."
             )
-        field_names = sorted(
-            {
-                name
-                for record in container.records
-                for name in record.fields
-            }
-        )
+        field_names = list(container.note_type_fields)
         return FszcInspectOut(
             format_version=FSZC_FORMAT_VERSION,
             note_type_hint=hint,
+            note_type_name=hint,
+            note_type_fields=field_names,
+            matched_note_type_key=matches[0].key if matches else None,
+            qbank_id=container.qbank_id,
+            year=container.year,
+            deck_path=container.deck_path,
             record_count=container.record_count,
             media_count=len(container.media),
             media_bytes=container.media_bytes,
             container_size=container.container_size,
             source=container.source,
-            records_without_source=sum(
-                1
-                for record in container.records
-                if not (record.fields.get("source") or "").strip()
-            ),
+            records_without_source=0,
             field_names=field_names,
             note_types=[
                 FszcNoteTypeOut(
@@ -738,7 +1266,7 @@ class TransferService:
                     },
                     tags=list(record.tags),
                     guid=record.guid,
-                    source_id=record.source_id,
+                    source_id=None,
                 )
                 for record in container.records[:5]
             ],
@@ -751,6 +1279,7 @@ class TransferService:
                 )
                 for error in container.record_errors
             ],
+            set=split_set_out(container.split_set),
         )
 
     def import_fszc(
@@ -767,14 +1296,15 @@ class TransferService:
             else None
         )
         try:
-            report, counts = import_container(
+            report, counts, _note_type_key = import_container(
                 fileobj,
                 content_service=self._content,
                 media_service=self._media,
                 user_id=user_id,
                 options=NoteImportOptions(
-                    note_type_key=options.note_type,
+                    note_type_key=options.note_type or "",
                     deck_id=options.deck_id,
+                    deck_path=options.deck_path,
                     existing_notes=options.existing_notes,
                     match_scope=options.match_scope,
                     tag_all=tuple(options.tag_all),
@@ -818,8 +1348,58 @@ class TransferService:
         self,
         user_id: UserId,
         command: CsvImportCommand,
+        *,
+        progress_id: str | None = None,
     ) -> ImportReport:
-        return import_csv(self._content, user_id, command)
+        reporter = (
+            self._progress.begin(user_id, progress_id)
+            if progress_id is not None
+            else None
+        )
+        on_progress = (
+            (lambda processed, current: reporter.advance(processed, current))
+            if reporter is not None
+            else None
+        )
+        should_cancel = (
+            (lambda: reporter.cancelled) if reporter is not None else None
+        )
+        try:
+            report = import_csv(
+                self._content,
+                user_id,
+                command,
+                on_progress=on_progress,
+                should_cancel=should_cancel,
+            )
+        except Exception:
+            if reporter is not None:
+                reporter.fail("The import failed.")
+            raise
+        if reporter is not None:
+            reporter.finish()
+        bump_retrieval_generation()
+        return report
+
+    def csv_progress(
+        self, user_id: UserId, progress_id: str
+    ) -> ProgressSnapshot:
+        snapshot = self._progress.snapshot(user_id, progress_id)
+        if snapshot is None:
+            raise ImportProgressNotFound(
+                "the CSV progress id is unknown or expired"
+            )
+        return snapshot
+
+    def cancel_csv_import(
+        self, user_id: UserId, progress_id: str
+    ) -> ProgressSnapshot:
+        snapshot = self._progress.cancel(user_id, progress_id)
+        if snapshot is None:
+            raise ImportProgressNotFound(
+                "the CSV progress id is unknown or expired"
+            )
+        return snapshot
 
     def import_library_json(
         self,
@@ -862,31 +1442,3 @@ class TransferService:
         )
         bump_retrieval_generation()
         return resolved, report, counts
-
-    def import_notes_json(
-        self,
-        user_id: UserId,
-        *,
-        content: str,
-        note_type_key: str,
-        deck_id: UUID,
-        existing_notes: str,
-        match_scope: str,
-        tag_all: tuple[str, ...],
-        tag_updated: tuple[str, ...],
-        default_priority: int,
-        default_retention: float | None,
-    ) -> ImportReport:
-        return import_notes_json(
-            self._content,
-            user_id,
-            content=content,
-            note_type_key=note_type_key,
-            deck_id=deck_id,
-            existing_notes=existing_notes,
-            match_scope=match_scope,
-            tag_all=tag_all,
-            tag_updated=tag_updated,
-            default_priority=default_priority,
-            default_retention=default_retention,
-        )

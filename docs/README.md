@@ -59,7 +59,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 152 accepted records, numbered 0001–0152.
+- [ADR index](decisions/README.md) — 157 accepted records, numbered 0001–0157.
 
 ## Online help
 
@@ -74,7 +74,7 @@ authority.
 - [Profiles](help/profiles.md) — A profile is a separate learner's library on this computer. Each profile has its own cards, notes, decks, review history, statistics, settings, media, and…
 - [Recycle Bin](help/recycle-bin.md) — Deleted notes and cards wait in a separate Recycle Bin panel, where they can be restored or permanently erased with their review history.
 - [Simulation](help/simulation.md) — The Simulation panel forecasts how much reviewing your current cards will cost and compares retention choices. It is read-only: it never schedules a card,…
-- [Import and export](help/transfer.md) — Export writes Library JSON v2 (a restorable document) and a CSV file with one row per note. Use Download JSON or Download CSV to save the result. Standard…
+- [Import and export](help/transfer.md) — One file-first Import surface for CSV/TSV, collection and deck archives, split sets, and UWorld containers, and one five-format Export surface with a shared scope, live summary, and unified reports.
 
 ## Contracts and operations
 
@@ -83,6 +83,11 @@ authority.
 
 ## Slice records
 
+- [Import/export redesign](tasks/slices/2026-11-19-transfer-redesign.md) — Deliver the unified Import/Export surface, shared positional CSV engine, import reports, notes/cards table exports, UWorld .fszc v2 with app export, and partNN atomic split sets.
+- [Import/export redesign foundation](tasks/slices/2026-11-19-transfer-redesign-foundation.md) — Verify the ADR 0153–0155 transfer baseline and record ADRs 0156–0157 for the unified transfer surface, mixed CSV, reports, table exports, UWorld v2, split sets, and atomic set import.
+- [Retire Notes JSON and full-metadata CSV](tasks/slices/2026-11-18-retire-notes-json-and-full-metadata-csv.md) — Remove the legacy Notes JSON import and full-metadata CSV export, including the legacy CSV GET, and update the client, workbench menus, tests, and docs.
+- [Q&A delimited import/export](tasks/slices/2026-11-18-qa-delimited-import-export.md) — Q&A CSV/TSV with advisory file headers, a drag/drop mapping preview, deck scopes, deck-path creation, and UI retirement of Notes JSON and full-metadata CSV.
+- [Deck archive (.fszd) and split sets](tasks/slices/2026-11-18-deck-archive.md) — A scoped section archive for a deck subtree or note set, with full/fresh modes, media, auto/restore/merge import, and independent split parts.
 - [Cards and notes Recycle Bin](tasks/slices/2026-11-18-content-recycle-bin.md) — Add a separate Recycle Bin panel for deleted notes and cards, batch restore, and user-confirmed permanent delete that erases review history (schema 45).
 - [Last-profile lifecycle and never-empty registry](tasks/slices/2026-11-17-last-profile-lifecycle.md) — Deleting, erasing, or forgetting the last desktop profile now creates and opens a new empty Default, and the registry remains profiles.json.
 - [Full collection export/import (.fsz)](tasks/slices/2026-11-17-full-collection-export.md) — Add a media-inclusive section-based .fsz collection archive with full and fresh modes, restore/merge import, and media descriptions.

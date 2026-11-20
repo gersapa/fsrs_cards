@@ -1802,6 +1802,66 @@ class ContentService:
             raise InvalidDeck("deck path must not be empty")
         return leaf_id
 
+    def resolve_deck_path(self, user_id: UserId, path: str) -> UUID:
+        """Resolve an existing ``Parent::Child`` path without creating decks."""
+        paths = self.deck_paths(user_id)
+        matches = [
+            deck_id for deck_id, value in paths.items() if value == path
+        ]
+        if not matches:
+            raise InvalidDeck(f"Unknown deck {path!r}.")
+        if len(matches) > 1:
+            raise InvalidDeck(f"Deck path {path!r} is ambiguous.")
+        return matches[0]
+
+    def ensure_deck_path_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        path: str,
+        *,
+        preset_id: UUID | None = None,
+    ) -> UUID:
+        """Like :meth:`ensure_deck_path`, inside a caller-owned transaction."""
+        parts = [part.strip() for part in path.split("::") if part.strip()]
+        if not parts:
+            raise InvalidDeck("deck path must not be empty")
+        resolved_preset = preset_id
+        if resolved_preset is None:
+            settings = uow.settings.get(user_id)
+            if settings is not None and settings.default_preset_id is not None:
+                resolved_preset = settings.default_preset_id
+            else:
+                presets = uow.presets.list_for_user(user_id)
+                if not presets:
+                    raise InvalidDeck("the library has no scheduling preset")
+                resolved_preset = presets[0].id
+        parent_id: UUID | None = None
+        leaf_id: UUID | None = None
+        for name in parts:
+            decks = uow.decks.list_for_user(user_id)
+            found = next(
+                (
+                    deck
+                    for deck in decks
+                    if deck.parent_id == parent_id and deck.name == name
+                ),
+                None,
+            )
+            if found is None:
+                found = self.create_deck_in_uow(
+                    uow,
+                    user_id,
+                    name=name,
+                    preset_id=resolved_preset,
+                    parent_id=parent_id,
+                )
+            parent_id = found.id
+            leaf_id = found.id
+        if leaf_id is None:  # pragma: no cover - guarded above
+            raise InvalidDeck("deck path must not be empty")
+        return leaf_id
+
     def deck_counts(self, user_id: UserId) -> Sequence[DeckCounts]:
         with self._uow() as uow:
             now, today, calendar = self._browser_day_in(uow, user_id)

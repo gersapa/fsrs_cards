@@ -71,7 +71,6 @@ import {
 } from "../noteTypes/occlusion";
 import { TemplateSegments } from "../noteTypes/TemplateSegments";
 import { createPlatformAdapter } from "../platform";
-import { downloadText } from "../platform/download";
 import { registerThemeRoot } from "../theme/theme";
 import { ExportMenu, type ExportFormat } from "../shell/ExportMenu";
 import { FlagButton } from "../shell/FlagButton";
@@ -117,7 +116,6 @@ import {
 } from "./fieldHistory";
 import {
   defaultOptions,
-  exportFileBase,
   previewText,
   sameFields,
   sameOptions,
@@ -358,6 +356,7 @@ export function NoteEditor({
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const fieldHandles = useRef<Record<string, FieldEditorHandle | null>>({});
@@ -615,7 +614,7 @@ export function NoteEditor({
       <ExportMenu
         label="Export"
         disabled={busy}
-        onExport={(format) => void exportNote(format)}
+        onExport={(format) => exportNote(format)}
       />
     ) : null;
   const choiceError = useMemo(() => {
@@ -1562,42 +1561,17 @@ export function NoteEditor({
     }
   }
 
-  async function exportNote(format: ExportFormat) {
+  function exportNote(format: ExportFormat) {
     if (!selectedNote) {
       return;
     }
-    setBusy(true);
-    setError(null);
-    try {
-      const scope = {
-        kind: "notes" as const,
+    services.events.emit("transfer.exportRequested", {
+      format,
+      scope: {
+        kind: "notes",
         note_guids: [selectedNote.guid],
-      };
-      if (format === "json") {
-        const payload = await client.exportJson({ scope });
-        downloadText(
-          `${exportFileBase(selectedNote)}.json`,
-          JSON.stringify(payload, null, 2),
-          "application/json",
-        );
-      } else {
-        const simple = format === "csv_simple";
-        const csv = await client.exportCsv({
-          scope,
-          noteType: selectedNote.note_type,
-          format: simple ? "simple" : "full",
-        });
-        downloadText(
-          `${exportFileBase(selectedNote)}${simple ? "-simple" : ""}.csv`,
-          csv,
-          "text/csv",
-        );
-      }
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not export the note.");
-    } finally {
-      setBusy(false);
-    }
+      },
+    });
   }
 
   async function createDeck() {
@@ -2709,6 +2683,11 @@ export function NoteEditor({
       {error ? (
         <p className={styles.error} role="alert">
           {error}
+        </p>
+      ) : null}
+      {notice ? (
+        <p className={styles.hint} data-testid="note-export-notice">
+          {notice}
         </p>
       ) : null}
 

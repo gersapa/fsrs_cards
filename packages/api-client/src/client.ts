@@ -174,27 +174,40 @@ export type PlanVersionOut = Schemas["PlanVersionOut"];
 export type StaleResolution = Schemas["StaleResolutionSchema"];
 export type ImportInspect = Schemas["ImportInspectSchema"];
 export type CsvInspectOut = Schemas["CsvInspectOut"];
-export type NotesJsonInspectOut = Schemas["NotesJsonInspectOut"];
 export type LibraryJsonInspectOut = Schemas["LibraryJsonInspectOut"];
-export type ImportInspectOut =
+export type ImportInspectOut = CsvInspectOut | LibraryJsonInspectOut;
+export type FileInspectOut =
   | CsvInspectOut
-  | NotesJsonInspectOut
-  | LibraryJsonInspectOut;
+  | LibraryJsonInspectOut
+  | FszInspectOut
+  | FszcInspectOut;
 export type ImportReport = Schemas["ImportReportOut"];
 export type CsvImport = Schemas["CsvImportSchema"];
-export type NotesJsonImport = Schemas["NotesJsonImportSchema"];
+export type NotesTableRequest = Schemas["NotesTableRequest"];
+export type CardsTableRequest = Schemas["CardsTableRequest"];
+export type TableSummary = Schemas["TableSummaryOut"];
+export type SplitSetPart = Schemas["SplitSetPartOut"];
+export type SplitSet = Schemas["SplitSetOut"];
+export type SetBegin = Schemas["SetBeginOut"];
+export type SetStaged = Schemas["SetStagedOut"];
 export type LibraryJsonImport = Schemas["LibraryJsonImportSchema"];
 export type FszcInspectOut = Schemas["FszcInspectOut"];
 export type FszcProgress = Schemas["FszcProgressOut"];
 export type FszExportMode = "full" | "fresh";
 export type FszSummary = Schemas["FszSummaryOut"];
 export type FszInspectOut = Schemas["FszInspectOut"];
+export type FszcExportSummary = Schemas["FszcExportSummaryOut"];
+export type FszcExportSummaryRequest =
+  Schemas["FszcExportSummaryRequest"];
 export type FszImportOptions = {
   mode?: "auto" | "restore" | "merge";
   existing_notes?: "update" | "ignore" | "duplicate";
   match_scope?: "notetype" | "notetype_and_deck";
   tag_all?: string[];
   tag_updated?: string[];
+  include_learning_progress?: boolean;
+  notes_update?: "newer" | "always" | "never" | null;
+  note_types_update?: "newer" | "always" | "never";
 };
 export type FszProgress = Schemas["FszcProgressOut"];
 export type FszcImportOptions = {
@@ -372,7 +385,14 @@ export type ExportScope =
   | { kind: "search"; query: string }
   | { kind: "notes"; note_guids?: string[]; note_ids?: string[] };
 
+export type DeckExportScope =
+  | { kind: "deck"; deck_id: string; include_subdecks?: boolean }
+  | { kind: "search"; query: string }
+  | { kind: "notes"; note_guids?: string[]; note_ids?: string[] };
+
 export type CsvExportScope =
+  | { kind: "collection" }
+  | { kind: "deck"; deck_id: string; include_subdecks?: boolean }
   | { kind: "search"; query: string }
   | { kind: "notes"; note_guids?: string[]; note_ids?: string[] };
 
@@ -668,16 +688,34 @@ export interface FsrsCardsClient {
   exportJson(options?: {
     scope?: ExportScope;
   }): Promise<Record<string, unknown>>;
-  exportCsv(options?: {
-    scope?: CsvExportScope;
-    deckId?: string;
+  exportCsv(options: {
+    scope: CsvExportScope;
     noteType?: string;
     delimiter?: string;
-    format?: "full" | "simple";
+    format?: "qa" | "simple";
+    includeGuid?: boolean;
   }): Promise<string>;
+  exportNotesTable(body: NotesTableRequest): Promise<string>;
+  notesTableSummary(body: NotesTableRequest): Promise<TableSummary>;
+  exportCardsTable(body: CardsTableRequest): Promise<string>;
+  cardsTableSummary(body: CardsTableRequest): Promise<TableSummary>;
   inspectImport(body: ImportInspect): Promise<ImportInspectOut>;
+  inspectImportFile(
+    file: File,
+    options?: {
+      noteType?: string;
+      delimiter?: string;
+      hasHeader?: boolean;
+    },
+  ): Promise<FileInspectOut>;
+  beginImportSet(file: File): Promise<SetBegin>;
+  addImportSetPart(setId: string, file: File): Promise<SetStaged>;
+  getImportSet(setId: string): Promise<SetStaged>;
+  commitImportSet(setId: string, options: string): Promise<ImportReport>;
+  deleteImportSet(setId: string): Promise<void>;
+  getImportReport(reportId: string): Promise<ImportReport>;
+  getImportReportLog(reportId: string): Promise<string>;
   importCsv(body: CsvImport): Promise<ImportReport>;
-  importNotesJson(body: NotesJsonImport): Promise<ImportReport>;
   importLibraryJson(body: LibraryJsonImport): Promise<ImportReport>;
   inspectFszc(file: File): Promise<FszcInspectOut>;
   importFszc(
@@ -692,6 +730,7 @@ export interface FsrsCardsClient {
     options: {
       mode: FszExportMode;
       includeMedia: boolean;
+      includePresets?: boolean;
       progressId?: string;
     },
     signal?: AbortSignal,
@@ -706,6 +745,39 @@ export interface FsrsCardsClient {
   ): Promise<ImportReport>;
   getFszImportProgress(progressId: string): Promise<FszProgress>;
   cancelFszImport(progressId: string): Promise<FszProgress>;
+  exportFszd(
+    options: {
+      scope: DeckExportScope;
+      mode: FszExportMode;
+      includeMedia: boolean;
+      includePresets?: boolean;
+      progressId?: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<Response>;
+  exportFszc(
+    options: {
+      scope: CsvExportScope;
+      qbankId: string;
+      year: string;
+      deckPath?: string | null;
+      includeMedia?: boolean;
+    },
+    signal?: AbortSignal,
+  ): Promise<Response>;
+  fszcExportSummary(
+    body: FszcExportSummaryRequest,
+  ): Promise<FszcExportSummary>;
+  getFszdProgress(progressId: string): Promise<FszProgress>;
+  cancelFszdExport(progressId: string): Promise<FszProgress>;
+  inspectFszd(file: File): Promise<FszInspectOut>;
+  importFszd(
+    file: File,
+    options: FszImportOptions,
+    progressId?: string,
+  ): Promise<ImportReport>;
+  getFszdImportProgress(progressId: string): Promise<FszProgress>;
+  cancelFszdImport(progressId: string): Promise<FszProgress>;
 }
 
 export interface ClientOptions {
@@ -1558,34 +1630,100 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
             jsonBody("POST", { scope: options.scope }),
           )
         : call<Record<string, unknown>>("/v1/export/json"),
-    exportCsv: (options = {}) => {
-      if (options.scope) {
-        return callText(
-          "/v1/export/csv",
-          jsonBody("POST", {
-            scope: options.scope,
-            note_type: options.noteType ?? null,
-            delimiter: options.delimiter ?? ",",
-            format: options.format ?? "full",
-          }),
-        );
-      }
-      const params = new URLSearchParams();
-      if (options.deckId) {
-        params.set("deck_id", options.deckId);
-      }
-      if (options.noteType) {
-        params.set("note_type", options.noteType);
-      }
-      params.set("delimiter", options.delimiter ?? ",");
-      return callText(`/v1/export/csv?${params.toString()}`);
-    },
+    exportCsv: (options) =>
+      callText(
+        "/v1/export/csv",
+        jsonBody("POST", {
+          scope: options.scope,
+          note_type: options.noteType ?? null,
+          delimiter: options.delimiter ?? ",",
+          format: options.format ?? "qa",
+          include_guid: options.includeGuid ?? true,
+        }),
+      ),
+    exportNotesTable: (body) =>
+      callText("/v1/export/notes-table", jsonBody("POST", body)),
+    notesTableSummary: (body) =>
+      call<TableSummary>(
+        "/v1/export/notes-table/summary",
+        jsonBody("POST", body),
+      ),
+    exportCardsTable: (body) =>
+      callText("/v1/export/cards-table", jsonBody("POST", body)),
+    cardsTableSummary: (body) =>
+      call<TableSummary>(
+        "/v1/export/cards-table/summary",
+        jsonBody("POST", body),
+      ),
     inspectImport: (body) =>
       call<ImportInspectOut>("/v1/import/inspect", jsonBody("POST", body)),
+    inspectImportFile: (file, options) => {
+      const form = new FormData();
+      form.append("file", file, file.name || "import");
+      if (options?.noteType) {
+        form.append("note_type", options.noteType);
+      }
+      if (options?.delimiter) {
+        form.append("delimiter", options.delimiter);
+      }
+      if (options?.hasHeader !== undefined) {
+        form.append("has_header", String(options.hasHeader));
+      }
+      return call<FileInspectOut>("/v1/import/inspect/file", {
+        method: "POST",
+        body: form,
+      });
+    },
+    beginImportSet: (file) => {
+      const form = new FormData();
+      form.append("file", file, file.name || "part01");
+      return call<SetBegin>("/v1/import/set/begin", {
+        method: "POST",
+        body: form,
+      });
+    },
+    addImportSetPart: (setId, file) => {
+      const form = new FormData();
+      form.append("file", file, file.name || "part");
+      return call<SetStaged>(
+        `/v1/import/set/${encodeURIComponent(setId)}/parts`,
+        { method: "POST", body: form },
+      );
+    },
+    getImportSet: (setId) =>
+      call<SetStaged>(`/v1/import/set/${encodeURIComponent(setId)}`),
+    commitImportSet: (setId, options) => {
+      const form = new FormData();
+      form.append("options", options);
+      return call<ImportReport>(
+        `/v1/import/set/${encodeURIComponent(setId)}/commit`,
+        { method: "POST", body: form },
+      );
+    },
+    deleteImportSet: async (setId) => {
+      const response = await fetchImpl(
+        `${baseUrl}/v1/import/set/${encodeURIComponent(setId)}`,
+        {
+          method: "DELETE",
+          headers: { ...authorization },
+        },
+      );
+      if (!response.ok) {
+        const error = await errorFrom(response);
+        notifyUnauthorized(response, error);
+        throw error;
+      }
+    },
+    getImportReport: (reportId) =>
+      call<ImportReport>(
+        `/v1/import/reports/${encodeURIComponent(reportId)}`,
+      ),
+    getImportReportLog: (reportId) =>
+      callText(
+        `/v1/import/reports/${encodeURIComponent(reportId)}/log.csv`,
+      ),
     importCsv: (body) =>
       call<ImportReport>("/v1/import/csv", jsonBody("POST", body)),
-    importNotesJson: (body) =>
-      call<ImportReport>("/v1/import/notes-json", jsonBody("POST", body)),
     importLibraryJson: (body) =>
       call<ImportReport>("/v1/import/library-json", jsonBody("POST", body)),
     inspectFszc: (file) => {
@@ -1632,6 +1770,7 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         body: JSON.stringify({
           mode: options.mode,
           include_media: options.includeMedia,
+          include_presets: options.includePresets ?? true,
           progress_id: options.progressId ?? null,
         }),
         signal,
@@ -1679,6 +1818,97 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     cancelFszImport: (progressId) =>
       call<FszProgress>(
         `/v1/import/fsz/progress/${encodeURIComponent(progressId)}/cancel`,
+        { method: "POST" },
+      ),
+    exportFszd: async (options, signal) => {
+      const response = await fetchImpl(`${baseUrl}/v1/export/fszd`, {
+        method: "POST",
+        headers: {
+          Accept: "application/zip",
+          "Content-Type": "application/json",
+          ...authorization,
+        },
+        body: JSON.stringify({
+          scope: options.scope,
+          mode: options.mode,
+          include_media: options.includeMedia,
+          include_presets: options.includePresets ?? true,
+          progress_id: options.progressId ?? null,
+        }),
+        signal,
+      });
+      if (!response.ok) {
+        const error = await errorFrom(response);
+        notifyUnauthorized(response, error);
+        throw error;
+      }
+      return response;
+    },
+    getFszdProgress: (progressId) =>
+      call<FszProgress>(
+        `/v1/export/fszd/progress/${encodeURIComponent(progressId)}`,
+      ),
+    cancelFszdExport: (progressId) =>
+      call<FszProgress>(
+        `/v1/export/fszd/progress/${encodeURIComponent(progressId)}/cancel`,
+        { method: "POST" },
+      ),
+    exportFszc: async (options, signal) => {
+      const response = await fetchImpl(`${baseUrl}/v1/export/fszc`, {
+        method: "POST",
+        headers: {
+          Accept: "application/zip",
+          "Content-Type": "application/json",
+          ...authorization,
+        },
+        body: JSON.stringify({
+          scope: options.scope,
+          qbank_id: options.qbankId,
+          year: options.year,
+          deck_path: options.deckPath ?? null,
+          include_media: options.includeMedia ?? true,
+        }),
+        signal,
+      });
+      if (!response.ok) {
+        const error = await errorFrom(response);
+        notifyUnauthorized(response, error);
+        throw error;
+      }
+      return response;
+    },
+    fszcExportSummary: (body) =>
+      call<FszcExportSummary>(
+        "/v1/export/fszc/summary",
+        jsonBody("POST", body),
+      ),
+    inspectFszd: (file) => {
+      const form = new FormData();
+      form.append("file", file, file.name || "deck.fszd");
+      return call<FszInspectOut>("/v1/import/fszd/inspect", {
+        method: "POST",
+        body: form,
+      });
+    },
+    importFszd: (file, options, progressId) => {
+      const form = new FormData();
+      form.append("file", file, file.name || "deck.fszd");
+      form.append("options", JSON.stringify(options));
+      if (progressId) {
+        form.append("progress_id", progressId);
+      }
+      return call<ImportReport>("/v1/import/fszd", {
+        method: "POST",
+        body: form,
+      });
+    },
+    getFszdImportProgress: (progressId) =>
+      call<FszProgress>(
+        `/v1/import/fszd/progress/${encodeURIComponent(progressId)}`,
+      ),
+    cancelFszdImport: (progressId) =>
+      call<FszProgress>(
+        `/v1/import/fszd/progress/${encodeURIComponent(progressId)}/cancel`,
         { method: "POST" },
       ),
   };

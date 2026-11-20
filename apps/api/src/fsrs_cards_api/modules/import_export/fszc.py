@@ -14,11 +14,16 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 from typing import Any, BinaryIO
+from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
 
-from fsrs_cards_api.modules.content.errors import InvalidNote
+from fsrs_cards_api.modules.content.errors import InvalidNote, InvalidNoteType
 from fsrs_cards_api.modules.content.note_tags import normalize_note_tags
+from fsrs_cards_api.modules.content.note_type_definition import (
+    NoteTypeDefinition,
+    note_type_definition,
+)
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.content.validation import validate_note_fields
 from fsrs_cards_api.modules.media.errors import (
@@ -39,6 +44,10 @@ from .errors import (
     ContainerTooLarge,
     UnsupportedContainerVersion,
 )
+from .note_type import (
+    decode_note_type_document,
+    parse_note_type_document,
+)
 from .notes import (
     MAX_ERRORS,
     ImportIssue,
@@ -48,9 +57,10 @@ from .notes import (
     import_notes,
 )
 from .progress import ProgressReporter
+from .set_manifest import SplitSet, parse_set_block
 
 FSZC_FORMAT = "fsrs-cards-container"
-FSZC_FORMAT_VERSION = 1
+FSZC_FORMAT_VERSION = 2
 
 MAX_CONTAINER_BYTES = 4_000_000_000
 MAX_UNCOMPRESSED_BYTES = 6 * 1024 * 1024 * 1024
@@ -58,6 +68,7 @@ MAX_ENTRIES = 20_000
 MAX_RECORDS = 10_000
 MAX_MANIFEST_BYTES = 1024 * 1024
 MAX_RECORD_JSON_BYTES = 1024 * 1024
+MAX_NOTE_TYPE_BYTES = 4 * 1024 * 1024
 MAX_COMPRESSION_RATIO = 1_000
 MAX_SOURCE_ID_LENGTH = 56
 MEDIA_BATCH_BYTES = 64 * 1024 * 1024
@@ -65,7 +76,8 @@ MEDIA_BATCH_COUNT = 100
 
 _ASSET_PATTERN = re.compile(r"asset:([A-Za-z0-9._/-]+)")
 _SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-_SOURCE_PATTERN = re.compile(r"^[A-Za-z0-9._:-]+$")
+_QBANK_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_YEAR_PATTERN = re.compile(r"^\d{4}$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,8 +112,26 @@ class ContainerRecordError:
 
 
 @dataclass(frozen=True, slots=True)
+class ContainerManifest:
+    qbank_id: str
+    year: str
+    deck_path: str | None
+    note_type_path: str
+    record_count: int
+    media: tuple[ContainerMedia, ...]
+    created_at: str | None
+    generator: str | None
+    source: str | None
+    warnings: tuple[str, ...]
+    split_set: SplitSet | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class ParsedContainer:
-    note_type_hint: str
+    manifest: ContainerManifest
+    note_type_definition: NoteTypeDefinition
+    note_type_name: str
+    note_type_fields: tuple[str, ...]
     records: tuple[ContainerRecord, ...]
     record_errors: tuple[ContainerRecordError, ...]
     media: tuple[ContainerMedia, ...]
@@ -110,9 +140,30 @@ class ParsedContainer:
     container_size: int
     media_bytes: int
     root_prefix: str = ""
-    created_at: str | None = None
-    generator: str | None = None
-    source: str | None = None
+
+    @property
+    def qbank_id(self) -> str:
+        return self.manifest.qbank_id
+
+    @property
+    def year(self) -> str:
+        return self.manifest.year
+
+    @property
+    def deck_path(self) -> str | None:
+        return self.manifest.deck_path
+
+    @property
+    def source(self) -> str | None:
+        return self.manifest.source
+
+    @property
+    def note_type_hint(self) -> str:
+        return self.note_type_name
+
+    @property
+    def split_set(self) -> SplitSet | None:
+        return self.manifest.split_set
 
 
 def parse_container(fileobj: BinaryIO) -> ParsedContainer:
@@ -142,7 +193,7 @@ def _parse_archive(archive: zipfile.ZipFile, size: int) -> ParsedContainer:
     }
     warnings: list[str] = []
     for name in sorted(relative):
-        if name == "manifest.json":
+        if name == "manifest.json" or _is_note_type_name(name):
             continue
         if _is_record_name(name) or _is_media_name(name):
             continue
@@ -151,6 +202,7 @@ def _parse_archive(archive: zipfile.ZipFile, size: int) -> ParsedContainer:
         name: info
         for name, info in relative.items()
         if name == "manifest.json"
+        or _is_note_type_name(name)
         or _is_record_name(name)
         or _is_media_name(name)
     }
@@ -159,19 +211,34 @@ def _parse_archive(archive: zipfile.ZipFile, size: int) -> ParsedContainer:
     if manifest_info is None:
         raise ContainerFormatError("The container has no manifest.json.")
     try:
-        manifest = zip_guard.read_json(archive, manifest_info, MAX_MANIFEST_BYTES)
+        raw_manifest = zip_guard.read_json(
+            archive, manifest_info, MAX_MANIFEST_BYTES
+        )
     except ValueError as exc:
         raise ContainerFormatError(str(exc)) from exc
-    (
-        note_type_hint,
-        declared_count,
-        media,
-        created_at,
-        generator,
-        source,
-        manifest_warnings,
-    ) = _manifest(manifest)
-    warnings.extend(manifest_warnings)
+    manifest = _manifest(raw_manifest)
+    warnings.extend(manifest.warnings)
+
+    note_type_info = relative.get(manifest.note_type_path)
+    if note_type_info is None:
+        raise ContainerFormatError(
+            f"The container has no {manifest.note_type_path!r}."
+        )
+    if note_type_info.file_size > MAX_NOTE_TYPE_BYTES:
+        raise ContainerFormatError(
+            "The embedded note type is larger than the 4 MB limit."
+        )
+    try:
+        note_type_text = archive.read(note_type_info).decode("utf-8-sig")
+        note_type_payload = parse_note_type_document(note_type_text)
+        parsed_type = decode_note_type_document(note_type_payload)
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise ContainerFormatError(
+            f"The embedded note type is invalid: {exc}"
+        ) from exc
+
+    media = manifest.media
+    declared_count = manifest.record_count
 
     media_by_path = {entry.path: entry for entry in media}
     for entry in media:
@@ -235,7 +302,12 @@ def _parse_archive(archive: zipfile.ZipFile, size: int) -> ParsedContainer:
         relative[entry.path].file_size for entry in media
     )
     return ParsedContainer(
-        note_type_hint=note_type_hint,
+        manifest=manifest,
+        note_type_definition=parsed_type.definition,
+        note_type_name=parsed_type.definition.name,
+        note_type_fields=tuple(
+            field.name for field in parsed_type.definition.fields
+        ),
         records=tuple(records),
         record_errors=tuple(record_errors),
         media=media,
@@ -244,9 +316,6 @@ def _parse_archive(archive: zipfile.ZipFile, size: int) -> ParsedContainer:
         container_size=size,
         media_bytes=media_bytes,
         root_prefix=root,
-        created_at=created_at,
-        generator=generator,
-        source=source,
     )
 
 
@@ -264,17 +333,11 @@ def _is_media_name(name: str) -> bool:
     return "/" not in inner and zip_guard.safe_relative(inner)
 
 
-def _manifest(
-    payload: Any,
-) -> tuple[
-    str,
-    int,
-    tuple[ContainerMedia, ...],
-    str | None,
-    str | None,
-    str | None,
-    list[str],
-]:
+def _is_note_type_name(name: str) -> bool:
+    return name == "note_type.json"
+
+
+def _manifest(payload: Any) -> ContainerManifest:
     if not isinstance(payload, dict):
         raise ContainerFormatError("manifest.json must be a JSON object.")
     if payload.get("format") != FSZC_FORMAT:
@@ -284,16 +347,56 @@ def _manifest(
     version = payload.get("format_version")
     if not isinstance(version, int) or isinstance(version, bool):
         raise ContainerFormatError("manifest.json has no numeric format_version.")
+    if version < FSZC_FORMAT_VERSION:
+        raise ContainerFormatError(
+            f"Container format version {version} is no longer supported; "
+            "re-create it with this version."
+        )
     if version > FSZC_FORMAT_VERSION:
         raise UnsupportedContainerVersion(str(version))
-    if version != FSZC_FORMAT_VERSION:
-        raise ContainerFormatError(f"Unsupported container version {version}.")
 
-    hint = payload.get("note_type")
-    if not isinstance(hint, str) or not hint.strip() or len(hint) > 120:
+    qbank_id = payload.get("qbank_id")
+    if (
+        not isinstance(qbank_id, str)
+        or not _QBANK_PATTERN.match(qbank_id.strip())
+    ):
         raise ContainerFormatError(
-            "manifest.json must name the target note type."
+            "manifest.json needs a qbank_id of 1-64 safe characters."
         )
+    qbank_id = qbank_id.strip()
+
+    raw_year = payload.get("year")
+    if isinstance(raw_year, bool) or not isinstance(raw_year, (str, int)):
+        raise ContainerFormatError(
+            "manifest.json needs a four-digit year."
+        )
+    year = str(raw_year).strip()
+    if not _YEAR_PATTERN.match(year):
+        raise ContainerFormatError(
+            "manifest.json needs a four-digit year."
+        )
+
+    note_type_path = payload.get("note_type")
+    if (
+        not isinstance(note_type_path, str)
+        or not note_type_path.strip()
+        or not _is_note_type_name(note_type_path.strip())
+    ):
+        raise ContainerFormatError(
+            "manifest.json note_type must name 'note_type.json'."
+        )
+    note_type_path = note_type_path.strip()
+
+    deck_path = payload.get("deck_path")
+    if deck_path is not None:
+        if not isinstance(deck_path, str):
+            raise ContainerFormatError("deck_path must be a string.")
+        deck_path = deck_path.strip() or None
+        if deck_path is not None and len(deck_path) > 1000:
+            raise ContainerFormatError(
+                "deck_path must be at most 1000 characters."
+            )
+
     record_count = payload.get("record_count")
     if (
         not isinstance(record_count, int)
@@ -369,23 +472,31 @@ def _manifest(
     known = {
         "format",
         "format_version",
+        "qbank_id",
+        "year",
+        "deck_path",
         "note_type",
         "record_count",
         "media",
         "created_at",
         "generator",
         "source",
+        "set",
     }
     for key in sorted(set(payload) - known):
         warnings.append(f"Ignored unknown manifest key {key!r}.")
-    return (
-        hint.strip(),
-        record_count,
-        tuple(media),
-        created_at,
-        generator,
-        source,
-        warnings,
+    return ContainerManifest(
+        qbank_id=qbank_id,
+        year=year,
+        deck_path=deck_path,
+        note_type_path=note_type_path,
+        record_count=record_count,
+        media=tuple(media),
+        created_at=created_at,
+        generator=generator,
+        source=source,
+        warnings=tuple(warnings),
+        split_set=parse_set_block(payload.get("set")),
     )
 
 
@@ -409,25 +520,24 @@ def _record(
         fields[name] = value
 
     guid = payload.get("guid")
-    if guid is not None:
-        if not isinstance(guid, str) or not guid.strip():
-            raise ValueError("guid must be a non-empty string.")
-        guid = guid.strip()
-        if len(guid) > 64:
-            raise ValueError("guid must be at most 64 characters.")
-    source_id = payload.get("source_id")
-    if source_id is not None:
-        if not isinstance(source_id, str):
-            raise ValueError("source_id must be a string.")
-        source_id = source_id.strip()
-        if (
-            not source_id
-            or len(source_id) > MAX_SOURCE_ID_LENGTH
-            or not _SOURCE_PATTERN.match(source_id)
-        ):
-            raise ValueError(
-                f"source_id must be 1-{MAX_SOURCE_ID_LENGTH} safe characters."
-            )
+    if not isinstance(guid, str) or not guid.strip():
+        raise ValueError("every record needs a GUID")
+    guid = guid.strip()
+    try:
+        parsed_guid = UUID(guid)
+    except ValueError as exc:
+        raise ValueError("guid must be a UUID") from exc
+    guid = str(parsed_guid)
+
+    if "source_id" in payload:
+        raise ValueError(
+            "source_id is not supported; the GUID and question_id identify "
+            "the record"
+        )
+
+    question_id = fields.get("question_id")
+    if not isinstance(question_id, str) or not question_id.strip():
+        raise ValueError("the question_id field is required")
 
     tags_value = payload.get("tags", [])
     if isinstance(tags_value, str):
@@ -478,7 +588,6 @@ def _record(
         filename=filename,
         fields=fields,
         guid=guid,
-        source_id=source_id,
         tags=tags,
         priority=priority,
         retention=float(retention) if retention is not None else None,
@@ -496,20 +605,24 @@ def import_container(
     user_id: UserId,
     options: NoteImportOptions,
     progress: ProgressReporter | None = None,
-) -> tuple[ImportReport, dict[str, int]]:
-    """Validate the container, ingest its media, then run the note engine."""
+) -> tuple[ImportReport, dict[str, int], str]:
+    """Validate the container, ingest its media, then run the note engine.
+
+    Returns the report, counts, and the resolved note-type key.
+    """
     container = parse_container(fileobj)
     if progress is not None:
         progress.phase("reading", total=container.record_count)
+    note_type = _resolve_container_note_type(
+        content_service, user_id, container, options.note_type_key
+    )
+    options = replace(
+        options,
+        note_type_key=note_type.key,
+        deck_path=options.deck_path or container.deck_path,
+    )
     if options.source_default is None and container.source is not None:
         options = replace(options, source_default=container.source)
-    note_type = content_service.get_note_type_by_key(
-        user_id, options.note_type_key
-    )
-    if note_type.kind != "multiple_choice":
-        raise ContainerFormatError(
-            "The specialized UWorld import needs a Multiple Choice note type."
-        )
 
     pre_errors: list[ImportIssue] = []
     skipped = 0
@@ -540,9 +653,6 @@ def import_container(
                 )
             )
             continue
-        # Keep only the fields the record supplied. On Update, an omitted
-        # optional field must preserve the existing note's value; an explicit
-        # empty string still clears it.
         valid.append((record, dict(record.fields)))
 
     needed = sorted(
@@ -591,11 +701,20 @@ def import_container(
                 )
                 for name, value in fields.items()
             }
+            tags = tuple(
+                dict.fromkeys(
+                    (
+                        *record.tags,
+                        f"qbank::{container.qbank_id}",
+                        f"year::{container.year}",
+                    )
+                )
+            )
             items.append(
                 IncomingNote(
                     fields=rewritten,
-                    guid=_record_guid(record),
-                    tags=record.tags,
+                    guid=record.guid,
+                    tags=tags,
                     priority=record.priority,
                     retention=record.retention,
                     revision=record.revision,
@@ -672,15 +791,98 @@ def import_container(
         "source_kept": engine_report.source_kept,
         "source_missing": engine_report.source_missing,
     }
-    return report, counts
+    return report, counts, note_type.key
 
 
-def _record_guid(record: ContainerRecord) -> str | None:
-    if record.guid is not None:
-        return record.guid
-    if record.source_id is None:
-        return None
-    return f"uworld:{record.source_id}"
+def _type_signature(definition: NoteTypeDefinition) -> tuple[Any, ...]:
+    """Identify a definition for reuse, ignoring its local display name.
+
+    A note type imported from a file may be stored as ``Name (imported)``
+    while a later container still carries the original name. Matching on the
+    name would create another copy of an otherwise identical type and make
+    every later update land on a different type. The name is chosen
+    separately from the matching candidates.
+    """
+    return (
+        definition.schema_version,
+        tuple(
+            (
+                field.name,
+                field.field_type,
+                field.required,
+                field.ordinal,
+            )
+            for field in sorted(
+                definition.fields, key=lambda field: field.ordinal
+            )
+        ),
+        tuple(
+            (
+                template.key,
+                template.name,
+                template.ordinal,
+                tuple(sorted(template.render.items())),
+            )
+            for template in sorted(
+                definition.templates, key=lambda template: template.ordinal
+            )
+        ),
+        definition.latex_header,
+        definition.latex_footer,
+        definition.latex_svg,
+        definition.sort_field_ordinal,
+        definition.allows_multiple_correct,
+        definition.quick_add,
+    )
+
+
+def _resolve_container_note_type(
+    content_service: ContentService,
+    user_id: UserId,
+    container: ParsedContainer,
+    chosen: str | None,
+) -> Any:
+    """Use the chosen type, or match-or-copy the embedded definition."""
+    if chosen:
+        note_type = content_service.get_note_type_by_key(user_id, chosen)
+        if note_type.kind != "multiple_choice":
+            raise ContainerFormatError(
+                "The specialized UWorld import needs a Multiple Choice note "
+                "type."
+            )
+        return note_type
+    signature = _type_signature(container.note_type_definition)
+    source_name = container.note_type_definition.name
+    candidates = [
+        note_type
+        for note_type in content_service.list_note_types(
+            user_id, include_hidden=True
+        )
+        if _type_signature(note_type_definition(note_type)) == signature
+    ]
+    if candidates:
+        exact = next(
+            (
+                note_type
+                for note_type in candidates
+                if note_type.name.casefold() == source_name.casefold()
+            ),
+            None,
+        )
+        return exact if exact is not None else candidates[0]
+    try:
+        created = content_service.create_note_type_from_definition(
+            user_id, container.note_type_definition
+        )
+    except InvalidNoteType as exc:
+        raise ContainerFormatError(
+            f"The embedded note type is invalid: {exc}"
+        ) from exc
+    if created.kind != "multiple_choice":
+        raise ContainerFormatError(
+            "The specialized UWorld import needs a Multiple Choice note type."
+        )
+    return created
 
 
 def _ingest_media(
