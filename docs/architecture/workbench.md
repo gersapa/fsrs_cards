@@ -1601,9 +1601,14 @@ The Transfer panel has two tabs, `Import` and `Export`, with a complete ARIA tab
 keyboard navigation (`TransferTabs`). Import is file-first. `FileSection` accepts one file;
 `ImportScreen` inspects it with `POST /v1/import/inspect/file`, and `PreflightSummary` shows
 the manifest-authoritative format, counts, samples, warnings, and record errors. The
-extension is only a hint: a mismatch warns and requires confirmation. The screen then
-renders `DestinationSection`, `OptionsSection`, and, for CSV, `FieldMappingSection` with the
-shared positional mapping. Behavior settings are profile-local
+extension is only a hint: a mismatch warns and requires confirmation. With no file selected,
+a paste event on the active Import tab reads TSV/CSV text from the clipboard, ignores
+editable targets, and feeds an in-memory `.txt` file through the same inspect path; a
+selected file ignores further paste. For text files, `importModel.ts` detects the first
+content row as a header only when enough cells are known field or table labels, so a leading
+blank line or a Q&A first row stays data. The screen then renders `DestinationSection`,
+`OptionsSection`, and, for CSV, `FieldMappingSection` with the shared positional mapping.
+Behavior settings are profile-local
 (`fsrs-cards.transfer.default-import-delimiter.v1` and the behavior record); destination, tag
 text, and mapping are per run. A sticky `ActionBar` owns Import, the progress box, and the
 blocking reason, so Import is disabled only for an error the user can see.

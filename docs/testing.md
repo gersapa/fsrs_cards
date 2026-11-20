@@ -457,8 +457,11 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   (valid rows still import), note-type cells resolved by display name or an
   `(imported)` copy, cross-type GUID updates under a definition-compatible type, and the
   notes-table export writing display names. `e2e/transfer.spec.ts` checks the same
-  row-failure path and that the import notice clears. Vitest `exportModel.test.ts` covers
-  formats, scopes, table requests, UWorld availability, blocking reasons, summary lines, filenames, and intents;
+  row-failure path, the import notice, first-row header detection for a headerless text
+  file, clipboard paste into an empty Import tab, and paste being ignored while a file is
+  selected. Vitest `importModel.test.ts` covers header detection (blank first line, Q&A
+  first row, common column names, `#` hints, and single-column files). Vitest
+  `exportModel.test.ts` covers formats, scopes, table requests, UWorld availability, blocking reasons, summary lines, filenames, and intents;
   `browseNotesIntent.test.ts` covers the pending note-ID handoff.
 - **Full collection archives:** `tests/unit/import_export/test_archive.py` covers the
   manifest format/version/schema gate, unknown sections, chunked section writing,

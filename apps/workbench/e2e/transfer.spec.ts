@@ -224,6 +224,84 @@ test("an unknown note type is a row failure, not a stuck import", async ({
   await expect(panel.getByTestId("import-notice")).toHaveCount(0);
 });
 
+test("a headerless text file keeps its first row as data", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Import / export", exact: true }).click();
+  const panel = page.getByTestId("transfer-panel");
+  await expect(panel).toBeVisible();
+
+  await panel.getByTestId("import-file-input").setInputFiles({
+    name: "biology.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      "\r\nWhat is the basic structural and functional unit of life?\tThe cell.\r\nWhich organelle produces most ATP?\tThe mitochondrion.\r\n",
+    ),
+  });
+  await expect(panel.getByTestId("import-header-detected")).toContainText(
+    "No column-name row detected",
+  );
+  await expect(panel.getByTestId("mapping-preview")).toContainText(
+    "What is the basic structural",
+  );
+  await panel.getByTestId("import-button").click();
+  await expect(panel.getByTestId("import-report")).toContainText("2 added");
+});
+
+test("pasting TSV text imports it as a table", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Import / export", exact: true }).click();
+  const panel = page.getByTestId("transfer-panel");
+  await expect(panel).toBeVisible();
+
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData(
+      "text/plain",
+      "Pasted question\tPasted answer\nSecond question\tSecond answer\n",
+    );
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: data });
+    document.dispatchEvent(event);
+  });
+  await expect(panel.getByTestId("import-header-detected")).toContainText(
+    "No column-name row detected",
+  );
+  await expect(panel.getByTestId("mapping-preview")).toContainText(
+    "Pasted question",
+  );
+  await panel.getByTestId("import-button").click();
+  await expect(panel.getByTestId("import-report")).toContainText("2 added");
+});
+
+test("paste is ignored while a file is selected", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Import / export", exact: true }).click();
+  const panel = page.getByTestId("transfer-panel");
+  await expect(panel).toBeVisible();
+
+  await panel.getByTestId("import-file-input").setInputFiles({
+    name: "selected.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Selected question,Selected answer\n"),
+  });
+  await expect(panel.getByTestId("import-file-section")).toContainText(
+    "selected.csv",
+  );
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "Pasted question\tPasted answer\n");
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: data });
+    document.dispatchEvent(event);
+  });
+  await expect(panel.getByTestId("import-file-section")).toContainText(
+    "selected.csv",
+  );
+  await expect(panel.getByTestId("mapping-preview")).not.toContainText(
+    "Pasted question",
+  );
+});
+
 test("the field mapping preview caps rows and truncates long cells", async ({
   page,
 }) => {

@@ -22,7 +22,7 @@ import styles from "./TransferPanel.module.css";
  * auto-detects CSV, archives, and UWorld containers. Export is one surface over
  * five formats with a shared scope control and a live summary.
  */
-export function TransferPanel({ instance }: PanelProps) {
+export function TransferPanel({ instance, active = true }: PanelProps) {
   const { client, events } = useServices();
   const initialDeckId =
     instance.type === "transfer" ? instance.config.deckId ?? "" : "";
@@ -137,6 +137,7 @@ export function TransferPanel({ instance }: PanelProps) {
           noteTypes={noteTypes}
           requestedDeckId={deckRequest.deckId}
           requestNonce={deckRequest.nonce}
+          active={active && tab === "import"}
           onImported={(count) =>
             events.emit("library.changed", { imported: count })
           }

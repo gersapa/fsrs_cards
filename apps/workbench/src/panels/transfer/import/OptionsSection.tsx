@@ -47,6 +47,7 @@ interface OptionsSectionProps {
   canRestore: boolean;
   htmlDetected: boolean;
   retentionError: string | null;
+  firstRowHeaderDetected?: boolean | null;
 }
 
 function noteOptions(
@@ -141,10 +142,12 @@ function CsvOptions({
   options,
   onChange,
   htmlDetected,
+  firstRowHeaderDetected,
 }: {
   options: ImportOptionsState;
   onChange: (update: Partial<ImportOptionsState>) => void;
   htmlDetected: boolean;
+  firstRowHeaderDetected?: boolean | null;
 }) {
   const htmlChecked =
     options.htmlMode === "auto"
@@ -163,6 +166,13 @@ function CsvOptions({
         />
         First row contains column names
       </label>
+      {typeof firstRowHeaderDetected === "boolean" ? (
+        <p className={styles.hint} data-testid="import-header-detected">
+          {firstRowHeaderDetected
+            ? "Detected a column-name row."
+            : "No column-name row detected; the first row will import as data."}
+        </p>
+      ) : null}
       <label className={styles.field}>
         <span>Separator</span>
         <select
@@ -471,6 +481,7 @@ export function OptionsSection({
   canRestore,
   htmlDetected,
   retentionError,
+  firstRowHeaderDetected = null,
 }: OptionsSectionProps) {
   return (
     <section className={styles.section} data-testid="import-options">
@@ -491,6 +502,7 @@ export function OptionsSection({
               options={options}
               onChange={onChange}
               htmlDetected={htmlDetected}
+              firstRowHeaderDetected={firstRowHeaderDetected}
             />
             {noteOptions(options, onChange, retentionError)}
           </>

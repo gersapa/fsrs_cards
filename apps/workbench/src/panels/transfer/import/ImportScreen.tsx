@@ -43,8 +43,10 @@ import {
   buildFszcOptions,
   csvHtmlDetected,
   detectImport,
+  detectTextDelimiter,
   extensionMismatch,
   fieldLabelsFor,
+  firstRowLooksLikeHeader,
   importBlockingReason,
   previewRowLimit,
   resolveHtmlOption,
@@ -66,7 +68,25 @@ interface ImportScreenProps {
   noteTypes: NoteTypeOut[];
   requestedDeckId?: string | null;
   requestNonce?: number;
+  active?: boolean;
   onImported(count: number): void;
+}
+
+const MAX_PASTED_TEXT_BYTES = 10 * 1024 * 1024;
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  if (target.isContentEditable) {
+    return true;
+  }
+  if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") {
+    return true;
+  }
+  return (
+    target.closest('[contenteditable="true"], .cm-editor, .cm-content') !== null
+  );
 }
 
 function messageOf(caught: unknown, fallback: string): string {
@@ -106,6 +126,7 @@ export function ImportScreen({
   noteTypes,
   requestedDeckId,
   requestNonce,
+  active = true,
   onImported,
 }: ImportScreenProps) {
   const { client, events } = useServices();
@@ -116,6 +137,7 @@ export function ImportScreen({
   const [inspection, setInspection] = useState<FileInspectOut | null>(null);
   const [inspectError, setInspectError] = useState<string | null>(null);
   const [inspecting, setInspecting] = useState(false);
+  const [headerDetected, setHeaderDetected] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -167,6 +189,14 @@ export function ImportScreen({
   const setIdRef = useRef<string | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const [paneHeight, setPaneHeight] = useState<number | null>(null);
+  const rememberedHeaderRef = useRef(behavior.csvFirstRowHeader);
+  const chooseSequenceRef = useRef(0);
+  const chooseFileRef = useRef<(next: File) => void>(() => undefined);
+
+  const allFieldNames = useMemo(
+    () => noteTypes.flatMap((type) => type.fields.map((field) => field.name)),
+    [noteTypes],
+  );
 
   const effectiveDelimiter = options.delimiter || null;
   const csvInspection = inspection?.format === "csv" ? inspection : null;
@@ -190,7 +220,7 @@ export function ImportScreen({
 
   useEffect(() => {
     writeTransferBehavior({
-      csvFirstRowHeader: options.firstRowHeader,
+      csvFirstRowHeader: rememberedHeaderRef.current,
       csvTagSeparator: options.tagSeparator,
       csvHtmlMode: options.htmlMode,
       csvExistingNotes: options.existingNotes,
@@ -382,6 +412,10 @@ export function ImportScreen({
   );
 
   function updateOptions(update: Partial<ImportOptionsState>) {
+    if (typeof update.firstRowHeader === "boolean") {
+      rememberedHeaderRef.current = update.firstRowHeader;
+      setHeaderDetected(null);
+    }
     if ("firstRowHeader" in update || "delimiter" in update) {
       setMappingTouched(false);
       setMismatchConfirmed(false);
@@ -399,13 +433,14 @@ export function ImportScreen({
     setOptions((current) => ({ ...current, ...update }));
   }
 
-  function chooseFile(next: File) {
+  async function chooseFile(next: File) {
+    const sequence = chooseSequenceRef.current + 1;
+    chooseSequenceRef.current = sequence;
     stopPollingRef.current?.();
     stopPollingRef.current = null;
     progressIdRef.current = null;
     setAbortRef.current?.abort();
     setAbortRef.current = null;
-    setFile(next);
     setInspection(null);
     setInspectError(null);
     setMapping(EMPTY_COLUMN_MAPPING);
@@ -420,7 +455,73 @@ export function ImportScreen({
     setSetCancelling(false);
     uworldDeckTouched.current = false;
     sourceTouched.current = false;
+
+    let header = rememberedHeaderRef.current;
+    let detected: boolean | null = null;
+    let detectedDelimiter: string | null = null;
+    if (/\.(?:csv|tsv|txt)$/i.test(next.name)) {
+      try {
+        const prefix = await next.slice(0, 64 * 1024).text();
+        if (chooseSequenceRef.current !== sequence) {
+          return;
+        }
+        detected = firstRowLooksLikeHeader(prefix, allFieldNames);
+        detectedDelimiter = detectTextDelimiter(prefix);
+        header = detected;
+      } catch {
+        // Keep the remembered setting if the file cannot be read as text.
+      }
+    }
+    setHeaderDetected(detected);
+    setOptions((current) => ({
+      ...current,
+      firstRowHeader: header,
+      ...(current.delimiter === "" &&
+      detectedDelimiter !== null &&
+      isTransferDelimiter(detectedDelimiter)
+        ? { delimiter: detectedDelimiter }
+        : {}),
+    }));
+    setFile(next);
   }
+
+  function selectFile(next: File) {
+    void chooseFile(next).catch((caught: unknown) => {
+      setError(messageOf(caught, "Could not read the file."));
+    });
+  }
+
+  chooseFileRef.current = selectFile;
+
+  useEffect(() => {
+    if (!active) {
+      return;
+    }
+    const onPaste = (event: ClipboardEvent) => {
+      if (file !== null || isEditableTarget(event.target)) {
+        return;
+      }
+      const text = event.clipboardData?.getData("text/plain") ?? "";
+      if (text.trim() === "") {
+        return;
+      }
+      event.preventDefault();
+      if (text.length > MAX_PASTED_TEXT_BYTES) {
+        setError("The pasted text is too large to import. Choose a file instead.");
+        return;
+      }
+      const stamp = new Date()
+        .toISOString()
+        .replace(/[:.]/g, "-")
+        .slice(0, 19);
+      const pasted = new File([text], `pasted-${stamp}.txt`, {
+        type: "text/plain",
+      });
+      chooseFileRef.current(pasted);
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, [active, file]);
 
   function announce(result: ImportReport) {
     setReport(result);
@@ -820,7 +921,7 @@ export function ImportScreen({
         inspecting={inspecting}
         inspectError={inspectError}
         disabled={busy}
-        onChoose={chooseFile}
+        onChoose={selectFile}
       />
 
       {inspection && file ? (
@@ -867,6 +968,7 @@ export function ImportScreen({
             canRestore={canRestore}
             htmlDetected={htmlDetected}
             retentionError={retentionError}
+            firstRowHeaderDetected={headerDetected}
           />
 
           {csvInspection ? (

@@ -48,8 +48,129 @@ const SUPPORTED_EXTENSIONS: Record<string, readonly string[]> = {
   "library-json": [".json"],
 };
 
-export function formatLabel(inspection: FileInspectOut | null): string {
-  if (!inspection) {
+const HEADER_LABELS = new Set([
+  "front",
+  "back",
+  "text",
+  "back extra",
+  "extra",
+  "notes",
+  "question",
+  "answer",
+  "prompt",
+  "response",
+  "term",
+  "definition",
+  "word",
+  "meaning",
+  "sentence",
+  "translation",
+  "source",
+  "explanation",
+  "correct",
+  "question id",
+  "question_id",
+  "note type",
+  "notetype",
+  "note_type",
+  "type",
+  "type name",
+  "deck",
+  "deck path",
+  "deck_name",
+  "deck_path",
+  "tags",
+  "tag",
+  "guid",
+  "note_guid",
+  "note guid",
+  "priority",
+  "retention",
+  "q",
+  "a",
+]);
+
+function normalizeHeaderCell(value: string): string {
+  return value
+    .trim()
+    .replace(/^"(.*)"$/, "$1")
+    .replace(/""/g, '"')
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+function splitHeaderRow(line: string): {
+  cells: string[];
+  delimiter: string | null;
+} {
+  const delimiters = ["\t", ",", ";", "|", ":"];
+  let delimiter: string | null = null;
+  let best = 0;
+  for (const candidate of delimiters) {
+    const count = line.split(candidate).length - 1;
+    if (count > best) {
+      best = count;
+      delimiter = candidate;
+    }
+  }
+  return {
+    cells: (delimiter === null ? [line] : line.split(delimiter)).map(
+      normalizeHeaderCell,
+    ),
+    delimiter,
+  };
+}
+
+function firstContentLine(text: string): string | null {
+  return (
+    text
+      .split(/\r\n|\n|\r/)
+      .find(
+        (line) =>
+          line.trim() !== "" && !line.trimStart().startsWith("#"),
+      ) ?? null
+  );
+}
+
+/**
+ * Best-effort header detection for a text table. The first non-blank,
+ * non-comment row is a header when at least half of its cells are known field
+ * names or table labels. A blank first line and a question-like first row are
+ * data, which is the common "paste Q&A" case.
+ */
+export function firstRowLooksLikeHeader(
+  text: string,
+  fieldNames: readonly string[],
+): boolean {
+  const first = firstContentLine(text);
+  if (!first) {
+    return false;
+  }
+  const { cells: rawCells } = splitHeaderRow(first);
+  const cells = rawCells.filter(Boolean);
+  if (cells.length === 0) {
+    return false;
+  }
+  const known = new Set(fieldNames.map(normalizeHeaderCell));
+  for (const label of HEADER_LABELS) {
+    known.add(label);
+  }
+  const matches = cells.filter(
+    (cell) => known.has(cell) || /^field \d+$/.test(cell),
+  ).length;
+  if (cells.length === 1) {
+    return matches === 1;
+  }
+  return matches > 0 && matches >= Math.ceil(cells.length / 2);
+}
+
+/** The most frequent table delimiter on the first content line, if any. */
+export function detectTextDelimiter(text: string): string | null {
+  const first = firstContentLine(text);
+  return first === null ? null : splitHeaderRow(first).delimiter;
+}
+
+export function formatLabel(inspection: FileInspectOut | null): string {  if (!inspection) {
     return "No file";
   }
   switch (inspection.format) {

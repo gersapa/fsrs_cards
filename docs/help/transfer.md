@@ -35,7 +35,12 @@ automation. Library JSON remains available to automation clients.
 The Import surface reads **File → Destination → Options → Field mapping**. A compact
 preflight shows the detected format, counts, samples, warnings, and record errors. The
 sticky action bar stays visible; Import is disabled only for a blocking error, and the
-reason is shown beside the button. Drag/drop is confined to the Import surface.
+reason is shown beside the button. Drag/drop is confined to the Import surface. With no file
+selected, **Ctrl+V** (Cmd+V on macOS) pastes TSV/CSV text from the clipboard and inspects it
+like a file; paste is ignored while a file is selected and normal paste in an input still
+works. The panel detects whether the first non-blank row looks like column names and sets
+**First row contains column names** accordingly; a leading blank line or a question-like
+first row is treated as data. The toggle remains visible so you can override the detection.
 
 Behavior settings are remembered for this profile: the first-row header toggle, tag
 separator, HTML mode, existing-note mode, create-missing-decks, match scope, default

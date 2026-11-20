@@ -81,7 +81,8 @@ export function FileSection({
         </p>
         <p className={styles.hint}>
           CSV/TSV · collection archive (.fsz) · deck archive (.fszd) · UWorld
-          container (.fszc). For a split set, choose its part01 parent.
+          container (.fszc). For a split set, choose its part01 parent. You can
+          also paste TSV/CSV text with Ctrl+V when no file is selected.
         </p>
         <button
           className={styles.ghost}

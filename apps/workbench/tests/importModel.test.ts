@@ -18,6 +18,7 @@ import {
   detectImport,
   extensionMismatch,
   fieldLabelsFor,
+  firstRowLooksLikeHeader,
   importBlockingReason,
   notesPreview,
   previewRowLimit,
@@ -586,5 +587,42 @@ describe("import gate", () => {
         },
       }),
     ).toContain("destination deck");
+  });
+});
+
+describe("first-row header detection", () => {
+  const fields = ["front", "back", "tags", "priority"];
+
+  it("treats a leading blank line and a Q&A row as data", () => {
+    expect(
+      firstRowLooksLikeHeader(
+        "\r\nWhat is the basic structural and functional unit of life?\tThe cell.\r\nWhich organelle produces most ATP?\tThe mitochondrion.\r\n",
+        fields,
+      ),
+    ).toBe(false);
+  });
+
+  it("recognizes common column names and special columns", () => {
+    expect(firstRowLooksLikeHeader("front\tback\tnote_type", fields)).toBe(
+      true,
+    );
+    expect(firstRowLooksLikeHeader("Question,Answer", fields)).toBe(true);
+    expect(
+      firstRowLooksLikeHeader("Field 1\tField 2\tnote_type\ttags", fields),
+    ).toBe(true);
+  });
+
+  it("skips comment header lines before judging the first row", () => {
+    expect(
+      firstRowLooksLikeHeader(
+        "#separator:Tab\n#html:true\nfront\tback\nQ\tA\n",
+        fields,
+      ),
+    ).toBe(true);
+  });
+
+  it("treats a single-column question row as data", () => {
+    expect(firstRowLooksLikeHeader("What is osmosis?", fields)).toBe(false);
+    expect(firstRowLooksLikeHeader("front", fields)).toBe(true);
   });
 });

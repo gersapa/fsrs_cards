@@ -118,6 +118,13 @@ updates that note under its own type instead of reporting a cross-type conflict;
 never changes. Deck transfers still prefer `.fszd` because it carries the note-type
 definitions themselves.
 
+The file-first Import surface also gained two small-file conveniences. The first non-blank
+row is treated as column names only when enough cells look like field or table labels, so a
+leading blank line or a question-like first row imports as data (the toggle remains
+overridable). With no file selected, Ctrl+V (Cmd+V) pastes TSV/CSV text through the same
+inspect and import path; paste is ignored while a file is selected, and editable targets keep
+their normal paste.
+
 ## Evidence
 
 - `pnpm ci:backend`: ruff and mypy clean; 1,110 passed, 7 skipped.
