@@ -25,6 +25,9 @@ from fsrs_cards_api.modules.import_export.errors import (
     RetiredNotesJsonFormat,
     UnsupportedLibrarySchema,
 )
+from fsrs_cards_api.modules.import_export.library_json import (
+    _convert_note_types,
+)
 from fsrs_cards_api.modules.import_export.schemas import (
     CollectionScope,
     CsvInspectOut,
@@ -1604,6 +1607,30 @@ def test_csv_mixed_note_types_share_positional_mapping(
     assert by_type["cloze"].note.fields["back_extra"] == "extra"
 
 
+def test_archive_note_type_matches_a_definition_compatible_imported_copy(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    existing = content.create_note_type(
+        user,  # type: ignore[arg-type]
+        "Merge Target (imported)",
+        "basic",
+    )
+    document = transfer.export_note_type(user, existing.id)  # type: ignore[arg-type]
+    data = document.note_type.model_dump()
+    data["key"] = "merge_source"
+    data["name"] = "Merge Target"
+    mapping, v1_by_source, existing_keys, warnings = _convert_note_types(
+        {"note_types": [data]},
+        content.list_note_types(user),  # type: ignore[arg-type]
+    )
+    assert mapping == {"merge_source": existing.key}
+    assert v1_by_source["merge_source"]["key"] == existing.key
+    assert existing.key in existing_keys
+    assert any("matched the existing" in warning for warning in warnings)
+
+
 def test_csv_unknown_note_type_is_a_row_error_and_valid_rows_import(
     content: ContentService,
     user: object,
@@ -1655,6 +1682,33 @@ def test_csv_note_type_cell_accepts_a_display_name(
     assert notes[0].note.note_type_key == "basic"
 
 
+def test_csv_note_type_cell_matches_an_imported_copy(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user)
+    existing = content.create_note_type(
+        user,  # type: ignore[arg-type]
+        "Suffix Target (imported)",
+        "basic",
+    )
+    report = transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        _csv(
+            "note_type,front,back\nSuffix Target,Suffix question,Suffix answer\n",
+            deck.id,
+            notetype_column=0,
+            field_columns=(1, 2),
+            has_header=True,
+        ),
+    )
+    assert (report.added, report.errors) == (1, ())
+    notes = _notes(content, user, deck.id)
+    assert [note.note.fields["front"] for note in notes] == ["Suffix question"]
+    assert notes[0].note.note_type_key == existing.key
+
+
 def test_csv_resolves_note_type_and_deck_per_row(
     content: ContentService,
     user: object,
@@ -1684,6 +1738,41 @@ def test_csv_resolves_note_type_and_deck_per_row(
     assert [note.note.fields["front"] for note in second] == ["Question B"]
     # The default deck is untouched when every row names a deck.
     assert _notes(content, user, deck.id) == ()
+
+
+def test_csv_guid_updates_a_definition_compatible_note_under_its_type(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user)
+    existing = content.create_note_type(
+        user,  # type: ignore[arg-type]
+        "Cross Target",
+        "basic",
+    )
+    created = content.create_note(
+        user,  # type: ignore[arg-type]
+        CreateNoteCommand(
+            note_type_key=existing.key,
+            deck_id=deck.id,
+            fields={"front": "Old front", "back": "Old back"},
+        ),
+    )
+    report = transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        _csv(
+            f"guid,front,back\n{created.note.guid},Updated front,Updated back\n",
+            deck.id,
+            guid_column=0,
+            field_columns=(1, 2),
+            has_header=True,
+        ),
+    )
+    assert (report.updated, report.errors_total) == (1, 0)
+    refreshed = content.get_note(user, created.note.id)  # type: ignore[arg-type]
+    assert refreshed.note.note_type_key == existing.key
+    assert refreshed.note.fields["front"] == "Updated front"
 
 
 def test_csv_duplicate_mode_skips_an_existing_guid(

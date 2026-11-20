@@ -108,12 +108,15 @@ change was required: main schema 45 and media companion schema 6 stay current.
 
 ## Follow-up (2026-11-19)
 
-Importing a notes table into a different profile exposed two issues. The note-type column
-carried local keys, and an unknown type aborted the whole request with a generic message; the
-"Importing CSV…" status also stayed visible after the failure. The notes table now writes the
-type's display name, import resolves a key or name, an unknown type is reported as a failed
-row while the other rows import, and the status clears on failure. Deck transfers still
-prefer `.fszd` because it carries the note-type definitions themselves.
+Importing a notes table or deck archive into a different profile exposed two issues. The
+note-type column carried local keys, and an unknown type aborted the whole request with a
+generic message; the "Importing CSV…" status also stayed visible after the failure. The notes
+table now writes the type's display name, import resolves a key, name, or an `(imported)`
+copy, an unknown type is reported as a failed row while the other rows import, and the status
+clears on failure. A supplied GUID that exists under a definition-compatible note type now
+updates that note under its own type instead of reporting a cross-type conflict; the type
+never changes. Deck transfers still prefer `.fszd` because it carries the note-type
+definitions themselves.
 
 ## Evidence
 

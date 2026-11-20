@@ -135,15 +135,22 @@ def _resolve_note_type(
     user_id: UserId,
     value: str,
 ) -> NoteType:
-    """Resolve a mixed-table note-type cell by key, then by display name."""
+    """Resolve a mixed-table note-type cell by key, name, or imported copy."""
     try:
         return content_service.get_note_type_by_key(user_id, value)
     except NoteTypeNotFound:
+        note_types = list(content_service.list_note_types(user_id))
         matches = [
-            note_type
-            for note_type in content_service.list_note_types(user_id)
-            if note_type.name == value
+            note_type for note_type in note_types if note_type.name == value
         ]
+        if not matches:
+            # A prior import may have created "Name (imported)" from the same
+            # definition. Reuse it rather than failing or creating a duplicate.
+            matches = [
+                note_type
+                for note_type in note_types
+                if note_type.name.startswith(f"{value} (imported")
+            ]
         if len(matches) == 1:
             return matches[0]
         if len(matches) > 1:

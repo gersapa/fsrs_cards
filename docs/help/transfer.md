@@ -60,7 +60,9 @@ UWorld note-type mode. The destination, tag text, and field mapping are per run.
   former “ignore” mode. In Duplicate mode, a supplied GUID that already exists is skipped
   and a new note gets a fresh GUID.
 - Matching uses the row’s resolved deck. A supplied GUID is authoritative within its note
-  type; otherwise the note type’s first field is matched within the scope.
+  type; if it exists under a definition-compatible note type (same field names and card
+  templates), the row updates that note under its own type. An incompatible type is a GUID
+  conflict. Otherwise the note type’s first field is matched within the scope.
 - Priority is 1–5. Retention accepts `90`, `90%`, or `0.90`; the export writes `90%`.
 - Files are UTF-8/BOM tolerant, with comments, RFC-style quoting, delimiter detection,
   short rows padded, extra cells ignored, and blank lines skipped.

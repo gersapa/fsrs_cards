@@ -209,6 +209,45 @@ def _type_matches(existing: NoteType, data: Mapping[str, Any]) -> bool:
     )
 
 
+def _compatible_type(
+    current_types: Sequence[NoteType],
+    data: Mapping[str, Any],
+) -> NoteType | None:
+    """Find a local type with the same fields/templates under an import name.
+
+    A ``.fsznt`` or earlier import can create ``Name (imported)`` for a
+    definition that later arrives under its original key. Reusing that type
+    keeps GUID identity on the same note type instead of creating a duplicate
+    type and reporting a cross-type GUID conflict for every note.
+    """
+    source_name = str(data.get("name") or data.get("key") or "")
+    candidates = [
+        note_type
+        for note_type in current_types
+        if _type_matches(note_type, data)
+    ]
+    if not candidates:
+        return None
+    exact = next(
+        (note_type for note_type in candidates if note_type.name == source_name),
+        None,
+    )
+    if exact is not None:
+        return exact
+    if source_name:
+        imported = next(
+            (
+                note_type
+                for note_type in candidates
+                if note_type.name.startswith(f"{source_name} (imported")
+            ),
+            None,
+        )
+        if imported is not None:
+            return imported
+    return None
+
+
 def _type_v1(
     data: Mapping[str, Any],
     *,
@@ -319,6 +358,24 @@ def _convert_note_types(
                 "local definition was kept"
             )
             continue
+        if existing is None:
+            compatible = _compatible_type(current_types, data)
+            if compatible is not None:
+                mapping[key] = compatible.key
+                v1_by_source[key] = _type_v1(
+                    data,
+                    note_type_id=compatible.id,
+                    key=compatible.key,
+                    template_ids=[
+                        template.id for template in compatible.templates
+                    ],
+                )
+                if compatible.name != str(data.get("name") or key):
+                    warnings.append(
+                        f"note type {key!r} matched the existing "
+                        f"{compatible.name!r} by fields; the local type was kept"
+                    )
+                continue
         if builtin and existing is None:
             raise ImportValidationError(
                 f"built-in note type {key!r} is not available in this application"

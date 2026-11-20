@@ -116,7 +116,8 @@ class ImportCandidateIndex:
                     return MatchResult(
                         error_code="guid_conflict",
                         error_message=(
-                            "the GUID belongs to a note of another type"
+                            "the GUID belongs to a note of another type "
+                            f"({entry.note_type_key})"
                         ),
                     )
                 if entry.deleted_at is not None:

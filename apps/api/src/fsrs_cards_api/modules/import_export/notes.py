@@ -22,6 +22,7 @@ from fsrs_cards_api.modules.content.errors import (
 from fsrs_cards_api.modules.content.hashing import canonical_tag, note_content_hash
 from fsrs_cards_api.modules.content.models import (
     CreateNoteCommand,
+    NoteGuidEntry,
     NoteImportCandidate,
     NoteOptionInput,
     NoteType,
@@ -361,9 +362,13 @@ class _ImportRun:
         self.user_id = user_id
         self.options = options
         self.guid_entries = content_service.list_note_guid_index(user_id)
+        self._guid_by_value = {
+            entry.guid: entry for entry in self.guid_entries
+        }
         self._types: dict[str, _TypeContext] = {}
         self._type_errors: dict[str, Exception] = {}
         self._indexes: dict[tuple[str, UUID | None], ImportCandidateIndex] = {}
+        self._guid_indexes: dict[str, ImportCandidateIndex] = {}
         self.deck_labels: dict[UUID, str] = dict(
             content_service.deck_paths(user_id)
         )
@@ -443,6 +448,30 @@ class _ImportRun:
         )
         return self._indexes.get((context.note_type.key, deck_scope))
 
+    def guid_entry(self, guid: str) -> NoteGuidEntry | None:
+        return self._guid_by_value.get(guid)
+
+    def guid_index(self, context: _TypeContext) -> ImportCandidateIndex:
+        """A GUID-first index for one type, independent of the row deck."""
+        if self.options.match_scope == "notetype":
+            return self.index(context, self.options.deck_id)
+        key = context.note_type.key
+        index = self._guid_indexes.get(key)
+        if index is not None:
+            return index
+        candidates = self.content_service.list_import_candidates(
+            self.user_id, key
+        )
+        index = ImportCandidateIndex(
+            candidates,
+            self.guid_entries,
+            note_type_key=key,
+            first_field=context.first_field,
+            deck_ids=None,
+        )
+        self._guid_indexes[key] = index
+        return index
+
     def empty_index(
         self,
         context: _TypeContext,
@@ -500,6 +529,16 @@ def _prepare_run(run: _ImportRun, items: list[IncomingNote]) -> None:
             and (options.deck_path is None or not options.deck_path.strip())
         ):
             run.index(context, options.deck_id)
+
+    # A supplied GUID can match a note under a definition-compatible type.
+    # Preload those contexts and GUID indexes before the write transaction so
+    # the cross-type update never opens a second SQLite session.
+    for entry in run.guid_entries:
+        try:
+            context = run.type_context(entry.note_type_key)
+        except (NoteTypeNotFound, InvalidNote):
+            continue
+        run.guid_index(context)
 
 
 def _resolve_deck(
@@ -667,6 +706,19 @@ def _run_single_transaction(
         report.source_missing = 0
 
 
+def _definitions_compatible(left: NoteType, right: NoteType) -> bool:
+    """True when two note types share field names and template keys.
+
+    A GUID can then update the existing note under its own type instead of
+    failing as a cross-type conflict; the note type itself never changes.
+    """
+    return (
+        tuple(left.field_names) == tuple(right.field_names)
+        and tuple(template.key for template in left.templates)
+        == tuple(template.key for template in right.templates)
+    )
+
+
 def _apply_item(
     run: _ImportRun,
     uow: ContentUnitOfWork,
@@ -718,6 +770,48 @@ def _apply_item(
                 first_value=incoming.get(first_field, ""),
                 duplicate=options.existing_notes == "duplicate",
             )
+            if (
+                match.error_code == "guid_conflict"
+                and guid is not None
+                and options.existing_notes != "duplicate"
+            ):
+                entry = run.guid_entry(guid)
+                entry_context = None
+                if entry is not None:
+                    try:
+                        entry_context = run.type_context(entry.note_type_key)
+                    except (NoteTypeNotFound, InvalidNote):
+                        entry_context = None
+                if (
+                    entry_context is not None
+                    and _definitions_compatible(
+                        note_type, entry_context.note_type
+                    )
+                ):
+                    cross_index = run.guid_index(entry_context)
+                    cross_match = cross_index.match(
+                        guid=guid, first_value="", duplicate=False
+                    )
+                    if (
+                        cross_match.candidate is not None
+                        and cross_match.error_code is None
+                        and not cross_match.skip
+                    ):
+                        # The GUID is authoritative. The existing note keeps
+                        # its type; its definition is compatible with this row.
+                        context = entry_context
+                        note_type = context.note_type
+                        first_field = context.first_field
+                        note_type_name = note_type.key
+                        incoming = (
+                            dict(item.fields)
+                            if options.stored_choices
+                            else _normalize_incoming_choices(
+                                note_type, dict(item.fields)
+                            )
+                        )
+                        index = cross_index
+                        match = cross_match
             if match.skip:
                 report.ignored += 1
                 report.detail(

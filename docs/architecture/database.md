@@ -568,10 +568,12 @@ stays 6.
   a UUID v7 (canonical text, `modules/content/identifiers.py`); importer-supplied and legacy
   GUIDs are preserved. Import matches a supplied GUID first (authoritative, same note type,
   across decks), otherwise the note type's first field normalized (NFC, trim, collapse
-  whitespace, case-fold) within the match scope. `Update` merges mapped fields and preserves
-  deck/cards/FSRS state; `Preserve` skips; `Duplicate` always creates a new note with a fresh
-  GUID and skips an existing supplied GUID. A changed first field in a GUID-less file becomes
-  a new note.
+  whitespace, case-fold) within the match scope. If the GUID exists under a
+  **definition-compatible** note type (same field names and template keys), the row updates
+  that note under its own type; the note type never changes. An incompatible existing type
+  remains a GUID conflict. `Update` merges mapped fields and preserves deck/cards/FSRS state;
+  `Preserve` skips; `Duplicate` always creates a new note with a fresh GUID and skips an
+  existing supplied GUID. A changed first field in a GUID-less file becomes a new note.
 - **Versions:** `notes.revision` starts at 1 and increments only when the canonical
   `notes.content_hash` changes. The hash is SHA-256 over a versioned allowlist: note type key,
   fields sorted by name with NFC values, and sorted normalized tags. Deck, priority, retention,
