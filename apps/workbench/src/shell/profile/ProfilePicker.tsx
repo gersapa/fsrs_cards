@@ -6,13 +6,12 @@ import type {
   ProfilesList,
 } from "../../platform";
 import { hasDirtyEditors } from "../editorDirtyState";
-import {
-  formatLastUsed,
-  profileDeleteWarning,
-  profileSwitchWarning,
-  sortProfiles,
-  validateProfileName,
-} from "./profileModel";
+import { helpUrl } from "../help";
+import { ProfileDeleteDialog } from "./ProfileDeleteDialog";
+import { ProfileNameDialog } from "./ProfileNameDialog";
+import { ProfileRemoveDialog } from "./ProfileRemoveDialog";
+import { ProfileSwitchDialog } from "./ProfileSwitchDialog";
+import { formatLastUsed, sortProfiles } from "./profileModel";
 import styles from "./ProfilePicker.module.css";
 
 export interface ProfilePickerProps {
@@ -36,12 +35,10 @@ export function ProfilePicker({
 }: ProfilePickerProps) {
   const [list, setList] = useState<ProfilesList | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [name, setName] = useState("");
   const [createOpen, setCreateOpen] = useState(initialCreate);
-  const [pending, setPending] = useState<ProfileSummary | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<ProfileSummary | null>(null);
-  const [pendingForget, setPendingForget] = useState<ProfileSummary | null>(null);
+  const [switchTarget, setSwitchTarget] = useState<ProfileSummary | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ProfileSummary | null>(null);
+  const [forgetTarget, setForgetTarget] = useState<ProfileSummary | null>(null);
 
   async function refresh(): Promise<void> {
     try {
@@ -58,86 +55,47 @@ export function ProfilePicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [platform]);
 
-  async function create(): Promise<void> {
-    const problem = validateProfileName(name);
-    if (problem) {
-      setError(problem);
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const created = await platform.createProfile(name.trim());
-      setName("");
-      setCreateOpen(false);
-      await refresh();
-      setPending(created);
-    } catch (caught) {
-      setError(String(caught));
-    } finally {
-      setBusy(false);
+  async function createProfile(input: { name: string }): Promise<void> {
+    const created = await platform.createProfile(input.name);
+    setCreateOpen(false);
+    await refresh();
+    setSwitchTarget(created);
+  }
+
+  async function switchProfile(target: ProfileSummary): Promise<void> {
+    await onSwitch(target);
+    setSwitchTarget(null);
+    if (mode === "modal") {
+      onClose?.();
     }
   }
 
-  async function confirmSwitch(): Promise<void> {
-    if (!pending) {
+  async function deleteProfile(): Promise<void> {
+    const target = deleteTarget;
+    if (!target) {
+      throw new Error("The profile is no longer selected.");
+    }
+    await platform.deleteProfile(target.id, null);
+    if (mode === "full") {
+      window.location.reload();
       return;
     }
-    setBusy(true);
-    setError(null);
-    try {
-      await onSwitch(pending);
-      setPending(null);
-      if (mode === "modal") {
-        onClose?.();
-      }
-    } catch (caught) {
-      setError(String(caught));
-    } finally {
-      setBusy(false);
-    }
+    setDeleteTarget(null);
+    await refresh();
   }
 
-  async function confirmDelete(): Promise<void> {
-    if (!pendingDelete) {
+  async function forgetProfile(): Promise<void> {
+    const target = forgetTarget;
+    if (!target) {
+      throw new Error("The profile is no longer selected.");
+    }
+    await platform.forgetProfile(target.id);
+    if (mode === "full") {
+      window.location.reload();
       return;
     }
-    setBusy(true);
-    setError(null);
-    try {
-      await platform.deleteProfile(pendingDelete.id, null);
-      if (mode === "full") {
-        window.location.reload();
-        return;
-      }
-      setPendingDelete(null);
-      await refresh();
-    } catch (caught) {
-      setError(String(caught));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function confirmForget(): Promise<void> {
-    if (!pendingForget) {
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await platform.forgetProfile(pendingForget.id);
-      if (mode === "full") {
-        window.location.reload();
-        return;
-      }
-      setPendingForget(null);
-      await refresh();
-    } catch (caught) {
-      setError(String(caught));
-    } finally {
-      setBusy(false);
-    }
+    setForgetTarget(null);
+    await refresh();
   }
 
   const profiles = list ? sortProfiles(list) : [];
@@ -170,105 +128,31 @@ export function ProfilePicker({
               computer.
             </p>
           </div>
-          {mode === "modal" && onClose ? (
+          <div className={styles.headerActions}>
             <button
               type="button"
-              className={styles.close}
-              aria-label="Close profile picker"
-              onClick={onClose}
+              className={styles.help}
+              onClick={() => void platform.openExternal(helpUrl("profiles"))}
             >
-              ×
+              Help
             </button>
-          ) : null}
+            {mode === "modal" && onClose ? (
+              <button
+                type="button"
+                className={styles.close}
+                aria-label="Close profile picker"
+                onClick={onClose}
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
         </header>
 
         {error ? (
           <p className={styles.error} role="alert">
             {error}
           </p>
-        ) : null}
-
-        {pending ? (
-          <section className={styles.warning} role="alertdialog" aria-label="Confirm profile switch">
-            <p>{profileSwitchWarning(pending, hasDirtyEditors())}</p>
-            <div className={styles.actions}>
-              <button
-                type="button"
-                className={styles.button}
-                onClick={() => setPending(null)}
-                disabled={busy}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className={styles.primary}
-                onClick={() => void confirmSwitch()}
-                disabled={busy}
-              >
-                {busy ? "Switching…" : "Switch anyway"}
-              </button>
-            </div>
-          </section>
-        ) : null}
-
-        {pendingDelete ? (
-          <section
-            className={styles.warning}
-            role="alertdialog"
-            aria-label="Confirm profile deletion"
-          >
-            <p>{profileDeleteWarning(pendingDelete, profiles.length <= 1)}</p>
-            <div className={styles.actions}>
-              <button
-                type="button"
-                className={styles.button}
-                onClick={() => setPendingDelete(null)}
-                disabled={busy}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className={styles.danger}
-                onClick={() => void confirmDelete()}
-                disabled={busy}
-              >
-                {busy ? "Deleting…" : "Delete profile"}
-              </button>
-            </div>
-          </section>
-        ) : null}
-
-        {pendingForget ? (
-          <section
-            className={styles.warning}
-            role="alertdialog"
-            aria-label="Remove missing profile"
-          >
-            <p>
-              Remove “{pendingForget.name}” from the list? Its folder is
-              missing, so no data is deleted.
-            </p>
-            <div className={styles.actions}>
-              <button
-                type="button"
-                className={styles.button}
-                onClick={() => setPendingForget(null)}
-                disabled={busy}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className={styles.danger}
-                onClick={() => void confirmForget()}
-                disabled={busy}
-              >
-                Remove from list
-              </button>
-            </div>
-          </section>
         ) : null}
 
         <div className={styles.list}>
@@ -314,8 +198,8 @@ export function ProfilePicker({
                   <button
                     type="button"
                     className={styles.button}
-                    disabled={profile.active || profile.missing || busy}
-                    onClick={() => setPending(profile)}
+                    disabled={profile.active || profile.missing}
+                    onClick={() => setSwitchTarget(profile)}
                   >
                     {profile.active ? "In use" : "Switch"}
                   </button>
@@ -323,8 +207,7 @@ export function ProfilePicker({
                     <button
                       type="button"
                       className={styles.danger}
-                      onClick={() => setPendingForget(profile)}
-                      disabled={busy}
+                      onClick={() => setForgetTarget(profile)}
                     >
                       Remove
                     </button>
@@ -332,8 +215,7 @@ export function ProfilePicker({
                     <button
                       type="button"
                       className={styles.danger}
-                      disabled={busy}
-                      onClick={() => setPendingDelete(profile)}
+                      onClick={() => setDeleteTarget(profile)}
                     >
                       Delete
                     </button>
@@ -344,61 +226,54 @@ export function ProfilePicker({
           )}
         </div>
 
-        {createOpen ? (
-          <section className={styles.create} aria-label="Create a profile">
-            <label className={styles.label} htmlFor="new-profile-name">
-              New profile name
-            </label>
-            <div className={styles.createRow}>
-              <input
-                id="new-profile-name"
-                className={styles.input}
-                value={name}
-                maxLength={200}
-                autoFocus
-                onChange={(event) => setName(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    void create();
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className={styles.primary}
-                onClick={() => void create()}
-                disabled={busy}
-              >
-                Create
-              </button>
-              <button
-                type="button"
-                className={styles.button}
-                onClick={() => {
-                  setCreateOpen(false);
-                  setError(null);
-                }}
-                disabled={busy}
-              >
-                Cancel
-              </button>
-            </div>
-          </section>
-        ) : (
-          <button
-            type="button"
-            className={styles.secondary}
-            onClick={() => {
-              setCreateOpen(true);
-              setError(null);
-            }}
-            disabled={busy}
-          >
-            Create profile…
-          </button>
-        )}
+        <button
+          type="button"
+          className={styles.secondary}
+          onClick={() => {
+            setCreateOpen(true);
+            setError(null);
+          }}
+        >
+          Create profile…
+        </button>
       </div>
+
+      {switchTarget ? (
+        <ProfileSwitchDialog
+          profile={switchTarget}
+          hasDirtyEditors={hasDirtyEditors()}
+          testId="profile-picker-switch"
+          onCancel={() => setSwitchTarget(null)}
+          onConfirm={() => switchProfile(switchTarget)}
+        />
+      ) : null}
+      {createOpen ? (
+        <ProfileNameDialog
+          mode="create"
+          testId="profile-picker-create"
+          onCancel={() => setCreateOpen(false)}
+          onConfirm={createProfile}
+        />
+      ) : null}
+      {deleteTarget ? (
+        <ProfileDeleteDialog
+          mode="delete"
+          profileName={deleteTarget.name}
+          isLastProfile={profiles.length <= 1}
+          requireTypedName={false}
+          testId="profile-picker-delete"
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={deleteProfile}
+        />
+      ) : null}
+      {forgetTarget ? (
+        <ProfileRemoveDialog
+          profileName={forgetTarget.name}
+          testId="profile-picker-remove"
+          onCancel={() => setForgetTarget(null)}
+          onConfirm={forgetProfile}
+        />
+      ) : null}
     </div>
   );
 }

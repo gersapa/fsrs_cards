@@ -58,17 +58,24 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   mode reports false, so the Home action, command entries, and Settings category are
   hidden there.
   The floating manager lists active, password, default, and missing-folder badges; supports
-  switch, inline rename, password set/change/remove for the active profile, typed-name
-  delete with the final archive path, removing a missing folder from the list, and
-  create-only. Active rename uses the profile API; an unprotected inactive profile is
-  renamed through the desktop admin CLI, while a protected inactive profile must be opened
-  first. The window remembers its size under the device-level key
-  `fsrs-cards.profile-manager.size.v1`. The workbench header and status bar show the active
-  profile name (`Local library · <name>`).
-- **Switching:** the picker warns, checks for dirty editors and an active review, pauses
-  the review, calls `profile_switch`, and reloads. The switch stops and restarts the
-  backend against the selected library; the reload resets module-level preference caches,
-  and the next boot re-establishes the storage scope.
+  switch, rename, password set/change/remove for the active profile, typed-name delete with
+  the final archive path, removing a missing folder from the list, and create-only. Active
+  rename uses the profile API; an unprotected inactive profile is renamed through the
+  desktop admin CLI, while a protected inactive profile must be opened first. The window
+  remembers its size under the device-level key `fsrs-cards.profile-manager.size.v1`. The
+  workbench header and status bar show the active profile name (`Local library · <name>`).
+- **Profile dialogs:** switch, create, rename, password set/change/remove, delete, erase,
+  and remove-missing all use the shared `shell/profile/ProfileDialog` frame. It portals into
+  the owning document body, sets `--z-profile-dialog` above the floating window and
+  full-screen picker/lock screen, and uses the capture-phase `useEscapeToClose` so Escape
+  closes only the dialog, not the Profiles window. Each action dialog owns its fields,
+  validation, busy state, and error; Cancel, Escape, and backdrop click dismiss when idle,
+  and focus returns to the trigger. The picker's inactive, unlocked-profile delete stays a
+  simple confirmation; the manager and Settings keep the typed-name and password checks.
+- **Switching:** the picker opens the switch dialog, checks for dirty editors and an active
+  review, pauses the review, calls `profile_switch`, and reloads. The switch stops and
+  restarts the backend against the selected library; the reload resets module-level
+  preference caches, and the next boot re-establishes the storage scope.
 - **Lock:** Flow A. A protected profile locks on every start/restart/switch. The lock
   screen unlocks, offers **Choose another profile**, and exposes the typed-name **Erase**
   escape for a forgotten password. Erasing is destructive and profile-local backups are

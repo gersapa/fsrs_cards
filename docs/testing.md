@@ -84,18 +84,22 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   orchestration: archive failure, folder-removal failure, replacement-folder creation
   failure, save retry, and the replacement Default for delete/forget. Workbench Vitest
   covers profile name validation, active/last-used sorting, avatar initials/colour,
-  switch/delete warning text (including last-profile replacement), profile-scoped storage
-  prefix/isolation/clear, the one-time legacy migration, Fast Add key folding, floating-
-  window remembered-size parsing, and a source-usage guard that allows raw `localStorage`
-  only in device-level modules and the storage seam. Admin `rename` is covered for an
-  unprotected inactive library and for refusing a protected one. The floating Profiles
-  window itself is typechecked/built but has no jsdom component test. Profile switching,
-  sidecar restart, migration, and folder deletion are Tauri-only; the browser E2E suite
-  hides profile controls, so those paths require the packaged manual drill (Home →
-  Profiles, upgrade with legacy data, create/switch, set password, restart/lock, wrong
-  password, unlock, rename active and inactive, delete with archive, remove a missing
-  folder, erase, delete/erase/forget the last profile and verify a new Default opens). A
-  Playwright Tauri IPC shim remains future work.
+  switch/delete/erase/remove warning text (including last-profile replacement), exact
+  typed-name matching, password minimum and current-password validation, profile-scoped
+  storage prefix/isolation/clear, the one-time legacy migration, Fast Add key folding,
+  floating-window remembered-size parsing, and a source-usage guard that allows raw
+  `localStorage` only in device-level modules and the storage seam. Admin `rename` is
+  covered for an unprotected inactive library and for refusing a protected one. The
+  floating Profiles window and the shared profile action dialogs are typechecked/built but
+  have no jsdom component test. Profile switching, sidecar restart, migration, and folder
+  deletion are Tauri-only; the browser E2E suite hides profile controls, so those paths
+  require the packaged manual drill (Home → Profiles, upgrade with legacy data,
+  create/switch, set password, restart/lock, wrong password, unlock, rename active and
+  inactive, delete with archive, remove a missing folder, erase, delete/erase/forget the
+  last profile and verify a new Default opens). The drill also checks each action dialog:
+  Cancel, Escape, and backdrop click dismiss; busy disables dismissal; validation errors
+  stay inside the dialog; focus returns to the trigger. A Playwright Tauri IPC shim remains
+  future work.
 - **Activity bar and sidebar:** every icon selects/switches or collapses/expands only the
   contextual sidebar; the middle pane and scopes are unchanged by icon clicks; the active
   icon stays current while collapsed; a collapsed state and activity survive reload; the

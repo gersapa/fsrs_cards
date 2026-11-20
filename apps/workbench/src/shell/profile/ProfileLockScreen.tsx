@@ -5,6 +5,7 @@ import {
   type ProfileStatusOut,
 } from "@fsrs-cards/api-client";
 
+import { ProfileDeleteDialog } from "./ProfileDeleteDialog";
 import styles from "./ProfileLockScreen.module.css";
 
 export interface ProfileLockScreenProps {
@@ -41,9 +42,6 @@ export function ProfileLockScreen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [eraseOpen, setEraseOpen] = useState(false);
-  const [eraseName, setEraseName] = useState("");
-  const [eraseBusy, setEraseBusy] = useState(false);
-  const [eraseError, setEraseError] = useState<string | null>(null);
 
   async function unlock(): Promise<void> {
     if (!password) {
@@ -73,23 +71,11 @@ export function ProfileLockScreen({
     }
   }
 
-  async function erase(): Promise<void> {
+  async function erase(confirmName: string): Promise<void> {
     if (!profileId) {
-      setEraseError("The profile identity is unavailable.");
-      return;
+      throw new Error("The profile identity is unavailable.");
     }
-    if (eraseName.trim() !== status.display_name) {
-      setEraseError("Type the profile name exactly to erase it.");
-      return;
-    }
-    setEraseBusy(true);
-    setEraseError(null);
-    try {
-      await onErase(eraseName.trim());
-    } catch (caught) {
-      setEraseError(String(caught));
-      setEraseBusy(false);
-    }
+    await onErase(confirmName);
   }
 
   return (
@@ -155,62 +141,26 @@ export function ProfileLockScreen({
 
         {profilesManaged && profileId ? (
           <div className={styles.erase}>
-            {eraseOpen ? (
-              <div className={styles.eraseBox}>
-                <p>
-                  Erasing removes this profile and the backups stored inside its
-                  folder. Backups in an external or shared folder are the only
-                  recovery. If this is the last profile, a new empty Default
-                  profile is created and opened.
-                </p>
-                <input
-                  className={styles.input}
-                  value={eraseName}
-                  placeholder={`Type “${status.display_name}”`}
-                  aria-label="Profile name confirmation"
-                  onChange={(event) => setEraseName(event.target.value)}
-                  disabled={eraseBusy}
-                />
-                {eraseError ? (
-                  <p className={styles.error} role="alert">
-                    {eraseError}
-                  </p>
-                ) : null}
-                <div className={styles.actions}>
-                  <button
-                    type="button"
-                    className={styles.danger}
-                    onClick={() => void erase()}
-                    disabled={eraseBusy}
-                  >
-                    {eraseBusy ? "Erasing…" : "Erase this profile"}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.link}
-                    onClick={() => {
-                      setEraseOpen(false);
-                      setEraseName("");
-                      setEraseError(null);
-                    }}
-                    disabled={eraseBusy}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className={styles.linkDanger}
-                onClick={() => setEraseOpen(true)}
-              >
-                Forgot the password?
-              </button>
-            )}
+            <button
+              type="button"
+              className={styles.linkDanger}
+              onClick={() => setEraseOpen(true)}
+            >
+              Forgot the password?
+            </button>
           </div>
         ) : null}
       </div>
+
+      {eraseOpen && profileId ? (
+        <ProfileDeleteDialog
+          mode="erase"
+          profileName={status.display_name}
+          testId="profile-lock-erase"
+          onCancel={() => setEraseOpen(false)}
+          onConfirm={(input) => erase(input.confirmName)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -49,6 +49,28 @@
   color: var(--text-muted);
 }
 
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.help {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+}
+
+.help:hover {
+  color: var(--text-primary);
+  background: var(--surface-2);
+}
+
 .close {
   border: none;
   background: transparent;

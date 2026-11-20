@@ -12,6 +12,10 @@ cards, notes, decks, review history, statistics, settings, media, and backups. P
 are for different people sharing one Windows account; they are not hosted accounts and
 they never share cards or settings.
 
+**Where to find it.** Open **Settings → Profile**, the **Profiles…** window from Home, or
+the startup profile picker. The Settings section and the Profiles window have a `?`; the
+startup picker has a **Help** link.
+
 ## Managing profiles
 
 **Home → Profiles…** opens a floating Profiles window. It is non-modal and can stay open
@@ -19,21 +23,27 @@ beside the workbench; close it with `Esc` or `✕`. The window lists every profi
 initial avatar, name, last-used time, and badges for **Current**, **Password**, **Default**,
 and **Folder missing**.
 
-- **Switch** — shown on other profiles. It restarts the library backend and reloads the
-  workbench; an active review is paused first and unsaved editor drafts are discarded
-  after confirmation.
-- **Rename** — the current profile renames inline; a current password is required when one
-  is set. Another profile without a password can also be renamed from the window. A
+Every profile action opens a centered dialog. **Cancel**, `Esc`, or clicking outside the
+dialog closes it without changing anything; while the action is running, those are
+disabled. Errors and validation stay inside the dialog.
+
+- **Switch** — shown on other profiles. The dialog explains that switching restarts the
+  library backend and reloads the workbench; an active review is paused first and unsaved
+  editor drafts are discarded. Confirm with **Restart and switch**.
+- **Rename** — opens a dialog with the current name and, when one is set, the current
+  password. Another profile without a password can also be renamed from the window. A
   password-protected profile that is not open must be opened and unlocked first.
-- **Password…** — available for the current profile: set, change, or remove the optional
-  password. The minimum is 8 characters.
-- **Delete** — asks you to type the profile name and, for a protected active profile, the
-  current password. It writes a final portable backup outside the profile before removing
-  it. Deleting the last profile creates and opens a new empty **Default** profile.
-- **Remove** — for a profile whose folder is missing; removes only the list entry, because
-  there is no data left to delete.
-- **+ New profile** — creates an empty profile with the normal defaults. It does not switch
-  automatically; choose **Switch** when ready.
+- **Password…** — opens a dialog for the current profile: set or change the optional
+  password. **Remove password…** opens the matching confirmation dialog. The minimum is
+  8 characters.
+- **Delete** — opens a dialog that asks you to type the profile name and, for a protected
+  active profile, the current password. It writes a final portable backup outside the
+  profile before removing it. Deleting the last profile creates and opens a new empty
+  **Default** profile.
+- **Remove** — for a profile whose folder is missing; opens a confirmation that removes
+  only the list entry, because there is no data left to delete.
+- **+ New profile** — opens a create dialog for an empty profile with the normal defaults.
+  It does not switch automatically; choose **Switch** when ready.
 
 The window remembers its size between opens. The workbench header and status bar show the
 active profile name, for example `Local library · Alice`.
@@ -43,19 +53,21 @@ active profile name, for example `Local library · Alice`.
 Open the command palette (`Ctrl/Cmd+K`) and choose **Switch profile…**, or use
 **Settings → Profile**. A switch restarts the library backend and reloads the workbench.
 
+- The switch dialog names the target profile and warns about the restart.
 - An active review is paused first; you can resume it from Session History after
   switching back.
-- Unsaved note-editor drafts are discarded. The confirmation says so when an editor has
+- Unsaved note-editor drafts are discarded. The dialog says so when an editor has
   changes.
 - The selected profile opens in the same window.
 
-**Create profile…** in the command palette, or the picker's create form, makes a new
+**Create profile…** in the command palette, or the picker's create dialog, makes a new
 empty profile with the normal default deck, preset, and settings.
 
 ## Passwords
 
 A profile password is optional. Set, change, or remove it in **Settings → Profile** or in
-the **Profiles…** window's **Password…** action for the current profile.
+the **Profiles…** window's **Password…** action for the current profile; both open a
+dialog, and **Remove password…** opens a confirmation dialog.
 
 - Passwords are at least 8 characters.
 - A protected profile locks on every app start and every switch restart. Enter the
@@ -67,18 +79,19 @@ the **Profiles…** window's **Password…** action for the current profile.
 
 ## Forgot the password
 
-The lock screen offers **Forgot the password? → Erase this profile**. Type the profile
-name exactly and confirm. This permanently removes the profile folder, including any
-backups stored inside it. Backups in an external or shared folder remain and can be
-restored later. Anyone at the machine can use this escape hatch, so the password is not a
-defence against a determined local user.
+The lock screen offers **Forgot the password? → Erase this profile**. The erase dialog
+asks you to type the profile name exactly, then confirm. This permanently removes the
+profile folder, including any backups stored inside it. Backups in an external or shared
+folder remain and can be restored later. Anyone at the machine can use this escape hatch,
+so the password is not a defence against a determined local user.
 
 ## Deleting a profile
 
-**Settings → Profile → Delete this profile** or the **Profiles…** window writes a final
-portable backup outside the profile folder, then removes the profile. Backups stored inside
-the folder are deleted; external/shared-folder backups remain. You must type the profile
-name and provide the current password when one is set.
+**Settings → Profile → Delete this profile…** or the **Profiles…** window's **Delete**
+opens a confirmation dialog. It writes a final portable backup outside the profile folder,
+then removes the profile. Backups stored inside the folder are deleted; external/
+shared-folder backups remain. You must type the profile name and provide the current
+password when one is set.
 
 The last remaining profile can be deleted. Because the app always needs one profile, it
 then creates and opens a new empty **Default** profile with the normal defaults. The final

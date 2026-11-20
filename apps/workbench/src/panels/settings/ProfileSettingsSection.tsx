@@ -1,7 +1,12 @@
 import type { FsrsCardsClient, ProfileStatusOut } from "@fsrs-cards/api-client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { PlatformAdapter } from "../../platform";
+import { HelpButton } from "../../shell/HelpButton";
+import { ProfileDeleteDialog } from "../../shell/profile/ProfileDeleteDialog";
+import { ProfileNameDialog } from "../../shell/profile/ProfileNameDialog";
+import { ProfilePasswordDialog } from "../../shell/profile/ProfilePasswordDialog";
+import { profileErrorText } from "../../shell/profile/profileModel";
 import styles from "./SettingsPanel.module.css";
 
 export interface ProfileSettingsSectionProps {
@@ -9,38 +14,30 @@ export interface ProfileSettingsSectionProps {
   platform: PlatformAdapter;
 }
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /** Desktop-local profile name and optional password. */
 export function ProfileSettingsSection({
   client,
   platform,
 }: ProfileSettingsSectionProps) {
+  const rootRef = useRef<HTMLElement | null>(null);
   const [status, setStatus] = useState<ProfileStatusOut | null>(null);
-  const [name, setName] = useState("");
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [passwordMode, setPasswordMode] = useState<"save" | "remove" | null>(
+    null,
+  );
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteProfileId, setDeleteProfileId] = useState<string | null>(null);
-  const [deleteName, setDeleteName] = useState("");
-  const [deletePassword, setDeletePassword] = useState("");
-  const [deleteBusy, setDeleteBusy] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [deleteBackup, setDeleteBackup] = useState<string | null>(null);
+  const [deleteIsLast, setDeleteIsLast] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const next = await client.getProfileStatus();
       setStatus(next);
-      setName(next.display_name);
       setError(null);
     } catch (caught) {
-      setError(errorText(caught));
+      setError(profileErrorText(caught));
     }
   }, [client]);
 
@@ -68,138 +65,104 @@ export function ProfileSettingsSection({
     }
   }
 
-  async function rename(): Promise<void> {
+  async function renameProfile(input: {
+    name: string;
+    currentPassword: string | null;
+  }): Promise<void> {
     if (!status) {
-      return;
+      throw new Error("The profile status is unavailable.");
     }
-    const trimmed = name.trim();
-    if (!trimmed) {
-      setError("Enter a profile name.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      const next = await client.renameProfile({
-        name: trimmed,
-        current_password: status.has_password ? currentPassword : null,
-      });
-      setStatus(next);
-      setName(next.display_name);
-      setCurrentPassword("");
-      await syncRegistry(next);
-      setMessage("Profile name saved.");
-    } catch (caught) {
-      setError(errorText(caught));
-    } finally {
-      setBusy(false);
-    }
+    const next = await client.renameProfile({
+      name: input.name,
+      current_password: status.has_password ? input.currentPassword : null,
+    });
+    setStatus(next);
+    await syncRegistry(next);
+    setRenameOpen(false);
+    setMessage("Profile name saved.");
   }
 
-  async function savePassword(): Promise<void> {
+  async function savePassword(input: {
+    currentPassword: string | null;
+    newPassword: string | null;
+  }): Promise<void> {
     if (!status) {
-      return;
+      throw new Error("The profile status is unavailable.");
     }
-    if (newPassword.length < status.password_min_length) {
-      setError(
-        `Passwords must be at least ${status.password_min_length} characters.`,
-      );
-      return;
+    if (!input.newPassword) {
+      throw new Error("Enter a new password.");
     }
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      const next = await client.setProfilePassword({
-        current_password: status.has_password ? currentPassword : null,
-        new_password: newPassword,
-      });
-      setStatus(next);
-      setCurrentPassword("");
-      setNewPassword("");
-      await syncRegistry(next);
-      setMessage(
-        next.has_password
-          ? "Password saved. This profile locks on the next start or switch."
-          : "Password saved.",
-      );
-    } catch (caught) {
-      setError(errorText(caught));
-    } finally {
-      setBusy(false);
-    }
+    const next = await client.setProfilePassword({
+      current_password: status.has_password ? input.currentPassword : null,
+      new_password: input.newPassword,
+    });
+    setStatus(next);
+    await syncRegistry(next);
+    setPasswordMode(null);
+    setMessage(
+      next.has_password
+        ? "Password saved. This profile locks on the next start or switch."
+        : "Password saved.",
+    );
   }
 
-  async function removePassword(): Promise<void> {
+  async function removePassword(input: {
+    currentPassword: string | null;
+  }): Promise<void> {
     if (!status?.has_password) {
-      return;
+      throw new Error("This profile has no password.");
     }
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      const next = await client.removeProfilePassword({
-        current_password: currentPassword,
-      });
-      setStatus(next);
-      setCurrentPassword("");
-      setNewPassword("");
-      await syncRegistry(next);
-      setMessage("Password removed. This profile opens without a prompt.");
-    } catch (caught) {
-      setError(errorText(caught));
-    } finally {
-      setBusy(false);
-    }
+    const next = await client.removeProfilePassword({
+      current_password: input.currentPassword ?? "",
+    });
+    setStatus(next);
+    await syncRegistry(next);
+    setPasswordMode(null);
+    setMessage("Password removed. This profile opens without a prompt.");
   }
 
   async function openDelete(): Promise<void> {
-    setDeleteError(null);
-    setDeleteBackup(null);
-    setDeleteName("");
-    setDeletePassword("");
+    setError(null);
     try {
       const profiles = await platform.listProfiles();
       const active = profiles.profiles.find((profile) => profile.active);
       if (!active) {
-        setDeleteError("The active profile is not in the registry.");
+        setError("The active profile is not in the registry.");
         return;
       }
       setDeleteProfileId(active.id);
-      setDeleteOpen(true);
+      setDeleteIsLast(profiles.profiles.length <= 1);
+      setDeleteDialogOpen(true);
     } catch (caught) {
-      setDeleteError(errorText(caught));
+      setError(profileErrorText(caught));
     }
   }
 
-  async function deleteProfile(): Promise<void> {
+  async function deleteProfile(input: {
+    confirmName: string;
+    currentPassword: string | null;
+  }): Promise<void> {
     if (!status || !deleteProfileId) {
-      return;
+      throw new Error("The profile is no longer available.");
     }
-    if (deleteName.trim() !== status.display_name) {
-      setDeleteError("Type the profile name exactly to delete it.");
-      return;
-    }
-    setDeleteBusy(true);
-    setDeleteError(null);
-    try {
-      const prepared = await client.prepareProfileDelete({
-        password: status.has_password ? deletePassword : null,
-      });
-      setDeleteBackup(prepared.backup_path);
-      await platform.deleteProfile(deleteProfileId, prepared.token);
-      window.location.reload();
-    } catch (caught) {
-      setDeleteError(errorText(caught));
-      setDeleteBusy(false);
-    }
+    const prepared = await client.prepareProfileDelete({
+      password: status.has_password ? input.currentPassword : null,
+    });
+    await platform.deleteProfile(deleteProfileId, prepared.token);
+    window.location.reload();
   }
 
   if (!status) {
     return (
       <section className={styles.block}>
-        <h2>Profile</h2>
+        <h2>
+          Profile{" "}
+          <HelpButton
+            topic="profiles"
+            subject="Profile"
+            hint="Name, password, and this desktop profile."
+          />
+        </h2>
         <p className={styles.hint}>
           {error ?? "Loading the desktop profile…"}
         </p>
@@ -208,11 +171,18 @@ export function ProfileSettingsSection({
   }
 
   return (
-    <section className={styles.block}>
-      <h2>Profile</h2>
+    <section className={styles.block} ref={rootRef}>
+      <h2>
+        Profile{" "}
+        <HelpButton
+          topic="profiles"
+          subject="Profile"
+          hint="Name, password, and this desktop profile."
+        />
+      </h2>
       <p className={styles.hint}>
         This profile has its own cards, settings, and backups. Switching
-        profiles restarts the app.
+        profiles restarts the library backend and reloads the workbench.
       </p>
 
       {error ? (
@@ -222,62 +192,49 @@ export function ProfileSettingsSection({
       ) : null}
       {message ? <p className={styles.message}>{message}</p> : null}
 
+      <p className={styles.hint}>
+        Current name: <strong>{status.display_name}</strong>
+      </p>
       <div className={styles.row}>
-        <label>
-          Profile name
-          <input
-            value={name}
-            maxLength={200}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
-        {status.has_password ? (
-          <label>
-            Current password
-            <input
-              type="password"
-              autoComplete="current-password"
-              value={currentPassword}
-              onChange={(event) => setCurrentPassword(event.target.value)}
-            />
-          </label>
-        ) : null}
         <button
           className={styles.primary}
           type="button"
-          onClick={() => void rename()}
-          disabled={busy}
+          onClick={() => {
+            setError(null);
+            setMessage(null);
+            setRenameOpen(true);
+          }}
         >
-          Save name
+          Rename profile…
         </button>
       </div>
 
+      <p className={styles.hint}>
+        {status.has_password ? "Password set." : "No password set."}
+      </p>
       <div className={styles.row}>
-        <label>
-          {status.has_password ? "New password" : "Set a password"}
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={newPassword}
-            onChange={(event) => setNewPassword(event.target.value)}
-          />
-        </label>
         <button
           className={styles.primary}
           type="button"
-          onClick={() => void savePassword()}
-          disabled={busy}
+          onClick={() => {
+            setError(null);
+            setMessage(null);
+            setPasswordMode("save");
+          }}
         >
-          {status.has_password ? "Change password" : "Set password"}
+          {status.has_password ? "Change password…" : "Set password…"}
         </button>
         {status.has_password ? (
           <button
-            className={styles.ghost}
+            className={styles.danger}
             type="button"
-            onClick={() => void removePassword()}
-            disabled={busy}
+            onClick={() => {
+              setError(null);
+              setMessage(null);
+              setPasswordMode("remove");
+            }}
           >
-            Remove password
+            Remove password…
           </button>
         ) : null}
       </div>
@@ -297,79 +254,55 @@ export function ProfileSettingsSection({
           or shared-folder backups remain. If this is the last profile, a new
           empty Default profile is created and opened.
         </p>
-        {deleteOpen ? (
-          <>
-            <p className={styles.hint}>
-              Type <strong>{status.display_name}</strong> to confirm.
-            </p>
-            <div className={styles.row}>
-              <label>
-                Profile name
-                <input
-                  value={deleteName}
-                  onChange={(event) => setDeleteName(event.target.value)}
-                  disabled={deleteBusy}
-                />
-              </label>
-              {status.has_password ? (
-                <label>
-                  Current password
-                  <input
-                    type="password"
-                    autoComplete="current-password"
-                    value={deletePassword}
-                    onChange={(event) => setDeletePassword(event.target.value)}
-                    disabled={deleteBusy}
-                  />
-                </label>
-              ) : null}
-              <button
-                className={styles.danger}
-                type="button"
-                onClick={() => void deleteProfile()}
-                disabled={deleteBusy}
-              >
-                {deleteBusy ? "Deleting…" : "Delete this profile"}
-              </button>
-              <button
-                className={styles.ghost}
-                type="button"
-                onClick={() => {
-                  setDeleteOpen(false);
-                  setDeleteError(null);
-                  setDeleteBackup(null);
-                }}
-                disabled={deleteBusy}
-              >
-                Cancel
-              </button>
-            </div>
-            {deleteBackup ? (
-              <p className={styles.hint}>Final backup: {deleteBackup}</p>
-            ) : null}
-            {deleteError ? (
-              <p className={styles.error} role="alert">
-                {deleteError}
-              </p>
-            ) : null}
-          </>
-        ) : (
-          <>
-            <button
-              className={styles.danger}
-              type="button"
-              onClick={() => void openDelete()}
-            >
-              Delete this profile…
-            </button>
-            {deleteError ? (
-              <p className={styles.error} role="alert">
-                {deleteError}
-              </p>
-            ) : null}
-          </>
-        )}
+        <button
+          className={styles.danger}
+          type="button"
+          onClick={() => void openDelete()}
+        >
+          Delete this profile…
+        </button>
       </section>
+
+      {renameOpen ? (
+        <ProfileNameDialog
+          mode="rename"
+          initialName={status.display_name}
+          requiresCurrentPassword={status.has_password}
+          container={rootRef.current}
+          testId="profile-settings-rename"
+          onCancel={() => setRenameOpen(false)}
+          onConfirm={renameProfile}
+        />
+      ) : null}
+      {passwordMode ? (
+        <ProfilePasswordDialog
+          mode={passwordMode}
+          hasPassword={status.has_password}
+          passwordMinLength={status.password_min_length}
+          container={rootRef.current}
+          testId={
+            passwordMode === "save"
+              ? "profile-settings-password"
+              : "profile-settings-remove-password"
+          }
+          onCancel={() => setPasswordMode(null)}
+          onConfirm={
+            passwordMode === "save" ? savePassword : removePassword
+          }
+        />
+      ) : null}
+      {deleteDialogOpen && deleteProfileId ? (
+        <ProfileDeleteDialog
+          mode="delete"
+          profileName={status.display_name}
+          isLastProfile={deleteIsLast}
+          requiresCurrentPassword={status.has_password}
+          container={rootRef.current}
+          testId="profile-settings-delete"
+          onCancel={() => setDeleteDialogOpen(false)}
+          onConfirm={deleteProfile}
+        />
+      ) : null}
     </section>
   );
 }

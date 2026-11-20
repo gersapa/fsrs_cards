@@ -15,18 +15,17 @@ export function validateProfileName(name: string): string | null {
   return null;
 }
 
-/** Active profile first, then most recently used, then name. */
+/** Active profile first, then case-insensitive A–Z with numeric-aware ordering. */
 export function sortProfiles(list: ProfilesList): ProfileSummary[] {
   return [...list.profiles].sort((left, right) => {
     if (left.active !== right.active) {
       return left.active ? -1 : 1;
     }
-    if (left.lastUsedAt !== right.lastUsedAt) {
-      return right.lastUsedAt - left.lastUsedAt;
-    }
-    return left.name.localeCompare(right.name, undefined, {
+    const byName = left.name.localeCompare(right.name, undefined, {
       sensitivity: "base",
+      numeric: true,
     });
+    return byName !== 0 ? byName : left.id.localeCompare(right.id);
   });
 }
 
@@ -71,11 +70,56 @@ export function profileSwitchWarning(
 }
 
 export function profileDeleteWarning(
-  profile: ProfileSummary,
+  profile: Pick<ProfileSummary, "name">,
   isLast = false,
 ): string {
   const warning = `Delete “${profile.name}”? A final backup is written to the profile archive folder first. Backups stored inside the profile folder are then removed; external backups remain.`;
   return isLast
     ? `${warning} This is the last profile, so a new empty Default profile is created and opened.`
     : warning;
+}
+
+export function profileEraseWarning(profileName: string): string {
+  return `Erasing “${profileName}” removes this profile and the backups stored inside its folder. Backups in an external or shared folder are the only recovery. If this is the last profile, a new empty Default profile is created and opened.`;
+}
+
+export function profileRemoveWarning(profileName: string): string {
+  return `Remove “${profileName}” from the list? Its folder is missing, so no data is deleted.`;
+}
+
+/** Surrounding whitespace is ignored; case and internal characters must match. */
+export function isExactProfileName(typed: string, expected: string): boolean {
+  return typed.trim() === expected;
+}
+
+export function profileConfirmNameProblem(
+  typed: string,
+  expected: string,
+  action: "delete" | "erase",
+): string | null {
+  return isExactProfileName(typed, expected)
+    ? null
+    : `Type the profile name exactly to ${action} it.`;
+}
+
+export function profilePasswordProblem(
+  password: string,
+  minimum: number,
+): string | null {
+  return password.length < minimum
+    ? `Passwords must be at least ${minimum} characters.`
+    : null;
+}
+
+export function profileCurrentPasswordProblem(
+  value: string,
+  required: boolean,
+): string | null {
+  return required && value.length === 0
+    ? "Enter the current password."
+    : null;
+}
+
+export function profileErrorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
