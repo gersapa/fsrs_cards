@@ -70,7 +70,8 @@ and the compare-and-set wording) and relates to ADR 0061, 0070, 0143, 0145, and 
 - Retrieval unit/integration, OpenAPI snapshot, ownership, and documentation tests passed.
 - Ruff and mypy passed.
 - Client typecheck passed; 54 client tests passed.
-- Workbench typecheck and build passed; 1,030 workbench tests passed across 125 files.
+- `pnpm ci:frontend` passed; workbench typecheck and build passed; 1,030 workbench
+  tests passed across 125 files.
 - Targeted Playwright passed: 7 semantic/Browse tests and 7 Quick Search tests.
 - `pnpm docs:check` reports current documentation.
 - No schema or migration change; the OpenAPI snapshot and generated client are current.
