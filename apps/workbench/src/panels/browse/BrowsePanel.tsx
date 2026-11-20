@@ -11,6 +11,7 @@ import type {
 } from "@fsrs-cards/api-client";
 import { FsrsCardsApiError } from "@fsrs-cards/api-client";
 import {
+  memo,
   useCallback,
   useEffect,
   useId,
@@ -49,6 +50,8 @@ import {
   takePendingBrowseNotesIntent,
   type BrowseNotesIntent,
 } from "../../shell/browseNotesIntent";
+import { takePendingSemanticIndexIntent } from "../../shell/semanticIndexIntent";
+import { useSemanticIndex } from "../../shell/SemanticIndexProvider";
 import {
   takePendingBrowseSearchIntent,
   type BrowseSearchIntent,
@@ -91,6 +94,7 @@ import {
   flagColor,
   formatDueDisplay,
   isFieldColumnId,
+  isIdentifierColumn,
   noteTypeSearch,
   priorityCell,
   priorityTitle,
@@ -109,6 +113,7 @@ import {
 } from "./BrowseColumnMenu";
 import { BrowseMenuBar } from "./BrowseMenuBar";
 import { BrowseDeckDialog, BrowseTagsDialog } from "./BrowseMenuDialogs";
+import { SemanticIndexDialog } from "./SemanticIndexDialog";
 import { BrowseRowPreview } from "./BrowseRowPreview";
 import { buildDeckTree, type DeckTreeNode } from "./browseDeckTree";
 import {
@@ -175,6 +180,7 @@ import {
   type FilterTarget,
   type RenderedFilterRow,
   type SidebarFacet,
+  type SidebarSelection,
 } from "./sidebarSelection";
 import { BrowserEditCard } from "./BrowserEditCard";
 import { BrowseRowMenu, type RowMenuCloseReason } from "./BrowseRowMenu";
@@ -272,6 +278,16 @@ import {
   shiftSection,
   type SidebarSectionId,
 } from "./sidebarSections";
+import {
+  browseSectionEntries,
+  collapseAllBrowseSections,
+  expandAllBrowseSections,
+  loadBrowseSectionStack,
+  saveBrowseSectionStack,
+  toggleBrowseSection,
+  type BrowseSectionId,
+  type BrowseSectionStackState,
+} from "./browseSectionStack";
 import styles from "./BrowsePanel.module.css";
 
 const DEFAULT_BROWSE_PRIORITY_LABELS = [
@@ -288,6 +304,16 @@ const EDITOR_PREVIEW_DELAY_MS = 250;
 
 /** Hover dwell before the scaled row thumbnail appears. */
 const ROW_PREVIEW_DELAY_MS = 800;
+
+/** The largest Browser page the API accepts; page-size settings stop at 200. */
+const BROWSER_PAGE_MAX = 200;
+
+/**
+ * The most rows "Select all matching" will fetch across pages. This keeps the
+ * cross-page selection bounded while covering ordinary filtered sets; larger
+ * sets stay available to Transfer's unbounded Search scope.
+ */
+const MATCH_SELECTION_MAX = 2000;
 
 /** A drop waiting in the confirmation dialog. */
 interface PendingDrop {
@@ -334,16 +360,23 @@ const FLAG_SEARCHES: Array<{ label: string; query: string }> = [
 ];
 
 /** Titles for the reorderable sidebar sections; Saved Searches and Today are pinned. */
-const SECTION_META: Record<
-  SidebarSectionId,
-  { title: string; defaultOpen: boolean }
-> = {
-  flags: { title: "Flags", defaultOpen: true },
-  state: { title: "Card State", defaultOpen: true },
-  decks: { title: "Decks", defaultOpen: true },
-  noteTypes: { title: "Note Types", defaultOpen: true },
-  tags: { title: "Tags", defaultOpen: false },
+const SECTION_META: Record<SidebarSectionId, { title: string }> = {
+  flags: { title: "Flags" },
+  state: { title: "Card State" },
+  decks: { title: "Decks" },
+  noteTypes: { title: "Note Types" },
+  tags: { title: "Tags" },
 };
+
+function browseSectionTitle(id: BrowseSectionId): string {
+  if (id === "saved") {
+    return "Saved Searches";
+  }
+  if (id === "today") {
+    return "Today";
+  }
+  return SECTION_META[id].title;
+}
 
 /** Notes with no tags; the negative wildcard is supported by both search backends. */
 const UNTAGGED_QUERY = "-tag:*";
@@ -405,6 +438,7 @@ async function runBounded<T>(
 export function BrowsePanel({ instance, active = true }: PanelProps) {
   const { client, events } = useServices();
   const platform = usePlatform();
+  const semanticIndex = useSemanticIndex();
   const [decks, setDecks] = useState<DeckOut[]>([]);
   const [noteTypes, setNoteTypes] = useState<NoteTypeOut[]>([]);
   const [tags, setTags] = useState<TagOut[]>([]);
@@ -435,7 +469,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   const [semanticMatched, setSemanticMatched] = useState<number | null>(null);
   const [matchCase, setMatchCaseState] = useState(() => getMatchCase());
   const [retrieval, setRetrieval] = useState<RetrievalStatusOut | null>(null);
-  const [indexing, setIndexing] = useState(false);
+  const indexing = semanticIndex.state.phase === "running";
   const [sort, setSort] = useState<BrowserSort>("none");
   const [direction, setDirection] = useState<"asc" | "desc">("asc");
   const [offset, setOffset] = useState(0);
@@ -451,6 +485,17 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   historyRef.current = history;
   const [pendingDrop, setPendingDrop] = useState<PendingDrop | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
+  /**
+   * Every row matching the current search, when the user chooses
+   * "Select all matching". The table still shows one page; actions use these
+   * rows so flags, suspension, and menu state stay correct for hidden cards.
+   */
+  const [matchSelection, setMatchSelection] = useState<{
+    rows: BrowserRowOut[];
+    total: number;
+  } | null>(null);
+  const matchRequestRef = useRef(0);
+  const matchAbortRef = useRef<AbortController | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<string[] | null>(null);
   const anchorRef = useRef<string | null>(null);
   const [focusedCardId, setFocusedCardId] = useState<string | null>(null);
@@ -587,6 +632,9 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   const [sectionOrder, setSectionOrder] = useState<SidebarSectionId[]>(() =>
     loadSectionOrder(),
   );
+  const [sectionStack, setSectionStack] = useState<BrowseSectionStackState>(
+    () => loadBrowseSectionStack(),
+  );
   const [draggingSection, setDraggingSection] =
     useState<SidebarSectionId | null>(null);
   const [sectionDrop, setSectionDrop] = useState<{
@@ -705,8 +753,13 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     () => parseSidebarSelection(activeFilterQuery, sidebarKnownValues, matchCase),
     [activeFilterQuery, sidebarKnownValues, matchCase],
   );
+  const semanticIndexCounts = semanticIndex.state.counts;
   const showSemanticIndex =
-    semanticActive && retrieval !== null && retrieval.indexed < retrieval.total;
+    semanticActive &&
+    retrieval !== null &&
+    (semanticIndexCounts.available
+      ? semanticIndexCounts.indexed < semanticIndexCounts.total
+      : retrieval.indexed < retrieval.total);
   pinnedSearchRef.current = pinnedSearch;
   retrievalRef.current = retrieval;
   const pageSize = searchPrefs.pageSize;
@@ -1076,6 +1129,18 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       }
     };
   }, [events]);
+
+  // The library changed (an action, another panel, or an external edit), so a
+  // previously resolved match set may no longer describe the result.
+  useEffect(() => {
+    if (refreshToken === 0) {
+      return;
+    }
+    matchRequestRef.current += 1;
+    matchAbortRef.current?.abort();
+    matchAbortRef.current = null;
+    setMatchSelection(null);
+  }, [refreshToken]);
 
   /**
    * The card editor starts closed unless the user's account setting asks for
@@ -1472,6 +1537,9 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     return () => {
       clearLiveTimer();
       requestGenerationRef.current += 1;
+      matchRequestRef.current += 1;
+      matchAbortRef.current?.abort();
+      matchAbortRef.current = null;
     };
   }, []);
 
@@ -1558,54 +1626,140 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     }
   }
 
-  async function indexNow() {
-    if (indexing) {
-      return;
-    }
-    setIndexing(true);
-    setError(null);
-    try {
-      let remaining = Math.max(1, retrieval?.total ?? 1);
-      while (remaining > 0) {
-        const batch = await client.indexRetrievalBatch(
-          searchPrefs.indexBatchSize,
-        );
-        setRetrieval((current) =>
-          current
-            ? {
-                ...current,
-                indexed: batch.indexed,
-                total: batch.total,
-                coverage:
-                  batch.total > 0 ? batch.indexed / batch.total : 1,
-              }
-            : current,
-        );
-        remaining = batch.remaining;
-        if (batch.processed <= 0) {
-          break;
-        }
-      }
-      await refreshRetrieval();
-      setRefreshToken((value) => value + 1);
-    } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "Could not index the library.",
-      );
-    } finally {
-      setIndexing(false);
-    }
-  }
-
   function resetViewState() {
+    matchRequestRef.current += 1;
+    matchAbortRef.current?.abort();
+    matchAbortRef.current = null;
+    setMatchSelection(null);
     setOffset(0);
     setSelected([]);
     showMessage(null);
     anchorRef.current = null;
     setFocusedCardId(null);
     setRowMenu(null);
+  }
+
+  function clearSelection() {
+    matchRequestRef.current += 1;
+    matchAbortRef.current?.abort();
+    matchAbortRef.current = null;
+    setMatchSelection(null);
+    setSelected([]);
+    anchorRef.current = null;
+    setFocusedCardId(null);
+  }
+
+  /**
+   * Resolve every row matching the current search, page by page.
+   *
+   * The table keeps its 200-row ceiling; this fills the action selection, not
+   * the table. Loading the rows (rather than ids alone) keeps flag, suspension,
+   * and marked state available to the action bar and menus. The selection is
+   * bounded so an unbounded search cannot pull the whole library into memory;
+   * larger sets remain available to Transfer's unbounded Search export scope.
+   */
+  async function selectAllMatching() {
+    if (busy || loading || page === null) {
+      return;
+    }
+    const total = page.total;
+    if (total === 0) {
+      return;
+    }
+    if (total > MATCH_SELECTION_MAX) {
+      setError(
+        `This search matches ${total.toLocaleString()} cards. Selecting all matching cards is limited to ${MATCH_SELECTION_MAX.toLocaleString()}; narrow the search, or export the whole set from Transfer → Export → Scope: Search.`,
+      );
+      return;
+    }
+    const requestId = ++matchRequestRef.current;
+    matchAbortRef.current?.abort();
+    const controller = new AbortController();
+    matchAbortRef.current = controller;
+    setBusy(true);
+    setError(null);
+    try {
+      const scopeIds = noteIdScope?.ids ?? null;
+      let noteIds: string[] | undefined;
+      if (semanticActive) {
+        const semanticIds = semanticCacheRef.current?.noteIds ?? [];
+        noteIds = scopeIds
+          ? semanticIds.filter((id) => scopeIds.includes(id))
+          : semanticIds;
+      } else {
+        noteIds = scopeIds ?? undefined;
+      }
+      if (semanticActive && (noteIds === undefined || noteIds.length === 0)) {
+        // An empty note_ids list would remove the filter and select the whole
+        // library; refuse instead of widening the user's search.
+        setError("The semantic result is not ready yet. Run the search again.");
+        return;
+      }
+      const effectiveSort =
+        semanticActive && noteIds && noteIds.length > 0
+          ? sort
+          : sort === "relevance"
+            ? "sort_field"
+            : sort;
+      const rows: BrowserRowOut[] = [];
+      const seen = new Set<string>();
+      let offset = 0;
+      while (offset < total) {
+        const result = await client.searchBrowserCards({
+          query: effectiveGrammar,
+          noteIds,
+          sort: effectiveSort,
+          direction,
+          limit: BROWSER_PAGE_MAX,
+          offset,
+          caseSensitive: matchCase,
+          signal: controller.signal,
+        });
+        if (matchRequestRef.current !== requestId) {
+          return;
+        }
+        for (const item of result.items) {
+          if (!seen.has(item.card_id)) {
+            seen.add(item.card_id);
+            rows.push(item);
+          }
+        }
+        if (result.items.length === 0) {
+          break;
+        }
+        offset += result.items.length;
+      }
+      if (matchRequestRef.current !== requestId) {
+        return;
+      }
+      setMatchSelection({ rows, total });
+      setSelected([]);
+      anchorRef.current = null;
+      setFocusedCardId(null);
+      showMessage(
+        rows.length === total
+          ? `Selected all ${total} matching cards.`
+          : `Selected ${rows.length} of ${total} matching cards; the result changed while loading.`,
+      );
+    } catch (caught) {
+      if (controller.signal.aborted) {
+        return;
+      }
+      if (matchRequestRef.current === requestId) {
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "Could not select all matching cards.",
+        );
+      }
+    } finally {
+      if (matchRequestRef.current === requestId || controller.signal.aborted) {
+        if (matchAbortRef.current === controller) {
+          matchAbortRef.current = null;
+        }
+        setBusy(false);
+      }
+    }
   }
 
   /** Replace the complete working search: grammar and meaning together. */
@@ -1732,6 +1886,29 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     }
     return events.on("browse.notesIntent", applyNotesIntent);
   }, [events]);
+
+  const openSemanticIndexRef = useRef(semanticIndex.openDialog);
+  openSemanticIndexRef.current = semanticIndex.openDialog;
+  useEffect(() => {
+    const open = () => openSemanticIndexRef.current();
+    if (takePendingSemanticIndexIntent()) {
+      open();
+    }
+    return events.on("browse.semanticIndexIntent", open);
+  }, [events]);
+
+  const semanticPhaseRef = useRef(semanticIndex.state.phase);
+  useEffect(() => {
+    const previous = semanticPhaseRef.current;
+    semanticPhaseRef.current = semanticIndex.state.phase;
+    if (
+      previous === "running" &&
+      semanticIndex.state.phase !== "running"
+    ) {
+      void refreshRetrieval();
+      setRefreshToken((value) => value + 1);
+    }
+  }, [refreshRetrieval, semanticIndex.state.phase]);
 
   function applySavedSearch(search: SavedSearch) {
     if (pinActive) {
@@ -1949,9 +2126,51 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     visibleTags.forEach((tag) => addAncestors(tag.name));
     return paths;
   }, [revealing, sidebarReveal, visibleDecks, visibleTags]);
-  const tagTree = useMemo(
-    () => buildTagTree(visibleTags.slice(0, 300)),
-    [visibleTags],
+  const tagTree = useMemo(() => buildTagTree(visibleTags), [visibleTags]);
+
+  // Stable row callbacks: memoized tag rows keep them across unrelated renders,
+  // while the refs always point at the current selection and drag handlers.
+  const tagFilterRef = useRef<
+    (path: string, event: ReactMouseEvent<HTMLButtonElement>) => void
+  >(() => {});
+  tagFilterRef.current = (path, event) => {
+    applyFilterTarget({ facet: "tags", value: tagFacetValue(path) }, event);
+  };
+  const handleTagFilter = useCallback(
+    (path: string, event: ReactMouseEvent<HTMLButtonElement>) =>
+      tagFilterRef.current(path, event),
+    [],
+  );
+  const tagToggleRef = useRef<(path: string) => void>(() => {});
+  tagToggleRef.current = (path) => toggleTagNode(path);
+  const handleTagToggle = useCallback(
+    (path: string) => tagToggleRef.current(path),
+    [],
+  );
+  const tagDragRef = useRef({
+    over: dragOverCardTarget,
+    leave: leaveCardTarget,
+    drop: dropCardsOnTag,
+  });
+  tagDragRef.current = {
+    over: dragOverCardTarget,
+    leave: leaveCardTarget,
+    drop: dropCardsOnTag,
+  };
+  const handleTagDragOver = useCallback(
+    (key: string, event: ReactDragEvent<HTMLElement>) =>
+      tagDragRef.current.over(key, event),
+    [],
+  );
+  const handleTagDragLeave = useCallback(
+    (key: string, event: ReactDragEvent<HTMLElement>) =>
+      tagDragRef.current.leave(key, event),
+    [],
+  );
+  const handleTagDrop = useCallback(
+    (path: string, event: ReactDragEvent<HTMLElement>) =>
+      tagDragRef.current.drop(path, event),
+    [],
   );
   /**
    * A `::` tree synthesizes parent rows that may not be real tags. Only a real
@@ -2059,75 +2278,6 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     });
   }
 
-  /** Nested tag tree: `Parent::Child` tags indent under their prefix. */
-  function renderTagNodes(nodes: TagTreeNode[], depth: number): ReactNode {
-    return nodes.map((node) => {
-      const hasChildren = node.children.length > 0;
-      const collapsed =
-        collapsedTags.has(node.path) && !revealOpenPaths.has(node.path);
-      const term = tagSearch(node.path);
-      const value = tagFacetValue(node.path);
-      const state = rowState("tags", value.key);
-      const target = rowTarget("tags", value);
-      // Synthetic parents are not real tags and cannot be drop targets.
-      const tagName = tagNames.has(node.path) ? node.path : null;
-      const dropKey = tagName === null ? null : `tag:${tagName}`;
-      const dropping = dropKey !== null && cardDrop === dropKey;
-      return (
-        <div key={node.path}>
-          <div
-            className={
-              dropping
-                ? `${styles.tagNode} ${styles.cardDropTarget}`
-                : styles.tagNode
-            }
-            style={depth === 0 ? undefined : { paddingLeft: depth * 12 }}
-            {...(tagName === null
-              ? {}
-              : {
-                  "data-tag-path": tagName,
-                  onDragOver: (event: ReactDragEvent<HTMLDivElement>) =>
-                    dragOverCardTarget(`tag:${tagName}`, event),
-                  onDragLeave: (event: ReactDragEvent<HTMLDivElement>) =>
-                    leaveCardTarget(`tag:${tagName}`, event),
-                  onDrop: (event: ReactDragEvent<HTMLDivElement>) =>
-                    dropCardsOnTag(tagName, event),
-                })}
-          >
-            {hasChildren ? (
-              <button
-                type="button"
-                className={styles.tagToggle}
-                aria-label={`${collapsed ? "Expand" : "Collapse"} ${node.path}`}
-                aria-expanded={!collapsed}
-                onClick={() => toggleTagNode(node.path)}
-              >
-                {collapsed ? "▸" : "▾"}
-              </button>
-            ) : (
-              <span className={styles.tagToggleSpacer} aria-hidden="true" />
-            )}
-            <FilterButton
-              label={`${node.segment} (${node.total})`}
-              query={term}
-              active={state === "included"}
-              excluded={state === "excluded"}
-              selectionTarget={target}
-                            highlight={
-                revealing && node.path.toLowerCase().includes(sidebarReveal)
-              }
-              nearToggle
-              onClick={(event) => applyFilterTarget(target, event)}
-            />
-          </div>
-          {hasChildren && !collapsed
-            ? renderTagNodes(node.children, depth + 1)
-            : null}
-        </div>
-      );
-    });
-  }
-
   function applySectionOrder(next: SidebarSectionId[]) {
     setSectionOrder(next);
     saveSectionOrder(next);
@@ -2192,6 +2342,40 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
 
   function moveSectionBy(id: SidebarSectionId, delta: -1 | 1) {
     applySectionOrder(shiftSection(sectionOrder, id, delta));
+  }
+
+  function updateSectionStack(
+    update: (current: BrowseSectionStackState) => BrowseSectionStackState,
+  ) {
+    setSectionStack((current) => {
+      const next = update(current);
+      saveBrowseSectionStack(next);
+      return next;
+    });
+  }
+
+  function toggleSidebarSection(id: BrowseSectionId) {
+    // A section opened only by the search reveal closes without changing the
+    // user's saved collapse preference.
+    const revealOnly =
+      revealOpenSections.has(id) && !sectionStack[id].expanded;
+    if (revealing) {
+      setSidebarReveal("");
+    }
+    if (revealOnly) {
+      return;
+    }
+    updateSectionStack((current) => toggleBrowseSection(current, id));
+  }
+
+  function collapseAllSidebarSections() {
+    setSidebarReveal("");
+    updateSectionStack(collapseAllBrowseSections);
+  }
+
+  function expandAllSidebarSections() {
+    setSidebarReveal("");
+    updateSectionStack(expandAllBrowseSections);
   }
 
   /**
@@ -2291,7 +2475,21 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                 onClick={(event) => applyFilterTarget(untaggedTarget, event)}
               />
             </div>
-            {renderTagNodes(tagTree, 0)}
+            <BrowserTagTree
+              tree={tagTree}
+              selection={sidebarSelection}
+              collapsedPaths={collapsedTags}
+              revealOpenPaths={revealOpenPaths}
+              revealing={revealing}
+              sidebarReveal={sidebarReveal}
+              tagNames={tagNames}
+              cardDrop={cardDrop}
+              onToggle={handleTagToggle}
+              onFilter={handleTagFilter}
+              onDragOver={handleTagDragOver}
+              onDragLeave={handleTagDragLeave}
+              onDrop={handleTagDrop}
+            />
             {tags.length === 0 ? (
               <p className={styles.filterEmpty}>No tags yet.</p>
             ) : null}
@@ -2301,27 +2499,55 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     }
   }
 
-  /** True when a committed sidebar search has a match in this section. */
-  function sectionHasReveal(id: SidebarSectionId): boolean {
+  /** Sections that must open temporarily so a committed sidebar search is visible. */
+  const revealOpenSections = useMemo(() => {
+    const ids = new Set<BrowseSectionId>();
     if (!revealing) {
-      return false;
+      return ids;
     }
-    switch (id) {
-      case "flags":
-        return visibleFlags.length > 0;
-      case "state":
-        return visibleStates.length > 0;
-      case "decks":
-        return visibleDecks.length > 0;
-      case "noteTypes":
-        return visibleNoteTypes.length > 0;
-      case "tags":
-        return (
-          visibleTags.length > 0 ||
-          (sidebarReveal !== "" && "untagged".includes(sidebarReveal))
-        );
+    if (visibleSavedSearches.length > 0) {
+      ids.add("saved");
     }
-  }
+    if (visibleToday.length > 0) {
+      ids.add("today");
+    }
+    if (visibleFlags.length > 0) {
+      ids.add("flags");
+    }
+    if (visibleStates.length > 0) {
+      ids.add("state");
+    }
+    if (visibleDecks.length > 0) {
+      ids.add("decks");
+    }
+    if (visibleNoteTypes.length > 0) {
+      ids.add("noteTypes");
+    }
+    if (
+      visibleTags.length > 0 ||
+      (sidebarReveal !== "" && "untagged".includes(sidebarReveal))
+    ) {
+      ids.add("tags");
+    }
+    return ids;
+  }, [
+    revealing,
+    sidebarReveal,
+    visibleDecks,
+    visibleFlags,
+    visibleNoteTypes,
+    visibleSavedSearches,
+    visibleStates,
+    visibleTags,
+    visibleToday,
+  ]);
+
+  const browseSections = useMemo(
+    () => browseSectionEntries(sectionStack, sectionOrder, revealOpenSections),
+    [sectionStack, sectionOrder, revealOpenSections],
+  );
+  const anySectionExpanded = browseSections.some((entry) => entry.expanded);
+  const anySectionCollapsed = browseSections.some((entry) => !entry.expanded);
 
   function toggleSort(column: BrowseColumn) {
     if (!column.sort) {
@@ -2381,6 +2607,12 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     mode: "single" | "toggle" | "range",
     options: { deferEditor?: boolean; focus?: boolean } = {},
   ) {
+    if (matchSelection !== null) {
+      matchRequestRef.current += 1;
+      matchAbortRef.current?.abort();
+      matchAbortRef.current = null;
+      setMatchSelection(null);
+    }
     setEditorTarget(row.note_id, options.deferEditor ?? false);
     setFocusedCardId(row.card_id);
     const items = page?.items ?? [];
@@ -2440,7 +2672,17 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     if (busy) {
       return;
     }
-    if (selectedSet.has(row.card_id)) {
+    if (matchSelection !== null) {
+      // A row menu is row-scoped; narrow the whole-match selection first.
+      matchRequestRef.current += 1;
+      matchAbortRef.current?.abort();
+      matchAbortRef.current = null;
+      setMatchSelection(null);
+      setSelected([row.card_id]);
+      setFocusedCardId(row.card_id);
+      setEditorTarget(row.note_id);
+      anchorRef.current = row.card_id;
+    } else if (selectedSet.has(row.card_id)) {
       setFocusedCardId(row.card_id);
       setEditorTarget(row.note_id);
       anchorRef.current = row.card_id;
@@ -2502,6 +2744,10 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
 
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
       event.preventDefault();
+      matchRequestRef.current += 1;
+      matchAbortRef.current?.abort();
+      matchAbortRef.current = null;
+      setMatchSelection(null);
       setSelected(ids);
       anchorRef.current = ids[0] ?? null;
       // Keep the DOM-focused row: selecting all must not move the caret.
@@ -2509,6 +2755,10 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     }
     if (event.key === "Escape") {
       event.preventDefault();
+      matchRequestRef.current += 1;
+      matchAbortRef.current?.abort();
+      matchAbortRef.current = null;
+      setMatchSelection(null);
       setSelected([]);
       anchorRef.current = null;
       return;
@@ -2530,7 +2780,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       return;
     }
     if (event.key === "Delete") {
-      if (selected.length > 0 && !busy) {
+      if (selectedRows.length > 0 && !busy) {
         event.preventDefault();
         void requestDeleteNotes();
       }
@@ -2787,15 +3037,23 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   }
 
   const selectedSet = useMemo(() => new Set(selected), [selected]);
-  const selectedRows = useMemo(
+  const pageSelectedRows = useMemo(
     () => (page?.items ?? []).filter((row) => selectedSet.has(row.card_id)),
     [page, selectedSet],
+  );
+  /** What actions operate on: the whole match set, or the page selection. */
+  const selectedRows = matchSelection?.rows ?? pageSelectedRows;
+  const selectionIdSet = useMemo(
+    () => new Set(selectedRows.map((row) => row.card_id)),
+    [selectedRows],
   );
   const selectedNoteIds = useMemo(
     () => [...new Set(selectedRows.map((row) => row.note_id))],
     [selectedRows],
   );
-  const activeRow = selectedRows[0] ?? null;
+  // The editor, card info, and single-row actions stay page-scoped: a hidden
+  // match-set row has no visible row to focus or preview.
+  const activeRow = pageSelectedRows[0] ?? null;
   // The editor opens on the card row that selected it: the focused row when it
   // belongs to the open note, otherwise the first selected row of that note.
   const editorCardId = useMemo(() => {
@@ -2811,10 +3069,10 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       : undefined;
     return (
       focused?.card_id ??
-      selectedRows.find((row) => row.note_id === editorNoteId)?.card_id ??
+      pageSelectedRows.find((row) => row.note_id === editorNoteId)?.card_id ??
       null
     );
-  }, [editingNew, editorNoteId, focusedCardId, page, selectedRows]);
+  }, [editingNew, editorNoteId, focusedCardId, page, pageSelectedRows]);
 
   // A new row re-seeds the card the floating window will open on.
   useEffect(() => {
@@ -2825,7 +3083,9 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     editorActiveCardRef.current = cardId;
   }, []);
 
-  const allSelected = (page?.items.length ?? 0) > 0 && selected.length === page?.items.length;
+  const allSelected =
+    (page?.items.length ?? 0) > 0 &&
+    (page?.items ?? []).every((row) => selectionIdSet.has(row.card_id));
 
   /** Exactly one row is a tab stop, so Tab never walks through the whole page. */
   const rovingCardId = useMemo(() => {
@@ -2885,6 +3145,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       cardCount: selectedRows.length,
       noteCount: selectedNoteIds.length,
       allSelected,
+      matchSet: matchSelection !== null,
       allSuspended: rowMenuContext.allSuspended,
       anySuspended: rowMenuContext.anySuspended,
       allBuried: rowMenuContext.allBuried,
@@ -2905,6 +3166,8 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       semanticTotal: retrieval?.total ?? 0,
       indexing,
       filtersVisible,
+      anySectionExpanded,
+      anySectionCollapsed,
       editorOpen: editorPane.open,
       editorDock: editorPane.dock,
       editorNoteId,
@@ -2925,6 +3188,8 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       activeRow,
       allSelected,
       allowHistoryReschedule,
+      anySectionCollapsed,
+      anySectionExpanded,
       busy,
       columns,
       direction,
@@ -2937,6 +3202,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       indexing,
       liveSearch,
       matchCase,
+      matchSelection,
       page?.total,
       priorityLabels,
       effectiveGrammar,
@@ -3247,15 +3513,20 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   function requestAssistant() {
     const hasSelection = selectedNoteIds.length > 0;
     const resultIds = currentResultNoteIds();
+    const selectedContextIds =
+      matchSelection === null
+        ? selectedNoteIds
+        : selectedNoteIds.slice(0, MAX_CONTEXT_NOTES);
     const contextIds = hasSelection
-      ? selectedNoteIds
+      ? selectedContextIds
       : resultIds.slice(0, MAX_CONTEXT_NOTES);
     const contextQuery = effectiveGrammar;
     const meaningLabel = semanticActive
       ? `Semantic search: "${effectiveMeaning}"`
       : "";
-    const truncated =
-      !hasSelection && contextIds.length < resultIds.length;
+    const truncated = hasSelection
+      ? contextIds.length < selectedNoteIds.length
+      : contextIds.length < resultIds.length;
     const searchLabel = hasSelection
       ? `${selectedNoteIds.length} selected card${
           selectedNoteIds.length === 1 ? "" : "s"
@@ -3369,6 +3640,15 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   }
 
   function setSelectionForPage(mode: "all" | "none" | "invert") {
+    if (matchSelection !== null) {
+      if (mode === "invert") {
+        return;
+      }
+      matchRequestRef.current += 1;
+      matchAbortRef.current?.abort();
+      matchAbortRef.current = null;
+      setMatchSelection(null);
+    }
     const items = page?.items ?? [];
     if (items.length === 0) {
       return;
@@ -3427,13 +3707,13 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   }
 
   async function setPriorityForSelection(priority: number) {
-    if (selectedRows.length !== 1) {
+    if (pageSelectedRows.length !== 1) {
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await client.setCardPriority(selectedRows[0]!.card_id, { priority });
+      await client.setCardPriority(pageSelectedRows[0]!.card_id, { priority });
       showMessage(`Priority set to ${priority}.`);
       events.emit("cards.changed", {});
       reload();
@@ -3447,13 +3727,13 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   }
 
   async function setRetentionForSelection(retention: number | null) {
-    if (selectedRows.length !== 1) {
+    if (pageSelectedRows.length !== 1) {
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await client.setCardRetention(selectedRows[0]!.card_id, { retention });
+      await client.setCardRetention(pageSelectedRows[0]!.card_id, { retention });
       setActiveRetention(retention);
       showMessage(
         retention === null
@@ -3508,10 +3788,12 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     setBusy(true);
     setError(null);
     try {
-      await client.moveNotesToDeck({
-        note_ids: selectedNoteIds,
-        deck_id: deckId,
-      });
+      for (let start = 0; start < selectedNoteIds.length; start += 500) {
+        await client.moveNotesToDeck({
+          note_ids: selectedNoteIds.slice(start, start + 500),
+          deck_id: deckId,
+        });
+      }
       setDeckDialog(false);
       showMessage(
         `Moved ${selectedNoteIds.length} note${selectedNoteIds.length === 1 ? "" : "s"}.`,
@@ -3534,7 +3816,12 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     setBusy(true);
     setError(null);
     try {
-      await client.addTagsToNotes({ note_ids: selectedNoteIds, tags });
+      for (let start = 0; start < selectedNoteIds.length; start += 500) {
+        await client.addTagsToNotes({
+          note_ids: selectedNoteIds.slice(start, start + 500),
+          tags,
+        });
+      }
       setTagsDialog(null);
       showMessage(
         `Added ${tags.length} tag${tags.length === 1 ? "" : "s"} to ${selectedNoteIds.length} note${
@@ -3559,9 +3846,13 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     setBusy(true);
     setError(null);
     try {
-      await client.removeTagsFromNotes({
-        items: selectedNoteIds.map((noteId) => ({ note_id: noteId, tags })),
-      });
+      for (let start = 0; start < selectedNoteIds.length; start += 500) {
+        await client.removeTagsFromNotes({
+          items: selectedNoteIds
+            .slice(start, start + 500)
+            .map((noteId) => ({ note_id: noteId, tags })),
+        });
+      }
       setTagsDialog(null);
       showMessage(
         `Removed ${tags.length} tag${tags.length === 1 ? "" : "s"} from ${selectedNoteIds.length} note${
@@ -3596,8 +3887,8 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         }
       })
       .catch(() => undefined);
-    if (selectedRows.length === 1) {
-      const cardId = selectedRows[0]!.card_id;
+    if (pageSelectedRows.length === 1) {
+      const cardId = pageSelectedRows[0]!.card_id;
       void client
         .getCardRetention(cardId)
         .then((result) => {
@@ -3660,6 +3951,9 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       case "select-all":
         setSelectionForPage("all");
         return;
+      case "select-matching":
+        void selectAllMatching();
+        return;
       case "select-none":
         setSelectionForPage("none");
         return;
@@ -3671,6 +3965,12 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         return;
       case "filters-toggle":
         setFiltersVisiblePersisted(!filtersVisible);
+        return;
+      case "collapse-sections":
+        collapseAllSidebarSections();
+        return;
+      case "expand-sections":
+        expandAllSidebarSections();
         return;
       case "live-toggle":
         toggleLiveSearch();
@@ -3689,7 +3989,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         focusMeaningSearch();
         return;
       case "semantic-index":
-        void indexNow();
+        semanticIndex.openDialog();
         return;
       case "search-save":
         setSaveOpen(true);
@@ -3813,8 +4113,8 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         toggleBuryAction();
         return;
       case "card-info":
-        if (selectedRows.length === 1) {
-          setCardInfo(selectedRows[0]!);
+        if (pageSelectedRows.length === 1) {
+          setCardInfo(pageSelectedRows[0]!);
         }
         return;
       case "assistant-ask":
@@ -3843,6 +4143,17 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         return;
       default:
         return;
+    }
+  }
+
+  async function copyIdentifier(value: string, label: string) {
+    try {
+      await ownerWindowOf(panelRef.current).navigator.clipboard.writeText(
+        value,
+      );
+      showMessage(`${label} copied.`);
+    } catch {
+      setError(`Could not copy the ${label.toLowerCase()}.`);
     }
   }
 
@@ -3890,6 +4201,16 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
           setCardInfo(menuRow);
         }
         return;
+      case "copy-guid":
+        if (menuRow) {
+          void copyIdentifier(menuRow.guid, "Note GUID");
+        }
+        return;
+      case "copy-card-id":
+        if (menuRow) {
+          void copyIdentifier(menuRow.card_id, "Card ID");
+        }
+        return;
       case "mark":
         void toggleSelectedMarked();
         return;
@@ -3929,7 +4250,19 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       event.preventDefault();
       return;
     }
-    const payload = dragPayloadForRow(row, selectedRows);
+    // A drag is a row gesture; do not drag an unseen match set by accident.
+    const wasMatchSelection = matchSelection !== null;
+    if (wasMatchSelection) {
+      matchRequestRef.current += 1;
+      matchAbortRef.current?.abort();
+      matchAbortRef.current = null;
+      setMatchSelection(null);
+      setSelected([row.card_id]);
+    }
+    const payload = dragPayloadForRow(
+      row,
+      wasMatchSelection ? [row] : selectedRows,
+    );
     cardDragRef.current = payload;
     event.dataTransfer.effectAllowed = "copyMove";
     writeCardDrag(event.dataTransfer, payload);
@@ -4376,14 +4709,14 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         (item) => item.card_id === focusedCardId,
       );
       const noteId =
-        selectedRows[0]?.note_id ?? focusedRow?.note_id ?? null;
+        pageSelectedRows[0]?.note_id ?? focusedRow?.note_id ?? null;
       if (noteId !== null) {
         setEditorNoteId(noteId);
       }
       if (cardId === null) {
         cardId =
-          (selectedRows[0]?.note_id === noteId
-            ? selectedRows[0].card_id
+          (pageSelectedRows[0]?.note_id === noteId
+            ? pageSelectedRows[0].card_id
             : null) ??
           (focusedRow?.note_id === noteId ? focusedRow.card_id : null);
       }
@@ -4954,6 +5287,9 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
             : page.total > pageSize
               ? `${start}–${end} of ${page.total}`
               : `${page.total} card${page.total === 1 ? "" : "s"}`}
+          {matchSelection !== null
+            ? ` · all ${matchSelection.rows.length} selected`
+            : ""}
         </span>
         {(page?.total ?? 0) > pageSize ? (
           <div
@@ -4968,7 +5304,9 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
               disabled={offset === 0}
               onClick={() => {
                 setOffset(Math.max(0, offset - pageSize));
-                setSelected([]);
+                if (matchSelection === null) {
+                  setSelected([]);
+                }
                 anchorRef.current = null;
                 setFocusedCardId(null);
               }}
@@ -4981,7 +5319,9 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
               disabled={(page?.total ?? 0) <= offset + pageSize}
               onClick={() => {
                 setOffset(offset + pageSize);
-                setSelected([]);
+                if (matchSelection === null) {
+                  setSelected([]);
+                }
                 anchorRef.current = null;
                 setFocusedCardId(null);
               }}
@@ -5083,15 +5423,21 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
           {semanticActive && showSemanticIndex && retrieval ? (
             <>
               <span>
-                Semantic index: {retrieval.indexed}/{retrieval.total}
+                Semantic index:{" "}
+                {semanticIndexCounts.available
+                  ? semanticIndexCounts.indexed
+                  : retrieval.indexed}
+                /
+                {semanticIndexCounts.available
+                  ? semanticIndexCounts.total
+                  : retrieval.total}
               </span>
               <button
                 type="button"
                 className={styles.indexButton}
-                disabled={indexing}
-                onClick={() => void indexNow()}
+                onClick={() => semanticIndex.openDialog()}
               >
-                {indexing ? "Indexing…" : "Index now"}
+                {indexing ? "Indexing…" : "Manage index…"}
               </button>
             </>
           ) : null}
@@ -5163,137 +5509,177 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
           aria-label="Browse filters"
           ref={filtersRef}
         >
-          <input
-            ref={sidebarFilterRef}
-            className={styles.sidebarSearch}
-            type="search"
-            aria-label="Filter sidebar"
-            placeholder="Filter…"
-            value={sidebarSearch}
-            onChange={(event) => {
-              setSidebarSearch(event.target.value);
-              setSidebarReveal("");
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                setSidebarReveal(sidebarNeedle);
-                setRevealTick((value) => value + 1);
-              }
-            }}
-          />
-          <FilterSection
-            title="Saved Searches"
-            defaultOpen
-            forceOpen={revealing && visibleSavedSearches.length > 0}
-          >
-            {visibleSavedSearches.length === 0 ? (
-              <div className={styles.savedRow}>
-                <span className={styles.filterEmpty}>
-                  {savedSearches.length === 0
-                    ? "No saved searches yet."
-                    : "No matches."}
-                </span>
-                <button
-                  type="button"
-                  className={styles.saveSearchInline}
-                  title="Save the current search with a name"
-                  disabled={
-                    effectiveGrammar === "" && effectiveMeaning.trim() === ""
-                  }
-                  onClick={() => setSaveOpen(true)}
-                >
-                  Save current search
-                </button>
-              </div>
-            ) : (
-              visibleSavedSearches.map((search) => (
-                <div key={search.name} className={styles.savedRow}>
-                  <FilterButton
-                    label={search.name}
-                    query={search.query}
-                    active={
-                      effectiveGrammar === search.query &&
-                      effectiveMeaning === (search.semantic ?? "")
-                    }
-                    highlight={revealing}
-                    onClick={() => applySavedSearch(search)}
-                  />
-                  <button
-                    type="button"
-                    className={styles.removeSaved}
-                    aria-label={`Remove saved search ${search.name}`}
-                    title="Remove saved search"
-                    onClick={() => removeSearch(search.name)}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))
-            )}
-            {savedSearches.length > 0 ? (
-              <button
-                type="button"
-                className={styles.saveSearchRow}
-                title="Save the current search with a name"
-                disabled={
-                  effectiveGrammar === "" && effectiveMeaning.trim() === ""
+          <div className={styles.filterSearchRow}>
+            <input
+              ref={sidebarFilterRef}
+              className={styles.sidebarSearch}
+              type="search"
+              aria-label="Filter sidebar"
+              placeholder="Filter…"
+              value={sidebarSearch}
+              onChange={(event) => {
+                setSidebarSearch(event.target.value);
+                setSidebarReveal("");
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  setSidebarReveal(sidebarNeedle);
+                  setRevealTick((value) => value + 1);
                 }
-                onClick={() => setSaveOpen(true)}
-              >
-                <span aria-hidden="true">＋</span> Save current search…
-              </button>
-            ) : null}
-          </FilterSection>
-
-          <FilterSection
-            title="Today"
-            defaultOpen
-            forceOpen={revealing && visibleToday.length > 0}
-          >
-            {visibleToday.map((entry) => {
-              const value = todayFacetValue(entry);
-              const state = rowState("today", value.key);
-              const target = rowTarget("today", value);
+              }}
+            />
+            <button
+              type="button"
+              className={styles.filterStackToggle}
+              data-testid="browse-sections-toggle"
+              aria-label={
+                anySectionExpanded
+                  ? "Collapse all sections"
+                  : "Expand all sections"
+              }
+              title={
+                anySectionExpanded
+                  ? "Collapse every section; headers stay visible"
+                  : "Expand every section"
+              }
+              onClick={
+                anySectionExpanded
+                  ? collapseAllSidebarSections
+                  : expandAllSidebarSections
+              }
+            >
+              {anySectionExpanded ? "⊟" : "⊞"}
+            </button>
+          </div>
+          <div className={styles.filterStack} data-testid="browse-filter-stack">
+            {browseSections.map(({ id, expanded }) => {
+              const reorderable = id !== "saved" && id !== "today";
               return (
-                <FilterButton
-                  key={entry.query}
-                  label={`${entry.label}${countSuffix(counts?.today[entry.countKey])}`}
-                  query={entry.query}
-                  title={entry.hint}
-                  active={state === "included"}
-                  excluded={state === "excluded"}
-                  selectionTarget={target}
-                                    highlight={revealing}
-                  dot={entry.dot}
-                  onClick={(event) => applyFilterTarget(target, event)}
-                />
+                <FilterSection
+                  key={id}
+                  title={browseSectionTitle(id)}
+                  open={expanded}
+                  onToggle={() => toggleSidebarSection(id)}
+                  onReset={
+                    reorderable
+                      ? () => {
+                          setSidebarReveal("");
+                          resetToFullCollection();
+                        }
+                      : undefined
+                  }
+                  resetEnabled={hasCurrentSearch || noteIdScope !== null}
+                  drag={
+                    reorderable
+                      ? {
+                          dragging: draggingSection === id,
+                          dropPosition:
+                            sectionDrop?.id === id ? sectionDrop.position : null,
+                          onDragStart: (event) => startSectionDrag(id, event),
+                          onDragOver: (event) => dragOverSection(id, event),
+                          onDragLeave: (event) => leaveSection(id, event),
+                          onDrop: (event) => dropSection(id, event),
+                          onDragEnd: endSectionDrag,
+                          onMove: (delta) => moveSectionBy(id, delta),
+                        }
+                      : undefined
+                  }
+                >
+                  {id === "saved" ? (
+                    <>
+                      {visibleSavedSearches.length === 0 ? (
+                        <div className={styles.savedRow}>
+                          <span className={styles.filterEmpty}>
+                            {savedSearches.length === 0
+                              ? "No saved searches yet."
+                              : "No matches."}
+                          </span>
+                          <button
+                            type="button"
+                            className={styles.saveSearchInline}
+                            title="Save the current search with a name"
+                            disabled={
+                              effectiveGrammar === "" &&
+                              effectiveMeaning.trim() === ""
+                            }
+                            onClick={() => setSaveOpen(true)}
+                          >
+                            Save current search
+                          </button>
+                        </div>
+                      ) : (
+                        visibleSavedSearches.map((search) => (
+                          <div key={search.name} className={styles.savedRow}>
+                            <FilterButton
+                              label={search.name}
+                              query={search.query}
+                              active={
+                                effectiveGrammar === search.query &&
+                                effectiveMeaning === (search.semantic ?? "")
+                              }
+                              highlight={revealing}
+                              onClick={() => applySavedSearch(search)}
+                            />
+                            <button
+                              type="button"
+                              className={styles.removeSaved}
+                              aria-label={`Remove saved search ${search.name}`}
+                              title="Remove saved search"
+                              onClick={() => removeSearch(search.name)}
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))
+                      )}
+                      {savedSearches.length > 0 ? (
+                        <button
+                          type="button"
+                          className={styles.saveSearchRow}
+                          title="Save the current search with a name"
+                          disabled={
+                            effectiveGrammar === "" &&
+                            effectiveMeaning.trim() === ""
+                          }
+                          onClick={() => setSaveOpen(true)}
+                        >
+                          <span aria-hidden="true">＋</span> Save current
+                          search…
+                        </button>
+                      ) : null}
+                    </>
+                  ) : id === "today" ? (
+                    <>
+                      {visibleToday.map((entry) => {
+                        const value = todayFacetValue(entry);
+                        const state = rowState("today", value.key);
+                        const target = rowTarget("today", value);
+                        return (
+                          <FilterButton
+                            key={entry.query}
+                            label={`${entry.label}${countSuffix(
+                              counts?.today[entry.countKey],
+                            )}`}
+                            query={entry.query}
+                            title={entry.hint}
+                            active={state === "included"}
+                            excluded={state === "excluded"}
+                            selectionTarget={target}
+                            highlight={revealing}
+                            dot={entry.dot}
+                            onClick={(event) => applyFilterTarget(target, event)}
+                          />
+                        );
+                      })}
+                    </>
+                  ) : (
+                    renderSectionBody(id)
+                  )}
+                </FilterSection>
               );
             })}
-          </FilterSection>
-
-          {sectionOrder.map((id) => (
-            <FilterSection
-              key={id}
-              title={SECTION_META[id].title}
-              defaultOpen={SECTION_META[id].defaultOpen}
-              forceOpen={sectionHasReveal(id)}
-              onTitleClick={resetToFullCollection}
-              drag={{
-                dragging: draggingSection === id,
-                dropPosition:
-                  sectionDrop?.id === id ? sectionDrop.position : null,
-                onDragStart: (event) => startSectionDrag(id, event),
-                onDragOver: (event) => dragOverSection(id, event),
-                onDragLeave: (event) => leaveSection(id, event),
-                onDrop: (event) => dropSection(id, event),
-                onDragEnd: endSectionDrag,
-                onMove: (delta) => moveSectionBy(id, delta),
-              }}
-            >
-              {renderSectionBody(id)}
-            </FilterSection>
-          ))}
+          </div>
         </aside>
         ) : null}
         {filtersVisible ? (
@@ -5532,7 +5918,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                       }
                     }}
                     className={
-                      selectedSet.has(row.card_id)
+                      selectionIdSet.has(row.card_id)
                         ? styles.rowSelected
                         : undefined
                     }
@@ -5543,7 +5929,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                             boxShadow: `inset 3px 0 0 ${rowAccent(row)}`,
                           }
                     }
-                    aria-selected={selectedSet.has(row.card_id)}
+                    aria-selected={selectionIdSet.has(row.card_id)}
                     data-card-id={row.card_id}
                     draggable={!busy}
                     tabIndex={row.card_id === rovingCardId ? 0 : -1}
@@ -5598,11 +5984,18 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                       <td
                         key={column.id}
                         role="gridcell"
-                        className={columnClasses(
-                          column.id,
-                          column.numeric === true,
-                          false,
-                        )}
+                        className={[
+                          columnClasses(
+                            column.id,
+                            column.numeric === true,
+                            false,
+                          ),
+                          isIdentifierColumn(column.id)
+                            ? styles.identifierCell
+                            : undefined,
+                        ]
+                          .filter(Boolean)
+                          .join(" ") || undefined}
                         style={pinnedStyle(column.id)}
                         title={
                           column.id === "priority"
@@ -5677,15 +6070,26 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
 
           {!editorPane.open ? (
           <div className={styles.selectionBar} data-testid="browse-selection">
-            <span>
-              {selected.length} of {page?.total ?? 0} card
-              {page?.total === 1 ? "" : "s"} selected
+            <span data-testid="browse-selection-count">
+              {matchSelection !== null
+                ? `All ${matchSelection.rows.length} matching card${
+                    matchSelection.rows.length === 1 ? "" : "s"
+                  } selected`
+                : `${selected.length} of ${page?.total ?? 0} card${
+                    page?.total === 1 ? "" : "s"
+                  } selected`}
             </span>
             <button
               type="button"
               className={styles.textButton}
-              disabled={(page?.items.length ?? 0) === 0}
+              disabled={
+                (page?.items.length ?? 0) === 0 && matchSelection === null
+              }
               onClick={() => {
+                if (matchSelection !== null) {
+                  clearSelection();
+                  return;
+                }
                 const items = page?.items ?? [];
                 if (allSelected) {
                   setSelected([]);
@@ -5698,8 +6102,23 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                 setFocusedCardId(ids[0] ?? null);
               }}
             >
-              {allSelected ? "Select none" : "Select all"}
+              {matchSelection !== null || allSelected
+                ? "Select none"
+                : "Select all"}
             </button>
+            {matchSelection === null &&
+            (page?.total ?? 0) > (page?.items.length ?? 0) ? (
+              <button
+                type="button"
+                className={styles.textButton}
+                data-testid="browse-select-matching"
+                disabled={busy || loading}
+                title={`Select every card matching the search, across pages (up to ${MATCH_SELECTION_MAX.toLocaleString()})`}
+                onClick={() => void selectAllMatching()}
+              >
+                Select all {page?.total ?? 0} matching
+              </button>
+            ) : null}
             <span className={styles.spacer} />
             <button
               type="button"
@@ -5906,6 +6325,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         <BrowseCardInfoDialog
           row={cardInfo}
           onClose={() => setCardInfo(null)}
+          onCopy={(value, label) => void copyIdentifier(value, label)}
         />
       ) : null}
 
@@ -6057,6 +6477,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
           }}
         />
       ) : null}
+      <SemanticIndexDialog />
     </section>
   );
 }
@@ -6086,31 +6507,23 @@ function sectionDropPosition(
 
 function FilterSection({
   title,
-  defaultOpen = false,
-  forceOpen = false,
-  onTitleClick,
+  open,
+  onToggle,
+  onReset,
+  resetEnabled = false,
   drag,
   children,
 }: {
   title: string;
-  defaultOpen?: boolean;
-  /** Open the section when a committed sidebar search has a match inside. */
-  forceOpen?: boolean;
-  /** Reorderable sections: clicking the title shows the whole collection. */
-  onTitleClick?: () => void;
+  open: boolean;
+  onToggle: () => void;
+  /** Small header action: clear the typed query and the pinned filter. */
+  onReset?: () => void;
+  resetEnabled?: boolean;
   drag?: SectionDrag;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
   const bodyId = useId();
-
-  useEffect(() => {
-    if (forceOpen) {
-      setOpen(true);
-    }
-  }, [forceOpen]);
-
-  const toggle = () => setOpen((value) => !value);
   const moveWithKeys = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (!drag || !event.altKey) {
       return;
@@ -6139,52 +6552,55 @@ function FilterSection({
       onDragLeave={drag ? (event) => drag.onDragLeave(event) : undefined}
       onDrop={drag ? (event) => drag.onDrop(event) : undefined}
     >
-      {drag ? (
-        <div className={styles.filterHeaderRow} data-browse-section-header>
-          <button
-            type="button"
-            className={styles.filterToggle}
-            aria-expanded={open}
-            aria-controls={open ? bodyId : undefined}
-            aria-label={`${open ? "Collapse" : "Expand"} ${title} section`}
-            onClick={toggle}
-          >
-            <span className={styles.chevron} aria-hidden="true">
-              {open ? "▾" : "▸"}
-            </span>
-          </button>
-          <button
-            type="button"
-            className={styles.filterHeader}
-            data-browse-section-title=""
-            draggable
-            title="Click to show all cards; drag to reorder this section; Alt+↑/↓ moves it"
-            aria-label={`${title}: show all cards`}
-            onClick={onTitleClick ?? toggle}
-            onDragStart={(event) => drag.onDragStart(event)}
-            onDragEnd={drag.onDragEnd}
-            onKeyDown={moveWithKeys}
-          >
-            {title}
-            <span className={styles.sectionGrip} aria-hidden="true">
-              ⠿
-            </span>
-          </button>
-        </div>
-      ) : (
+      <div className={styles.filterHeaderRow} data-browse-section-header>
         <button
           type="button"
-          className={styles.filterHeader}
+          className={styles.filterToggle}
           aria-expanded={open}
           aria-controls={open ? bodyId : undefined}
-          onClick={toggle}
+          aria-label={`${open ? "Collapse" : "Expand"} ${title} section`}
+          onClick={onToggle}
         >
           <span className={styles.chevron} aria-hidden="true">
             {open ? "▾" : "▸"}
           </span>
-          {title}
         </button>
-      )}
+        <button
+          type="button"
+          className={styles.filterHeader}
+          data-browse-section-title=""
+          draggable={drag !== undefined}
+          title={
+            drag
+              ? "Click to expand or collapse; drag to reorder; Alt+↑/↓ moves it"
+              : "Click to expand or collapse"
+          }
+          onClick={onToggle}
+          onDragStart={drag ? (event) => drag.onDragStart(event) : undefined}
+          onDragEnd={drag?.onDragEnd}
+          onKeyDown={drag ? moveWithKeys : undefined}
+        >
+          {title}
+          {drag ? (
+            <span className={styles.sectionGrip} aria-hidden="true">
+              ⠿
+            </span>
+          ) : null}
+        </button>
+        {onReset ? (
+          <button
+            type="button"
+            className={styles.filterReset}
+            data-testid={`browse-section-reset-${title.toLowerCase().replaceAll(" ", "-")}`}
+            aria-label={`Clear ${title} filter`}
+            title="Clear the typed search and the pinned filter"
+            disabled={!resetEnabled}
+            onClick={onReset}
+          >
+            ↺
+          </button>
+        ) : null}
+      </div>
       {open ? (
         <div
           className={styles.filterItems}
@@ -6197,6 +6613,198 @@ function FilterSection({
     </section>
   );
 }
+
+interface BrowserTagRowModel {
+  path: string;
+  segment: string;
+  total: number;
+  depth: number;
+  hasChildren: boolean;
+  collapsed: boolean;
+  active: boolean;
+  excluded: boolean;
+  highlight: boolean;
+  dropping: boolean;
+  isRealTag: boolean;
+}
+
+const BrowserTagRow = memo(function BrowserTagRow({
+  path,
+  segment,
+  total,
+  depth,
+  hasChildren,
+  collapsed,
+  active,
+  excluded,
+  highlight,
+  dropping,
+  isRealTag,
+  onToggle,
+  onFilter,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+}: BrowserTagRowModel & {
+  onToggle: (path: string) => void;
+  onFilter: (
+    path: string,
+    event: ReactMouseEvent<HTMLButtonElement>,
+  ) => void;
+  onDragOver: (key: string, event: ReactDragEvent<HTMLElement>) => void;
+  onDragLeave: (key: string, event: ReactDragEvent<HTMLElement>) => void;
+  onDrop: (path: string, event: ReactDragEvent<HTMLElement>) => void;
+}) {
+  return (
+    <div
+      className={
+        dropping
+          ? `${styles.tagNode} ${styles.cardDropTarget}`
+          : styles.tagNode
+      }
+      style={depth === 0 ? undefined : { paddingLeft: depth * 12 }}
+      data-tag-path={isRealTag ? path : undefined}
+      onDragOver={
+        isRealTag
+          ? (event) => onDragOver(`tag:${path}`, event)
+          : undefined
+      }
+      onDragLeave={
+        isRealTag
+          ? (event) => onDragLeave(`tag:${path}`, event)
+          : undefined
+      }
+      onDrop={
+        isRealTag ? (event) => onDrop(path, event) : undefined
+      }
+    >
+      {hasChildren ? (
+        <button
+          type="button"
+          className={styles.tagToggle}
+          aria-label={`${collapsed ? "Expand" : "Collapse"} ${path}`}
+          aria-expanded={!collapsed}
+          onClick={() => onToggle(path)}
+        >
+          {collapsed ? "▸" : "▾"}
+        </button>
+      ) : (
+        <span className={styles.tagToggleSpacer} aria-hidden="true" />
+      )}
+      <FilterButton
+        label={`${segment} (${total})`}
+        query={tagSearch(path)}
+        active={active}
+        excluded={excluded}
+        selectionTarget={{ facet: "tags", value: tagFacetValue(path) }}
+        highlight={highlight}
+        nearToggle
+        onClick={(event) => onFilter(path, event)}
+      />
+    </div>
+  );
+});
+
+/**
+ * The tag tree rendered as a flat list of expanded rows.
+ *
+ * Each row is memoized and receives primitives plus stable callbacks, so a
+ * selection or hover elsewhere in the Browser does not re-render thousands of
+ * tag rows. Collapsed branches are flattened away entirely.
+ */
+const BrowserTagTree = memo(function BrowserTagTree({
+  tree,
+  selection,
+  collapsedPaths,
+  revealOpenPaths,
+  revealing,
+  sidebarReveal,
+  tagNames,
+  cardDrop,
+  onToggle,
+  onFilter,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+}: {
+  tree: TagTreeNode[];
+  selection: SidebarSelection;
+  collapsedPaths: ReadonlySet<string>;
+  revealOpenPaths: ReadonlySet<string>;
+  revealing: boolean;
+  sidebarReveal: string;
+  tagNames: ReadonlySet<string>;
+  cardDrop: string | null;
+  onToggle: (path: string) => void;
+  onFilter: (
+    path: string,
+    event: ReactMouseEvent<HTMLButtonElement>,
+  ) => void;
+  onDragOver: (key: string, event: ReactDragEvent<HTMLElement>) => void;
+  onDragLeave: (key: string, event: ReactDragEvent<HTMLElement>) => void;
+  onDrop: (path: string, event: ReactDragEvent<HTMLElement>) => void;
+}) {
+  const rows = useMemo(() => {
+    const included = new Set(selection.include.tags.map((value) => value.key));
+    const excluded = new Set(selection.exclude.tags.map((value) => value.key));
+    const flat: BrowserTagRowModel[] = [];
+    const walk = (nodes: TagTreeNode[], depth: number) => {
+      for (const node of nodes) {
+        const hasChildren = node.children.length > 0;
+        const collapsed =
+          collapsedPaths.has(node.path) && !revealOpenPaths.has(node.path);
+        const key = tagSearch(node.path);
+        const isRealTag = tagNames.has(node.path);
+        flat.push({
+          path: node.path,
+          segment: node.segment,
+          total: node.total,
+          depth,
+          hasChildren,
+          collapsed,
+          active: included.has(key),
+          excluded: excluded.has(key),
+          highlight:
+            revealing &&
+            sidebarReveal !== "" &&
+            node.path.toLowerCase().includes(sidebarReveal),
+          dropping: isRealTag && cardDrop === `tag:${node.path}`,
+          isRealTag,
+        });
+        if (hasChildren && !collapsed) {
+          walk(node.children, depth + 1);
+        }
+      }
+    };
+    walk(tree, 0);
+    return flat;
+  }, [
+    cardDrop,
+    collapsedPaths,
+    revealOpenPaths,
+    revealing,
+    selection,
+    sidebarReveal,
+    tagNames,
+    tree,
+  ]);
+
+  return (
+    <>
+      {rows.map((row) => (
+        <BrowserTagRow
+          key={row.path}
+          {...row}
+          onToggle={onToggle}
+          onFilter={onFilter}
+          onDragOver={onDragOver}
+          onDragLeave={onDragLeave}
+          onDrop={onDrop}
+        />
+      ))}
+    </>
+  );
+});
 
 function FilterButton({
   label,

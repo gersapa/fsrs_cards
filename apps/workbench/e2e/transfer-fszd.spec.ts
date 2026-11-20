@@ -40,9 +40,9 @@ test("deck archive exports a picked location and imports back", async ({
 
   await panel.getByTestId("transfer-tab-import").click();
   await panel.getByTestId("import-file-input").setInputFiles({
-    name: "rows.csv",
-    mimeType: "text/csv",
-    buffer: Buffer.from("front,back\nFSZD question,FSZD answer\n"),
+    name: "rows.tsv",
+    mimeType: "text/tab-separated-values",
+    buffer: Buffer.from("front\tback\nFSZD question\tFSZD answer\n"),
   });
   await expect(panel.getByTestId("mapping-preview")).toBeVisible();
   await panel.getByTestId("import-button").click();

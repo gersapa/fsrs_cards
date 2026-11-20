@@ -7,7 +7,9 @@ writes a note; the vector store is a derived cache that can be rebuilt.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Mapping, Sequence
+import threading
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from uuid import UUID
 
 import numpy as np
@@ -18,9 +20,10 @@ from fsrs_cards_api.modules.content.errors import ContentError
 from fsrs_cards_api.modules.content.models import NoteIndexDocument
 from fsrs_cards_api.modules.content.service import ContentService
 
-from .errors import RetrievalError, RetrievalUnavailable
+from .errors import RetrievalBusy, RetrievalError, RetrievalUnavailable
 from .models import (
     IndexBatchResult,
+    IndexNotesResult,
     RetrievalHit,
     RetrievalStatus,
     SearchResult,
@@ -38,6 +41,7 @@ from .suggestions import (
 
 MAX_EMBED_CHARS = 8_000
 MAX_INDEX_BATCH = 200
+MAX_INDEX_NOTES = 200
 
 logger = logging.getLogger(__name__)
 
@@ -106,10 +110,86 @@ class RetrievalService:
         self._store = store
         self._embedder = embedder
         self._clock = clock
+        self._index_locks: dict[UserId, threading.Lock] = {}
+        self._index_locks_guard = threading.Lock()
+        self._pruned_models: set[tuple[UserId, str]] = set()
 
     @property
     def model_id(self) -> str | None:
         return self._embedder.model_id if self._embedder is not None else None
+
+    @contextmanager
+    def _index_guard(self, user_id: UserId) -> Iterator[None]:
+        """Serialize index writes per user without blocking searches.
+
+        The lock is a duplicate-work guard, not a cross-process correctness
+        mechanism. A concurrent last-write-wins upsert remains possible and is
+        healed by the next status or batch.
+        """
+        with self._index_locks_guard:
+            lock = self._index_locks.setdefault(user_id, threading.Lock())
+        if not lock.acquire(blocking=False):
+            raise RetrievalBusy(
+                "another semantic indexing request is already running"
+            )
+        try:
+            yield
+        finally:
+            lock.release()
+
+    def _prune_once(self, user_id: UserId, model_id: str) -> None:
+        key = (user_id, model_id)
+        if key in self._pruned_models:
+            return
+        self._store.prune_other_models(user_id, model_id)
+        self._pruned_models.add(key)
+
+    def _embed_and_store(
+        self,
+        user_id: UserId,
+        docs: Sequence[NoteIndexDocument],
+    ) -> set[UUID]:
+        """Embed documents and upsert them only if their text is still current.
+
+        Re-reading after embedding implements the compare-and-set intent of
+        ADR 0061 without an atomic store predicate: a note edited while its
+        vector was being built is skipped and picked up by the next pass.
+        Returns the ids actually written.
+        """
+        if not docs:
+            return set()
+        embedder = self._require_embedder()
+        embeddings = embedder.embed(
+            [_document_text(doc) for doc in docs],
+            purpose="index",
+        )
+        if len(embeddings) != len(docs) or any(
+            len(vector) != embedder.dimension for vector in embeddings
+        ):
+            raise RetrievalError(
+                "the local embedding model returned an unexpected "
+                f"vector dimension (expected {embedder.dimension})"
+            )
+        current = self._content.get_index_documents(
+            user_id,
+            [doc.note_id for doc in docs],
+        )
+        written: list[StoredVector] = []
+        for doc, vector in zip(docs, embeddings, strict=True):
+            latest = current.get(doc.note_id)
+            if latest is None or latest.content_hash != doc.content_hash:
+                continue
+            written.append(
+                StoredVector(
+                    note_id=doc.note_id,
+                    content_hash=doc.content_hash,
+                    vector=np.asarray(vector, dtype=np.float32),
+                    model_id=embedder.model_id,
+                )
+            )
+        if written:
+            self._store.upsert(user_id, written)
+        return {vector.note_id for vector in written}
 
     # -- status and indexing ----------------------------------------------
 
@@ -126,13 +206,11 @@ class RetrievalService:
                 stale=total,
                 coverage=0.0,
             )
-        vectors = self._store.vectors(user_id, self._embedder.model_id)
+        signatures = self._store.signatures(user_id, self._embedder.model_id)
         indexed = sum(
             1
             for note_id, content_hash in hashes.items()
-            if note_id in vectors
-            and vectors[note_id].content_hash == content_hash
-            and vectors[note_id].model_id == self._embedder.model_id
+            if signatures.get(note_id) == content_hash
         )
         return RetrievalStatus(
             available=True,
@@ -152,69 +230,72 @@ class RetrievalService:
     ) -> IndexBatchResult:
         embedder = self._require_embedder()
         batch_limit = max(1, min(limit, MAX_INDEX_BATCH))
-        hashes = self._content.retrieval_hashes(user_id)
-        vectors = self._store.vectors(user_id, embedder.model_id)
-        stale_ids = [
-            note_id
-            for note_id, content_hash in hashes.items()
-            if note_id not in vectors
-            or vectors[note_id].content_hash != content_hash
-            or vectors[note_id].model_id != embedder.model_id
-        ]
-        batch_ids = stale_ids[:batch_limit]
-        documents = self._content.get_index_documents(user_id, batch_ids)
-        docs = [documents[note_id] for note_id in batch_ids if note_id in documents]
-        if docs:
-            embeddings = embedder.embed(
-                [_document_text(doc) for doc in docs],
-                purpose="index",
+        with self._index_guard(user_id):
+            hashes = self._content.retrieval_hashes(user_id)
+            signatures = self._store.signatures(user_id, embedder.model_id)
+            stale_ids = [
+                note_id
+                for note_id, content_hash in hashes.items()
+                if signatures.get(note_id) != content_hash
+            ]
+            batch_ids = stale_ids[:batch_limit]
+            documents = self._content.get_index_documents(user_id, batch_ids)
+            docs = [
+                documents[note_id]
+                for note_id in batch_ids
+                if note_id in documents
+            ]
+            written = self._embed_and_store(user_id, docs)
+            self._prune_once(user_id, embedder.model_id)
+            signatures = self._store.signatures(user_id, embedder.model_id)
+            indexed = sum(
+                1
+                for note_id, content_hash in hashes.items()
+                if signatures.get(note_id) == content_hash
             )
-            if any(
-                len(vector) != embedder.dimension for vector in embeddings
-            ):
-                raise RetrievalError(
-                    "the local embedding model returned an unexpected "
-                    f"vector dimension (expected {embedder.dimension})"
-                )
-            self._store.upsert(
-                user_id,
-                [
-                    StoredVector(
-                        note_id=doc.note_id,
-                        content_hash=doc.content_hash,
-                        vector=np.asarray(vector, dtype=np.float32),
-                        model_id=embedder.model_id,
-                    )
-                    for doc, vector in zip(docs, embeddings, strict=True)
-                ],
-            )
-        # The index is derived; vectors from a previous model generation are
-        # unusable once the current model has been selected successfully.
-        self._store.prune_other_models(user_id, embedder.model_id)
-        stored_ids = {doc.note_id for doc in docs}
-        # Writing vectors to the sidecar store does not touch note content, so
-        # the hashes read before the batch are still the authoritative set.
-        current_hashes = hashes
-        indexed = sum(
-            1
-            for note_id, content_hash in current_hashes.items()
-            if note_id in stored_ids
-            or (
-                note_id in vectors
-                and vectors[note_id].content_hash == content_hash
-                and vectors[note_id].model_id == embedder.model_id
-            )
-        )
         return IndexBatchResult(
-            processed=len(docs),
+            processed=len(written),
             indexed=indexed,
-            total=len(current_hashes),
-            remaining=max(0, len(current_hashes) - indexed),
+            total=len(hashes),
+            remaining=max(0, len(hashes) - indexed),
+            model_id=embedder.model_id,
+        )
+
+    def index_notes(
+        self,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+    ) -> IndexNotesResult:
+        """Index explicit notes, used by save-time write-through.
+
+        Only stale documents are embedded, and the response omits global totals
+        so a single-note save does not pay an O(notes) status scan.
+        """
+        embedder = self._require_embedder()
+        unique_ids = list(dict.fromkeys(note_ids))[:MAX_INDEX_NOTES]
+        with self._index_guard(user_id):
+            documents = self._content.get_index_documents(user_id, unique_ids)
+            signatures = self._store.signatures(
+                user_id,
+                embedder.model_id,
+                unique_ids,
+            )
+            stale = [
+                doc
+                for note_id, doc in documents.items()
+                if signatures.get(note_id) != doc.content_hash
+            ]
+            written = self._embed_and_store(user_id, stale)
+            self._prune_once(user_id, embedder.model_id)
+        return IndexNotesResult(
+            processed=len(written),
+            skipped=max(0, len(unique_ids) - len(written)),
             model_id=embedder.model_id,
         )
 
     def rebuild(self, user_id: UserId) -> RetrievalStatus:
-        self._store.clear(user_id)
+        with self._index_guard(user_id):
+            self._store.clear(user_id)
         return self.status(user_id)
 
     # -- search ------------------------------------------------------------

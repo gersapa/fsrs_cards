@@ -88,6 +88,9 @@ class RetrievalStatusOut(BaseModel):
     coverage: float
 
 
+MAX_INDEX_NOTES = 200
+
+
 class RetrievalIndexSchema(BaseModel):
     limit: int = Field(default=100, ge=1, le=200)
 
@@ -97,4 +100,14 @@ class RetrievalIndexOut(BaseModel):
     indexed: int
     total: int
     remaining: int
+    model_id: str
+
+
+class RetrievalIndexNotesSchema(BaseModel):
+    note_ids: list[UUID] = Field(min_length=1, max_length=MAX_INDEX_NOTES)
+
+
+class RetrievalIndexNotesOut(BaseModel):
+    processed: int
+    skipped: int
     model_id: str

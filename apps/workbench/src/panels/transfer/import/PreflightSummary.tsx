@@ -91,7 +91,7 @@ export function PreflightSummary({
               : null,
             inspection.header.deck ? `deck ${inspection.header.deck}` : null,
             (inspection.header.tags ?? []).length
-              ? `tags ${(inspection.header.tags ?? []).join("; ")}`
+              ? `tags ${(inspection.header.tags ?? []).join(", ")}`
               : null,
             inspection.header.separator_label
               ? `separator ${inspection.header.separator_label}`

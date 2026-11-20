@@ -40,9 +40,8 @@ describe("transfer behavior preferences", () => {
     vi.unstubAllGlobals();
   });
 
-  it("defaults the header on, semicolon tags, and Auto mode", () => {
+  it("defaults the header on and Auto mode", () => {
     expect(DEFAULT_TRANSFER_BEHAVIOR.csvFirstRowHeader).toBe(true);
-    expect(DEFAULT_TRANSFER_BEHAVIOR.csvTagSeparator).toBe("semicolon");
     expect(DEFAULT_TRANSFER_BEHAVIOR.csvHtmlMode).toBe("auto");
     expect(DEFAULT_TRANSFER_BEHAVIOR.csvExistingNotes).toBe("update");
     expect(DEFAULT_TRANSFER_BEHAVIOR.csvCreateMissingDecks).toBe(true);
@@ -57,7 +56,6 @@ describe("transfer behavior preferences", () => {
   it("normalizes malformed and out-of-range values", () => {
     const behavior = normalizeTransferBehavior({
       csvFirstRowHeader: "yes",
-      csvTagSeparator: "comma",
       csvHtmlMode: "maybe",
       csvExistingNotes: "replace",
       csvCreateMissingDecks: 1,
@@ -71,7 +69,6 @@ describe("transfer behavior preferences", () => {
       uworldNoteTypeMode: "choose",
     });
     expect(behavior.csvFirstRowHeader).toBe(true);
-    expect(behavior.csvTagSeparator).toBe("semicolon");
     expect(behavior.csvHtmlMode).toBe("auto");
     expect(behavior.csvExistingNotes).toBe("update");
     expect(behavior.csvCreateMissingDecks).toBe(true);
@@ -92,7 +89,6 @@ describe("transfer behavior preferences", () => {
       {
         ...DEFAULT_TRANSFER_BEHAVIOR,
         csvFirstRowHeader: false,
-        csvTagSeparator: "whitespace",
         csvExistingNotes: "duplicate",
         archiveMode: "merge",
         uworldNoteTypeMode: "existing",
@@ -102,7 +98,6 @@ describe("transfer behavior preferences", () => {
     expect(storage.values.get(TRANSFER_BEHAVIOR_KEY)).toBeTruthy();
     expect(loadTransferBehavior(storage)).toMatchObject({
       csvFirstRowHeader: false,
-      csvTagSeparator: "whitespace",
       csvExistingNotes: "duplicate",
       archiveMode: "merge",
       uworldNoteTypeMode: "existing",

@@ -1,8 +1,9 @@
 import type { ImportReport } from "@fsrs-cards/api-client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { exportedFileNotice } from "../../../platform/saveLocation";
 import { usePlatform, useServices } from "../../../shell/PanelServicesContext";
+import { useSemanticIndex } from "../../../shell/SemanticIndexProvider";
 import { formatCount } from "../export/exportModel";
 import styles from "../TransferPanel.module.css";
 
@@ -83,6 +84,15 @@ export function ImportResult({ report, onReview }: ImportResultProps) {
   const groups = report.groups ?? null;
   const reviewable = report.added + report.updated > 0;
   const counts = report.counts ?? {};
+  const semanticIndex = useSemanticIndex();
+  const refreshSemanticIndex = useRef(semanticIndex.refresh);
+  refreshSemanticIndex.current = semanticIndex.refresh;
+
+  useEffect(() => {
+    if (reviewable) {
+      void refreshSemanticIndex.current();
+    }
+  }, [reviewable]);
 
   const summaryBits = [
     FORMAT_LABELS[report.format] ?? report.format,
@@ -214,6 +224,24 @@ export function ImportResult({ report, onReview }: ImportResultProps) {
           {report.rolled_back
             ? "Import cancelled. No changes were made."
             : "Import cancelled. Notes already committed remain."}
+        </p>
+      ) : null}
+
+      {reviewable &&
+      semanticIndex.state.counts.available &&
+      semanticIndex.state.buildReason === "backlog" ? (
+        <p className={styles.warning} data-testid="import-semantic-index">
+          {semanticIndex.state.counts.stale.toLocaleString()} notes are waiting
+          for the semantic index.{" "}
+          <button
+            type="button"
+            className={styles.linkButton}
+            onClick={() =>
+              events.emit("browse.semanticIndexRequested", {})
+            }
+          >
+            Open semantic index
+          </button>
         </p>
       ) : null}
 

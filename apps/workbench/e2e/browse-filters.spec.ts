@@ -63,7 +63,9 @@ test("sidebar filter sections drag into a new order and remember it", async ({
   };
   await openBrowse();
   const filters = page.getByLabel("Browse filters");
-  const headers = filters.locator("[data-browse-section-title]");
+  const headers = filters.locator(
+    "[data-browse-section-title][draggable='true']",
+  );
   await expect(headers).toHaveCount(5);
   const order = async () =>
     (await headers.allInnerTexts()).map((text) =>
@@ -150,7 +152,9 @@ test("sidebar filter sections drag into a new order and remember it", async ({
   await dragSection("Tags", "Card State");
   await openBrowse();
   const reopened = page.getByLabel("Browse filters");
-  const reloaded = reopened.locator("[data-browse-section-title]");
+  const reloaded = reopened.locator(
+    "[data-browse-section-title][draggable='true']",
+  );
   await expect
     .poll(
       async () =>
@@ -165,7 +169,7 @@ test("sidebar filter sections drag into a new order and remember it", async ({
   ).toHaveAttribute("aria-expanded", "false");
 });
 
-test("section titles reset the search and pin to the full collection", async ({
+test("section headers toggle and the reset icon clears the search and pin", async ({
   page,
   request,
 }) => {
@@ -194,41 +198,44 @@ test("section titles reset the search and pin to the full collection", async ({
   await expect(browse).toBeVisible();
   const filters = browse.getByLabel("Browse filters");
   const search = browse.getByLabel("Search cards");
-  const resetTitle = filters.getByRole("button", {
-    name: "Flags: show all cards",
+  const flagsTitle = filters.getByRole("button", {
+    name: "Flags",
+    exact: true,
   });
   const flagsToggle = filters.getByRole("button", { name: /Flags section$/ });
+  const resetFlags = filters.getByTestId("browse-section-reset-flags");
 
-  // The clickable title shows a pointer; the grip shows the drag affordance.
-  await expect(resetTitle).toHaveCSS("cursor", "pointer");
-  await expect(resetTitle.locator("span")).toHaveCSS("cursor", "grab");
+  await expect(flagsTitle).toHaveCSS("cursor", "pointer");
+  await expect(flagsTitle.locator("span")).toHaveCSS("cursor", "grab");
 
   await search.fill(String(stamp));
   await search.press("Enter");
   await expect(search).toHaveValue(String(stamp));
 
-  // A title click clears the typed query and returns to the whole collection.
-  await resetTitle.click();
+  // The reset icon clears the typed query and shows the whole collection.
+  await resetFlags.click();
+  await expect(search).toHaveValue("");
+  await expect(resetFlags).toBeDisabled();
+
+  // The header itself toggles the section and never clears the query.
+  await expect(flagsToggle).toHaveAttribute("aria-expanded", "true");
+  await flagsTitle.click();
+  await expect(flagsToggle).toHaveAttribute("aria-expanded", "false");
+  await flagsTitle.click();
+  await expect(flagsToggle).toHaveAttribute("aria-expanded", "true");
   await expect(search).toHaveValue("");
 
-  // With nothing to clear, a title click is inert: it neither changes the query
-  // nor collapses the section.
-  await expect(flagsToggle).toHaveAttribute("aria-expanded", "true");
-  await resetTitle.click();
-  await expect(flagsToggle).toHaveAttribute("aria-expanded", "true");
-  await expect(search).toHaveValue("");
-
-  // The chevron is the only control that collapses a section; it never clears.
+  // The chevron toggles as well.
   await search.fill(String(stamp));
   await search.press("Enter");
   await flagsToggle.click();
   await expect(flagsToggle).toHaveAttribute("aria-expanded", "false");
   await expect(search).toHaveValue(String(stamp));
 
-  // A title click also releases the pinned scope.
+  // The reset icon also releases a pinned scope.
   await browse.getByTestId("browse-pin-search").click();
   await expect(browse.getByTestId("browse-pin-bar")).toBeVisible();
-  await filters.getByRole("button", { name: "Tags: show all cards" }).click();
+  await filters.getByTestId("browse-section-reset-tags").click();
   await expect(browse.getByTestId("browse-pin-bar")).toHaveCount(0);
   await expect(search).toHaveValue("");
 });
@@ -284,7 +291,7 @@ test("Untagged selects notes with no tags and inverts with Alt", async ({
   await expect(untagged).toHaveAttribute("aria-pressed", "true");
 
   // Ctrl-click ANDs the filter so the seeded rows stay deterministic.
-  await filters.getByRole("button", { name: "Flags: show all cards" }).click();
+  await filters.getByTestId("browse-section-reset-flags").click();
   await search.fill(String(stamp));
   await search.press("Enter");
   await untagged.click({ modifiers: ["Control"] });
@@ -293,7 +300,7 @@ test("Untagged selects notes with no tags and inverts with Alt", async ({
   await expect(row("A")).toHaveCount(0);
 
   // Alt-click means "has at least one tag", not a double negation.
-  await filters.getByRole("button", { name: "Flags: show all cards" }).click();
+  await filters.getByTestId("browse-section-reset-flags").click();
   await search.fill(String(stamp));
   await search.press("Enter");
   await untagged.click({ modifiers: ["Alt"] });
@@ -386,3 +393,123 @@ test("facet rows build a multi-select filter", async ({ page }) => {
   ).toHaveAttribute("aria-pressed", "true");
 });
 
+
+test("the filter sidebar collapses and expands all sections and remembers it", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await openActivityPanel(page, "Browse", "Browse");
+  const browse = page.getByTestId("browse-panel");
+  const filters = browse.getByLabel("Browse filters");
+  const headers = filters.locator("[data-browse-section-title]");
+  await expect(headers).toHaveCount(7);
+  const chevrons = filters.locator(
+    "[data-browse-section-header] button[aria-expanded]",
+  );
+  await expect(chevrons).toHaveCount(7);
+
+  const toggle = filters.getByTestId("browse-sections-toggle");
+  // Leave the stack in a known expanded state first.
+  if (
+    (await toggle.getAttribute("aria-label")) === "Expand all sections"
+  ) {
+    await toggle.click();
+  }
+  await expect(toggle).toHaveAttribute(
+    "aria-label",
+    "Collapse all sections",
+  );
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-label", "Expand all sections");
+  for (const chevron of await chevrons.all()) {
+    await expect(chevron).toHaveAttribute("aria-expanded", "false");
+  }
+
+  // Collapse persists across a workbench reload.
+  await page.reload();
+  await openActivityPanel(page, "Browse", "Browse");
+  const reloaded = page.getByTestId("browse-panel");
+  const reloadedFilters = reloaded.getByLabel("Browse filters");
+  await expect(
+    reloadedFilters.getByTestId("browse-sections-toggle"),
+  ).toHaveAttribute("aria-label", "Expand all sections");
+
+  // Expand all leaves a usable stack for the rest of the suite.
+  await reloadedFilters.getByTestId("browse-sections-toggle").click();
+  for (const chevron of await reloadedFilters
+    .locator("[data-browse-section-header] button[aria-expanded]")
+    .all()) {
+    await expect(chevron).toHaveAttribute("aria-expanded", "true");
+  }
+});
+
+test("the Tags tree keeps every tag and scrolls the whole section stack", async ({
+  page,
+}) => {
+  const tags = Array.from({ length: 350 }, (_, index) => ({
+    name: `uworld::topic::t${String(index).padStart(3, "0")}`,
+    note_count: 1,
+  }));
+  await page.route("**/v1/tags*", (route) =>
+    route.fulfill({ json: tags }),
+  );
+
+  await page.goto("/");
+  await openActivityPanel(page, "Browse", "Browse");
+  const browse = page.getByTestId("browse-panel");
+  const filters = browse.getByLabel("Browse filters");
+  const tagsTitle = filters.getByRole("button", {
+    name: "Tags",
+    exact: true,
+  });
+  const tagsChevron = filters.getByRole("button", {
+    name: /Tags section$/,
+  });
+  if ((await tagsChevron.getAttribute("aria-expanded")) === "false") {
+    await tagsTitle.click();
+  }
+  await expect(tagsChevron).toHaveAttribute("aria-expanded", "true");
+
+  // The old 300-tag cap is gone: a row beyond it is in the tree.
+  await expect(filters.getByText("t349 (1)", { exact: true })).toHaveCount(1);
+
+  const body = tagsTitle
+    .locator("xpath=ancestor::section[1]")
+    .locator("[data-browse-section-body]");
+  const bodyMetrics = await body.evaluate((element) => ({
+    overflowY: getComputedStyle(element).overflowY,
+    scrollHeight: element.scrollHeight,
+    clientHeight: element.clientHeight,
+  }));
+  expect(bodyMetrics.overflowY).toBe("visible");
+  expect(bodyMetrics.scrollHeight).toBeLessThanOrEqual(
+    bodyMetrics.clientHeight + 1,
+  );
+
+  // One scroller for the whole stack, below the fixed search/control row.
+  const stack = filters.getByTestId("browse-filter-stack");
+  const stackMetrics = await stack.evaluate((element) => ({
+    overflowY: getComputedStyle(element).overflowY,
+    scrollHeight: element.scrollHeight,
+    clientHeight: element.clientHeight,
+  }));
+  expect(stackMetrics.overflowY).toBe("auto");
+  expect(stackMetrics.scrollHeight).toBeGreaterThan(stackMetrics.clientHeight);
+
+  // Section headers stay pinned while their content scrolls.
+  const header = tagsTitle.locator("xpath=..");
+  const headerStyle = await header.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      position: style.position,
+      top: style.top,
+      zIndex: style.zIndex,
+      background: style.backgroundColor,
+    };
+  });
+  expect(headerStyle.position).toBe("sticky");
+  expect(headerStyle.top).toBe("0px");
+  expect(headerStyle.zIndex).not.toBe("auto");
+  expect(headerStyle.background).not.toBe("rgba(0, 0, 0, 0)");
+  expect(headerStyle.background).not.toBe("transparent");
+});

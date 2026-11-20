@@ -325,10 +325,19 @@ Note types are user-editable schemas (ADR 0032/0033). Therefore:
   (`<library>.assistant-index.sqlite`). Hosted uses a user-scoped `retrieval_documents`
   table with a portable `LargeBinary` vector. `pgvector`, `sqlite-vec`, and database FTS
   are later optimizations with their own ADR.
-- **Lifecycle.** A note's `content_hash` makes its vector stale. `POST /v1/retrieval/index`
-  processes a bounded batch; the workbench loops with progress and cancel. No background
-  worker and no hidden sweep. Embedding runs outside the write transaction; a second short
-  UnitOfWork upserts with a compare-and-set on `content_hash`.
+- **Lifecycle.** A note's `content_hash` makes its vector stale.
+  `POST /v1/retrieval/index` processes a bounded batch and
+  `POST /v1/retrieval/index-notes` indexes explicit notes for save-time write-through.
+  The workbench maintains the index while it is open and idle: after 60 s without input it
+  embeds 20 notes per batch, pauses for an active review session, and caps each idle window
+  at 5 minutes or 500 notes. A 1,000-note backlog or a changed `model_id` requires an
+  explicit build. There is no server worker; indexing stops when the app closes (ADR 0161).
+  Embedding runs outside the write transaction. Both index paths re-read the document after
+  embedding and skip a note whose hash changed, so a vector is never written for text that
+  changed while it was being embedded; the store itself remains last-write-wins. Index
+  requests are serialized per user and return `409 retrieval_busy` when another request is
+  running. `GET /status` and `POST /index` read hash-only signatures rather than vector
+  payloads.
 - **Status.** `GET /v1/retrieval/status` reports coverage and the model; search results
   carry a partial-index note. Rebuild never touches notes.
 - **Suggestions.** `POST /v1/retrieval/suggest` embeds an unsaved draft with the index's
@@ -398,6 +407,7 @@ POST   /v1/retrieval/search
 POST   /v1/retrieval/suggest
 GET    /v1/retrieval/status
 POST   /v1/retrieval/index
+POST   /v1/retrieval/index-notes
 POST   /v1/retrieval/rebuild
 POST   /v1/automation-tokens
 GET    /v1/automation-tokens

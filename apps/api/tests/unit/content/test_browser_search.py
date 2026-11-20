@@ -23,6 +23,7 @@ def row(**overrides: object) -> BrowserRow:
         card_id=CARD,
         card_definition_id=UUID("00000000-0000-4000-8000-0000000000cc"),
         note_id=NOTE,
+        guid="01900000-0000-7000-8000-0000000000bb",
         note_type="basic",
         note_type_name="Basic",
         template="card-1",
@@ -36,7 +37,7 @@ def row(**overrides: object) -> BrowserRow:
         sort_field_name="front",
         sort_field="Capital of France?",
         answer="Paris",
-        tags=("geography", "geo::europe"),
+        tags=("geography", "geo::europe", "high yield, boards"),
         state=0,
         due=NOW + timedelta(days=2),
         reps=0,
@@ -89,6 +90,7 @@ def test_field_and_tag_and_deck_and_note_type_terms() -> None:
     assert matches("tag:geo")
     assert matches("tag:geography")
     assert matches("tag:geo::europe")
+    assert matches('tag:"high yield, boards"')
     assert not matches("tag:history")
     assert matches("deck:Default")
     assert matches("deck:Spanish")

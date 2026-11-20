@@ -120,12 +120,11 @@ describe("table export requests", () => {
     expect(body.note_type).toBeNull();
     expect(body.include_note_type).toBe(true);
     expect(body.delimiter).toBe("\t");
-    expect(body.tag_separator).toBe("semicolon");
   });
 
   it("keeps the choice for one note type and passes every column", () => {
     const options = {
-      ...defaultExportOptions(","),
+      ...defaultExportOptions("|"),
       noteType: "basic",
       includeNoteType: true,
       includeDeck: true,
@@ -134,7 +133,6 @@ describe("table export requests", () => {
       includePriority: true,
       includeRetention: true,
       html: false,
-      tagSeparator: "whitespace" as const,
     };
     const body = buildNotesTableRequest(options, scope);
     expect(body.note_type).toBe("basic");
@@ -145,14 +143,13 @@ describe("table export requests", () => {
     expect(body.include_priority).toBe(true);
     expect(body.include_retention).toBe(true);
     expect(body.html).toBe(false);
-    expect(body.delimiter).toBe(",");
-    expect(body.tag_separator).toBe("whitespace");
+    expect(body.delimiter).toBe("|");
   });
 
   it("builds a cards table with only the render options", () => {
     expect(
-      buildCardsTableRequest({ delimiter: ";", html: false }, scope),
-    ).toEqual({ scope, delimiter: ";", html: false });
+      buildCardsTableRequest({ delimiter: "|", html: false }, scope),
+    ).toEqual({ scope, delimiter: "|", html: false });
   });
 });
 
@@ -276,8 +273,8 @@ describe("export filenames", () => {
       "Medicine-Cardiology-notes-20261119.tsv",
     );
     expect(
-      exportFileName({ ...base, format: "cards", delimiter: "," }),
-    ).toBe("Medicine-Cardiology-cards-20261119.csv");
+      exportFileName({ ...base, format: "cards", delimiter: "|" }),
+    ).toBe("Medicine-Cardiology-cards-20261119.txt");
     expect(exportFileName({ ...base, format: "fszc" })).toBe(
       "uworld_step1_2026_20261119.fszc",
     );

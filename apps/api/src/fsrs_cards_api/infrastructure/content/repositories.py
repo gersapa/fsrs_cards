@@ -2689,6 +2689,7 @@ _BROWSER_RECORD_COLUMNS = (
     browser_cards.c.card_id,
     browser_cards.c.card_definition_id,
     browser_cards.c.note_id,
+    notes.c.guid.label("note_guid"),
     browser_cards.c.note_type_id,
     browser_cards.c.deck_id,
     browser_cards.c.template_key,
@@ -2786,6 +2787,17 @@ class SqlBrowserRepository:
         )
 
     @staticmethod
+    def _projection_from() -> Any:
+        """The browser projection joined to the note it belongs to."""
+        return browser_cards.join(
+            notes,
+            and_(
+                notes.c.user_id == browser_cards.c.user_id,
+                notes.c.note_id == browser_cards.c.note_id,
+            ),
+        )
+
+    @staticmethod
     def _where_clause(user_id: UserId) -> tuple[Any, ...]:
         return (
             cards.c.user_id == user_id,
@@ -2811,6 +2823,7 @@ class SqlBrowserRepository:
             card_templates.c.key.label("template_key"),
             card_templates.c.name.label("template_name"),
             card_templates.c.ordinal.label("template_ordinal"),
+            notes.c.guid.label("note_guid"),
             notes.c.note_type_id,
             notes.c.deck_id,
             notes.c.fields,
@@ -2831,6 +2844,7 @@ class SqlBrowserRepository:
             card_id=row["card_id"],
             card_definition_id=row["card_definition_id"],
             note_id=row["note_id"],
+            guid=str(row["note_guid"]),
             note_type_id=row["note_type_id"],
             deck_id=row["deck_id"],
             template_key=str(row["template_key"]),
@@ -2890,9 +2904,9 @@ class SqlBrowserRepository:
 
     def list_for_user(self, user_id: UserId) -> Sequence[BrowserRecord]:
         rows = self._session.execute(
-            select(*_BROWSER_RECORD_COLUMNS).where(
-                browser_cards.c.user_id == user_id
-            )
+            select(*_BROWSER_RECORD_COLUMNS)
+            .select_from(self._projection_from())
+            .where(browser_cards.c.user_id == user_id)
         ).mappings()
         return [self._browser_record(row) for row in rows]
 
@@ -3019,6 +3033,7 @@ class SqlBrowserRepository:
             card_id=row.card_id,
             card_definition_id=row.card_definition_id,
             note_id=row.note_id,
+            guid=str(row.note_guid),
             note_type_id=row.note_type_id,
             deck_id=row.deck_id,
             template_key=str(row.template_key),
@@ -3065,7 +3080,9 @@ class SqlBrowserRepository:
         rows = {
             row["card_id"]: row
             for row in self._session.execute(
-                select(*_BROWSER_RECORD_COLUMNS).where(
+                select(*_BROWSER_RECORD_COLUMNS)
+                .select_from(self._projection_from())
+                .where(
                     browser_cards.c.user_id == user_id,
                     browser_cards.c.card_id.in_(list(card_ids)),
                 )

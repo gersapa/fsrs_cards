@@ -37,6 +37,7 @@ export type BrowseMenuActionId =
   | "undo"
   | "redo"
   | "select-all"
+  | "select-matching"
   | "select-none"
   | "invert-selection"
   | "select-notes"
@@ -52,6 +53,8 @@ export type BrowseMenuActionId =
   | "priority"
   | "retention"
   | "filters-toggle"
+  | "collapse-sections"
+  | "expand-sections"
   | "live-toggle"
   | "match-case-toggle"
   | "filter-pin"
@@ -165,6 +168,8 @@ export interface BrowseMenuContext {
   cardCount: number;
   noteCount: number;
   allSelected: boolean;
+  /** Every card matching the search, not just the visible page, is selected. */
+  matchSet?: boolean;
   allSuspended: boolean;
   anySuspended: boolean;
   allBuried: boolean;
@@ -189,6 +194,10 @@ export interface BrowseMenuContext {
   semanticTotal: number;
   indexing: boolean;
   filtersVisible: boolean;
+  /** At least one filter-sidebar section is expanded. */
+  anySectionExpanded?: boolean;
+  /** At least one filter-sidebar section is collapsed. */
+  anySectionCollapsed?: boolean;
   editorOpen: boolean;
   editorDock: "bottom" | "right";
   editorNoteId: string | null;
@@ -285,10 +294,24 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
           shortcut: "Ctrl+A",
           disabled: context.rowCount === 0,
         }),
+        ...(context.total > context.rowCount && !context.matchSet
+          ? [
+              item(
+                "select-matching",
+                `Select All ${context.total} Matching`,
+                {
+                  disabled: !idle,
+                  description:
+                    "Selects every matching card across pages; the table keeps showing one page.",
+                },
+              ),
+            ]
+          : []),
         item("select-none", "Select None", { disabled: cards === 0 }),
         item("invert-selection", "Invert Selection", {
           shortcut: "Ctrl+Alt+S",
-          disabled: context.rowCount === 0,
+          disabled:
+            context.rowCount === 0 || context.matchSet === true,
         }),
         soon(
           "select-notes",
@@ -312,6 +335,12 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
         item("filters-toggle", "Toggle Sidebar", {
           checked: context.filtersVisible,
         }),
+        item("collapse-sections", "Collapse All Sections", {
+          disabled: !idle || !context.anySectionExpanded,
+        }),
+        item("expand-sections", "Expand All Sections", {
+          disabled: !idle || !context.anySectionCollapsed,
+        }),
         separator,
         item("live-toggle", "Live Search", { checked: context.liveSearch }),
         item("match-case-toggle", "Match Case", {
@@ -328,8 +357,8 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
         item("semantic-focus", "Focus Meaning Search", {
           disabled: !context.semanticAvailable,
         }),
-        item("semantic-index", "Index Semantic Library", {
-          disabled: !context.semanticAvailable || context.indexing,
+        item("semantic-index", "Semantic Index…", {
+          disabled: !context.semanticAvailable,
           hint: `${context.semanticIndexed}/${context.semanticTotal}`,
         }),
         item("search-save", "Save Search…", {
@@ -358,10 +387,10 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
           checked: context.editorOpen,
         }),
         item("editor-window", "Open Editor in Window", {
-          disabled: context.editorNoteId === null,
+          disabled: context.editorNoteId === null || context.matchSet === true,
         }),
         item("editor-detach", "Detach Editor to Notes Pane", {
-          disabled: context.editorNoteId === null,
+          disabled: context.editorNoteId === null || context.matchSet === true,
         }),
         separator,
         soon(
@@ -378,13 +407,18 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
       label: BROWSE_MENU_LABELS.notes,
       entries: [
         item("note-add", "Add Note…"),
-        item("note-edit", "Edit Note", { disabled: cards === 0 }),
+        item("note-edit", "Edit Note", {
+          disabled: cards === 0 || context.matchSet === true,
+          description: context.matchSet
+            ? "Edit a visible page row; a whole-match selection has no single row."
+            : undefined,
+        }),
         item("note-edit-panel", "Edit in Notes Panel", {
-          disabled: notes !== 1,
+          disabled: notes !== 1 || context.matchSet === true,
         }),
         item("note-copy", "Copy Note", {
           shortcut: "Ctrl+Alt+E",
-          disabled: !idle || notes !== 1,
+          disabled: !idle || notes !== 1 || context.matchSet === true,
         }),
         separator,
         item("tags-add", "Add Tags…", {
@@ -456,14 +490,33 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
         }),
         item("reschedule", "Reschedule…", {
           shortcut: "Ctrl+Alt+Shift+D",
-          disabled: !idle || cards === 0 || !context.anyNonNew,
-          hint: context.anyNonNew ? undefined : "new cards",
+          disabled:
+            !idle || cards === 0 || !context.anyNonNew || context.matchSet === true,
+          hint: context.matchSet
+            ? "page selection"
+            : context.anyNonNew
+              ? undefined
+              : "new cards",
+          description: context.matchSet
+            ? "Rescheduling needs each card's due state; select rows on this page."
+            : undefined,
         }),
         ...(context.allowHistoryReschedule
           ? [
               item("reschedule-history", "Reschedule from History…", {
-                disabled: !idle || cards === 0 || !context.anyNonNew,
-                hint: context.anyNonNew ? undefined : "new cards",
+                disabled:
+                  !idle ||
+                  cards === 0 ||
+                  !context.anyNonNew ||
+                  context.matchSet === true,
+                hint: context.matchSet
+                  ? "page selection"
+                  : context.anyNonNew
+                    ? undefined
+                    : "new cards",
+                description: context.matchSet
+                  ? "Rescheduling needs each card's due state; select rows on this page."
+                  : undefined,
               }),
             ]
           : []),
@@ -503,7 +556,7 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
         }),
         item("priority", "Priority", {
           submenu: "priority",
-          disabled: !idle || cards !== 1,
+          disabled: !idle || cards !== 1 || context.matchSet === true,
           hint:
             context.activePriority === null
               ? undefined
@@ -511,7 +564,7 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
         }),
         item("retention", "Retention", {
           submenu: "retention",
-          disabled: !idle || cards !== 1,
+          disabled: !idle || cards !== 1 || context.matchSet === true,
           hint:
             context.activeRetention === null
               ? "inherit"
@@ -519,7 +572,7 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
         }),
         item("card-info", "Card Info", {
           shortcut: "Ctrl+Alt+I",
-          disabled: cards !== 1,
+          disabled: cards !== 1 || context.matchSet === true,
         }),
       ],
     },
@@ -562,7 +615,7 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
           disabled: !idle || (notes === 0 && !context.hasQuery),
         }),
         item("assistant-related", "Find Related Notes", {
-          disabled: !idle || notes !== 1,
+          disabled: !idle || notes !== 1 || context.matchSet === true,
         }),
         separator,
         item("assistant-open", "Open Assistant"),

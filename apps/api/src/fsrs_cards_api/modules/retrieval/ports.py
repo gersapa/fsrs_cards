@@ -34,6 +34,19 @@ class TextEmbedder(Protocol):
 class RetrievalStore(Protocol):
     """Derived vector storage; never canonical note data."""
 
+    def signatures(
+        self,
+        user_id: UserId,
+        model_id: str,
+        note_ids: Sequence[UUID] | None = None,
+    ) -> Mapping[UUID, str]:
+        """Stored content hashes without loading vector payloads.
+
+        ``note_ids=None`` returns every row for the user/model; an explicitly
+        empty sequence returns nothing.
+        """
+        ...
+
     def vectors(
         self,
         user_id: UserId,

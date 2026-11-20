@@ -32,10 +32,10 @@ test("the import report downloads its full log and opens a group in the Browser"
   await expect(transfer).toBeVisible();
 
   await transfer.getByTestId("import-file-input").setInputFiles({
-    name: "report.csv",
-    mimeType: "text/csv",
+    name: "report.tsv",
+    mimeType: "text/tab-separated-values",
     buffer: Buffer.from(
-      "front,back\nreport question 1,answer 1\nreport question 2,answer 2\nreport question 3,answer 3\n",
+      "front\tback\nreport question 1\tanswer 1\nreport question 2\tanswer 2\nreport question 3\tanswer 3\n",
     ),
   });
   await expect(transfer.getByTestId("mapping-preview")).toBeVisible();

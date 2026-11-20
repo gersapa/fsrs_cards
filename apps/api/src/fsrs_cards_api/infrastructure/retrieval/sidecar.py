@@ -44,6 +44,40 @@ class SqliteSidecarStore:
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self._path)
 
+    def signatures(
+        self,
+        user_id: UserId,
+        model_id: str,
+        note_ids: Sequence[UUID] | None = None,
+    ) -> Mapping[UUID, str]:
+        if note_ids is not None and not note_ids:
+            return {}
+        base = (
+            "SELECT note_id, content_hash FROM retrieval_documents "
+            "WHERE user_id = ? AND model_id = ?"
+        )
+        with self._connect() as connection:
+            if note_ids is None:
+                rows = connection.execute(
+                    base, (str(user_id), model_id)
+                ).fetchall()
+            else:
+                rows = []
+                for start in range(0, len(note_ids), 500):
+                    chunk = note_ids[start : start + 500]
+                    placeholders = ", ".join("?" for _ in chunk)
+                    rows.extend(
+                        connection.execute(
+                            f"{base} AND note_id IN ({placeholders})",
+                            (
+                                str(user_id),
+                                model_id,
+                                *(str(note_id) for note_id in chunk),
+                            ),
+                        ).fetchall()
+                    )
+        return {UUID(str(row[0])): str(row[1]) for row in rows}
+
     def vectors(
         self,
         user_id: UserId,

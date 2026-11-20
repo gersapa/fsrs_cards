@@ -51,7 +51,6 @@ import {
 } from "./quickSearchResults";
 import {
   getRetrievalStatusLite,
-  indexSemanticBatch,
   searchSemantic,
   type RetrievalStatusLite,
 } from "./retrievalAdapter";
@@ -103,7 +102,6 @@ export function QuickSearchPanel(_props: PanelProps) {
   const [anchorIndex, setAnchorIndex] = useState(-1);
   const [matchCase, setMatchCaseState] = useState(() => getMatchCase());
   const [retrieval, setRetrieval] = useState<RetrievalStatusLite | null>(null);
-  const [indexing, setIndexing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
   const [preview, setPreview] = useState<PreviewState | null>(null);
@@ -601,44 +599,6 @@ export function QuickSearchPanel(_props: PanelProps) {
     });
   }
 
-  async function indexNow() {
-    if (indexing) {
-      return;
-    }
-    setIndexing(true);
-    setError(null);
-    try {
-      let remaining = Math.max(1, retrieval?.total ?? 1);
-      while (remaining > 0) {
-        const batch = await indexSemanticBatch(
-          client,
-          searchPrefs.indexBatchSize,
-        );
-        if (!batch) {
-          break;
-        }
-        setRetrieval((current) =>
-          current
-            ? {
-                ...current,
-                indexed: batch.indexed,
-                total: batch.total,
-                coverage: batch.total > 0 ? batch.indexed / batch.total : 1,
-              }
-            : current,
-        );
-        remaining = batch.remaining;
-        if (batch.processed <= 0) {
-          break;
-        }
-      }
-      await refreshRetrieval();
-      setRefreshToken((value) => value + 1);
-    } finally {
-      setIndexing(false);
-    }
-  }
-
   const resultCount = results.length;
   const selectedCount = selectedIds.size;
   const showEmptyHint =
@@ -731,16 +691,9 @@ export function QuickSearchPanel(_props: PanelProps) {
         {showSemanticHint ? (
           <div className={styles.semanticHint}>
             <span>
-              Semantic index: {retrieval.indexed}/{retrieval.total}
+              Semantic index: {retrieval.indexed}/{retrieval.total} — updates
+              in the background. Manage it in Browser.
             </span>
-            <button
-              type="button"
-              className={styles.indexButton}
-              disabled={indexing}
-              onClick={() => void indexNow()}
-            >
-              {indexing ? "Indexing…" : "Index now"}
-            </button>
           </div>
         ) : null}
 

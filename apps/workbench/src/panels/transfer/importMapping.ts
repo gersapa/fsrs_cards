@@ -372,13 +372,6 @@ export function assignedColumns(mapping: ColumnMapping): Set<number> {
   return assigned;
 }
 
-export function splitTags(value: string): string[] {
-  return value
-    .split(/[;,]/)
-    .map((tag) => tag.trim())
-    .filter(Boolean);
-}
-
 export function parseRetention(value: string): number | null {
   const raw = value.trim();
   if (!raw) {

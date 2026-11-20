@@ -1,6 +1,6 @@
 ---
 title: "Import and export"
-summary: "One file-first Import surface for CSV/TSV, collection and deck archives, split sets, and UWorld containers, and one five-format Export surface with a shared scope, live summary, and unified reports."
+summary: "One file-first Import surface for Tab/Pipe-delimited text, archives, split sets, and UWorld containers, plus a five-format Export surface with shared scope, live summary, and unified reports."
 status: "Active"
 date: "2026-11-19"
 ---
@@ -20,7 +20,7 @@ anything is written.
 
 | Format | Direction | What it carries |
 |---|---|---|
-| CSV / TSV / delimited text | import and export | One row per note, mixed note types and decks, optional GUID, tags, priority, retention, note type, and deck columns |
+| Tab/Pipe-delimited text | import and export | One row per note, mixed note types and decks, optional GUID, tags, priority, retention, note type, and deck columns. Fields use Tab or Pipe; tags always use commas |
 | Collection archive (`.fsz`) | import and export | Every non-secret table plus referenced media bytes, tags, and descriptions |
 | Deck archive (`.fszd`) | import and export | The same sections scoped to one deck subtree or note set, plus referenced media |
 | UWorld container (`.fszc`) | import and export | A version 2 container with an embedded note type, records, tags, priority/retention, and referenced media |
@@ -28,7 +28,8 @@ anything is written.
 
 Notes JSON (`fsrs-cards-notes`) is retired. A legacy payload returns a clear error. The
 notes table is the UI text path; the legacy `/v1/export/csv` Q&A route remains for
-automation. Library JSON remains available to automation clients.
+automation and uses Tab by default (Pipe is the alternative). Library JSON remains available
+to automation clients.
 
 ## Import
 
@@ -42,12 +43,12 @@ works. The panel detects whether the first non-blank row looks like column names
 **First row contains column names** accordingly; a leading blank line or a question-like
 first row is treated as data. The toggle remains visible so you can override the detection.
 
-Behavior settings are remembered for this profile: the first-row header toggle, tag
-separator, HTML mode, existing-note mode, create-missing-decks, match scope, default
-priority and retention, archive mode, learning-progress choice, update conditions, and
-UWorld note-type mode. The destination, tag text, and field mapping are per run.
+Behavior settings are remembered for this profile: the first-row header toggle, HTML mode,
+existing-note mode, create-missing-decks, match scope, default priority and retention,
+archive mode, learning-progress choice, update conditions, and UWorld note-type mode. The
+destination, tag text, and field mapping are per run.
 
-### CSV and delimited text
+### Delimited text
 
 - **First row contains column names** is on by default.
 - One shared **positional** mapping applies to every note type: regular column N feeds field
@@ -60,8 +61,10 @@ UWorld note-type mode. The destination, tag text, and field mapping are per run.
   name. For a new profile, prefer a deck archive because it carries the note type
   definitions.
 - `#key:value` header lines are editable hints. They can declare the separator, note type,
-  deck, tags, columns, HTML, tag separator, and special-column numbers.
-- Tag separator is Semicolon (default) or Whitespace.
+  deck, tags, columns, HTML, and special-column numbers. The separator is Tab or Pipe.
+- Tags always use commas. A tag that contains a comma, double quote, or line break is
+  written in double quotes with internal quotes doubled, for example
+  `cardio, "high yield, boards"`. The `::` hierarchy is unchanged.
 - HTML is auto-detected, with an editable toggle.
 - Existing notes are handled by **Update**, **Preserve**, or **Duplicate**. Preserve is the
   former “ignore” mode. In Duplicate mode, a supplied GUID that already exists is skipped
@@ -71,8 +74,10 @@ UWorld note-type mode. The destination, tag text, and field mapping are per run.
   templates), the row updates that note under its own type. An incompatible type is a GUID
   conflict. Otherwise the note type’s first field is matched within the scope.
 - Priority is 1–5. Retention accepts `90`, `90%`, or `0.90`; the export writes `90%`.
-- Files are UTF-8/BOM tolerant, with comments, RFC-style quoting, delimiter detection,
-  short rows padded, extra cells ignored, and blank lines skipped.
+- Files are UTF-8/BOM tolerant, with comments, RFC-style quoting, Tab/Pipe detection,
+  short rows padded, extra cells ignored, and blank lines skipped. A comma-, semicolon-,
+  colon-, or space-delimited file previews as one column with a conversion warning; export
+  it as Tab or Pipe first.
 - Missing deck paths are created. Unknown note types and an empty first field are row
   errors.
 - The mapping section is two lists: **Special columns** on the left and the note type's
@@ -229,7 +234,7 @@ names the current part.
 
 The stages are **Uploading**, **Reading**, **Preparing media**, **Importing records**,
 **Import complete**, **Import cancelled**, and **Import failed**. Cancel is cooperative: it
-stops between rows or media assets. A cancelled CSV import rolls back its single transaction
+stops between rows or media assets. A cancelled delimited import rolls back its single transaction
 and reports “No changes were made”; a cancelled archive or container keeps what was already
 committed and reports the partial count.
 
@@ -277,7 +282,7 @@ The result is a unified **New / Updated / Skipped / Failed** report:
 - **Show in Browser** opens the Browser on that group’s note IDs and replaces its filter.
   The Browser loads at most 200 IDs; when the group is larger, the first 200 open with a
   notice and the full log remains downloadable.
-- A cancelled CSV import reports that no changes were made and keeps the file and options
+- A cancelled delimited import reports that no changes were made and keeps the file and options
   ready to retry.
 
 ## Export
@@ -316,7 +321,8 @@ the folder.
 ### Notes table
 
 The notes table supports every scope. It writes a visible header plus `#separator`, `#html`,
-`#tags`, `#guid`, `#priority`, `#retention`, `#note-type`, and `#deck` directives.
+`#tags column`, `#guid column`, `#priority column`, `#retention column`, `#note-type`, and
+`#deck` directives.
 
 - Six optional special columns: note type, deck, tags, GUID, priority, and retention. Defaults
   are tags, GUID, priority, and retention on; note type and deck off.
@@ -325,15 +331,16 @@ The notes table supports every scope. It writes a visible header plus `#separato
   the display name; import accepts a name or key. Rows of a shorter note type leave the
   trailing field columns empty; that is expected. To move a deck with its exact fields and
   note types, use the Deck archive instead of the notes table.
-- HTML is on by default. The delimiter is Tab by default; Comma, Semicolon, Pipe, Colon, and
-  Space are available. The tag separator is Semicolon or Whitespace.
-- The table round-trips into the CSV importer.
+- HTML is on by default. The delimiter is Tab by default; Pipe is the only alternative. Tab
+  exports use `.tsv` and Pipe exports use `.txt`. Tags use commas with quoting for a tag that
+  contains a comma or quote.
+- The table round-trips into the delimited importer.
 
 ### Cards table
 
 The cards table writes one row per active card with visible `Question` and `Answer` headers.
-The delimiter is Tab by default, HTML is on, and it carries no metadata columns. It is
-presentation-only.
+The delimiter is Tab by default with Pipe as the alternative, HTML is on, and it carries no
+metadata columns. It is presentation-only.
 
 ### UWorld container
 
@@ -364,7 +371,7 @@ renames it only on success). The browser fallback reports the download location.
 
 ## Media and backups
 
-Standard CSV and Library JSON do not carry media bytes; field text keeps `media:<uuid>`
+Delimited text and Library JSON do not carry media bytes; field text keeps `media:<uuid>`
 references and the alt-text fallback if the bytes are absent. `.fsz`, `.fszd`, and `.fszc`
 carry referenced media and deduplicate it by SHA-256 on import. Archives and containers are
 unencrypted transfer files, not backups. Use **Settings → Data & backups** for the paired

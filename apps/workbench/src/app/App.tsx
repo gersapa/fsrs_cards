@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPlatformAdapter } from "../platform";
 import type { BackendInfo, PlatformAdapter } from "../platform";
 import { PanelServicesProvider } from "../shell/PanelServicesContext";
+import { SemanticIndexProvider } from "../shell/SemanticIndexProvider";
 import { Workbench } from "../shell/Workbench";
 import { ProfilePicker } from "../shell/profile/ProfilePicker";
 import { ProfileLockScreen } from "../shell/profile/ProfileLockScreen";
@@ -358,13 +359,15 @@ export function App() {
   if (phase === "ready" && services && backend && auth.user) {
     return (
       <PanelServicesProvider services={services}>
-        <Workbench
-          services={services}
-          user={auth.user}
-          onSignOut={
-            auth.source === "session" ? () => void signOut() : undefined
-          }
-        />
+        <SemanticIndexProvider userId={auth.user.user_id}>
+          <Workbench
+            services={services}
+            user={auth.user}
+            onSignOut={
+              auth.source === "session" ? () => void signOut() : undefined
+            }
+          />
+        </SemanticIndexProvider>
       </PanelServicesProvider>
     );
   }

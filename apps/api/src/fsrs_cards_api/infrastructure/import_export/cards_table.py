@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from fsrs_cards_api.infrastructure.content.models import notes
 from fsrs_cards_api.modules.content.rendering import build_card_content
 from fsrs_cards_api.modules.content.service import ContentService
-from fsrs_cards_api.modules.import_export.errors import InvalidCsvRequest
+from fsrs_cards_api.modules.import_export.csv_parse import validate_delimiter
 
 from .notes_table import TableExport
 
@@ -37,8 +37,7 @@ def export_cards_table(
     delimiter: str = "\t",
     html: bool = True,
 ) -> TableExport:
-    if len(delimiter) != 1:
-        raise InvalidCsvRequest("delimiter must be a single character")
+    validate_delimiter(delimiter)
 
     conditions = [notes.c.user_id == user_id, notes.c.deleted_at.is_(None)]
     if deck_ids is not None:

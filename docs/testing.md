@@ -168,7 +168,11 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   mapping, note-average priority and its tooltip, width
   clamping/persistence (Sort Field fill and 12ch/3ch/4ch floors, Tags and note-field
   columns at 20ch, old-default migration), every column being removable (including zero),
-  field-column insertion and lookup, and pinned-column fallback/storage. The plain-text
+  field-column insertion and lookup, pinned-column fallback/storage, and the Note GUID
+  and Card ID columns being available but hidden by default. The browser row payload
+  carries the note `guid` (joined from `notes`). Playwright
+  `browse-identifiers.spec.ts` enables both columns from the header chooser, checks the
+  row values, and reads the row menu and Card info copies from the clipboard. The plain-text
   cell projection (`fieldDisplayText`: media-link labels, image alt text, HTML/entity
   removal, whitespace collapse, literal `_`/`*` preserved) has its own tests.
   Reschedule math
@@ -244,7 +248,7 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   checkbox, a marked custom type appearing in Fast Add, and an ineligible Multiple Choice
   type staying hidden; `notes-editor.spec.ts` checks the Manage Options checkbox;
   `shell.spec.ts` covers the activity-bar entry and context decks. Backend coverage
-  includes Basic create/update with a blank `back`, CSV import of a question-only row, the
+  includes Basic create/update with a blank `back`, delimited import of a question-only row, the
   quick-add defaults and per-user overrides, materialization/clone behavior, migration
   0029, import/export, and the `POST /v1/retrieval/suggest` contract, aggregation,
   short-draft, thin-index, unavailable-model, tag/deck cap, per-type minimum-similarity,
@@ -330,9 +334,9 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   `library_id` filtering in shared folders, incremental media manifests/blobs, portable
   folder export/overwrite, read-only file/folder validation (junk, newer schema, another
   library, missing manifest/blob, path traversal, live-set rejection), pre-migration
-  local-first snapshots and fallback, maintenance API/auth, CSV-imported cards entering and
-  completing a review, malformed CSV rows whose parsed column count differs from the header
-  being reported and skipped, mixed CSV and Library JSON import/merge, GUID and first-field
+  local-first snapshots and fallback, maintenance API/auth, Tab-imported cards entering and
+  completing a review, malformed delimited rows whose parsed column count differs from the
+  header being reported and skipped, Tab/Pipe and Library JSON import/merge, GUID and first-field
   matching, Update/Preserve/Duplicate, the import report registry and full-log download,
   JSON schema-version validation, client backup methods,
   the import-review and Settings-backup Playwright specs (including tier persistence and
@@ -354,8 +358,9 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   subdecks (including an empty subdeck); scope metadata; dependency closure (note
   types/prefs, deck ancestors, presets/settings, cards/logs, groups/profiles/sessions);
   unknown or deleted notes (422); empty scopes; unchanged collection output; scoped JSON
-  restore/merge; full and simple CSV (search, note IDs, note type, delimiter, raw Multiple
-  Choice values, header-only no-match); and the client POST bodies.
+  restore/merge; full and simple delimited export (search, note IDs, note type, Tab/Pipe
+  delimiter, comma tag lists with quoted commas and quotes, raw Multiple Choice values,
+  header-only no-match); and the client POST bodies.
 - **Graphics statistics:** the report contract for every section and scope, deck/search
   filtering, all range parameters, Settings visibility storage, the six tab definitions and
   counts, every graph in its tab, range changes, Alt+Left/Right and drag-and-drop

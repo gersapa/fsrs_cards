@@ -67,3 +67,16 @@ class IndexBatchResult:
     total: int
     remaining: int
     model_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class IndexNotesResult:
+    """Outcome of a targeted indexing request.
+
+    ``processed`` counts vectors actually written; ``skipped`` counts requested
+    ids that were already current, missing, or changed while embedding.
+    """
+
+    processed: int
+    skipped: int
+    model_id: str

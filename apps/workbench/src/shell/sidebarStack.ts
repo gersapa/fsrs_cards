@@ -117,9 +117,6 @@ function normalizeLoaded(state: SidebarStackState): SidebarStackState {
       fraction: state[id].fraction,
     };
   }
-  if (!SIDEBAR_SECTION_ORDER.some((id) => next[id].enabled && next[id].expanded)) {
-    next.decks = { ...next.decks, expanded: true };
-  }
   return next;
 }
 

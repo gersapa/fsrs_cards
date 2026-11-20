@@ -665,13 +665,55 @@
 }
 
 .filters {
+  display: flex;
   flex: 0 0 auto;
+  flex-direction: column;
   width: 230px;
   min-width: 150px;
   max-width: 60%;
-  overflow: auto;
+  overflow: hidden;
   background: var(--surface-1);
   border-right: 1px solid var(--border);
+}
+
+.filterSearchRow {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  align-items: center;
+  padding: 6px 8px 4px;
+}
+
+.filterStack {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.filterStackToggle {
+  display: grid;
+  flex: 0 0 24px;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.filterStackToggle:hover,
+.filterStackToggle:focus-visible {
+  color: var(--text-primary);
+  background: var(--surface-2);
 }
 
 /*
@@ -713,9 +755,9 @@
 }
 
 .sidebarSearch {
-  width: calc(100% - 16px);
+  flex: 1 1 auto;
+  min-width: 0;
   padding: 4px 7px;
-  margin: 6px 8px 4px;
   font-size: 12px;
   color: var(--text-primary);
   background: var(--surface-0);
@@ -729,14 +771,9 @@
 }
 
 .filterSection {
-  padding: 2px 0;
-}
-
-/* A hairline between filter groups (Today, Flags, Card State, Decks, …). */
-.filterSection + .filterSection {
-  padding-top: 8px;
-  margin-top: 6px;
-  border-top: 1px solid var(--border);
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
 }
 
 .filterHeader {
@@ -756,12 +793,27 @@
   border: none;
 }
 
-/* Reorderable sections: the chevron toggles, the title clears the filter. */
+/* Sticky section header: the row stays visible while its content scrolls. */
 .filterHeaderRow {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
+  flex: 0 0 auto;
   gap: 4px;
   align-items: center;
   padding: 2px 10px;
+  background: var(--surface-1);
+}
+
+/* A hairline above each section after the first, carried by the sticky row. */
+.filterSection + .filterSection > .filterHeaderRow {
+  border-top: 1px solid var(--border);
+}
+
+/* Keep the before-drop indicator visible under the opaque sticky row. */
+.sectionDropBefore > .filterHeaderRow {
+  box-shadow: inset 0 2px 0 var(--accent);
 }
 
 .filterToggle {
@@ -819,13 +871,42 @@
   font-size: 10px;
   line-height: 1;
   color: var(--text-muted);
-  opacity: 0;
+  opacity: 0.35;
   transition: opacity 120ms ease;
 }
 
 .filterHeader:hover .sectionGrip,
 .filterHeader:focus-visible .sectionGrip {
-  opacity: 0.7;
+  opacity: 0.8;
+}
+
+.filterReset {
+  display: grid;
+  flex: 0 0 20px;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  opacity: 0.55;
+}
+
+.filterReset:hover:not(:disabled),
+.filterReset:focus-visible:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--surface-2);
+  opacity: 1;
+}
+
+.filterReset:disabled {
+  cursor: default;
+  opacity: 0.2;
 }
 
 .sectionDragging {
@@ -846,8 +927,7 @@
 }
 
 .filterItems {
-  display: flex;
-  flex-direction: column;
+  flex: 0 0 auto;
   padding-bottom: 4px;
 }
 
@@ -904,6 +984,12 @@
 .filterButton:hover {
   background: var(--surface-2);
   color: var(--text-primary);
+}
+
+/* Keep a revealed match clear of the sticky section header. */
+.filterButton[data-sidebar-match="true"],
+.filterButtonActive[data-sidebar-match="true"] {
+  scroll-margin-block: 34px;
 }
 
 .filterButtonActive {
@@ -1266,6 +1352,13 @@
   text-align: right;
 }
 
+/* Note GUID and card ID cells: match hex characters at a glance. */
+.identifierCell {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
 .dueCell {
   color: var(--state-due-today);
 }
@@ -1425,6 +1518,19 @@
   font-size: 12px;
   color: var(--text-primary);
   word-break: break-word;
+}
+
+.identifierFact {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.identifierValue {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  overflow-wrap: anywhere;
 }
 
 /* Drag-history controls in the top search row. */

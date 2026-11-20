@@ -14,6 +14,8 @@ from fsrs_cards_api.modules.retrieval.models import (
 )
 from fsrs_cards_api.modules.retrieval.schemas import (
     RetrievalHitOut,
+    RetrievalIndexNotesOut,
+    RetrievalIndexNotesSchema,
     RetrievalIndexOut,
     RetrievalIndexSchema,
     RetrievalSearchOut,
@@ -148,6 +150,20 @@ def retrieval_index(
         indexed=result.indexed,
         total=result.total,
         remaining=result.remaining,
+        model_id=result.model_id,
+    )
+
+
+@router.post("/index-notes", response_model=RetrievalIndexNotesOut)
+def retrieval_index_notes(
+    body: RetrievalIndexNotesSchema,
+    user_id: UserDep,
+    service: ServiceDep,
+) -> RetrievalIndexNotesOut:
+    result = service.index_notes(user_id, body.note_ids)
+    return RetrievalIndexNotesOut(
+        processed=result.processed,
+        skipped=result.skipped,
         model_id=result.model_id,
     )
 

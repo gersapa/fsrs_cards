@@ -77,13 +77,26 @@ export function BrowserSearchSettingsSection() {
             }
           />
         </label>
+        <label>
+          <input
+            type="checkbox"
+            data-testid="semantic-auto-index-toggle"
+            checked={prefs.autoIndexEnabled}
+            onChange={(event) =>
+              update({ autoIndexEnabled: event.target.checked })
+            }
+          />
+          Keep the semantic index updated automatically
+        </label>
       </div>
       <p className={styles.hint}>
         Semantic results is how many closest notes the Browser asks for (1–100,
         default 40); its cards fill the table. Minimum similarity hides weaker
         matches; 0 turns it off. Cards per page and the Quick Search row limit
         change how much is shown, not what matches. Index batch size is 25–200;
-        larger finishes sooner but each step takes longer. Changes save
+        larger finishes sooner but each step takes longer. Automatic maintenance
+        indexes a few notes at a time after a minute of inactivity, pauses for
+        active reviews, and never runs while the setting is off. Changes save
         immediately.
       </p>
     </section>

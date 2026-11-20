@@ -44,7 +44,7 @@ function csvInspection(
 ): CsvInspectOut {
   return {
     format: "csv",
-    delimiter: ",",
+    delimiter: "\t",
     delimiter_guessed: true,
     has_header: true,
     column_count: columns.length,
@@ -52,7 +52,7 @@ function csvInspection(
     blank_row_count: 0,
     columns,
     preview: [
-      ["Q1", "<b>A1</b>", "one; two"],
+      ["Q1", "<b>A1</b>", "one, two"],
       ["Q2", "A2", "three"],
     ],
     warnings: [],
@@ -559,18 +559,16 @@ describe("CSV mapping and options", () => {
       createMissingDecks: false,
       firstRowHeader: false,
       delimiter: "\t",
-      tagSeparator: "whitespace",
       html: null,
       existingNotes: "duplicate",
       matchScope: "notetype_and_deck",
-      tagAll: "one; two",
+      tagAll: "one, two",
       tagUpdated: "updated",
       defaultPriority: 4,
       defaultRetention: "90%",
     });
     expect(body.first_row_header).toBe(false);
     expect(body.has_header).toBe(false);
-    expect(body.tag_separator).toBe("whitespace");
     expect(body.existing_notes).toBe("duplicate");
     expect(body.match_scope).toBe("notetype_and_deck");
     expect(body.notetype_column).toBe(0);
@@ -589,7 +587,6 @@ describe("CSV mapping and options", () => {
       createMissingDecks: true,
       firstRowHeader: true,
       delimiter: null,
-      tagSeparator: "semicolon",
       html: true,
       existingNotes: "preserve",
       matchScope: "notetype",
@@ -828,7 +825,7 @@ describe("first-row header detection", () => {
     expect(firstRowLooksLikeHeader("front\tback\tnote_type", fields)).toBe(
       true,
     );
-    expect(firstRowLooksLikeHeader("Question,Answer", fields)).toBe(true);
+    expect(firstRowLooksLikeHeader("Question\tAnswer", fields)).toBe(true);
     expect(
       firstRowLooksLikeHeader("Field 1\tField 2\tnote_type\ttags", fields),
     ).toBe(true);

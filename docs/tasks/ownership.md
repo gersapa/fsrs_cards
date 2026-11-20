@@ -56,7 +56,71 @@ name a different integrator for that file.
 
 ## Active workstreams
 
-None. The content-recycle-bin workstream closed on 2026-11-18.
+### WS-2026-11-20-semantic-index-maintenance
+
+- **Slice:** Semantic index auto-maintenance (ADR 0161)
+- **Owner:** fsrs-cards-7d
+- **Status:** active
+- **Integrator:** fsrs-cards-7d
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/modules/retrieval/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/retrieval/`
+  - `apps/api/tests/unit/retrieval/`
+  - `apps/api/tests/integration/retrieval/`
+  - `apps/workbench/src/shell/semanticIndexPolicy.ts`
+  - `apps/workbench/src/shell/semanticIndexer.ts`
+  - `apps/workbench/src/shell/semanticIndexIntent.ts`
+  - `apps/workbench/src/shell/SemanticIndexProvider.tsx`
+  - `apps/workbench/src/shell/StatusBar.tsx`
+  - `apps/workbench/src/shell/StatusBar.module.css`
+  - `apps/workbench/src/shell/events.ts`
+  - `apps/workbench/src/shell/searchPreferences.ts`
+  - `apps/workbench/src/panels/settings/BrowserSearchSettingsSection.tsx`
+  - `apps/workbench/src/panels/browse/`
+  - `apps/workbench/src/panels/quickSearch/`
+  - `apps/workbench/src/panels/related/`
+  - `apps/workbench/src/panels/transfer/import/ImportResult.tsx`
+  - `apps/workbench/tests/semanticIndexPolicy.test.ts`
+  - `apps/workbench/tests/semanticIndexer.test.ts`
+  - `apps/workbench/tests/semanticIndexIntent.test.ts`
+  - `apps/workbench/tests/searchPreferences.test.ts`
+  - `apps/workbench/tests/quickSearch.test.ts`
+  - `apps/workbench/tests/browseMenuModel.test.ts`
+  - `apps/workbench/e2e/semantic-index.spec.ts`
+  - `apps/workbench/e2e/browse-semantic.spec.ts`
+  - `apps/workbench/e2e/quick-search.spec.ts`
+  - `docs/decisions/0161-client-driven-semantic-index-maintenance.md`
+  - `docs/tasks/slices/2026-11-20-semantic-index-maintenance.md`
+  - `docs/architecture/assistant.md`
+  - `docs/architecture/workbench.md`
+  - `docs/help/browse.md`
+  - `docs/help/assistant.md`
+- **Shared files needed (no write):**
+  - `packages/api-client/src/client.ts` — integrator: fsrs-cards-7d
+  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-7d
+  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-7d
+  - `apps/api/src/fsrs_cards_api/shared/errors.py` — integrator: fsrs-cards-7d
+  - `apps/workbench/src/app/App.tsx` — integrator: fsrs-cards-7d
+  - `apps/workbench/src/shell/Workbench.tsx` — integrator: fsrs-cards-7d
+  - `docs/testing.md` — integrator: fsrs-cards-7d
+  - `docs/tasks/ownership.md` — integrator: fsrs-cards-7d
+  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-7d
+  - `docs/tasks/delivered-log.md` — integrator: fsrs-cards-7d
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/unit/retrieval tests/integration/retrieval -q`
+  - `cd apps/api && uv run ruff check .`
+  - `cd apps/api && uv run mypy src`
+  - `pnpm openapi:export`
+  - `pnpm client:generate`
+  - `pnpm client:typecheck`
+  - `pnpm client:test`
+  - `pnpm workbench:typecheck`
+  - `pnpm workbench:test`
+  - `pnpm workbench:build`
+  - `pnpm docs:generate`
+  - `pnpm docs:check`
+  - `cd apps/api && uv run pytest tests/architecture/test_documentation.py tests/architecture/test_ownership.py -q`
+- **Integration request:** Single-session slice; the integrator above is the same session, so shared contract, shell, and process files are edited directly. The uncommitted Browse sidebar work must land before Browser integration; backend and shell-controller phases can proceed now. No schema or migration impact.
 
 ## Shared files and the integrator
 
@@ -109,6 +173,124 @@ release gate, not a per-session requirement.
 release sequence remain the integration baseline.
 
 ## Closed workstreams
+
+### WS-2026-11-20-delimited-transfer-grammar
+
+- **Slice:** Tab/Pipe field separators and quoted comma tag lists (ADR 0160)
+- **Owner:** fsrs-cards-delimited-transfer
+- **Status:** closed
+- **Integrator:** fsrs-cards-delimited-transfer
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/modules/import_export/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/import_export/`
+  - `apps/api/tests/unit/import_export/`
+  - `apps/api/tests/integration/transfer/`
+  - `apps/api/tests/integration/sessions/test_import_review.py`
+  - `apps/workbench/src/`
+  - `apps/workbench/tests/`
+  - `apps/workbench/e2e/`
+  - `packages/api-client/src/client.ts`
+  - `packages/api-client/tests/client.test.ts`
+  - `docs/help/transfer.md`
+  - `docs/architecture/`
+  - `docs/product/PROJECT_BRIEF.md`
+  - `docs/testing.md`
+  - `docs/decisions/0160-delimited-transfer-grammar.md`
+  - `docs/tasks/slices/2026-11-20-delimited-transfer-grammar.md`
+- **Shared files needed (no write):**
+  - `docs/tasks/ownership.md` — integrator: fsrs-cards-delimited-transfer
+  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-delimited-transfer
+  - `docs/tasks/delivered-log.md` — integrator: fsrs-cards-delimited-transfer
+  - `docs/README.md` — integrator: fsrs-cards-delimited-transfer
+  - `docs/decisions/README.md` — integrator: fsrs-cards-delimited-transfer
+  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-delimited-transfer
+  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-delimited-transfer
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/unit/import_export tests/integration/transfer tests/integration/sessions tests/test_openapi_snapshot.py -q`
+  - `pnpm openapi:export && pnpm client:generate && pnpm client:typecheck && pnpm client:test`
+  - `pnpm workbench:typecheck && pnpm workbench:test && pnpm workbench:build`
+  - `cd apps/workbench && pnpm exec playwright test e2e/transfer.spec.ts e2e/transfer-fszd.spec.ts e2e/transfer-report.spec.ts e2e/import-review.spec.ts`
+  - `pnpm docs:generate && pnpm docs:check`
+  - `cd apps/api && uv run pytest tests/architecture/test_documentation.py tests/architecture/test_ownership.py -q`
+- **Integration request:** Delivered in the working tree on 2026-11-20. Evidence is in
+  [the slice record](slices/2026-11-20-delimited-transfer-grammar.md). The OpenAPI snapshot
+  and generated client were regenerated; there is no schema or migration change.
+
+### WS-2026-11-20-browse-sidebar-stack
+
+- **Slice:** Browse filter sidebar stack and full tree (ADR 0159)
+- **Owner:** fsrs-cards-browse-sidebar
+- **Status:** closed
+- **Integrator:** fsrs-cards-browse-sidebar
+- **Owned paths (write):**
+  - `apps/workbench/src/panels/browse/`
+  - `apps/workbench/src/shell/tagTree.ts`
+  - `apps/workbench/src/shell/sidebarStack.ts`
+  - `apps/workbench/src/shell/sidebarStackLayout.ts`
+  - `apps/workbench/src/shell/sidebar/SidebarStack.tsx`
+  - `apps/workbench/tests/tagTree.test.ts`
+  - `apps/workbench/tests/browseSectionStack.test.ts`
+  - `apps/workbench/tests/sidebarStack.test.ts`
+  - `apps/workbench/tests/browseMenuModel.test.ts`
+  - `apps/workbench/e2e/browse-filters.spec.ts`
+  - `apps/workbench/e2e/decks-sidebar.spec.ts`
+  - `docs/help/browse.md`
+  - `docs/architecture/workbench.md`
+  - `docs/decisions/0159-browse-sidebar-section-stack.md`
+  - `docs/tasks/slices/2026-11-20-browse-sidebar-stack.md`
+- **Shared files needed (no write):**
+  - `apps/workbench/src/shell/ContextualSidebar.tsx` — integrator: fsrs-cards-browse-sidebar
+  - `docs/tasks/ownership.md` — integrator: fsrs-cards-browse-sidebar
+  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-browse-sidebar
+  - `docs/tasks/delivered-log.md` — integrator: fsrs-cards-browse-sidebar
+  - `docs/README.md` — integrator: fsrs-cards-browse-sidebar
+  - `docs/decisions/README.md` — integrator: fsrs-cards-browse-sidebar
+- **Scoped verification:**
+  - `pnpm workbench:typecheck`
+  - `pnpm workbench:test`
+  - `pnpm workbench:build`
+  - `cd apps/workbench && pnpm exec playwright test e2e/browse-*.spec.ts`
+  - `cd apps/workbench && pnpm exec playwright test e2e/decks-sidebar.spec.ts e2e/decks-tree.spec.ts e2e/overview.spec.ts e2e/shell-boot.spec.ts e2e/notes-authoring.spec.ts`
+  - `pnpm docs:generate && pnpm docs:check`
+  - `cd apps/api && uv run pytest tests/architecture/test_documentation.py tests/architecture/test_ownership.py -q`
+- **Integration request:** Delivered in the working tree on 2026-11-20. Evidence is in
+  [the slice record](slices/2026-11-20-browse-sidebar-stack.md). No API, OpenAPI,
+  generated-client, schema, or migration change.
+
+### WS-2026-11-20-browse-match-selection
+
+- **Slice:** Browse whole-match selection (ADR 0158)
+- **Owner:** fsrs-cards-browse-match
+- **Status:** closed
+- **Integrator:** fsrs-cards-browse-match
+- **Owned paths (write):**
+  - `apps/workbench/src/panels/browse/`
+  - `apps/workbench/tests/browseMenuModel.test.ts`
+  - `apps/workbench/e2e/browse-pager.spec.ts`
+  - `docs/help/browse.md`
+  - `docs/architecture/workbench.md`
+  - `docs/decisions/0158-browser-match-set-selection.md`
+  - `docs/tasks/slices/2026-11-20-browse-match-selection.md`
+- **Shared files needed (no write):**
+  - `docs/tasks/ownership.md` — integrator: fsrs-cards-browse-match
+  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-browse-match
+  - `docs/tasks/delivered-log.md` — integrator: fsrs-cards-browse-match
+  - `docs/README.md` — integrator: fsrs-cards-browse-match
+  - `docs/decisions/README.md` — integrator: fsrs-cards-browse-match
+- **Scoped verification:**
+  - `pnpm workbench:typecheck`
+  - `pnpm --filter @fsrs-cards/workbench exec vitest run tests/browseMenuModel.test.ts`
+  - `pnpm workbench:test`
+  - `pnpm workbench:build`
+  - `cd apps/workbench && pnpm exec playwright test e2e/browse-pager.spec.ts`
+  - `pnpm docs:generate && pnpm docs:check`
+  - `cd apps/api && uv run pytest tests/architecture/test_documentation.py tests/architecture/test_ownership.py -q`
+- **Integration request:** Delivered in the working tree on 2026-11-20. Workbench
+  typecheck, 33 targeted Vitest tests, 966 full workbench tests, the production build, the
+  two-test pager Playwright spec, `docs:generate`/`docs:check`, and the 17 documentation
+  and ownership architecture tests passed. Evidence is in
+  [the slice record](slices/2026-11-20-browse-match-selection.md). No API, OpenAPI,
+  generated client, schema, or migration change.
 
 ### WS-2026-11-19-transfer-redesign
 

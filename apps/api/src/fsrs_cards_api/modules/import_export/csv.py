@@ -32,8 +32,7 @@ from .notes import (
     NoteImportOptions,
     import_notes,
 )
-
-TAG_SEPARATORS = {"semicolon": ";", "whitespace": None}
+from .tag_list import parse_tag_list
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,7 +58,6 @@ class CsvImportCommand:
     retention_column: int | None = None
     notetype_column: int | None = None
     deck_column: int | None = None
-    tag_separator: str = "semicolon"
     html: bool | None = None
     option_columns: tuple[CsvOptionColumn, ...] = ()
     existing_notes: str = "update"
@@ -97,12 +95,6 @@ def _parse_retention(raw: str) -> float | None:
         return float(value[:-1].strip()) / 100
     number = float(value)
     return number / 100 if number > 1 else number
-
-
-def _split_tags(raw: str, separator: str) -> tuple[str, ...]:
-    if separator == "whitespace":
-        return tuple(part for part in re.split(r"\s+", raw) if part)
-    return tuple(tag.strip() for tag in raw.split(";") if tag.strip())
 
 
 def _resolve_column(
@@ -349,10 +341,7 @@ def import_csv(
             guid = _cell(row.cells, command.guid_column).strip() or None
             if guid is not None and len(guid) > 64:
                 raise ValueError("the GUID must be at most 64 characters")
-            tags = _split_tags(
-                _cell(row.cells, command.tags_column),
-                command.tag_separator,
-            )
+            tags = parse_tag_list(_cell(row.cells, command.tags_column))
             priority = _parse_priority(
                 _cell(row.cells, command.priority_column)
             )

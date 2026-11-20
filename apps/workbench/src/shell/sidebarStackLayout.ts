@@ -200,16 +200,41 @@ export function toggleSection(
   if (!visible.includes(id)) {
     return state;
   }
-  const expanded = expandedSectionIds(state, hidden, order);
   const next = { ...state };
   if (state[id].expanded) {
-    // Keep at least one visible section open; the stack has no "all closed"
-    // presentation.
-    if (expanded.length <= 1) {
-      return state;
-    }
     next[id] = { ...next[id], expanded: false };
   } else {
+    next[id] = {
+      ...next[id],
+      expanded: true,
+      fraction: Math.max(
+        next[id].fraction,
+        SECTION_DEFINITIONS[id].defaultFraction,
+      ),
+    };
+  }
+  return normalizeStateFractions(next, hidden, order);
+}
+
+/** Collapse every section; the stack becomes a wall of headers by design. */
+export function collapseAllSections(
+  state: SidebarStackState,
+): SidebarStackState {
+  const next = { ...state };
+  for (const id of SIDEBAR_SECTION_ORDER) {
+    next[id] = { ...next[id], expanded: false };
+  }
+  return next;
+}
+
+/** Expand every visible and enabled section. */
+export function expandAllSections(
+  state: SidebarStackState,
+  hidden: readonly SidebarSectionId[] = [],
+  order: readonly SidebarSectionId[] = SIDEBAR_SECTION_ORDER,
+): SidebarStackState {
+  const next = { ...state };
+  for (const id of visibleSectionIds(state, hidden, order)) {
     next[id] = {
       ...next[id],
       expanded: true,

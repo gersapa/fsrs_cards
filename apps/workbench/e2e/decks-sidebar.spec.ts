@@ -604,3 +604,50 @@ test("deck and pinned row menus open the Browser on the deck", async ({
   await page.getByTestId("pinned-undo").click();
   await expect(pinned).toBeVisible();
 });
+
+test("the Decks sidebar collapses and expands every section from its menu", async ({
+  page,
+}) => {
+  const sidebar = await openDecks(page);
+  const ids = ["pinned", "decks", "tags", "today"] as const;
+  const menu = page.getByRole("button", {
+    name: "Deck options",
+    exact: true,
+  });
+
+  await menu.click();
+  await page.getByTestId("deck-menu-collapse-sections").click();
+  for (const id of ids) {
+    await expect(sidebar.getByTestId(`deck-section-${id}`)).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  }
+
+  await menu.click();
+  await page.getByTestId("deck-menu-expand-sections").click();
+  for (const id of ids) {
+    await expect(sidebar.getByTestId(`deck-section-${id}`)).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  }
+
+  // A collapsed stack persists across reload, including the all-collapsed state.
+  await menu.click();
+  await page.getByTestId("deck-menu-collapse-sections").click();
+  await page.reload();
+  const reloaded = page.getByTestId("contextual-sidebar");
+  await expect(reloaded).toBeVisible();
+  for (const id of ids) {
+    await expect(reloaded.getByTestId(`deck-section-${id}`)).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  }
+
+  await page
+    .getByRole("button", { name: "Deck options", exact: true })
+    .click();
+  await page.getByTestId("deck-menu-expand-sections").click();
+});

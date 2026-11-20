@@ -81,6 +81,10 @@ date: "2026-10-31"
   exports, `.fszc` v2 with an embedded note type and app export, and `partNN` atomic split
   sets replace the format-first blocks. Library JSON is API-only; Notes JSON and the CSV/JSON
   export blocks are removed.
+- **Revision:** 2026-11-20 — delimited transfer fields are Tab or Pipe only and tag lists are
+  always comma-separated, with quoting for a tag that contains a comma or quote
+  (REQ-TRANSFER-001, ADR 0160). The tag-separator option is removed; JSON and archive tag
+  arrays are unchanged.
 
 ## 1. Product
 
@@ -104,7 +108,7 @@ In scope:
 - Exam-date planning with replanning and capacity/forecast reporting.
 - Read-only workload forecasting and retention simulation over the active collection or a
   deck/Browser-query scope (ADR 0109).
-- Import/export: one file-first Import surface for mixed CSV/TSV, `.fsz`/`.fszd` archives,
+- Import/export: one file-first Import surface for Tab/Pipe-delimited text, `.fsz`/`.fszd` archives,
   split sets, and UWorld `.fszc` v2 containers, with a unified import report; one five-format
   Export surface for `.fsz`, `.fszd`, notes table, cards table, and `.fszc`, with a shared
   scope and live summary. Library JSON remains an API-only contract; Notes JSON and
@@ -290,7 +294,8 @@ retention override. Decks are not user folders in the filesystem sense; the libr
 database, not a directory tree.
 
 **Tag** — a normalized, user-unique label; a note may have many. Tags use `::` for
-hierarchy.
+hierarchy. Delimited text and every workbench tag input use a comma-separated list with
+quoting for a tag that contains a comma or quote.
 
 **REQ-CONTENT-001 — Hierarchical deck paths.** The new-deck input accepts
 `Parent::Child::Leaf`; missing ancestors are created. Each deck row stores one segment in
@@ -304,9 +309,10 @@ full path updates; a deck can be placed between two siblings.
 
 **REQ-CONTENT-002 — Hierarchical tags.** Tag names use `::` for hierarchy, e.g.
 `Medicine::Cardiology::Arrhythmias`. The full path is one normalized tag
-(`lower(trim(name))`); there is no tag parent table. CSV import splits a tags cell on `;`
-and preserves `::` inside a tag. Acceptance: `Medicine::Cardiology` round-trips as
-`medicine::cardiology` and remains one tag.
+(`lower(trim(name))`); there is no tag parent table. Delimited import splits a tags cell on
+commas, quotes a tag that contains a comma or quote, and preserves `::` inside a tag.
+Acceptance: `Medicine::Cardiology` round-trips as `medicine::cardiology` and remains one tag;
+`cardio, "high yield, boards"` imports as two tags, the second containing a comma.
 
 **REQ-CONTENT-003 — Notes always have a deck, with Default fallback.** Notes cannot live
 at the tree's Top level; that level is grouping only. When no specific deck is selected, a
@@ -636,11 +642,12 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
   sticky action bar. Behavior settings are remembered; destination, tag text, and mapping are
   per run. Export is context-aware: a normal open defaults to Deck archive, a deck row opens
   Deck archive, and the Browser selection or Note Editor opens Notes table.
-- **Mixed CSV/TSV** is the text interchange (ADR 0156): one row per note, with an optional
-  header row and one shared positional mapping. Regular column N feeds field N of the row's
-  note type; six special columns are excluded from numbering: note type, deck, tags, GUID,
-  priority, and retention. `#key:value` headers are hints. Tag separator is Semicolon or
-  Whitespace; HTML is auto-detected with a toggle. Existing notes are Update, Preserve, or
+- **Tab/Pipe-delimited text** is the interchange (ADRs 0156 and 0160): one row per note, with
+  an optional header row and one shared positional mapping. Regular column N feeds field N of
+  the row's note type; six special columns are excluded from numbering: note type, deck, tags,
+  GUID, priority, and retention. `#key:value` headers are hints. Fields use Tab or Pipe; tag
+  lists always use commas, with quoting for a tag that contains a comma or quote. HTML is
+  auto-detected with a toggle. Existing notes are Update, Preserve, or
   Duplicate; a supplied GUID is authoritative, and a duplicate-mode existing GUID is skipped.
   Priority is 1–5 and retention accepts `90`, `90%`, or `0.90`. Missing decks are created;
   unknown note types and an empty first field are row errors. Import is one transaction with
@@ -648,7 +655,7 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
 - **Import reports** are one unified New / Updated / Skipped / Failed log with exact counts,
   up to 200 detail rows per group, and a downloadable full CSV log. **Show in Browser** opens
   the Browser on the group's note IDs; when the group exceeds 200 IDs, the first 200 open
-  with a notice and the full log remains available. A cancelled CSV import reports that no
+  with a notice and the full log remains available. A cancelled delimited import reports that no
   changes were made and keeps the file and options ready to retry.
 - **Collection archive (`.fsz`, ADR 0151).** One ZIP carries a manifest, one JSON table per
   user-owned section, and content-addressed media bytes. **Full collection** preserves notes,
@@ -679,8 +686,9 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
 - **Notes table export.** Supports every scope and writes a visible header plus `#separator`,
   `#html`, `#tags`, `#guid`, `#priority`, `#retention`, `#note-type`, and `#deck` directives.
   Six optional special columns; a single note type uses real field names, mixed types use
-  `Field 1`…`Field N` and force the note-type column. Tab is the default delimiter. The table
-  round-trips into the CSV importer.
+  `Field 1`…`Field N` and force the note-type column. Tab is the default delimiter and Pipe
+  is the alternative; tags use the comma codec. The table round-trips into the delimited
+  importer.
 - **Cards table export.** One row per active card with visible `Question` and `Answer`
   headers, tab delimiter, and HTML on; no metadata. It is presentation-only.
 - **Shared export scope.** Collection archive covers the whole library; deck archive covers
@@ -709,7 +717,7 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
   first and otherwise the normalized first field, so re-importing changed content updates
   the note instead of duplicating it; a stale base revision with different content is
   refused. This is the foundation for future master/student synchronization (ADR 0053).
-- CSV and Library JSON carry `media:<uuid>` reference text like any other field text. Image
+- Delimited text and Library JSON carry `media:<uuid>` reference text like any other field text. Image
   bytes are not included there; `.fsz`, `.fszd`, and `.fszc` are the explicit
   media-inclusive formats. `.apkg` remains out of scope. Desktop backups include the paired
   media database.
@@ -874,6 +882,6 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
 A learner can author Basic, Basic+Reversed, Cloze, and Multiple Choice notes; set card
 priorities and desired retention at the appropriate scopes; review with FSRS scheduling;
 run normal, weighted, ahead, and filtered sessions over arbitrary scopes; import and export
-CSV/TSV and JSON; create an exam plan, follow it, and replan after reviews; forecast
+Tab/Pipe-delimited text and JSON; create an exam plan, follow it, and replan after reviews; forecast
 workload and compare retention choices without changing the schedule; and open the same
 library pair from another machine without the application.

@@ -12,6 +12,8 @@ date: "2026-11-19"
 - **Amended:** 2026-11-20 — the CSV mapping renders as two selector lists (special columns
   and fields) without drag targets, and the preview groups rows by note type; see the slice
   follow-up.
+- **Amended:** 2026-11-20 — delimited fields are Tab or Pipe only and tag lists are
+  comma-separated with quoting; see ADR 0160.
 - **Implementation:** delivered on branch `transfer-redesign` in slices 1–11; see
   [Import/export redesign](../tasks/slices/2026-11-19-transfer-redesign.md).
 - **Amends:** 0011 (import/export scope), 0048 (Multiple Choice CSV convention), 0052

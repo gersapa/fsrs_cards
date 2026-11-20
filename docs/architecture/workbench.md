@@ -105,7 +105,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
 | Settings | category navigation, color themes, study days, presets, daily limits, priority labels, randomization defaults, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Media Library tag-suggestion controls, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
-| Import / Export | One file-first Import surface for auto-detected CSV/TSV, collection `.fsz`, deck `.fszd`, split sets, and UWorld `.fszc` v2, with preflight, destination, options, shared positional CSV mapping, source fill, staged atomic set import, progress/cancel, and a unified New/Updated/Skipped/Failed report with full-log download and Show in Browser; one five-format Export surface (`.fsz`, `.fszd`, notes table, cards table, `.fszc`) with a shared scope, format-specific options, live summary, save/progress/cancel, and a result banner | implemented |
+| Import / Export | One file-first Import surface for auto-detected Tab/Pipe-delimited text, collection `.fsz`, deck `.fszd`, split sets, and UWorld `.fszc` v2, with preflight, destination, options, shared positional mapping, comma tag lists with quoting, source fill, staged atomic set import, progress/cancel, and a unified New/Updated/Skipped/Failed report with full-log download and Show in Browser; one five-format Export surface (`.fsz`, `.fszd`, notes table, cards table, `.fszc`) with a shared scope, format-specific options, live summary, save/progress/cancel, and a result banner | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
 | Deck Summary | per-deck counts, maturity, learned/unseen, done estimate, Study Now | implemented |
 | Overview | Decks activity companion: header row aligned with the summary border, a 420px-content **All Decks** summary card spanning the calendar-width column, and study-speed and review-heatmap widgets in the same column | implemented |
@@ -232,18 +232,31 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   drag-reorderable (dropping on a title bar's top or bottom half inserts before or after
   it, and Alt+↑/↓ moves the focused section), and the order persists in this browser
   profile under `fsrs-cards.browse.section-order.v1`. Reordering never changes the rows
-  inside a section. For those five sections a chevron immediately before the title owns
-  expand/collapse, while a title click clears both the typed query and the pinned filter
-  (`applySearch("")` plus `updatePinnedFilter("")`) to show the whole collection; the
-  click is a no-op when both are empty, and the title never toggles the section. Saved
-  Searches and Today keep one click-to-toggle header. Drop position is measured against
-  the whole title row, not the chevron. The Tags section begins with a fixed **Untagged**
-  row (`-tag:*`, no count).
+  inside a section. The sidebar is a single-scroll accordion (ADR 0159): section bodies
+  keep their natural height, the only scrollbar is the filter stack below the fixed
+  search row, and sticky opaque section headers stay visible while their content scrolls
+  under them. The Browser has no section fractions or splitters; the primary Decks
+  sidebar keeps its own resizable stack. The search row and a Collapse All / Expand All
+  control stay fixed above the stack. Expanded state persists under
+  `fsrs-cards.browse.section-stack.v1`; every section may be collapsed. Clicking the chevron or the title toggles a section; the title remains the
+  drag handle. A small `↺` header button clears the typed query and pinned filter
+  (`applySearch("")` plus `updatePinnedFilter("")`) and is disabled when both are empty.
+  The View menu carries the same collapse/expand-all commands. A committed sidebar search
+  opens matching sections temporarily without rewriting the saved collapse state. Drop
+  position is measured against the whole title row, not the chevron. The Tags section
+  begins with a fixed **Untagged** row (`-tag:*`, no count).
   Decks and Tags render as collapsible trees: paths and tags split on `::` indent one
   level per segment (12px), each parent row toggles its children with the disclosure
   arrow immediately left of its label, deck rows use segment names, and tag rows show
   subtree note counts. Clicking a parent `deck:`/`tag:` filter includes
-  its descendants.
+  its descendants. The tree is never capped: the full collection is built and every
+  nested value is reachable. `buildTagTree` indexes each level and sorts it once, and the
+  Browser flattens expanded tag rows into memoized rows with stable callbacks so a facet
+  click does not re-render the whole tree. The Browser tag tree is not virtualized: the
+  first expansion of a very large tree still renders every visible row, while selection
+  and filtering no longer re-render the whole tree and collapsed branches are removed from
+  the render list. Virtualization remains the next escalation if a 10k-tag library still
+  feels slow.
   The sidebar is a multi-select facet builder
   (`panels/browse/sidebarSelection.ts`). A plain click replaces the filter with that row;
   Ctrl/Cmd-click toggles inclusion and Alt-click toggles exclusion. Included values in one
@@ -283,8 +296,13 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   carry a flag, suspended, or marked accent in that precedence. The table uses
   Anki-style short headers with the full name and description in the tooltip and
   accessible name: Sort Field, Decks, p, RI, Due, Int, NR, 1R, Rep, Rev, Lap, Pos,
-  Ret, Dif, ED, Sta, Back, Card, Type, Note, State, Tags, Flag, Added, Edited, and
-  Time. The default visible set is Sort Field, Decks, Priority, Desired Retention,
+  Ret, Dif, ED, Sta, Back, Card, Type, Note, Note GUID, Card ID, State, Tags, Flag,
+  Added, Edited, and Time. **Note GUID** is the note's stable identity, shared by every
+  card generated from it; **Card ID** is the row's own `card_id`. Both are display-only
+  (they do not sort), render in a monospace face, and start unchecked. The Browser row
+  payload carries the note `guid`; the projection read joins `notes` for it, so no
+  schema migration or stored column is involved. Card info and the row menu copy either
+  value. The default visible set is Sort Field, Decks, Priority, Desired Retention,
   Next Repetition, Interval, Last Repetition, First Repetition, Repetitions,
   Reviews, Lapses, Postponed, Retrievability, Difficulty, and Stability; every other
   column is available but unchecked; every column, including Sort Field, can be
@@ -634,7 +652,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   them (ADR 0033). Neither edits
   note-type fields or templates; ADR 0004 defers that. Fields are raw Markdown text rendered
   through `CardMarkdown` (GFM plus a sanitized `u`/`mark`/colour/alignment subset, ADR 0058);
-  the stored value, CSV and Library JSON keep the markup verbatim. The browser's list columns
+  the stored value, delimited text and Library JSON keep the markup verbatim. The browser's list columns
   show that raw source, while every card face renders it. Retention and Priority apply to all
   cards of the note; retention is a card-level override (`retention_override`) and
   `NoteOut.retention_mixed` reports disagreement. The new-deck input accepts
@@ -1160,8 +1178,8 @@ land. Event payloads carry IDs; panels fetch through their services.
 - Decks activity: the sidebar is a Study Mode header, a ChatGPT-style action list, and
   four sections in a vertical resizable accordion. The header shows the active mode only
   (`SRS optimized` by default; `Exam optimized` once a plan exists) with the deck `⋯` menu
-  (Open Overview panel, New deck, Organize decks, New/Learn/Due column toggles) on its
-  right. Its menu is headed
+  (Open Overview panel, New deck, Organize decks, Collapse all sections, Expand all
+  sections, New/Learn/Due column toggles) on its right. Its menu is headed
   `STUDY MODE`; selecting a mode stores it under `fsrs-cards.study-mode.v1`. Exam mode is
   **dormant**: it never changes queues or scheduling until the plan-first review slice
   (ADR 0020, G-001/G-002) lands, and a stale plan still counts as set. The action list has
@@ -1175,15 +1193,16 @@ land. Event payloads carry IDs; panels fetch through their services.
   hover-revealed menu icon. The Pinned section's `⋯` menu offers **Undo**/**Redo**; the
   other sections keep a disabled placeholder. Expanded bodies share
   the stack height and scroll internally; splitters between adjacent expanded sections
-  resize only those two, a single expanded section fills the stack, and at least one
-  visible section stays expanded. Today is capped at 40% (min 20%) while another section
-  is expanded, and Tags at 65% while Decks is expanded; effective caps also reserve the
-  other sections' minima. Collapsed states and fractions persist under
-  `fsrs-cards.deck-sidebar.sections.v1`. Any section header can be dragged to reorder the
-  stack (drop above or below the header midpoint), and Alt+↑/↓ moves the focused header;
-  the order persists under `fsrs-cards.deck-sidebar.order.v1`, independently of collapse
-  and size state, and the at-least-one-expanded rule and per-section bounds are unchanged
-  wherever a section sits. Pinned stays hidden while **Organize decks** mode is active,
+  resize only those two, and a single expanded section fills the stack. Every section may
+  be collapsed; the deck options menu offers **Collapse all sections** and **Expand all
+  sections**, and an all-collapsed stack persists and reloads all collapsed. Today is
+  capped at 40% (min 20%) while another section is expanded, and Tags at 65% while Decks
+  is expanded; effective caps also reserve the other sections' minima. Collapsed states
+  and fractions persist under `fsrs-cards.deck-sidebar.sections.v1`. Any section header
+  can be dragged to reorder the stack (drop above or below the header midpoint), and
+  Alt+↑/↓ moves the focused header; the order persists under
+  `fsrs-cards.deck-sidebar.order.v1`, independently of collapse and size state, and the
+  per-section bounds are unchanged wherever a section sits. Pinned stays hidden while **Organize decks** mode is active,
   without changing its stored slot in the order.
   The Pinned section lists explicit pins in pin order (pinned/unpinned from the deck
   row's right-click menu, stored under `fsrs-cards.deck-pins.v1`, deleted decks pruned);
@@ -1608,19 +1627,21 @@ keyboard navigation (`TransferTabs`). Import is file-first. `FileSection` accept
 `ImportScreen` inspects it with `POST /v1/import/inspect/file`, and `PreflightSummary` shows
 the manifest-authoritative format, counts, samples, warnings, and record errors. The
 extension is only a hint: a mismatch warns and requires confirmation. With no file selected,
-a paste event on the active Import tab reads TSV/CSV text from the clipboard, ignores
-editable targets, and feeds an in-memory `.txt` file through the same inspect path; a
+a paste event on the active Import tab reads Tab/Pipe-delimited text from the clipboard,
+ignores editable targets, and feeds an in-memory `.txt` file through the same inspect path; a
 selected file ignores further paste. For text files, `importModel.ts` detects the first
 content row as a header only when enough cells are known field or table labels, so a leading
 blank line or a Q&A first row stays data. The screen then renders `DestinationSection`,
-`OptionsSection`, and, for CSV, `FieldMappingSection` with the shared positional mapping.
+`OptionsSection`, and, for delimited text, `FieldMappingSection` with the shared positional
+mapping.
 Behavior settings are profile-local
 (`fsrs-cards.transfer.default-import-delimiter.v1` and the behavior record); destination, tag
 text, and mapping are per run. A sticky `ActionBar` owns Import, the progress box, and the
 blocking reason, so Import is disabled only for an error the user can see.
 
-CSV import maps regular column N to field N of each row's note type and resolves the note
-type and deck per row. `FieldMappingSection` and `MappingPreview` render two selector lists:
+Delimited import maps regular column N to field N of each row's note type and resolves the
+note type and deck per row. Fields use Tab or Pipe; tags always use commas, with quoting for
+a tag that contains a comma or quote. `FieldMappingSection` and `MappingPreview` render two selector lists:
 **Special columns** (note type, deck, GUID, tags, priority, retention) and **Fields**. Source
 options read `3. front` with a header and `Column 3` without one; there is no drag or drop.
 The fields list keeps ten rows visible and scrolls. The right column shows the real field

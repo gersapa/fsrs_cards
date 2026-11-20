@@ -59,7 +59,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 157 accepted records, numbered 0001–0157.
+- [ADR index](decisions/README.md) — 162 accepted records, numbered 0001–0162.
 
 ## Online help
 
@@ -74,7 +74,7 @@ authority.
 - [Profiles](help/profiles.md) — A profile is a separate learner's library on this computer. Each profile has its own cards, notes, decks, review history, statistics, settings, media, and…
 - [Recycle Bin](help/recycle-bin.md) — Deleted notes and cards wait in a separate Recycle Bin panel, where they can be restored or permanently erased with their review history.
 - [Simulation](help/simulation.md) — The Simulation panel forecasts how much reviewing your current cards will cost and compares retention choices. It is read-only: it never schedules a card,…
-- [Import and export](help/transfer.md) — One file-first Import surface for CSV/TSV, collection and deck archives, split sets, and UWorld containers, and one five-format Export surface with a shared scope, live summary, and unified reports.
+- [Import and export](help/transfer.md) — One file-first Import surface for Tab/Pipe-delimited text, archives, split sets, and UWorld containers, plus a five-format Export surface with shared scope, live summary, and unified reports.
 
 ## Contracts and operations
 
@@ -83,6 +83,9 @@ authority.
 
 ## Slice records
 
+- [Tab/Pipe delimited transfer grammar](tasks/slices/2026-11-20-delimited-transfer-grammar.md) — Restrict delimited fields to Tab or Pipe, make comma the tag separator with quoting, share the tag codec across the UI, and remove the tag-separator option.
+- [Browse filter sidebar stack and full tree](tasks/slices/2026-11-20-browse-sidebar-stack.md) — Remove the tag-tree cap, make the Browse sidebar a single-scroll accordion with sticky headers, and add collapse-all to both sidebars.
+- [Browse whole-match selection](tasks/slices/2026-11-20-browse-match-selection.md) — Add Select all matching across pages within the 50/100/200-row table, with a 2,000-row fetch cap, whole-set actions, and corrected page-size help.
 - [Import/export redesign](tasks/slices/2026-11-19-transfer-redesign.md) — Deliver the unified Import/Export surface, shared positional CSV engine, import reports, notes/cards table exports, UWorld .fszc v2 with app export, and partNN atomic split sets.
 - [Import/export redesign foundation](tasks/slices/2026-11-19-transfer-redesign-foundation.md) — Verify the ADR 0153–0155 transfer baseline and record ADRs 0156–0157 for the unified transfer surface, mixed CSV, reports, table exports, UWorld v2, split sets, and atomic set import.
 - [Retire Notes JSON and full-metadata CSV](tasks/slices/2026-11-18-retire-notes-json-and-full-metadata-csv.md) — Remove the legacy Notes JSON import and full-metadata CSV export, including the legacy CSV GET, and update the client, workbench menus, tests, and docs.

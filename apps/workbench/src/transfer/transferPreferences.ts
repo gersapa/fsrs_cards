@@ -15,33 +15,21 @@ export const TRANSFER_EXPORT_DELIMITER_KEY =
 
 const listeners = new Set<() => void>();
 
-export type TransferDelimiter = "" | "\t" | "," | ";" | "|" | ":" | " ";
+export type TransferDelimiter = "" | "\t" | "|";
 
 /** The importer guesses the file's separator unless the profile says otherwise. */
 export const DEFAULT_TRANSFER_IMPORT_DELIMITER: TransferDelimiter = "";
 /** Standard exports are tab-delimited unless the profile says otherwise. */
 export const DEFAULT_TRANSFER_EXPORT_DELIMITER: TransferDelimiter = "\t";
 
-const DELIMITERS: readonly TransferDelimiter[] = [
-  "",
-  "\t",
-  ",",
-  ";",
-  "|",
-  ":",
-  " ",
-];
+const DELIMITERS: readonly TransferDelimiter[] = ["", "\t", "|"];
 
 export const TRANSFER_DELIMITER_OPTIONS: ReadonlyArray<{
   value: TransferDelimiter;
   label: string;
 }> = [
   { value: "\t", label: "Tab" },
-  { value: ",", label: "Comma" },
-  { value: ";", label: "Semicolon" },
   { value: "|", label: "Pipe" },
-  { value: ":", label: "Colon" },
-  { value: " ", label: "Space" },
 ];
 
 export const TRANSFER_IMPORT_DELIMITER_OPTIONS: ReadonlyArray<{

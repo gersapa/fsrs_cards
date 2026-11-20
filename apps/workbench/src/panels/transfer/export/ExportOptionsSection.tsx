@@ -5,11 +5,7 @@ import {
   TRANSFER_DELIMITER_OPTIONS,
 } from "../../../transfer/transferPreferences";
 import styles from "../TransferPanel.module.css";
-import type {
-  ExportFormatId,
-  ExportOptionsState,
-  TagSeparator,
-} from "./exportModel";
+import type { ExportFormatId, ExportOptionsState } from "./exportModel";
 
 interface ExportOptionsSectionProps {
   format: ExportFormatId;
@@ -150,20 +146,6 @@ function NotesTableOptions({
               {option.label}
             </option>
           ))}
-        </select>
-      </label>
-      <label className={styles.field}>
-        <span>Tag separator</span>
-        <select
-          data-testid="export-tag-separator"
-          value={options.tagSeparator}
-          disabled={disabled}
-          onChange={(event) =>
-            onChange({ tagSeparator: event.target.value as TagSeparator })
-          }
-        >
-          <option value="semicolon">Semicolon</option>
-          <option value="whitespace">Whitespace</option>
         </select>
       </label>
       <label className={styles.inlineCheckbox}>

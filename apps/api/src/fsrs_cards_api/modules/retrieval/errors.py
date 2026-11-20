@@ -9,3 +9,7 @@ class RetrievalError(Exception):
 
 class RetrievalUnavailable(RetrievalError):
     """No local embedding model is installed or enabled."""
+
+
+class RetrievalBusy(RetrievalError):
+    """Another indexing request for this user is already running."""

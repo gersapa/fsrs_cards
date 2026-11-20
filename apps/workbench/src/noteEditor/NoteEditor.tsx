@@ -88,6 +88,7 @@ import {
   type TagSuggestionPrefs,
 } from "../tagSuggestions/tagSuggestionPreferences";
 import { useTagSuggestions } from "../tagSuggestions/useTagSuggestions";
+import { formatTagList, parseTagList } from "../tags/tagList";
 import {
   PanelServicesProvider,
   useServices,
@@ -544,10 +545,7 @@ export function NoteEditor({
     const deck = deckById.get(deckId);
     return renderPreview(selectedType, activeCard, fields, options, {
       deckPath: deck ? deckPathLabel(deck, deckById) : "Deck",
-      tags: tagsText
-        .split(",")
-        .map((tag) => tag.trim())
-        .filter(Boolean),
+      tags: parseTagList(tagsText),
       cardFlag: activeFlag,
       cardId: activeSavedCardId ?? "0",
     });
@@ -660,7 +658,10 @@ export function NoteEditor({
       if (!sameFields(fields, selectedNote.fields)) {
         return true;
       }
-      if (tagsText !== selectedNote.tags.join(", ")) {
+      if (
+        formatTagList(parseTagList(tagsText)) !==
+        formatTagList(selectedNote.tags)
+      ) {
         return true;
       }
       if (priority !== (selectedNote.cards[0]?.priority ?? 3)) {
@@ -814,7 +815,7 @@ export function NoteEditor({
         is_correct: option.is_correct,
       })),
     );
-    setTagsText(note.tags.join(", "));
+    setTagsText(formatTagList(note.tags));
     setPriority(note.cards[0]?.priority ?? 3);
     setRetention(note.retention_override);
     setRetentionMixed(note.retention_mixed);
@@ -1183,10 +1184,7 @@ export function NoteEditor({
         is_correct: option.is_correct,
         ...(option.option_id ? { option_id: option.option_id } : {}),
       }));
-      const cleanTags = tagsText
-        .split(",")
-        .map((tag) => tag.trim())
-        .filter(Boolean);
+      const cleanTags = parseTagList(tagsText);
       if (mode === "new") {
         const created = await client.createNote({
           note_type: typeKey,
@@ -2808,10 +2806,7 @@ export function NoteEditor({
           )}
           {tagsText.trim() ? (
             <p className={styles.previewTags}>
-              {tagsText
-                .split(",")
-                .map((tag) => tag.trim())
-                .filter(Boolean)
+              {parseTagList(tagsText)
                 .map((tag) => `#${tag}`)
                 .join(" ")}
             </p>
@@ -3499,7 +3494,7 @@ export function NoteEditor({
                   className={styles.tagsInput}
                   aria-label="Tags"
                   value={tagsText}
-                  placeholder="comma separated"
+                  placeholder="comma separated; quote tags containing commas"
                   onChange={(event) => setTagsText(event.target.value)}
                 />
                 <button

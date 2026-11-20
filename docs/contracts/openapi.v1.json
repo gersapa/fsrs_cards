@@ -2008,6 +2008,10 @@
             "title": "Flag",
             "type": "integer"
           },
+          "guid": {
+            "title": "Guid",
+            "type": "string"
+          },
           "interval_days": {
             "anyOf": [
               {
@@ -2173,6 +2177,7 @@
           "card_id",
           "card_definition_id",
           "note_id",
+          "guid",
           "note_type",
           "note_type_name",
           "template",
@@ -2929,8 +2934,10 @@
         "properties": {
           "delimiter": {
             "default": "\t",
-            "maxLength": 1,
-            "minLength": 1,
+            "enum": [
+              "\t",
+              "|"
+            ],
             "title": "Delimiter",
             "type": "string"
           },
@@ -3823,8 +3830,10 @@
           "delimiter": {
             "anyOf": [
               {
-                "maxLength": 1,
-                "minLength": 1,
+                "enum": [
+                  "\t",
+                  "|"
+                ],
                 "type": "string"
               },
               {
@@ -3984,15 +3993,6 @@
             },
             "title": "Tag All",
             "type": "array"
-          },
-          "tag_separator": {
-            "default": "semicolon",
-            "enum": [
-              "semicolon",
-              "whitespace"
-            ],
-            "title": "Tag Separator",
-            "type": "string"
           },
           "tag_updated": {
             "items": {
@@ -4511,9 +4511,11 @@
       "ExportCsvRequest": {
         "properties": {
           "delimiter": {
-            "default": ",",
-            "maxLength": 1,
-            "minLength": 1,
+            "default": "\t",
+            "enum": [
+              "\t",
+              "|"
+            ],
             "title": "Delimiter",
             "type": "string"
           },
@@ -6359,8 +6361,10 @@
           "delimiter": {
             "anyOf": [
               {
-                "maxLength": 1,
-                "minLength": 1,
+                "enum": [
+                  "\t",
+                  "|"
+                ],
                 "type": "string"
               },
               {
@@ -9792,8 +9796,10 @@
         "properties": {
           "delimiter": {
             "default": "\t",
-            "maxLength": 1,
-            "minLength": 1,
+            "enum": [
+              "\t",
+              "|"
+            ],
             "title": "Delimiter",
             "type": "string"
           },
@@ -9869,15 +9875,6 @@
               }
             ],
             "title": "Scope"
-          },
-          "tag_separator": {
-            "default": "semicolon",
-            "enum": [
-              "semicolon",
-              "whitespace"
-            ],
-            "title": "Tag Separator",
-            "type": "string"
           }
         },
         "required": [
@@ -12824,6 +12821,48 @@
           "score"
         ],
         "title": "RetrievalHitOut",
+        "type": "object"
+      },
+      "RetrievalIndexNotesOut": {
+        "properties": {
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "processed": {
+            "title": "Processed",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "processed",
+          "skipped",
+          "model_id"
+        ],
+        "title": "RetrievalIndexNotesOut",
+        "type": "object"
+      },
+      "RetrievalIndexNotesSchema": {
+        "properties": {
+          "note_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Note Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "note_ids"
+        ],
+        "title": "RetrievalIndexNotesSchema",
         "type": "object"
       },
       "RetrievalIndexOut": {
@@ -25224,6 +25263,52 @@
           }
         ],
         "summary": "Retrieval Index",
+        "tags": [
+          "retrieval"
+        ]
+      }
+    },
+    "/v1/retrieval/index-notes": {
+      "post": {
+        "operationId": "retrieval_index_notes_v1_retrieval_index_notes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetrievalIndexNotesSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetrievalIndexNotesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Retrieval Index Notes",
         "tags": [
           "retrieval"
         ]

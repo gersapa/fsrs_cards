@@ -15,7 +15,6 @@ import {
 } from "../src/panels/quickSearch/quickSearchResults";
 import {
   getRetrievalStatusLite,
-  indexSemanticBatch,
   searchSemantic,
 } from "../src/panels/quickSearch/retrievalAdapter";
 
@@ -125,10 +124,9 @@ describe("retrieval adapter", () => {
     const client = {} as FsrsCardsClient;
     expect(await getRetrievalStatusLite(client)).toBeNull();
     expect(await searchSemantic(client, "question", 2)).toBeNull();
-    expect(await indexSemanticBatch(client)).toBeNull();
   });
 
-  it("passes through status, search, and index results", async () => {
+  it("passes through status and search results with a numeric stale count", async () => {
     const client = {
       async getRetrievalStatus() {
         return {
@@ -136,14 +134,11 @@ describe("retrieval adapter", () => {
           indexed: 3,
           total: 5,
           coverage: 0.6,
-          stale: true,
+          stale: 2,
         };
       },
       async searchRetrieval() {
         return { items: [hit], matched: 7 };
-      },
-      async indexRetrievalBatch() {
-        return { processed: 2, indexed: 5, total: 5, remaining: 0 };
       },
     } as unknown as FsrsCardsClient;
 
@@ -152,17 +147,11 @@ describe("retrieval adapter", () => {
       indexed: 3,
       total: 5,
       coverage: 0.6,
-      stale: true,
+      stale: 2,
     });
     expect(await searchSemantic(client, "question", 2)).toEqual({
       items: [hit],
       matched: 7,
-    });
-    expect(await indexSemanticBatch(client)).toEqual({
-      processed: 2,
-      indexed: 5,
-      total: 5,
-      remaining: 0,
     });
   });
 
@@ -174,12 +163,8 @@ describe("retrieval adapter", () => {
       async searchRetrieval() {
         throw new Error("offline");
       },
-      async indexRetrievalBatch() {
-        throw new Error("offline");
-      },
     } as unknown as FsrsCardsClient;
     expect(await getRetrievalStatusLite(client)).toBeNull();
     expect(await searchSemantic(client, "q", 2)).toBeNull();
-    expect(await indexSemanticBatch(client)).toBeNull();
   });
 });

@@ -330,7 +330,7 @@ class TransferService:
         deck_id: UUID | None = None,
         deck_ids: set[UUID] | None = None,
         note_type: str | None = None,
-        delimiter: str = ",",
+        delimiter: str = "\t",
         scope: CollectionScope | DeckScope | NotesScope | SearchScope | None = None,
         format: str = "qa",
         include_guid: bool = True,
@@ -368,7 +368,6 @@ class TransferService:
         include_guid: bool = True,
         include_priority: bool = True,
         include_retention: bool = True,
-        tag_separator: str = "semicolon",
     ) -> TableExport:
         note_ids, deck_ids = self._resolve_csv_scope(user_id, scope)
         with self._session_factory() as session:
@@ -386,7 +385,6 @@ class TransferService:
                 include_guid=include_guid,
                 include_priority=include_priority,
                 include_retention=include_retention,
-                tag_separator=tag_separator,
             )
 
     def export_cards_table(

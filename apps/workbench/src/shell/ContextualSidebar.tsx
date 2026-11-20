@@ -11,7 +11,10 @@ import { createDeckPath, deckPathLabel, parseDeckPath } from "./deckPath";
 import type { ActivityId, DeckColumns } from "./layout/schema";
 import { useServices } from "./PanelServicesContext";
 import { SidebarActions } from "./sidebar/SidebarActions";
-import { SidebarStack } from "./sidebar/SidebarStack";
+import {
+  SidebarStack,
+  type SidebarStackHandle,
+} from "./sidebar/SidebarStack";
 import { StudyModeHeader } from "./sidebar/StudyModeHeader";
 import { TagsSection } from "./sidebar/TagsSection";
 import { TodaySection } from "./sidebar/TodaySection";
@@ -48,6 +51,7 @@ export function ContextualSidebar({
   const [creatingDeck, setCreatingDeck] = useState(false);
   const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
   const deckMenuRef = useRef<HTMLDivElement | null>(null);
+  const stackRef = useRef<SidebarStackHandle>(null);
   // Wide-count columns drop as the sidebar narrows; the preferences stay as set.
   const effectiveColumns = effectiveDeckColumns(deckColumns, width);
 
@@ -213,6 +217,30 @@ export function ContextualSidebar({
                         {organizeDecks ? "On" : "Off"}
                       </span>
                     </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={styles.menuItem}
+                      data-testid="deck-menu-collapse-sections"
+                      onClick={() => {
+                        stackRef.current?.collapseAll();
+                        setDeckMenuOpen(false);
+                      }}
+                    >
+                      <span>Collapse all sections</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={styles.menuItem}
+                      data-testid="deck-menu-expand-sections"
+                      onClick={() => {
+                        stackRef.current?.expandAll();
+                        setDeckMenuOpen(false);
+                      }}
+                    >
+                      <span>Expand all sections</span>
+                    </button>
                     {(["new", "learn", "due"] as const).map((column) => (
                       <button
                         key={column}
@@ -265,6 +293,7 @@ export function ContextualSidebar({
             onColumnsChange={onDeckColumnsChange}
           >
             <SidebarStack
+              ref={stackRef}
               hidden={organizeDecks ? ["pinned"] : []}
               panes={{
                 pinned: <PinnedDecksPane />,

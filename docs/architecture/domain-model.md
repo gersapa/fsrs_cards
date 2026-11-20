@@ -187,6 +187,11 @@ carry at most 1,000 tags totaling 64 KiB. Anki also stores one space-separated t
 with `::` hierarchy and has no fixed length or count limit, but spaces separate tags there;
 prefer `::` and avoid spaces in a tag.
 
+In delimited text and in every workbench tag input, tags are a comma-separated list
+(ADR 0160). A tag that contains a comma, double quote, or line break is written in double
+quotes with internal quotes doubled (`cardio, "high yield, boards"`). Commas are therefore
+valid inside a stored tag; `::` nesting is literal and never interpreted by the list codec.
+
 **Media** — an image (PNG/JPEG/WebP), an MP4 video, or an audio file (MP3/WAV/M4A/AAC/
 OGG/FLAC) with metadata in the companion `library.media.sqlite` and bytes in the
 content-addressed `library.media/` folder: `media_id`, owner, SHA-256, canonical MIME type,
