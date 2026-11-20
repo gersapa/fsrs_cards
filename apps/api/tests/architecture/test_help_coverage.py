@@ -59,8 +59,15 @@ MENU_TOPICS: dict[str, str] = {
     "shell/AssistantChat.tsx": "assistant",
     "panels/graphicsStatistics/GraphicsStatisticsPanel.tsx": "graphics-statistics",
     "noteEditor/ImageOcclusionEditor.tsx": "note-editor",
+    "noteEditor/NoteEditor.tsx": "note-editor",
     "shell/FlagButton.tsx": "review",
     "shell/sidebar/StudyModeHeader.tsx": "decks",
+}
+
+# Shared menu primitives that carry no help of their own; each caller supplies
+# the action list and its surrounding surface owns the help entry.
+IGNORED_MENU_FILES: dict[str, str] = {
+    "shell/ContextMenu.tsx": "shared context-menu primitive used by several surfaces",
 }
 
 # Menus whose help entry lives in a parent surface.
@@ -101,6 +108,24 @@ def _topic_usages() -> set[str]:
 def _has_help_entry(path: Path) -> bool:
     text = _read(path)
     return "HelpButton" in text or "helpUrl(" in text
+
+
+def _menu_files() -> set[str]:
+    return {
+        path.relative_to(WORKBENCH).as_posix()
+        for path in WORKBENCH.rglob("*.tsx")
+        if 'role="menu"' in _read(path)
+    }
+
+
+def test_every_menu_file_is_assigned_to_a_help_owner() -> None:
+    unassigned = (
+        _menu_files() - set(MENU_TOPICS) - set(IGNORED_MENU_FILES)
+    )
+    assert not unassigned, (
+        "role=menu files with no help owner (add them to MENU_TOPICS or "
+        "IGNORED_MENU_FILES): " + ", ".join(sorted(unassigned))
+    )
 
 
 def test_every_help_topic_has_an_in_app_entry() -> None:
