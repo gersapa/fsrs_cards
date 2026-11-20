@@ -9,6 +9,7 @@ date: "2026-11-13"
 
 - **Status:** Accepted
 - **Date:** 2026-11-13
+- **Amended:** 2026-11-19 — source fill now applies to the v2 container and its embedded or chosen existing note type; see ADR 0157.
 - **Amends:** ADR 0125 (FSZC container import)
 
 ## Context

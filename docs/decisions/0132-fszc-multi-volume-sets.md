@@ -9,6 +9,7 @@ date: "2026-11-12"
 
 - **Status:** Accepted
 - **Date:** 2026-11-12
+- **Amended:** 2026-11-19 — sidecar sets are replaced by partNN archives with an in-archive set block and atomic import; see ADR 0157.
 - **Amends:** 0125 (FSZC container import), 0129 (archive and uncompressed limits)
 
 ## Context

@@ -9,6 +9,8 @@ date: "2026-11-19"
 
 - **Status:** Accepted
 - **Date:** 2026-11-19
+- **Implementation:** delivered on branch `transfer-redesign` in slices 5–11; see
+  [Import/export redesign](../tasks/slices/2026-11-19-transfer-redesign.md).
 - **Amends:** 0125 (`.fszc` specialized container), 0132 (`.fszc` multi-volume sets), 0137
   (`.fszc` source fill), 0147 (record and entry caps), 0148 (progress and cancel), 0151
   (full collection archive), 0155 (deck archive and split sets), 0156 (unified transfer

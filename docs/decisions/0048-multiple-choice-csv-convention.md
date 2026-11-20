@@ -9,6 +9,7 @@ date: "2026-11-03"
 
 - **Status:** Accepted
 - **Date:** 2026-11-03
+- **Amended:** 2026-11-19 — mixed positional CSV and notes/cards table exports are defined by ADR 0156; the authoring prefix convention remains.
 - **Amended:** 2026-11-03 — choice cells export `a) text` and import accepts `a)` as well
   as the legacy `a.`/`b)` prefixes; the correct column is unchanged. See ADR 0050.
 - **Amended:** 2026-11-03 — import is no longer additive by default and columns are positional

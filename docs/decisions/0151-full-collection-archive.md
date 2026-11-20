@@ -9,6 +9,7 @@ date: "2026-11-17"
 
 - **Status:** Accepted
 - **Date:** 2026-11-17
+- **Amended:** 2026-11-19 — the archive engine is unchanged; the unified export surface and split policy are defined by ADRs 0156 and 0157.
 - **Amends:** 0011 (import/export scope), 0052 (import formats), 0053 (note identity and
   content hashing), 0054 (Library JSON v2), 0055 (scoped export levels), 0105 and 0129
   (media bytes excluded from standard exports), 0115 and 0116 (portable backup folders),

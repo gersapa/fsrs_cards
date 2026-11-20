@@ -118,10 +118,10 @@ Rules:
 | Revision increments only on master content changes | Implemented |
 | Import decides unchanged/updated by canonical hash | Implemented |
 | Notes JSON base `revision` with stale-edit error | Removed (ADR 0154) |
-| Q&A CSV carries `note_guid`, tags, priority, retention (no revision/hash) | Implemented (ADR 0153) |
+| Notes table carries `note_guid`, tags, priority, retention (no revision/hash) | Implemented (ADR 0156) |
 | Library JSON carries `revision`/`content_hash` | Implemented |
 | Soft-delete tombstones | Implemented (existing `deleted_at`) |
-| Library JSON v2 and Q&A/fields-only CSV export | Implemented (ADRs 0054 and 0153) |
+| Library JSON v2 export plus notes/cards table export | Implemented (ADRs 0054, 0153, and 0156) |
 | Scoped note/search/deck/subtree/collection export | Implemented (ADR 0055) |
 | Single-record export for AI editing | Implemented (note scope; ADR 0055) |
 | Scoped, authenticated record token for an external editor | Future |
@@ -151,10 +151,10 @@ The immediate use case is a curated edit of a few records without exposing the c
 
 The identifier and hash foundation and the scoped export are implemented (ADR 0055): a user can
 export a single note, a filtered set, a deck/subtree, or the collection through the scoped
-Library JSON path. Q&A CSV carries the GUID but not `revision`/`content_hash`, so it is not the
-AI editing carrier; fields-only CSV carries neither. A scoped, authenticated way to hand one
-record to an external editor — a short-lived, record-scoped token that cannot read the rest of
-the library — remains future security work; until then the user exports the exact scope
+Library JSON path. The notes table carries the GUID but not `revision`/`content_hash`, so it is
+not the AI editing carrier; the cards table carries neither. A scoped, authenticated way to hand
+one record to an external editor — a short-lived, record-scoped token that cannot read the rest
+of the library — remains future security work; until then the user exports the exact scope
 themselves.
 
 Security notes for that workflow: give the editor only the selected record, not a full-library

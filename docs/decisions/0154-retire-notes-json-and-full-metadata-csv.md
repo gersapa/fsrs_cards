@@ -9,6 +9,7 @@ date: "2026-11-18"
 
 - **Status:** Accepted
 - **Date:** 2026-11-18
+- **Amended:** 2026-11-19 — Library JSON remains API-only; the UI no longer offers the CSV/JSON export blocks; see ADR 0156.
 - **Supersedes:** the compatibility clauses in ADR 0153 (Q&A delimited import/export)
   that kept Notes JSON and full-metadata CSV as API surfaces.
 - **Amends:** 0011 (import/export scope), 0052 (import formats), 0054 (CSV export),

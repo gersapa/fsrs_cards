@@ -9,6 +9,7 @@ date: "2026-11-04"
 
 - **Status:** Accepted
 - **Date:** 2026-11-04
+- **Amended:** 2026-11-19 — the export surface and one shared scope control are unified by ADR 0156; UWorld export by ADR 0157.
 - **Amends:** ADR 0054 (export formats and scopes).
 - **Related:** ADR 0052, ADR 0053, `docs/architecture/synchronization.md`.
 

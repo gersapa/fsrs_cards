@@ -9,6 +9,7 @@ date: "2026-11-18"
 
 - **Status:** Accepted
 - **Date:** 2026-11-18
+- **Amended:** 2026-11-19 — split sets now use partNN naming and an in-archive set block with atomic import; see ADR 0157.
 - **Amends:** 0011 (import/export scope), 0055 (scoped export levels), 0125 (`.fszc`
   specialized container), 0132 (`.fszc` split sets), 0151 (full collection archive),
   0153 (Q&A delimited import/export).

@@ -522,119 +522,127 @@ edits it. Enter and Space are not stored — they always submit Good.
 
 ## Import and export
 
-ADR 0052 defines the import formats, ADR 0054 defines the export formats, ADR 0055 defines
-the export scopes (single note, search/selection/saved search/GUID list, deck or deck + subdecks,
-whole collection), and ADR 0153 defines the Q&A CSV format, file headers, and the mapped
-column preview. ADR 0154 removes the legacy Notes JSON import and full-metadata CSV export.
+ADR 0156 defines the unified surface, mixed positional CSV, the import report registry, and
+notes/cards table exports. ADR 0157 defines `.fszc` v2, app export, `partNN` split sets, and
+atomic set import. ADR 0011 defines import/export scope; 0052 and 0053 define identity;
+0048, 0054, 0055, 0151, 0153, 0154, and 0155 define the surviving CSV, archive, and deck
+semantics. No schema change is required: the main schema stays 45 and the media companion
+stays 6.
 
-- **Q&A CSV/TSV** is the text interchange format (ADR 0153): one note type and one deck per
-  file, one row per note. `field_columns` holds 0-based source-column indices aligned with
-  the chosen note type's fields; the header row is required for Q&A and only suggests the
-  mapping. Optional leading `#key:value` lines declare the separator, note type, deck,
-  fixed tags, columns, and the GUID/tags/priority/retention column numbers (1-based in the
-  file). The import UI maps target slots by drag/drop or a dropdown; the request still sends
-  column indices. The first field is required; `note_guid` is on by default; tags split on
-  `;`; priority and retention are optional. `POST /v1/import/csv` also accepts `deck_path`
-  and `create_missing_decks`, so a `#deck` hint can create the path. Multiple Choice keeps
-  one column per choice and a separate correct column (`a.`/`a)` cells, `(c)`/`(b)(c)`
-  correct), per ADR 0048. The original positional path remains for headerless/type-specific
-  files.
-- **Notes JSON** (`format: "fsrs-cards-notes"`) was removed by ADR 0154. Inspecting an old
-  payload returns `422 notes_json_retired`; use Q&A CSV or Library JSON.
-- **Library JSON** (`format: "fsrs-cards"`, `format_version: 2`) is the full portable document:
-  note types by key, note-type prefs, decks by path, notes by GUID, cards and review logs with
-  per-card priority/retention, groups, weight profiles, sessions, and settings. Notes and card
-  definitions also carry optional `deleted_reason` and `deletion_batch_id`, so a restore keeps
-  content Recycle Bin membership; older payloads without those fields import them as NULL.
-  **Restore** requires an empty content library, preserves scheduling and history, validates
-  notes against their note types and cards/logs against `fsrs_core`, and is one transaction. **Merge** creates
+- **Mixed positional CSV/TSV** (ADR 0156): one row per note. `field_columns` holds 0-based
+  source-column indices aligned with the row's note type; a per-row note-type column and deck
+  column resolve the target, and missing deck paths are created inside the same unit of work.
+  Six special columns are excluded from field numbering: note type, deck, tags, GUID,
+  priority, and retention. Header names only suggest the mapping; the request sends column
+  indices. Optional `#key:value` lines declare the separator, note type, deck, tags, columns,
+  HTML, tag separator, and special-column numbers. Priority is 1–5; retention accepts `90`,
+  `90%`, or `0.90`. Existing notes are Update, Preserve (the former `ignore`), or Duplicate;
+  in Duplicate mode an existing supplied GUID is skipped and a new note gets a fresh GUID.
+  Files are UTF-8/BOM tolerant with comments, RFC-style quoting, delimiter detection, padded
+  short rows, ignored extra cells, skipped blank lines, and a 200-column display cap. An
+  empty first field is a row error. The shared engine supports a **single-transaction** mode:
+  one unit of work, per-row savepoints, and a full rollback on cancel or a fatal error. The
+  CSV import endpoint also accepts `deck_path`, `create_missing_decks`, `progress_id`, and
+  the CSV progress/cancel aliases.
+- **Import reports** (ADR 0156): `ImportReportRegistry` is user-scoped, in-memory, bounded by
+  entry count and detail count, and expiring. It stores the complete detail log for a run and
+  returns exact New/Updated/Skipped/Failed counts, up to 200 detail rows per group, group note
+  IDs and totals, and a `report_id`. `GET /v1/import/reports/{id}` serves the stored report;
+  `GET /v1/import/reports/{id}/log.csv` serves the full log with columns
+  `row, action, note_id, guid, note_type, deck, code, message`. Archive and container imports
+  also carry format/mode/media/source counts for the summary.
+- **Library JSON** (`format: "fsrs-cards"`, `format_version: 2`) is the full portable document
+  and remains an API-only contract: note types by key, note-type prefs, decks by path, notes
+  by GUID, cards and review logs with per-card priority/retention, groups, weight profiles,
+  sessions, and settings. Notes and card definitions carry optional `deleted_reason` and
+  `deletion_batch_id`, so a restore keeps content Recycle Bin membership. **Restore** requires
+  an empty content library, preserves scheduling and history, validates notes against their
+  note types and cards/logs against `fsrs_core`, and is one transaction. **Merge** creates
   missing custom note types and deck paths, generates fresh cards, and ignores scheduling,
   history, sessions, groups, profiles, settings, and presets with a warning. The old
-  `format_version: 1` payload is rejected.
-- **Identity:** `notes.guid` is a non-null string, unique per user. New application notes use a
-  UUID v7 (canonical text, `modules/content/identifiers.py`); importer-supplied and legacy GUIDs are
-  preserved. Import matches a supplied GUID first (authoritative, same note type, across decks),
-  otherwise the note type's first field normalized (NFC, trim, collapse whitespace, case-fold)
-  within the match scope. `Update` merges mapped fields and preserves deck/cards/FSRS state;
-  `Ignore` skips; `Duplicate` always creates a new note with a fresh GUID. A changed first field in
-  a GUID-less file becomes a new note.
+  `format_version: 1` payload is rejected. The UI no longer offers Library JSON import or
+  export; automation and the assistant record workflow still use the routes.
+- **Identity:** `notes.guid` is a non-null string, unique per user. New application notes use
+  a UUID v7 (canonical text, `modules/content/identifiers.py`); importer-supplied and legacy
+  GUIDs are preserved. Import matches a supplied GUID first (authoritative, same note type,
+  across decks), otherwise the note type's first field normalized (NFC, trim, collapse
+  whitespace, case-fold) within the match scope. `Update` merges mapped fields and preserves
+  deck/cards/FSRS state; `Preserve` skips; `Duplicate` always creates a new note with a fresh
+  GUID and skips an existing supplied GUID. A changed first field in a GUID-less file becomes
+  a new note.
 - **Versions:** `notes.revision` starts at 1 and increments only when the canonical
   `notes.content_hash` changes. The hash is SHA-256 over a versioned allowlist: note type key,
   fields sorted by name with NFC values, and sorted normalized tags. Deck, priority, retention,
-  card state, and review history are excluded. Library JSON carries `note_guid`,
-  `revision`, and `content_hash`; Q&A CSV carries `note_guid` but not the revision, and
-  fields-only CSV carries neither. A stale base revision with different content is a row
-  error. See ADR 0053 and `docs/architecture/synchronization.md`.
+  card state, and review history are excluded. Library JSON carries `note_guid`, `revision`,
+  and `content_hash`; the notes table carries `note_guid`; the cards table and the import log
+  carry neither. A stale base revision with different content is a row error. See ADR 0053
+  and `docs/architecture/synchronization.md`.
 - **Media:** field text carries `media:<uuid>` references in CSV and Library JSON. Media
-  bytes are not part of those standard import/export documents, so a restored reference
-  without its companion store renders the alt-text fallback. Desktop snapshots pair the
-  companion (see [Backups and restore](#backups-and-restore)). The exceptions are the
-  specialized `.fszc` import, the full collection `.fsz` archive, and the deck `.fszd`
-  archive below (ADR 0125, 0151, and 0155).
-- **Full collection archive (`.fsz`, ADR 0151):** a ZIP with `manifest.json`, a
-  `sections/` folder holding one JSON array per user-owned table (large tables chunked),
-  and a content-addressed `media/<sha256>.<ext>` folder. `full` mode carries every
-  non-secret table: the Library JSON content plus card flags/suspensions/burials/schedule
-  changes, preset options and optimization history, retention/rating/browser/suggestion
-  preferences, presentations, revision plans, and assistant proposal history. It keeps
-  soft-deleted notes, cards, and decks, including the Recycle Bin
-  `deleted_reason`/`deletion_batch_id` fields. `fresh` mode carries note types, decks, tags, active notes,
-  cards as new, and referenced media, with presets/settings reset to `fsrs_core` defaults.
-  `users`, `api_tokens`, `automation_tokens`, `library_meta`, `media_meta`,
-  `backup_settings`, and derived search/browser/retrieval tables are never written. Import
-  validates the manifest, section allowlist, sizes, checksums, duplicate IDs, and paths
-  before writing; `restore` requires an empty library, preserves internal IDs and media
-  UUIDs, and is one main-library transaction; `merge` is content-only and remaps colliding
-  media UUIDs by SHA-256. Media bytes travel in the archive and keep their tags and
-  descriptions; media ingestion commits in the companion store before the main restore
-  transaction.
-- **Deck archive (`.fszd`, ADR 0155):** the same ZIP layout, section registry, checksums,
-  and import engine as `.fsz`, with `kind: "deck" | "notes"` and a `scope` object in the
-  manifest. A deck scope selects the subtree or exact deck, its ancestors, and empty
-  subdecks; a notes scope selects an explicit note set. Only active notes, cards, and decks
-  travel. The scoped dependency closure follows Library JSON scope rules, including note
-  types/prefs, decks, presets, tags, cards, logs, options, priorities, card actions, and
-  presentations; groups, weight profiles, sessions, plans, and assistant batches travel only
-  when every referenced card/note/deck is in scope, otherwise they are omitted with a
-  warning. `full` keeps scheduling/history; `fresh` uses the fresh subset with new cards and
-  defaults. `POST /v1/export/fszd` and the matching inspect/import routes reuse the `.fsz`
-  progress registry, caps, restore/merge transaction, and media dedupe. Each part of a split
-  set is a complete `.fszd`; `<base>.fszd-set.json`
-  (`format: "fsrs-cards-archive-set"`, version 1) lists `fsNN.fszd` parts with size, SHA-256,
-  counts, media, and totals. `scripts/split_fszd.py` partitions at note boundaries, repeats
-  shared sections, copies referenced media, and omits cross-part groups/sessions/plans/
-  assistant batches with a warning. Whole-collection `.fsz` splitting is deferred.
-- **Specialized UWorld container (`.fszc`, ADR 0125):** a ZIP with
-  `manifest.json`, `records/*.json`, and `media/*`; N records per container, where N is
-  1–10,000. Each record carries a `fields` object whose names must match an existing Multiple
-  Choice note type (typically the user's 21-field “Uworld Qbank” type; the old hidden
-  “Uworld Tests” type is retired; see [Transfer help](../help/transfer.md) for the field
-  table), plus optional tags, priority, retention, revision, content hash, `guid`, and
-  `source_id`. An explicit `guid`
-  wins; otherwise `uworld:<source_id>` is derived so re-imports update rather than
-  duplicate. Field text uses `asset:<container-path>`; import reads the raw image, video,
-  or audio bytes,
-  ingests them through `MediaService.import_many` (SHA-256 dedupe per user, per-kind size
-  caps, Recycle Bin rows restored, one index refresh per batch), and rewrites each
-  placeholder to
-  `media:<uuid>`. The ZIP is transport only and is never stored. Safety rules reject
-  absolute/traversal/duplicate/encrypted entries, store or deflate only, and cap each
-  container at 4,000,000,000 bytes, 6 GiB uncompressed, 20,000 entries, 10,000 records, and
-  the per-kind media caps (10 MB image, 250 MB video, 80 MB audio). A larger source can be
-  delivered as a set of independent `fsNN.fszc` parts plus `<base>.fszc-set.json`
-  (ADR 0132); every part is a normal container, so import and its limits are unchanged.
-  Optional tags are capped at 512 characters per tag, 1,000 tags per note, and 64 KiB of
-  tags per note. An optional manifest `source` or import-time source fills only empty
-  `source` field values; a per-record value and an existing note value win unless Replace
-  existing source values is chosen. An omitted source preserves the existing value on
-  Update; an explicit empty string clears it. Import is one-way, uses the shared
-  `import_notes` engine with record-level savepoints, and itself changes no schema; the main
-  schema is 45 and the media companion schema is 6.
-  Standard CSV and Library JSON exports remain media-free, and a `.fszc` is not a backup
-  format.
+  bytes are not part of those documents, so a reference without its companion store renders
+  the alt-text fallback. Desktop snapshots pair the companion (see
+  [Backups and restore](#backups-and-restore)). `.fsz`, `.fszd`, and `.fszc` carry referenced
+  media bytes, tags, and descriptions; ingestion deduplicates by SHA-256 per user, restores
+  Recycle Bin rows, and refreshes the index once per batch. Container and archive paths are
+  rewritten from `asset:<container-path>` to `media:<uuid>`.
+- **Full collection archive (`.fsz`, ADR 0151):** a ZIP with `manifest.json`, a `sections/`
+  folder holding one JSON array per user-owned table (large tables chunked), and a
+  content-addressed `media/<sha256>.<ext>` folder. `full` mode carries every non-secret
+  table: the Library JSON content plus card flags/suspensions/burials/schedule changes,
+  preset options and optimization history, retention/rating/browser/suggestion preferences,
+  presentations, revision plans, and assistant proposal history. It keeps soft-deleted
+  notes, cards, and decks, including the Recycle Bin `deleted_reason`/`deletion_batch_id`
+  fields. `fresh` mode carries note types, decks, tags, active notes, cards as new, and
+  referenced media, with presets/settings reset to `fsrs_core` defaults. `users`,
+  `api_tokens`, `automation_tokens`, `library_meta`, `media_meta`, `backup_settings`, and
+  derived search/browser/retrieval tables are never written. Import validates the manifest,
+  section allowlist, sizes, checksums, duplicate IDs, and paths before writing; `restore`
+  requires an empty library, preserves internal IDs and media UUIDs, and is one main-library
+  transaction; `merge` is content-only and remaps colliding media UUIDs by SHA-256. Merge
+  supports If newer / Always / Never for notes and note types, safe note-type copy-on-
+  difference, same-path deck merging, and optional preset omission with target-default
+  remapping. A Restore-only **Import learning progress** toggle creates fresh cards and drops
+  history when off.
+- **Deck archive (`.fszd`, ADR 0155):** the same ZIP layout, section registry, checksums, and
+  import engine as `.fsz`, with `kind: "deck" | "notes"` and a `scope` object in the manifest.
+  A deck scope selects the subtree or exact deck, its ancestors, and empty subdecks; a notes
+  scope selects an explicit note set. Only active notes, cards, and decks travel. The scoped
+  dependency closure follows Library JSON scope rules, including note types/prefs, decks,
+  presets, tags, cards, logs, options, priorities, card actions, and presentations; groups,
+  weight profiles, sessions, plans, and assistant batches travel only when every referenced
+  card/note/deck is in scope, otherwise they are omitted with a warning. `full` keeps
+  scheduling/history; `fresh` uses the fresh subset with new cards and defaults.
+  `POST /v1/export/fszd` and the matching inspect/import routes reuse the `.fsz` progress
+  registry, caps, restore/merge transaction, and media dedupe.
+- **UWorld container (`.fszc` v2, ADR 0157):** a ZIP with `manifest.json`, `note_type.json`,
+  `records/*.json`, and `media/*`. The manifest requires `qbank_id` and `year` (a four-digit
+  string or integer, normalized to a string) and forbids `source_id`; a record carrying
+  `source_id` is an error. Version 1 containers are rejected. `note_type.json` is the
+  authoritative `.fsznt` document; import uses it by default with safe match-or-copy and
+  never overwrites a local definition, or the user may choose an existing Multiple Choice
+  type. Every record requires a UUID `guid` and a non-empty `question_id` field. Import adds
+  `qbank::<id>` and `year::<year>` tags. `deck_path` is an optional import hint. The app
+  exports version 2 from exactly one Multiple Choice type: GUID, `question_id`, fields, tags,
+  priority/retention, the embedded note type, qbank/year, the deck hint, and referenced media.
+  The filename is `<qbank>_<year>_<YYYYMMDD>.fszc`. Optional tags are capped at 512
+  characters per tag, 1,000 tags per note, and 64 KiB of tags per note. Source fill and
+  replace-source work as before: a record value and an existing note value win unless Replace
+  existing source values is chosen; an omitted source preserves the existing value on Update,
+  and an explicit empty string clears it. Import uses the shared `import_notes` engine with
+  record-level savepoints and itself changes no schema.
+- **Split sets:** `.fszc` and `.fszd` parts are `<base>.part01.<ext>`, `<base>.part02.<ext>`,
+  and so on. Every part manifest carries a `set` block with
+  `format: "fsrs-cards-split-set"`, `version: 1`, `set_id`, `archive_name`, `part`, and
+  `part_count`. `part01` carries the full parts table (name, size, SHA-256, format counts) and
+  is written last. There is no sidecar JSON. `scripts/split_fszc.py` and
+  `scripts/split_fszd.py` write this layout; whole-collection `.fsz` splitting remains
+  deferred. Set import stages every part through `/v1/import/set/*`, validates the set id,
+  part count and names, sizes, SHA-256, format/mode/schema, then imports once in one
+  transaction. A failed part or cancel applies no set rows; media staging follows the archive
+  semantics and orphaned media is cleaned by the normal unused-media path. Old sidecar sets
+  are not supported for new imports.
 - Imported cards are NEW and have no review history beyond the cards generated by content
-  authoring, except a Library JSON restore, which carries explicit card state and review logs.
-  Import never fabricates reviews.
+  authoring, except a Library JSON or archive restore, which carries explicit card state and
+  review logs. Import never fabricates reviews.
 - **Library JSON export** writes the same v2 document from the current library: note types
   (including hidden ones) with `builtin` and `note_type_prefs`, decks by path, notes with GUID,
   revision, content hash, fields/tags/options, nested cards and review logs, groups, weight
@@ -645,15 +653,22 @@ column preview. ADR 0154 removes the legacy Notes JSON import and full-metadata 
   types/prefs, decks and ancestors, referenced presets and the settings default, cards, logs,
   options, priorities). Groups, weight profiles, and sessions are kept only when every member
   card/deck is in scope. A non-collection payload carries a `scope` object; the collection GET is
-  unchanged.
-- **CSV export** writes one row per note and one note type per file. `format: "qa"` writes
-  the selected type's fields in ordinal order, then `note_guid` unless `include_guid` is
-  false, `tags`, `priority`, and `retention`, preceded by a `#` header block. `"simple"`
-  writes only the field columns (header = field names, raw stored values, no metadata) for
-  another SRS system. `POST /v1/export/csv` accepts collection, deck (exact or subtree),
-  search, or note scopes. Priority comes from the first active card; retention is written
-  only when all active cards share one override. Scheduling state is a Library JSON
-  concern. The legacy full-metadata format and its GET route were removed by ADR 0154.
+  unchanged. The UI no longer calls it.
+- **Notes table export** (ADR 0156): supports every scope and writes a visible header plus
+  `#separator`, `#html`, `#tags`, `#guid`, `#priority`, `#retention`, `#note-type`, and `#deck`
+  directives. Six optional special columns; a single note type uses real field names, mixed
+  types use `Field 1`…`Field N` and force the note-type column. Tab is the default delimiter;
+  HTML and the tag separator are options. The table round-trips into the CSV importer.
+  `POST /v1/export/notes-table` returns text with `X-Export-Rows` and `X-Export-Columns`;
+  `/summary` returns the counts.
+- **Cards table export** (ADR 0156): one row per active card with visible `Question` and
+  `Answer` headers, tab delimiter, and HTML on; no metadata. `POST /v1/export/cards-table`
+  and `/summary`. It is presentation-only.
+- **Legacy CSV export:** `POST /v1/export/csv` remains during rollout for automation clients.
+  `format: "qa"` writes one note type per file, fields in ordinal order, optional
+  `note_guid`, tags, priority, and retention with a `#` header block; `"simple"` writes raw
+  field columns. The UI no longer offers either block. The full-metadata format and its GET
+  route were removed by ADR 0154.
 - **Note type file** (`.fsznt`, `format: "fsrs-cards-note-type"`, `format_version: 1`,
   ADR 0134): a single ID-free JSON document carrying one note type's fields, field
   metadata, templates (front/back, CSS, gating, typed answer, Cloze/Image Occlusion

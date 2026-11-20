@@ -92,16 +92,16 @@ date: "2026-11-18"
   `docs/tasks/slices/YYYY-MM-DD-<slug>.md` with front matter (`title`, `summary`, `status`,
   `date`, optional `adrs` and `schema`). Records are append-only; the delivered log is
   generated from them. `pnpm docs:check` is current.
-- **Transfer redesign (in progress, 2026-11-19):** the approved plan replaces the
-  format-oriented Transfer panel with one Import/Export surface, a shared positional CSV
-  engine for mixed note types, in-memory import reports, notes/cards table exports, UWorld
-  `.fszc` v2, and `partNN` split sets with atomic set import (ADRs 0156, 0157). Slice 0
-  (baseline, decisions, and this pointer) is delivered; implementation follows slice by
-  slice on branch `transfer-redesign`. Evidence is in the
-  [foundation record](slices/2026-11-19-transfer-redesign-foundation.md).
-- **Next:** the transfer redesign slices 1–12, then review-log storage compaction (slices
-  22–24, ADR 0142). Start with the read-only benchmark harness. Declare owned paths in
-  [Ownership](ownership.md) and run the scoped checks, not the full baseline.
+- **Transfer redesign (delivered 2026-11-19):** one Import/Export surface, a shared
+  positional CSV engine for mixed note types, in-memory import reports with a full log and
+  Show in Browser, notes/cards table exports, UWorld `.fszc` v2 with app export, and `partNN`
+  split sets with atomic set import (ADRs 0156, 0157). Slices 0–11 are delivered on branch
+  `transfer-redesign`; slice 12 adds the documentation and the release verification. Evidence
+  is in [the slice record](slices/2026-11-19-transfer-redesign.md) and the separately committed
+  slice records listed there.
+- **Next:** finish slice 12 (documentation and verification), then review-log storage
+  compaction (slices 22–24, ADR 0142). Declare owned paths in [Ownership](ownership.md) and
+  run the scoped checks, not the full baseline.
 - **Resume:**
 
   ```powershell
@@ -112,9 +112,9 @@ date: "2026-11-18"
   git status --short
   ```
 
-  Read this section, `docs/tasks/ownership.md`, and the plan file at
-  `C:\Users\gersa\.claude\plans\we-need-to-go-zany-puddle.md` for the full program.
-- **Working tree:** uncommitted; no commits, tags, or pushes were made.
+  Read this section, `docs/tasks/ownership.md`, and the delivered slice records under
+  `docs/tasks/slices/` for the redesign evidence.
+- **Working tree:** committed on `transfer-redesign`; no merge, tag, or push was made.
 
 ## Delivery log
 

@@ -390,8 +390,9 @@ the whole selection. Sections:
   the shared flag is checked, none when the selection is mixed), and **Card info**
   (read-only facts for one card; its Due fact reads New for an unstudied card).
 - **Mark notes** / **Unmark notes** and **Create copy** (one note).
-- **Export** (JSON, Q&A CSV, fields-only CSV), **Find related notes**, and **Ask assistant**.
-  The export asks for a file name and location when the platform provides a save dialog.
+- **Export** (notes table or cards table) opens the Import/Export panel with the selection as
+  the scope, **Find related notes**, and **Ask assistant**. The panel owns the options, save
+  dialog, and result banner.
 - **Delete notes…**, which moves them to the Recycle Bin after an in-panel confirmation.
 
 The menu also opens from the keyboard with Shift+F10 or the Menu key, and arrow keys,

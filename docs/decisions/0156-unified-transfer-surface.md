@@ -9,6 +9,8 @@ date: "2026-11-19"
 
 - **Status:** Accepted
 - **Date:** 2026-11-19
+- **Implementation:** delivered on branch `transfer-redesign` in slices 1–11; see
+  [Import/export redesign](../tasks/slices/2026-11-19-transfer-redesign.md).
 - **Amends:** 0011 (import/export scope), 0048 (Multiple Choice CSV convention), 0052
   (CSV import), 0054 (CSV export), 0055 (scoped export levels), 0125 (`.fszc` specialized
   container), 0153 (Q&A delimited import/export), 0154 (retire Notes JSON and
