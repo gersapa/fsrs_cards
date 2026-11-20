@@ -71,7 +71,6 @@ import {
 } from "../noteTypes/occlusion";
 import { TemplateSegments } from "../noteTypes/TemplateSegments";
 import { createPlatformAdapter } from "../platform";
-import { exportedFileNotice } from "../platform/saveLocation";
 import { registerThemeRoot } from "../theme/theme";
 import { ExportMenu, type ExportFormat } from "../shell/ExportMenu";
 import { FlagButton } from "../shell/FlagButton";
@@ -117,7 +116,6 @@ import {
 } from "./fieldHistory";
 import {
   defaultOptions,
-  exportFileBase,
   previewText,
   sameFields,
   sameOptions,
@@ -616,7 +614,7 @@ export function NoteEditor({
       <ExportMenu
         label="Export"
         disabled={busy}
-        onExport={(format) => void exportNote(format)}
+        onExport={(format) => exportNote(format)}
       />
     ) : null;
   const choiceError = useMemo(() => {
@@ -1563,64 +1561,17 @@ export function NoteEditor({
     }
   }
 
-  async function exportNote(format: ExportFormat) {
+  function exportNote(format: ExportFormat) {
     if (!selectedNote) {
       return;
     }
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const scope = {
-        kind: "notes" as const,
+    services.events.emit("transfer.exportRequested", {
+      format,
+      scope: {
+        kind: "notes",
         note_guids: [selectedNote.guid],
-      };
-      const base = exportFileBase(selectedNote);
-      if (format === "json") {
-        const payload = await client.exportJson({ scope });
-        const result = await services.platform.saveTextFile(
-          `${base}.json`,
-          JSON.stringify(payload, null, 2),
-          {
-            mime: "application/json",
-            description: "FSRS Cards Library JSON",
-            extension: "json",
-          },
-        );
-        setNotice(
-          result.saved
-            ? exportedFileNotice("the note", result)
-            : "Export cancelled.",
-        );
-      } else {
-        const simple = format === "csv_simple";
-        const csv = await client.exportCsv({
-          scope,
-          noteType: selectedNote.note_type,
-          format: simple ? "simple" : "qa",
-        });
-        const result = await services.platform.saveTextFile(
-          `${base}${simple ? "-fields" : "-qa"}.csv`,
-          csv,
-          {
-            mime: "text/csv",
-            description: simple
-              ? "FSRS Cards fields-only CSV"
-              : "FSRS Cards Q&A CSV",
-            extension: "csv",
-          },
-        );
-        setNotice(
-          result.saved
-            ? exportedFileNotice("the note", result)
-            : "Export cancelled.",
-        );
-      }
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not export the note.");
-    } finally {
-      setBusy(false);
-    }
+      },
+    });
   }
 
   async function createDeck() {

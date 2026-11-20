@@ -221,7 +221,7 @@ export function MappingPreview({
           );
         })}
       </div>
-      <div className={styles.previewWrap}>
+      <div className={styles.previewWrap} data-testid="mapping-preview-wrap">
         <table className={styles.preview} data-testid="mapping-preview">
           <thead>
             <tr>

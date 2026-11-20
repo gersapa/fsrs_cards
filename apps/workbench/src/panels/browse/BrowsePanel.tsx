@@ -46,6 +46,10 @@ import {
   type SearchPrefs,
 } from "../../shell/searchPreferences";
 import {
+  takePendingBrowseNotesIntent,
+  type BrowseNotesIntent,
+} from "../../shell/browseNotesIntent";
+import {
   takePendingBrowseSearchIntent,
   type BrowseSearchIntent,
 } from "../../shell/browseSearchIntent";
@@ -75,7 +79,6 @@ import {
 import { buildTagTree, type TagTreeNode } from "../../shell/tagTree";
 import { TODAY_SEARCHES } from "../../shell/todaySearches";
 import type { PanelProps } from "../../shell/types";
-import { exportedFileNotice } from "../../platform/saveLocation";
 import {
   BROWSE_COLUMNS,
   DEFAULT_VISIBLE_COLUMNS,
@@ -418,6 +421,14 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   const [pinnedSearch, setPinnedSearch] = useState<PinnedSearch>(() =>
     getPinnedSearch(),
   );
+  /**
+   * A fixed set of note IDs from an import result. It replaces the working
+   * search until the user edits a field or clears it.
+   */
+  const [noteIdScope, setNoteIdScope] = useState<{
+    ids: string[];
+    total: number;
+  } | null>(null);
   const [semanticMatches, setSemanticMatches] = useState<
     Map<string, { rank: number; score: number }>
   >(new Map());
@@ -896,6 +907,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     setLoading(true);
     const run = async () => {
       let noteIds: string[] | undefined;
+      const scopeIds = noteIdScope?.ids ?? null;
       const minScore = searchPrefs.minSimilarity / 100;
       if (semanticActive) {
         const cached = semanticCacheRef.current;
@@ -972,6 +984,10 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         if (!mounted || generation !== requestGenerationRef.current) {
           return;
         }
+        if (noteIds !== undefined && scopeIds) {
+          const allowed = new Set(scopeIds);
+          noteIds = noteIds.filter((id) => allowed.has(id));
+        }
         if (noteIds.length === 0) {
           setPage({ total: 0, offset, limit: pageSize, items: [] });
           setError(null);
@@ -980,9 +996,10 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       } else {
         setSemanticMatches(new Map());
         setSemanticMatched(null);
+        noteIds = scopeIds ?? undefined;
       }
       const effectiveSort =
-        noteIds && noteIds.length > 0
+        semanticActive && noteIds && noteIds.length > 0
           ? sort
           : sort === "relevance"
             ? "sort_field"
@@ -1033,6 +1050,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     semanticActive,
     refreshRetrieval,
     matchCase,
+    noteIdScope,
     pageSize,
     searchPrefs.semanticLimit,
     searchPrefs.minSimilarity,
@@ -1593,6 +1611,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   /** Replace the complete working search: grammar and meaning together. */
   function applySearchState(nextKeyword: string, nextMeaning: string) {
     clearLiveTimer();
+    setNoteIdScope(null);
     setKeywordQuery(nextKeyword);
     setKeywordInput(nextKeyword);
     setMeaningQuery(nextMeaning);
@@ -1604,6 +1623,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   /** Replace the grammar layer only; the meaning layer is preserved. */
   function applyKeyword(next: string) {
     clearLiveTimer();
+    setNoteIdScope(null);
     setKeywordQuery(next);
     setKeywordInput(next);
     filterAnchorRef.current = null;
@@ -1645,6 +1665,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   function resetToFullCollection() {
     if (
       !pinActive &&
+      noteIdScope === null &&
       keywordQuery.trim() === "" &&
       meaningQuery.trim() === ""
     ) {
@@ -1692,6 +1713,24 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       applyIntent(pending);
     }
     return events.on("browse.searchIntent", applyIntent);
+  }, [events]);
+
+  useEffect(() => {
+    const applyNotesIntent = (intent: BrowseNotesIntent) => {
+      if (pinnedSearchActive(pinnedSearchRef.current)) {
+        setPinnedSearch(savePinnedSearch(EMPTY_PINNED_SEARCH));
+      }
+      applySearchStateRef.current("", "");
+      setNoteIdScope({
+        ids: [...new Set(intent.noteIds)],
+        total: Math.max(intent.total, intent.noteIds.length),
+      });
+    };
+    const pending = takePendingBrowseNotesIntent();
+    if (pending) {
+      applyNotesIntent(pending);
+    }
+    return events.on("browse.notesIntent", applyNotesIntent);
   }, [events]);
 
   function applySavedSearch(search: SavedSearch) {
@@ -3743,14 +3782,11 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       case "note-types-open":
         events.emit("pane.openRequested", { type: "note-types" });
         return;
-      case "export-json":
-        void exportSelection("json");
+      case "export-notes-table":
+        exportSelection("notes");
         return;
-      case "export-csv-qa":
-        void exportSelection("csv_qa");
-        return;
-      case "export-csv-simple":
-        void exportSelection("csv_simple");
+      case "export-cards-table":
+        exportSelection("cards");
         return;
       case "notes-delete":
         void requestDeleteNotes();
@@ -3860,14 +3896,11 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       case "copy":
         void copySelectedNote();
         return;
-      case "export-json":
-        void exportSelection("json");
+      case "export-notes-table":
+        exportSelection("notes");
         return;
-      case "export-csv-qa":
-        void exportSelection("csv_qa");
-        return;
-      case "export-csv-simple":
-        void exportSelection("csv_simple");
+      case "export-cards-table":
+        exportSelection("cards");
         return;
       case "related":
         requestRelated();
@@ -4231,77 +4264,14 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     });
   }
 
-  async function exportSelection(format: ExportFormat) {
+  function exportSelection(format: ExportFormat) {
     if (selectedNoteIds.length === 0) {
       return;
     }
-    const simple = format === "csv_simple";
-    const qa = format === "csv_qa";
-    const noteTypes = new Set(selectedRows.map((row) => row.note_type));
-    if (qa && noteTypes.size > 1) {
-      setError(
-        "Q&A CSV needs one note type in the selection. Use JSON for a mixed selection.",
-      );
-      return;
-    }
-    const noteType = qa ? noteTypes.values().next().value : undefined;
-    setBusy(true);
-    setError(null);
-    showMessage(null);
-    try {
-      if (format === "json") {
-        const payload = await client.exportJson({
-          scope: { kind: "notes", note_ids: selectedNoteIds },
-        });
-        const result = await platform.saveTextFile(
-          "fsrs-cards-selection.json",
-          JSON.stringify(payload, null, 2),
-          {
-            mime: "application/json",
-            description: "FSRS Cards Library JSON",
-            extension: "json",
-          },
-        );
-        showMessage(
-          result.saved
-            ? exportedFileNotice("the selection", result)
-            : "Export cancelled.",
-        );
-      } else {
-        const csv = await client.exportCsv({
-          scope: { kind: "notes", note_ids: selectedNoteIds },
-          noteType,
-          format: simple ? "simple" : "qa",
-        });
-        const result = await platform.saveTextFile(
-          simple
-            ? "fsrs-cards-selection-fields.csv"
-            : "fsrs-cards-selection-qa.csv",
-          csv,
-          {
-            mime: "text/csv",
-            description: simple
-              ? "FSRS Cards fields-only CSV"
-              : "FSRS Cards Q&A CSV",
-            extension: "csv",
-          },
-        );
-        showMessage(
-          result.saved
-            ? exportedFileNotice(
-                simple ? "“fields-only CSV”" : "“Q&A CSV”",
-                result,
-              )
-            : "Export cancelled.",
-        );
-      }
-    } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Could not export the notes.",
-      );
-    } finally {
-      setBusy(false);
-    }
+    events.emit("transfer.exportRequested", {
+      format,
+      scope: { kind: "notes", note_ids: selectedNoteIds },
+    });
   }
 
   function requestDeleteNotes() {
@@ -4921,7 +4891,8 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
               keywordQuery === "" &&
               keywordInput === "" &&
               meaningQuery === "" &&
-              meaningInput === ""
+              meaningInput === "" &&
+              noteIdScope === null
             }
           >
             Clear
@@ -5159,6 +5130,29 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
             </button>
           ) : null}
         </p>
+      ) : null}
+
+      {noteIdScope ? (
+        <div className={styles.noteScope} data-testid="browse-note-scope">
+          <span>
+            {noteIdScope.ids.length === noteIdScope.total
+              ? `Showing ${noteIdScope.ids.length} imported note${
+                  noteIdScope.ids.length === 1 ? "" : "s"
+                }.`
+              : `Showing the first ${noteIdScope.ids.length} of ${noteIdScope.total} imported notes. The full import log has the rest.`}
+          </span>
+          <button
+            type="button"
+            className={styles.textButton}
+            data-testid="browse-note-scope-clear"
+            onClick={() => {
+              setNoteIdScope(null);
+              resetViewState();
+            }}
+          >
+            Clear
+          </button>
+        </div>
       ) : null}
 
       <div className={styles.body} ref={bodyRef}>
@@ -5750,7 +5744,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
               label="Export"
               direction="up"
               disabled={selectedRows.length === 0 || busy}
-              onExport={(format) => void exportSelection(format)}
+              onExport={(format) => exportSelection(format)}
             />
             <button
               type="button"

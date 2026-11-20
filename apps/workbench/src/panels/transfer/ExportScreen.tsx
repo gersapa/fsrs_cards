@@ -17,10 +17,7 @@ import {
   loadSavedSearches,
   type SavedSearch,
 } from "../../shell/savedSearches";
-import {
-  takePendingExportIntent,
-  type TransferExportIntent,
-} from "../../shell/transferExport";
+import type { TransferExportIntent } from "../../shell/transferExport";
 import {
   readTransferExportDelimiter,
   writeTransferExportDelimiter,
@@ -296,15 +293,6 @@ export function ExportScreen({
       setOptions((current) => ({ ...current, mode }));
     }
   }
-
-  useEffect(() => {
-    const pending = takePendingExportIntent();
-    if (pending) {
-      applyIntent(pending);
-    }
-    // The pending intent is a one-shot mount handoff.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => {
     if (intent) {

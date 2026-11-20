@@ -46,6 +46,10 @@ import {
   setOverviewScope,
 } from "./overviewScope";
 import {
+  setPendingBrowseNotesIntent,
+  type BrowseNotesIntent,
+} from "./browseNotesIntent";
+import {
   setPendingBrowseSearchIntent,
   type BrowseSearchIntent,
 } from "./browseSearchIntent";
@@ -1264,6 +1268,26 @@ export function Workbench({
     return services.events.on("browse.searchRequested", requestBrowseSearch);
   }, [requestBrowseSearch, services.events]);
 
+  const requestBrowseNotes = useCallback(
+    (intent: BrowseNotesIntent) => {
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "browse",
+      );
+      if (existing) {
+        focusPanel(existing.id);
+        services.events.emit("browse.notesIntent", intent);
+      } else {
+        setPendingBrowseNotesIntent(intent);
+        addPanel("browse");
+      }
+    },
+    [addPanel, focusPanel, services.events],
+  );
+
+  useEffect(() => {
+    return services.events.on("browse.notesRequested", requestBrowseNotes);
+  }, [requestBrowseNotes, services.events]);
+
   const requestQuickSearch = useCallback(
     (intent: QuickSearchIntent) => {
       const existing = panelsRef.current.find(
@@ -1401,23 +1425,30 @@ export function Workbench({
     return services.events.on("deck.summaryRequested", requestDeckSummary);
   }, [requestDeckSummary, services.events]);
 
-  const requestTransfer = useCallback(
-    (payload: { deckId: string }) => {
+  const requestTransferImport = useCallback(
+    (payload: { deckId?: string | null }) => {
+      const deckId = payload.deckId ?? null;
       const existing = panelsRef.current.find(
         (panel) => panel.type === "transfer",
       );
       if (existing) {
         focusPanel(existing.id);
+        services.events.emit("transfer.importIntent", { deckId });
+      } else if (deckId) {
+        addPanel("transfer", { kind: "transfer", deckId });
       } else {
-        addPanel("transfer", { kind: "transfer", deckId: payload.deckId });
+        addPanel("transfer");
       }
     },
-    [addPanel, focusPanel],
+    [addPanel, focusPanel, services.events],
   );
 
   useEffect(() => {
-    return services.events.on("transfer.deckRequested", requestTransfer);
-  }, [requestTransfer, services.events]);
+    return services.events.on(
+      "transfer.importRequested",
+      requestTransferImport,
+    );
+  }, [requestTransferImport, services.events]);
 
   const requestTransferExport = useCallback(
     (intent: TransferExportIntent) => {

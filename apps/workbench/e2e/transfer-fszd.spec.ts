@@ -38,22 +38,20 @@ test("deck archive exports a picked location and imports back", async ({
   const panel = page.getByTestId("transfer-panel");
   await expect(panel).toBeVisible();
 
-  await panel.getByTestId("import-tab").click();
-  await panel.getByTestId("csv-file-input").setInputFiles({
+  await panel.getByTestId("transfer-tab-import").click();
+  await panel.getByTestId("import-file-input").setInputFiles({
     name: "rows.csv",
     mimeType: "text/csv",
     buffer: Buffer.from("front,back\nFSZD question,FSZD answer\n"),
   });
-  await expect(panel.getByTestId("import-preview")).toBeVisible();
+  await expect(panel.getByTestId("mapping-preview")).toBeVisible();
   await panel.getByTestId("import-button").click();
   await expect(panel.getByTestId("import-report")).toContainText("1 added");
 
-  await panel.getByTestId("export-tab").click();
-  const exporter = panel.getByTestId("deck-archive-export");
-  await expect(exporter).toBeVisible();
-  await expect(exporter).toContainText("Deck archive (.fszd)");
-  await exporter.getByTestId("fszd-export-button").click();
-  await expect(exporter).toContainText("Saved");
+  await panel.getByTestId("transfer-tab-export").click();
+  await panel.getByTestId("export-format-fszd").click();
+  await panel.getByTestId("export-button").click();
+  await expect(panel.getByTestId("export-result")).toContainText("Exported");
 
   const picker = await page.evaluate(
     () =>
@@ -75,15 +73,16 @@ test("deck archive exports a picked location and imports back", async ({
   );
   expect(buffer.byteLength).toBeGreaterThan(0);
 
-  await panel.getByTestId("import-tab").click();
-  const importer = panel.getByTestId("deck-archive-import");
-  await expect(importer).toBeVisible();
-  await importer.getByTestId("fszd-file-input").setInputFiles({
+  await panel.getByTestId("transfer-tab-import").click();
+  await panel.getByTestId("import-file-input").setInputFiles({
     name: "deck.fszd",
     mimeType: "application/zip",
     buffer,
   });
-  await expect(importer).toContainText("notes");
-  await importer.getByTestId("fszd-import-button").click();
-  await expect(importer.getByTestId("fszd-import-report")).toBeVisible();
+  await expect(panel.getByTestId("import-preflight")).toContainText(
+    "Deck archive",
+  );
+  await panel.getByTestId("import-button").click();
+  await expect(panel.getByTestId("import-report")).toBeVisible();
+  await expect(panel.getByTestId("import-groups")).toBeVisible();
 });

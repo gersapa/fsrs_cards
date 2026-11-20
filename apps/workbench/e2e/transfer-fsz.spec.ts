@@ -14,14 +14,12 @@ test("full collection export offers full/fresh modes and inspects an archive", a
   const transfer = page.getByTestId("transfer-panel");
   await expect(transfer).toBeVisible();
 
-  await transfer.getByTestId("export-tab").click();
-  const block = transfer.getByTestId("fsz-export");
-  await expect(block).toBeVisible();
-  await expect(block).toContainText("Full collection (.fsz)");
-  await expect(block.getByTestId("fsz-export-summary")).toContainText("cards");
+  await transfer.getByTestId("transfer-tab-export").click();
+  await transfer.getByTestId("export-format-fsz").click();
+  await expect(transfer.getByTestId("export-summary")).toContainText("cards");
 
-  await block.getByTestId("fsz-export-mode").selectOption("fresh");
-  await expect(block.getByTestId("fsz-fresh-warning")).toContainText(
+  await transfer.getByTestId("export-mode").selectOption("fresh");
+  await expect(transfer.getByTestId("export-fresh-warning")).toContainText(
     "cards become new",
   );
 
@@ -31,16 +29,14 @@ test("full collection export offers full/fresh modes and inspects an archive", a
   expect(exported.ok()).toBeTruthy();
   const buffer = await exported.body();
 
-  await transfer.getByTestId("import-tab").click();
-  const importer = transfer.getByTestId("fsz-import");
-  await expect(importer).toBeVisible();
-  await importer.getByTestId("fsz-file-input").setInputFiles({
+  await transfer.getByTestId("transfer-tab-import").click();
+  await transfer.getByTestId("import-file-input").setInputFiles({
     name: "collection.fsz",
     mimeType: "application/zip",
     buffer,
   });
-  await expect(importer.getByTestId("fsz-summary")).toContainText(
-    "Full collection",
+  await expect(transfer.getByTestId("import-preflight")).toContainText(
+    "Collection archive",
   );
-  await expect(importer.getByTestId("fsz-summary")).toContainText("notes");
+  await expect(transfer.getByTestId("import-preflight")).toContainText("notes");
 });

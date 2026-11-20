@@ -74,12 +74,14 @@ export function TransferPanel({ instance }: PanelProps) {
   }, [events]);
 
   useEffect(() => {
-    return events.on("transfer.deckRequested", ({ deckId }) => {
+    return events.on("transfer.importIntent", ({ deckId }) => {
       setTab("import");
-      setDeckRequest((current) => ({
-        deckId,
-        nonce: current.nonce + 1,
-      }));
+      if (deckId) {
+        setDeckRequest((current) => ({
+          deckId,
+          nonce: current.nonce + 1,
+        }));
+      }
     });
   }, [events]);
 
