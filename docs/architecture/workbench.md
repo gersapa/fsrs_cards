@@ -201,10 +201,15 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   ids) and renders a **Match** column with each note's rank and similarity percentage; the
   ranking is cached by meaning, effective grammar, settings, and library refresh. The
   retrieval `matched` count drives the “closest N of M” cap hint. An incomplete index shows
-  `Semantic index: indexed/total` with **Index now** batches below the toolbar. Search
-  preferences (semantic result count, minimum similarity, cards per page 50/100/200,
-  index batch size) persist under `fsrs-cards.search.v1` and are edited in Settings →
-  **Browser search**.
+  `Semantic index: indexed/total` with **Manage index…** below the toolbar. The same dialog
+  opens from View → **Semantic Index…**, and the status-bar chip opens it from anywhere.
+  The dialog reports coverage, the model, the estimate, pending/running/paused state, and
+  offers Build/Continue, Stop, Refresh, and Rebuild (ADR 0161). The workbench maintains the
+  index while idle in bounded automatic batches, pauses for active reviews, and requires an
+  explicit build for a 1,000-note backlog or a changed model; there is no server worker.
+  Search preferences (semantic result count, minimum similarity, cards per page
+  50/100/200, automatic maintenance) persist under `fsrs-cards.search.v1` and are edited in
+  Settings → **Browser search**.
   The **pin** (chip; persisted under `fsrs-cards.browse.pinned-search.v2`) commits the
   whole search as `{ grammar, meaning }`; a pre-v2 `pinned-filter.v1` string migrates to
   `{ grammar: old, meaning: "" }`. Pinning snapshots the effective search and clears both
@@ -1299,16 +1304,16 @@ focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-cli
   `#rank · NN%` match badge as the Browser's Match column, to the left of the two text
   lines. The meaning field is disabled only when `GET /v1/retrieval/status` reports
   unavailable; when it has text it calls `POST /v1/retrieval/search` with the shared
-  minimum-similarity setting, shows the note types' sort/second fields, and offers an
-  **Index now** batch loop sized by the shared index-batch setting when the index is
-  incomplete. There is no semantic toggle; an empty meaning field uses the keyword path.
+  minimum-similarity setting, shows the note types' sort/second fields, and shows passive
+  coverage when the index is incomplete; indexing is managed in Browser and runs in the
+  background. There is no semantic toggle; an empty meaning field uses the keyword path.
   Hovering a result for the configured delay (500 ms by default; 0
   disables) shows a portaled front-card thumbnail over the results, right-aligned to the
   search box's right border (300 px by default, 200–400) so it covers part of the visible
   rows without extending past the results edge, rendered through the shared preview
   pipeline and dismissed as soon as the hover leaves. Preferences are profile-local under
   `fsrs-cards.quick-search.v1` and are edited in the Settings panel's **Quick search tool**
-  section; minimum similarity and index batch size come from `fsrs-cards.search.v1`
+  section; minimum similarity and automatic maintenance come from `fsrs-cards.search.v1`
   (Settings → Browser search). No backend setting is involved.
 - Deck Options panel: opened from a deck row's Options item as a normal Dockview pane,
   or from the Review Deck tab's **Options** item as a floating, resizable window over the
@@ -1453,11 +1458,11 @@ focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-cli
   removes created decks only while they are empty and restores each moved note to its
   previous deck while it is still in the destination.
   **Related notes** (slice A3): the Browse selection bar has **Related** (enabled for one
-  selected note), which opens the `related-notes` panel. The panel shows retrieval coverage,
-  indexes the library in bounded batches with visible progress, and lists semantically
-  close notes with score, fields, tags, and **Open note**. If no local model is installed,
-  it explains how to install one. The assistant's `find_related` tool uses the same
-  endpoint.
+  selected note), which opens the `related-notes` panel. The panel shows retrieval coverage
+  and lists semantically close notes with score, fields, tags, and **Open note**; the
+  background indexer maintains the index, and manual builds live in Browser. If no local
+  model is installed, it explains how to install one. The assistant's `find_related` tool
+  uses the same endpoint.
   **External assistant** (slice A8): Settings has an **External assistant** section that
   creates scoped automation tokens (read, or read + propose), shows the raw token once,
   copies an MCP client configuration using `platform.resolveBackend()` for the API URL,

@@ -209,7 +209,13 @@ export const test = base.extend<
   },
   context: async ({ context, workerApi }, use) => {
     await context.addInitScript((url) => {
-      (globalThis as { __FSRS_API_BASE__?: string }).__FSRS_API_BASE__ = url;
+      const scope = globalThis as {
+        __FSRS_API_BASE__?: string;
+        __FSRS_SEMANTIC_INDEX_DISABLED__?: boolean;
+      };
+      scope.__FSRS_API_BASE__ = url;
+      // Background indexing is opt-in per spec so existing flows do not race it.
+      scope.__FSRS_SEMANTIC_INDEX_DISABLED__ = true;
     }, workerApi.baseURL);
     await use(context);
   },

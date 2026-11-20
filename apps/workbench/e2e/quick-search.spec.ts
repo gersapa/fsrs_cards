@@ -281,14 +281,13 @@ test("the meaning field is disabled when retrieval is unavailable", async ({
   await expect(quick.getByLabel("Quick search by meaning")).toBeDisabled();
 });
 
-test("the meaning field indexes, finds notes, and reviews their cards", async ({
+test("the meaning field finds notes and reviews their cards", async ({
   page,
   request,
 }) => {
   const token = `qs-semantic-${Date.now()}`;
   const [note] = await createQuickNotes(request, 1, token);
   expect(note).toBeTruthy();
-  let indexed = 0;
 
   await page.route("**/v1/retrieval/status", (route) =>
     route.fulfill({
@@ -296,10 +295,10 @@ test("the meaning field indexes, finds notes, and reviews their cards", async ({
         available: true,
         model_id: "test",
         dimension: 384,
-        indexed,
+        indexed: 0,
         total: 1,
-        stale: false,
-        coverage: indexed,
+        stale: 1,
+        coverage: 0,
       },
     }),
   );
@@ -323,20 +322,12 @@ test("the meaning field indexes, finds notes, and reviews their cards", async ({
       },
     }),
   );
-  await page.route("**/v1/retrieval/index", (route) => {
-    indexed = 1;
-    return route.fulfill({
-      json: { processed: 1, indexed: 1, total: 1, remaining: 0, model_id: "test" },
-    });
-  });
-
   const { quick } = await openQuickSearch(page);
   const meaning = quick.getByLabel("Quick search by meaning");
   await expect(meaning).toBeEnabled();
   await meaning.fill("semantic question");
   await expect(quick).toContainText("Semantic index: 0/1");
-  await quick.getByRole("button", { name: "Index now" }).click();
-  await expect(quick).not.toContainText("Semantic index: 0/1");
+  await expect(quick).toContainText("updates in the background");
 
   const results = quick.getByTestId("quick-search-result");
   await expect(results).toHaveCount(1);
@@ -392,9 +383,11 @@ test("Quick Search shows ten rows, expands, and hands off to the Browser", async
     "0",
   );
   await expect(browserSection.getByLabel("Cards per page")).toHaveValue("100");
-  await expect(browserSection.getByLabel("Index batch size")).toHaveValue(
-    "100",
-  );
+  await expect(
+    browserSection.getByLabel(
+      "Keep the semantic index updated automatically",
+    ),
+  ).toBeChecked();
   await browserSection.getByLabel("Semantic results (notes)").fill("50");
   await expect(
     browserSection.getByLabel("Semantic results (notes)"),

@@ -20,8 +20,6 @@ export interface SearchPrefs {
   minSimilarity: number;
   /** Cards per Browser table page (50, 100, or 200). */
   pageSize: number;
-  /** Notes embedded per manual indexing batch (25–200). */
-  indexBatchSize: number;
   /** Keep the semantic index current while the app is idle. */
   autoIndexEnabled: boolean;
 }
@@ -30,7 +28,6 @@ export const DEFAULT_SEARCH_PREFS: SearchPrefs = {
   semanticLimit: 40,
   minSimilarity: 0,
   pageSize: 100,
-  indexBatchSize: 100,
   autoIndexEnabled: true,
 };
 
@@ -60,7 +57,6 @@ export function normalizeSearchPrefs(value: unknown): SearchPrefs {
     semanticLimit: clampInteger(record.semanticLimit, 1, 100, 40),
     minSimilarity: clampInteger(record.minSimilarity, 0, 90, 0),
     pageSize: allowedPageSize,
-    indexBatchSize: clampInteger(record.indexBatchSize, 25, 200, 100),
     autoIndexEnabled:
       typeof record.autoIndexEnabled === "boolean"
         ? record.autoIndexEnabled

@@ -17,6 +17,12 @@ date: "2026-11-18"
   auth E2E (1/1), Rust tests (21/21), `cargo check` (isolated target directory, because a
   running dev instance held `target/debug`), the frozen backend build, and desktop smoke at
   schema 42.
+- **Semantic index auto-maintenance (2026-11-20):** the workbench keeps the derived
+  semantic index current while idle, writes through single saves, requires an explicit
+  build for a 1,000-note backlog or a model change, and exposes one Browser dialog plus a
+  status-bar chip. `status`/`index_batch` use hash-only reads; `index-notes` targets explicit
+  notes with a post-embed re-check (ADR 0161). Evidence is in the
+  [slice record](slices/2026-11-20-semantic-index-maintenance.md).
 - **Serial suite:** a one-worker full run passed 277/281 in 33m 24s. The four failures all
   pass in isolation and at four workers: one Browse focus assertion whose snapshot showed a
   lost search state, one transient `ECONNREFUSED` to a worker API, and two media tests that

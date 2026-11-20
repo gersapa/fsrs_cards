@@ -56,11 +56,65 @@ name a different integrator for that file.
 
 ## Active workstreams
 
+None.
+
+## Shared files and the integrator
+
+| Area | Shared files |
+|---|---|
+| Root | `package.json`, `pnpm-lock.yaml`, `CLAUDE.md`, `README.md` |
+| Process | `docs/SDLC-GOVERNANCE.md`, `docs/tasks/ownership.md`, `docs/tasks/slice-roadmap.md`, `docs/tasks/delivered-log.md` |
+| Generated documentation | `docs/README.md`, `docs/decisions/README.md`, `docs/tasks/slices/**` |
+| Verification | `docs/testing.md`, `apps/api/tests/architecture/**` |
+| Workbench central | `src/shell/types.ts`, `src/shell/panelTypes.ts`, `src/shell/panelRegistry.ts`, `src/shell/Workbench.tsx`, `src/shell/ContextualSidebar.tsx`, `src/app/App.tsx`, `src/app/services.ts`, `src/platform/browser.ts`, `vite.config.ts`, `playwright.config.ts` |
+| Backend central | `composition.py`, `app_factory.py`, `infrastructure/database/schema.py`, `migrations/env.py`, `alembic.ini` |
+| Contract | `docs/contracts/openapi.v1.json`, `packages/api-client/src/generated/schema.d.ts`, `packages/api-client/src/client.ts` |
+| CI | `.github/workflows/*.yml` |
+| Migrations | Each new revision file is owned by its workstream, but the migration head is a serial ordering point: create revisions one at a time |
+
+### Integrator role and cadence
+
+- One named integrator per shared file at a time. The integrator is the only writer.
+- A workstream submits an integration request with its commit range, changed files, evidence,
+  and documentation or migration impact. The integrator applies the change, runs the
+  shared-file checks, and records the integration.
+- Cadence: at each slice boundary, plus fixed slots (for example midday and end of day) when
+  more than one workstream is active. A workstream that needs a shared edit pauses that part
+  of its work and continues on owned paths.
+- During a merge window, the integrator is also the only writer of generated documentation and
+  the roadmap.
+
+## Scoped verification matrix
+
+Run the row for the paths a workstream touched. The full baseline is an integration and
+release gate, not a per-session requirement.
+
+| Changed paths | Required before integration |
+|---|---|
+| `docs/**` (non-generated) | `cd apps/api && uv run pytest tests/architecture/test_documentation.py -q`; `pnpm docs:check` once ADR 0141 lands |
+| `docs/decisions/**` | The documentation test, plus the ADR index row |
+| `apps/api/migrations/**` or `infrastructure/database/schema.py` | `uv run pytest tests/architecture/test_migration_heads.py tests/integration/test_migrations.py -q`; disposable Alembic round-trip; `uv run mypy src` |
+| `apps/api/src/fsrs_cards_api/modules/content/**` | `uv run pytest tests/integration/content tests/unit/content -q`; `uv run ruff check .`; `uv run mypy src` |
+| `apps/api/src/fsrs_cards_api/infrastructure/content/**` | `uv run pytest tests/integration/content -q`; ruff; mypy |
+| `apps/api/src/fsrs_cards_api/modules/retrieval/**` or `infrastructure/retrieval/**` | `uv run pytest tests/unit/retrieval tests/integration/retrieval -q`; `uv run ruff check .`; `uv run mypy src` |
+| `apps/api/scripts/**` | `uv run ruff check .`; run the script directly when it has a safe invocation |
+| `apps/workbench/src/panels/**` | `pnpm workbench:typecheck`; targeted Vitest files; `pnpm workbench:build` |
+| Central workbench shell files | `pnpm workbench:typecheck`; `tests/registry.test.ts` and `tests/panelImports.test.ts`; `pnpm workbench:build` |
+| `apps/workbench/e2e/**` | Targeted `playwright test <files>`; the full E2E suite at integration until ADR 0139 lands |
+| OpenAPI contract or generated client | `pnpm openapi:export`; `pnpm client:generate`; `pnpm client:typecheck`; `pnpm client:test`; `git diff --exit-code` on generated files |
+| `package.json` or the lockfile | `pnpm install --frozen-lockfile`; `pnpm ci:frontend` |
+| `.github/workflows/**` | Review plus the first CI run; not fully verifiable locally |
+
+`pnpm ci:backend`, `pnpm ci:frontend`, `pnpm ci:postgres`, both E2E suites, and the full
+release sequence remain the integration baseline.
+
+## Closed workstreams
+
 ### WS-2026-11-20-semantic-index-maintenance
 
 - **Slice:** Semantic index auto-maintenance (ADR 0161)
 - **Owner:** fsrs-cards-7d
-- **Status:** active
+- **Status:** closed
 - **Integrator:** fsrs-cards-7d
 - **Owned paths (write):**
   - `apps/api/src/fsrs_cards_api/modules/retrieval/`
@@ -121,58 +175,6 @@ name a different integrator for that file.
   - `pnpm docs:check`
   - `cd apps/api && uv run pytest tests/architecture/test_documentation.py tests/architecture/test_ownership.py -q`
 - **Integration request:** Single-session slice; the integrator above is the same session, so shared contract, shell, and process files are edited directly. The uncommitted Browse sidebar work must land before Browser integration; backend and shell-controller phases can proceed now. No schema or migration impact.
-
-## Shared files and the integrator
-
-| Area | Shared files |
-|---|---|
-| Root | `package.json`, `pnpm-lock.yaml`, `CLAUDE.md`, `README.md` |
-| Process | `docs/SDLC-GOVERNANCE.md`, `docs/tasks/ownership.md`, `docs/tasks/slice-roadmap.md`, `docs/tasks/delivered-log.md` |
-| Generated documentation | `docs/README.md`, `docs/decisions/README.md`, `docs/tasks/slices/**` |
-| Verification | `docs/testing.md`, `apps/api/tests/architecture/**` |
-| Workbench central | `src/shell/types.ts`, `src/shell/panelTypes.ts`, `src/shell/panelRegistry.ts`, `src/shell/Workbench.tsx`, `src/shell/ContextualSidebar.tsx`, `src/app/App.tsx`, `src/app/services.ts`, `src/platform/browser.ts`, `vite.config.ts`, `playwright.config.ts` |
-| Backend central | `composition.py`, `app_factory.py`, `infrastructure/database/schema.py`, `migrations/env.py`, `alembic.ini` |
-| Contract | `docs/contracts/openapi.v1.json`, `packages/api-client/src/generated/schema.d.ts`, `packages/api-client/src/client.ts` |
-| CI | `.github/workflows/*.yml` |
-| Migrations | Each new revision file is owned by its workstream, but the migration head is a serial ordering point: create revisions one at a time |
-
-### Integrator role and cadence
-
-- One named integrator per shared file at a time. The integrator is the only writer.
-- A workstream submits an integration request with its commit range, changed files, evidence,
-  and documentation or migration impact. The integrator applies the change, runs the
-  shared-file checks, and records the integration.
-- Cadence: at each slice boundary, plus fixed slots (for example midday and end of day) when
-  more than one workstream is active. A workstream that needs a shared edit pauses that part
-  of its work and continues on owned paths.
-- During a merge window, the integrator is also the only writer of generated documentation and
-  the roadmap.
-
-## Scoped verification matrix
-
-Run the row for the paths a workstream touched. The full baseline is an integration and
-release gate, not a per-session requirement.
-
-| Changed paths | Required before integration |
-|---|---|
-| `docs/**` (non-generated) | `cd apps/api && uv run pytest tests/architecture/test_documentation.py -q`; `pnpm docs:check` once ADR 0141 lands |
-| `docs/decisions/**` | The documentation test, plus the ADR index row |
-| `apps/api/migrations/**` or `infrastructure/database/schema.py` | `uv run pytest tests/architecture/test_migration_heads.py tests/integration/test_migrations.py -q`; disposable Alembic round-trip; `uv run mypy src` |
-| `apps/api/src/fsrs_cards_api/modules/content/**` | `uv run pytest tests/integration/content tests/unit/content -q`; `uv run ruff check .`; `uv run mypy src` |
-| `apps/api/src/fsrs_cards_api/infrastructure/content/**` | `uv run pytest tests/integration/content -q`; ruff; mypy |
-| `apps/api/src/fsrs_cards_api/modules/retrieval/**` or `infrastructure/retrieval/**` | `uv run pytest tests/unit/retrieval tests/integration/retrieval -q`; `uv run ruff check .`; `uv run mypy src` |
-| `apps/api/scripts/**` | `uv run ruff check .`; run the script directly when it has a safe invocation |
-| `apps/workbench/src/panels/**` | `pnpm workbench:typecheck`; targeted Vitest files; `pnpm workbench:build` |
-| Central workbench shell files | `pnpm workbench:typecheck`; `tests/registry.test.ts` and `tests/panelImports.test.ts`; `pnpm workbench:build` |
-| `apps/workbench/e2e/**` | Targeted `playwright test <files>`; the full E2E suite at integration until ADR 0139 lands |
-| OpenAPI contract or generated client | `pnpm openapi:export`; `pnpm client:generate`; `pnpm client:typecheck`; `pnpm client:test`; `git diff --exit-code` on generated files |
-| `package.json` or the lockfile | `pnpm install --frozen-lockfile`; `pnpm ci:frontend` |
-| `.github/workflows/**` | Review plus the first CI run; not fully verifiable locally |
-
-`pnpm ci:backend`, `pnpm ci:frontend`, `pnpm ci:postgres`, both E2E suites, and the full
-release sequence remain the integration baseline.
-
-## Closed workstreams
 
 ### WS-2026-11-20-delimited-transfer-grammar
 
