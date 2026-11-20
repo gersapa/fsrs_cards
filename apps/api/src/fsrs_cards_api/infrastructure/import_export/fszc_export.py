@@ -173,6 +173,7 @@ def export_fszc(
     media_ids: dict[UUID, tuple[str, bytes, str]] = {}
     records: list[dict[str, Any]] = []
     used_assets: dict[UUID, str] = {}
+    missing_question_ids: list[tuple[str, str]] = []
     for row in rows:
         fields_envelope = row["fields"] or {}
         values = (
@@ -185,9 +186,11 @@ def export_fszc(
             if not isinstance(value, str):
                 fields[name] = str(value)
         if not str(fields.get("question_id") or "").strip():
-            raise ExportScopeError(
-                "Every exported record needs a non-empty question_id."
-            )
+            front = " ".join(
+                str(fields.get("front") or "").split()
+            )[:80]
+            missing_question_ids.append((str(row["guid"]), front))
+            continue
         if spec is not None:
             for name in spec.fields:
                 if name in fields and str(fields[name]).strip():
@@ -255,6 +258,18 @@ def export_fszc(
         if card_id is not None and retention.get(card_id) is not None:
             record["retention"] = float(retention[card_id])
         records.append(record)
+
+    if missing_question_ids:
+        preview = "; ".join(
+            f"{guid}: {front or '(no front field)'}"
+            for guid, front in missing_question_ids[:5]
+        )
+        extra = len(missing_question_ids) - 5
+        suffix = f"; and {extra} more" if extra > 0 else ""
+        raise ExportScopeError(
+            "Every exported record needs a non-empty question_id. "
+            f"Fix these notes first: {preview}{suffix}."
+        )
 
     note_type_payload = note_type_document(
         note_type, exported_at=now

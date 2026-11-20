@@ -207,7 +207,7 @@ def test_export_requires_a_non_empty_question_id(
 ) -> None:
     key = _qbank_type(content, user)
     deck = content.list_decks(user)[0]
-    content.create_note(
+    created = content.create_note(
         user,
         CreateNoteCommand(
             note_type_key=key,
@@ -221,7 +221,7 @@ def test_export_requires_a_non_empty_question_id(
             },
         ),
     )
-    with pytest.raises(ExportScopeError, match="question_id"):
+    with pytest.raises(ExportScopeError) as exc:
         transfer.export_fszc(
             user,
             scope=CollectionScope(kind="collection"),
@@ -230,6 +230,10 @@ def test_export_requires_a_non_empty_question_id(
             deck_path=None,
             include_media=False,
         )
+    message = str(exc.value)
+    assert "question_id" in message
+    assert created.note.guid in message
+    assert "No id" in message
 
 
 def test_export_summary_reports_records_type_and_media(

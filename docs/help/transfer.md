@@ -146,6 +146,63 @@ The current UWorld authoring type is the 21-field **Uworld Qbank** type:
 `correct` is `(a)`–`(l)` and at least two choices must be non-empty. The old hidden “Uworld
 Tests” type is retired.
 
+### Building a `.fszc` outside the app
+
+The app’s **Export → UWorld container** is the normal path and embeds the local note type.
+If a WebScrapBook or other script builds the container itself, map every row to the 21 field
+names above exactly:
+
+- `front` is the question stem.
+- `stem_media` is the stem’s `asset:media/...` placeholder (or empty). It is **not** the first
+  choice; an off-by-one here shifts `choice_1` and every later field.
+- `choice_1`…`choice_12` are choices a–l, each beginning `a)`…`l)`.
+- `correct` is `(a)`…`(l)` for this single-answer type.
+- `explanation` and `explanation_media` are the explanation text and media.
+- `source` is the collection provenance, and `question_id` is the UWorld question id.
+- Every record needs a UUID `guid` and a non-empty `question_id`. Version 1 `source_id` is
+  rejected.
+
+A media-free skeleton:
+
+```python
+import json
+import zipfile
+from pathlib import Path
+
+def build_fszc(rows, note_type_document, output, qbank_id, year, deck_path=None):
+    for row in rows:
+        fields = row.get("fields", {})
+        if not str(fields.get("question_id", "")).strip():
+            raise ValueError(f"missing question_id for {row.get('guid')}")
+    manifest = {
+        "format": "fsrs-cards-container",
+        "format_version": 2,
+        "qbank_id": qbank_id,
+        "year": str(year),
+        "note_type": "note_type.json",
+        "record_count": len(rows),
+        "media": [],
+        "generator": "webscrapbook",
+    }
+    if deck_path:
+        manifest["deck_path"] = deck_path
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", json.dumps(manifest))
+        archive.writestr("note_type.json", json.dumps(note_type_document))
+        for index, row in enumerate(rows, start=1):
+            record = {
+                "guid": row["guid"],
+                "fields": row["fields"],
+                "tags": row.get("tags", []),
+            }
+            archive.writestr(f"records/{index:04}.json", json.dumps(record))
+```
+
+`note_type_document` is the `.fsznt` export from **Note Types → Export**. Add media bytes
+under `media/` and point fields at `asset:media/<name>` if the rows carry media; the app’s own
+exporter does that rewriting automatically. `scripts/make_fszc_sample.py` is a runnable
+two-media example of the same layout.
+
 ### Import progress and cancel
 
 A progress box appears beside the Import button while a container or archive is processed.
