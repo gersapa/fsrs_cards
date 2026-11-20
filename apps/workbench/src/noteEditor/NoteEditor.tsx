@@ -3543,6 +3543,11 @@ export function NoteEditor({
                     ? `${focusedField} · ${(fields[focusedField] ?? "").length} chars`
                     : "Markdown + safe HTML · images: upload, paste, drop, or https URL"}
               </span>
+              <HelpButton
+                topic="capture-shortcuts"
+                hint="Type ==answer|hint== for a cloze, or question::answer to fill the first two fields."
+                subject="capture shortcuts"
+              />
             </div>
           </div>
           </div>

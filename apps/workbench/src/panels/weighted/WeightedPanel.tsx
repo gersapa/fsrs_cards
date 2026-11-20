@@ -6,6 +6,7 @@ import type {
 } from "@fsrs-cards/api-client";
 import { useEffect, useMemo, useState } from "react";
 
+import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import styles from "./WeightedPanel.module.css";
@@ -185,7 +186,14 @@ export function WeightedPanel({ instance }: PanelProps) {
   return (
     <section className={styles.panel} data-testid="weighted-panel" aria-label={instance.title}>
       <header className={styles.header}>
-        <h1>Weighted review</h1>
+        <h1>
+          Weighted review{" "}
+          <HelpButton
+            topic="review"
+            subject="Weighted review"
+            hint="Allocate a review target across decks with weights, then start the session."
+          />
+        </h1>
         <p>
           Due REVIEW cards only. NEW cards are excluded; learning cards appear outside the
           allocation and can make the session exceed the target.

@@ -4,6 +4,7 @@ import type {
 } from "@fsrs-cards/api-client";
 import { useCallback, useEffect, useState } from "react";
 
+import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import styles from "./AutomationTokensSection.module.css";
 
@@ -135,7 +136,14 @@ export function AutomationTokensSection() {
       className={styles.section}
       data-testid="external-assistant-settings"
     >
-      <h2>External assistant</h2>
+      <h2>
+        External assistant{" "}
+        <HelpButton
+          topic="assistant"
+          subject="external assistant"
+          hint="Create and revoke scoped tokens for the external assistant bridge."
+        />
+      </h2>
       <p className={styles.hint}>
         Create a scoped token for a local MCP client such as Claude Desktop.
         The token can read and, if allowed, draft notes in the AI Inbox. It can

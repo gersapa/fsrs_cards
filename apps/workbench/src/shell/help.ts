@@ -8,6 +8,13 @@ const HELP_BASE_URL = "https://github.com/gersapa/fsrs_cards/blob/master/docs/he
 
 export type HelpTopic =
   | "browse"
+  | "review"
+  | "decks"
+  | "history"
+  | "fast-add"
+  | "planner"
+  | "statistics"
+  | "settings"
   | "note-types"
   | "note-editor"
   | "card-types"

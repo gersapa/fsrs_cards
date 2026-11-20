@@ -243,7 +243,8 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   clear-and-refocus, Escape focus restoration and draft retention, auto-grow, empty
   question errors, double-submit protection, the Basic/Cloze selector and remembered type,
   braces-button cloze insertion, missing-deletion errors, `==answer|hint==` conversion with
-  the auto-switch and Undo, a pasted `question::answer`, a multiline standalone `::` line,
+  the auto-switch and Undo, a visible capture tip and help button, a pasted
+  `question::answer`, a multiline standalone `::` line,
   auto-included semantic tags, opt-in chips after typing a tag, the restored included state
   after clearing the tags field, the muted diagnostics for a thin index or unavailable
   search, pasting an image into the question, dropping one into the answer, several images

@@ -31,6 +31,12 @@
   gap: 8px;
 }
 
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .title {
   margin: 0;
   font-size: 13px;
@@ -224,6 +230,21 @@
   margin: 0;
   font-size: 11px;
   color: var(--text-muted);
+}
+
+.captureHint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.captureHint code {
+  padding: 0 3px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 3px;
 }
 
 .chips {

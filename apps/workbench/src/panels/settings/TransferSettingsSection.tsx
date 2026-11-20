@@ -9,6 +9,7 @@ import {
   writeTransferImportDelimiter,
   type TransferDelimiter,
 } from "../../transfer/transferPreferences";
+import { HelpButton } from "../../shell/HelpButton";
 import styles from "./SettingsPanel.module.css";
 
 /** Profile-local defaults for standard CSV/TSV transfers. */
@@ -34,7 +35,14 @@ export function TransferSettingsSection() {
 
   return (
     <section className={styles.block} data-testid="transfer-settings">
-      <h2>Transfer</h2>
+      <h2>
+        Transfer{" "}
+        <HelpButton
+          topic="transfer"
+          subject="Transfer settings"
+          hint="Import and export defaults, formats, and archive options."
+        />
+      </h2>
       <p className={styles.blockHint}>
         Default column separators for Tab/Pipe-delimited import and export.
         Import guesses between Tab and Pipe unless you choose one; each import

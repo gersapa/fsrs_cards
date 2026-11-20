@@ -79,6 +79,30 @@ async function openSessionHistory(page: Page): Promise<void> {
   await expect(page.getByTestId("history-panel")).toBeVisible();
 }
 
+test("Review surfaces help in the header and card actions", async ({
+  page,
+  request,
+}) => {
+  await endActiveSession(request);
+  const suffix = Date.now();
+  const deckName = `Review help ${suffix}`;
+  const deckId = await createDeck(request, deckName);
+  await createCard(request, deckId, `Review help question ${suffix}`);
+
+  await page.goto("/");
+  await openDeckReview(page, deckName);
+  const review = page.getByTestId("review-panel");
+  await expect(
+    review.getByRole("button", { name: "Help for Review" }),
+  ).toBeVisible();
+
+  await review.getByRole("button", { name: "Card actions" }).click();
+  const menu = review.getByRole("dialog", { name: "Card actions" });
+  await expect(
+    menu.getByRole("button", { name: "Help for card actions" }),
+  ).toBeVisible();
+});
+
 test("the stream reviews a due card and recalculates on reload", async ({
   page,
   request,

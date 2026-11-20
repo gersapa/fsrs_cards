@@ -66,6 +66,16 @@ async function openFastAdd(page: Page) {
   return dialog;
 }
 
+test("Fast Add surfaces its help and capture tip", async ({ page }) => {
+  const dialog = await openFastAdd(page);
+  const tip = dialog.getByTestId("capture-tip");
+  await expect(tip).toContainText("==answer|hint==");
+  await expect(tip).toContainText("question::answer");
+  await expect(
+    dialog.getByRole("button", { name: "Help for Fast Add" }),
+  ).toBeVisible();
+});
+
 test("the fast-add shortcut opens the dialog", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator('[data-workbench-ready="true"]')).toBeAttached();

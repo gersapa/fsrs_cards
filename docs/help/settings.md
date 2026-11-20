@@ -1,0 +1,81 @@
+---
+title: "Settings"
+summary: "Settings is the program's configuration index: theme, study calendar, presets, review shortcuts, search, automation, backups, and the desktop profile."
+status: "Active"
+date: "2026-11-20"
+---
+
+# Settings
+
+**Settings** holds the program's configuration. The left column indexes the
+categories; the page shows one category at a time and keeps your scroll position.
+The **?** in the header opens this page. Each category also has a **?** that
+opens the closest topic, and sections with their own **?** link to their full
+guide.
+
+## Appearance
+
+- **Theme** — the color theme and contrast mode.
+- **Media Library thumbnails** — the thumbnail size used by the Media Library
+  browser.
+
+## Study
+
+- **Next card** — whether the answer side closes and **Next card** opens the next
+  card.
+- **Capture shortcuts** — the two Fast Add/editor shortcuts and their toggles.
+  See [Capture shortcuts](capture-shortcuts.md).
+- **Study calendar** — timezone, day-start hour, default preset, and the card
+  retention choices shown in review.
+- **Presets** — FSRS parameters, desired retention, new/review daily limits,
+  maximum interval, and fuzzing.
+- **Review shortcuts** — the four rating keys. See [Review](review.md).
+- **Priority labels** — the five priority names.
+
+## Scheduling tools
+
+The allowed scopes and FSRS Helper-style actions, reschedule options, and manual
+due-change controls. These actions appear in the Browser and Review card menus;
+see [Browse](browse.md) and [Review](review.md).
+
+## Review & search
+
+- **Statistics** — which graphs appear in each Graphics Statistics tab. See
+  [Graphics Statistics](graphics-statistics.md) and [Statistics](statistics.md).
+- **Browser editor** — whether the Browser opens its embedded editor by default.
+- **Drag and drop** — whether deck, tag, and flag drops ask before applying.
+- **Browser search** — live search, match case, and the semantic index.
+- **Quick search tool** — row count, preview delay, and preview width for Quick
+  Search. See [Browse](browse.md).
+
+## Assistant & automation
+
+- **Fast Add suggestions** — tag/deck caps and minimum similarity. See
+  [Fast Add](fast-add.md).
+- **Note editor tag suggestions** — the editor's suggested tag chips. See
+  [The note editor](note-editor.md).
+- **Media Library tag suggestions** — sources, display caps, and semantic
+  matching for media tags. See [Media](media.md).
+- **External assistant** — create and revoke scoped tokens for the assistant
+  bridge. See [Assistant](assistant.md).
+
+## Data & backups
+
+- **Library backups** — the backup folder, retention, history, and restore. See
+  [Backups](backups.md).
+- **Transfer** — import/export defaults. See [Import and export](transfer.md).
+
+## Profile
+
+The desktop-local profile name, optional password, and delete/erase actions. See
+[Profiles](profiles.md).
+
+## Saving
+
+Sections that write backend settings have their own **Save** button. Profile-local
+toggles, such as the capture shortcuts and the Browser editor default, save as
+soon as they change. Changing a setting never rewrites card content or review
+history; scheduling-related settings affect future scheduling only.
+
+Related help: [Profiles](profiles.md), [Review](review.md), [Browse](browse.md),
+[Backups](backups.md), [Import and export](transfer.md).

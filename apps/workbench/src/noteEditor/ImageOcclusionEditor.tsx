@@ -68,6 +68,7 @@ import {
   type OcclusionMode,
   type OcclusionShapeData,
 } from "../noteTypes/occlusion";
+import { HelpButton } from "../shell/HelpButton";
 import { useServices } from "../shell/PanelServicesContext";
 import { ImageOcclusionColorPicker } from "./ImageOcclusionColorPicker";
 import { MdiIcon } from "./MdiIcon";
@@ -1667,6 +1668,11 @@ export function ImageOcclusionEditor({
                 </div>
               ) : null}
             </div>
+            <HelpButton
+              topic="note-editor"
+              subject="Image Occlusion"
+              hint="Draw masks, group shapes, set colors and text, zoom, and undo in the mask editor."
+            />
           </div>
           {mediaId ? (
             <div

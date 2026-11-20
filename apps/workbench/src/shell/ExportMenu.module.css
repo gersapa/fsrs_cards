@@ -60,6 +60,12 @@
   background: var(--surface-3);
 }
 
+.divider {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--border);
+}
+
 .menuUp {
   top: auto;
   bottom: calc(100% + 4px);

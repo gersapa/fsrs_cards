@@ -68,13 +68,20 @@ authority.
 - [Browse](help/browse.md) — Browse is the card browser: every card in the library in one sortable table, with Anki-style search and filters. Select Browse on the activity bar, then choose…
 - [Capture shortcuts](help/capture-shortcuts.md) — Type ==answer|hint== for a cloze and question::answer for two fields in Fast Add and the note editor.
 - [Templates and card types](help/card-types.md) — A note type presents a note's content through one or more templates. Each template creates one card type — the presentation shape you review, such as Forward,…
+- [Decks](help/decks.md) — The Decks sidebar is the study home: All decks, Browser, Search, Study Mode, New/Learn/Due counts, pinned decks, Today buckets, and the deck actions menu.
+- [Fast Add](help/fast-add.md) — Fast Add is the quick-note window: type the fields, pick a deck, add tags, and save with Ctrl/Cmd+Enter, with capture shortcuts and image paste/drop.
 - [Graphics Statistics](help/graphics-statistics.md) — The Graphics Statistics window shows the same review history as Anki's graphs. Select Graphics statistics on the fixed activity bar, then choose Open Graphics…
+- [Session history](help/history.md) — Session history lists past and paused review sets, with Resume, Pause, End, Delete, and a Recycle Bin for deleted sets.
 - [Media](help/media.md) — Images, video, and audio can be uploaded into card fields and shown in the editor preview, Review, Browse hover previews, Quick Search, and the Preview window.
 - [The note editor](help/note-editor.md) — The Notes panel is a create/edit window, not a library list.
 - [Note types](help/note-types.md) — A note is the content you author: one value per field. Its note type is the schema — the fields and one or more templates. Each template creates one card type…
+- [Exam planner](help/planner.md) — The Planner builds a read-only exam plan from a target date, study window, capacity, and deck scope; it shows the forecast and replans when the plan goes stale.
 - [Profiles](help/profiles.md) — A profile is a separate learner's library on this computer. Each profile has its own cards, notes, decks, review history, statistics, settings, media, and…
 - [Recycle Bin](help/recycle-bin.md) — Deleted notes and cards wait in a separate Recycle Bin panel, where they can be restored or permanently erased with their review history.
+- [Review](help/review.md) — Review is the card-by-card study screen: show the answer, rate with 1–4, undo a grade, and use the card actions menu for flags, bury, suspend, reschedule, priority, and retention.
+- [Settings](help/settings.md) — Settings is the program's configuration index: theme, study calendar, presets, review shortcuts, search, automation, backups, and the desktop profile.
 - [Simulation](help/simulation.md) — The Simulation panel forecasts how much reviewing your current cards will cost and compares retention choices. It is read-only: it never schedules a card,…
+- [Statistics](help/statistics.md) — Statistics is the library summary: retention, again and lapse rates, reviews logged, the next seven days, recent workload, and the interval distribution.
 - [Import and export](help/transfer.md) — One file-first Import surface for Tab/Pipe-delimited text, archives, split sets, and UWorld containers, plus a five-format Export surface with shared scope, live summary, and unified reports.
 
 ## Contracts and operations

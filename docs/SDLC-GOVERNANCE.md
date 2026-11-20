@@ -493,6 +493,11 @@ implemented, tested, integrated, release-ready, and released are distinct.
   checker can resolve them.
 - Adding or renaming a Help topic requires the `docs/help/<topic>.md` file and the matching
   `HelpTopic` value in `apps/workbench/src/shell/help.ts`, changed together.
+- Every new user-facing surface — a panel, action menu, dialog, keyboard shortcut, or
+  markup shortcut — ships with an in-context way to reach its help: a `HelpButton`, a
+  one-line hint, or both. A help page with no in-app path is not discoverable and does not
+  satisfy this rule. Syntax-only features are especially easy to miss; give them a visible
+  tip in the place where the user types.
 - `apps/api/tests/architecture/test_documentation.py` enforces document-index coverage,
   relative-link resolution, the `CLAUDE.md` line budget, and help-topic parity. An index gap
   or broken link is a failing test, not a warning.
@@ -577,7 +582,8 @@ A **task** is done when:
 - Evidence and remaining limitations are recorded.
 
 A **slice** is done when its requirements, tests, docs, and verification evidence are
-complete and the roadmap is updated. New or moved documents are indexed and
+complete, every new user-facing action or shortcut has an in-context help entry, and the
+roadmap is updated. New or moved documents are indexed and
 `cd apps/api && uv run pytest tests/architecture/test_documentation.py` passes.
 
 A **milestone** is complete when its required features and integration criteria are met.

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
+import { helpUrl } from "./help";
+import { usePlatform } from "./PanelServicesContext";
 import styles from "./ExportMenu.module.css";
 
 export type ExportFormat = "notes" | "cards";
@@ -21,6 +23,7 @@ export function ExportMenu({
   onExport,
 }: ExportMenuProps) {
   const [open, setOpen] = useState(false);
+  const platform = usePlatform();
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -91,6 +94,18 @@ export function ExportMenu({
             onClick={() => choose("cards")}
           >
             Cards table
+          </button>
+          <div className={styles.divider} />
+          <button
+            className={styles.item}
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              void platform.openExternal(helpUrl("transfer"));
+            }}
+          >
+            Help
           </button>
         </div>
       ) : null}

@@ -33,6 +33,7 @@ import {
 } from "../../noteTypes/cardSegments";
 import { scopedCss } from "../../noteTypes/scopedCss";
 import { useServices } from "../../shell/PanelServicesContext";
+import { HelpButton } from "../../shell/HelpButton";
 import { deckDisplayPath } from "../../shell/deckPath";
 import { RescheduleDialog } from "../../shell/reschedule/RescheduleDialog";
 import type { RescheduleCard } from "../../shell/reschedule/rescheduleMath";
@@ -2036,6 +2037,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           <div className={styles.actions}>
             {undoAction}
             {mode === "stream" ? scopeControls : null}
+            <HelpButton
+              topic="review"
+              subject="Review"
+              hint="Show answer, rate with 1–4, undo the last grade, and open the card actions menu."
+            />
           </div>
         </header>
         {error ? (
@@ -2103,6 +2109,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               scopeControls
             )}
             {summaryOpen ? null : statsButton}
+            <HelpButton
+              topic="review"
+              subject="Review"
+              hint="Show answer, rate with 1–4, undo the last grade, and open the card actions menu."
+            />
           </div>
         </div>
         {summaryOpen ? null : (

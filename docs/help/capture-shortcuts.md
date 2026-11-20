@@ -11,6 +11,10 @@ Fast Add and the note editor accept two shortcuts in the question/front field of
 Cloze note. They are on by default and can be turned off in **Settings → Study → Capture
 shortcuts**. Multiple Choice and Image Occlusion fields are not interpreted.
 
+**Where to find it.** Fast Add shows a one-line tip under the answer field; its header `?`
+opens [Fast Add](fast-add.md), which links back here. The note editor has a `?` beside the
+field status line that opens this page. The Settings block has its own `?` as well.
+
 ## Cloze sugar
 
 Write `==answer==` or `==answer|hint==`:

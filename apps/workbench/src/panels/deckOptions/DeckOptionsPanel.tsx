@@ -7,6 +7,7 @@ import type {
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { deckPathLabel } from "../../shell/deckPath";
+import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import styles from "./DeckOptionsPanel.module.css";
@@ -565,6 +566,11 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
           <button type="button" onClick={() => void save()} disabled={busy || !draft}>
             Save
           </button>
+          <HelpButton
+            topic="decks"
+            subject="Deck options"
+            hint="Preset, daily limits, retention, learning steps, and subdeck options."
+          />
           <details className={styles.menu}>
             <summary aria-label="Preset actions">⌄</summary>
             <div className={styles.menuList}>

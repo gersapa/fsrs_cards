@@ -7,6 +7,7 @@ import {
   type DeckCount,
 } from "../../shell/deckTreeBuilder";
 import { deckDisplayPath } from "../../shell/deckPath";
+import { HelpButton } from "../../shell/HelpButton";
 import { pauseRunningSet } from "../../shell/runningSession";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
@@ -225,7 +226,14 @@ export function DeckSummaryPanel({ instance }: PanelProps) {
 
   return (
     <section className={styles.panel} data-testid="deck-summary-panel">
-      <h1 className={styles.title}>{deckDisplayPath(deck, deckById)}</h1>
+      <h1 className={styles.title}>
+        {deckDisplayPath(deck, deckById)}{" "}
+        <HelpButton
+          topic="decks"
+          subject="Deck summary"
+          hint="Counts, maturity, and Study Now for this deck and its subdecks."
+        />
+      </h1>
       {error ? (
         <p className={styles.error} role="alert">
           {error}

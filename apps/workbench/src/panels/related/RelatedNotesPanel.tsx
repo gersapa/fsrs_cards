@@ -5,6 +5,7 @@ import type {
 } from "@fsrs-cards/api-client";
 import { useCallback, useEffect, useState } from "react";
 
+import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import styles from "./RelatedNotesPanel.module.css";
@@ -79,14 +80,21 @@ export function RelatedNotesPanel({ instance }: PanelProps) {
             collection.
           </p>
         </div>
-        <button
-          type="button"
-          className={styles.secondary}
-          onClick={() => void load()}
-          disabled={loading}
-        >
-          Refresh
-        </button>
+        <div className={styles.headerActions}>
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={() => void load()}
+            disabled={loading}
+          >
+            Refresh
+          </button>
+          <HelpButton
+            topic="assistant"
+            subject="Related notes"
+            hint="Notes closest in meaning, computed locally from the collection."
+          />
+        </div>
       </header>
 
       {error ? (

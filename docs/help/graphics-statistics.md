@@ -12,9 +12,9 @@ The Graphics Statistics window shows the same review history as Anki's graphs. S
 panel** in the sidebar.
 
 The original **Statistics** panel is separate and unchanged. Continue to use it for its
-retention tiles, forecast tables, interval distribution, and session-kind breakdown; both
-views read the same review history, but neither replaces the other. Graphics Statistics is
-read-only: it never schedules, edits, or deletes cards.
+retention tiles, forecast tables, interval distribution, and session-kind breakdown (see
+[Statistics](statistics.md)); both views read the same review history, but neither replaces
+the other. Graphics Statistics is read-only: it never schedules, edits, or deletes cards.
 
 ## Scope controls
 

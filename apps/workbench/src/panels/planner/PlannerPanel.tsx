@@ -1,6 +1,7 @@
 import type { DeckOut, PlanOut, SettingsOut } from "@fsrs-cards/api-client";
 import { useEffect, useRef, useState } from "react";
 
+import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import styles from "./PlannerPanel.module.css";
@@ -341,9 +342,16 @@ export function PlannerPanel({ instance }: PanelProps) {
             dates or write reviews.
           </p>
         </div>
-        {settings ? (
-          <span className={styles.hint}>Study timezone {settings.timezone}</span>
-        ) : null}
+        <div className={styles.headerActions}>
+          {settings ? (
+            <span className={styles.hint}>Study timezone {settings.timezone}</span>
+          ) : null}
+          <HelpButton
+            topic="planner"
+            subject="Exam planner"
+            hint="Build a read-only exam plan, choose its scope and capacity, and replan when the plan goes stale."
+          />
+        </div>
       </header>
 
       {error ? (

@@ -68,6 +68,9 @@ test("an exam plan is created, replanned, and resolved when stale", async ({
   await openActivityPanel(page, "Planner", "Planner");
   const planner = page.getByTestId("planner-panel");
   await expect(planner).toBeVisible();
+  await expect(
+    planner.getByRole("button", { name: "Help for Exam planner" }),
+  ).toBeVisible();
   await planner.getByLabel(deckName).check();
   await planner.getByLabel("Label").fill(planLabel);
   await planner.getByLabel("Days available").fill("7");

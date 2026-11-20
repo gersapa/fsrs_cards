@@ -7,6 +7,7 @@ import type {
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { deckDisplayPath } from "../../shell/deckPath";
+import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import styles from "./AssistantInboxPanel.module.css";
@@ -281,14 +282,21 @@ export function AssistantInboxPanel({ instance }: PanelProps) {
             approval.
           </p>
         </div>
-        <button
-          type="button"
-          className={styles.secondary}
-          onClick={() => void load()}
-          disabled={status === "loading"}
-        >
-          Refresh
-        </button>
+        <div className={styles.headerActions}>
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={() => void load()}
+            disabled={status === "loading"}
+          >
+            Refresh
+          </button>
+          <HelpButton
+            topic="assistant"
+            subject="AI Inbox"
+            hint="Drafts wait here until a human approves them; nothing is scheduled before approval."
+          />
+        </div>
       </header>
 
       {error ? (

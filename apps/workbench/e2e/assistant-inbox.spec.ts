@@ -167,6 +167,9 @@ test("the assistant rewrites a card through the AI Inbox", async ({
 
   const inbox = page.getByTestId("assistant-inbox-panel");
   await expect(inbox).toBeVisible();
+  await expect(
+    inbox.getByRole("button", { name: "Help for AI Inbox" }),
+  ).toBeVisible();
   const batch = inbox
     .getByTestId("assistant-proposal")
     .filter({ hasText: `Clearer ${suffix}` });

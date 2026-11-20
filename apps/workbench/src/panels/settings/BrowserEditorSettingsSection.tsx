@@ -1,6 +1,7 @@
 import type { SettingsOut } from "@fsrs-cards/api-client";
 import { useEffect, useState } from "react";
 
+import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import styles from "./SettingsPanel.module.css";
 
@@ -55,7 +56,14 @@ export function BrowserEditorSettingsSection({
 
   return (
     <section className={styles.block} data-testid="browser-editor-settings">
-      <h2>Browser editor</h2>
+      <h2>
+        Browser editor{" "}
+        <HelpButton
+          topic="browse"
+          subject="Browser editor settings"
+          hint="Whether the Browser opens its embedded editor by default."
+        />
+      </h2>
       <p className={styles.hint}>
         The card editor pane starts hidden when the Browser opens. Turn this on
         to open it with the Browser. The choice is kept with your account, so it

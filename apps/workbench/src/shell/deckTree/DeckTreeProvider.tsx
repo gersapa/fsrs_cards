@@ -19,7 +19,8 @@ import {
   reconcileExpandedDecks,
   saveExpandedDecks,
 } from "../deckExpansion";
-import { useServices } from "../PanelServicesContext";
+import { usePlatform, useServices } from "../PanelServicesContext";
+import { helpUrl } from "../help";
 import { createDeckPath, deckPathLabel, parseDeckPath } from "../deckPath";
 import { deckSearch } from "../searchSyntax";
 import { effectiveDeckColumns } from "../deckColumns";
@@ -1347,6 +1348,7 @@ export function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number })
 
 function DeckMenu({ deck }: { deck: DeckOut }) {
   const { events } = useServices();
+  const platform = usePlatform();
   const {
     deckById,
     setPopover,
@@ -1458,6 +1460,18 @@ function DeckMenu({ deck }: { deck: DeckOut }) {
         title="Reset deck is not implemented yet"
       >
         Reset deck
+      </button>
+      <div className={styles.menuSeparator} />
+      <button
+        type="button"
+        role="menuitem"
+        className={styles.menuItem}
+        onClick={() => {
+          setPopover(null);
+          void platform.openExternal(helpUrl("decks"));
+        }}
+      >
+        Help
       </button>
     </div>
   );

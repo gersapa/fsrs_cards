@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import {
   takePendingSettingsTarget,
@@ -83,40 +84,54 @@ const SETTINGS_CATEGORIES = [
     id: "appearance",
     title: "Appearance",
     summary: "Color theme and visual presentation.",
+    help: "settings",
+    helpHint: "Theme and visual presentation settings.",
   },
   {
     id: "study",
     title: "Study",
     summary:
       "Calendar, presets, daily limits, review and capture shortcuts, the Next card gate, and priority labels.",
+    help: "settings",
+    helpHint: "Study calendar, presets, daily limits, review shortcuts, and priority labels.",
   },
   {
     id: "scheduling",
     title: "Scheduling tools",
     summary:
       "Allowed scopes and FSRS Helper-style scheduling actions.",
+    help: "settings",
+    helpHint: "Allowed scopes and FSRS Helper-style scheduling actions.",
   },
   {
     id: "review",
     title: "Review & search",
     summary:
       "Statistics, the Browser editor, drag behavior, and the search tools.",
+    help: "browse",
+    helpHint: "Statistics visibility, Browser editor, drag behavior, and search settings.",
   },
   {
     id: "assistant",
     title: "Assistant & automation",
     summary:
       "Tag suggestions for Fast Add, the note editor, and the Media Library, plus external assistant access.",
+    help: "assistant",
+    helpHint: "Tag suggestions, assistant access, and automation tokens.",
   },
   {
     id: "data",
     title: "Data & backups",
     summary: "Backup folder, retention, history, and restore.",
+    help: "backups",
+    helpHint: "Backup folder, retention, history, and restore.",
   },
   {
     id: "profile",
     title: "Profile",
     summary: "Name, password, and this desktop profile.",
+    help: "profiles",
+    helpHint: "Profile name, password, and this desktop profile.",
   },
 ] as const;
 
@@ -136,7 +151,14 @@ function SettingsCategory({
       aria-label={category.title}
     >
       <header className={styles.categoryHeader}>
-        <h2>{category.title}</h2>
+        <h2>
+          {category.title}{" "}
+          <HelpButton
+            topic={category.help}
+            hint={category.helpHint}
+            subject={`${category.title} settings`}
+          />
+        </h2>
         <p>{category.summary}</p>
       </header>
       {children}
@@ -488,9 +510,16 @@ export function SettingsPanel({ instance }: PanelProps) {
             and data backups.
           </p>
         </div>
-        <button className={styles.ghost} type="button" onClick={() => void load()}>
-          Refresh
-        </button>
+        <div className={styles.headerActions}>
+          <button className={styles.ghost} type="button" onClick={() => void load()}>
+            Refresh
+          </button>
+          <HelpButton
+            topic="settings"
+            subject="Settings"
+            hint="Theme, study calendar, presets, review tools, search, automation, and data backups."
+          />
+        </div>
       </header>
 
       <div className={styles.body}>
@@ -821,7 +850,14 @@ export function SettingsPanel({ instance }: PanelProps) {
 
             <SettingsCategory category={SETTINGS_CATEGORIES[3]}>
               <section className={styles.block} data-testid="statistics-settings">
-                <h2>Statistics</h2>
+                <h2>
+                  Statistics{" "}
+                  <HelpButton
+                    topic="graphics-statistics"
+                    subject="Statistics settings"
+                    hint="Choose which graphs appear in each Graphics Statistics tab."
+                  />
+                </h2>
                 <p className={styles.blockHint}>
                   Choose which graphs appear in each Graphics Statistics tab. Hidden
                   graphs keep their controls out of the window; no data is deleted.

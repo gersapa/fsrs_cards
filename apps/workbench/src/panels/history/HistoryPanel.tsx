@@ -15,6 +15,7 @@ import {
   type ContextMenuCloseReason,
 } from "../../shell/ContextMenu";
 import { loadDeckLabels } from "../../shell/deckLabels";
+import { HelpButton } from "../../shell/HelpButton";
 import { ownerWindowOf } from "../../shell/portalTarget";
 import { useServices } from "../../shell/PanelServicesContext";
 import {
@@ -759,14 +760,21 @@ export function HistoryPanel({ instance, active = false }: PanelProps) {
               : "Newest first. Counts reflect planned, reviewed, and skipped items."}
           </p>
         </div>
-        <button
-          className={styles.ghost}
-          type="button"
-          disabled={busy}
-          onClick={() => void load()}
-        >
-          Refresh
-        </button>
+        <div className={styles.headerActions}>
+          <button
+            className={styles.ghost}
+            type="button"
+            disabled={busy}
+            onClick={() => void load()}
+          >
+            Refresh
+          </button>
+          <HelpButton
+            topic="history"
+            subject="session history"
+            hint="Resume, pause, end, delete, and restore session sets."
+          />
+        </div>
       </header>
 
       <div className={styles.viewToggle} role="group" aria-label="Session view">

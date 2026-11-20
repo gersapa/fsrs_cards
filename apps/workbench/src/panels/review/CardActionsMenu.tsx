@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import { FLAG_OPTIONS } from "../../shell/flags";
+import { HelpButton } from "../../shell/HelpButton";
 import { ownerDocumentOf } from "../../shell/portalTarget";
 import {
   CARD_ACTION_TABS,
@@ -184,6 +185,7 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
 
       {open ? (
         <div className={styles.menu} role="dialog" aria-label="Card actions">
+          <div className={styles.menuHeader}>
           <div
             className={styles.tabs}
             role="tablist"
@@ -211,6 +213,12 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 </button>
               );
             })}
+          </div>
+          <HelpButton
+            topic="review"
+            subject="card actions"
+            hint="Card, note, deck, and media actions for the current card."
+          />
           </div>
 
           <div

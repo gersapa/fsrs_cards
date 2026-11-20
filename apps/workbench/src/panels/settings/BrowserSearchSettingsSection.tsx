@@ -6,6 +6,7 @@ import {
   saveSearchPrefs,
   type SearchPrefs,
 } from "../../shell/searchPreferences";
+import { HelpButton } from "../../shell/HelpButton";
 import styles from "./SettingsPanel.module.css";
 
 /** Profile-local Browser and semantic-search preferences. */
@@ -18,7 +19,14 @@ export function BrowserSearchSettingsSection() {
 
   return (
     <section className={styles.block} data-testid="browser-search-settings">
-      <h2>Browser search</h2>
+      <h2>
+        Browser search{" "}
+        <HelpButton
+          topic="browse"
+          subject="Browser search settings"
+          hint="Live search, match case, and the semantic search index."
+        />
+      </h2>
       <p className={styles.blockHint}>
         These preferences stay in this browser profile. They do not change the
         library or the scheduler.

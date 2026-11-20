@@ -76,6 +76,13 @@ test.afterEach(async ({ request }) => {
   await endActiveSession(request);
 });
 
+test("Quick Search surfaces help", async ({ page }) => {
+  const { quick } = await openQuickSearch(page);
+  await expect(
+    quick.getByRole("button", { name: "Help for Quick Search" }),
+  ).toBeVisible();
+});
+
 test("Quick Search opens from the sidebar and searches as you type", async ({
   page,
   request,

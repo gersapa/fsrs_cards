@@ -15,6 +15,7 @@ import {
   subscribeTagSuggestionPrefs,
   type TagSuggestionPrefs,
 } from "../../tagSuggestions/tagSuggestionPreferences";
+import { HelpButton } from "../../shell/HelpButton";
 import styles from "./SettingsPanel.module.css";
 
 const MAX_CHOICES = Array.from(
@@ -64,7 +65,14 @@ export function MediaTagSuggestionSettingsSection() {
       className={styles.block}
       data-testid="media-tag-suggestion-settings"
     >
-      <h2>Media Library tag suggestions</h2>
+      <h2>
+        Media Library tag suggestions{" "}
+        <HelpButton
+          topic="media"
+          subject="media tag suggestions"
+          hint="Suggestion sources, display caps, and semantic matching for media tags."
+        />
+      </h2>
       <p className={styles.blockHint}>
         Suggested chips come only from tags already in the Media Library. They
         are advisory: clicking adds a tag to the edit field, and nothing changes

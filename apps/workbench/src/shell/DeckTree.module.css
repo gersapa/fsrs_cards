@@ -320,6 +320,12 @@
   width: 100%;
 }
 
+.menuSeparator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--border);
+}
+
 .menuItem {
   display: block;
   width: 100%;

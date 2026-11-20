@@ -180,6 +180,9 @@ test("an Image Occlusion note uploads an image, draws a mask, and saves", async 
   await chooseNoteType(notes, "Image Occlusion");
   const editor = notes.getByTestId("image-occlusion-editor");
   await expect(editor).toBeVisible();
+  await expect(
+    editor.getByRole("button", { name: "Help for Image Occlusion" }),
+  ).toBeVisible();
 
   // The standard toolbar stays; it hosts the mask-editor toggle and reset.
   await expect(

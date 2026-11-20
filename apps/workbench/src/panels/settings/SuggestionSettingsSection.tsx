@@ -1,6 +1,7 @@
 import type { SettingsOut } from "@fsrs-cards/api-client";
 import { useState } from "react";
 
+import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import styles from "./SettingsPanel.module.css";
 import {
@@ -66,7 +67,14 @@ export function SuggestionSettingsSection({
 
   return (
     <section className={styles.block} data-testid="suggestion-settings">
-      <h2>Fast Add suggestions</h2>
+      <h2>
+        Fast Add suggestions{" "}
+        <HelpButton
+          topic="fast-add"
+          subject="Fast Add suggestions"
+          hint="Tag and deck suggestion caps and minimum similarity for Fast Add."
+        />
+      </h2>
       <p className={styles.hint}>
         Tag and deck chips consider up to 100 nearby notes. Minimum similarity is
         the absolute match against the draft. The deck hint is advisory and never

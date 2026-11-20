@@ -1,6 +1,7 @@
 import type { StatsSummaryOut } from "@fsrs-cards/api-client";
 import { useCallback, useEffect, useState } from "react";
 
+import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import styles from "./StatisticsPanel.module.css";
@@ -55,9 +56,16 @@ export function StatisticsPanel({ instance }: PanelProps) {
               : "Retention, workload, and review-kind breakdown."}
           </p>
         </div>
-        <button className={styles.ghost} type="button" onClick={() => void load()}>
-          Refresh
-        </button>
+        <div className={styles.headerActions}>
+          <button className={styles.ghost} type="button" onClick={() => void load()}>
+            Refresh
+          </button>
+          <HelpButton
+            topic="statistics"
+            subject="Statistics"
+            hint="Retention, workload, recent days, and interval distribution for the whole library."
+          />
+        </div>
       </header>
 
       {error ? (

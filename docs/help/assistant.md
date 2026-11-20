@@ -9,7 +9,8 @@ date: "2026-11-13"
 
 The assistant is an optional chat in the right-hand secondary sidebar. It helps
 you reason about a card, explain an answer, and think through study plans. It
-uses a provider key that you supply; the app does not include a model.
+uses a provider key that you supply; the app does not include a model. The
+Related notes panel and the AI Inbox have a **?** that opens this guide.
 
 ## Open and configure
 
@@ -54,7 +55,7 @@ nothing.
 
 In **Browse**, select exactly one card and choose **Related**. The Related
 notes panel shows the notes closest in meaning, with their fields, tags, and a
-similarity score.
+similarity score. Its **?** opens this guide.
 
 - The index updates in the background while the app is idle. Saving a note
   updates it immediately; imports and larger changes wait for an idle pass or an

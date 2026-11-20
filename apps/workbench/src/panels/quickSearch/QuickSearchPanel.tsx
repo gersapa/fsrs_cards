@@ -22,6 +22,7 @@ import {
   releaseHoverPreviewOwner,
   subscribeHoverPreviewOwner,
 } from "../../shell/hoverPreviewOwner";
+import { HelpButton } from "../../shell/HelpButton";
 import { ownerWindowOf } from "../../shell/portalTarget";
 import { useServices } from "../../shell/PanelServicesContext";
 import { SparkleIcon } from "../../shell/searchIcons";
@@ -655,6 +656,11 @@ export function QuickSearchPanel(_props: PanelProps) {
           >
             Aa
           </button>
+          <HelpButton
+            topic="browse"
+            subject="Quick Search"
+            hint="Grammar and meaning search; results open in Review, and previews follow the pointer."
+          />
         </div>
         <div className={styles.meaningBar} data-testid="quick-search-meaning-bar">
           <span className={styles.meaningIcon} aria-hidden="true">

@@ -8,6 +8,7 @@ import { DeckTreeProvider } from "./deckTree/DeckTreeProvider";
 import { PinnedDecksPane } from "./deckTree/PinnedDecksPane";
 import { PinnedSectionMenuButton } from "./deckTree/PinnedSectionMenuButton";
 import { createDeckPath, deckPathLabel, parseDeckPath } from "./deckPath";
+import { HelpButton } from "./HelpButton";
 import type { ActivityId, DeckColumns } from "./layout/schema";
 import { useServices } from "./PanelServicesContext";
 import { SidebarActions } from "./sidebar/SidebarActions";
@@ -170,6 +171,11 @@ export function ContextualSidebar({
           <StudyModeHeader
             deckMenu={
               <div className={styles.menuWrap} ref={deckMenuRef}>
+                <HelpButton
+                  topic="decks"
+                  subject="Decks"
+                  hint="Deck rows, New/Learn/Due, Today, and the deck actions menu."
+                />
                 <button
                   type="button"
                   className={styles.menuButton}

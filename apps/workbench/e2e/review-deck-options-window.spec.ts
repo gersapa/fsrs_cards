@@ -107,6 +107,9 @@ test("Deck Options floats over Review and restarts the repetition on close", asy
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId("deck-options-panel")).toBeVisible();
     await expect(
+      dialog.getByRole("button", { name: "Help for Deck options" }),
+    ).toBeVisible();
+    await expect(
       dialog.getByRole("heading", { name: /Options for Floating options/ }),
     ).toBeVisible();
     // Review stays mounted behind the floating window.

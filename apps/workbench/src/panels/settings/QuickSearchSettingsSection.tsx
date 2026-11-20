@@ -5,6 +5,7 @@ import {
   saveQuickSearchPrefs,
   type QuickSearchPrefs,
 } from "../../shell/quickSearchPreferences";
+import { HelpButton } from "../../shell/HelpButton";
 import styles from "./SettingsPanel.module.css";
 
 /** Profile-local preferences for the middle-pane Quick Search panel. */
@@ -19,7 +20,14 @@ export function QuickSearchSettingsSection() {
 
   return (
     <section className={styles.block} data-testid="quick-search-settings">
-      <h2>Quick search tool</h2>
+      <h2>
+        Quick search tool{" "}
+        <HelpButton
+          topic="browse"
+          subject="Quick search settings"
+          hint="Row count, preview delay, and preview width for Quick Search."
+        />
+      </h2>
       <p className={styles.blockHint}>
         The compact middle-pane search available from the Decks sidebar's
         Search action. These preferences stay in this browser profile.

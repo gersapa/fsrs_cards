@@ -97,7 +97,8 @@ Above the fields is the editing toolbar: Fields…, Cards…, Type settings, Pre
 style, paragraph, and insert groups. An Image Occlusion note replaces the field list with
 a native-Anki-style canvas, and the toolbar gains two adjacent buttons at the right of its
 first row: the blue dashboard **Toggle Mask Editor** (`Ctrl+Alt+Shift+M`) and the
-table-refresh **Reset Image Occlusion**. The mask editor is shown by default; toggling it
+table-refresh **Reset Image Occlusion**. The mask toolbar's **?** opens this guide. The
+mask editor is shown by default; toggling it
 off shows the **Header**, **Back Extra**, and **Comments** fields in the normal editor
 (the occlusion and image fields stay hidden), so the formatting tools, focus, and image
 insertion work there. The left rail holds **Select** (S), **Rectangle** (R), **Ellipse**

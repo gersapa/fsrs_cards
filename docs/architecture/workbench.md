@@ -1536,9 +1536,11 @@ not a dockview panel: `Workbench` mounts `FastAddDialog` permanently and toggles
   top-level `::` splits `question::answer` on paste and save; a line containing only `::`
   splits a multiline note. `==` wins when both appear. Existing cloze markers, code spans
   and fences, links, URLs, IPv6 literals, and escaped markers are ignored. Two
-  profile-local toggles live in Settings → Study → **Capture shortcuts** (ADR 0163). The
-  note editor runs the same parser but auto-switches only a new, untouched note; a saved
-  note uses the note-type picker, whose positional warning and confirmation still apply.
+  profile-local toggles live in Settings → Study → **Capture shortcuts** (ADR 0163). Fast
+  Add shows a one-line tip and a header `?`; the note editor has the same `?` beside the
+  field status line. The note editor runs the same parser but auto-switches only a new,
+  untouched note; a saved note uses the note-type picker, whose positional warning and
+  confirmation still apply.
   The editor applies the shortcuts only to Basic and Cloze types; Multiple Choice and
   Image Occlusion keep their own fields.
 - **Images.** The question and answer textareas accept PNG, JPEG, or WebP images pasted

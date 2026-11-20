@@ -26,8 +26,22 @@ date: "2026-11-20"
 - **Capture shortcuts (2026-11-20):** Fast Add and the note editor convert
   `==answer|hint==` to native cloze markers and split `question::answer` (including a
   standalone `::` line) on paste and save, with guarded type switching, an Undo notice, and
-  two profile-local toggles in Settings → Study (ADR 0163). Evidence is in the
-  [slice record](slices/2026-11-20-capture-shortcuts.md).
+  two profile-local toggles in Settings → Study (ADR 0163). Fast Add shows a one-line tip
+  and a `?`; the note editor has the same `?` beside its field status line. Evidence is in
+  the [slice record](slices/2026-11-20-capture-shortcuts.md).
+- **Help coverage P0 — Review, Decks, Session history (2026-11-20):** new **Review**,
+  **Decks**, and **Session history** help topics, with in-context `?` entries in the Review
+  panel and Card actions menu, the Decks sidebar and deck actions menu, and Session
+  History.
+- **Help coverage P1 — Fast Add, Planner, Statistics (2026-11-20):** a dedicated **Fast
+  Add** topic (its header `?` now opens it and links to capture shortcuts), plus **Exam
+  planner** and **Statistics** topics with header entries.
+- **Help coverage P2 — Settings and Profiles (2026-11-20):** a **Settings** index with a
+  header `?` and category entries, section links to the owning topics, and the missing
+  **Profiles** entry in Settings, the Profiles window, and the startup picker.
+- **Help coverage P3 — secondary surfaces (2026-11-20):** in-context help for Quick Search,
+  Deck options, Weighted review, Deck summary, Related notes, the AI Inbox, Image
+  Occlusion, and the Export menu.
 - **One-step review undo (2026-11-20):** the reviewer's Card tab offers **Undo grade** for
   its latest grade. The server restores the exact pre-review card from the log's before-state
   plus an internal `review_undo_snapshots` row, returns the session item to `planned`

@@ -52,6 +52,13 @@ function row(page: Page, sessionId: string) {
   return page.locator(`tr[data-session-id="${sessionId}"]`);
 }
 
+test("Session history exposes help", async ({ page }) => {
+  await openHistory(page);
+  await expect(
+    page.getByRole("button", { name: "Help for session history" }),
+  ).toBeVisible();
+});
+
 test("session history selects rows and enables only the applicable actions", async ({
   page,
 }) => {

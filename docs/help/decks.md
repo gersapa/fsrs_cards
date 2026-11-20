@@ -1,0 +1,99 @@
+---
+title: "Decks"
+summary: "The Decks sidebar is the study home: All decks, Browser, Search, Study Mode, New/Learn/Due counts, pinned decks, Today buckets, and the deck actions menu."
+status: "Active"
+date: "2026-11-20"
+---
+
+# Decks
+
+The **Decks** activity is the study home. It shows the deck tree, today's
+queues, pinned decks, tags, and the actions that start a review or manage a
+deck.
+
+## Top actions
+
+- **All decks** opens the Overview with no deck filter.
+- **Browser** opens the full Browser.
+- **Search** opens Quick Search, the compact middle-pane search.
+- **More** is a placeholder for future actions.
+
+## Study Mode
+
+The mode control above the deck tree chooses **SRS optimized** or **Exam
+optimized**. SRS-optimized review follows the FSRS due queues and is always
+available. Exam-optimized review needs a plan in the Planner; its plan-driven
+rules are not implemented yet, so selecting it does not change the queue.
+
+## Deck table
+
+Each deck row shows the deck name and its **New**, **Learn**, and **Due** counts.
+The counts include the deck's subdecks. Click a count to start that queue, or
+open **Overview → Study Now** for the deck. The deck rows can be reordered and
+nested; use **Organize decks** in the top menu to show the drag handles.
+
+The **⋯** menu above the tree holds:
+
+- **Open Overview panel**
+- **New deck**
+- **Organize decks**
+- **Collapse all sections** and **Expand all sections**
+- **New column**, **Learn column**, and **Due column** toggles
+
+## Deck actions
+
+Right-click a deck row to open **Actions for &lt;deck&gt;**:
+
+- **Pin deck** / **Unpin deck** — keep the deck in the Pinned section.
+- **Rename**
+- **Options** — open the deck's preset and limit options.
+- **Open in Browser**
+- **Open deck summary**
+- **Export** and **Import** — deck archives.
+- **Delete**
+- **Reset deck** — not implemented yet.
+- **Help** — this page.
+
+The top menu also has **New deck**. A deck name may use `Parent::Child` to
+create a nested deck. See [Note editor](note-editor.md) for the same deck picker
+inside the note editor.
+
+## Pinned decks and Today
+
+**Pinned** holds the decks you pin from the deck actions menu. **Decks** is the
+full tree. **Tags** lists the library's tags.
+
+**Today** has six buckets: **All due**, **Due today**, **Overdue**, **Added**,
+**Edited**, and **Studied**. All due is Due today plus Overdue. Added, Edited,
+and Studied cover today and the previous study day. Click a bucket to filter the
+study scope; right-click one and choose **Open in Browser** to see the matching
+cards.
+
+## Deck options
+
+**Options** opens the deck's preset and limit panel. The top bar selects the
+preset, saves changes, and offers **Add preset**, **Clone preset**, **Rename
+preset**, **Remove preset**, and **Save to all subdecks**. Presets are shared:
+saving a preset updates every deck that uses it. The sections are Daily Limits,
+New Cards, Lapses, Display Order, FSRS, Priority, Burying, Timers and Auto
+Advance, Advanced, Audio, and Easy Days. The panel's **?** opens this page.
+
+## Deck summary
+
+**Open deck summary** opens a compact panel with the deck's New, Learn, Due, and
+maturity counts and a **Study Now** action. It reads the same counts as the deck
+row and the Today buckets.
+
+## Starting and resuming study
+
+- **New**, **Learn**, and **Due** start the corresponding queue in
+  [Review](review.md).
+- **Overview → Study Now** starts the selected deck.
+- **Session history** lists paused and ended sets; open it from the Review
+  sidebar to resume or inspect them.
+
+The **?** beside the deck menu opens this page. The deck actions menu also has a
+**Help** entry.
+
+Related help: [Review](review.md), [Session history](history.md),
+[Browse](browse.md).

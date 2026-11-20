@@ -174,7 +174,8 @@ combined with an old search.
 
 ## Quick Search
 
-The Decks sidebar's **Search** action opens Quick Search, a compact middle-pane list. It
+The Decks sidebar's **Search** action opens Quick Search, a compact middle-pane list. The
+**?** in its search bar opens this guide. It
 has a grammar field and a stacked **Search by meaning** field, combined with AND, and no
 semantic toggle. Its row count (1–20, default 10) and preview options are in Settings →
 **Quick search tool**. When a meaning is active, each row shows the same rank and

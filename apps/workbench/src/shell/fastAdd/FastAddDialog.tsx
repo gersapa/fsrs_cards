@@ -18,6 +18,7 @@ import {
 
 import { deckPathLabel } from "../deckPath";
 import type { WorkbenchEventBus } from "../events";
+import { HelpButton } from "../HelpButton";
 import {
   applyTextInsertion,
   captureTextInsertion,
@@ -990,14 +991,21 @@ export function FastAddDialog({
       >
         <header className={styles.header}>
           <h2 className={styles.title}>Add note</h2>
-          <button
-            className={styles.close}
-            type="button"
-            aria-label="Close"
-            onClick={close}
-          >
-            ×
-          </button>
+          <div className={styles.headerActions}>
+            <HelpButton
+              topic="fast-add"
+              hint="Quick note fields, deck, tags, save keys, images, and the capture shortcuts."
+              subject="Fast Add"
+            />
+            <button
+              className={styles.close}
+              type="button"
+              aria-label="Close"
+              onClick={close}
+            >
+              ×
+            </button>
+          </div>
         </header>
 
         {loadFailed ? (
@@ -1131,6 +1139,19 @@ export function FastAddDialog({
                 />
               </label>
             ) : null}
+
+            <p
+              className={styles.captureHint}
+              data-testid="capture-tip"
+            >
+              Tip: <code>==answer|hint==</code> makes a cloze
+              {second ? (
+                <>
+                  ; <code>question::answer</code> fills both fields
+                </>
+              ) : null}
+              .
+            </p>
 
             {uploadingMedia > 0 || mediaNotice ? (
               <p

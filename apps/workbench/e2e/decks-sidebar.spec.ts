@@ -27,6 +27,21 @@ async function endActiveSession(request: import("@playwright/test").APIRequestCo
   }
 }
 
+test("Decks surfaces help in the sidebar and deck actions menu", async ({
+  page,
+}) => {
+  const sidebar = await openDecks(page);
+  await expect(
+    sidebar.getByRole("button", { name: "Help for Decks" }),
+  ).toBeVisible();
+
+  const row = sidebar.locator("[data-deck-row]").first();
+  await expect(row).toBeVisible();
+  await row.click({ button: "right" });
+  const menu = page.getByRole("menu", { name: /^Actions for / });
+  await expect(menu.getByRole("menuitem", { name: "Help" })).toBeVisible();
+});
+
 test("the decks sidebar exposes Study Mode and its action list", async ({
   page,
   request,
