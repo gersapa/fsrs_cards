@@ -498,6 +498,20 @@ implemented, tested, integrated, release-ready, and released are distinct.
   one-line hint, or both. A help page with no in-app path is not discoverable and does not
   satisfy this rule. Syntax-only features are especially easy to miss; give them a visible
   tip in the place where the user types.
+- The mechanical help guard is
+  `apps/api/tests/architecture/test_help_coverage.py`: every `HelpTopic` must have an in-app
+  entry, every panel must be assigned to an existing topic, and every tracked action menu
+  must name a topic and a help-owning file. A new panel or menu without a map entry is a
+  failing test, not a reminder.
+- **Merge to master:** the documentation gate is `pnpm docs:check` plus
+  `uv run pytest tests/architecture/test_documentation.py tests/architecture/test_help_coverage.py -q`.
+  A merge is not complete while a changed user-facing surface lacks an in-context help
+  entry.
+- **Help audit cadence:** per slice, review only the changed surfaces; before every merge,
+  run the mechanical gate; at each milestone/release, run the full help-coverage matrix
+  over every activity, panel, and action menu; after a UI or action-menu refactor, and
+  monthly while the UI is changing, spot-check the high-traffic menus for accuracy and
+  stale wording. Record gaps as roadmap slices.
 - `apps/api/tests/architecture/test_documentation.py` enforces document-index coverage,
   relative-link resolution, the `CLAUDE.md` line budget, and help-topic parity. An index gap
   or broken link is a failing test, not a warning.
@@ -577,14 +591,16 @@ A **task** is done when:
 - No known critical regression remains.
 - Security and performance implications are addressed.
 - Data contracts and migrations are compatible or documented.
-- Documentation is updated.
+- Documentation is updated, including in-context help for every new user-facing surface,
+  and the help-coverage guard passes.
 - The work is reviewed according to risk.
 - Evidence and remaining limitations are recorded.
 
 A **slice** is done when its requirements, tests, docs, and verification evidence are
 complete, every new user-facing action or shortcut has an in-context help entry, and the
-roadmap is updated. New or moved documents are indexed and
-`cd apps/api && uv run pytest tests/architecture/test_documentation.py` passes.
+roadmap is updated. New or moved documents are indexed, the help-coverage guard passes, and
+`cd apps/api && uv run pytest tests/architecture/test_documentation.py tests/architecture/test_help_coverage.py`
+passes.
 
 A **milestone** is complete when its required features and integration criteria are met.
 
