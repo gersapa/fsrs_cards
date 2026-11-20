@@ -130,6 +130,22 @@ _SPECIAL_NAMES = {
 }
 
 
+_GENERATED_KEY = re.compile(r"^(?P<base>.+)_(?:import)?[0-9a-f]{8,}$")
+
+
+def _normalized_type_name(value: str) -> str:
+    return re.sub(
+        r"\s+",
+        " ",
+        value.replace("_", " ").replace("-", " "),
+    ).strip().lower()
+
+
+def _generated_key_base(value: str) -> str | None:
+    match = _GENERATED_KEY.fullmatch(value)
+    return match.group("base") if match else None
+
+
 def _resolve_note_type(
     content_service: ContentService,
     user_id: UserId,
@@ -157,6 +173,27 @@ def _resolve_note_type(
             raise InvalidCsvRequest(
                 f"Note type name is ambiguous: {value!r}; use the note type key."
             ) from None
+        base = _generated_key_base(value)
+        if base is not None:
+            try:
+                return content_service.get_note_type_by_key(user_id, base)
+            except NoteTypeNotFound:
+                base_name = _normalized_type_name(base)
+                matches = [
+                    note_type
+                    for note_type in note_types
+                    if _normalized_type_name(note_type.name) == base_name
+                    or _normalized_type_name(note_type.name).startswith(
+                        f"{base_name} (imported"
+                    )
+                ]
+                if len(matches) == 1:
+                    return matches[0]
+                if len(matches) > 1:
+                    raise InvalidCsvRequest(
+                        "Note type key is ambiguous: "
+                        f"{value!r}; import the note type or use a deck archive."
+                    ) from None
         raise
 
 

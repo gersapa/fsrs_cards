@@ -123,7 +123,9 @@ row is treated as column names only when enough cells look like field or table l
 leading blank line or a question-like first row imports as data (the toggle remains
 overridable). With no file selected, Ctrl+V (Cmd+V) pastes TSV/CSV text through the same
 inspect and import path; paste is ignored while a file is selected, and editable targets keep
-their normal paste.
+their normal paste. Old notes tables whose note-type cells are generated local keys now
+resolve by the key's base or normalized display name, including an `(imported)` copy, so a
+pre-fix export can still import into a profile that has the built-in or imported type.
 
 ## Evidence
 

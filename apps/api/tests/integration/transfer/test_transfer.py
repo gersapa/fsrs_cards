@@ -1709,6 +1709,34 @@ def test_csv_note_type_cell_matches_an_imported_copy(
     assert notes[0].note.note_type_key == existing.key
 
 
+def test_csv_note_type_cell_matches_a_generated_key_base(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user)
+    existing = content.create_note_type(
+        user,  # type: ignore[arg-type]
+        "Legacy Basic",
+        "basic",
+    )
+    report = transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        _csv(
+            "note_type,front,back\n"
+            "legacy_basic_deadbeef,Legacy question,Legacy answer\n",
+            deck.id,
+            notetype_column=0,
+            field_columns=(1, 2),
+            has_header=True,
+        ),
+    )
+    assert (report.added, report.errors) == (1, ())
+    notes = _notes(content, user, deck.id)
+    assert [note.note.fields["front"] for note in notes] == ["Legacy question"]
+    assert notes[0].note.note_type_key == existing.key
+
+
 def test_csv_resolves_note_type_and_deck_per_row(
     content: ContentService,
     user: object,

@@ -534,9 +534,10 @@ stays 6.
   column resolve the target, and missing deck paths are created inside the same unit of work.
   Six special columns are excluded from field numbering: note type, deck, tags, GUID,
   priority, and retention. The note-type cell carries the display name; resolution accepts a
-  key or name. An unknown note type is a row error, so the rest of the file still imports and
-  the failed rows keep the type label. Header names only suggest the mapping; the request
-  sends column indices. Optional `#key:value` lines declare the separator, note type, deck, tags, columns,
+  key or name, and an old generated key is resolved by its base key or normalized display
+  name (including an `(imported)` copy). An unknown note type is a row error, so the rest of
+  the file still imports and the failed rows keep the type label. Header names only suggest
+  the mapping; the request sends column indices. Optional `#key:value` lines declare the separator, note type, deck, tags, columns,
   HTML, tag separator, and special-column numbers. Priority is 1–5; retention accepts `90`,
   `90%`, or `0.90`. Existing notes are Update, Preserve (the former `ignore`), or Duplicate;
   in Duplicate mode an existing supplied GUID is skipped and a new note gets a fresh GUID.

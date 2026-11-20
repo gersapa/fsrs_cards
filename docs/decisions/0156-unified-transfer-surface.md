@@ -66,9 +66,10 @@ ADR changes the surface, the CSV model, and the report/table contracts.
   of the row's note type. Special columns are excluded from positional numbering.
 - Six special columns: note type, deck, tags, GUID, priority, and retention. `#key:value`
   header lines remain editable hints. The note-type cell carries the note type's display
-  name; import accepts a key or name so a table can move between libraries. An unknown type
-  is a row error: the other rows still import and the report lists the failed rows with that
-  type name.
+  name; import accepts a key or name so a table can move between libraries. An old generated
+  key with no local match is resolved by its base key or normalized display name (including
+  an `(imported)` copy). An unknown type is a row error: the other rows still import and the
+  report lists the failed rows with that type name.
 - Tag separator is Semicolon (default) or Whitespace. HTML is auto-detected with an
   editable toggle.
 - Existing notes are handled by **Update / Preserve / Duplicate** (`preserve` aliases the

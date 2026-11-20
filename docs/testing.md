@@ -455,7 +455,8 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   `e2e/transfer-report.spec.ts` (group counts, detail cap, full-log CSV, Show in Browser,
   first-200 notice). `test_transfer.py` also covers unknown note types as row failures
   (valid rows still import), note-type cells resolved by display name or an
-  `(imported)` copy, cross-type GUID updates under a definition-compatible type, and the
+  `(imported)` copy, old generated keys resolved by their base key or name, cross-type GUID
+  updates under a definition-compatible type, and the
   notes-table export writing display names. `e2e/transfer.spec.ts` checks the same
   row-failure path, the import notice, first-row header detection for a headerless text
   file, clipboard paste into an empty Import tab, and paste being ignored while a file is

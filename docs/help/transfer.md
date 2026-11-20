@@ -54,9 +54,11 @@ UWorld note-type mode. The destination, tag text, and field mapping are per run.
   N of the row’s note type. Special columns are excluded from field numbering.
 - Six special columns: **note type**, **deck**, **tags**, **GUID**, **priority**, and
   **retention**. The note-type cell carries the display name; import also accepts a note-type
-  key. An unknown note type is a row error: the other rows still import and the report lists
-  the failed rows with the type name. For a new profile, prefer a deck archive because it
-  carries the note type definitions.
+  key. An old generated key such as `basic_7c4b5651` is resolved by its base key or display
+  name when the exact key is absent, including an `(imported)` copy. An unknown note type is
+  a row error: the other rows still import and the report lists the failed rows with the type
+  name. For a new profile, prefer a deck archive because it carries the note type
+  definitions.
 - `#key:value` header lines are editable hints. They can declare the separator, note type,
   deck, tags, columns, HTML, tag separator, and special-column numbers.
 - Tag separator is Semicolon (default) or Whitespace.
