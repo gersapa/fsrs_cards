@@ -192,8 +192,8 @@ from `apps/api`. Report what was tested and what remains unimplemented.
   `docs/architecture/*.md` plus a routing row. Adding, moving, or deleting a document
   requires front matter and `pnpm docs:generate`; a new ADR is picked up by the generator.
   Update architecture docs when a contract or invariant changes, and the roadmap every
-  slice. The documentation test enforces generated-output currency, index coverage, links,
-  this budget, and help-topic parity.
+  slice. A `.fszc` change updates the companion exporter project in
+  `Wscrap_Editor/uworld-fsrs-cards-export`; the documentation test enforces the gates.
 - Dialogs carry no Help button: use `HelpButton` (`?`), which emits `status.hint` and opens
   `docs/help/<topic>.md`.
 - Runtime artifacts (`__pycache__`, `.venv`, `node_modules`, `dist`, caches, `data/`) are

@@ -633,7 +633,10 @@ stays 6.
   replace-source work as before: a record value and an existing note value win unless Replace
   existing source values is chosen; an omitted source preserves the existing value on Update,
   and an explicit empty string clears it. Import uses the shared `import_notes` engine with
-  record-level savepoints and itself changes no schema.
+  record-level savepoints and itself changes no schema. Any change to this container or
+  `.fsznt` contract must also update the companion WebScrapBook exporter project
+  (`Wscrap_Editor/uworld-fsrs-cards-export`): its `index.html`, `CLAUDE.md`, `note_type.json`,
+  samples, and `export_fszc.py` validation.
 - **Split sets:** `.fszc` and `.fszd` parts are `<base>.part01.<ext>`, `<base>.part02.<ext>`,
   and so on. Every part manifest carries a `set` block with
   `format: "fsrs-cards-split-set"`, `version: 1`, `set_id`, `archive_name`, `part`, and

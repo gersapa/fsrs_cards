@@ -84,6 +84,10 @@ change the media store, section archive layout, or note identity model.
 - GUID and `question_id` are the identity contract; `source_id` disappears.
 - One splitter policy covers `.fszc` and `.fszd`, and the set table is verified inside the
   archive rather than in a mutable sidecar.
+- The companion WebScrapBook exporter project
+  (`Wscrap_Editor/uworld-fsrs-cards-export`) is the external reference builder. A change to
+  this container or `.fsznt` contract updates its `index.html`, `CLAUDE.md`, `note_type.json`,
+  samples, and `export_fszc.py` validation in the same change.
 - Atomic set import needs staged uploads and combined processing; the stager, validation,
   rollback, media deduplication, and cleanup are covered by tests.
 - Browser cannot read sibling files, so the folder picker is mandatory there; Tauri resolves
