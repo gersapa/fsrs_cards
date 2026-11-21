@@ -958,7 +958,10 @@ class ContentService:
             # Only active notes block deletion; the note list reports the same
             # count. Soft-deleted notes still reference the row and their
             # review history is never purged, so a type that has history is
-            # hidden rather than hard-deleted.
+            # hidden rather than hard-deleted. A note moved to another type
+            # leaves its old card definitions (with their cards) behind, so
+            # those count as history too; deleting the templates would violate
+            # the card_definitions foreign key.
             note_count = uow.note_types.count_notes(user_id, note_type_id)
             if note_count:
                 raise NoteTypeInUse(note_type_id, note_count)
@@ -967,7 +970,12 @@ class ContentService:
                     user_id, note_type_id, include_deleted=True
                 )
             )
-            if note_type.is_builtin or has_history:
+            has_card_history = bool(
+                uow.card_definitions.count_for_note_type(
+                    user_id, note_type_id
+                )
+            )
+            if note_type.is_builtin or has_history or has_card_history:
                 # Built-ins are shared rows; hiding removes them for this user
                 # so another profile cannot lose a default note type.
                 uow.note_types.hide(user_id, note_type_id, now=now)

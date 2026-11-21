@@ -128,6 +128,55 @@ def test_custom_note_type_clones_a_builtin_and_authors_notes(
     assert spare["key"] not in _by_key(client)
 
 
+def test_deleting_a_type_after_moving_its_notes_hides_it(
+    client: TestClient,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    source = client.post(
+        "/v1/note-types",
+        json={"name": "Move source", "clone_from": "basic"},
+    ).json()
+    target = client.post(
+        "/v1/note-types",
+        json={"name": "Move target", "clone_from": "basic"},
+    ).json()
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": source["key"],
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "Question", "back": "Answer"},
+        },
+    )
+    assert note.status_code == 201, note.text
+
+    moved = client.patch(
+        f"/v1/notes/{note.json()['note_id']}",
+        json={"note_type": target["key"]},
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["note_type"] == target["key"]
+
+    # Moving the note does not hide or remove the source type; it stays
+    # available with 0 notes until the user explicitly deletes it.
+    after_move = _by_key(client)
+    assert source["key"] in after_move
+    assert after_move[source["key"]]["note_count"] == 0
+
+    # The source has no notes now, but its soft-deleted card definitions still
+    # reference its template. Deleting it must hide it, not fail on the FK.
+    deleted = client.delete(f"/v1/note-types/{source['note_type_id']}")
+    assert deleted.status_code == 204, deleted.text
+    assert source["key"] not in _by_key(client)
+    assert UUID(source["note_type_id"]) in {
+        note_type.id
+        for note_type in content.list_note_types(user, include_hidden=True)
+    }
+    assert _by_key(client)[target["key"]]["note_count"] == 1
+
+
 def test_builtin_note_types_can_be_renamed_and_hidden(client: TestClient) -> None:
     types = _by_key(client)
     basic = types["basic"]

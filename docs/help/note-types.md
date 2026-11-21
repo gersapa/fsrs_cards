@@ -81,8 +81,8 @@ creates a custom copy beside the built-in.
   templates are copied; they are not editable yet.
 - **Rename…** changes the display name. Saved notes keep their content.
 - **Delete** removes the type. It is refused while any saved note still uses it; a type
-  that only deleted notes reference is hidden instead, because their review history is
-  kept.
+  whose notes were deleted or moved to another type is hidden instead, because their old
+  cards and review history are kept.
 - **Options…** stores this note type's LaTeX header and footer, the dvisvgm switch,
   (for Multiple Choice) **Accepts multiple correct answers**, and **Include in quick note
   type selector**. The quick-selector option controls which types appear in Fast Add; the

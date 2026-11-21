@@ -1638,6 +1638,33 @@ class SqlCardDefinitionRepository:
         )
         bump_retrieval_generation()
 
+    def count_for_note_type(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+    ) -> int:
+        """Every card definition whose template belongs to the note type.
+
+        Includes soft-deleted definitions: changing a note's type leaves its old
+        bindings behind so the review history stays append-only, and the row
+        still references the old template.
+        """
+        return int(
+            self._session.execute(
+                select(func.count())
+                .select_from(card_definitions)
+                .join(
+                    card_templates,
+                    card_templates.c.template_id
+                    == card_definitions.c.template_id,
+                )
+                .where(
+                    card_definitions.c.user_id == user_id,
+                    card_templates.c.note_type_id == note_type_id,
+                )
+            ).scalar_one()
+        )
+
     def _select(self) -> Any:
         return (
             select(card_definitions, card_templates.c.key)

@@ -363,6 +363,12 @@ class CardDefinitionRepository(Protocol):
         new_template_id: UUID,
     ) -> None: ...
 
+    def count_for_note_type(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+    ) -> int: ...
+
     def list_active_for_note(
         self,
         user_id: UserId,

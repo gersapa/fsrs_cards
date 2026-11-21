@@ -1034,9 +1034,9 @@ export function NoteTypesPanel({ instance }: PanelProps) {
                   ? "This built-in is hidden for your profile only; its name "
                     + "stays reserved for it."
                   : "This custom note type will be removed. If it has deleted "
-                    + "notes, a hidden copy keeps their review history and the "
-                    + "name stays reserved; you can reuse the name explicitly "
-                    + "later."}
+                    + "notes or old card history, a hidden copy keeps their "
+                    + "review history and the name stays reserved; you can "
+                    + "reuse the name explicitly later."}
               </p>
               {selected.note_count > 0 ? (
                 <p className={styles.dialogWarning}>
