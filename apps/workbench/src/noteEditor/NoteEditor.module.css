@@ -1832,21 +1832,19 @@
 }
 
 .previewReviewQuestion {
-  margin: 0 0 18px;
+  max-width: 80ch;
+  margin: 0 auto 18px;
   font-size: 14pt;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
 .previewReviewAnswer {
-  padding: 12px 14px;
-  margin: 0 0 18px;
+  max-width: 80ch;
+  margin: 0 auto 18px;
   font-size: 18px;
   line-height: 1.5;
   color: var(--text-primary);
-  background: var(--surface-2);
-  border-left: 3px solid var(--success);
-  border-radius: var(--radius-sm);
   overflow-wrap: anywhere;
 }
 

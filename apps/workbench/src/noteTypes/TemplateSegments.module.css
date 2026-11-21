@@ -1,6 +1,9 @@
 .segments {
   display: block;
   min-width: 0;
+  /* Cap the reading measure for every card type. */
+  max-width: 80ch;
+  margin-inline: auto;
   /* Markdown turns newlines into breaks; do not double-space paragraphs. */
   white-space: normal;
 }

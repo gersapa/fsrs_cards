@@ -590,8 +590,8 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   that card; a later Card type change moves the flag target without changing the row
   selection.
   The Preview button opens a window that is an exact replica of the review card at
-  repetition time: the note-type · template kicker, the question, options, and the answer
-  with its green rule, plus the review's bottom bar — a label-sized centered **Show answer**
+  repetition time: the note-type · template kicker, the question, options, and the answer,
+  plus the review's bottom bar — a label-sized centered **Show answer**
   or the four ratings once revealed, with the inactive ⋯ actions button at the right.
   Clicking Show answer, an option, or a rating behaves like the review face. Card tabs (for
   multi-card types) and Close sit above and below the replica.
