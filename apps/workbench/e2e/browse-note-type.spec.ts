@@ -75,6 +75,86 @@ test("the Browser changes the note type of every selected note", async ({
   ).toBeVisible();
 });
 
+test("the row menu keeps a whole-match selection for bulk actions", async ({
+  page,
+  request,
+}) => {
+  const source = await createType(request, "Browse match source");
+  const target = await createType(request, "Browse match target");
+  const stamp = Date.now();
+  const tag = `match-type-${stamp}`;
+  const decks = (await (await request.get("/v1/decks")).json()) as Array<{
+    deck_id: string;
+  }>;
+  for (let index = 0; index < 51; index += 1) {
+    const created = await request.post("/v1/notes", {
+      data: {
+        note_type: source.key,
+        deck_id: decks[0]!.deck_id,
+        fields: { front: `match ${stamp} ${index}`, back: "Answer" },
+        tags: [tag],
+      },
+    });
+    expect(created.ok()).toBeTruthy();
+  }
+
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "fsrs-cards.search.v1",
+      JSON.stringify({ pageSize: 50 }),
+    );
+  });
+  await page.goto("/");
+  await openActivityPanel(page, "Browse", "Browse");
+  const browse = page.getByTestId("browse-panel");
+  await browse.getByLabel("Search cards").fill(`tag:${tag}`);
+  await browse.getByLabel("Search cards").press("Enter");
+  await expect(browse).toContainText("1–50 of 51");
+
+  await browse.getByTestId("browse-select-matching").click();
+  await expect(browse.getByTestId("browse-selection-count")).toHaveText(
+    "All 51 matching cards selected",
+  );
+
+  await browse.locator("tbody tr").first().click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Card actions" });
+  // The row menu now reflects the whole match selection, not the clicked row.
+  await expect(menu.getByText("51 cards · 51 notes")).toBeVisible();
+  await expect(
+    menu.getByRole("menuitem", { name: "Change Note Type…" }),
+  ).toBeEnabled();
+  await expect(menu.getByRole("menuitem", { name: "Suspend", exact: true })).toBeEnabled();
+  await expect(
+    menu.getByRole("menuitem", { name: "Reset cards…" }),
+  ).toBeEnabled();
+  // New cards cannot be rescheduled, but the whole selection is still exposed.
+  await expect(
+    menu.getByRole("menuitem", { name: "Reschedule…" }),
+  ).toBeDisabled();
+  await expect(
+    menu.getByRole("menuitem", { name: "Card info" }),
+  ).toBeDisabled();
+
+  await menu.getByRole("menuitem", { name: "Change Note Type…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Change note type" });
+  await expect(dialog.getByText(/Converts 51 selected notes/)).toBeVisible();
+  await dialog.getByLabel("Target note type").selectOption(target.key);
+  await dialog
+    .getByRole("button", { name: "Change note type", exact: true })
+    .click();
+  await expect(
+    page.getByText(`Note type changed to ${target.name} on 51 notes.`),
+  ).toBeVisible();
+
+  const pageData = (await (
+    await request.get(
+      `/v1/browser/cards?query=${encodeURIComponent(`tag:${tag}`)}&limit=100`,
+    )
+  ).json()) as { items: Array<{ note_type: string }> };
+  expect(pageData.items).toHaveLength(51);
+  expect(pageData.items.every((row) => row.note_type === target.key)).toBe(true);
+});
+
 test("the Browse Note Types section follows a rename in the Note Types panel", async ({
   page,
   request,

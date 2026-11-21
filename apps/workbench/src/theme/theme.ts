@@ -10,7 +10,12 @@
 
 export const THEME_STORAGE_KEY = "fsrs-cards.theme.v1";
 
-export type ThemeGroup = "Essentials" | "Popular dark" | "Popular light";
+export type ThemeGroup =
+  | "Essentials"
+  | "Popular dark"
+  | "More dark"
+  | "Popular light"
+  | "More light";
 
 export type ThemeChoice =
   | "system"
@@ -23,9 +28,29 @@ export type ThemeChoice =
   | "nord"
   | "gruvbox-dark"
   | "rose-pine"
+  | "catppuccin-macchiato"
+  | "catppuccin-frappe"
+  | "rose-pine-moon"
+  | "everforest-dark"
+  | "kanagawa"
+  | "night-owl"
+  | "ayu-mirage"
+  | "solarized-dark"
+  | "github-dark"
+  | "monokai"
   | "catppuccin-latte"
   | "solarized-light"
-  | "github-light";
+  | "github-light"
+  | "rose-pine-dawn"
+  | "everforest-light"
+  | "ayu-light"
+  | "atom-one-light"
+  | "gruvbox-light"
+  | "nord-light"
+  | "quiet-light"
+  | "material-lighter"
+  | "blue-topaz"
+  | "things";
 
 export type ResolvedTheme = Exclude<ThemeChoice, "system">;
 
@@ -39,7 +64,9 @@ export interface ThemeOption {
 export const THEME_GROUPS: readonly ThemeGroup[] = [
   "Essentials",
   "Popular dark",
+  "More dark",
   "Popular light",
+  "More light",
 ];
 
 export const THEME_OPTIONS: readonly ThemeOption[] = [
@@ -104,6 +131,66 @@ export const THEME_OPTIONS: readonly ThemeOption[] = [
     group: "Popular dark",
   },
   {
+    id: "catppuccin-macchiato",
+    label: "Catppuccin Macchiato",
+    description: "Catppuccin's mid-contrast dusk palette.",
+    group: "More dark",
+  },
+  {
+    id: "catppuccin-frappe",
+    label: "Catppuccin Frappé",
+    description: "Catppuccin's softest dark palette.",
+    group: "More dark",
+  },
+  {
+    id: "rose-pine-moon",
+    label: "Rosé Pine Moon",
+    description: "Rosé Pine's deeper, cooler night variant.",
+    group: "More dark",
+  },
+  {
+    id: "everforest-dark",
+    label: "Everforest Dark",
+    description: "Forest greens on a soft charcoal base.",
+    group: "More dark",
+  },
+  {
+    id: "kanagawa",
+    label: "Kanagawa",
+    description: "Hokusai-inspired ink, sand, and wave blues.",
+    group: "More dark",
+  },
+  {
+    id: "night-owl",
+    label: "Night Owl",
+    description: "Sarah Drasner's deep navy night palette.",
+    group: "More dark",
+  },
+  {
+    id: "ayu-mirage",
+    label: "Ayu Mirage",
+    description: "Ayu's balanced blue-gray with warm accents.",
+    group: "More dark",
+  },
+  {
+    id: "solarized-dark",
+    label: "Solarized Dark",
+    description: "Schoonover's teal-dark base with balanced hues.",
+    group: "More dark",
+  },
+  {
+    id: "github-dark",
+    label: "GitHub Dark",
+    description: "GitHub's default dark palette.",
+    group: "More dark",
+  },
+  {
+    id: "monokai",
+    label: "Monokai",
+    description: "The classic high-saturation editor palette.",
+    group: "More dark",
+  },
+  {
     id: "catppuccin-latte",
     label: "Catppuccin Latte",
     description: "Catppuccin's soft, warm light palette.",
@@ -120,6 +207,66 @@ export const THEME_OPTIONS: readonly ThemeOption[] = [
     label: "GitHub Light",
     description: "GitHub's familiar clean light palette.",
     group: "Popular light",
+  },
+  {
+    id: "rose-pine-dawn",
+    label: "Rosé Pine Dawn",
+    description: "Rosé Pine's soft, warm daylight variant.",
+    group: "More light",
+  },
+  {
+    id: "everforest-light",
+    label: "Everforest Light",
+    description: "Forest greens on warm paper.",
+    group: "More light",
+  },
+  {
+    id: "ayu-light",
+    label: "Ayu Light",
+    description: "Ayu's airy light palette with warm accents.",
+    group: "More light",
+  },
+  {
+    id: "atom-one-light",
+    label: "Atom One Light",
+    description: "Atom's crisp neutral light theme.",
+    group: "More light",
+  },
+  {
+    id: "gruvbox-light",
+    label: "Gruvbox Light",
+    description: "Retro warm earth tones on a light base.",
+    group: "More light",
+  },
+  {
+    id: "nord-light",
+    label: "Nord Light",
+    description: "Nord's arctic blues on snow-storm surfaces.",
+    group: "More light",
+  },
+  {
+    id: "quiet-light",
+    label: "Quiet Light",
+    description: "VS Code's calm, low-chrome light palette.",
+    group: "More light",
+  },
+  {
+    id: "material-lighter",
+    label: "Material Lighter",
+    description: "Material Design's bright, clean light palette.",
+    group: "More light",
+  },
+  {
+    id: "blue-topaz",
+    label: "Blue Topaz",
+    description: "Obsidian's soft blue-on-paper theme.",
+    group: "More light",
+  },
+  {
+    id: "things",
+    label: "Things",
+    description: "Obsidian's warm, minimal Things-inspired theme.",
+    group: "More light",
   },
 ];
 

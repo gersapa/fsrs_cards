@@ -168,8 +168,9 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   for ordinary, Multiple Choice, multi-answer, and Image Occlusion sources; the row and
   Notes menus enable the action for the whole selection. Playwright
   `e2e/browse-note-type.spec.ts` converts two selected notes from a duplicate type to the
-  target type, checks the API rows and the Note Types sidebar count, and verifies a blocked
-  Image Occlusion target disables the confirm.
+  target type, checks the API rows and the Note Types sidebar count, verifies a blocked
+  Image Occlusion target disables the confirm, and converts a 51-note whole-match selection
+  from the row menu while checking its context heading and bulk enabled states.
 - **Browse columns, thumbnail, and reschedule:** pure tests for the ordered column model,
   short/long labels, formatting of retention/interval/first-last/reviews/postponed/
   retrievability/difficulty/ED/time, the Due cell's `—` for new cards and its state tones

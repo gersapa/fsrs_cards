@@ -419,11 +419,11 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   Escape clears, Ctrl/Cmd+A selects the page, Delete moves the selected notes to the Recycle Bin, and Shift+F10 or the Menu key
   opens the row menu. When the result spans pages, **Select all N matching** loads the
   whole match set page by page (up to 2,000 rows) into the action selection while the table
-  keeps showing one page (ADR 0158). The pager preserves that selection, the row menu
-  narrows it to the clicked row, and view/search changes, a table refresh, or **Select
-  none** drop it. Row-scoped actions (edit, card info, priority, retention, reschedule)
-  are disabled for a whole-match selection; flag, tags, deck, mark, suspend, bury, reset,
-  delete, review, export, and **Change Note Type…** use every selected row. Change Note
+  keeps showing one page (ADR 0158). The pager and the right-click row menu preserve that
+  selection, and view/search changes, a table refresh, or **Select none** drop it.
+  Row-scoped actions (edit, card info, priority, retention) are disabled for a whole-match
+  selection; flag, tags, deck, mark, suspend, bury, reset, reschedule, delete, review,
+  export, and **Change Note Type…** use every selected row. Change Note
   Type converts each selected note to one target type through the shared positional
   mapping and the same Image Occlusion/Multiple Choice rules as the Notes editor; the
   dialog lists the selected source types and any dropped values, refuses the whole
@@ -948,10 +948,16 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - **Settings layout and themes:** the panel is a two-column surface: a category list
   (Appearance, Study, Review & search, Assistant & automation, Data & backups) that
   highlights the section in view and jumps to it on click, and a scrolling content column
-  of card-style sections. Appearance offers System, Default Dark, Default Light, One Dark,
-  Dracula, Catppuccin Mocha, Tokyo Night, Nord, Gruvbox Dark, Rosé Pine, Catppuccin Latte,
-  Solarized Light, and GitHub Light, each shown as a miniature rendered with the real
-  tokens. Palettes live in `src/styles/tokens.css` under `[data-theme]`; the choice is
+  of card-style sections. Appearance offers 32 palettes in five picker sections: **Essentials**
+  (System, Default Dark, Default Light), **Popular dark** (One Dark, Dracula, Catppuccin
+  Mocha, Tokyo Night, Nord, Gruvbox Dark, Rosé Pine), **More dark** (Catppuccin Macchiato,
+  Catppuccin Frappé, Rosé Pine Moon, Everforest Dark, Kanagawa, Night Owl, Ayu Mirage,
+  Solarized Dark, GitHub Dark, Monokai), **Popular light** (Catppuccin Latte, Solarized
+  Light, GitHub Light), and **More light** (Rosé Pine Dawn, Everforest Light, Ayu Light,
+  Atom One Light, Gruvbox Light, Nord Light, Quiet Light, Material Lighter, Blue Topaz,
+  Things). The supplementary palettes are adapted from popular editor and Obsidian themes.
+  Each is shown as a miniature rendered with the real tokens. Palettes live in
+  `src/styles/tokens.css` under `[data-theme]`; the choice is
   profile-local under `fsrs-cards.theme.v1`, applies immediately to the document and every
   registered detached window, follows the operating system for System, and never reaches
   the backend or the library. Each palette tunes `text-primary`, `text-secondary`, and
@@ -1623,10 +1629,14 @@ not a dockview panel: `Workbench` mounts `FastAddDialog` permanently and toggles
 
 ## Design tokens
 
-`src/styles/tokens.css` is authoritative. Dark is the primary theme; a light override is
-provided via `[data-theme="light"]`. Components use CSS Modules and only `var(--token)`.
-Production UI must not hard-code hex colors. Dockview is themed by mapping its variables
-to the tokens in `src/styles/dockview-theme.css`.
+`src/styles/tokens.css` is authoritative. Default Dark is the `:root` fallback; 31 further
+palettes override the same token names under `[data-theme="…"]`, including Default Light
+and the editor/Obsidian-inspired palettes listed in Settings → Theme. Components use CSS
+Modules and only `var(--token)`. Production UI must not hard-code hex colors. Dockview is
+themed by mapping its variables to the tokens in `src/styles/dockview-theme.css`.
+`scripts/gen_themes.py` is the authoring helper used to derive a new palette's text,
+status, and accent shades to AA from the theme's surfaces and brand hues; it is not part
+of the build.
 
 The card-state legend is a semantic token family: `--state-new` (blue),
 `--state-learning` (yellow), `--state-review` (green), `--state-relearning` (orange), and

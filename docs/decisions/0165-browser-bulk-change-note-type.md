@@ -31,7 +31,9 @@ append-only.
 - **Entry points.** The Browser row context menu gains **Change Note Type…** for the
   current selection, and the Browse menu's Notes → **Change Note Type…** becomes live.
   Both act on every selected note, deduplicated across the cards of a note, including a
-  whole-match selection.
+  whole-match selection. Right-clicking a row inside a multi-selection — including a
+  whole-match selection — keeps that selection; bulk row-menu items use all of it, while
+  single-row items use the clicked row or stay disabled.
 - **Dialog.** One dialog picks the target note type and explains the positional mapping:
   source type names and per-type note counts, the target field count, values that will be
   dropped, and the cross-to-Multiple-Choice warning. It uses
@@ -43,6 +45,11 @@ append-only.
   bulk backend endpoint: each note keeps its own transaction, validation, card
   regeneration, and error. On success it clears the selection, closes the card editor,
   clears the dialog, shows the changed-note count, and refreshes the table and sidebar.
+- **Other bulk actions.** The Cards menu's **Reschedule…** and **Reschedule from
+  History…** no longer reject a whole-match selection: every match row carries its due
+  day, state, and priority, so the shared reschedule dialog opens for the full selection.
+  The row-menu suspend, bury, reset, flag, mark, tag, deck, delete, review, export, and
+  assistant items already operate on the selection.
 - **Refresh.** A new `noteTypes.changed` workbench event refreshes the Browse sidebar and
   the Note Types panel. The Note Types panel emits it after clone, rename, import,
   delete, restore, and saved options/fields/templates, so the Browse Note Types section

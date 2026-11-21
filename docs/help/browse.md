@@ -374,11 +374,11 @@ matching** selects every matching card (up to 2,000) without changing the table'
 result remains one page, but every action applies to the whole selection and the pager keeps
 it while moving, and the top bar's result count adds **· all N selected**. **Select none**
 clears either kind. Changing the search, clearing it, or refreshing the table drops a
-whole-match selection. Actions that need one visible row —
-edit, card info, priority, retention, and reschedule — stay disabled for a whole-match
-selection; flag, tags, deck, mark, suspend, bury, reset, delete, review, and export apply to
-every selected card. Double-click a row (or press Enter) to load its note into the card
-editor pane.
+whole-match selection. Actions that need one visible row — edit, card info, priority, and
+retention — stay disabled for a whole-match selection; flag, tags, deck, mark, suspend,
+bury, reset, reschedule, delete, review, export, and change note type apply to every
+selected card. Double-click a row (or press Enter) to load its note into the card editor
+pane.
 
 ### Keyboard
 
@@ -404,9 +404,9 @@ Moving past the last row of a page stops there; use the pager to change pages.
 ### Right-click menu
 
 Right-click a row to act on it; right-clicking a row that is not selected selects it first,
-while right-clicking inside a multi-selection keeps that selection. A whole-match selection
-is narrowed to the clicked row before the menu opens, because the row menu is row-scoped.
-Every action applies to the whole selection. Sections:
+and right-clicking inside a multi-selection keeps that selection. A whole-match selection is
+kept too: bulk actions apply to every matching card, while single-row items such as **Edit**
+and **Card info** use the clicked row or stay disabled. Sections:
 
 - **Review set now** studies the selected cards as a bounded filtered set (ADR 0045):
   Review opens with those cards, and the set can be resumed from Session History if you

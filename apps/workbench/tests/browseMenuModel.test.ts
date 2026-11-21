@@ -219,7 +219,7 @@ describe("browse menu model", () => {
     });
   });
 
-  it("keeps row-scoped actions off a whole-match selection", () => {
+  it("keeps single-row actions off a whole-match selection but allows bulk ones", () => {
     const match = context({
       rowCount: 100,
       total: 800,
@@ -238,7 +238,8 @@ describe("browse menu model", () => {
     expect(findItem(notes, "notes-delete")).toMatchObject({ disabled: false });
 
     const cards = entriesOf("cards", match);
-    expect(findItem(cards, "reschedule")).toMatchObject({ disabled: true });
+    // Every match row carries its due state, so rescheduling stays available.
+    expect(findItem(cards, "reschedule")).toMatchObject({ disabled: false });
     expect(findItem(cards, "priority")).toMatchObject({ disabled: true });
     expect(findItem(cards, "retention")).toMatchObject({ disabled: true });
     expect(findItem(cards, "card-info")).toMatchObject({ disabled: true });

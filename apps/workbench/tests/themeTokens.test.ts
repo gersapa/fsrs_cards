@@ -258,20 +258,57 @@ const TOKEN_PAIRS: TokenPair[] = [
 const THEMES = buildThemes();
 
 describe("theme token contrast", () => {
+  it("keeps the token stylesheet structurally clean", () => {
+    // A bad bulk edit once interleaved selector fragments into the file while
+    // every theme still parsed. Guard the selector lines and block braces.
+    const lines = CSS.split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.startsWith("[data-theme="));
+    expect(lines.length).toBeGreaterThan(THEMES.size);
+    for (const line of lines) {
+      expect(line).toMatch(/^\[data-theme="[a-z0-9-]+"\](,|\s\{)$/);
+    }
+    expect(CSS).not.toContain("{{");
+    const opened = (CSS.match(/\{/g) ?? []).length;
+    const closed = (CSS.match(/\}/g) ?? []).length;
+    expect(opened).toBe(closed);
+    expect(opened).toBeGreaterThanOrEqual(THEMES.size);
+  });
+
   it("defines every offered theme", () => {
     expect([...THEMES.keys()].sort()).toEqual(
       [
+        "atom-one-light",
+        "ayu-light",
+        "ayu-mirage",
+        "blue-topaz",
+        "catppuccin-frappe",
         "catppuccin-latte",
+        "catppuccin-macchiato",
         "catppuccin-mocha",
         "dark",
         "dracula",
+        "everforest-dark",
+        "everforest-light",
+        "github-dark",
         "github-light",
         "gruvbox-dark",
+        "gruvbox-light",
+        "kanagawa",
         "light",
+        "material-lighter",
+        "monokai",
+        "night-owl",
         "nord",
+        "nord-light",
         "one-dark",
+        "quiet-light",
         "rose-pine",
+        "rose-pine-dawn",
+        "rose-pine-moon",
+        "solarized-dark",
         "solarized-light",
+        "things",
         "tokyo-night",
       ].sort(),
     );

@@ -490,33 +490,14 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
         }),
         item("reschedule", "Reschedule…", {
           shortcut: "Ctrl+Alt+Shift+D",
-          disabled:
-            !idle || cards === 0 || !context.anyNonNew || context.matchSet === true,
-          hint: context.matchSet
-            ? "page selection"
-            : context.anyNonNew
-              ? undefined
-              : "new cards",
-          description: context.matchSet
-            ? "Rescheduling needs each card's due state; select rows on this page."
-            : undefined,
+          disabled: !idle || cards === 0 || !context.anyNonNew,
+          hint: context.anyNonNew ? undefined : "new cards",
         }),
         ...(context.allowHistoryReschedule
           ? [
               item("reschedule-history", "Reschedule from History…", {
-                disabled:
-                  !idle ||
-                  cards === 0 ||
-                  !context.anyNonNew ||
-                  context.matchSet === true,
-                hint: context.matchSet
-                  ? "page selection"
-                  : context.anyNonNew
-                    ? undefined
-                    : "new cards",
-                description: context.matchSet
-                  ? "Rescheduling needs each card's due state; select rows on this page."
-                  : undefined,
+                disabled: !idle || cards === 0 || !context.anyNonNew,
+                hint: context.anyNonNew ? undefined : "new cards",
               }),
             ]
           : []),

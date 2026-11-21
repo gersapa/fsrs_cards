@@ -287,6 +287,21 @@
   color: var(--state-due);
 }
 
+/*
+ * Derived counts keep their semantic hue on the plain row, but the hover and
+ * selected backgrounds are lighter than the base surface in several palettes.
+ * On those rows the counts use the row's own text color so they stay readable
+ * in every theme; zero counts keep their muted treatment.
+ */
+.deckRow:hover .countNew,
+.deckRow:hover .countLearn,
+.deckRow:hover .countDue,
+.deckRow.selectedRow .countNew,
+.deckRow.selectedRow .countLearn,
+.deckRow.selectedRow .countDue {
+  color: var(--text-primary);
+}
+
 .pinCell {
   position: relative;
   display: flex;

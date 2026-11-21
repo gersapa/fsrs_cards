@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { expect, test, type APIRequestContext, type Page } from "./fixtures/test";
 
@@ -446,7 +447,7 @@ async function auditTheme(
 test("contrast audit", async ({ page, request }) => {
   test.setTimeout(THEMES.length * 45_000 + 60_000);
   const deckName = await seed(request);
-  const outputDir = join(process.cwd(), "test-results");
+  const outputDir = fileURLToPath(new URL("../test-results", import.meta.url));
   mkdirSync(outputDir, { recursive: true });
   let total = 0;
 

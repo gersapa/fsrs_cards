@@ -2685,12 +2685,8 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       return;
     }
     if (matchSelection !== null) {
-      // A row menu is row-scoped; narrow the whole-match selection first.
-      matchRequestRef.current += 1;
-      matchAbortRef.current?.abort();
-      matchAbortRef.current = null;
-      setMatchSelection(null);
-      setSelected([row.card_id]);
+      // Keep the whole-match selection: bulk menu actions apply to every
+      // matching row, while single-row items use this clicked row.
       setFocusedCardId(row.card_id);
       setEditorTarget(row.note_id);
       anchorRef.current = row.card_id;

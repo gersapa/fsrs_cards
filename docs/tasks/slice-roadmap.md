@@ -17,6 +17,14 @@ date: "2026-11-20"
   auth E2E (1/1), Rust tests (21/21), `cargo check` (isolated target directory, because a
   running dev instance held `target/debug`), the frozen backend build, and desktop smoke at
   schema 42.
+- **Expanded theme gallery (2026-11-20):** Settings → Theme now offers 32 palettes in five
+  groups: the original twelve plus ten dark and ten light variants adapted from popular
+  editor and Obsidian themes (Catppuccin Macchiato/Frappé, Rosé Pine Moon/Dawn, Everforest
+  Dark/Light, Kanagawa, Night Owl, Ayu Mirage/Light, Solarized Dark, GitHub Dark, Monokai,
+  Atom One Light, Gruvbox Light, Nord Light, Quiet Light, Material Lighter, Blue Topaz, and
+  Things). Every palette is solved to WCAG AA for text, accent text, status, semantic hues,
+  button foregrounds, and the activity bar. Evidence is in the
+  [slice record](slices/2026-11-20-expanded-theme-gallery.md).
 - **Semantic index auto-maintenance (2026-11-20):** the workbench keeps the derived
   semantic index current while idle, writes through single saves, requires an explicit
   build for a 1,000-note backlog or a model change, and exposes one Browser dialog plus a
@@ -172,7 +180,10 @@ date: "2026-11-20"
   Image Occlusion/Multiple Choice restrictions shared with the Notes editor; it sends one
   `PATCH /v1/notes/{id}` per note with bounded concurrency and refreshes the table and
   sidebar. A new `noteTypes.changed` event also refreshes the Browse Note Types section
-  after Note Types panel clone/rename/import/delete/restore/save (ADR 0165).
+  after Note Types panel clone/rename/import/delete/restore/save (ADR 0165). Right-clicking
+  a whole-match selection now keeps it, so every bulk row-menu action applies to all
+  matching rows; the Cards menu's Reschedule also works on a whole-match selection because
+  each row carries its due state.
 - **Next:** review-log storage compaction (slices 22–24, ADR 0142). Declare owned paths in
   [Ownership](ownership.md) and run the scoped checks, not the full baseline.
 - **Resume:**

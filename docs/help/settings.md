@@ -15,7 +15,9 @@ guide.
 
 ## Appearance
 
-- **Theme** — the color theme and contrast mode.
+- **Theme** — the color theme. Thirty-two palettes are grouped as Essentials,
+  Popular dark, More dark, Popular light, and More light, adapted from popular
+  editor and Obsidian themes; each is previewed with its real colors.
 - **Media Library thumbnails** — the thumbnail size used by the Media Library
   browser.
 

@@ -64,7 +64,7 @@ describe("theme choice", () => {
   });
 
   it("falls back for unknown and malformed values", () => {
-    expect(normalizeThemeChoice("solarized-dark")).toBe(DEFAULT_THEME);
+    expect(normalizeThemeChoice("solarized-neon")).toBe(DEFAULT_THEME);
     expect(normalizeThemeChoice(42)).toBe(DEFAULT_THEME);
     expect(isThemeChoice("catppuccin-mocha")).toBe(true);
     expect(isThemeChoice("not-a-theme")).toBe(false);
@@ -73,7 +73,7 @@ describe("theme choice", () => {
     ).toBe(DEFAULT_THEME);
   });
 
-  it("offers unique ids grouped into the three picker sections", () => {
+  it("offers unique ids grouped into the five picker sections", () => {
     const ids = THEME_OPTIONS.map((option) => option.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(THEME_OPTIONS.filter((option) => option.group === "Essentials")).toHaveLength(3);
@@ -81,8 +81,14 @@ describe("theme choice", () => {
       THEME_OPTIONS.filter((option) => option.group === "Popular dark").length,
     ).toBeGreaterThanOrEqual(5);
     expect(
+      THEME_OPTIONS.filter((option) => option.group === "More dark").length,
+    ).toBeGreaterThanOrEqual(10);
+    expect(
       THEME_OPTIONS.filter((option) => option.group === "Popular light").length,
     ).toBeGreaterThanOrEqual(3);
+    expect(
+      THEME_OPTIONS.filter((option) => option.group === "More light").length,
+    ).toBeGreaterThanOrEqual(10);
   });
 });
 
