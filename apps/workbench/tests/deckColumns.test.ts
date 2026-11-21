@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   columnHiddenByWidth,
+  deckGridTemplate,
   DUE_COLUMN_MIN_WIDTH,
   effectiveDeckColumns,
   LEARN_COLUMN_MIN_WIDTH,
@@ -14,6 +15,23 @@ import {
 } from "../src/shell/layout/schema";
 
 const ALL_ON: DeckColumns = { new: true, learn: true, due: true };
+
+describe("deckGridTemplate", () => {
+  it("sizes count tracks to their header labels", () => {
+    expect(deckGridTemplate(ALL_ON)).toBe(
+      "minmax(0, 160px) 28px 30px 28px",
+    );
+    expect(deckGridTemplate({ new: false, learn: true, due: true })).toBe(
+      "minmax(0, 160px) 30px 28px",
+    );
+    expect(deckGridTemplate({ new: true, learn: false, due: false })).toBe(
+      "minmax(0, 160px) 28px",
+    );
+    expect(deckGridTemplate({ new: false, learn: false, due: false })).toBe(
+      "minmax(0, 160px)",
+    );
+  });
+});
 
 describe("effectiveDeckColumns", () => {
   it("shows every enabled column at the default width", () => {

@@ -13,14 +13,35 @@ import {
   type DeckColumns,
 } from "./layout/schema";
 
+/**
+ * Count-track widths sized to the New/Learn/Due labels at the table's 11px
+ * header and 13px count type, so the counts take no more room than they need.
+ * The deck-name track is capped at 160px; a wider sidebar leaves the surplus
+ * to the right rather than stretching the description column.
+ */
+export const DECK_NAME_COLUMN_WIDTH = 160;
+export const NEW_COLUMN_WIDTH = 28;
+export const LEARN_COLUMN_WIDTH = 30;
+export const DUE_COLUMN_WIDTH = 28;
+
+/** The shared grid tracks for the Decks and Pinned tables. */
+export function deckGridTemplate(columns: DeckColumns): string {
+  return [
+    `minmax(0, ${DECK_NAME_COLUMN_WIDTH}px)`,
+    ...(columns.new ? [`${NEW_COLUMN_WIDTH}px`] : []),
+    ...(columns.learn ? [`${LEARN_COLUMN_WIDTH}px`] : []),
+    ...(columns.due ? [`${DUE_COLUMN_WIDTH}px`] : []),
+  ].join(" ");
+}
+
 /** Below this the Learn column is hidden. */
-export const LEARN_COLUMN_MIN_WIDTH = 320;
+export const LEARN_COLUMN_MIN_WIDTH = 285;
 
 /** Below this the New column is hidden (Learn is already hidden). */
-export const NEW_COLUMN_MIN_WIDTH = 275;
+export const NEW_COLUMN_MIN_WIDTH = 255;
 
 /** Below this the Due column is hidden (only deck names remain). */
-export const DUE_COLUMN_MIN_WIDTH = 230;
+export const DUE_COLUMN_MIN_WIDTH = 215;
 
 export function effectiveDeckColumns(
   columns: DeckColumns,

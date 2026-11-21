@@ -17,6 +17,12 @@ date: "2026-11-20"
   auth E2E (1/1), Rust tests (21/21), `cargo check` (isolated target directory, because a
   running dev instance held `target/debug`), the frozen backend build, and desktop smoke at
   schema 42.
+- **Compact deck sidebar (2026-11-20):** the primary sidebar's default width drops from
+  350px to 310px with a 6px left inset, and the Decks/Pinned tables cap the deck-name
+  track at 160px and size their New/Learn/Due tracks to the header labels (28px, 30px,
+  28px) through one shared `deckGridTemplate` helper instead of a flat 40px each. Count
+  columns now hide at 285/255/215px as the sidebar narrows, and the saved layout width is
+  untouched. Frontend only; no API, schema, or layout-version change.
 - **Expanded theme gallery (2026-11-20):** Settings → Theme now offers 32 palettes in five
   groups: the original twelve plus ten dark and ten light variants adapted from popular
   editor and Obsidian themes (Catppuccin Macchiato/Frappé, Rosé Pine Moon/Dawn, Everforest

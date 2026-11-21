@@ -20,7 +20,7 @@ date: "2026-11-18"
 ├───┬───────────────┬──────────────────────────────────────────┤
 │ A │ contextual    │  Dockview: one pane per group; split     │
 │ c │ sidebar       │  and popout groups, no tab strip         │
-│ t │ 350px         │                                          │
+│ t │ 310px         │                                          │
 │ i │ (160px min)   │                                          │
 │ i │               │                                          │
 │ v │               │                                          │
@@ -1267,9 +1267,12 @@ land. Event payloads carry IDs; panels fetch through their services.
   have a `+`/`−` disclosure; leaves render a spacer. Deck labels match the action rows
   (13px, regular weight, secondary text), first-level labels are not bold, and indentation
   shows depth. The open/collapsed state persists under
-  `fsrs-cards.deck-tree.expanded.v1`; deleted ids are pruned. Because the four columns do
+  `fsrs-cards.deck-tree.expanded.v1`; deleted ids are pruned. The deck-name track is
+  capped at 160px, and the New/Learn/Due tracks are sized to their header labels (28px,
+  30px, and 28px), so neither the description nor the counts take more room than they
+  need. Because the four columns do
   not fit a narrow sidebar, count columns hide by width in a fixed order — Learn below
-  320px, New below 275px, Due below 230px — so only deck names survive at the 160px
+  285px, New below 255px, Due below 215px — so only deck names survive at the 160px
   minimum; a column switched on but suppressed reads `On · hidden` in the Study Mode
   `⋯` menu. Clicking a deck name selects it (dark row highlight;
   a single selected deck also highlights its first-level ancestor), remembers it for the
@@ -1369,8 +1372,9 @@ focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-cli
   due after a 30-day or count-doubling interval, records each run in
   `preset_optimizations`, replaces the preset parameters for future reviews, and never
   reschedules cards.
-- Contextual sidebar: resizable from 160px to 600px (default 350px; the secondary sidebar
-  keeps a 200px minimum), content follows the
+- Contextual sidebar: resizable from 160px to 600px (default 310px; the secondary sidebar
+  keeps a 200px minimum), with a slim 6px left inset so sidebar content sits close to the
+  activity rail; content follows the
   activity, mounted while hidden so its state survives a toggle; Reset layout is an icon
   pinned to the bottom of the fixed activity bar (the command palette also offers it). Drag
   the separator on the right edge, or focus it and use Arrow/Home/End. The

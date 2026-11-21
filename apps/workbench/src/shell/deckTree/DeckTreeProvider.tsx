@@ -23,7 +23,7 @@ import { usePlatform, useServices } from "../PanelServicesContext";
 import { helpUrl } from "../help";
 import { createDeckPath, deckPathLabel, parseDeckPath } from "../deckPath";
 import { deckSearch } from "../searchSyntax";
-import { effectiveDeckColumns } from "../deckColumns";
+import { deckGridTemplate, effectiveDeckColumns } from "../deckColumns";
 import {
   loadDeckPins,
   reconcileDeckPins,
@@ -925,12 +925,7 @@ export function DeckTreeProvider({
       );
   }
 
-  const gridTemplate = [
-    "minmax(0, 1fr)",
-    ...(effectiveColumns.new ? ["40px"] : []),
-    ...(effectiveColumns.learn ? ["40px"] : []),
-    ...(effectiveColumns.due ? ["40px"] : []),
-  ].join(" ");
+  const gridTemplate = deckGridTemplate(effectiveColumns);
 
   // A pinned deck can be missing for one render before the reconcile effect
   // prunes it, so rows resolve through the current deck map.
@@ -1156,6 +1151,7 @@ export function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number })
   const {
     organize,
     effectiveColumns,
+    gridTemplate,
     counts,
     expanded,
     toggle,
@@ -1208,12 +1204,6 @@ export function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number })
   ]
     .filter(Boolean)
     .join(" ");
-  const gridTemplate = [
-    "minmax(0, 1fr)",
-    ...(effectiveColumns.new ? ["40px"] : []),
-    ...(effectiveColumns.learn ? ["40px"] : []),
-    ...(effectiveColumns.due ? ["40px"] : []),
-  ].join(" ");
   return (
     <li>
       <div

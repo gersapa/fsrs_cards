@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const LAYOUT_VERSION = 9 as const;
 
-export const DEFAULT_SIDEBAR_WIDTH = 350;
+export const DEFAULT_SIDEBAR_WIDTH = 310;
 export const DEFAULT_SECONDARY_SIDEBAR_WIDTH = 280;
 
 /**

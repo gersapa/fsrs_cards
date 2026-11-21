@@ -767,7 +767,7 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
   unchanged by every icon click; the active icon remains selected while collapsed; the
   sidebar's explicit opener is the only activity-related action that changes the pane.
 - **REQ-SHELL-002 — Resizable primary sidebar.** The sidebar can be resized by dragging its
-  separator or with Arrow/Home/End keys, clamped to 160–600px (default 350px). At the
+  separator or with Arrow/Home/End keys, clamped to 160–600px (default 310px). At the
   160px minimum only the deck-name column fits; the table's count columns hide as the
   sidebar narrows — Learn first, then New, and finally Due — so deck names stay readable
   without truncating the hierarchy. The width persists in the versioned layout and is

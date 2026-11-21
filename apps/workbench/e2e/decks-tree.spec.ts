@@ -229,16 +229,16 @@ test("the deck table drops count columns as the sidebar narrows", async ({
   await expect(header.getByText("New", { exact: true })).toHaveCount(0);
   await expect(header.getByText("Learn", { exact: true })).toHaveCount(0);
 
-  // 288px: New returns, Learn stays hidden.
-  for (let step = 0; step < 3; step += 1) {
+  // 272px: New returns, Learn stays hidden.
+  for (let step = 0; step < 2; step += 1) {
     await page.keyboard.press("ArrowRight");
   }
   await expect(header.getByText("Due", { exact: true })).toBeVisible();
   await expect(header.getByText("New", { exact: true })).toBeVisible();
   await expect(header.getByText("Learn", { exact: true })).toHaveCount(0);
 
-  // 320px: Learn returns.
-  for (let step = 0; step < 2; step += 1) {
+  // 288px: Learn returns.
+  for (let step = 0; step < 1; step += 1) {
     await page.keyboard.press("ArrowRight");
   }
   await expect(header.getByText("Learn", { exact: true })).toBeVisible();
