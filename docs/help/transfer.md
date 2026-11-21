@@ -219,10 +219,10 @@ def build_fszc(rows, note_type_document, output, qbank_id, year, deck_path=None)
 `note_type_document` is the `.fsznt` export from **Note Types → Export**. Add media bytes
 under `media/` and point fields at `asset:media/<name>` if the rows carry media; the app’s own
 exporter does that rewriting automatically. `scripts/make_fszc_sample.py` is a runnable
-two-media example of the same layout. When the app changes this contract, update the companion
-WebScrapBook exporter project (`Wscrap_Editor/uworld-fsrs-cards-export`) in the same change:
-its normative `index.html`, `CLAUDE.md`, `note_type.json`, samples, and `export_fszc.py`
-validation.
+two-media example of the same layout. When the app changes this contract, update the
+**WebScrapBook UWorld Qbank package** (`Wscrap_Editor/uworld-fsrs-cards-export`) in the same
+change: its normative `index.html`, `CLAUDE.md`, `note_type.json`, samples, and
+`export_fszc.py` validation.
 
 ### Import progress and cancel
 

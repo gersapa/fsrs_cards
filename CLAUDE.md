@@ -192,7 +192,7 @@ from `apps/api`. Report what was tested and what remains unimplemented.
   `docs/architecture/*.md` plus a routing row. Adding, moving, or deleting a document
   requires front matter and `pnpm docs:generate`; a new ADR is picked up by the generator.
   Update architecture docs when a contract or invariant changes, and the roadmap every
-  slice. A `.fszc` change updates the companion exporter project in
+  slice. A `.fszc` change updates the **WebScrapBook UWorld Qbank package** in
   `Wscrap_Editor/uworld-fsrs-cards-export`; the documentation test enforces the gates.
 - Dialogs carry no Help button: use `HelpButton` (`?`), which emits `status.hint` and opens
   `docs/help/<topic>.md`.
