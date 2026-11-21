@@ -102,6 +102,11 @@ Filters transform the field they name:
   `{{type:…}}`, it takes over from the **Type the answer** switch.
 - `{{furigana:Field}}` renders `Text[Reading]` as ruby; `{{kana:Field}}` shows only the
   reading and `{{kanji:Field}}` shows only the base text.
+- `{{tag:Prefix}}` takes the value from the first tag under `Prefix::`. With the tag
+  `uworld::system::cardiovascular-system`, `{{tag:uworld::system}}` renders
+  `Cardiovascular system`: hyphens and underscores become spaces and the first letter is
+  capitalized. It renders nothing when no tag matches, so it is usually wrapped in
+  `{{#Tags}}…{{/Tags}}`.
 
 `{{FrontSide}}` is the rendered front, not just the front fields, so it includes the
 front's text, filters, and conditionals. It does not replay media. TTS (`{{tts}}`) and

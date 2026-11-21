@@ -232,6 +232,14 @@ def test_rewrite_leaves_unknown_tokens_untouched() -> None:
     assert rewrite_template("{{unknown}}", rename={"x": "y"}) == "{{unknown}}"
 
 
+def test_rewrite_leaves_tag_filters_untouched() -> None:
+    source = "{{tag:uworld::system}}{{front}}"
+    assert (
+        rewrite_template(source, rename={"uworld": "x", "front": "prompt"})
+        == "{{tag:uworld::system}}{{prompt}}"
+    )
+
+
 FIXTURES = json.loads(
     (
         Path(__file__).resolve().parents[5]

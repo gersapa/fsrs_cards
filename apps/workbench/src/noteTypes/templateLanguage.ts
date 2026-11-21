@@ -30,6 +30,7 @@ export const SUPPORTED_FILTERS: ReadonlySet<string> = new Set([
   "furigana",
   "kana",
   "kanji",
+  "tag",
 ]);
 
 export const UNSUPPORTED_FILTERS: ReadonlySet<string> = new Set([
@@ -95,6 +96,16 @@ function parseExpression(
   strict: boolean,
   token: string,
 ): TemplateNode {
+  // Tag prefixes contain "::", so take everything after the first colon
+  // instead of splitting the token into filter/modifier segments.
+  const tag = /^tag:(.*)$/is.exec(inner);
+  if (tag) {
+    const argument = (tag[1] ?? "").trim();
+    if (strict && !argument) {
+      throw new TemplateSyntaxError("the tag: filter needs a tag prefix", token);
+    }
+    return { kind: "filter", name: "tag", argument, modifiers: [] };
+  }
   const parts = inner.split(":").map((part) => part.trim());
   const head = (parts[0] ?? "").toLowerCase();
   let name: string | null = null;
@@ -330,11 +341,41 @@ function kanjiText(value: string): string {
   return parts.join("");
 }
 
+/** Humanized value of the first tag under a prefix, mirroring the backend. */
+export function tagValue(tags: string, prefix: string): string {
+  const wanted = prefix.trim().replace(/^:+|:+$/g, "");
+  if (!wanted) {
+    return "";
+  }
+  for (const tag of tags.split(/\s+/)) {
+    let raw: string;
+    if (tag.startsWith(`${wanted}::`)) {
+      raw = tag.slice(wanted.length + 2);
+    } else if (tag === wanted) {
+      raw = "";
+    } else {
+      continue;
+    }
+    const value = raw.replace(/[-_]+/g, " ").trim();
+    if (!value) {
+      return "";
+    }
+    return value.charAt(0).toUpperCase() + value.slice(1);
+  }
+  return "";
+}
+
 function filterRun(
   node: Extract<TemplateNode, { kind: "filter" }>,
   fields: Record<string, string>,
   specials: Record<string, string> | undefined,
 ): RenderRun | null {
+  if (node.name === "tag") {
+    return {
+      kind: "text",
+      text: escapeHtml(tagValue(specials?.Tags ?? "", node.argument)),
+    };
+  }
   const raw = resolveRaw(node.argument, fields, specials) ?? "";
   switch (node.name) {
     case "text":
@@ -458,6 +499,11 @@ export function rewriteTemplate(
         continue;
       }
       parts.push(`{{${marker}${rename[name] ?? name}}}`);
+      continue;
+    }
+    if (/^tag:/i.test(inner)) {
+      // Tag prefixes are not field names; leave the filter intact.
+      parts.push(match[0]);
       continue;
     }
     const segments = inner.split(":").map((part) => part.trim());

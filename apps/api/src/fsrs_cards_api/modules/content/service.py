@@ -1615,6 +1615,12 @@ class ContentService:
             elif isinstance(node, Filter):
                 if node.name == "type":
                     typed += 1
+                if node.name == "tag":
+                    if not node.argument:
+                        raise InvalidNoteType(
+                            "the tag: filter needs a tag prefix"
+                        )
+                    continue
                 if (
                     node.argument not in field_names
                     and node.argument not in SPECIAL_FIELDS

@@ -151,6 +151,13 @@ export function TemplateTokenLegend() {
               <code>{"{{kanji:Field}}"}</code>
             </dt>
             <dd>Shows only the base text.</dd>
+            <dt>
+              <code>{"{{tag:Prefix}}"}</code>
+            </dt>
+            <dd>
+              The value of the first tag under Prefix, with hyphens as spaces
+              and the first letter capitalized.
+            </dd>
           </dl>
 
           <p className={styles.section}>Multiple Choice</p>

@@ -103,6 +103,62 @@ def test_special_fields_front_side_hint_and_type(
     assert "|flag2|" in refreshed_front
 
 
+def test_tag_filter_extracts_prefixed_tags(
+    client: TestClient,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    clone = client.post(
+        "/v1/note-types",
+        json={"name": "Tag values", "clone_from": "basic"},
+    ).json()
+    template = clone["templates"][0]
+    answer = (
+        "{{tag:course::subject}}|{{tag:course::system}}|"
+        "{{tag:course::topic}}|{{tag:course::missing}}"
+    )
+    updated = client.put(
+        f"/v1/note-types/{clone['note_type_id']}/templates",
+        json={
+            "templates": [
+                _template_payload(template, template["render"]["question"], answer),
+            ]
+        },
+    )
+    assert updated.status_code == 200, updated.text
+
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": clone["key"],
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "Question", "back": "Answer"},
+            "tags": [
+                "course::subject::pharmacology",
+                "course::system::cardiovascular-system",
+                "course::topic::malignant-hypertension",
+            ],
+        },
+    )
+    assert note.status_code == 201, note.text
+    card_id = CardId(UUID(note.json()["cards"][0]["card_id"]))
+    rendered = content.card_contents(user, (card_id,))[card_id]
+    assert rendered.answer == (
+        "Pharmacology|Cardiovascular system|Malignant hypertension|"
+    )
+
+    refused = client.put(
+        f"/v1/note-types/{clone['note_type_id']}/templates",
+        json={
+            "templates": [
+                _template_payload(template, template["render"]["question"], "{{tag:}}"),
+            ]
+        },
+    )
+    assert refused.status_code == 422, refused.text
+
+
 def test_front_conditionals_gate_card_generation(
     client: TestClient,
 ) -> None:

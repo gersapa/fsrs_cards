@@ -133,6 +133,31 @@
         { "kind": "text", "text": "y" },
         { "kind": "correct_answers" }
       ]
+    },
+    {
+      "name": "tag filter extracts, humanizes, and capitalizes",
+      "template": "{{tag:uworld::system}}",
+      "fields": {},
+      "specials": {
+        "Tags": "qbank::uworld_step1 uworld::subject::pharmacology uworld::system::cardiovascular-system uworld::topic::malignant-hypertension"
+      },
+      "runs": [{ "kind": "text", "text": "Cardiovascular system" }]
+    },
+    {
+      "name": "tag filter replaces hyphens and underscores",
+      "template": "{{tag:course::topic}}",
+      "fields": {},
+      "specials": {
+        "Tags": "course::topic::gestational_trophoblastic-disease"
+      },
+      "runs": [{ "kind": "text", "text": "Gestational trophoblastic disease" }]
+    },
+    {
+      "name": "missing tag prefix renders empty",
+      "template": "a{{tag:uworld::subject}}b",
+      "fields": {},
+      "specials": { "Tags": "qbank::uworld_step1" },
+      "runs": [{ "kind": "text", "text": "ab" }]
     }
   ],
   "errors": [
@@ -163,6 +188,10 @@
     {
       "template": "{{type:zz:front}}",
       "message": "unknown template filter modifier"
+    },
+    {
+      "template": "{{tag:}}",
+      "message": "the tag: filter needs a tag prefix"
     }
   ]
 }

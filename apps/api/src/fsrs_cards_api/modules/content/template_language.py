@@ -8,7 +8,8 @@ Templates are a sequence of text runs and ``{{…}}`` tokens. A token is one of:
 * a generated Multiple Choice marker (``{{choices}}``, ``{{correct_answers}}``),
 * a conditional section (``{{#Field}}…{{/Field}}``, ``{{^Field}}…{{/Field}}``),
 * a filter (``{{text:Field}}``, ``{{hint:Field}}``, ``{{type:Field}}``,
-  ``{{furigana:Field}}``, ``{{kana:Field}}``, ``{{kanji:Field}}``).
+  ``{{furigana:Field}}``, ``{{kana:Field}}``, ``{{kanji:Field}}``,
+  ``{{tag:Prefix}}``).
 
 Rendering is deliberately lenient — an unknown name or an unsupported filter emits
 nothing — while template editing validates strictly. Text runs are never rescanned, so
@@ -38,7 +39,7 @@ SPECIAL_FIELDS = frozenset(
 )
 VIRTUAL_TOKENS = frozenset({"choices", "correct_answers"})
 SUPPORTED_FILTERS = frozenset(
-    {"text", "hint", "type", "furigana", "kana", "kanji"}
+    {"text", "hint", "type", "furigana", "kana", "kanji", "tag"}
 )
 UNSUPPORTED_FILTERS = frozenset({"cloze", "tts", "tts-voices", "cloze-only"})
 TYPE_MODIFIERS = ("nc", "ci")
@@ -108,6 +109,17 @@ def _escaped(value: str) -> str:
 
 
 def _parse_expression(inner: str, *, strict: bool, token: str) -> Node:
+    # Tag prefixes contain ``::``, so take everything after the first colon
+    # instead of splitting the token into filter/modifier segments.
+    if ":" in inner:
+        head, _, raw_argument = inner.partition(":")
+        if head.strip().casefold() == "tag":
+            argument = raw_argument.strip()
+            if strict and not argument:
+                raise TemplateSyntaxError(
+                    "the tag: filter needs a tag prefix", token=token
+                )
+            return Filter("tag", argument, ())
     parts = [part.strip() for part in inner.split(":")]
     head = parts[0].casefold() if parts else ""
     if head.startswith("tts"):
@@ -297,12 +309,43 @@ def _kanji_text(value: str) -> str:
     return "".join(parts)
 
 
+_TAG_SEPARATOR = re.compile(r"[-_]+")
+
+
+def tag_value(tags: str, prefix: str) -> str:
+    """The humanized value of the first tag under ``prefix``.
+
+    ``uworld::system::cardiovascular-system`` with the prefix
+    ``uworld::system`` becomes ``Cardiovascular system``: the prefix is
+    removed, hyphens and underscores become spaces, and the first letter is
+    capitalized.
+    """
+    wanted = prefix.strip().strip(":")
+    if not wanted:
+        return ""
+    for tag in tags.split():
+        if tag.startswith(wanted + "::"):
+            raw = tag[len(wanted) + 2 :]
+        elif tag == wanted:
+            raw = ""
+        else:
+            continue
+        value = _TAG_SEPARATOR.sub(" ", raw).strip()
+        if not value:
+            return ""
+        return value[:1].upper() + value[1:]
+    return ""
+
+
 def _filter_run(
     node: Filter,
     *,
     fields: Mapping[str, str],
     specials: Mapping[str, str] | None,
 ) -> RenderRun | None:
+    if node.name == "tag":
+        tags = (specials or {}).get("Tags", "")
+        return RenderRun("text", _escaped(tag_value(tags, node.argument)))
     raw = _resolve_raw(node.argument, fields=fields, specials=specials)
     if raw is None:
         text = ""
@@ -429,6 +472,10 @@ def rewrite_template(
             if name in removed:
                 continue
             parts.append(f"{{{{{marker}{mapping.get(name, name)}}}}}")
+            continue
+        if ":" in inner and inner.partition(":")[0].strip().casefold() == "tag":
+            # Tag prefixes are not field names; leave the filter intact.
+            parts.append(token)
             continue
         segments = [part.strip() for part in inner.split(":")]
         head = segments[0].casefold() if segments else ""
