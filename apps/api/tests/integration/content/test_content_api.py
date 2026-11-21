@@ -19,6 +19,7 @@ def test_note_types_and_bootstrap_defaults(client: TestClient) -> None:
         "cloze",
         "image_occlusion",
         "multiple_choice",
+        "uworld_qbank",
     }
 
     decks = client.get("/v1/decks").json()

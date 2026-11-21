@@ -62,8 +62,8 @@ future hosted webapp does not need a schema fork.
 ## Content
 
 **NoteType** — stable ID, name (`basic`, `basic_reversed`, `basic_optional_reversed`,
-`basic_type_in_answer`, `cloze`, `multiple_choice`, `image_occlusion`), a field schema, one
-or more templates, and per-type options (LaTeX header/footer, dvisvgm, the Multiple Choice
+`basic_type_in_answer`, `cloze`, `multiple_choice`, `image_occlusion`, `uworld_qbank`), a
+field schema, one or more templates, and per-type options (LaTeX header/footer, dvisvgm, the Multiple Choice
 `allows_multiple_correct` flag, and `quick_add` for the Fast Add selector). Built-in
 types are shared code-seeded rows; per-user renames, options, hidden flag, multi-answer
 and quick-add overrides live in `note_type_user_prefs`, and custom types are owned by
@@ -81,7 +81,9 @@ a clone may add `choice_7`…`choice_12`. Choices are discovered from the field 
 treat
 `back` as optional, so a question can be captured before its answer exists (ADR 0074);
 validation follows the field flags on every create, edit, import, conversion, and
-proposal path.
+proposal path. The `uworld_qbank` built-in is a 21-field Multiple Choice type for UWorld
+question banks; its back reads Subject, System, and Topic from the `uworld::subject`,
+`uworld::system`, and `uworld::topic` tags through the `{{tag:…}}` filter.
 
 **Portable note type definition** — a note type can be exported as an ID-free definition
 carrying its name, every field and its metadata, every template and render document
@@ -108,7 +110,7 @@ generated `{{choices}}`/`{{correct_answers}}` tokens described below, and the fr
 must not be empty. Templates also accept Anki's special fields (`{{FrontSide}}`,
 `{{Tags}}`, `{{Type}}`, `{{Deck}}`, `{{Subdeck}}`, `{{Card}}`, `{{CardFlag}}`,
 `{{CardID}}`), conditional sections (`{{#Field}}`/`{{^Field}}`, nested), and the
-`text:`, `hint:`, `type:` (`nc`/`ci`), `furigana:`, `kana:`, and `kanji:` filters
+`text:`, `hint:`, `type:` (`nc`/`ci`), `furigana:`, `kana:`, `kanji:`, and `tag:` filters
 (ADR 0135); `{{FrontSide}}` is back-only and renders the evaluated front. Unknown tokens
 render empty and are rejected when a template is saved. Each template creates one card
 type. The render spec is keyed by `kind`

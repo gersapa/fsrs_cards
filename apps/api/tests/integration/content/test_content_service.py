@@ -88,6 +88,7 @@ def test_builtin_note_types_are_seeded(content: ContentService, user: UserId) ->
         "cloze",
         "image_occlusion",
         "multiple_choice",
+        "uworld_qbank",
     }
     assert len(note_types["basic"].templates) == 1
     assert len(note_types["basic_reversed"].templates) == 2
@@ -628,6 +629,43 @@ def test_multiple_choice_authoring_and_option_edits(
         True,
     ]
     assert prefixed.note.fields["correct"] == "c"
+
+
+def test_builtin_uworld_qbank_renders_tag_footer(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = content.create_note(
+        user,
+        CreateNoteCommand(
+            note_type_key="uworld_qbank",
+            deck_id=_deck_id(content, user),
+            fields={
+                "front": "Stem",
+                "choice_1": "A",
+                "choice_2": "B",
+                "correct": "b",
+                "explanation": "Because.",
+                "user_notes": "Mine",
+                "agent_notes": "AI",
+                "source": "Uworld Qbank 2026",
+                "question_id": "18889",
+            },
+            tags=(
+                "uworld::subject::pharmacology",
+                "uworld::system::cardiovascular-system",
+                "uworld::topic::malignant-hypertension",
+            ),
+        ),
+    )
+    assert len(note.cards) == 1
+    card_id = note.cards[0].card.id
+    rendered = content.card_contents(user, (card_id,))[card_id]
+    assert "Correct answer(s):" in rendered.answer
+    assert "Subject:" in rendered.answer
+    assert "Pharmacology" in rendered.answer
+    assert "Cardiovascular system" in rendered.answer
+    assert "Malignant hypertension" in rendered.answer
 
 
 @pytest.mark.parametrize(

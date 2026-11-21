@@ -17,6 +17,7 @@ DEFAULT_KEYS = {
     "cloze",
     "image_occlusion",
     "multiple_choice",
+    "uworld_qbank",
 }
 
 
@@ -47,6 +48,11 @@ def test_default_note_types_carry_fields_options_and_counts(client: TestClient) 
         "add_reverse",
     ]
     assert len(types["basic_reversed"]["templates"]) == 2
+    uworld = types["uworld_qbank"]
+    assert len(uworld["fields"]) == 21
+    assert len(uworld["templates"]) == 1
+    assert uworld["templates"][0]["render"]["kind"] == "multiple_choice"
+    assert "{{tag:uworld::subject}}" in uworld["templates"][0]["render"]["answer"]
 
 
 def test_custom_note_type_clones_a_builtin_and_authors_notes(

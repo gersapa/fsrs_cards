@@ -72,7 +72,7 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "backup_settings",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (46, "0.1.0")
+        assert row == (47, "0.1.0")
         tag_columns = {
             row[1]: row[2]
             for row in connection.execute("pragma table_info(tags)")
@@ -132,7 +132,25 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "cloze",
             "image_occlusion",
             "multiple_choice",
+            "uworld_qbank",
         }
+        uworld_fields = {
+            row[0]: (row[1], row[2])
+            for row in connection.execute(
+                "select f.name, f.collapsed, f.exclude_from_search "
+                "from note_type_fields f "
+                "join note_types t on t.note_type_id = f.note_type_id "
+                "where t.key = 'uworld_qbank'"
+            )
+        }
+        assert len(uworld_fields) == 21
+        assert uworld_fields["correct"] == (1, 1)
+        uworld_render = connection.execute(
+            "select c.render from card_templates c "
+            "join note_types t on t.note_type_id = c.note_type_id "
+            "where t.key = 'uworld_qbank'"
+        ).fetchone()[0]
+        assert "{{tag:uworld::subject}}" in uworld_render
         mc_fields = {
             row[0]
             for row in connection.execute(

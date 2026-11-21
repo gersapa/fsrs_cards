@@ -438,6 +438,7 @@ be audited. Ordinary review does not create one.
 | Cloze | text with `{{c1::…}}` deletions and optional `{{c1::…::hint}}` hints, plus an optional `back_extra` shown below the revealed cloze | 1 per cloze ordinal |
 | Multiple Choice | front, choice_1…choice_12 (built-in six), correct | 1; choice_1 and choice_2 are required, up to 12 choices |
 | Image Occlusion | occlusion (mask JSON), image, header, back_extra, comments | 1 per mask shape or grouped set; Hide All/Reveal All is 1 card (ADR 0108) |
+| Uworld Qbank | front, stem_media, choice_1…choice_12, correct, explanation, explanation_media, user_notes, agent_notes, source, question_id | 1 Multiple Choice card; choices are discovered from the `choice_n` fields; the back shows the correct answer, explanation, notes, and Subject/System/Topic from UWorld tags |
 
 Note types are managed in-app (ADR 0030): the Note Types panel's menu offers Clone,
 Rename, Delete, and Restore, and a user can add a type by cloning an existing one, rename

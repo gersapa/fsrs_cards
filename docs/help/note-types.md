@@ -123,5 +123,6 @@ token into a template to use it.
 | Cloze | text, back_extra | one card per `{{cN::…}}` deletion (hints allowed); back_extra, when filled, follows the revealed text on the answer |
 | Multiple Choice | front, choice_1…choice_12 (built-in six), correct, explanation | one card; at least two choices, up to twelve; explanation optional; templates may use the generated `{{choices}}`/`{{correct_answers}}` tokens |
 | Image Occlusion | occlusion, image, header, back_extra, comments | one card per mask shape or grouped set; Hide All/Reveal All is one card; text and arrow annotations never create cards; the image is a `media:` reference and masks are drawn, colored, and rotated in the editor |
+| Uworld Qbank | front, stem_media, choice_1…choice_12, correct, explanation, explanation_media, user_notes, agent_notes, source, question_id | one Multiple Choice card; the back shows the correct answer, explanation, notes, and Subject/System/Topic read from `uworld::subject`, `uworld::system`, and `uworld::topic` tags |
 
 Renaming a built-in note type and deleting it affect only your profile.

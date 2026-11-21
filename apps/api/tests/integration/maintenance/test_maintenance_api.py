@@ -38,7 +38,7 @@ def test_backup_api_round_trip(client: TestClient) -> None:
     assert created.status_code == 201, created.text
     entry = created.json()
     assert entry["reason"] == "manual"
-    assert entry["schema_version"] == 46
+    assert entry["schema_version"] == 47
     assert entry["size_bytes"] > 0
     assert entry["name"].endswith(".sqlite")
     assert entry["media_format"] == "current"
@@ -184,7 +184,7 @@ def test_export_writes_a_portable_folder(
     assert created.status_code == 201, created.text
     body = created.json()
     assert body["path"] == str(destination.resolve())
-    assert body["schema_version"] == 46
+    assert body["schema_version"] == 47
     assert (destination / "library.sqlite").is_file()
     media = destination / "library.media.sqlite"
     assert media.is_file()
@@ -242,7 +242,7 @@ def test_validate_backup_reports_library_fitness(
     )
     assert valid.status_code == 200
     assert valid.json()["valid"] is True
-    assert valid.json()["schema_version"] == 46
+    assert valid.json()["schema_version"] == 47
     assert valid.json()["size_bytes"] > 0
     assert valid.json()["media_format"] == "current"
     assert valid.json()["is_folder"] is False

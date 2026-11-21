@@ -24,6 +24,7 @@ MULTIPLE_CHOICE_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000004")
 BASIC_OPTIONAL_REVERSED_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000005")
 BASIC_TYPE_IN_ANSWER_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000006")
 IMAGE_OCCLUSION_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000007")
+UWORLD_QBANK_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000008")
 
 BASIC_FORWARD_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001101")
 BASIC_REVERSED_FORWARD_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001201")
@@ -38,6 +39,7 @@ BASIC_OPTIONAL_REVERSED_REVERSE_TEMPLATE_ID = UUID(
 )
 BASIC_TYPE_IN_ANSWER_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001601")
 IMAGE_OCCLUSION_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001701")
+UWORLD_QBANK_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001801")
 
 CLOZE_PATTERN = re.compile(
     r"\{\{c(\d+)::(.+?)(?:::(.+?))?\}\}",
@@ -69,6 +71,8 @@ class BuiltinField:
     name: str
     field_type: str
     required: bool
+    collapsed: bool = False
+    exclude_from_search: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +97,192 @@ class BuiltinNoteType:
     allows_multiple_correct: bool = False
     quick_add: bool = False
     sort_field_ordinal: int = 0
+
+
+UWORLD_QBANK_FRONT_TEMPLATE = """<div class="c-muted align-right">{{#source}}<strong>{{source}}</strong>{{/source}}{{#source}}{{#question_id}}. {{/question_id}}{{/source}}{{#question_id}}Question ID {{question_id}}{{/question_id}}</div>
+
+{{front}}
+
+{{#stem_media}}{{stem_media}}{{/stem_media}}
+
+{{choices}}"""
+
+UWORLD_QBANK_BACK_TEMPLATE = """{{FrontSide}}
+
+**Correct answer(s):** {{correct_answers}}
+
+---
+
+{{#explanation}}<div class="hl-blue"><strong>Explanation</strong></div>
+
+{{explanation}}{{/explanation}}
+
+{{#explanation_media}}{{explanation_media}}{{/explanation_media}}
+
+{{#user_notes}}<h2>Note:</h2>
+
+{{user_notes}}{{/user_notes}}
+
+{{#agent_notes}}<h2>AI Note:</h2>
+
+{{agent_notes}}{{/agent_notes}}
+{{#Tags}}
+<dl>
+  <dt>Subject:</dt><dd>{{tag:uworld::subject}}</dd>
+  <dt>System:</dt><dd>{{tag:uworld::system}}</dd>
+  <dt>Topic:</dt><dd>{{tag:uworld::topic}}</dd>
+</dl>
+{{/Tags}}"""
+
+UWORLD_QBANK_CSS = """/* UWorld QBank card - front + back layout pass (2026-11-20). */
+
+.c-muted.align-right {
+  margin: 0 0 20px;
+  font-size: 0.78em;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+}
+
+.c-muted.align-right strong {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+p {
+  margin: 0 0 12px;
+  line-height: 1.6;
+}
+
+p:last-child {
+  margin-bottom: 0;
+}
+
+img,
+video,
+audio {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 28px 0;
+  border-radius: 8px;
+}
+
+[data-segment-kind="text"] {
+  max-width: 80ch;
+  margin-inline: auto;
+}
+
+/* Only the app-generated choice list, not Markdown lists in the stem or explanation. */
+ul:has(> li > [data-choice-letter]) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 80ch;
+  margin: 14px auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+ul:has(> li > [data-choice-letter]) > li {
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+ul:has(> li > [data-choice-letter]) > li > [data-choice-letter] {
+  padding: 8px 10px;
+}
+
+ul:has(> li > [data-choice-letter]) + [data-segment-kind="text"] {
+  margin-top: 14px;
+}
+
+[data-testid="correct-answers"] {
+  font-weight: 700;
+  color: var(--success);
+}
+
+h2 {
+  margin: 24px 0 8px;
+  font-size: 1em;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+h3 {
+  margin: 14px 0 6px;
+  font-size: 0.95em;
+  font-weight: 600;
+}
+
+hr:first-child {
+  margin-top: 48px;
+}
+
+hr {
+  margin: 48px 0 24px;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+div.hl-blue:has(> strong) {
+  display: inline-block;
+  margin: 0 0 20px;
+  padding: 4px 12px;
+  color: var(--accent-text);
+  font-size: 0.8em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  border-radius: 999px;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 10px;
+  margin: 20px 0 0;
+}
+
+dt {
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-align: right;
+}
+
+dd {
+  margin: 0;
+}
+
+table {
+  width: auto;
+  max-width: 80ch;
+  margin: 28px auto;
+  table-layout: auto;
+  border-collapse: collapse;
+  font-size: 0.92em;
+}
+
+th,
+td {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+th {
+  font-weight: 600;
+  background: var(--surface-2);
+}
+
+blockquote {
+  margin: 12px 0;
+  padding: 8px 12px;
+  color: var(--text-secondary);
+  border-left: 3px solid var(--border-strong);
+}"""
 
 
 BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
@@ -282,6 +472,69 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
                     "image_field": "image",
                     "header_field": "header",
                     "extra_field": "back_extra",
+                },
+            ),
+        ),
+    ),
+    BuiltinNoteType(
+        id=UWORLD_QBANK_NOTE_TYPE_ID,
+        key="uworld_qbank",
+        name="Uworld Qbank",
+        fields=(
+            BuiltinField("front", "text", True),
+            BuiltinField("stem_media", "text", False),
+            BuiltinField("choice_1", "text", True),
+            BuiltinField("choice_2", "text", True),
+            BuiltinField("choice_3", "text", False),
+            BuiltinField("choice_4", "text", False),
+            BuiltinField("choice_5", "text", False),
+            BuiltinField("choice_6", "text", False),
+            BuiltinField(
+                "correct",
+                "text",
+                False,
+                collapsed=True,
+                exclude_from_search=True,
+            ),
+            BuiltinField("explanation", "text", False),
+            BuiltinField("explanation_media", "text", False),
+            BuiltinField("user_notes", "text", False),
+            BuiltinField("agent_notes", "text", False),
+            BuiltinField("source", "text", False),
+            BuiltinField("question_id", "text", False),
+            BuiltinField("choice_7", "text", False),
+            BuiltinField("choice_8", "text", False),
+            BuiltinField("choice_9", "text", False),
+            BuiltinField("choice_10", "text", False),
+            BuiltinField("choice_11", "text", False),
+            BuiltinField("choice_12", "text", False),
+        ),
+        templates=(
+            BuiltinTemplate(
+                id=UWORLD_QBANK_TEMPLATE_ID,
+                key="mc_single",
+                name="Multiple Choice",
+                ordinal=0,
+                render={
+                    "kind": "multiple_choice",
+                    "question": UWORLD_QBANK_FRONT_TEMPLATE,
+                    "answer": UWORLD_QBANK_BACK_TEMPLATE,
+                    "css": UWORLD_QBANK_CSS,
+                    "choice_fields": [
+                        "choice_1",
+                        "choice_2",
+                        "choice_3",
+                        "choice_4",
+                        "choice_5",
+                        "choice_6",
+                        "choice_7",
+                        "choice_8",
+                        "choice_9",
+                        "choice_10",
+                        "choice_11",
+                        "choice_12",
+                    ],
+                    "correct_field": "correct",
                 },
             ),
         ),

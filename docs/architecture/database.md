@@ -110,7 +110,7 @@ The content endpoint reads the blob file (or the hosted BLOB) and serves its can
 content type with an ETag, `private` caching, and `nosniff`; metadata queries select only
 metadata columns. It deliberately serves recycled rows until they are purged so the
 Recycle Bin can render them. `Range`/`206` is not implemented: the workbench plays the whole
-blob from a local object URL. The main DB schema is unchanged by media (currently 45) and
+blob from a local object URL. The main DB schema is unchanged by media (currently 47) and
 has no media table. On PostgreSQL the same metadata table lives in the main database (or
 `MEDIA_DATABASE_URL`) with BLOB content; `pg_dump` covers it. Desktop backup/restore media
 placement assumes the default companion layout beside the library; `MEDIA_DATABASE_URL` is
@@ -823,12 +823,12 @@ Choice type to six choice fields, cleans its notes and option mirror, raises the
 (ADR 0128). `0044_long_note_tags` widens tag names and bumps to **42**. `0045_review_log_compact`
 gives `review_logs` its compact SQLite layout, merges the daily-statistics indexes, and
 bumps to **43** (ADR 0142). `0046_review_log_id_blob` stores the three connected review-log
-identifiers as 16-byte SQLite BLOBs and bumps to **44** (ADR 0144). `0047_content_recycle_bin` adds `deleted_reason` and `deletion_batch_id` to `notes` and `card_definitions`, indexes `(user_id, deleted_at)`, and bumps to **45** (ADR 0152). `0048_review_undo_snapshots` adds the internal undo snapshot table and bumps to **46** (ADR 0164). Each downgrade reverses
+identifiers as 16-byte SQLite BLOBs and bumps to **44** (ADR 0144). `0047_content_recycle_bin` adds `deleted_reason` and `deletion_batch_id` to `notes` and `card_definitions`, indexes `(user_id, deleted_at)`, and bumps to **45** (ADR 0152). `0048_review_undo_snapshots` adds the internal undo snapshot table and bumps to **46** (ADR 0164). `0049_uworld_qbank` seeds the built-in Uworld Qbank note type and bumps to **47**. Each downgrade reverses
 its changes and
 restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 45);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 47);
 that constant must be bumped with each schema version. The desktop fast path additionally
 compares `alembic_version.version_num` with `EXPECTED_ALEMBIC_REVISION`, so that constant
 must be bumped with **every** revision, including data-only ones that do not change the
