@@ -105,6 +105,7 @@ def _submit(
     rating: int = 3,
     session_id: UUID | None = None,
     presentation_id: UUID | None = None,
+    at: datetime | None = None,
 ):
     return reviews.submit(
         user,  # type: ignore[arg-type]
@@ -113,6 +114,7 @@ def _submit(
             card_id=card_id,
             rating=rating,
             presentation_id=presentation_id,
+            at=at,
         ),
     )
 
@@ -208,13 +210,36 @@ def test_undo_rejects_anything_but_the_latest_review(
     reviews: ReviewSubmissionService,
 ) -> None:
     card_id, _ = _as_review(context, content, user, front="latest")
-    first = _submit(reviews, user, card_id)
-    _submit(reviews, user, card_id)
+    # One shared instant makes the timestamp tie deterministic. The card's
+    # append order, not the clock, must decide which review is latest.
+    at = NOW
+    first = _submit(reviews, user, card_id, at=at)
+    _submit(reviews, user, card_id, at=at)
 
     with pytest.raises(ReviewNotLatest):
         reviews.undo(user, first.result.log.id)  # type: ignore[arg-type]
     with pytest.raises(ReviewNotFound):
         reviews.undo(user, uuid4())  # type: ignore[arg-type]
+
+
+def test_undo_accepts_the_latest_of_two_reviews_with_one_timestamp(
+    context: AppContext,
+    content: ContentService,
+    user: object,
+    reviews: ReviewSubmissionService,
+) -> None:
+    card_id, _ = _as_review(context, content, user, front="latest tie")
+    at = NOW
+    first = _submit(reviews, user, card_id, at=at)
+    second = _submit(reviews, user, card_id, at=at)
+
+    with pytest.raises(ReviewNotLatest):
+        reviews.undo(user, first.result.log.id)  # type: ignore[arg-type]
+
+    undo = reviews.undo(user, second.result.log.id)  # type: ignore[arg-type]
+
+    assert undo.log.id == second.result.log.id
+    assert [log.id for log in _logs(context, user, card_id)] == [first.result.log.id]
 
 
 def test_undo_rejects_a_card_changed_after_the_review(

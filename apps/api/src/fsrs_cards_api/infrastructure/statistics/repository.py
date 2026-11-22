@@ -12,6 +12,10 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from fsrs_cards_api.infrastructure.content.models import card_definitions, notes
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards, review_logs
+from fsrs_cards_api.infrastructure.fsrs_adapter.review_order import (
+    review_log_order,
+    review_log_sort_key,
+)
 from fsrs_cards_api.modules.statistics.models import ReviewLogRecord
 
 _CHUNK_SIZE = 500
@@ -39,6 +43,8 @@ class SqlStatisticsRepository:
             review_logs.c.card_id,
             review_logs.c.rating,
             review_logs.c.review_time,
+            review_logs.c.sequence,
+            review_logs.c.log_id,
             review_logs.c.study_day,
             review_logs.c.utc_offset_minutes,
             review_logs.c.state_before,
@@ -74,7 +80,7 @@ class SqlStatisticsRepository:
                     card_definitions.c.deleted_at.is_(None),
                     notes.c.deleted_at.is_(None),
                 )
-                .order_by(review_logs.c.review_time, review_logs.c.log_id)
+                .order_by(*review_log_order())
             )
             with self._session_factory() as session:
                 return tuple(
@@ -89,12 +95,17 @@ class SqlStatisticsRepository:
                 chunk = identifiers[offset : offset + _CHUNK_SIZE]
                 rows = session.execute(
                     statement.where(review_logs.c.card_id.in_(chunk)).order_by(
-                        review_logs.c.review_time,
-                        review_logs.c.log_id,
+                        *review_log_order()
                     )
                 ).mappings()
                 records.extend(_record(row) for row in rows)
-        records.sort(key=lambda record: (record.review_time, record.card_id))
+        records.sort(
+            key=lambda record: review_log_sort_key(
+                record.review_time,
+                record.sequence,
+                record.log_id,
+            )
+        )
         return tuple(records)
 
 
@@ -104,6 +115,8 @@ def _record(row: RowMapping) -> ReviewLogRecord:
         card_id=row["card_id"],
         rating=int(row["rating"]),
         review_time=row["review_time"],
+        sequence=int(row["sequence"]),
+        log_id=row["log_id"],
         study_day=row["study_day"],
         utc_offset_minutes=int(row["utc_offset_minutes"]),
         state_before=int(row["state_before"]),

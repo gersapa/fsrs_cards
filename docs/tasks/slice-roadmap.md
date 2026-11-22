@@ -2,7 +2,7 @@
 title: "Slice Roadmap and Handoff"
 summary: "Current work, delivery log, resume instructions, and verification commands for fsrs_cards."
 status: "Active"
-date: "2026-11-21"
+date: "2026-11-22"
 ---
 
 # Slice Roadmap and Handoff
@@ -17,6 +17,18 @@ date: "2026-11-21"
   auth E2E (1/1), Rust tests (21/21), `cargo check` (isolated target directory, because a
   running dev instance held `target/debug`), the frozen backend build, and desktop smoke at
   schema 42.
+- **Deterministic review ordering and undo ties (2026-11-22):** every review-log reader —
+  card and user lists, statistics, planning, and library and archive exports — now uses one
+  order,
+  `(review_time, sequence, log_id)`, through `fsrs_adapter/review_order.py`, and one-step
+  undo decides "latest" from the card's per-card `sequence` instead of the clock. Two
+  reviews of one card can share a review instant at the clock's granularity on Windows;
+  previously that could make undo refuse the genuinely latest grade and made card history
+  order unstable. Cursors resolve the boundary log's `sequence`, so same-instant pagination
+  neither skips nor repeats a review, and an architecture test rejects a local order or
+  sort that omits the rule. No schema, API, or migration change; existing libraries need no
+  repair. Updated the domain invariant and the
+  [one-step undo record](slices/2026-11-20-one-step-review-undo.md).
 - **RSD — retention at a specific date (2026-11-22, delivered):** the inactive-by-default
   Browser column for predicted recall on a chosen study day and the date-first RSD filter
   row are implemented on `rsd-retention-at-specific-date`. RSD is a derived scope filter,

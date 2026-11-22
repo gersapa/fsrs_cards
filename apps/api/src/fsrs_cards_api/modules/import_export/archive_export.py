@@ -62,6 +62,7 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.models import (
     review_logs,
     user_settings,
 )
+from fsrs_cards_api.infrastructure.fsrs_adapter.review_order import review_log_order
 from fsrs_cards_api.infrastructure.import_export.library import _preset_dict
 from fsrs_cards_api.infrastructure.media.blobs import extension_for
 from fsrs_cards_api.infrastructure.planning.models import (
@@ -745,8 +746,13 @@ def _direct_rows(
                 f"Archive section table {table.name!r} has no filter column."
             )
         stmt = stmt.where(table.c[filter_column].in_(values))
-    order = list(table.primary_key.columns) or [table.c.user_id]
-    stmt = stmt.order_by(*order)
+    # Every other section follows its primary key; review logs follow the
+    # canonical chronological rule so the archive is stable and replayable.
+    if table is review_logs:
+        stmt = stmt.order_by(*review_log_order())
+    else:
+        order = list(table.primary_key.columns) or [table.c.user_id]
+        stmt = stmt.order_by(*order)
     excluded = {"user_id"} | set(fmt.DERIVED_COLUMNS.get(table.name, ()))
     for row in session.execute(stmt).mappings():
         yield {key: value for key, value in row.items() if key not in excluded}

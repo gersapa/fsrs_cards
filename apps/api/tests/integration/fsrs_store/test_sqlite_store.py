@@ -376,6 +376,100 @@ def test_review_log_cursor_pagination_in_both_directions(
         assert [log.id for log in user_tail] == [logs[2].id]
 
 
+def test_review_log_ordering_breaks_timestamp_ties_by_sequence(
+    store: StoreFixture,
+    harness: SqlStoreHarness,
+) -> None:
+    """One card, three reviews at the same instant: sequence defines the order."""
+
+    user, preset = _seed_user(harness)
+    card = _review_card(user, preset, due=NOW)
+    logs = [
+        _log(
+            user,
+            preset,
+            card,
+            at=NOW,
+            sequence=sequence,
+            state_before=State.REVIEW,
+        )
+        for sequence in (0, 1, 2)
+    ]
+    with harness.uow() as uow:
+        uow.cards.add(user, card)
+        for log in logs:
+            uow.review_logs.add(user, log)
+        uow.commit()
+
+    with harness.uow() as uow:
+        ascending = uow.review_logs.list_for_card(user, card.id)
+        assert [log.sequence for log in ascending] == [0, 1, 2]
+
+        page = uow.review_logs.list_for_card(user, card.id, limit=2)
+        assert [log.sequence for log in page] == [0, 1]
+        tail = uow.review_logs.list_for_card(
+            user,
+            card.id,
+            after=(page[-1].review_time, page[-1].id),
+        )
+        assert [log.sequence for log in tail] == [2]
+
+        descending = uow.review_logs.list_for_card(
+            user, card.id, ascending=False, limit=2
+        )
+        assert [log.sequence for log in descending] == [2, 1]
+        descending_tail = uow.review_logs.list_for_card(
+            user,
+            card.id,
+            ascending=False,
+            after=(descending[-1].review_time, descending[-1].id),
+        )
+        assert [log.sequence for log in descending_tail] == [0]
+
+        user_page = uow.review_logs.list_for_user(user, limit=2)
+        assert [log.sequence for log in user_page] == [0, 1]
+        user_tail = uow.review_logs.list_for_user(
+            user,
+            after=(user_page[-1].review_time, user_page[-1].id),
+        )
+        assert [log.sequence for log in user_tail] == [2]
+
+
+def test_review_log_user_cursor_is_stable_across_cards_at_one_instant(
+    store: StoreFixture,
+    harness: SqlStoreHarness,
+) -> None:
+    """Cross-card ties fall back to the log id, and no row is skipped or repeated."""
+
+    user, preset = _seed_user(harness)
+    first_card = _review_card(user, preset, due=NOW)
+    second_card = _review_card(user, preset, due=NOW)
+    logs = [
+        _log(user, preset, first_card, at=NOW, sequence=0, state_before=State.REVIEW),
+        _log(user, preset, first_card, at=NOW, sequence=1, state_before=State.REVIEW),
+        _log(user, preset, second_card, at=NOW, sequence=0, state_before=State.REVIEW),
+    ]
+    with harness.uow() as uow:
+        uow.cards.add(user, first_card)
+        uow.cards.add(user, second_card)
+        for log in logs:
+            uow.review_logs.add(user, log)
+        uow.commit()
+
+    with harness.uow() as uow:
+        expected = [log.id for log in uow.review_logs.list_for_user(user)]
+        pages: list[ReviewLogId] = []
+        cursor: tuple[datetime, ReviewLogId] | None = None
+        while True:
+            page = uow.review_logs.list_for_user(user, limit=1, after=cursor)
+            if not page:
+                break
+            pages.extend(log.id for log in page)
+            cursor = (page[-1].review_time, page[-1].id)
+        assert pages == expected
+        assert len(pages) == len(logs)
+
+
 def test_uuid_datetime_and_json_round_trip(
     store: StoreFixture,
     harness: SqlStoreHarness,

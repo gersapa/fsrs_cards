@@ -59,6 +59,7 @@ from .mappers import (
     settings_to_values,
 )
 from .models import cards, presets, review_logs, user_settings
+from .review_order import review_log_order
 
 if TYPE_CHECKING:
     from fsrs_cards_api.infrastructure.reviews.undo import ReviewUndoSnapshotWriter
@@ -104,6 +105,49 @@ def _cursor_after_due(
     return or_(
         due_column > cursor_due,
         and_(due_column == cursor_due, id_column > cursor_id),
+    )
+
+
+def _cursor_after_review(
+    review_time_column: Any,
+    sequence_column: Any,
+    id_column: Any,
+    *,
+    cursor_time: datetime,
+    cursor_sequence: int,
+    cursor_id: ReviewLogId,
+    ascending: bool,
+) -> ColumnElement[bool]:
+    """Cursor for the ``(review_time, sequence, id)`` review-log order.
+
+    ``sequence`` is unique per card, so it settles a timestamp tie for one
+    card's history. Across cards the id settles the remaining tie, keeping the
+    page boundary exact.
+    """
+    if ascending:
+        return or_(
+            review_time_column > cursor_time,
+            and_(
+                review_time_column == cursor_time,
+                sequence_column > cursor_sequence,
+            ),
+            and_(
+                review_time_column == cursor_time,
+                sequence_column == cursor_sequence,
+                id_column > cursor_id,
+            ),
+        )
+    return or_(
+        review_time_column < cursor_time,
+        and_(
+            review_time_column == cursor_time,
+            sequence_column < cursor_sequence,
+        ),
+        and_(
+            review_time_column == cursor_time,
+            sequence_column == cursor_sequence,
+            id_column < cursor_id,
+        ),
     )
 
 
@@ -476,6 +520,23 @@ class SqlReviewLogRepository:
         ).mappings().first()
         return review_log_from_row(row) if row is not None else None
 
+    def _cursor_sequence(
+        self,
+        user_id: UserId,
+        after: tuple[datetime, ReviewLogId],
+        *,
+        card_id: CardId | None = None,
+    ) -> int | None:
+        """Return the cursor log's sequence, or ``None`` when the row is gone."""
+
+        statement = select(review_logs.c.sequence).where(
+            review_logs.c.user_id == user_id,
+            review_logs.c.log_id == after[1],
+        )
+        if card_id is not None:
+            statement = statement.where(review_logs.c.card_id == card_id)
+        return self._session.execute(statement).scalar_one_or_none()
+
     def list_for_card(
         self,
         user_id: UserId,
@@ -492,23 +553,35 @@ class SqlReviewLogRepository:
             review_logs.c.card_id == card_id,
         ]
         if after is not None:
-            conditions.append(
-                _cursor_after_due(
-                    after,
-                    review_logs.c.review_time,
-                    review_logs.c.log_id,
-                    descending=not ascending,
+            cursor_sequence = self._cursor_sequence(user_id, after, card_id=card_id)
+            if cursor_sequence is None:
+                # The cursor row was deleted (an undo can race a paged read).
+                # Keep the legacy boundary rather than returning no rows.
+                conditions.append(
+                    _cursor_after_due(
+                        after,
+                        review_logs.c.review_time,
+                        review_logs.c.log_id,
+                        descending=not ascending,
+                    )
                 )
-            )
-        statement = select(review_logs).where(*conditions)
-        if ascending:
-            statement = statement.order_by(
-                review_logs.c.review_time, review_logs.c.log_id
-            )
-        else:
-            statement = statement.order_by(
-                review_logs.c.review_time.desc(), review_logs.c.log_id.desc()
-            )
+            else:
+                conditions.append(
+                    _cursor_after_review(
+                        review_logs.c.review_time,
+                        review_logs.c.sequence,
+                        review_logs.c.log_id,
+                        cursor_time=after[0],
+                        cursor_sequence=cursor_sequence,
+                        cursor_id=after[1],
+                        ascending=ascending,
+                    )
+                )
+        statement = (
+            select(review_logs)
+            .where(*conditions)
+            .order_by(*review_log_order(ascending=ascending))
+        )
         if limit is not None:
             statement = statement.limit(limit)
         rows = self._session.execute(statement).mappings()
@@ -543,13 +616,32 @@ class SqlReviewLogRepository:
                 review_logs.c.state_before.in_(_state_values(states_before))
             )
         if after is not None:
-            conditions.append(
-                _cursor_after_due(after, review_logs.c.review_time, review_logs.c.log_id)
-            )
+            cursor_sequence = self._cursor_sequence(user_id, after)
+            if cursor_sequence is None:
+                # The cursor row was deleted; keep the legacy boundary.
+                conditions.append(
+                    _cursor_after_due(
+                        after,
+                        review_logs.c.review_time,
+                        review_logs.c.log_id,
+                    )
+                )
+            else:
+                conditions.append(
+                    _cursor_after_review(
+                        review_logs.c.review_time,
+                        review_logs.c.sequence,
+                        review_logs.c.log_id,
+                        cursor_time=after[0],
+                        cursor_sequence=cursor_sequence,
+                        cursor_id=after[1],
+                        ascending=True,
+                    )
+                )
         statement = (
             select(review_logs)
             .where(*conditions)
-            .order_by(review_logs.c.review_time, review_logs.c.log_id)
+            .order_by(*review_log_order())
         )
         if limit is not None:
             statement = statement.limit(limit)
