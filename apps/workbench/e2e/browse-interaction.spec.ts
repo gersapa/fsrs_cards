@@ -420,6 +420,10 @@ test("the Due column switches between date and days without changing width", asy
     const dateText = (await dueCell.textContent())!.trim();
     expect(dateText).not.toBe("—");
     expect(dateText).not.toMatch(daysPattern);
+    // The exact instant lives in the cell tooltip, not the one-line text.
+    expect((await dueCell.getAttribute("title")) ?? "").toMatch(
+      /\d{1,2}:\d{2}/,
+    );
 
     await dueHeader.click({ button: "right" });
     const chooser = page.getByTestId("browse-column-menu");

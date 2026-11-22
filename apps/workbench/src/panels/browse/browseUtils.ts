@@ -572,9 +572,10 @@ export function formatDueFact(row: BrowserRowOut): string {
 }
 
 /**
- * The Due cell in the chosen display mode. `date` keeps the calendar value
- * (learning/relearning keep their clock time); `days` shows only the relative
- * offset. New cards read "—" in both modes.
+ * The Due cell in the chosen display mode. `date` shows the calendar day for
+ * every state except learning/relearning due today, which need the
+ * minute-level clock time. `days` shows only the relative offset. New cards
+ * read "—" in both modes. The exact instant is in `dueCellTitle`.
  */
 export function formatDueDisplay(
   row: BrowserRowOut,
@@ -587,12 +588,21 @@ export function formatDueDisplay(
     return formatRelativeDays(row.days_until_due);
   }
   if (row.state === 1 || row.state === 3) {
-    const time = formatDueTime(row.due);
     return row.days_until_due === 0
-      ? time
-      : `${formatShortDay(row.due_day)} ${time}`;
+      ? formatDueTime(row.due)
+      : formatShortDay(row.due_day);
   }
   return formatShortDay(row.due_day);
+}
+
+/**
+ * The Due cell tooltip: the exact local date and time, which the one-line
+ * cell omits. A new card has no scheduled due, so it explains the dash.
+ */
+export function dueCellTitle(row: BrowserRowOut): string {
+  return row.state === 0
+    ? "New card — no scheduled due yet"
+    : formatTimestamp(row.due);
 }
 
 export type DueCellTone =

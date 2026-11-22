@@ -9,6 +9,7 @@ import {
   cellText,
   combineFilters,
   deckSearch,
+  dueCellTitle,
   dueCellTone,
   flagColor,
   formatDueCell,
@@ -17,6 +18,7 @@ import {
   formatRelativeDays,
   formatShortDay,
   formatStability,
+  formatTimestamp,
   noteTypeSearch,
   nearestPriorityLabel,
   priorityCell,
@@ -337,10 +339,10 @@ describe("browse search helpers", () => {
       due_day: "2026-11-07",
       days_until_due: 1,
     });
-    expect(formatDueDisplay(learningTomorrow, "date")).toContain(
+    expect(formatDueDisplay(learningTomorrow, "date")).toBe(
       formatShortDay("2026-11-07"),
     );
-    expect(formatDueDisplay(learningTomorrow, "date")).toMatch(
+    expect(formatDueDisplay(learningTomorrow, "date")).not.toMatch(
       /\d{1,2}:\d{2}/,
     );
     expect(formatDueDisplay(learningTomorrow, "days")).toBe("1 d");
@@ -350,6 +352,31 @@ describe("browse search helpers", () => {
     ).toBe("-5 d");
     expect(formatDueDisplay(row({ state: 0 }), "date")).toBe("—");
     expect(formatDueDisplay(row({ state: 0 }), "days")).toBe("—");
+  });
+
+  it("titles the due cell with the exact instant", () => {
+    expect(dueCellTitle(row({ state: 0 }))).toBe(
+      "New card — no scheduled due yet",
+    );
+
+    const learningToday = row({
+      state: 1,
+      due: "2026-11-06T14:30:00Z",
+      due_day: "2026-11-06",
+      days_until_due: 0,
+    });
+    expect(dueCellTitle(learningToday)).toBe(
+      formatTimestamp(learningToday.due),
+    );
+    expect(dueCellTitle(learningToday)).toMatch(/\d{1,2}:\d{2}/);
+
+    const review = row({
+      state: 2,
+      due: "2026-11-05T00:00:00Z",
+      due_day: "2026-11-05",
+      days_until_due: 0,
+    });
+    expect(dueCellTitle(review)).toBe(formatTimestamp(review.due));
   });
 
   it("shows priority labels by default and numbers on request", () => {

@@ -453,10 +453,13 @@ test("RSD row filters null estimates, persists, and sorts with a date", async ({
   await expect(browse.getByText(studiedFront)).toBeVisible();
   await expect(browse.getByText(newFront)).toBeVisible();
 
-  // The RSD date survives a reload as a draft row.
-  await rsdRow.getByTestId("browse-filter-term").selectOption("rsd");
-  await rsdRow.getByTestId("browse-filter-rsd-date").fill("2032-02-02");
-  await rsdRow.getByTestId("browse-filter-rsd-min").fill("0");
+  // The RSD date survives a reload as a draft row. Clear leaves no rows, so
+  // start a fresh one first.
+  await strip.getByTestId("browse-filter-add-row").click();
+  const rsdDraft = rows.last();
+  await rsdDraft.getByTestId("browse-filter-term").selectOption("rsd");
+  await rsdDraft.getByTestId("browse-filter-rsd-date").fill("2032-02-02");
+  await rsdDraft.getByTestId("browse-filter-rsd-min").fill("0");
   await strip.getByTestId("browse-filter-apply").click();
   await page.reload();
   const reloaded = page.getByTestId("browse-panel");
@@ -465,4 +468,67 @@ test("RSD row filters null estimates, persists, and sorts with a date", async ({
   await expect(
     reloadedStrip.getByTestId("browse-filter-rsd-date").last(),
   ).toHaveValue("2032-02-02");
+});
+
+test("the first filter row removes with four rows present", async ({ page }) => {
+  const browse = await openBrowse(page);
+  const strip = await openStrip(browse);
+  const rows = strip.getByTestId("browse-filter-row");
+  await expect(rows).toHaveCount(3);
+
+  await rows.nth(0).getByTestId("browse-filter-term").selectOption("tag");
+  await page.keyboard.press("Escape");
+  await strip.getByTestId("browse-filter-add-row").click();
+  await expect(rows).toHaveCount(4);
+
+  await rows.nth(0).getByTestId("browse-filter-remove").click();
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0).getByTestId("browse-filter-term")).not.toHaveValue(
+    "tag",
+  );
+});
+
+test("deleting every row keeps an empty builder and Apply clears the row filter", async ({
+  page,
+}) => {
+  const browse = await openBrowse(page);
+  const search = browse.getByLabel("Search cards");
+  const strip = await openStrip(browse);
+  const rows = strip.getByTestId("browse-filter-row");
+  await expect(rows).toHaveCount(3);
+
+  // Apply a state filter so the empty builder has a fragment to clear.
+  await rows.nth(1).getByTestId("browse-filter-edit-values").click();
+  await strip
+    .getByRole("group", { name: "Choose states" })
+    .getByRole("checkbox", { name: "Review" })
+    .check();
+  await page.keyboard.press("Escape");
+  await strip.getByTestId("browse-filter-apply").click();
+  await expect(search).toHaveValue(/is:review/);
+
+  for (let index = 0; index < 3; index += 1) {
+    await rows.nth(0).getByTestId("browse-filter-remove").click();
+  }
+  await expect(rows).toHaveCount(0);
+  await expect(strip.getByTestId("browse-filter-empty")).toBeVisible();
+  await expect(strip.getByTestId("browse-filter-add-row")).toBeVisible();
+  await expect(strip.getByTestId("browse-filter-apply")).toBeEnabled();
+
+  await strip.getByTestId("browse-filter-apply").click();
+  await expect(search).not.toHaveValue(/is:review/);
+
+  // The empty draft survives a reload instead of re-seeding the defaults.
+  await page.reload();
+  const reloaded = page.getByTestId("browse-panel");
+  await expect(reloaded).toBeVisible();
+  const reloadedStrip = await openStrip(reloaded);
+  await expect(reloadedStrip.getByTestId("browse-filter-row")).toHaveCount(0);
+  await expect(reloadedStrip.getByTestId("browse-filter-empty")).toBeVisible();
+
+  // + Add row still starts a fresh row; Clear empties it again.
+  await reloadedStrip.getByTestId("browse-filter-add-row").click();
+  await expect(reloadedStrip.getByTestId("browse-filter-row")).toHaveCount(1);
+  await reloadedStrip.getByTestId("browse-filter-clear").click();
+  await expect(reloadedStrip.getByTestId("browse-filter-row")).toHaveCount(0);
 });

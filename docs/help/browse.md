@@ -231,9 +231,12 @@ opaque clause, so facet clicks do not destroy it.
 The **Filter** button beside the search box shows or hides the docked filter strip. The
 chevron on the strip only collapses its rows to the one-line bar; the top Filter button
 hides the whole bar. The strip is a draft: it changes the search only when you press
-**Apply**. **Clear** removes the active filter group and resets the rows.
+**Apply**. **Clear** removes the active filter group and empties the rows.
 
-Each row is `[Include/Exclude] [term] [values] [×]`. Click the single Include/Exclude pill
+Each row is `[Include/Exclude] [term] [values] [×]`. The × removes that row — any row,
+including the last one. An empty builder is valid: it keeps **＋ Add row** and means no row
+filter, so **Apply** with no rows removes the row-generated filter group and leaves any
+typed search text alone. Click the single Include/Exclude pill
 to switch polarity. Rows combine with AND; multiple values inside a categorical row are
 ORed. **＋ Add row** opens a term picker; blank rows do nothing. The row cap is 10 by
 default and configurable from 5 to 20 in Settings → Browser search. Only one value
@@ -370,9 +373,10 @@ while a date is applied; clearing the date drops an RSD sort back to the previou
 The Due value is colored by state: learning yellow, relearning orange, due today light
 red/pink, and overdue red; future review cards keep the normal color. It shows one
 representation at a time: right-click any header and choose **Due.date** (the default) or
-**Due.days** under Due display. Date shows the calendar day, with learning/relearning
-keeping their clock time; Days shows only the relative offset. The choice is remembered
-in this browser profile, and switching modes never changes the column width. Because
+**Due.days** under Due display. Date shows the calendar day; learning and relearning cards
+due today show their clock time instead, and the exact date and time for any card is
+in the Due cell's hover tooltip. Days shows only the relative offset. The choice is
+remembered in this browser profile, and switching modes never changes the column width. Because
 ascending no
 longer puts never-reviewed cards first, use `is:new`, `flag:0`, or the sidebar filters to
 find them. **Ret** is display-only because it changes with
@@ -404,9 +408,10 @@ left. The other columns scroll under the pinned edge, like an Excel freeze pane.
 columns** restores normal scrolling. The pin is remembered; if the pinned column is
 hidden, the visible columns before it stay frozen.
 
-**Due** shows `New` for a card you have not studied yet; otherwise it shows the due study
-day and the relative days until it. Learning and relearning cards also show their scheduled
-time, and a non-zero offset includes the date. Card info's Due fact uses the same rule.
+**Due** shows `—` for a card you have not studied yet; otherwise it shows the due date, or
+the clock time when a learning/relearning card is due today. The exact date and time
+are in the cell's hover tooltip. Card info's Due fact keeps the full date, time, and
+relative offset.
 **p** shows the configured priority label by default — the card's own priority, or the
 nearest label for a note average — with each card type's label and value in the hover
 title. Right-click any header and choose **Priority.labels** (the default) or

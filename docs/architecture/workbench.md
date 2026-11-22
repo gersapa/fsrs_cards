@@ -312,7 +312,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   row or keyboard focus leaving the row collapses it to chips. Suspended and Buried
   are separate boolean rows. Ranges cover priority, retention, stability, difficulty,
   interval, reps, lapses, and postpones; dates cover relative or absolute last review and
-  due date.
+  due date. Any row can be removed with its ×, including the last one: an empty builder is
+  valid, keeps the **＋ Add row** action and a zero-row hint, and **Apply** then removes only
+  the row-generated group while leaving typed text alone. The stored draft may be an empty
+  list, and loading regenerates a row id when a stored id is missing or duplicated.
   Applying replaces only the canonical nested group in the layer that owns it (the working
   grammar or the pin), so typed text, saved searches, export scopes, and the AND with the
   pin keep working. The term picker allows one Include row per term and marks a used term
@@ -431,16 +434,18 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   shows the stored FSRS value on its native 1–10 scale (up to one decimal), and ED is the
   experimental `(interval ÷ stability) × 10` relative score with one decimal and no sign.
   Sorting stays on the raw ratio because the scale is monotonic. The Due cell reads `—`
-  for a card that has never been studied (a new card has no scheduled due); otherwise it
-  shows the due study day and the relative days, with learning/relearning also showing
-  their scheduled time and a non-zero offset including the day. The value is colored by
-  state — learning yellow, relearning orange, due today light red/pink, overdue red — and
-  suspended/buried cards stay uncolored. The cell shows one representation at a time,
-  chosen in the column chooser's **Due display** section: **Due.date** (the default;
-  calendar day, learning/relearning keep their clock time) or **Due.days** (relative
-  offset only). The choice persists per profile under
+  for a card that has never been studied (a new card has no scheduled due). Otherwise it
+  shows one representation at a time, chosen in the column chooser's **Due display**
+  section: **Due.date** (the default) shows the calendar day, except a learning/relearning
+  card due today, which shows its clock time; **Due.days** shows the relative offset
+  only. The cell's `title` carries the exact local date and time (`dueCellTitle`), or
+  “New card — no scheduled due yet”. The value is colored by state — learning yellow,
+  relearning orange, due today light red/pink, overdue red — and suspended/buried cards
+  stay uncolored. The choice persists per profile under
   `fsrs-cards.browse.due-display.v1`. The content measurement considers both formats for
-  the Due column, so switching modes never changes its measured minimum or width.
+  the Due column, so switching modes never changes its measured minimum or width; without
+  the cross-day time, that minimum is the calendar-date width. Card info keeps the full
+  date, time, and relative offset (`formatDueFact`).
   `sort=due` uses the internal due timestamp, but
   `MISSING_RULES` in `browser_sort.py` treats state 0 as missing, so new cards sort last
   in both directions. Card info uses the same rule.

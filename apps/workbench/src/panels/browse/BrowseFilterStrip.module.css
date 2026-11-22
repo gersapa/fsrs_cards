@@ -484,6 +484,16 @@
   color: var(--text-muted);
 }
 
+.emptyRows {
+  margin: 0;
+  padding: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--surface-1);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+}
+
 @media (max-width: 680px) {
   .row {
     grid-template-columns: minmax(0, 1fr) 26px;

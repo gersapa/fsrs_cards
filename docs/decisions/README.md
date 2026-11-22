@@ -1,14 +1,14 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0170."
+summary: "Index of every architecture decision record, numbered 0001–0171."
 status: "Active"
-date: "2026-11-21"
+date: "2026-11-22"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 170 accepted records, numbered 0001–0170; this page indexes every ADR.
-- **Date:** 2026-11-21
+- **Status:** 171 accepted records, numbered 0001–0171; this page indexes every ADR.
+- **Date:** 2026-11-22
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -188,6 +188,7 @@ authority for its decision, status, and supersession history.
 | 0168 | [Shared search fields and the launcher model](0168-shared-search-fields.md) |
 | 0169 | [Exact tag filter semantics](0169-exact-tag-filter.md) |
 | 0170 | [RSD: retention at a specific date](0170-rsd-retention-at-specific-date.md) |
+| 0171 | [Due column: date-only cells with an exact-time tooltip](0171-due-column-date-time-tooltip.md) |
 
 ## Adding a decision
 

@@ -14,6 +14,7 @@ import {
   findFilterFragment,
   loadFilterRows,
   newFilterRow,
+  normalizeFilterRows,
   orderDeckTreeForCurrent,
   parseDuration,
   parseFilterFragment,
@@ -343,6 +344,28 @@ describe("filter rows", () => {
       },
       { path: "B", children: [] },
     ]);
+  });
+
+  it("keeps an explicitly empty draft empty", () => {
+    expect(normalizeFilterRows({ version: 1, rows: [] })).toEqual([]);
+    expect(normalizeFilterRows([])).toEqual([]);
+  });
+
+  it("regenerates duplicate and missing row ids", () => {
+    const rows = normalizeFilterRows({
+      version: 1,
+      rows: [
+        { id: "dup", term: "state", values: ["review"] },
+        { id: "dup", term: "reps", min: "1" },
+        { term: "tag", values: ["x"] },
+      ],
+    });
+    expect(rows).not.toBeNull();
+    const ids = rows!.map((item) => item.id);
+    expect(ids).toHaveLength(3);
+    expect(new Set(ids).size).toBe(3);
+    expect(ids.filter((id) => id === "dup")).toHaveLength(1);
+    expect(ids.filter((id) => id.startsWith("filter-row-"))).toHaveLength(2);
   });
 
   it("round-trips the draft through profile storage", () => {

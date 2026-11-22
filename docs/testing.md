@@ -171,10 +171,17 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   target type, checks the API rows and the Note Types sidebar count, verifies a blocked
   Image Occlusion target disables the confirm, and converts a 51-note whole-match selection
   from the row menu while checking its context heading and bulk enabled states.
+- **Browse filter row builder:** pure tests for row normalization (an empty draft stays
+  empty, duplicate or missing row ids regenerate), validation, and fragment composition;
+  Playwright `e2e/browse-element-filter.spec.ts` covers removing the first row with four
+  rows present, deleting every row to the zero-row empty state, Apply clearing only the
+  row-generated group, the empty draft surviving a reload, and Clear emptying the rows.
 - **Browse columns, thumbnail, and reschedule:** pure tests for the ordered column model,
   short/long labels, formatting of retention/interval/first-last/reviews/postponed/
   retrievability/difficulty/ED/time, the Due cell's `—` for new cards and its state tones
-  (learning, relearning, due today, overdue), the Due.date/Due.days display mode and its
+  (learning, relearning, due today, overdue), the mixed Due.date rule (clock time only for
+  learning/relearning due today, calendar date otherwise) and its exact-instant tooltip,
+  the Due.date/Due.days display mode and its
   storage default, the Priority.labels/Priority.numbers display mode and nearest-label
   mapping, note-average priority and its tooltip, width
   clamping/persistence (Sort Field fill and 12ch/3ch/4ch floors, Tags and note-field
@@ -194,7 +201,8 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   the `due` sort's new-cards-last partition,
   and the reschedule endpoint (absolute target, per-card classification, new-card refusal,
   past-target refusal, counter growth for postponed only, unchanged FSRS state). Playwright
-  covers the default column order, the Due.date/Due.days switch and its width-preserving
+  covers the default column order, the Due.date/Due.days switch with the Due cell's
+  exact-time tooltip and its width-preserving
   reload persistence, the Priority.labels/Priority.numbers switch with the same width
   guarantee, right-click header
   chooser, Fields submenu and sortable field columns, header toggles, drag/keyboard width

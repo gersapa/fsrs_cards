@@ -277,10 +277,8 @@ export function BrowseFilterStrip({
   }
 
   function removeRow(id: string): void {
-    if (rows.length === 1) {
-      onRowsChange([newFilterRow(null)]);
-      return;
-    }
+    // Any row can go, including the last one: an empty builder is valid and
+    // keeps the + Add row action.
     onRowsChange(rows.filter((row) => row.id !== id));
     if (openPicker === id) {
       setOpenPicker(null);
@@ -1167,6 +1165,12 @@ export function BrowseFilterStrip({
       {collapsed ? null : (
         <div className={styles.body}>
           <div className={styles.rows}>{rows.map((row) => renderRow(row))}</div>
+          {rows.length === 0 ? (
+            <p className={styles.emptyRows} data-testid="browse-filter-empty">
+              No filter rows. Add a row to narrow the cards, or Apply to remove
+              the row filter.
+            </p>
+          ) : null}
           <button
             type="button"
             className={styles.addRow}
@@ -1198,7 +1202,7 @@ export function BrowseFilterStrip({
             </code>
             <span className={styles.footerHint}>Rows combine with AND</span>
           </div>
-          {activeCount === 0 ? (
+          {activeCount === 0 && rows.length > 0 ? (
             <p className={styles.footerHint}>
               No row limits anything yet. Choose a value or remove the blank
               rows.

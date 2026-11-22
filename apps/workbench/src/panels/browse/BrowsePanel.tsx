@@ -91,6 +91,7 @@ import {
   cellText,
   combineFilters,
   deckSearch,
+  dueCellTitle,
   fieldColumnId,
   fieldNameOf,
   flagColor,
@@ -131,7 +132,6 @@ import {
   describeFilterRows,
   findFilterFragment,
   loadFilterRows,
-  newFilterRow,
   removeFilterFragment,
   resolveDefaultDeckPath,
   rowsWithRsd,
@@ -2127,7 +2127,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     } else {
       const stored = loadFilterRows();
       base =
-        stored !== null && stored.length > 0
+        stored !== null
           ? stored
           : defaultFilterRows(currentDeckPathForFilter());
     }
@@ -2188,7 +2188,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       }
     }
     setAppliedRsd(null);
-    const reset = [newFilterRow(null)];
+    const reset: FilterRow[] = [];
     setFilterRows(reset);
     saveFilterRows(reset);
   }
@@ -6454,12 +6454,14 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                         title={
                           column.id === "priority"
                             ? priorityTitle(row, priorityLabels)
-                            : column.id === "rsd"
-                              ? rsdCellTitle(
-                                  row,
-                                  appliedRsd?.targetDate ?? null,
-                                )
-                              : undefined
+                            : column.id === "due"
+                              ? dueCellTitle(row)
+                              : column.id === "rsd"
+                                ? rsdCellTitle(
+                                    row,
+                                    appliedRsd?.targetDate ?? null,
+                                  )
+                                : undefined
                         }
                       >
                         {column.id === "flag" && row.flag > 0 ? (

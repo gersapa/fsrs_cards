@@ -147,7 +147,12 @@ export interface FilterRow {
 let rowSequence = 0;
 function newRowId(): string {
   rowSequence += 1;
-  return `filter-row-${rowSequence}`;
+  const unique =
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${rowSequence}`;
+  return `filter-row-${unique}`;
 }
 
 export function newFilterRow(
@@ -1408,11 +1413,17 @@ export function normalizeFilterRows(value: unknown): FilterRow[] | null {
     return null;
   }
   const rows: FilterRow[] = [];
+  const seen = new Set<string>();
   for (const item of source) {
-    const row = normalizeRow(item);
-    if (row !== null) {
-      rows.push(row);
+    let row = normalizeRow(item);
+    if (row === null) {
+      continue;
     }
+    if (seen.has(row.id)) {
+      row = { ...row, id: newRowId() };
+    }
+    seen.add(row.id);
+    rows.push(row);
   }
   return rows;
 }
