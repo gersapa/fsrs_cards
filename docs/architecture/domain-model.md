@@ -363,8 +363,8 @@ Plan ─► PlanVersion ─► PlanDay ─► PlannedReview ──(card_id, stud
 3. Review logs are append-only; corrections are new rows. There are two exceptions: the
    user-confirmed **Delete permanently** action in the content Recycle Bin, which erases the
    selected content's history in one transaction (ADR 0152), and the reviewer's one-step
-   undo, which removes only the card's latest review after restoring its pre-review state
-   (ADR 0164).
+   undo, which removes only the card's latest review — the highest per-card `sequence`,
+   never a clock-order guess — after restoring its pre-review state (ADR 0164).
 4. Notes and cards are separate; deleting a card never deletes the note's content. When it
    is the note's last active card, the empty note moves to the same Recycle Bin batch.
 5. Deleting a note removes every card generated from it.

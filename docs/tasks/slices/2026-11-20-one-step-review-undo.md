@@ -65,3 +65,22 @@ not carry. Undo never calls FSRS scheduling or optimization code. It removes the
 the daily allowance returns automatically and the optimizer, retention statistics, history,
 and `.fsz` exports no longer see the review. A future synchronization layer must treat the
 removal as a deletion tombstone (ADR 0164).
+
+## Addendum (2026-11-22): deterministic "latest review"
+
+A full-suite run on Windows exposed a timestamp tie. Two reviews of one card can share a
+review instant at the clock's granularity, and `list_for_card` ordered only by `review_time`
+then the random log id, so undo could refuse the genuinely latest grade and card history
+order was unstable. `fsrs-core`'s own replay and the export already sort by
+`(review_time, sequence)`; the app's reader was the outlier.
+
+The card's append order is authoritative. `sequence` is stamped from `card.reps` when the
+review is written and restored by undo, so undo now treats `card.reps == log.sequence + 1`
+as "latest" without consulting the clock. Every review-log reader now uses one rule,
+`(review_time, sequence, log_id)`, through `fsrs_adapter/review_order.py`: card and user
+lists, statistics, planning, and both library and archive exports. The list cursors resolve
+the boundary log's
+`sequence`, so same-instant pagination neither skips nor repeats a review. An architecture
+test rejects a local SQL order or Python sort that omits the shared rule. New tests cover
+two reviews at one instant, the descending cursor, and cross-card user pagination. No
+schema, API, or migration change; existing libraries need no repair.

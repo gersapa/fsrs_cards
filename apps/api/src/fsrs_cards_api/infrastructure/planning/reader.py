@@ -16,6 +16,7 @@ from fsrs_core.ports.unit_of_work import UnitOfWorkFactory
 from sqlalchemy.orm import Session, sessionmaker
 
 from fsrs_cards_api.infrastructure.fsrs_adapter.repositories import SqlCardRepository
+from fsrs_cards_api.infrastructure.fsrs_adapter.review_order import review_log_sort_key
 from fsrs_cards_api.modules.content.models import CardFilter
 from fsrs_cards_api.modules.content.service import ContentService
 
@@ -118,4 +119,13 @@ class SqlPlanningReader:
                 start_utc=start_utc,
                 end_utc=end_utc,
             )
-        return tuple(sorted(logs, key=lambda log: (log.review_time, str(log.id))))
+        return tuple(
+            sorted(
+                logs,
+                key=lambda log: review_log_sort_key(
+                    log.review_time,
+                    log.sequence,
+                    log.id,
+                ),
+            )
+        )

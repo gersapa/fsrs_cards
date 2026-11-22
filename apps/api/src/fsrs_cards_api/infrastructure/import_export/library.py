@@ -68,6 +68,7 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.models import (
     review_logs,
     user_settings,
 )
+from fsrs_cards_api.infrastructure.fsrs_adapter.review_order import review_log_order
 from fsrs_cards_api.infrastructure.sessions.mappers import (
     item_from_row,
     session_from_row,
@@ -451,7 +452,7 @@ def export_library(session: Session, user_id: UserId) -> dict[str, Any]:
     log_rows = session.execute(
         select(review_logs)
         .where(review_logs.c.user_id == user_id)
-        .order_by(review_logs.c.review_time, review_logs.c.sequence)
+        .order_by(*review_log_order())
     ).mappings()
     log_values = [review_log_from_row(row) for row in log_rows]
     settings_row = session.execute(

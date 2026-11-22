@@ -640,13 +640,12 @@ class ReviewSubmissionService:
             card = uow.cards.get(user_id, log.card_id)
             if card is None:
                 raise ReviewUndoConflict("The card no longer exists")
-            latest = uow.review_logs.list_for_card(
-                user_id,
-                log.card_id,
-                ascending=False,
-                limit=1,
-            )
-            if not latest or latest[0].id != log.id:
+            # ``sequence`` is the card's append order: it is stamped from
+            # ``card.reps`` when the review is written and restored by undo.
+            # It therefore decides "latest" even when two reviews share one
+            # clock instant, where ordering by review time would fall back to
+            # an arbitrary log id.
+            if card.reps != log.sequence + 1:
                 raise ReviewNotLatest()
             if not _card_matches_log_after(card, log):
                 raise ReviewUndoConflict()

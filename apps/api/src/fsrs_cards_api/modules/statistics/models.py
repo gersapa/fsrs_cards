@@ -42,6 +42,8 @@ class ReviewLogRecord:
     card_id: UUID
     rating: int
     review_time: datetime
+    sequence: int
+    log_id: UUID
     study_day: date
     utc_offset_minutes: int
     state_before: int
