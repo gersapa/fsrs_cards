@@ -566,11 +566,28 @@ def _retention_check_name(connection: sa.engine.Connection) -> str | None:
     return None
 
 
+def _drop_retention_check(
+    connection: sa.engine.Connection,
+    check_name: str | None,
+) -> None:
+    """Drop the retention check by the exact name the catalog reported.
+
+    The metadata convention is ``ck_%(table_name)s_%(constraint_name)s``, so
+    the stored name already carries the prefix. ``op.drop_constraint`` would
+    apply the convention again and target a name that does not exist; raw SQL
+    uses the catalog name unchanged.
+    """
+
+    if check_name is None:
+        return
+    connection.execute(
+        sa.text(f'ALTER TABLE review_logs DROP CONSTRAINT "{check_name}"')
+    )
+
+
 def _upgrade_postgres() -> None:
     connection = op.get_bind()
-    check_name = _retention_check_name(connection)
-    if check_name is not None:
-        op.drop_constraint(check_name, "review_logs", type_="check")
+    _drop_retention_check(connection, _retention_check_name(connection))
     op.execute(
         sa.text(
             "ALTER TABLE review_logs ALTER COLUMN retention_source TYPE SMALLINT "
@@ -591,9 +608,7 @@ def _upgrade_postgres() -> None:
 
 def _downgrade_postgres() -> None:
     connection = op.get_bind()
-    check_name = _retention_check_name(connection)
-    if check_name is not None:
-        op.drop_constraint(check_name, "review_logs", type_="check")
+    _drop_retention_check(connection, _retention_check_name(connection))
     op.execute(
         sa.text(
             "ALTER TABLE review_logs ALTER COLUMN retention_source TYPE VARCHAR(16) "
