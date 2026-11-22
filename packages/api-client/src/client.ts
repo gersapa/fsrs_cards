@@ -34,7 +34,10 @@ export type BrowserSort =
   | "edited"
   | "tags"
   | "relevance"
+  | "ascending_rsd"
+  | "descending_rsd"
   | `field:${string}`;
+export type RsdScope = Schemas["RsdScopeSchema"];
 export type CreateProposalBatch = Schemas["CreateProposalBatchSchema"];
 export type ProposalBatchOut = Schemas["ProposalBatchOut"];
 export type ProposalItemOut = Schemas["ProposalItemOut"];
@@ -347,6 +350,17 @@ export interface ListNotesOptions {
   cursor?: string;
 }
 
+export interface BrowserRsdOptions {
+  /** Local study day, `YYYY-MM-DD`. */
+  date: string;
+  /** Lower recall fraction bound, 0..1. */
+  min?: number | null;
+  /** Upper recall fraction bound, 0..1. */
+  max?: number | null;
+  /** `include` matches estimates in range; `exclude` also matches nulls. */
+  mode?: "include" | "exclude";
+}
+
 export interface BrowserSearchOptions {
   query?: string;
   sort?: BrowserSort;
@@ -357,8 +371,18 @@ export interface BrowserSearchOptions {
   noteIds?: string[];
   /** Match text exactly instead of folding case. */
   caseSensitive?: boolean;
+  /** Derived RSD scope beside the query, never part of the grammar. */
+  rsd?: BrowserRsdOptions | null;
   /** Abort a superseded search so a stale response cannot land. */
   signal?: AbortSignal;
+}
+
+export interface BrowserCountsOptions {
+  query?: string;
+  /** Match text exactly instead of folding case. */
+  caseSensitive?: boolean;
+  /** Derived RSD scope; counts follow the same scope as the card list. */
+  rsd?: BrowserRsdOptions | null;
 }
 
 export interface StatsRangeOptions {
@@ -384,18 +408,18 @@ export interface GraphicsStatsOptions {
 export type ExportScope =
   | { kind: "collection" }
   | { kind: "deck"; deck_id: string; include_subdecks?: boolean }
-  | { kind: "search"; query: string }
+  | { kind: "search"; query: string; rsd?: RsdScope | null }
   | { kind: "notes"; note_guids?: string[]; note_ids?: string[] };
 
 export type DeckExportScope =
   | { kind: "deck"; deck_id: string; include_subdecks?: boolean }
-  | { kind: "search"; query: string }
+  | { kind: "search"; query: string; rsd?: RsdScope | null }
   | { kind: "notes"; note_guids?: string[]; note_ids?: string[] };
 
 export type CsvExportScope =
   | { kind: "collection" }
   | { kind: "deck"; deck_id: string; include_subdecks?: boolean }
-  | { kind: "search"; query: string }
+  | { kind: "search"; query: string; rsd?: RsdScope | null }
   | { kind: "notes"; note_guids?: string[]; note_ids?: string[] };
 
 export interface FsrsCardsClient {
@@ -519,7 +543,7 @@ export interface FsrsCardsClient {
 
   listNotes(options?: ListNotesOptions): Promise<NotePageOut>;
   searchBrowserCards(options?: BrowserSearchOptions): Promise<BrowserPageOut>;
-  getBrowserCounts(): Promise<BrowserCounts>;
+  getBrowserCounts(options?: BrowserCountsOptions): Promise<BrowserCounts>;
   createNote(body: NoteCreate): Promise<NoteOut>;
   getNote(noteId: string): Promise<NoteOut>;
   updateNote(noteId: string, body: NoteUpdate): Promise<NoteOut>;
@@ -789,6 +813,26 @@ export interface ClientOptions {
   fetch?: typeof fetch;
   authToken?: string;
   onUnauthorized?: (error: FsrsCardsApiError) => void;
+}
+
+/** Serialize a derived RSD scope onto a browser or counts request. */
+function appendRsdParams(
+  params: URLSearchParams,
+  rsd: BrowserRsdOptions | null | undefined,
+): void {
+  if (!rsd) {
+    return;
+  }
+  params.set("rsd_date", rsd.date);
+  if (rsd.min !== undefined && rsd.min !== null) {
+    params.set("rsd_min", String(rsd.min));
+  }
+  if (rsd.max !== undefined && rsd.max !== null) {
+    params.set("rsd_max", String(rsd.max));
+  }
+  if (rsd.mode !== undefined) {
+    params.set("rsd_mode", rsd.mode);
+  }
 }
 
 export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsClient {
@@ -1180,7 +1224,20 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     importNoteType: (body) =>
       call<NoteTypeOut>("/v1/import/note-type", jsonBody("POST", body)),
 
-    getBrowserCounts: () => call<BrowserCounts>("/v1/browser/counts"),
+    getBrowserCounts: (options = {}) => {
+      const params = new URLSearchParams();
+      if (options.query) {
+        params.set("query", options.query);
+      }
+      if (options.caseSensitive) {
+        params.set("case_sensitive", "true");
+      }
+      appendRsdParams(params, options.rsd);
+      const query = params.toString();
+      return call<BrowserCounts>(
+        query ? `/v1/browser/counts?${query}` : "/v1/browser/counts",
+      );
+    },
     listDecks: () => call<DeckOut[]>("/v1/decks"),
     getDeckCounts: () => call<DeckCounts[]>("/v1/decks/counts"),
     createDeck: (body) => call<DeckOut>("/v1/decks", jsonBody("POST", body)),
@@ -1204,6 +1261,7 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       if (options.caseSensitive) {
         params.set("case_sensitive", "true");
       }
+      appendRsdParams(params, options.rsd);
       return call<BrowserPageOut>(`/v1/browser/cards?${params.toString()}`, {
         signal: options.signal,
       });

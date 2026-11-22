@@ -4167,6 +4167,8 @@ export interface components {
             retrievability: number | null;
             /** Review Count */
             review_count: number;
+            /** Rsd */
+            rsd?: number | null;
             /** Sort Field */
             sort_field: string;
             /** Sort Field Name */
@@ -8287,6 +8289,27 @@ export interface components {
             /** Total Time Ms */
             total_time_ms: number;
         };
+        /**
+         * RsdScopeSchema
+         * @description The optional RSD condition carried by session and export scopes.
+         */
+        RsdScopeSchema: {
+            /** Max */
+            max?: number | null;
+            /** Min */
+            min?: number | null;
+            /**
+             * Mode
+             * @default include
+             * @enum {string}
+             */
+            mode: "include" | "exclude";
+            /**
+             * Target Date
+             * Format: date
+             */
+            target_date: string;
+        };
         /** ScopeSchema */
         ScopeSchema: {
             /** Card Ids */
@@ -8307,6 +8330,7 @@ export interface components {
             include_subdecks: boolean;
             /** Query */
             query?: string | null;
+            rsd?: components["schemas"]["RsdScopeSchema"] | null;
             /** Tag */
             tag?: string | null;
         };
@@ -8322,6 +8346,7 @@ export interface components {
              * @default
              */
             query: string;
+            rsd?: components["schemas"]["RsdScopeSchema"] | null;
         };
         /** SelectionNoteOut */
         SelectionNoteOut: {
@@ -10339,6 +10364,10 @@ export interface operations {
                 offset?: number;
                 note_ids?: string[] | null;
                 case_sensitive?: boolean;
+                rsd_date?: string | null;
+                rsd_min?: number | null;
+                rsd_max?: number | null;
+                rsd_mode?: ("include" | "exclude") | null;
             };
             header?: never;
             path?: never;
@@ -10368,7 +10397,14 @@ export interface operations {
     };
     browse_counts_v1_browser_counts_get: {
         parameters: {
-            query?: never;
+            query?: {
+                query?: string;
+                case_sensitive?: boolean;
+                rsd_date?: string | null;
+                rsd_min?: number | null;
+                rsd_max?: number | null;
+                rsd_mode?: ("include" | "exclude") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10382,6 +10418,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BrowserCountsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

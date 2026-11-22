@@ -389,6 +389,77 @@ describe("createFsrsCardsClient", () => {
     expect(url).toContain("case_sensitive=true");
   });
 
+  it("serializes an RSD scope on browser and counts requests", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const body = url.includes("/browser/counts")
+        ? { flags: {}, states: {}, today: {}, decks: {}, note_types: {} }
+        : { total: 0, offset: 0, limit: 100, items: [] };
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.searchBrowserCards({
+      query: "tag:geo",
+      rsd: { date: "2026-12-01", min: 0.4, max: 0.9, mode: "exclude" },
+    });
+    const cardsUrl = String(fetchMock.mock.calls[0][0]);
+    expect(cardsUrl).toContain("rsd_date=2026-12-01");
+    expect(cardsUrl).toContain("rsd_min=0.4");
+    expect(cardsUrl).toContain("rsd_max=0.9");
+    expect(cardsUrl).toContain("rsd_mode=exclude");
+
+    await client.getBrowserCounts({
+      query: "tag:geo",
+      caseSensitive: true,
+      rsd: { date: "2026-12-01", min: 0.5 },
+    });
+    const countsUrl = String(fetchMock.mock.calls[1][0]);
+    expect(countsUrl).toContain("/v1/browser/counts?");
+    expect(countsUrl).toContain("query=tag%3Ageo");
+    expect(countsUrl).toContain("case_sensitive=true");
+    expect(countsUrl).toContain("rsd_date=2026-12-01");
+    expect(countsUrl).toContain("rsd_min=0.5");
+    expect(countsUrl).not.toContain("rsd_max=");
+  });
+
+  it("carries an RSD condition in an export search scope", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ format_version: 2 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.exportJson({
+      scope: {
+        kind: "search",
+        query: "",
+        rsd: { target_date: "2026-12-01", min: 0.4, mode: "include" },
+      },
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/export/json",
+      expect.objectContaining({
+        body: JSON.stringify({
+          scope: {
+            kind: "search",
+            query: "",
+            rsd: { target_date: "2026-12-01", min: 0.4, mode: "include" },
+          },
+        }),
+      }),
+    );
+  });
+
   it("forwards an abort signal to the browser request", async () => {
     const controller = new AbortController();
     const fetchMock = vi.fn(async () =>

@@ -23,6 +23,8 @@ import {
   quoteValue,
   priorityTitle,
   rowAccent,
+  rsdCell,
+  rsdCellTitle,
   stateLabel,
   tagSearch,
   visibleColumns,
@@ -428,6 +430,8 @@ describe("browse search helpers", () => {
     expect(cellText(card, "reviews")).toBe("2");
     expect(cellText(card, "postponed")).toBe("0");
     expect(cellText(card, "retrievability")).toBe("87%");
+    expect(cellText(row({ rsd: 0.843187 }), "rsd")).toBe("84.32%");
+    expect(cellText(row({ rsd: null }), "rsd")).toBe("—");
     expect(cellText(card, "easyness")).toBe("10");
     expect(cellText(row({ interval_days: 3.5, stability: 1 }), "easyness")).toBe(
       "35",
@@ -469,6 +473,18 @@ describe("browse search helpers", () => {
     expect(cellText(card, "flag")).toBe("—");
     expect(cellText(row({ flag: 2 }), "flag")).toBe("Orange");
     expect(cellText(row({ difficulty: null }), "difficulty")).toBe("—");
+  });
+
+  it("formats the RSD cell and its exact tooltip", () => {
+    expect(rsdCell(row({ rsd: 0.843187 }))).toBe("84.32%");
+    expect(rsdCell(row({ rsd: null }))).toBe("—");
+    expect(rsdCellTitle(row({ rsd: 0.843187 }), "2026-12-01")).toContain(
+      "84.3187% on 2026-12-01",
+    );
+    expect(rsdCellTitle(row({ rsd: 0.843187 }), null)).toBeUndefined();
+    expect(rsdCellTitle(row({ rsd: null }), "2026-12-01")).toContain(
+      "No RSD estimate",
+    );
   });
 
   it("projects stored field markup to plain cell text", () => {

@@ -2110,6 +2110,17 @@
             "title": "Review Count",
             "type": "integer"
           },
+          "rsd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rsd"
+          },
           "sort_field": {
             "title": "Sort Field",
             "type": "string"
@@ -13570,6 +13581,56 @@
         "title": "ReviewsOut",
         "type": "object"
       },
+      "RsdScopeSchema": {
+        "description": "The optional RSD condition carried by session and export scopes.",
+        "properties": {
+          "max": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          },
+          "mode": {
+            "default": "include",
+            "enum": [
+              "include",
+              "exclude"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "target_date": {
+            "format": "date",
+            "title": "Target Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_date"
+        ],
+        "title": "RsdScopeSchema",
+        "type": "object"
+      },
       "ScopeSchema": {
         "properties": {
           "card_ids": {
@@ -13622,6 +13683,16 @@
             ],
             "title": "Query"
           },
+          "rsd": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RsdScopeSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "tag": {
             "anyOf": [
               {
@@ -13648,6 +13719,16 @@
             "default": "",
             "title": "Query",
             "type": "string"
+          },
+          "rsd": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RsdScopeSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -17736,6 +17817,79 @@
               "title": "Case Sensitive",
               "type": "boolean"
             }
+          },
+          {
+            "in": "query",
+            "name": "rsd_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rsd Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rsd_min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rsd Min"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rsd_max",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rsd Max"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rsd_mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "include",
+                    "exclude"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rsd Mode"
+            }
           }
         ],
         "responses": {
@@ -17774,6 +17928,101 @@
     "/v1/browser/counts": {
       "get": {
         "operationId": "browse_counts_v1_browser_counts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Query",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "case_sensitive",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Case Sensitive",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rsd_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rsd Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rsd_min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rsd Min"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rsd_max",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rsd Max"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rsd_mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "include",
+                    "exclude"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rsd Mode"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -17784,6 +18033,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [

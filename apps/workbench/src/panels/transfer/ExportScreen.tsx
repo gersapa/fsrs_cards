@@ -12,6 +12,7 @@ import type { SaveBinaryOptions } from "../../platform/types";
 import { getBrowseSelection } from "../../shell/browseSelection";
 import { deckPathLabel } from "../../shell/deckPath";
 import { usePlatform, useServices } from "../../shell/PanelServicesContext";
+import { describeRsd, rsdToScope } from "../../shell/rsd";
 import {
   grammarSavedSearches,
   loadSavedSearches,
@@ -185,6 +186,9 @@ export function ExportScreen({
         deckId,
         search,
         savedSearchQuery: selectedSavedSearch?.query ?? null,
+        savedSearchRsd: selectedSavedSearch?.rsd
+          ? rsdToScope(selectedSavedSearch.rsd)
+          : null,
         browseNoteIds,
         noteList,
       }),
@@ -228,6 +232,9 @@ export function ExportScreen({
     cards,
     fszc,
     mode: options.mode,
+    rsd: selectedSavedSearch?.rsd
+      ? describeRsd(selectedSavedSearch.rsd)
+      : null,
   };
 
   const summaryLoading =

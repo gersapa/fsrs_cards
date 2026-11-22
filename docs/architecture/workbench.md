@@ -232,15 +232,23 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   disabled and shows it. The left tree is always live; **Scope is removed**. A
   section-title reset clears the pin and both working fields. An external Browse search
   intent clears the pin and replaces both working fields.
-  Saved searches store `{ query: grammar, semantic?: meaning }`; **planned (ADR 0170)** an
-  optional `rsd` condition joins the record. Applying one replaces the
+  Saved searches store `{ query: grammar, semantic?: meaning, rsd? }`; an optional `rsd`
+  condition joins the record (ADR 0170). Applying one replaces the
   whole effective search. Transfer lists grammar-only saved searches as export scopes and
-  explains that semantic saved searches are Browse-only.
+  explains that semantic saved searches are Browse-only. The pin snapshots
+  `{ grammar, meaning, rsd }` together, so a pinned view keeps its target date; unpinning
+  folds the grammar and meaning back and clears the RSD condition with the rest.
   Keyword search reads the derived `browser_cards` projection (schema 28, ADRs 0076 and
   0077) and compiles the parsed grammar to portable SQL; only the returned page is
-  materialised. **Planned (ADR 0170):** RSD, predicted recall on a chosen study day, is the
-  one deliberate exception — a derived scope filter carried beside the grammar, never a
-  search term, because the FSRS engine evaluates it rather than SQL. The Python evaluator remains the semantic oracle and fallback, selectable
+  materialised. RSD, predicted recall on a chosen study day, is the
+  one deliberate exception: a derived scope filter carried beside the grammar
+  (`{ query, rsd }`), never a search term, because the FSRS engine evaluates it rather than
+  SQL. It is authored as a date-first filter row (target date, `%`/`0.x` bounds,
+  Include/Exclude), applies to the card page and its `total`, the filter strip's preview
+  count, and the scope-aware facet counts, and is cached per card per study day. The
+  **RSD (Recall at date)** column is hidden by default; it shows two-decimal percentages
+  (or `—` with no estimate), an exact-value tooltip with the target date and the
+  no-reviews caveat, and sorts only while a date is applied. The Python evaluator remains the semantic oracle and fallback, selectable
   per process with `FSRS_BROWSER_SEARCH_BACKEND=python`. A full-text index (SQLite FTS5
   trigram plus PostgreSQL `pg_trgm`) remains the documented escalation when collections
   exceed 250k cards or p95 stays above 250 ms; it was not needed for this slice and keeps
@@ -286,6 +294,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   anchor across consecutive Shift-clicks; an anchor in another facet falls back to adding
   the target only. Saved-search rows are whole-query macros: they replace the filter and
   ignore modifiers.
+  Sidebar facet counts follow the active scope: `GET /v1/browser/counts` takes the same
+  query, case sensitivity, and RSD condition as the card list and aggregates only the
+  passing cards, so the counts agree with the table. With no query and no RSD they are the
+  unchanged library-wide totals and collect no candidate ids.
   The **Filter** button beside the search form shows or hides a docked row builder
   (`panels/browse/elementFilter.ts`, `BrowseFilterStrip.tsx`, and
   `BrowseFilterManagerDialog.tsx`). The strip's chevron only collapses its row body; the
@@ -318,8 +330,8 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   can be set between 150px and 480px, and always leaves at least 240px for the table. The
   choice persists per browser profile under `fsrs-cards.browse.filter-width.v1`; with the
   separator focused, Left/Right adjust by 10px (Shift 40px) and Home/End jump to the limits.
-  The search box remains the source of truth for the SQL grammar. **Planned (ADR 0170):**
-  RSD is separate scope state beside that grammar, never a term in it. The frontend parser mirrors the tree-relevant
+  The search box remains the source of truth for the SQL grammar. RSD is separate scope
+  state beside that grammar, never a term in it. The frontend parser mirrors the tree-relevant
   backend grammar (implicit AND, `or`, parentheses, leading `-`, quotes) and the known
   facet values (deck, note type, tag, `is:`, `flag:`, the six Today buckets, and Untagged);
   terms it cannot represent stay as opaque text and are preserved, ANDed alongside the

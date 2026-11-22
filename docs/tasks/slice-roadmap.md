@@ -17,17 +17,16 @@ date: "2026-11-21"
   auth E2E (1/1), Rust tests (21/21), `cargo check` (isolated target directory, because a
   running dev instance held `target/debug`), the frozen backend build, and desktop smoke at
   schema 42.
-- **RSD — retention at a specific date (2026-11-21, active):** add an inactive-by-default
-  Browser column for predicted recall on a chosen study day and a date-first RSD filter
-  row. RSD is a derived scope filter, deliberately outside the SQL search grammar: the
-  same `{ query, rsd }` scope carries into counts, facet counts, search-scoped exports, and
-  sessions, saved searches store it, and a per-card cache keeps repeat work in
-  milliseconds. Design is decided in ADR 0170; the executable work order is the
-  [RSD delivery plan](rsd-delivery-plan.md) and
-  [the slice record](slices/2026-11-21-rsd-retention-at-specific-date.md); implementation
-  starts on `rsd-retention-at-specific-date`. Facet counts become scope-aware (query +
-  RSD), a deliberate change from today’s library-wide totals; with no query and no RSD
-  they equal today’s totals. No design decisions remain open.
+- **RSD — retention at a specific date (2026-11-22, delivered):** the inactive-by-default
+  Browser column for predicted recall on a chosen study day and the date-first RSD filter
+  row are implemented on `rsd-retention-at-specific-date`. RSD is a derived scope filter,
+  deliberately outside the SQL search grammar: the same `{ query, rsd }` scope carries into
+  counts, facet counts, search-scoped exports, and sessions, saved searches and pins store
+  it, and a per-card cache keeps repeat work in milliseconds. Design is ADR 0170; evidence
+  is in [the slice record](slices/2026-11-21-rsd-retention-at-specific-date.md) and the
+  [RSD delivery plan](rsd-delivery-plan.md). Facet counts are scope-aware (query + RSD);
+  with no query and no RSD they equal the library-wide totals. No design decisions remain
+  open.
 - **Browse filter row builder (2026-11-21):** the Browse toolbar's **Filter** button
   shows a docked row builder below the search fields. Rows combine with AND, each row has
   one Include/Exclude toggle, and one Include row is allowed per term (the picker marks a

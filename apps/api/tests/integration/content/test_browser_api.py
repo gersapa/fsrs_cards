@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -21,6 +21,7 @@ from fsrs_cards_api.modules.content.browser_sort import (
     browser_value_key,
     is_missing,
 )
+from fsrs_cards_api.modules.content.rsd import RsdCondition
 from fsrs_cards_api.modules.content.service import ContentService
 from tests.integration.content.search_corpus import (
     SORTS,
@@ -827,3 +828,363 @@ def test_field_sort_orders_by_a_note_field(client: TestClient) -> None:
         params={"sort": "field:"},
     )
     assert empty.status_code == 422
+
+
+# -- RSD (retrieval at a specified date) ------------------------------------
+
+
+def _rsd_cards(
+    client: TestClient,
+    context: AppContext,
+) -> tuple[list[dict[str, object]], UserId]:
+    seed_mixed_browser_corpus(client, context)
+    rows = client.get(
+        "/v1/browser/cards", params={"limit": 500}
+    ).json()["items"]
+    return rows, context.local_profile_id()
+
+
+def _expected_values(
+    context: AppContext,
+    user: UserId,
+    rows: list[dict[str, object]],
+    target: date,
+) -> dict[str, float | None]:
+    card_ids = [UUID(str(row["card_id"])) for row in rows]
+    condition = RsdCondition(target_day=target, min_fraction=0.0)
+    values = context.content_service.resolve_rsd(user, card_ids, condition)
+    return {str(key): value for key, value in values.items()}
+
+
+def test_no_rsd_leaves_rows_unchanged(client: TestClient) -> None:
+    response = client.get("/v1/browser/cards", params={"limit": 500})
+    assert response.status_code == 200, response.text
+    assert all(row["rsd"] is None for row in response.json()["items"])
+
+
+def test_include_rsd_selects_cards_inside_the_range(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    rows, user = _rsd_cards(client, context)
+    target = (context.clock.now_utc() + timedelta(days=30)).date()
+    values = _expected_values(context, user, rows, target)
+    present = {
+        card_id: value
+        for card_id, value in values.items()
+        if value is not None
+    }
+    assert present, "the mixed corpus must contain studied cards"
+    bound = (min(present.values()) + max(present.values())) / 2
+
+    response = client.get(
+        "/v1/browser/cards",
+        params={
+            "limit": 500,
+            "rsd_date": target.isoformat(),
+            "rsd_min": bound,
+        },
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    expected_ids = {
+        card_id for card_id, value in present.items() if value >= bound
+    }
+    assert {row["card_id"] for row in payload["items"]} == expected_ids
+    assert payload["total"] == len(expected_ids)
+    for row in payload["items"]:
+        assert row["rsd"] >= bound
+
+
+def test_exclude_rsd_matches_outside_and_null(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    rows, user = _rsd_cards(client, context)
+    target = (context.clock.now_utc() + timedelta(days=18)).date()
+    values = _expected_values(context, user, rows, target)
+    bound = 0.7
+
+    response = client.get(
+        "/v1/browser/cards",
+        params={
+            "limit": 500,
+            "rsd_date": target.isoformat(),
+            "rsd_min": bound,
+            "rsd_mode": "exclude",
+        },
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    expected_ids = {
+        card_id
+        for card_id, value in values.items()
+        if value is None or value < bound
+    }
+    assert {row["card_id"] for row in payload["items"]} == expected_ids
+    assert payload["total"] == len(expected_ids)
+    assert any(row["rsd"] is None for row in payload["items"])
+
+
+def test_rsd_pagination_covers_the_passing_set(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    rows, user = _rsd_cards(client, context)
+    target = (context.clock.now_utc() + timedelta(days=30)).date()
+    values = _expected_values(context, user, rows, target)
+    present = [value for value in values.values() if value is not None]
+    bound = (min(present) + max(present)) / 2
+    params = {
+        "limit": 2,
+        "rsd_date": target.isoformat(),
+        "rsd_min": bound,
+        "sort": "ascending_rsd",
+    }
+    first = client.get("/v1/browser/cards", params=params).json()
+    second = client.get(
+        "/v1/browser/cards", params={**params, "offset": 2}
+    ).json()
+    union = {row["card_id"] for row in first["items"] + second["items"]}
+    assert first["total"] == second["total"]
+    assert len(first["items"]) + len(second["items"]) == first["total"]
+    assert all(row["rsd"] >= bound for row in first["items"])
+    assert union == {
+        card_id
+        for card_id, value in values.items()
+        if value is not None and value >= bound
+    }
+
+
+def test_rsd_sort_is_full_precision_and_nulls_last(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    rows, user = _rsd_cards(client, context)
+    target = (context.clock.now_utc() + timedelta(days=25)).date()
+
+    ascending = client.get(
+        "/v1/browser/cards",
+        params={
+            "limit": 500,
+            "rsd_date": target.isoformat(),
+            "rsd_min": 0.0,
+            "sort": "ascending_rsd",
+        },
+    )
+    assert ascending.status_code == 200, ascending.text
+    present = [row["rsd"] for row in ascending.json()["items"]]
+    assert None not in present
+    assert present == sorted(present)
+
+    descending = client.get(
+        "/v1/browser/cards",
+        params={
+            "limit": 500,
+            "rsd_date": target.isoformat(),
+            "rsd_min": 0.0,
+            "sort": "descending_rsd",
+        },
+    )
+    assert descending.status_code == 200, descending.text
+    ordered = [row["rsd"] for row in descending.json()["items"]]
+    assert ordered == sorted(ordered, reverse=True)
+    _ = user
+
+
+def test_new_card_has_no_rsd_estimate(client: TestClient) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    created = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "Past target", "back": "Answer"},
+            "tags": [],
+        },
+    )
+    assert created.status_code == 201, created.text
+    card_id = created.json()["cards"][0]["card_id"]
+    response = client.get(
+        "/v1/browser/cards",
+        params={
+            "note_ids": [created.json()["note_id"]],
+            "rsd_date": "2000-01-01",
+            "rsd_min": 0.0,
+            "rsd_mode": "exclude",
+        },
+    )
+    assert response.status_code == 200, response.text
+    rows = {row["card_id"]: row for row in response.json()["items"]}
+    assert rows[card_id]["rsd"] is None
+
+
+def test_note_ids_combine_with_rsd(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    rows, user = _rsd_cards(client, context)
+    target = (context.clock.now_utc() + timedelta(days=30)).date()
+    note_id = str(rows[0]["note_id"])
+    response = client.get(
+        "/v1/browser/cards",
+        params={
+            "note_ids": [note_id],
+            "rsd_date": target.isoformat(),
+            "rsd_min": 0.0,
+            "rsd_mode": "exclude",
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert all(
+        row["note_id"] == note_id for row in response.json()["items"]
+    )
+    _ = user
+
+
+def test_invalid_rsd_combinations_are_rejected(client: TestClient) -> None:
+    assert (
+        client.get(
+            "/v1/browser/cards", params={"rsd_min": 0.5}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.get(
+            "/v1/browser/cards",
+            params={"rsd_date": "2026-12-01"},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.get(
+            "/v1/browser/cards",
+            params={"sort": "ascending_rsd"},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.get(
+            "/v1/browser/cards",
+            params={
+                "rsd_date": "2026-12-01",
+                "rsd_min": 0.8,
+                "rsd_max": 0.2,
+            },
+        ).status_code
+        == 422
+    )
+    assert (
+        client.get(
+            "/v1/browser/cards",
+            params={"rsd_date": "2026-12-01", "rsd_min": 1.5},
+        ).status_code
+        == 422
+    )
+
+
+# -- scope-aware facet counts -----------------------------------------------
+
+
+def _count_total(counts: dict[str, object]) -> int:
+    decks = counts["decks"]
+    assert isinstance(decks, dict)
+    return sum(int(value) for value in decks.values())
+
+
+def _table_total(client: TestClient, **params: object) -> int:
+    response = client.get(
+        "/v1/browser/cards", params={"limit": 500, **params}
+    )
+    assert response.status_code == 200, response.text
+    return int(response.json()["total"])
+
+
+def test_counts_without_scope_equal_the_library_total(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    _rsd_cards(client, context)
+    baseline = client.get("/v1/browser/counts").json()
+    empty = client.get(
+        "/v1/browser/counts", params={"query": ""}
+    ).json()
+    assert baseline == empty
+    assert _count_total(baseline) == _table_total(client)
+
+
+def test_counts_follow_a_query_scope(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    _rsd_cards(client, context)
+    for query in ("mixed", "alpha", "tag:mixed", "deckexact:Default"):
+        counts = client.get(
+            "/v1/browser/counts", params={"query": query}
+        ).json()
+        assert _count_total(counts) == _table_total(client, query=query)
+
+
+def test_counts_follow_an_rsd_scope(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    rows, user = _rsd_cards(client, context)
+    target = (context.clock.now_utc() + timedelta(days=30)).date()
+    values = _expected_values(context, user, rows, target)
+    present = [value for value in values.values() if value is not None]
+    bound = (min(present) + max(present)) / 2
+    params = {
+        "rsd_date": target.isoformat(),
+        "rsd_min": bound,
+    }
+    counts = client.get("/v1/browser/counts", params=params).json()
+    assert _count_total(counts) == _table_total(client, **params)
+
+
+def test_counts_follow_query_and_rsd_together(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    rows, user = _rsd_cards(client, context)
+    target = (context.clock.now_utc() + timedelta(days=30)).date()
+    params = {
+        "query": "reviewed",
+        "rsd_date": target.isoformat(),
+        "rsd_min": 0.0,
+        "rsd_mode": "exclude",
+    }
+    counts = client.get("/v1/browser/counts", params=params).json()
+    assert _count_total(counts) == _table_total(client, **params)
+    _ = user
+
+
+def test_counts_empty_passing_set_is_all_zero(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    _rsd_cards(client, context)
+    target = (context.clock.now_utc() + timedelta(days=60)).date()
+    params = {
+        "rsd_date": target.isoformat(),
+        "rsd_min": 1.0,
+        "rsd_max": 1.0,
+    }
+    assert _table_total(client, **params) == 0
+    counts = client.get("/v1/browser/counts", params=params).json()
+    assert _count_total(counts) == 0
+
+
+def test_counts_exclude_matches_null_cards(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    _rsd_cards(client, context)
+    target = (context.clock.now_utc() + timedelta(days=20)).date()
+    params = {
+        "rsd_date": target.isoformat(),
+        "rsd_min": 0.95,
+        "rsd_mode": "exclude",
+    }
+    counts = client.get("/v1/browser/counts", params=params).json()
+    assert _count_total(counts) == _table_total(client, **params)

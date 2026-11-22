@@ -9,6 +9,11 @@
  */
 
 import { profileStorage } from "../../shell/profileStorage";
+import {
+  describeRsd,
+  normalizeRsd,
+  type RsdCondition,
+} from "../../shell/rsd";
 import { quoteValue } from "../../shell/searchSyntax";
 
 export const FILTER_STORAGE_KEY = "fsrs-cards.browse.filter-draft.v1";
@@ -39,6 +44,7 @@ export const FILTER_TERM_KEYS = [
   "postpones",
   "lastReview",
   "nextReview",
+  "rsd",
 ] as const;
 
 export type FilterTerm = (typeof FILTER_TERM_KEYS)[number];
@@ -72,6 +78,7 @@ export const FILTER_TERMS: readonly FilterTermSpec[] = [
   { key: "postpones", label: "Postpones", group: "Ranges" },
   { key: "lastReview", label: "Last review", group: "Dates" },
   { key: "nextReview", label: "Due date", group: "Dates" },
+  { key: "rsd", label: "RSD (Recall at date)", group: "Dates" },
 ];
 
 const TERM_BY_KEY = new Map<FilterTerm, FilterTermSpec>(
@@ -112,6 +119,10 @@ export function isDateTerm(term: FilterTerm | null): boolean {
   return term === "lastReview" || term === "nextReview";
 }
 
+export function isRsdTerm(term: FilterTerm | null): boolean {
+  return term === "rsd";
+}
+
 export function isDurationTerm(term: FilterTerm | null): boolean {
   return term === "stability" || term === "interval";
 }
@@ -129,6 +140,8 @@ export interface FilterRow {
   dateMin: string;
   dateMax: string;
   unit: "percent" | "fraction";
+  /** RSD target study day, `YYYY-MM-DD`; unused by other terms. */
+  rsdDate: string;
 }
 
 let rowSequence = 0;
@@ -155,6 +168,7 @@ export function newFilterRow(
     dateMin: "",
     dateMax: "",
     unit: "percent",
+    rsdDate: "",
   };
 }
 
@@ -197,6 +211,12 @@ export function rowIsEffective(row: FilterRow): boolean {
     return row.dateMode === "relative"
       ? row.min.trim() !== "" || row.max.trim() !== ""
       : row.dateMin.trim() !== "" || row.dateMax.trim() !== "";
+  }
+  if (isRsdTerm(row.term)) {
+    return (
+      isIsoDate(row.rsdDate.trim()) &&
+      (row.min.trim() !== "" || row.max.trim() !== "")
+    );
   }
   return false;
 }
@@ -385,12 +405,57 @@ function validateDateRow(row: FilterRow): string | null {
 export function validateFilterRows(rows: FilterRow[]): FilterRowValidation {
   const errors: Record<string, string> = {};
   for (const row of rows) {
-    const error = validateRangeRow(row) ?? validateDateRow(row);
+    const error =
+      validateRangeRow(row) ??
+      validateDateRow(row) ??
+      validateRsdRow(row);
     if (error !== null) {
       errors[row.id] = error;
     }
   }
   return { valid: Object.keys(errors).length === 0, errors };
+}
+
+function rsdFraction(row: FilterRow, raw: string): number | null {
+  const parsed = parseNumber(raw);
+  if (parsed === null) {
+    return null;
+  }
+  return row.unit === "percent" ? parsed / 100 : parsed;
+}
+
+function validateRsdRow(row: FilterRow): string | null {
+  if (row.term !== "rsd") {
+    return null;
+  }
+  if (!isIsoDate(row.rsdDate.trim())) {
+    return "Choose a target date.";
+  }
+  const min = row.min.trim() === "" ? null : rsdFraction(row, row.min);
+  const max = row.max.trim() === "" ? null : rsdFraction(row, row.max);
+  if (row.min.trim() !== "" && min === null) {
+    return "Enter a number.";
+  }
+  if (row.max.trim() !== "" && max === null) {
+    return "Enter a number.";
+  }
+  if (min === null && max === null) {
+    return "Set at least one bound.";
+  }
+  if (min !== null && (min < 0 || min > 1)) {
+    return row.unit === "percent"
+      ? "Use a percentage from 0 to 100."
+      : "Use a fraction from 0 to 1.";
+  }
+  if (max !== null && (max < 0 || max > 1)) {
+    return row.unit === "percent"
+      ? "Use a percentage from 0 to 100."
+      : "Use a fraction from 0 to 1.";
+  }
+  if (min !== null && max !== null && min > max) {
+    return "Minimum must be at most the maximum.";
+  }
+  return null;
 }
 
 export interface FilterRowWarning {
@@ -439,7 +504,7 @@ export function duplicateRowWarning(
       };
     }
   }
-  for (const term of ["suspended", "buried"] as const) {
+  for (const term of ["suspended", "buried", "rsd"] as const) {
     const count = rows.filter((row) => row.term === term).length;
     if (count > 1) {
       return {
@@ -461,7 +526,7 @@ export function termOptionDisabled(
   row: FilterRow,
   term: FilterTerm,
 ): boolean {
-  if (isBooleanTerm(term)) {
+  if (isBooleanTerm(term) || isRsdTerm(term)) {
     return rows.some(
       (other) => other.id !== row.id && other.term === term,
     );
@@ -1171,6 +1236,11 @@ export function describeFilterRows(rows: FilterRow[]): string[] {
           )}`,
         );
       }
+    } else if (isRsdTerm(row.term)) {
+      const condition = rsdFromRow(row);
+      if (condition !== null) {
+        chips.push(describeRsd(condition));
+      }
     }
   }
   return chips;
@@ -1178,6 +1248,60 @@ export function describeFilterRows(rows: FilterRow[]): string[] {
 
 export function countFilterRows(rows: FilterRow[]): number {
   return rows.filter(rowIsEffective).length;
+}
+
+// --- RSD ---------------------------------------------------------------------
+
+/** The RSD condition one row represents, or null when it is incomplete. */
+export function rsdFromRow(row: FilterRow): RsdCondition | null {
+  if (!isRsdTerm(row.term) || !rowIsEffective(row)) {
+    return null;
+  }
+  return normalizeRsd({
+    targetDate: row.rsdDate.trim(),
+    min: row.min.trim() === "" ? null : rsdFraction(row, row.min),
+    max: row.max.trim() === "" ? null : rsdFraction(row, row.max),
+    mode: row.mode,
+  });
+}
+
+/** The applied RSD condition from the filter rows (one condition per scope). */
+export function rsdFromRows(rows: FilterRow[]): RsdCondition | null {
+  for (const row of rows) {
+    const condition = rsdFromRow(row);
+    if (condition !== null) {
+      return condition;
+    }
+  }
+  return null;
+}
+
+function percentText(fractionValue: number | null): string {
+  if (fractionValue === null) {
+    return "";
+  }
+  return String(Number((fractionValue * 100).toFixed(4)));
+}
+
+/**
+ * Replace the single RSD row with a condition, or remove it when null.
+ * Used when loading a saved search/pin into the draft rows.
+ */
+export function rowsWithRsd(
+  rows: FilterRow[],
+  rsd: RsdCondition | null,
+): FilterRow[] {
+  const without = rows.filter((row) => !isRsdTerm(row.term));
+  if (rsd === null) {
+    return without.length > 0 ? without : [newFilterRow(null)];
+  }
+  const row = newFilterRow("rsd");
+  row.rsdDate = rsd.targetDate;
+  row.mode = rsd.mode;
+  row.unit = "percent";
+  row.min = percentText(rsd.min);
+  row.max = percentText(rsd.max);
+  return [...without, row];
 }
 
 // --- deck context ------------------------------------------------------------
@@ -1269,6 +1393,7 @@ function normalizeRow(value: unknown): FilterRow | null {
     dateMin: text(record.dateMin),
     dateMax: text(record.dateMax),
     unit: record.unit === "fraction" ? "fraction" : "percent",
+    rsdDate: text(record.rsdDate),
   };
 }
 

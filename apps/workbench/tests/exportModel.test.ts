@@ -74,6 +74,52 @@ describe("export formats and scopes", () => {
     });
   });
 
+  it("carries a saved search's RSD scope read-only", () => {
+    const rsd = {
+      target_date: "2026-12-01",
+      min: 0.4,
+      max: 0.8,
+      mode: "include" as const,
+    };
+    const base = {
+      kind: "saved_search" as const,
+      deckId: "",
+      search: "",
+      savedSearchQuery: "tag:boards",
+      savedSearchRsd: rsd,
+      browseNoteIds: [],
+      noteList: "",
+    };
+    expect(resolveExportScope(base)).toEqual({
+      kind: "search",
+      query: "tag:boards",
+      rsd,
+    });
+    expect(
+      resolveExportScope({ ...base, savedSearchQuery: "" }),
+    ).toEqual({ kind: "search", query: "", rsd });
+    expect(
+      resolveExportScope({ ...base, savedSearchQuery: null, savedSearchRsd: null }),
+    ).toBeNull();
+  });
+
+  it("adds an RSD line to the summary", () => {
+    const data: ExportSummaryData = {
+      fsz: null,
+      deckNotes: 12,
+      notes: null,
+      cards: null,
+      fszc: null,
+      mode: "full",
+      rsd: "RSD 2026-12-01: 40%–80%",
+    };
+    expect(exportSummaryLines("fszd", data)).toEqual([
+      "12 notes in scope",
+      "Adds note types, decks, scheduling, history, and referenced media.",
+      "Also filters by RSD 2026-12-01: 40%–80%.",
+    ]);
+  });
+
   it("returns null for an incomplete scope", () => {
     const empty = {
       kind: "deck" as const,

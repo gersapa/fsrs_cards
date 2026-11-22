@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -13,6 +14,7 @@ from fsrs_core.kernel.ids import UserId
 from fsrs_cards_api.modules.content.browser_settings import (
     BrowserSettingsPatch,
 )
+from fsrs_cards_api.modules.content.errors import InvalidSearch
 from fsrs_cards_api.modules.content.models import (
     BrowserPage,
     BrowserRow,
@@ -31,6 +33,7 @@ from fsrs_cards_api.modules.content.models import (
     UpdateNoteCommand,
     WeightProfile,
 )
+from fsrs_cards_api.modules.content.rsd import RsdCondition
 from fsrs_cards_api.modules.content.schemas import (
     BrowserCountsOut,
     BrowserPageOut,
@@ -232,6 +235,7 @@ def _browser_row_out(row: BrowserRow) -> BrowserRowOut:
         ],
         time_average_seconds=row.time_average_seconds,
         retrievability=row.retrievability,
+        rsd=row.rsd,
         due_day=row.due_day,
         days_until_due=row.days_until_due,
     )
@@ -243,6 +247,32 @@ def _browser_page_out(page: BrowserPage) -> BrowserPageOut:
         offset=page.offset,
         limit=page.limit,
         items=[_browser_row_out(row) for row in page.items],
+    )
+
+
+def _parse_rsd(
+    rsd_date: date | None,
+    rsd_min: float | None,
+    rsd_max: float | None,
+    rsd_mode: Literal["include", "exclude"] | None,
+) -> RsdCondition | None:
+    """Validate the optional RSD parts into one condition.
+
+    RSD is a scope beside the query, never search grammar; every part without a
+    target date is a malformed request, and a date without a bound selects
+    nothing.
+    """
+    if rsd_date is None:
+        if rsd_min is not None or rsd_max is not None or rsd_mode is not None:
+            raise InvalidSearch("RSD requires a target date.")
+        return None
+    if rsd_min is None and rsd_max is None:
+        raise InvalidSearch("RSD requires at least one bound.")
+    return RsdCondition(
+        target_day=rsd_date,
+        min_fraction=rsd_min,
+        max_fraction=rsd_max,
+        mode=rsd_mode or "include",
     )
 
 
@@ -644,8 +674,22 @@ def list_notes(
 
 
 @router.get("/browser/counts", response_model=BrowserCountsOut)
-def browse_counts(user: UserDep, service: ServiceDep) -> BrowserCountsOut:
-    counts = service.browse_counts(user)
+def browse_counts(
+    user: UserDep,
+    service: ServiceDep,
+    query: str = "",
+    case_sensitive: bool = False,
+    rsd_date: date | None = None,
+    rsd_min: Annotated[float | None, Query(ge=0, le=1)] = None,
+    rsd_max: Annotated[float | None, Query(ge=0, le=1)] = None,
+    rsd_mode: Literal["include", "exclude"] | None = None,
+) -> BrowserCountsOut:
+    counts = service.browse_counts(
+        user,
+        query=query,
+        case_sensitive=case_sensitive,
+        rsd=_parse_rsd(rsd_date, rsd_min, rsd_max, rsd_mode),
+    )
     return BrowserCountsOut(
         flags=dict(counts.flags),
         states=dict(counts.states),
@@ -666,6 +710,10 @@ def browse_cards(
     offset: Annotated[int, Query(ge=0)] = 0,
     note_ids: Annotated[list[UUID] | None, Query(max_length=200)] = None,
     case_sensitive: bool = False,
+    rsd_date: date | None = None,
+    rsd_min: Annotated[float | None, Query(ge=0, le=1)] = None,
+    rsd_max: Annotated[float | None, Query(ge=0, le=1)] = None,
+    rsd_mode: Literal["include", "exclude"] | None = None,
 ) -> BrowserPageOut:
     page = service.browse_cards(
         user,
@@ -680,6 +728,7 @@ def browse_cards(
             else tuple(dict.fromkeys(note_ids))
         ),
         case_sensitive=case_sensitive,
+        rsd=_parse_rsd(rsd_date, rsd_min, rsd_max, rsd_mode),
     )
     return _browser_page_out(page)
 

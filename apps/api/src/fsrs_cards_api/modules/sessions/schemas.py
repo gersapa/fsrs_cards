@@ -9,6 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from fsrs_cards_api.modules.content.models import CardContent, TemplateSegment
+from fsrs_cards_api.modules.content.schemas import RsdScopeSchema
 
 from .models import ReviewSession, ReviewStream, SessionState
 
@@ -22,6 +23,8 @@ class ScopeSchema(BaseModel):
     include_new: bool = True
     # Browser search grammar; a parent ``tag:`` also matches descendants.
     query: str | None = Field(default=None, max_length=500)
+    # Derived RSD scope beside the query; never part of the grammar.
+    rsd: RsdScopeSchema | None = None
 
 
 class SessionSettingsSchema(BaseModel):

@@ -54,9 +54,14 @@ MISSING_RULES: dict[str, MissingRule] = {
     "card": MissingRule("blank", "template_name", "template_name_fold"),
     "card_type": MissingRule("blank", "template_name", "template_name_fold"),
     "note_type": MissingRule("blank", "note_type_name", "note_type_name_fold"),
+    "rsd": MissingRule("null", "rsd", "rsd"),
 }
 
 SPECIAL_SORTS = frozenset({"easyness", "time_average"})
+
+# RSD sorts embed their direction in the key name. They are handled in Python
+# after the values are resolved, never by the SQL grammar compiler.
+RSD_SORTS = frozenset({"ascending_rsd", "descending_rsd"})
 
 NEVER_MISSING_SORTS = frozenset(
     {
@@ -75,10 +80,16 @@ def has_missing_policy(sort: str) -> bool:
     """Whether this sort distinguishes rows with no value."""
     return (
         sort == "relevance"
+        or sort in RSD_SORTS
         or sort.startswith("field:")
         or sort in SPECIAL_SORTS
         or sort in MISSING_RULES
     )
+
+
+def _normalized_sort(sort: str) -> str:
+    """Map a direction-carrying RSD key onto its value key."""
+    return "rsd" if sort in RSD_SORTS else sort
 
 
 def is_missing(row: Any, sort: str) -> bool:
@@ -89,6 +100,7 @@ def is_missing(row: Any, sort: str) -> bool:
     """
     if sort == "relevance":
         sort = "sort_field"
+    sort = _normalized_sort(sort)
     if sort.startswith("field:"):
         value = row.fields.get(sort.split(":", 1)[1])
         return value is None or value == ""
@@ -124,6 +136,7 @@ def browser_value_key(row: Any, sort: str) -> Any:
     with present rows; the missing partition is applied afterwards.
     """
     tie = str(row.note_id), row.template_ordinal, str(row.card_id)
+    sort = _normalized_sort(sort)
     if sort.startswith("field:"):
         name = sort.split(":", 1)[1]
         return (row.fields.get(name, "").casefold(), *tie)
@@ -174,6 +187,8 @@ def browser_value_key(row: Any, sort: str) -> Any:
         return (_number(row.difficulty), *tie)
     if sort == "stability":
         return (_number(row.stability), *tie)
+    if sort == "rsd":
+        return (_number(getattr(row, "rsd", None)), *tie)
     if sort == "priority":
         return (row.priority_average, *tie)
     if sort == "flag":
@@ -201,6 +216,10 @@ def sort_browser_rows(
     sort-field missing rule inside each rank.
     """
     reverse = direction == "desc"
+    if sort == "descending_rsd":
+        reverse = True
+    elif sort == "ascending_rsd":
+        reverse = False
     value_sort = "sort_field" if rank is not None else sort
     rows.sort(
         key=lambda row: browser_value_key(row, value_sort),

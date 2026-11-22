@@ -5,6 +5,7 @@
  */
 
 import { profileStorage } from "./profileStorage";
+import { normalizeRsd, type RsdCondition } from "./rsd";
 
 export interface SavedSearch {
   name: string;
@@ -15,6 +16,8 @@ export interface SavedSearch {
    * saved search with a meaning is a Browse-only view.
    */
   semantic?: string;
+  /** Optional derived RSD scope stored beside the query. */
+  rsd?: RsdCondition;
 }
 
 const SEARCHES_KEY = "fsrs-cards.browse.saved-searches";
@@ -52,10 +55,12 @@ export function normalizeSavedSearches(value: unknown): SavedSearch[] {
       typeof candidate.semantic === "string"
         ? candidate.semantic.trim()
         : "";
+    const rsd = normalizeRsd(candidate.rsd);
     searches.push({
       name,
       query: candidate.query.trim(),
       ...(semantic === "" ? {} : { semantic }),
+      ...(rsd === null ? {} : { rsd }),
     });
   }
   return searches;
@@ -92,6 +97,7 @@ export function addSavedSearch(
   name: string,
   query: string,
   semantic = "",
+  rsd: RsdCondition | null = null,
 ): SavedSearch[] {
   const trimmed = name.trim();
   if (trimmed === "") {
@@ -99,12 +105,14 @@ export function addSavedSearch(
   }
   const without = searches.filter((search) => search.name !== trimmed);
   const meaning = semantic.trim();
+  const condition = normalizeRsd(rsd);
   return [
     ...without,
     {
       name: trimmed,
       query: query.trim(),
       ...(meaning === "" ? {} : { semantic: meaning }),
+      ...(condition === null ? {} : { rsd: condition }),
     },
   ];
 }

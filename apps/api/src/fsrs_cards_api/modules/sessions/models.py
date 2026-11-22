@@ -13,6 +13,7 @@ from fsrs_core.kernel.ids import CardId, ReviewLogId, UserId
 from fsrs_core.kernel.study_day import StudyDay
 
 from fsrs_cards_api.modules.content.models import CardContent, CardFilter
+from fsrs_cards_api.modules.content.rsd import RsdCondition
 
 from .errors import InvalidSessionSettings
 
@@ -40,6 +41,8 @@ class SessionScope:
     # Browser search expression, resolved by the content service. Unlike
     # ``tag`` (exact match), ``tag:parent`` also selects descendant tags.
     query: str | None = None
+    # Derived RSD scope stored beside the query; older scope JSON lacks it.
+    rsd: RsdCondition | None = None
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -51,6 +54,7 @@ class SessionScope:
             "card_ids": [str(card_id) for card_id in self.card_ids],
             "include_new": self.include_new,
             "query": self.query,
+            "rsd": self.rsd.to_json() if self.rsd is not None else None,
         }
 
     def to_card_filter(self) -> CardFilter:
@@ -61,10 +65,12 @@ class SessionScope:
             group_id=self.group_id,
             card_ids=self.card_ids,
             query=self.query,
+            rsd=self.rsd,
         )
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> SessionScope:
+        rsd_data = data.get("rsd")
         return cls(
             deck_ids=tuple(UUID(str(value)) for value in data.get("deck_ids", ())),
             include_subdecks=bool(data.get("include_subdecks", True)),
@@ -75,6 +81,11 @@ class SessionScope:
             ),
             include_new=bool(data.get("include_new", True)),
             query=str(data["query"]) if data.get("query") else None,
+            rsd=(
+                RsdCondition.from_json(rsd_data)
+                if isinstance(rsd_data, Mapping)
+                else None
+            ),
         )
 
 

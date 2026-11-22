@@ -3207,16 +3207,64 @@ class SqlBrowserRepository:
         user_id: UserId,
         expression: SearchExpression,
         context: BrowserSearchContext,
+        *,
+        note_ids: frozenset[UUID] | None = None,
     ) -> tuple[UUID, ...] | None:
         predicate = compile_search(expression, context)
         if predicate is None:
             return None
         rows = self._session.execute(
             select(browser_cards.c.card_id).where(
-                *self._search_conditions(user_id, predicate, None),
+                *self._search_conditions(user_id, predicate, note_ids),
             )
         ).scalars()
         return tuple(rows)
+
+    def ordered_card_ids_for_search(
+        self,
+        user_id: UserId,
+        expression: SearchExpression,
+        context: BrowserSearchContext,
+        *,
+        sort: str,
+        direction: str,
+        note_ids: frozenset[UUID] | None = None,
+        relevance_order: Sequence[UUID] | None = None,
+    ) -> tuple[UUID, ...] | None:
+        """Every matching card id in the requested SQL order.
+
+        The RSD path resolves the full passing set before paging, so it needs
+        the same ordering the normal page query would produce without a limit.
+        """
+        predicate = compile_search(expression, context)
+        if predicate is None:
+            return None
+        from_clause = self._search_from(sort)
+        conditions = self._search_conditions(user_id, predicate, note_ids)
+        dialect = self._session.get_bind().dialect.name
+        rows = self._session.execute(
+            select(browser_cards.c.card_id)
+            .select_from(from_clause)
+            .where(*conditions)
+            .order_by(
+                *compile_order(
+                    sort,
+                    direction,
+                    context,
+                    dialect,
+                    relevance_order,
+                )
+            )
+        ).scalars()
+        return tuple(rows)
+
+    def records_for_ids(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+    ) -> tuple[BrowserRecord, ...]:
+        """Project browser records for the given ids, preserving their order."""
+        return self._browser_records_for_ids(user_id, card_ids)
 
     def aggregate_counts(
         self,
@@ -3226,24 +3274,37 @@ class SqlBrowserRepository:
         today_start: datetime,
         tomorrow_start: datetime,
         yesterday_start: datetime,
+        card_ids: Sequence[UUID] | None = None,
     ) -> BrowserAggregateCounts:
         today_iso = today.isoformat()
-        base = (
-            select(
-                browser_cards.c.state.label("state"),
-                browser_cards.c.due.label("due"),
-                browser_cards.c.last_review.label("last_review"),
-                browser_cards.c.created_at.label("created_at"),
-                browser_cards.c.updated_at.label("updated_at"),
-                browser_cards.c.flag.label("flag"),
-                browser_cards.c.suspended.label("suspended"),
-                browser_cards.c.burial_until.label("until_day"),
-                browser_cards.c.deck_id.label("deck_id"),
-                browser_cards.c.note_type_id.label("note_type_id"),
-            )
-            .where(browser_cards.c.user_id == user_id)
-            .subquery()
-        )
+        base_query = select(
+            browser_cards.c.state.label("state"),
+            browser_cards.c.due.label("due"),
+            browser_cards.c.last_review.label("last_review"),
+            browser_cards.c.created_at.label("created_at"),
+            browser_cards.c.updated_at.label("updated_at"),
+            browser_cards.c.flag.label("flag"),
+            browser_cards.c.suspended.label("suspended"),
+            browser_cards.c.burial_until.label("until_day"),
+            browser_cards.c.deck_id.label("deck_id"),
+            browser_cards.c.note_type_id.label("note_type_id"),
+        ).where(browser_cards.c.user_id == user_id)
+        if card_ids is not None:
+            if not card_ids:
+                base_query = base_query.where(false())
+            else:
+                ids = list(card_ids)
+                base_query = base_query.where(
+                    or_(
+                        *(
+                            browser_cards.c.card_id.in_(
+                                ids[index : index + 400]
+                            )
+                            for index in range(0, len(ids), 400)
+                        )
+                    )
+                )
+        base = base_query.subquery()
         suspended = base.c.suspended.is_(True)
         buried = and_(
             base.c.until_day.is_not(None),

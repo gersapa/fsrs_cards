@@ -2,6 +2,7 @@ import type { TagOut } from "@fsrs-cards/api-client";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { buildTagTree, type TagTreeNode } from "../../shell/tagTree";
+import type { RsdCondition } from "../../shell/rsd";
 import { buildDeckTree, type DeckTreeNode } from "./browseDeckTree";
 import {
   buildFilterFragment,
@@ -18,9 +19,11 @@ import {
   isDateTerm,
   isDurationTerm,
   isRangeTerm,
+  isRsdTerm,
   newFilterRow,
   orderDeckTreeForCurrent,
   parseDuration,
+  rsdFromRows,
   termOptionDisabled,
   validateFilterRows,
   type FilterRow,
@@ -122,13 +125,19 @@ export interface BrowseFilterStripProps {
   onApply(rows: FilterRow[], fragment: string): void;
   onClear(): void;
   onOpenSaved(): void;
-  previewCount(fragment: string, signal: AbortSignal): Promise<number | null>;
+  previewCount(
+    fragment: string,
+    rsd: RsdCondition | null,
+    signal: AbortSignal,
+  ): Promise<number | null>;
   rowLimit: number;
   deckPaths: string[];
   tags: TagOut[];
   currentDeckPath: string | null;
   noteTypes: Array<{ key: string; name: string }>;
   priorityLabels: Array<{ priority: number; label: string }>;
+  /** Default target day when an RSD row is added. */
+  rsdDefaultDate: string;
 }
 
 export function BrowseFilterStrip({
@@ -144,6 +153,7 @@ export function BrowseFilterStrip({
   currentDeckPath,
   noteTypes,
   priorityLabels,
+  rsdDefaultDate,
 }: BrowseFilterStripProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [openPicker, setOpenPicker] = useState<string | null>(null);
@@ -157,6 +167,7 @@ export function BrowseFilterStrip({
 
   const validation = useMemo(() => validateFilterRows(rows), [rows]);
   const fragment = useMemo(() => buildFilterFragment(rows), [rows]);
+  const rsd = useMemo(() => rsdFromRows(rows), [rows]);
   const duplicate = useMemo(() => duplicateRowWarning(rows), [rows]);
   const activeCount = useMemo(() => countFilterRows(rows), [rows]);
   const priorities = useMemo(() => priorityOptions(priorityLabels), [priorityLabels]);
@@ -239,7 +250,7 @@ export function BrowseFilterStrip({
     const controller = new AbortController();
     setCounting(true);
     const timer = window.setTimeout(() => {
-      previewCount(fragment, controller.signal)
+      previewCount(fragment, rsd, controller.signal)
         .then((next) => {
           if (!controller.signal.aborted) {
             setCount(next);
@@ -257,7 +268,7 @@ export function BrowseFilterStrip({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [fragment, previewCount, validation.valid]);
+  }, [fragment, previewCount, rsd, validation.valid]);
 
   function updateRow(id: string, patch: Partial<FilterRow>): void {
     onRowsChange(
@@ -307,7 +318,7 @@ export function BrowseFilterStrip({
     const existing = rows.find(
       (item) =>
         item.term === term &&
-        (item.mode === "include" || isBooleanTerm(term)),
+        (item.mode === "include" || isBooleanTerm(term) || isRsdTerm(term)),
     );
     if (existing === undefined) {
       return;
@@ -351,11 +362,15 @@ export function BrowseFilterStrip({
             return;
           }
           onRowsChange(
-            rows.map((item) =>
-              item.id === row.id
-                ? changeRowTerm(item, term, currentDeckPath)
-                : item,
-            ),
+            rows.map((item) => {
+              if (item.id !== row.id) {
+                return item;
+              }
+              const next = changeRowTerm(item, term, currentDeckPath);
+              return term === "rsd"
+                ? { ...next, rsdDate: rsdDefaultDate }
+                : next;
+            }),
           );
           if (term === "tag") {
             setPickerSearch("");
@@ -717,6 +732,71 @@ export function BrowseFilterStrip({
     return null;
   }
 
+  function renderRsd(row: FilterRow) {
+    return (
+      <span className={styles.dateValues}>
+        <span className={styles.rangeLine}>
+          <input
+            className={styles.rangeInput}
+            type="date"
+            value={row.rsdDate}
+            aria-label="RSD target date"
+            data-testid="browse-filter-rsd-date"
+            onChange={(event) =>
+              updateRow(row.id, { rsdDate: event.target.value })
+            }
+          />
+          <span>estimates on that day</span>
+        </span>
+        <span className={styles.rangeLine}>
+          <input
+            className={styles.rangeInput}
+            value={row.min}
+            placeholder="Any"
+            aria-label="RSD minimum recall"
+            data-testid="browse-filter-rsd-min"
+            onChange={(event) => updateRow(row.id, { min: event.target.value })}
+          />
+          <span>to</span>
+          <input
+            className={styles.rangeInput}
+            value={row.max}
+            placeholder="Any"
+            aria-label="RSD maximum recall"
+            data-testid="browse-filter-rsd-max"
+            onChange={(event) => updateRow(row.id, { max: event.target.value })}
+          />
+          <select
+            className={styles.unitSelect}
+            aria-label="RSD recall unit"
+            value={row.unit}
+            onChange={(event) => {
+              const nextUnit =
+                event.target.value === "fraction" ? "fraction" : "percent";
+              updateRow(row.id, {
+                unit: nextUnit,
+                min: retentionConvert(row.min, nextUnit),
+                max: retentionConvert(row.max, nextUnit),
+              });
+            }}
+          >
+            <option value="percent">%</option>
+            <option value="fraction">0.x</option>
+          </select>
+        </span>
+        <span className={styles.unitHint}>
+          Uses each card&apos;s stability at that date and assumes no reviews
+          before it.
+        </span>
+        {row.mode === "exclude" ? (
+          <span className={styles.unitHint}>
+            Cards with no estimate match this exclusion.
+          </span>
+        ) : null}
+      </span>
+    );
+  }
+
   function renderRange(row: FilterRow) {
     if (row.term === "priority") {
       return (
@@ -925,6 +1005,9 @@ export function BrowseFilterStrip({
     }
     if (isCategoricalTerm(row.term)) {
       return renderChips(row);
+    }
+    if (isRsdTerm(row.term)) {
+      return renderRsd(row);
     }
     if (isBooleanTerm(row.term)) {
       return (

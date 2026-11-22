@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
+import { reviewCard } from "./support/sessions";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -350,4 +351,118 @@ test("the term picker keeps one Include row per term and allows a donut", async 
 
   await extra.getByTestId("browse-filter-remove").click();
   await expect(rows).toHaveCount(3);
+});
+
+test("RSD row filters null estimates, persists, and sorts with a date", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const stamp = Date.now();
+  const tag = `rsd-${stamp}`;
+  const studiedFront = `RSD studied ${stamp}`;
+  const newFront = `RSD new ${stamp}`;
+  const deck = ((await (await request.get("/v1/decks")).json()) as Array<{
+    deck_id: string;
+  }>)[0]!;
+
+  const create = async (front: string): Promise<string> => {
+    const response = await request.post("/v1/notes", {
+      data: {
+        note_type: "basic",
+        deck_id: deck.deck_id,
+        fields: { front, back: "A" },
+        tags: [tag],
+      },
+    });
+    expect(response.ok()).toBeTruthy();
+    const body = (await response.json()) as {
+      cards: Array<{ card_id: string }>;
+    };
+    return body.cards[0]!.card_id;
+  };
+  const studiedCard = await create(studiedFront);
+  await create(newFront);
+
+  // One review gives the card a stability, so it has an RSD estimate.
+  const started = await request.post("/v1/sessions", {
+    data: {
+      filtered: true,
+      scope: { card_ids: [studiedCard], include_new: true },
+      settings: { randomization_mode: "off" },
+      seed: 21,
+    },
+  });
+  expect(started.ok()).toBeTruthy();
+  const sessionId = ((await started.json()) as {
+    session: { session_id: string };
+  }).session.session_id;
+  await reviewCard(request, sessionId, studiedCard, 3);
+  await request.post(`/v1/sessions/${sessionId}/end`, {
+    data: { reason: "manual" },
+  });
+
+  const browse = await openBrowse(page);
+  const search = browse.getByLabel("Search cards");
+  await search.fill(`tag:${tag}`);
+  await search.press("Enter");
+  await expect(browse.getByText(studiedFront)).toBeVisible();
+  await expect(browse.getByText(newFront)).toBeVisible();
+
+  const strip = await openStrip(browse);
+  const rows = strip.getByTestId("browse-filter-row");
+  await strip.getByTestId("browse-filter-add-row").click();
+  const rsdRow = rows.last();
+  await rsdRow.getByTestId("browse-filter-term").selectOption("rsd");
+  const date = rsdRow.getByTestId("browse-filter-rsd-date");
+  await expect(date).not.toHaveValue("");
+  await date.fill("2031-01-01");
+  await rsdRow.getByTestId("browse-filter-rsd-min").fill("0");
+  await strip.getByTestId("browse-filter-apply").click();
+
+  // Include with a present date keeps studied cards and excludes New cards.
+  await expect(browse.getByText(studiedFront)).toBeVisible();
+  await expect(browse.getByText(newFront)).toHaveCount(0);
+
+  // The RSD column is hidden until enabled, then shows the value.
+  await browse.getByTestId("browse-menu").click();
+  await browse.getByRole("menuitem", { name: "View" }).click();
+  await browse.getByRole("menuitem", { name: "Columns", exact: false }).click();
+  await browse
+    .getByRole("menuitemcheckbox", { name: "RSD (Recall at date)" })
+    .click();
+  const rsdHeader = browse.getByRole("columnheader", {
+    name: /RSD \(Recall at date\)/,
+  });
+  await expect(rsdHeader).toBeVisible();
+  await expect(browse.getByText(/\d+\.\d{2}%/)).toBeVisible();
+
+  // Sorting is offered only while a date is applied.
+  await rsdHeader.getByRole("button").click();
+  await expect(rsdHeader).toHaveAttribute("aria-sort", "ascending");
+
+  // Exclude matches the New card, which has no estimate.
+  await rsdRow.getByTestId("browse-filter-mode").click();
+  await expect(rsdRow.getByTestId("browse-filter-mode")).toHaveText("Exclude");
+  await strip.getByTestId("browse-filter-apply").click();
+  await expect(browse.getByText(newFront)).toBeVisible();
+  await expect(browse.getByText(studiedFront)).toHaveCount(0);
+
+  // Clear removes the RSD condition with the rows.
+  await strip.getByTestId("browse-filter-clear").click();
+  await expect(browse.getByText(studiedFront)).toBeVisible();
+  await expect(browse.getByText(newFront)).toBeVisible();
+
+  // The RSD date survives a reload as a draft row.
+  await rsdRow.getByTestId("browse-filter-term").selectOption("rsd");
+  await rsdRow.getByTestId("browse-filter-rsd-date").fill("2032-02-02");
+  await rsdRow.getByTestId("browse-filter-rsd-min").fill("0");
+  await strip.getByTestId("browse-filter-apply").click();
+  await page.reload();
+  const reloaded = page.getByTestId("browse-panel");
+  await expect(reloaded).toBeVisible();
+  const reloadedStrip = await openStrip(reloaded);
+  await expect(
+    reloadedStrip.getByTestId("browse-filter-rsd-date").last(),
+  ).toHaveValue("2032-02-02");
 });
