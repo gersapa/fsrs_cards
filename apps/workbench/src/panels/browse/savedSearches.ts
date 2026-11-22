@@ -16,6 +16,7 @@ export {
   loadSavedSearches,
   normalizeSavedSearches,
   removeSavedSearch,
+  renameSavedSearch,
   saveSavedSearches,
   type SavedSearch,
 } from "../../shell/savedSearches";

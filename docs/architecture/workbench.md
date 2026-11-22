@@ -101,7 +101,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Welcome | Product, API health, current slice | implemented |
 | Notes / Card Editor | Type/Deck, live card preview, fields and MC authoring, capture shortcuts, retention/priority card options, Fields/Cards menus, resizable split or single-pane layout; shared `noteEditor/NoteEditor` also embedded by Browse | implemented |
 | Browse | Anki-style card browser: search syntax, filter sidebar, sortable columns, semantic search, selection, card actions, and an embedded card editor docked bottom or right | implemented |
-| Quick Search | Compact middle-pane Browser search without the filter tree: grammar + meaning fields, as-you-type main/back results, row/block selection, Review, and a delayed front-card preview | implemented |
+| Quick Search | Compact middle-pane launcher with the shared grammar + meaning fields, always-live results, row/block selection, Enter-to-review, and a delayed front-card preview; no filter tree, pin, or saved searches | implemented |
 | Media Library | Companion media store browser: type/usage/name filters, sortable list and thumbnail grid, paging, hover previews, used-by details, confirmed soft delete, and a Recycle Bin with restore, purge, and empty | implemented |
 | Recycle Bin | Separate activity for deleted notes and cards: All/Notes/Cards counts, search, paging, blocked-restore reasons, batch restore, confirmed permanent delete with review-history erasure, and empty | implemented |
 | Start Session | scope selection, ordering/randomization settings, normal/filtered start, ahead options | implemented |
@@ -169,8 +169,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   action opens the `browse` panel.
 - **Browse:** a card-level table over `GET /v1/browser/cards` (ADR 0036). The search box
   accepts the Anki-style subset parsed by `modules/content/search.py`: bare terms,
-  `deck:`, `note:`, `tag:`, `field:`, `is:`, `flag:`, `added:`, `edited:`, `rated:`,
-  `due:`, `prop:` comparisons, `-` negation, `or`, parentheses, and `*`/`_` wildcards.
+  `deck:`, `deckexact:`, `note:`, `noteexact:`, `tag:`, `tagexact:`, `field:`, `is:`, `flag:`,
+  `added:`, `edited:`, `rated:`, `due:`, `prop:` comparisons (including
+  `retention`, `interval`, `last_review`, `postpones`, `last_day`, and `due_day`),
+  `-` negation, `or`, parentheses, and `*`/`_` wildcards.
   The search form has a **Live** toggle (off by default, persisted under
   `fsrs-cards.browse.live-search.v1`) that commits the draft query after 200 ms of typing
   inactivity; Enter and **Search** still commit immediately, and turning Live off returns
@@ -178,7 +180,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   selection, and message state reset exactly like a typed search. Responses carry a
   generation number, and superseded requests are aborted, so only the newest request may
   update the table or loading state. The previous table stays visible while loading and the
-  grid carries `aria-busy`; `AbortError` is silent.
+  grid carries `aria-busy`; the table is dimmed and the card count reads **Searching…**.
+  With Live off, a changed query shows **Press Enter to search** until it is committed.
+  `AbortError` is silent.
   Live is an icon button; the submit button reads **Go** and Clear stays a text button.
   The toolbar has a **Search cards** grammar field and a **Search by meaning** semantic
   field in one wrapping form; the sparkle is a static prefix inside the meaning field, not
@@ -279,6 +283,33 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   anchor across consecutive Shift-clicks; an anchor in another facet falls back to adding
   the target only. Saved-search rows are whole-query macros: they replace the filter and
   ignore modifiers.
+  The **Filter** button beside the search form shows or hides a docked row builder
+  (`panels/browse/elementFilter.ts`, `BrowseFilterStrip.tsx`, and
+  `BrowseFilterManagerDialog.tsx`). The strip's chevron only collapses its row body; the
+  top button hides the whole bar. Rows are ANDed and each row is Include or Exclude, with
+  one toggle showing the current mode. Deck, Tag, State, and Note type are one row each with
+  every selected value visible as a chip; rows with values are ORed. Deck orders the
+  current context's branch first (latest `deck.selected`, then the review scope, then the
+  review card's deck) and toggles `deck:`/`deckexact:` for subdecks. A tag row toggles
+  `tag:`/`tagexact:` for child tags; choosing Tag opens its picker, which lists existing
+  tags from the sidebar's tag tree with rolled-up note counts and hides synthesized `::`
+  parents when child tags are off. At most one value picker is open: a click outside its
+  row or keyboard focus leaving the row collapses it to chips. Suspended and Buried
+  are separate boolean rows. Ranges cover priority, retention, stability, difficulty,
+  interval, reps, lapses, and postpones; dates cover relative or absolute last review and
+  due date.
+  Applying replaces only the canonical nested group in the layer that owns it (the working
+  grammar or the pin), so typed text, saved searches, export scopes, and the AND with the
+  pin keep working. The term picker allows one Include row per term and marks a used term
+  as already added, so the user edits the existing row instead of adding an intersecting
+  duplicate. Categorical values live in one row; a range or date term is one whole
+  interval. Include + Exclude on the same term remains available for a donut; Suspended and
+  Buried are one row each, and older saved filters with duplicates are flagged. Nullable
+  range exclusions include cards with no value.
+  The draft lives under `fsrs-cards.browse.filter-draft.v1`; the row cap lives under
+  `fsrs-cards.browse.filter-row-limit.v1` (default 10, 5–20). Saved filters reuse the
+  browser-local saved-search store: Save filter stores only the fragment, Save search keeps
+  text and meaning with it, and the manager loads, renames, and deletes entries.
   The 1px separator between the filter sidebar and the card table is draggable without
   changing its layout size or the default appearance: the pane stays 230px wide by default,
   can be set between 150px and 480px, and always leaves at least 240px for the table. The
@@ -288,11 +319,13 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   backend grammar (implicit AND, `or`, parentheses, leading `-`, quotes) and the known
   facet values (deck, note type, tag, `is:`, `flag:`, the six Today buckets, and Untagged);
   terms it cannot represent stay as opaque text and are preserved, ANDed alongside the
-  facet groups. A sidebar click serializes the selection canonically: facets in visual
-  order, then opaque text, with multi-value facets parenthesized and multi-term Today
-  buckets wrapped. `is:learning` maps to Learn, `notetype:` to `note:`, and
+  facet groups. A group containing nested groups is kept verbatim as one opaque clause,
+  which is what makes the filter strip's canonical fragment survive facet edits; a flat
+  all-facet group still maps to checks as before. A sidebar click serializes the selection
+  canonically: facets in visual order, then opaque text, with multi-value facets
+  parenthesized and multi-term Today buckets wrapped. `is:learning` maps to Learn, `notetype:` to `note:`, and
   case-insensitive matching follows Match case; unknown or wildcard values remain opaque.
-  The sidebar's Filter box narrows the lists.
+  The sidebar's Filter tree box narrows the lists.
   Pressing Enter in that box opens only the branches that hide a match: sections with a
   hit and the collapsed tag/deck parents above it. Rows the user collapsed otherwise keep
   their state, including a matched parent's own children. Each matched row gets the
@@ -1322,14 +1355,19 @@ focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-cli
   have a right-click **Open in Browser** action, which opens the full Browser on the same
   `tag:<path>` or bucket query instead of the filtered Overview summary.
 - Quick Search panel: the Decks sidebar's **Search** action focuses or opens one
-  `quick-search` panel in the middle pane. It has no Browser filter tree, table chrome,
-  pagination, or total: a grammar search box, a stacked meaning field, and a short result
-  list (ADR 0099). It reuses the Browser grammar with a 200 ms as-you-type debounce and a
-  request-generation guard. The result count is the **Quick search tool** preference (10
+  `quick-search` panel in the middle pane. It is a launcher, not a second Browser: it has
+  no Browser filter tree, filter rows, pin, saved searches, table chrome, pagination, or
+  total. It shares `shell/SearchFields.tsx` with Browse, so the grammar and meaning fields,
+  **Aa**, **Clear**, and the `?` guide are identical; Browse additionally passes its Go,
+  Live, Pin, and Filter slots. Quick Search stays always live with a 200 ms as-you-type
+  debounce, a request-generation guard, and Enter-to-review (ADR 0099, 0168). The same
+  shared fields mean the two surfaces cannot drift in parsing, placeholder, match case, or
+  semantic behavior. The result count is the **Quick search tool** preference (10
   by default, 1–20); each row shows only the main/sort field and the back/answer field. The
   panel states the exact match total (`Showing 10 of 47 matches`) and, while the setting is
-  below 20, **Show more** expands the list to 20; **Open in Browser** remains for
-  everything beyond. Keyword results use the browser page's `total`; when the meaning field
+  below 20, **Show more** expands the list to 20. **Open in Browser** is always available
+  when a search is active, including when every result already fits. Keyword results use
+  the browser page's `total`; when the meaning field
   is non-empty, retrieval receives `filter = keyword` and `query = meaning`, and the
   response's `matched` count is the total. Click
   selects, Shift+click or Shift+Up/Down selects a block, arrows move, and Enter or the

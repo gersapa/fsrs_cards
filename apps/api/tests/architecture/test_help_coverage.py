@@ -72,9 +72,12 @@ IGNORED_MENU_FILES: dict[str, str] = {
 
 # Menus whose help entry lives in a parent surface.
 MENU_COVERED_BY: dict[str, str] = {
-    "panels/browse/BrowseRowMenu.tsx": "panels/browse/BrowsePanel.tsx",
-    "panels/browse/BrowseMenuBar.tsx": "panels/browse/BrowsePanel.tsx",
-    "panels/browse/BrowseColumnMenu.tsx": "panels/browse/BrowsePanel.tsx",
+    # Browse and Quick Search now render their help entry through the shared
+    # search row, so the menus inherit it from shell/SearchFields.tsx.
+    "panels/browse/BrowseRowMenu.tsx": "shell/SearchFields.tsx",
+    "panels/browse/BrowseMenuBar.tsx": "shell/SearchFields.tsx",
+    "panels/browse/BrowseColumnMenu.tsx": "shell/SearchFields.tsx",
+    "panels/quickSearch/QuickSearchPanel.tsx": "shell/SearchFields.tsx",
     "noteTypes/FieldsEditor.tsx": "panels/noteTypes/NoteTypesPanel.tsx",
     "noteTypes/TemplatesEditor.tsx": "panels/noteTypes/NoteTypesPanel.tsx",
     "shell/FlagButton.tsx": "panels/review/ReviewPanel.tsx",

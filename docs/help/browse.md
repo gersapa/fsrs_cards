@@ -59,7 +59,9 @@ after you stop typing. It is off by default and remembered in this browser profi
 Live on, empty fields still list every card, and each automatic search resets paging and
 clears the selection just like pressing Enter. Turn Live off to go back to searching only
 with Enter or **Go**. **Go**, Clear, Live, and Match case each carry a short tooltip;
-Clear empties both working fields.
+Clear empties both working fields. While a new search runs, the previous rows stay visible
+but dimmed and the count reads **Searching…**. With Live off, changing a field shows
+**Press Enter to search** until you commit it.
 
 There are two fields in the search form. **Search cards** takes the grammar above.
 **Search by meaning** (the sparkle) takes a plain-language description. They are combined
@@ -81,8 +83,11 @@ substring search.
 | `paris` | Text in any searchable field |
 | `front:paris` | Text in the named field |
 | `deck:Default` | The deck or any of its subdecks |
+| `deckexact:Default` | Exactly that deck path, without subdecks or substrings |
 | `note:Basic` | Note type name (or key) |
+| `noteexact:Basic` | Exactly that note type name or key, without substrings |
 | `tag:geo` | The tag or a child tag such as `geo::europe` |
+| `tagexact:heart` | Exactly that tag, without child tags or substring matches |
 | `is:new` | New cards |
 | `is:learn` | Learning and relearning cards |
 | `is:review` | Review cards |
@@ -103,10 +108,24 @@ substring search.
 | `prop:stability>=21` | FSRS stability in days |
 | `prop:priority>=4` | Card priority (1–5) |
 | `prop:due<=0` | Due-date difference in study days |
+| `prop:interval>=10` | Scheduled interval in days (due − last review) |
+| `prop:retention>=0.85` | Effective desired retention, as a fraction |
+| `prop:last_review<=30` | Days since the last review |
+| `prop:postpones>=1` | Explicit postponement count |
+| `prop:last_day>=2026-01-01` | Last review study day, as an ISO date |
+| `prop:due_day<=2026-06-30` | Due study day, as an ISO date |
 
 `*` matches any run of characters and `_` matches one character. Examples:
 `deck:Spanish tag:verb -is:suspended`, `(is:new or is:learn) added:7`,
 `prop:lapses>=3 prop:stability<21`.
+
+`tag:` looks only at note tags. A bare word or `field:name` searches field text; `tag:`
+never does. A tag term matches the tag or one of its child tags (`geo::europe`); it does not
+match arbitrary substrings inside a longer tag name. Use `*`/`_` when you want that, for
+example `tag:*heart*`, or use `tagexact:heart` for only the exact tag. If no tag matches,
+the result is zero even when a card's field contains the text. The Tags sidebar count is a
+**note** count, while the Browser table is one row per **card**; a tag on two notes can
+therefore show more than two rows when those notes generate several cards.
 
 `due:N` and `prop:due` compare the stored due study day. A new card's stored due is the
 day it was added, so add `-is:new` (as the Today buckets do) to leave unstudied cards out.
@@ -174,17 +193,20 @@ combined with an old search.
 
 ## Quick Search
 
-The Decks sidebar's **Search** action opens Quick Search, a compact middle-pane list. The
-**?** in its search bar opens this guide. It
-has a grammar field and a stacked **Search by meaning** field, combined with AND, and no
-semantic toggle. Its row count (1–20, default 10) and preview options are in Settings →
-**Quick search tool**. When a meaning is active, each row shows the same rank and
-similarity badge as the Browser (`#1 · 87%`) to the left of its text. The panel tells you
-the exact total ("Showing 10 of 47 matches"); **Show more** expands the list to 20 when you
-want more without leaving the panel, and **Open in Browser** opens both fields in the
-Browser. Both lines use the Browser's clean one-line field text, so a media link appears as
-its label and an embedded image as its alt text; search and ranking still use the stored
-values.
+The Decks sidebar's **Search** action opens Quick Search, a compact middle-pane launcher.
+It uses the same grammar and **Search by meaning** fields as Browse, side by side, with
+**Aa**, **Clear**, and the **?** guide. The two fields combine with AND and there is no
+semantic toggle. Quick Search is always live: results update as you type, and Enter opens or
+reviews the focused card. It has no filter rows, pin, saved searches, or table chrome;
+**Open in Browser** hands the full query and meaning to Browse. Its row count (1–20, default
+10) and preview options are in Settings → **Quick search tool**. When a meaning is active,
+each row shows the same rank and similarity badge as the Browser (`#1 · 87%`) to the left
+of its text. The panel tells you the exact total ("Showing 10 of 47 matches"); **Show more**
+expands the list to 20 when more are available. **Open in Browser** is always available when
+a search is active, including when every result already fits, and opens both fields in the
+Browser. Both result lines use the Browser's clean one-line field text, so a media link
+appears as its label and an embedded image as its alt text; search and ranking still use the
+stored values.
 
 ## Filters
 
@@ -200,13 +222,73 @@ branches but not two sections. A Shift-click in another section adds only that r
 The search box stays the source of truth. Typing or pasting a query updates the checks for
 the terms the tree can show; anything else (bare words, `prop:` terms, an OR across
 sections) stays in the box as text and is ANDed with the selection. A sidebar click
-rewrites the query in a normalized order, so it may move or regroup clauses. The
+rewrites the query in a normalized order, so it may move or regroup clauses. A group
+containing nested groups — such as the one the filter rows write — is kept verbatim as one
+opaque clause, so facet clicks do not destroy it.
+
+### Filter rows
+
+The **Filter** button beside the search box shows or hides the docked filter strip. The
+chevron on the strip only collapses its rows to the one-line bar; the top Filter button
+hides the whole bar. The strip is a draft: it changes the search only when you press
+**Apply**. **Clear** removes the active filter group and resets the rows.
+
+Each row is `[Include/Exclude] [term] [values] [×]`. Click the single Include/Exclude pill
+to switch polarity. Rows combine with AND; multiple values inside a categorical row are
+ORed. **＋ Add row** opens a term picker; blank rows do nothing. The row cap is 10 by
+default and configurable from 5 to 20 in Settings → Browser search. Only one value
+checklist is open at a time: clicking another row, the search box, or the table collapses
+it back to chips, and so does tabbing out of it.
+
+The terms are:
+
+- **Deck** — multi-value chips, a searchable indented picker, the current deck first and
+  marked `(current)`, and **Include subdecks**. Every selected deck stays visible as a chip.
+- **Tag** — multi-value chips, a searchable indented picker, and **Include child tags**.
+  Picking Tag opens the picker automatically. It lists the library's existing tags with
+  their note counts, including parent tags synthesized from `::`; with **Include child
+  tags** off, only tags that notes actually carry are listed. Turning it off uses
+  `tagexact:` for the selected tags; leaving it on uses `tag:`.
+- **State** — New, Learning, or Review. Learning includes relearning.
+- **Note type** — multi-value chips for the library's note types.
+- **Suspended** and **Buried** — separate boolean rows. Buried means buried for today.
+- **Card priority** — labelled minimum and maximum selects from 1 to 5.
+- **Desired retention** — a percent or `0.x` value, with a `%` / `0.x` unit toggle.
+- **Stability** and **Interval** — days, or short forms such as `2w`, `1m`, or `1y`.
+- **Difficulty** — 1 to 10.
+- **Reps**, **Lapses**, and **Postpones** — integer ranges.
+- **Last review** — relative days ago or an absolute study-day range.
+- **Due date** — relative days from today (negative means overdue) or an absolute date range.
+
+**Exclude** is the negation of the row, so for **Stability**, **Difficulty**, **Interval**,
+and **Last review** a card with no value matches the exclusion. Those rows say so. The strip
+keeps **one Include row per term**: a term that is already included is marked
+“(already added)” and cannot be chosen again. Edit the existing row instead. Categorical
+values live in one row; a range or date term is one whole interval, so narrow or widen it
+by editing its minimum and maximum. An Include row plus an Exclude row on the same range is
+still allowed for a “donut.” Suspended and Buried are one row each. An older saved filter
+with duplicate Include rows is flagged so you can remove the extra. A cross-term OR needs a
+later group builder.
+
+Priority here is the card's priority; the Priority column can show the note average when a
+note has several cards. Desired retention is the effective policy (card, then deck, then
+preset), not measured recall. Interval is the scheduled interval, not FSRS stability.
+
+**Saved filters…** opens the manager. **Save filter** stores only the current rows;
+**Save search…** in the toolbar stores the search text, meaning, and filter together. The
+manager loads, renames, and deletes entries and shows a **Filter** or **Search** badge.
+Names are unique and trimmed, and the list stays in this browser profile. Renaming an entry
+does not change the query it stores.
+
+If an applied filter matches no cards, the Browser says so and offers the active rows and a
+clear action rather than an unexplained empty table.
+
 Drag the thin separator between the filter sidebar and the card table to change the
 sidebar width (150–480px; the default 230px and the separator itself look unchanged). The
 choice is remembered in this browser profile. With the separator focused, Left/Right adjust
 by 10px, Shift+Left/Right by 40px, and Home/End jump to the limits.
 
-**Filter…** box at the top narrows the sidebar lists by name; press Enter to open only the
+**Filter tree…** box at the top narrows the sidebar lists by name; press Enter to open only the
 sections and collapsed tag/deck parents that hide a match, shade each matched row like the
 selected deck, and scroll the first match to the middle of the sidebar. Other rows keep the
 collapsed state you left them in. Each filter row shows how many cards it selects; deck
@@ -237,7 +319,7 @@ workload counts.
 
 Click a section header — the chevron or the title — to expand or collapse it. Sections
 size to their content; there is one scrollbar for the whole filter stack, below the fixed
-Filter box, and section headers stay pinned at the top while you browse a long tree. Drag
+Filter tree box, and section headers stay pinned at the top while you browse a long tree. Drag
 a reorderable title onto another to move it before or after that section, or use Alt+↑/↓
 on the focused title. The order is remembered in this browser profile, and dragging never
 reorders the entries inside a section. **Saved Searches** and **Today** stay at the top;
@@ -245,7 +327,7 @@ Flags, Card State, Decks, Note Types, and Tags are reorderable.
 
 The `↺` button in a reorderable header clears both the typed search and the pinned filter
 and shows the whole collection; it is disabled when there is nothing to clear. The `⊟`/`⊞`
-button beside the Filter box collapses or expands every section at once, and the View menu
+button beside the Filter tree box collapses or expands every section at once, and the View menu
 has the same **Collapse All Sections** / **Expand All Sections** commands. Every section
 can be collapsed; the sidebar then shows only headers. The collapse state is remembered in
 this browser profile. The Tags tree always covers the whole filtered collection, including

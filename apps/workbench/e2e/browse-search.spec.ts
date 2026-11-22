@@ -513,6 +513,40 @@ test("live search is an opt-in type-ahead mode", async ({ page }) => {
   await expect(browse.getByText("No cards match this search.")).toBeVisible();
 });
 
+test("tag: matches tags, not matching field text", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const token = `zztag${stamp}`;
+  const front = `Cardiac ${token} vignette`;
+  const deck = ((await (await request.get("/v1/decks")).json()) as Array<{
+    deck_id: string;
+  }>)[0]!;
+  const created = await request.post("/v1/notes", {
+    data: {
+      note_type: "basic",
+      deck_id: deck.deck_id,
+      fields: { front, back: "Answer" },
+      tags: ["cardiology"],
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+
+  await page.goto("/");
+  await openActivityPanel(page, "Browse", "Browse");
+  const browse = page.getByTestId("browse-panel");
+  const search = browse.getByLabel("Search cards");
+  await search.fill(`tag:${token}`);
+  await search.press("Enter");
+  await expect(browse.getByText(front)).toHaveCount(0);
+  await expect(browse.getByText("No cards match this search.")).toBeVisible();
+
+  await search.fill(token);
+  await search.press("Enter");
+  await expect(browse.getByText(front)).toBeVisible();
+});
+
 test("the browse activity opens and focuses one panel from the sidebar", async ({
   page,
 }) => {

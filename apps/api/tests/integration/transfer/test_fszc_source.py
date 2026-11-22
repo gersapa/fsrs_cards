@@ -28,7 +28,7 @@ _NOTE_TYPE_DOC = {
     "format": "fsrs-cards-note-type",
     "format_version": 1,
     "note_type": {
-        "name": "Uworld Qbank",
+        "name": "FSZC source test",
         "schema_version": 1,
         "fields": [
             {"name": "front", "required": True, "ordinal": 0},
@@ -136,7 +136,7 @@ def _add_field(
 
 
 def _qbank_type(content: ContentService, user: UserId) -> str:
-    note_type = content.create_note_type(user, "Uworld Qbank", "multiple_choice")
+    note_type = content.create_note_type(user, "FSZC source test", "multiple_choice")
     updated = _add_field(content, user, note_type.id, "source")
     updated = _add_field(content, user, updated.id, "question_id")
     return updated.key

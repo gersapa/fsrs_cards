@@ -2,7 +2,7 @@
 title: "Slice Roadmap and Handoff"
 summary: "Current work, delivery log, resume instructions, and verification commands for fsrs_cards."
 status: "Active"
-date: "2026-11-20"
+date: "2026-11-21"
 ---
 
 # Slice Roadmap and Handoff
@@ -17,6 +17,30 @@ date: "2026-11-20"
   auth E2E (1/1), Rust tests (21/21), `cargo check` (isolated target directory, because a
   running dev instance held `target/debug`), the frozen backend build, and desktop smoke at
   schema 42.
+- **Browse filter row builder (2026-11-21):** the Browse toolbar's **Filter** button
+  shows a docked row builder below the search fields. Rows combine with AND, each row has
+  one Include/Exclude toggle, and one Include row is allowed per term (the picker marks a
+  used term as already added). Deck/State/Note type hold visible multi-value chips.
+  Ranges cover priority, retention, stability, difficulty, interval, reps, lapses, and
+  postpones; last review and Due date accept relative days or absolute study dates. The row
+  cap is 5–20 (default 10). Saved filters reuse saved searches, with Save filter, Load,
+  Rename, and Delete in one manager. The rows write one canonical grammar group, so typed
+  text, the pin, saved searches, and export scopes keep working; the sidebar preserves the
+  group through facet clicks. ADR 0167; no schema or API change. Evidence is in the
+  [slice record](slices/2026-11-21-browse-element-filter.md).
+- **Exact tag filter (2026-11-21):** `tag:` now matches only the tag or child tags, not
+  arbitrary substrings inside a longer tag name; `tag:*heart*` remains the wildcard broad
+  search. Added `tagexact:` for exactly one tag and a Tag filter row with **Include child
+  tags**. Python and SQL semantics are covered by the corpus/parity tests. ADR 0169; no
+  schema or API change. Evidence is in the
+  [slice record](slices/2026-11-21-exact-tag-filter.md).
+- **Shared search fields (2026-11-21):** Browse and Quick Search now render one shared
+  `shell/SearchFields` row: grammar input, meaning field with sparkle, Aa, Clear, and Help.
+  Browse supplies Go, Live, Pin, and Filter through slots; Quick Search stays an
+  always-live launcher with Enter-to-review and no filter/pin/saved-search controls. The
+  fields stretch into the available toolbar width and wrap when narrow. ADR 0168; no
+  backend or schema change. Evidence is in the
+  [slice record](slices/2026-11-21-shared-search-fields.md).
 - **Compact deck sidebar (2026-11-20):** the primary sidebar's default width drops from
   350px to 310px with a 6px left inset, and the Decks/Pinned tables cap the deck-name
   track at 160px and size their New/Learn/Due tracks to the header labels (28px, 30px,

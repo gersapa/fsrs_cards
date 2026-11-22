@@ -1,14 +1,14 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0165."
+summary: "Index of every architecture decision record, numbered 0001–0169."
 status: "Active"
-date: "2026-11-20"
+date: "2026-11-21"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 165 accepted records, numbered 0001–0165; this page indexes every ADR.
-- **Date:** 2026-11-20
+- **Status:** 169 accepted records, numbered 0001–0169; this page indexes every ADR.
+- **Date:** 2026-11-21
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -183,6 +183,10 @@ authority for its decision, status, and supersession history.
 | 0163 | [Capture shortcuts for Fast Add and the note editor](0163-capture-shortcuts.md) |
 | 0164 | [One-step undo of the latest review](0164-one-step-review-undo.md) |
 | 0165 | [Browser bulk Change Note Type](0165-browser-bulk-change-note-type.md) |
+| 0166 | [Browse element filter dialog](0166-browse-element-filter.md) |
+| 0167 | [Browse filter row builder](0167-browse-filter-row-builder.md) |
+| 0168 | [Shared search fields and the launcher model](0168-shared-search-fields.md) |
+| 0169 | [Exact tag filter semantics](0169-exact-tag-filter.md) |
 
 ## Adding a decision
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from uuid import UUID
 
 from fastapi.testclient import TestClient
@@ -174,6 +175,76 @@ def test_missing_values_sort_last_and_agree(
                 sort,
                 direction,
             )
+
+
+def test_extended_properties_and_absolute_dates_agree(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    seeded = seed_mixed_browser_corpus(client, context)
+    user = context.local_profile_id()
+    python_service = ContentService(
+        SqlContentUnitOfWorkFactory(context.session_factory),
+        context.clock,
+        browser_search_backend="python",
+    )
+    sql_service = context.content_service
+    today = context.clock.now_utc().date()
+    reviewed_a_day = (today - timedelta(days=5)).isoformat()
+    reviewed_c_day = (today - timedelta(days=10)).isoformat()
+    reviewed_c_due = (today + timedelta(days=3)).isoformat()
+    queries = [
+        "prop:retention>=0.9",
+        "prop:interval>=14",
+        "prop:interval=0",
+        "prop:last_review>=5",
+        "prop:last_review<5",
+        "prop:last_review!=5",
+        "prop:postpones>=1",
+        f"prop:last_day={reviewed_c_day}",
+        f"prop:last_day>={reviewed_a_day}",
+        f"prop:due_day={reviewed_c_due}",
+        "noteexact:Cloze",
+        "deckexact:Default",
+    ]
+    for query in queries:
+        expected = _page(
+            python_service,
+            user,
+            query=query,
+            sort="sort_field",
+            direction="asc",
+            limit=500,
+            offset=0,
+        )
+        actual = _page(
+            sql_service,
+            user,
+            query=query,
+            sort="sort_field",
+            direction="asc",
+            limit=500,
+            offset=0,
+        )
+        assert actual == expected, query
+    assert seeded["card_ids"]["reviewed_a"] in _page(
+        python_service,
+        user,
+        query="prop:postpones>=1",
+        sort="sort_field",
+        direction="asc",
+        limit=500,
+        offset=0,
+    )[1]
+    assert _page(
+        sql_service,
+        user,
+        query=f"prop:last_day={reviewed_c_day}",
+        sort="sort_field",
+        direction="asc",
+        limit=500,
+        offset=0,
+    )[1] == (seeded["card_ids"]["reviewed_c"],)
 
 
 def test_time_average_keeps_sub_millisecond_order(

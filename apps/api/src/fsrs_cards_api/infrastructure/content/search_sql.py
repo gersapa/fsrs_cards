@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID
 
@@ -128,10 +128,13 @@ def text_like_pattern(needle: str, context: BrowserSearchContext) -> str:
 
 
 def _day_start(context: BrowserSearchContext, offset: int = 0) -> datetime:
+    return _day_start_on(context, context.today + timedelta(days=offset))
+
+
+def _day_start_on(context: BrowserSearchContext, day: date) -> datetime:
     if context.calendar is None:
-        day = context.today + timedelta(days=offset)
         return datetime(day.year, day.month, day.day, tzinfo=UTC)
-    return context.calendar.day_start(StudyDay(context.today).add_days(offset))
+    return context.calendar.day_start(StudyDay(day))
 
 
 def _text_column(context: BrowserSearchContext) -> ColumnElement[str]:
@@ -223,6 +226,17 @@ def _matching_deck_ids(
     condition: DeckCondition,
     context: BrowserSearchContext,
 ) -> tuple[UUID, ...]:
+    if condition.exact:
+        wanted = (
+            condition.name
+            if context.case_sensitive
+            else condition.name.casefold()
+        )
+        return tuple(
+            deck_id
+            for deck_id, path in context.deck_paths.items()
+            if (path if context.case_sensitive else path.casefold()) == wanted
+        )
     return tuple(
         deck_id
         for deck_id, path in context.deck_paths.items()
@@ -238,6 +252,25 @@ def _matching_note_type_ids(
     condition: NoteTypeCondition,
     context: BrowserSearchContext,
 ) -> tuple[UUID, ...]:
+    if condition.exact:
+        wanted = (
+            condition.name
+            if context.case_sensitive
+            else condition.name.casefold()
+        )
+        return tuple(
+            note_type.id
+            for note_type in context.note_types.values()
+            if wanted
+            in (
+                note_type.key
+                if context.case_sensitive
+                else note_type.key.casefold(),
+                note_type.name
+                if context.case_sensitive
+                else note_type.name.casefold(),
+            )
+        )
     return tuple(
         note_type.id
         for note_type in context.note_types.values()
@@ -254,16 +287,29 @@ def _compile_tag(
     condition: TagCondition,
     context: BrowserSearchContext,
 ) -> ColumnElement[bool]:
+    column = _tag_column(context)
+    wanted = condition.tag if context.case_sensitive else condition.tag.casefold()
+    if condition.exact:
+        predicate = column == wanted
+    else:
+        translated, wildcard = _translate(
+            condition.tag, context, double_delimiter=False
+        )
+        predicate = (
+            column.like(translated, escape="!")
+            if wildcard
+            else or_(
+                column == wanted,
+                column.like(f"{translated}::%", escape="!"),
+            )
+        )
     return (
         select(1)
         .select_from(TAG_JOIN)
         .where(
             note_tags.c.user_id == context.user_id,
             note_tags.c.note_id == browser_cards.c.note_id,
-            _tag_column(context).like(
-                like_pattern(condition.tag, context),
-                escape="!",
-            ),
+            predicate,
         )
         .exists()
     )
@@ -351,7 +397,7 @@ def _due_range(
     condition: PropertyCondition,
     context: BrowserSearchContext,
 ) -> ColumnElement[bool]:
-    value = condition.value
+    value = cast(float, condition.value)
     op = condition.op
     if op in ("=", "!="):
         if not float(value).is_integer():
@@ -386,36 +432,106 @@ def _due_range(
     return and_(*clauses)
 
 
+def _last_review_range(
+    condition: PropertyCondition,
+    context: BrowserSearchContext,
+) -> ColumnElement[bool]:
+    value = cast(float, condition.value)
+    op = condition.op
+    column = browser_cards.c.last_review_day
+    if op in ("=", "!="):
+        if not value.is_integer():
+            return (
+                column.is_not(None)
+                if op == "!="
+                else false()
+            )
+        day = (context.today - timedelta(days=int(value))).isoformat()
+        if op == "=":
+            return column == day
+        return and_(column.is_not(None), column != day)
+    if op == ">":
+        high = context.today - timedelta(days=math.floor(value) + 1)
+        return and_(column.is_not(None), column <= high.isoformat())
+    if op == ">=":
+        high = context.today - timedelta(days=math.ceil(value))
+        return and_(column.is_not(None), column <= high.isoformat())
+    if op == "<":
+        low = context.today - timedelta(days=math.ceil(value) - 1)
+        return and_(column.is_not(None), column >= low.isoformat())
+    low = context.today - timedelta(days=math.floor(value))
+    return and_(column.is_not(None), column >= low.isoformat())
+
+
+def _due_day_condition(
+    condition: PropertyCondition,
+    context: BrowserSearchContext,
+) -> ColumnElement[bool]:
+    day = condition.value
+    if not isinstance(day, date):  # pragma: no cover - parser guarantees date
+        return false()
+    start = _day_start_on(context, day)
+    next_start = _day_start_on(context, day + timedelta(days=1))
+    op = condition.op
+    if op == "=":
+        return and_(browser_cards.c.due >= start, browser_cards.c.due < next_start)
+    if op == "!=":
+        return or_(browser_cards.c.due < start, browser_cards.c.due >= next_start)
+    if op == "<":
+        return browser_cards.c.due < start
+    if op == "<=":
+        return browser_cards.c.due < next_start
+    if op == ">":
+        return browser_cards.c.due >= next_start
+    return browser_cards.c.due >= start
+
+
 def _compile_property(
     condition: PropertyCondition,
     context: BrowserSearchContext,
 ) -> Any:
     if condition.prop == "due":
         return _due_range(condition, context)
+    value = cast(float, condition.value)
     if condition.prop == "reps":
-        return _compare(browser_cards.c.reps, condition.op, condition.value)
+        return _compare(browser_cards.c.reps, condition.op, value)
     if condition.prop == "lapses":
-        return _compare(browser_cards.c.lapses, condition.op, condition.value)
+        return _compare(browser_cards.c.lapses, condition.op, value)
     if condition.prop == "priority":
-        return _compare(
-            browser_cards.c.priority, condition.op, condition.value
-        )
+        return _compare(browser_cards.c.priority, condition.op, value)
     if condition.prop == "flag":
-        return _compare(browser_cards.c.flag, condition.op, condition.value)
-    if condition.prop in ("difficulty", "stability"):
-        column = (
-            browser_cards.c.difficulty
-            if condition.prop == "difficulty"
-            else browser_cards.c.stability
-        )
+        return _compare(browser_cards.c.flag, condition.op, value)
+    if condition.prop == "retention":
+        return _compare(browser_cards.c.retention, condition.op, value)
+    if condition.prop == "postpones":
+        return _compare(browser_cards.c.postponed_count, condition.op, value)
+    if condition.prop in ("difficulty", "stability", "interval"):
+        column = {
+            "difficulty": browser_cards.c.difficulty,
+            "stability": browser_cards.c.stability,
+            "interval": browser_cards.c.interval_days,
+        }[condition.prop]
         return and_(
             column.is_not(None),
-            _compare(column, condition.op, condition.value),
+            _compare(column, condition.op, value),
         )
+    if condition.prop == "last_review":
+        return _last_review_range(condition, context)
+    if condition.prop == "last_day":
+        return and_(
+            browser_cards.c.last_review_day.is_not(None),
+            _compare(
+                browser_cards.c.last_review_day,
+                condition.op,
+                cast(date, condition.value).isoformat(),
+            ),
+        )
+    if condition.prop == "due_day":
+        return _due_day_condition(condition, context)
     return None
 
 
-def _compare(column: Any, op: str, value: float) -> Any:
+def _compare(column: Any, op: str, value: float | str) -> Any:
     if op == "=":
         return column == value
     if op == "!=":

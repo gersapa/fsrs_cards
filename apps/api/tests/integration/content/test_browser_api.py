@@ -70,6 +70,66 @@ def _rows(client: TestClient, query: str = "", **params: object) -> list[dict[st
     return response.json()["items"]
 
 
+def test_tag_search_matches_tags_not_field_text(client: TestClient) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    response = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {
+                "front": "A cardiac catheterization vignette",
+                "back": "Answer",
+            },
+            "tags": ["cardiology"],
+        },
+    )
+    assert response.status_code == 201, response.text
+    note_id = response.json()["note_id"]
+
+    def total(query: str) -> int:
+        page = client.get(
+            "/v1/browser/cards",
+            params={"query": query, "note_ids": [note_id]},
+        )
+        assert page.status_code == 200, page.text
+        return page.json()["total"]
+
+    assert total("cardiac") == 1
+    assert total("tag:cardiac") == 0
+    assert total("tag:cardiology") == 1
+
+
+def test_tagexact_matches_only_the_exact_tag(client: TestClient) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    response = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "Exact tag scope", "back": "Answer"},
+            "tags": ["heart::failure"],
+        },
+    )
+    assert response.status_code == 201, response.text
+    note_id = response.json()["note_id"]
+
+    def total(query: str) -> int:
+        page = client.get(
+            "/v1/browser/cards",
+            params={"query": query, "note_ids": [note_id]},
+        )
+        assert page.status_code == 200, page.text
+        return page.json()["total"]
+
+    assert total("tag:heart") == 1
+    assert total("tag:heart::fail") == 0
+    assert total("tag:*heart*") == 1
+    assert total("tagexact:heart") == 0
+    assert total("tagexact:heart::fail") == 0
+    assert total("tagexact:heart::failure") == 1
+
+
 def test_browser_lists_one_row_per_card(client: TestClient) -> None:
     seeded = _seed(client)
     page = client.get("/v1/browser/cards").json()
@@ -118,7 +178,8 @@ def test_search_terms_filter_cards(client: TestClient) -> None:
     _seed(client)
     assert len(_rows(client, "paris")) == 1
     assert len(_rows(client, "tag:science")) == 2
-    assert len(_rows(client, "tag:geo")) == 1
+    assert len(_rows(client, "tag:geo")) == 0
+    assert len(_rows(client, "tag:geo*")) == 1
     assert len(_rows(client, "note:cloze")) == 2
     assert len(_rows(client, "note:Basic")) == 1
     assert len(_rows(client, "deck:Default")) == 3

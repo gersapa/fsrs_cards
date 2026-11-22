@@ -1,0 +1,353 @@
+import { expect, test, type Locator, type Page } from "./fixtures/test";
+
+import { openActivityPanel } from "./support/activity";
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "fsrs-cards.search.v1",
+      JSON.stringify({ pageSize: 200 }),
+    );
+  });
+});
+
+async function openBrowse(page: Page): Promise<Locator> {
+  await page.goto("/");
+  await openActivityPanel(page, "Browse", "Browse");
+  const browse = page.getByTestId("browse-panel");
+  await expect(browse).toBeVisible();
+  return browse;
+}
+
+async function openStrip(browse: Locator): Promise<Locator> {
+  const strip = browse.locator("#browse-filter-strip");
+  if (!(await strip.isVisible())) {
+    await browse.getByTestId("browse-filter-toggle").click();
+  }
+  await expect(strip).toBeVisible();
+  return strip;
+}
+
+test("row builder applies ranges, chips, and composes with the search", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const stamp = Date.now();
+  const tag = `ef-${stamp}`;
+  const frontA = `Element alpha ${stamp}`;
+  const frontB = `Element beta ${stamp}`;
+  const deck = ((await (await request.get("/v1/decks")).json()) as Array<{
+    deck_id: string;
+  }>)[0]!;
+
+  for (const [front, back] of [
+    [frontA, "A"],
+    [frontB, "B"],
+  ] as const) {
+    const response = await request.post("/v1/notes", {
+      data: {
+        note_type: "basic",
+        deck_id: deck.deck_id,
+        fields: { front, back },
+        tags: [tag],
+      },
+    });
+    expect(response.ok()).toBeTruthy();
+  }
+
+  const scoped = (await (
+    await request.get("/v1/browser/cards", {
+      params: { query: `tag:${tag}`, limit: 10 },
+    })
+  ).json()) as { items: Array<{ card_id: string; fields: { front: string } }> };
+  const cardA = scoped.items.find((row) => row.fields.front === frontA)!.card_id;
+  const cardB = scoped.items.find((row) => row.fields.front === frontB)!.card_id;
+  for (const [cardId, priority] of [
+    [cardA, 5],
+    [cardB, 1],
+  ] as const) {
+    const response = await request.patch(`/v1/cards/${cardId}/priority`, {
+      data: { priority },
+    });
+    expect(response.ok()).toBeTruthy();
+  }
+
+  const browse = await openBrowse(page);
+  const search = browse.getByLabel("Search cards");
+  await search.fill(`tag:${tag}`);
+  await search.press("Enter");
+  await expect(browse.getByText(frontA)).toBeVisible();
+  await expect(browse.getByText(frontB)).toBeVisible();
+
+  const strip = await openStrip(browse);
+  const rows = strip.getByTestId("browse-filter-row");
+  await expect(rows).toHaveCount(3);
+
+  const priorityRow = rows.nth(2);
+  await priorityRow.getByLabel("Minimum priority").selectOption("5");
+  await priorityRow.getByLabel("Maximum priority").selectOption("5");
+  await strip.getByTestId("browse-filter-apply").click();
+  await expect(search).toHaveValue(/prop:priority=5/);
+  await expect(search).toHaveValue(new RegExp(`tag:${tag}`));
+  await expect(browse.getByText(frontA)).toBeVisible();
+  await expect(browse.getByText(frontB)).toHaveCount(0);
+
+  // One mode toggle flips the whole row.
+  const mode = priorityRow.getByTestId("browse-filter-mode");
+  await expect(mode).toHaveText("Include");
+  await mode.click();
+  await expect(mode).toHaveText("Exclude");
+  await expect(strip.getByTestId("browse-filter-query")).toContainText(
+    "-(prop:priority=5)",
+  );
+  await mode.click();
+  await expect(mode).toHaveText("Include");
+
+  // Invalid ranges block Apply.
+  await priorityRow.getByLabel("Maximum priority").selectOption("1");
+  await expect(strip.getByTestId("browse-filter-apply")).toBeDisabled();
+  await expect(
+    priorityRow.getByText("Minimum must be at most the maximum."),
+  ).toBeVisible();
+  await priorityRow.getByLabel("Maximum priority").selectOption("5");
+
+  // Deck chips stay visible and compose with the range row.
+  const deckRow = rows.nth(0);
+  await deckRow.getByTestId("browse-filter-edit-values").click();
+  const deckPicker = strip.getByRole("group", { name: "Choose decks" });
+  await deckPicker.getByRole("checkbox", { name: /Default/ }).check();
+  await strip.getByTestId("browse-filter-apply").click();
+  await expect(search).toHaveValue(/deck:Default/);
+  await expect(search).toHaveValue(/prop:priority=5/);
+
+  // State chips use the same visible model.
+  const stateRow = rows.nth(1);
+  await stateRow.getByTestId("browse-filter-edit-values").click();
+  const statePicker = strip.getByRole("group", { name: "Choose states" });
+  await statePicker.getByRole("checkbox", { name: "New" }).check();
+  await strip.getByTestId("browse-filter-apply").click();
+  await expect(search).toHaveValue(/is:new/);
+
+  // The chevron collapses only the body; the top button hides the whole bar.
+  await strip.getByTestId("browse-filter-collapse").click();
+  await expect(strip.getByTestId("browse-filter-row")).toHaveCount(0);
+  await expect(strip).toBeVisible();
+  await browse.getByTestId("browse-filter-toggle").click();
+  await expect(strip).not.toBeVisible();
+  await browse.getByTestId("browse-filter-toggle").click();
+  await expect(strip).toBeVisible();
+  await expect(strip.getByTestId("browse-filter-row")).toHaveCount(3);
+
+  // The applied draft survives a reload.
+  await page.reload();
+  const reloaded = page.getByTestId("browse-panel");
+  await expect(reloaded).toBeVisible();
+  const reloadedStrip = await openStrip(reloaded);
+  await expect(
+    reloadedStrip
+      .getByTestId("browse-filter-row")
+      .nth(2)
+      .getByLabel("Minimum priority"),
+  ).toHaveValue("5");
+});
+
+test("boolean rows and the saved-filter manager round-trip", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const stamp = Date.now();
+  const tag = `ef-status-${stamp}`;
+  const frontA = `Element status alpha ${stamp}`;
+  const frontB = `Element status beta ${stamp}`;
+  const deck = ((await (await request.get("/v1/decks")).json()) as Array<{
+    deck_id: string;
+  }>)[0]!;
+
+  for (const [front, back] of [
+    [frontA, "A"],
+    [frontB, "B"],
+  ] as const) {
+    const response = await request.post("/v1/notes", {
+      data: {
+        note_type: "basic",
+        deck_id: deck.deck_id,
+        fields: { front, back },
+        tags: [tag],
+      },
+    });
+    expect(response.ok()).toBeTruthy();
+  }
+  const scoped = (await (
+    await request.get("/v1/browser/cards", {
+      params: { query: `tag:${tag}`, limit: 10 },
+    })
+  ).json()) as { items: Array<{ card_id: string; fields: { front: string } }> };
+  const cardB = scoped.items.find((row) => row.fields.front === frontB)!.card_id;
+  expect((await request.post(`/v1/cards/${cardB}/suspend`)).ok()).toBeTruthy();
+
+  const browse = await openBrowse(page);
+  const search = browse.getByLabel("Search cards");
+  await search.fill(`tag:${tag}`);
+  await search.press("Enter");
+  await expect(browse.getByText(frontA)).toBeVisible();
+  await expect(browse.getByText(frontB)).toBeVisible();
+
+  const strip = await openStrip(browse);
+  await strip.getByTestId("browse-filter-add-row").click();
+  const rows = strip.getByTestId("browse-filter-row");
+  await expect(rows).toHaveCount(4);
+  const booleanRow = rows.nth(3);
+  await booleanRow.getByTestId("browse-filter-term").selectOption("suspended");
+  await strip.getByTestId("browse-filter-apply").click();
+  await expect(search).toHaveValue(/is:suspended/);
+  await expect(browse.getByText(frontB)).toBeVisible();
+  await expect(browse.getByText(frontA)).toHaveCount(0);
+
+  // Save the filter, rename it, load it, and delete it from one manager.
+  const name = `Suspended ${stamp}`;
+  const renamed = `Suspended renamed ${stamp}`;
+  await strip.getByTestId("browse-filter-saved").click();
+  const manager = page.getByRole("dialog", { name: "Saved filters" });
+  await expect(manager).toBeVisible();
+  await manager.getByTestId("browse-filter-save-name").fill(name);
+  await manager.getByTestId("browse-filter-save").click();
+  const savedRow = manager
+    .getByTestId("browse-filter-saved-row")
+    .filter({ hasText: name });
+  await expect(savedRow).toBeVisible();
+  await expect(savedRow).toContainText("Filter");
+
+  await savedRow.getByRole("button", { name: "Rename" }).click();
+  const renameInput = manager.getByTestId("browse-filter-rename-input");
+  await expect(renameInput).toBeVisible();
+  await renameInput.fill(renamed);
+  await manager
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+  const renamedRow = manager
+    .getByTestId("browse-filter-saved-row")
+    .filter({ hasText: renamed });
+  await expect(renamedRow).toBeVisible();
+
+  await renamedRow.getByRole("button", { name: "Load" }).click();
+  await expect(manager).not.toBeVisible();
+  await expect(search).toHaveValue(/is:suspended/);
+
+  await strip.getByTestId("browse-filter-saved").click();
+  const reloadedManager = page.getByRole("dialog", { name: "Saved filters" });
+  const reloadedRow = reloadedManager
+    .getByTestId("browse-filter-saved-row")
+    .filter({ hasText: renamed });
+  await expect(reloadedRow).toBeVisible();
+  await reloadedRow.getByRole("button", { name: "Delete" }).click();
+  await expect(reloadedRow).toHaveCount(0);
+});
+
+test("tag rows switch between child tags and exact tags", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const parentTag = `zzparent${stamp}`;
+  const parentFront = `Tag parent ${stamp}`;
+  const childFront = `Tag child ${stamp}`;
+  const deck = ((await (await request.get("/v1/decks")).json()) as Array<{
+    deck_id: string;
+  }>)[0]!;
+  for (const [front, tags] of [
+    [parentFront, [parentTag]],
+    [childFront, [`${parentTag}::child`]],
+  ] as const) {
+    const response = await request.post("/v1/notes", {
+      data: {
+        note_type: "basic",
+        deck_id: deck.deck_id,
+        fields: { front, back: "Answer" },
+        tags,
+      },
+    });
+    expect(response.ok()).toBeTruthy();
+  }
+
+  const browse = await openBrowse(page);
+  const strip = await openStrip(browse);
+  await strip.getByTestId("browse-filter-add-row").click();
+  const row = strip.getByTestId("browse-filter-row").last();
+  await row.getByTestId("browse-filter-term").selectOption("tag");
+  const picker = strip.getByRole("group", { name: "Choose tags" });
+  await picker.getByTestId("browse-filter-tag-search").fill(parentTag);
+  await picker
+    .getByRole("checkbox", { name: parentTag, exact: true })
+    .check();
+  // Non-focusable space inside the row keeps the picker open.
+  await row.locator("b").first().click();
+  await expect(picker).toBeVisible();
+  await strip.getByTestId("browse-filter-apply").click();
+  await expect(browse.getByText(parentFront)).toBeVisible();
+  await expect(browse.getByText(childFront)).toBeVisible();
+
+  await row.getByTestId("browse-filter-edit-values").click();
+  const exactPicker = strip.getByRole("group", { name: "Choose tags" });
+  await exactPicker
+    .getByRole("checkbox", { name: "Include child tags" })
+    .uncheck();
+  await strip.getByTestId("browse-filter-apply").click();
+  await expect(browse.getByText(parentFront)).toBeVisible();
+  await expect(browse.getByText(childFront)).toHaveCount(0);
+});
+
+test("an open value picker closes when another row or the page is used", async ({
+  page,
+}) => {
+  const browse = await openBrowse(page);
+  const strip = await openStrip(browse);
+  const rows = strip.getByTestId("browse-filter-row");
+  const stateRow = rows.nth(1);
+  const statePicker = stateRow.getByRole("group", { name: "Choose states" });
+  const priorityRow = rows.nth(2);
+
+  await stateRow.getByTestId("browse-filter-edit-values").click();
+  await expect(statePicker).toBeVisible();
+  await priorityRow.getByLabel("Minimum priority").click();
+  await expect(statePicker).toHaveCount(0);
+
+  await stateRow.getByTestId("browse-filter-edit-values").click();
+  await expect(statePicker).toBeVisible();
+  await browse.getByLabel("Search cards").click();
+  await expect(statePicker).toHaveCount(0);
+});
+
+test("the term picker keeps one Include row per term and allows a donut", async ({
+  page,
+}) => {
+  const browse = await openBrowse(page);
+  const strip = await openStrip(browse);
+  const rows = strip.getByTestId("browse-filter-row");
+  await expect(rows).toHaveCount(3);
+
+  await strip.getByTestId("browse-filter-add-row").click();
+  await expect(rows).toHaveCount(4);
+  const extra = rows.nth(3);
+  const term = extra.getByTestId("browse-filter-term");
+  await expect(term.locator('option[value="deck"]')).toBeDisabled();
+  await expect(term.locator('option[value="priority"]')).toBeDisabled();
+
+  // An Exclude row of the same term is allowed for a donut.
+  await extra.getByTestId("browse-filter-mode").click();
+  await expect(extra.getByTestId("browse-filter-mode")).toHaveText("Exclude");
+  await term.selectOption("deck");
+  await expect(term).toHaveValue("deck");
+  await expect(term.locator('option[value="deck"]')).toBeEnabled();
+
+  // ...but it cannot become a second Include row.
+  await extra.getByTestId("browse-filter-mode").click();
+  await expect(extra.getByTestId("browse-filter-mode")).toHaveText("Exclude");
+  await expect(
+    strip.getByText("Deck is already included. Edit that row instead."),
+  ).toBeVisible();
+
+  await extra.getByTestId("browse-filter-remove").click();
+  await expect(rows).toHaveCount(3);
+});

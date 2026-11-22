@@ -342,6 +342,11 @@ test("the meaning field finds notes and reviews their cards", async ({
   await expect(results.first()).toContainText(note!.front);
   await expect(results.first()).toContainText(note!.back);
 
+  // Open in Browser is available even when every result already fits.
+  const more = quick.getByTestId("quick-search-more");
+  await expect(more.getByRole("button", { name: "Open in Browser" })).toBeVisible();
+  await expect(more.getByRole("button", { name: "Show more" })).toHaveCount(0);
+
   await results.first().click();
   await quick.getByRole("searchbox", { name: "Quick search", exact: true }).focus();
   await page.keyboard.press("Enter");

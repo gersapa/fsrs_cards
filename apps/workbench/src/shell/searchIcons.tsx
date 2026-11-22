@@ -20,6 +20,25 @@ export function SparkleIcon() {
   );
 }
 
+export function FunnelIcon() {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M3 5h18l-7 8v6l-4 2v-8L3 5z" />
+    </svg>
+  );
+}
+
 export function LiveIcon() {
   return (
     <svg

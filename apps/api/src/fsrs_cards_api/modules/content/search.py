@@ -9,8 +9,11 @@ Supported terms:
 * bare words: substring match across the note's searchable fields
 * ``deck:name``: the deck or any of its subdecks (``deck:Default`` also finds
   ``Default::Spanish``)
-* ``note:type``: note type name or key
+* ``deckexact:name``: exactly that deck path, without subdecks or substrings
+* ``note:type`` / ``noteexact:type``: note type name or key; the exact form
+  does not fall back to a substring match
 * ``tag:name``: the tag or a child tag (``tag:geo`` finds ``geo::europe``)
+* ``tagexact:name``: exactly that tag name, without child tags or substrings
 * ``field:value``: one field, when ``field`` is a real field name
 * ``is:new|learn|review|due|suspended|buried|flagged|marked|young|mature``
 * ``flag:0``–``flag:7``
@@ -18,7 +21,10 @@ Supported terms:
 * ``due:N``: due within N study days (0 means today)
 * ``prop:reps>=2``, ``prop:lapses>3``, ``prop:difficulty<5``,
   ``prop:stability>=21``, ``prop:priority>=4``, ``prop:flag=1``,
-  ``prop:due<=0``
+  ``prop:due<=0``, ``prop:interval>=10``, ``prop:retention>=0.85``,
+  ``prop:last_review<=30`` (days ago), ``prop:postpones>=1``
+* ``prop:last_day>=2026-01-01`` and ``prop:due_day<=2026-06-30``: absolute
+  study-day date ranges
 
 ``*`` matches any run of characters and ``_`` matches one character inside a
 value. Bare terms and field values are case-insensitive.
@@ -39,7 +45,7 @@ from .models import BrowserRow
 
 _IDENTIFIER = re.compile(r"^(?P<key>[A-Za-z_][A-Za-z0-9_]*):(?P<value>.*)$", re.DOTALL)
 _PROPERTY = re.compile(
-    r"^(?P<name>[A-Za-z_]+)(?P<op>!=|>=|<=|=|<|>)(?P<value>-?\d+(?:\.\d+)?)$"
+    r"^(?P<name>[A-Za-z_]+)(?P<op>!=|>=|<=|=|<|>)(?P<value>.+)$"
 )
 _DAY_TERM = re.compile(r"^\d+$")
 _TOKEN = re.compile(
@@ -63,8 +69,23 @@ IS_VALUES = frozenset(
 )
 
 PROPERTY_NAMES = frozenset(
-    {"reps", "lapses", "difficulty", "stability", "priority", "flag", "due"}
+    {
+        "reps",
+        "lapses",
+        "difficulty",
+        "stability",
+        "priority",
+        "flag",
+        "due",
+        "retention",
+        "interval",
+        "last_review",
+        "postpones",
+        "last_day",
+        "due_day",
+    }
 )
+DATE_PROPERTIES = frozenset({"last_day", "due_day"})
 
 
 class SearchNode(Protocol):
@@ -265,6 +286,7 @@ class FieldCondition:
 @dataclass(frozen=True, slots=True)
 class DeckCondition:
     name: str
+    exact: bool = False
 
     def matches(
         self,
@@ -274,6 +296,10 @@ class DeckCondition:
         today: date,
         case_sensitive: bool = False,
     ) -> bool:
+        if self.exact:
+            path = row.deck_path if case_sensitive else row.deck_path.casefold()
+            wanted = self.name if case_sensitive else self.name.casefold()
+            return path == wanted
         return deck_path_matches(
             row.deck_path,
             self.name,
@@ -284,6 +310,7 @@ class DeckCondition:
 @dataclass(frozen=True, slots=True)
 class NoteTypeCondition:
     name: str
+    exact: bool = False
 
     def matches(
         self,
@@ -293,6 +320,15 @@ class NoteTypeCondition:
         today: date,
         case_sensitive: bool = False,
     ) -> bool:
+        if self.exact:
+            wanted = self.name if case_sensitive else self.name.casefold()
+            key = row.note_type if case_sensitive else row.note_type.casefold()
+            name = (
+                row.note_type_name
+                if case_sensitive
+                else row.note_type_name.casefold()
+            )
+            return wanted in (key, name)
         return note_type_matches(
             row.note_type,
             row.note_type_name,
@@ -304,6 +340,7 @@ class NoteTypeCondition:
 @dataclass(frozen=True, slots=True)
 class TagCondition:
     tag: str
+    exact: bool = False
 
     def matches(
         self,
@@ -316,10 +353,15 @@ class TagCondition:
         wanted = self.tag if case_sensitive else self.tag.casefold()
         for tag in row.tags:
             folded = tag if case_sensitive else tag.casefold()
-            if folded == wanted or folded.startswith(f"{wanted}::"):
+            if folded == wanted:
                 return True
-            if _text_match(tag, self.tag, case_sensitive=case_sensitive):
+            if self.exact:
+                continue
+            if folded.startswith(f"{wanted}::"):
                 return True
+            if "*" in self.tag or "_" in self.tag:
+                if _text_match(tag, self.tag, case_sensitive=case_sensitive):
+                    return True
         return False
 
 
@@ -410,7 +452,9 @@ class DaysCondition:
                 return False
 
 
-def _property_value(row: BrowserRow, name: str, today: date) -> float | None:
+def _property_value(
+    row: BrowserRow, name: str, today: date
+) -> float | date | None:
     match name:
         case "reps":
             return float(row.reps)
@@ -426,6 +470,20 @@ def _property_value(row: BrowserRow, name: str, today: date) -> float | None:
             return float(row.flag)
         case "due":
             return float((row.due_day - today).days)
+        case "retention":
+            return row.retention
+        case "interval":
+            return row.interval_days
+        case "last_review":
+            if row.last_review_day is None:
+                return None
+            return float((today - row.last_review_day).days)
+        case "postpones":
+            return float(row.postponed_count)
+        case "last_day":
+            return row.last_review_day
+        case "due_day":
+            return row.due_day
         case _:  # pragma: no cover - validated while parsing
             return None
 
@@ -444,7 +502,7 @@ _OPS = {
 class PropertyCondition:
     prop: str
     op: str
-    value: float
+    value: float | date
 
     def matches(
         self,
@@ -510,10 +568,16 @@ def _parse_atom(token: str) -> SearchNode:
         raise InvalidSearch(f"Search term {token!r} is missing a value.")
     if key == "deck":
         return DeckCondition(value)
+    if key == "deckexact":
+        return DeckCondition(value, exact=True)
     if key in {"note", "notetype"}:
         return NoteTypeCondition(value)
+    if key in {"noteexact", "notetypeexact"}:
+        return NoteTypeCondition(value, exact=True)
     if key == "tag":
         return TagCondition(value)
+    if key == "tagexact":
+        return TagCondition(value, exact=True)
     if key == "is":
         folded = value.casefold()
         if folded not in IS_VALUES:
@@ -532,17 +596,31 @@ def _parse_atom(token: str) -> SearchNode:
         return DaysCondition(key, int(value))
     if key == "prop":
         parsed = _PROPERTY.match(value)
-        if parsed is None or parsed.group("name").casefold() not in PROPERTY_NAMES:
+        name = parsed.group("name").casefold() if parsed else ""
+        if parsed is None or name not in PROPERTY_NAMES:
             raise InvalidSearch(
                 "prop: takes a property comparison such as prop:lapses>=2. "
                 "Available properties: due, flag, reps, lapses, difficulty, "
-                "stability, priority."
+                "stability, priority, retention, interval, last_review, "
+                "postpones, last_day, due_day."
             )
-        return PropertyCondition(
-            parsed.group("name").casefold(),
-            parsed.group("op"),
-            float(parsed.group("value")),
-        )
+        op = parsed.group("op")
+        raw = _unquote(parsed.group("value").strip())
+        if name in DATE_PROPERTIES:
+            try:
+                parsed_date = date.fromisoformat(raw)
+            except ValueError as error:
+                raise InvalidSearch(
+                    f"{name} takes a date such as 2026-01-31."
+                ) from error
+            return PropertyCondition(name, op, parsed_date)
+        try:
+            number = float(raw)
+        except ValueError as error:
+            raise InvalidSearch(
+                f"{name} takes a number, as in prop:{name}{op}2."
+            ) from error
+        return PropertyCondition(name, op, number)
     return FieldCondition(match.group("key"), value)
 
 

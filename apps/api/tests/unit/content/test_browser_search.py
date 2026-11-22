@@ -166,6 +166,74 @@ def test_property_terms() -> None:
     assert not matches("prop:difficulty<7", row(difficulty=None))
 
 
+def test_extended_property_terms() -> None:
+    card = row(
+        retention=0.85,
+        interval_days=12.5,
+        last_review_day=TODAY - timedelta(days=5),
+        postponed_count=2,
+    )
+    assert matches("prop:retention>=0.85", card)
+    assert matches("prop:retention<0.9", card)
+    assert matches("prop:interval>=12", card)
+    assert not matches("prop:interval>12.5", card)
+    assert matches("prop:last_review=5", card)
+    assert matches("prop:last_review>=5", card)
+    assert not matches("prop:last_review>5", card)
+    assert matches("prop:postpones>=1", card)
+    assert not matches("prop:interval>=0", row(interval_days=None))
+    assert not matches("prop:interval!=10", row(interval_days=None))
+    assert not matches("prop:last_review!=5", row(last_review_day=None))
+
+
+def test_absolute_day_properties() -> None:
+    card = row(
+        last_review_day=date(2026, 10, 15),
+        due_day=date(2026, 11, 10),
+    )
+    assert matches("prop:last_day=2026-10-15", card)
+    assert matches('prop:last_day>="2026-10-01"', card)
+    assert not matches("prop:last_day>2026-10-15", card)
+    assert matches("prop:last_day<=2026-10-15", card)
+    assert matches("prop:due_day=2026-11-10", card)
+    assert matches("prop:due_day>2026-11-01", card)
+    assert not matches("prop:due_day<2026-11-10", card)
+    assert not matches("prop:last_day>=2026-01-01", row(last_review_day=None))
+
+
+def test_exact_tag_terms() -> None:
+    card = row(tags=("heart", "heart::failure", "cardiology"))
+    assert matches("tag:heart", card)
+    assert matches("tagexact:heart", card)
+    assert not matches("tag:cardio", card)
+    assert not matches("tagexact:cardio", card)
+    assert matches("tag:card*", card)
+    assert matches("tag:*heart*", card)
+    assert not matches("tag:heart::fail", card)
+
+    child_only = row(tags=("heart::failure",))
+    assert matches("tag:heart", child_only)
+    assert not matches("tagexact:heart", child_only)
+
+    assert not matches("tagexact:heart", row(tags=("cardiac",)))
+    assert not matches("tag:cardiac", row(tags=("uworld::topic::cardiac-catheterization",)))
+
+
+def test_exact_deck_and_note_type_terms() -> None:
+    card = row(
+        deck_path="Default::Spanish",
+        note_type="basic_and_reversed",
+        note_type_name="Basic (and reversed)",
+    )
+    assert matches("deck:Default", card)
+    assert not matches("deckexact:Default", card)
+    assert matches("deckexact:Default::Spanish", card)
+    assert matches("note:Basic", card)
+    assert not matches("noteexact:Basic", card)
+    assert matches('noteexact:"Basic (and reversed)"', card)
+    assert matches("notetypeexact:basic_and_reversed", card)
+
+
 def test_today_due_buckets_partition_active_cards() -> None:
     all_due = "prop:due<=0 -is:new -is:suspended -is:buried"
     due_today = "prop:due=0 -is:new -is:suspended -is:buried"
@@ -235,6 +303,9 @@ def test_boolean_syntax() -> None:
         "added:-1",
         "prop:reps",
         "prop:unknown>=2",
+        "prop:reps>=abc",
+        "prop:last_day>=not-a-date",
+        "prop:due_day>=2026-13-01",
         "(tag:geo",
         '"unterminated',
         "tag:geo or",

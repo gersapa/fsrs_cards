@@ -22,10 +22,9 @@ import {
   releaseHoverPreviewOwner,
   subscribeHoverPreviewOwner,
 } from "../../shell/hoverPreviewOwner";
-import { HelpButton } from "../../shell/HelpButton";
 import { ownerWindowOf } from "../../shell/portalTarget";
 import { useServices } from "../../shell/PanelServicesContext";
-import { SparkleIcon } from "../../shell/searchIcons";
+import { SearchFields } from "../../shell/SearchFields";
 import {
   getQuickSearchPrefs,
   subscribeQuickSearchPrefs,
@@ -615,84 +614,47 @@ export function QuickSearchPanel(_props: PanelProps) {
       onScroll={clearPreview}
     >
       <div className={styles.column}>
-        <div className={styles.searchBar} data-testid="quick-search-bar">
-          <input
-            ref={inputRef}
-            className={styles.searchInput}
-            type="search"
-            aria-label="Quick search"
-            placeholder="Search cards…"
-            value={keywordInput}
-            onChange={(event) => setKeywordInput(event.target.value)}
-            onKeyDown={handleInputKeyDown}
-          />
-          {keywordInput !== "" ? (
-            <button
-              type="button"
-              className={styles.iconButton}
-              aria-label="Clear quick search"
-              title="Clear"
-              onClick={() => setKeywordInput("")}
-            >
-              ×
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className={styles.iconButton}
-            aria-label="Match case"
-            aria-pressed={matchCase}
-            title={
-              matchCase
-                ? "Match case on: text is matched exactly"
-                : "Match case off: text is matched ignoring case"
-            }
-            data-testid="quick-search-match-case"
-            onClick={() => {
-              const next = !matchCase;
-              setMatchCase(next);
-              setMatchCaseState(next);
-            }}
-          >
-            Aa
-          </button>
-          <HelpButton
-            topic="browse"
-            subject="Quick Search"
-            hint="Grammar and meaning search; results open in Review, and previews follow the pointer."
-          />
-        </div>
-        <div className={styles.meaningBar} data-testid="quick-search-meaning-bar">
-          <span className={styles.meaningIcon} aria-hidden="true">
-            <SparkleIcon />
-          </span>
-          <input
-            className={styles.searchInput}
-            type="search"
-            aria-label="Quick search by meaning"
-            placeholder={
+        <SearchFields
+          keyword={{
+            value: keywordInput,
+            onChange: (value) => setKeywordInput(value),
+            onKeyDown: handleInputKeyDown,
+            inputRef,
+            label: "Quick search",
+            placeholder: "Search cards — try deck:Default, tag:geo, is:due",
+          }}
+          meaning={{
+            value: meaningInput,
+            onChange: (value) => setMeaningInput(value),
+            onKeyDown: handleInputKeyDown,
+            label: "Quick search by meaning",
+            placeholder:
               retrieval?.available === false
                 ? "Semantic search unavailable"
-                : "Search by meaning — e.g. cardiac valve"
-            }
-            value={meaningInput}
-            disabled={retrieval !== null && retrieval.available !== true}
-            title="Rank the grammar results by meaning; both fields combine with AND"
-            onChange={(event) => setMeaningInput(event.target.value)}
-            onKeyDown={handleInputKeyDown}
-          />
-          {meaningInput !== "" ? (
-            <button
-              type="button"
-              className={styles.iconButton}
-              aria-label="Clear meaning search"
-              title="Clear the meaning search"
-              onClick={() => setMeaningInput("")}
-            >
-              ×
-            </button>
-          ) : null}
-        </div>
+                : "Search by meaning — e.g. cardiac valve",
+            disabled: retrieval !== null && retrieval.available !== true,
+            title:
+              "Rank the grammar results by meaning; both fields combine with AND",
+          }}
+          matchCase={matchCase}
+          onToggleMatchCase={() => {
+            const next = !matchCase;
+            setMatchCase(next);
+            setMatchCaseState(next);
+          }}
+          onClear={() => {
+            setKeywordInput("");
+            setMeaningInput("");
+          }}
+          clearDisabled={keywordInput === "" && meaningInput === ""}
+          clearTitle="Clear both search fields"
+          helpSubject="Quick Search"
+          helpHint="Grammar and meaning search; results open in Review, and previews follow the pointer."
+          testId="quick-search-bar"
+          meaningTestId="quick-search-meaning-bar"
+          matchCaseTestId="quick-search-match-case"
+          clearTestId="quick-search-clear"
+        />
 
         {showSemanticHint ? (
           <div className={styles.semanticHint}>
@@ -777,10 +739,7 @@ export function QuickSearchPanel(_props: PanelProps) {
           </ul>
         )}
 
-        {status === "ready" &&
-        hasSearch &&
-        matchTotal !== null &&
-        matchTotal > 0 ? (
+        {status === "ready" && hasSearch && matchTotal !== null ? (
           <p className={styles.moreHint} data-testid="quick-search-more">
             <span>
               {hasMore
@@ -798,15 +757,13 @@ export function QuickSearchPanel(_props: PanelProps) {
                 Show more
               </button>
             ) : null}
-            {hasMore ? (
-              <button
-                type="button"
-                className={styles.moreLink}
-                onClick={openInBrowser}
-              >
-                Open in Browser
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className={styles.moreLink}
+              onClick={openInBrowser}
+            >
+              Open in Browser
+            </button>
           </p>
         ) : null}
 

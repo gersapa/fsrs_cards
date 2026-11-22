@@ -35,7 +35,7 @@ import {
   setMatchCase,
   subscribeMatchCase,
 } from "../../shell/matchCase";
-import { LiveIcon, SparkleIcon } from "../../shell/searchIcons";
+import { FunnelIcon, LiveIcon } from "../../shell/searchIcons";
 import {
   getSchedulingTools,
   subscribeSchedulingTools,
@@ -58,8 +58,8 @@ import {
 } from "../../shell/browseSearchIntent";
 import { ConfirmDialog } from "../../shell/ConfirmDialog";
 import { ExportMenu, type ExportFormat } from "../../shell/ExportMenu";
-import { HelpButton } from "../../shell/HelpButton";
 import { RescheduleDialog } from "../../shell/reschedule/RescheduleDialog";
+import { SearchFields } from "../../shell/SearchFields";
 import type {
   RescheduleCard,
   RescheduleChange,
@@ -73,6 +73,8 @@ import {
   subscribeHoverPreviewOwner,
 } from "../../shell/hoverPreviewOwner";
 import { ownerWindowOf } from "../../shell/portalTarget";
+import { getReviewCardDeck } from "../../shell/reviewCardScope";
+import { getReviewScope } from "../../shell/reviewScope";
 import { setBrowseSelection } from "../../shell/browseSelection";
 import {
   loadDragConfirmSettings,
@@ -118,6 +120,25 @@ import {
   BrowseTagsDialog,
 } from "./BrowseMenuDialogs";
 import { SemanticIndexDialog } from "./SemanticIndexDialog";
+import { BrowseFilterStrip } from "./BrowseFilterStrip";
+import { BrowseFilterManagerDialog } from "./BrowseFilterManagerDialog";
+import {
+  buildFilterFragment,
+  composeFilterFragment,
+  countFilterRows,
+  defaultFilterRows,
+  describeFilterRows,
+  findFilterFragment,
+  loadFilterRows,
+  newFilterRow,
+  removeFilterFragment,
+  resolveDefaultDeckPath,
+  saveFilterRows,
+  validateFilterRows,
+  type FilterFragmentMatch,
+  type FilterRow,
+} from "./elementFilter";
+import { loadFilterRowLimit } from "../../shell/filterRowLimit";
 import { BrowseRowPreview } from "./BrowseRowPreview";
 import { buildDeckTree, type DeckTreeNode } from "./browseDeckTree";
 import {
@@ -271,6 +292,7 @@ import {
   loadSavedSearches,
   loadVisibleColumns,
   removeSavedSearch,
+  renameSavedSearch,
   saveSavedSearches,
   saveVisibleColumns,
   type SavedSearch,
@@ -606,6 +628,15 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   const [saveOpen, setSaveOpen] = useState(false);
   const [saveName, setSaveName] = useState("");
   const [busy, setBusy] = useState(false);
+  /** The docked filter strip and its draft rows. */
+  const [filterStripVisible, setFilterStripVisible] = useState(false);
+  const [filterRows, setFilterRows] = useState<FilterRow[] | null>(null);
+  const [filterManagerOpen, setFilterManagerOpen] = useState(false);
+  const [filterRowLimit, setFilterRowLimit] = useState(() =>
+    loadFilterRowLimit(),
+  );
+  /** Latest Deck-sidebar selection; undefined until the first deck.selected. */
+  const selectedDeckRef = useRef<string | null | undefined>(undefined);
   const [refreshToken, setRefreshToken] = useState(0);
   const [sidebarSearch, setSidebarSearch] = useState("");
   const [filtersVisible, setFiltersVisible] = useState(loadFiltersVisible);
@@ -756,10 +787,35 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   const pinActive = pinnedSearchActive(pinnedSearch);
   const effectiveGrammar = combineFilters(pinnedSearch.grammar, keywordQuery);
   const effectiveMeaning = pinnedSearch.meaning || meaningQuery;
+  const searchPending =
+    keywordInput !== keywordQuery ||
+    (pinnedSearch.meaning !== "" ? pinnedSearch.meaning : meaningInput) !==
+      meaningQuery;
   const semanticRequested = effectiveMeaning.trim() !== "";
   const semanticActive = semanticRequested && retrieval?.available === true;
   const activeFilterQuery =
     pinnedSearch.grammar !== "" ? pinnedSearch.grammar : keywordQuery;
+  const keywordFilterMatch = useMemo(
+    () => findFilterFragment(keywordQuery),
+    [keywordQuery],
+  );
+  const pinFilterMatch = useMemo(
+    () => findFilterFragment(pinnedSearch.grammar),
+    [pinnedSearch.grammar],
+  );
+  const activeFilterMatch = keywordFilterMatch ?? pinFilterMatch;
+  const filterBadgeCount = activeFilterMatch
+    ? countFilterRows(activeFilterMatch.rows)
+    : 0;
+  const filterTitle = activeFilterMatch
+    ? describeFilterRows(activeFilterMatch.rows).join(" · ") || "Filter rows"
+    : "Show or hide filter rows";
+  const draftFilterFragment = useMemo(() => {
+    if (filterRows === null || !validateFilterRows(filterRows).valid) {
+      return "";
+    }
+    return buildFilterFragment(filterRows);
+  }, [filterRows]);
   const sidebarSelection = useMemo(
     () => parseSidebarSelection(activeFilterQuery, sidebarKnownValues, matchCase),
     [activeFilterQuery, sidebarKnownValues, matchCase],
@@ -1119,6 +1175,14 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     searchPrefs.semanticLimit,
     searchPrefs.minSimilarity,
   ]);
+
+  useEffect(
+    () =>
+      events.on("deck.selected", ({ deckId }) => {
+        selectedDeckRef.current = deckId;
+      }),
+    [events],
+  );
 
   useEffect(() => {
     const reload = () => setRefreshToken((value) => value + 1);
@@ -1606,13 +1670,6 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     }
   }
 
-  function clearMeaning() {
-    clearLiveTimer();
-    setMeaningInput("");
-    setMeaningQuery("");
-    resetViewState();
-  }
-
   function focusMeaningSearch() {
     meaningInputRef.current?.focus();
   }
@@ -1929,6 +1986,13 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     applySearchState(search.query, search.semantic ?? "");
   }
 
+  /** A manager Load also brings the strip draft in line with the saved query. */
+  function loadSavedSearch(search: SavedSearch) {
+    applySavedSearch(search);
+    const match = findFilterFragment(search.query);
+    setFilterRows(match !== null ? match.rows : [newFilterRow(null)]);
+  }
+
   function currentFilterExpression(): string {
     return pinnedSearch.grammar !== "" ? pinnedSearch.grammar : keywordQuery;
   }
@@ -1940,6 +2004,131 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       applyKeyword(next);
     }
   }
+
+  /** The deck the modal should treat as current, derived from shell context. */
+  function currentDeckPathForFilter(): string | null {
+    const byId = new Map(deckPaths.map((deck) => [deck.id, deck.path]));
+    const raw = selectedDeckRef.current;
+    const selectedDeck =
+      raw === undefined
+        ? undefined
+        : raw === null
+          ? null
+          : byId.get(raw) ?? undefined;
+    const reviewId = getReviewScope().deckId;
+    const cardId = getReviewCardDeck();
+    return resolveDefaultDeckPath({
+      selectedDeck,
+      reviewDeck: reviewId === null ? null : byId.get(reviewId) ?? undefined,
+      cardDeck: cardId === null ? null : byId.get(cardId) ?? undefined,
+      deckPaths: deckPaths.map((deck) => deck.path),
+    });
+  }
+
+  function initialFilterRows(): FilterRow[] {
+    if (activeFilterMatch !== null) {
+      return activeFilterMatch.rows;
+    }
+    const stored = loadFilterRows();
+    if (stored !== null && stored.length > 0) {
+      return stored;
+    }
+    return defaultFilterRows(currentDeckPathForFilter());
+  }
+
+  function toggleFilterStrip(): void {
+    if (filterStripVisible) {
+      setFilterStripVisible(false);
+      return;
+    }
+    setFilterRowLimit(loadFilterRowLimit());
+    if (filterRows === null) {
+      setFilterRows(initialFilterRows());
+    }
+    setFilterStripVisible(true);
+  }
+
+  function filterTarget(): {
+    pin: boolean;
+    layer: string;
+    match: FilterFragmentMatch | null;
+  } {
+    const pin = keywordFilterMatch === null && pinFilterMatch !== null;
+    return {
+      pin,
+      layer: pin ? pinnedSearch.grammar : keywordQuery,
+      match: pin ? pinFilterMatch : keywordFilterMatch,
+    };
+  }
+
+  function applyFilterRows(rows: FilterRow[], fragment: string): void {
+    const target = filterTarget();
+    const base =
+      target.match !== null
+        ? removeFilterFragment(target.layer, target.match)
+        : target.layer;
+    const next = composeFilterFragment(fragment, base);
+    if (target.pin) {
+      updatePinnedSearch({ ...pinnedSearch, grammar: next });
+    } else {
+      applyKeyword(next);
+    }
+    saveFilterRows(rows);
+    setFilterRows(rows);
+  }
+
+  function clearFilterRows(): void {
+    const target = filterTarget();
+    if (target.match !== null) {
+      const next = removeFilterFragment(target.layer, target.match);
+      if (target.pin) {
+        updatePinnedSearch({ ...pinnedSearch, grammar: next });
+      } else {
+        applyKeyword(next);
+      }
+    }
+    const reset = [newFilterRow(null)];
+    setFilterRows(reset);
+    saveFilterRows(reset);
+  }
+
+  const previewFilterRows = useCallback(
+    async (
+      fragment: string,
+      signal: AbortSignal,
+    ): Promise<number | null> => {
+      const target = filterTarget();
+      const base =
+        target.match !== null
+          ? removeFilterFragment(target.layer, target.match)
+          : target.layer;
+      const next = composeFilterFragment(fragment, base);
+      const query = target.pin
+        ? combineFilters(next, keywordQuery)
+        : combineFilters(pinnedSearch.grammar, next);
+      try {
+        const page = await client.searchBrowserCards({
+          query,
+          limit: 1,
+          sort: "none",
+          direction: "asc",
+          caseSensitive: matchCase,
+          signal,
+        });
+        return page.total;
+      } catch {
+        return null;
+      }
+    },
+    [
+      client,
+      keywordFilterMatch,
+      keywordQuery,
+      matchCase,
+      pinFilterMatch,
+      pinnedSearch.grammar,
+    ],
+  );
 
   /** Facet rows currently rendered in the sidebar, in visual order. */
   function renderedFilterRows(): RenderedFilterRow[] {
@@ -2040,7 +2229,12 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       return;
     }
 
-    writeFilterExpression(target.value.include);
+    const filterMatch = findFilterFragment(currentFilterExpression());
+    writeFilterExpression(
+      filterMatch !== null
+        ? composeFilterFragment(filterMatch.fragment, target.value.include)
+        : target.value.include,
+    );
     filterAnchorRef.current = nextAnchor;
   }
 
@@ -5156,175 +5350,158 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
             applySearchState(keywordInput, meaningInput);
           }}
         >
-          <div
-            ref={searchFieldsRef}
-            className={styles.searchFields}
-            style={{ "--keyword-share": searchSplit } as CSSProperties}
-          >
-          <input
-            ref={searchInputRef}
-            className={styles.searchInput}
-            type="search"
-            aria-label="Search cards"
-            placeholder={
-              pinnedSearch.grammar !== ""
-                ? "Search within the pinned grammar…"
-                : "Search cards — try deck:Default, tag:geo, is:due"
-            }
-            value={keywordInput}
-            onChange={(event) => updateKeywordInput(event.target.value)}
-          />
-          <div
-            className={styles.searchDivider}
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize search fields"
-            aria-valuemin={Math.round(MIN_SEARCH_SPLIT * 100)}
-            aria-valuemax={Math.round(MAX_SEARCH_SPLIT * 100)}
-            aria-valuenow={Math.round(searchSplit * 100)}
-            tabIndex={0}
-            title="Drag to resize the search fields; use Left/Right arrows; double-click to reset"
-            data-testid="browse-search-split"
-            onPointerDown={beginSearchSplitResize}
-            onPointerMove={moveSearchSplitResize}
-            onPointerUp={endSearchSplitResize}
-            onPointerCancel={endSearchSplitResize}
-            onKeyDown={keySearchSplitResize}
-            onDoubleClick={resetSearchSplit}
-          />
-          <div className={styles.meaningField}>
-            <span className={styles.meaningIcon} aria-hidden="true">
-              <SparkleIcon />
-            </span>
-            <input
-              ref={meaningInputRef}
-              className={styles.meaningInput}
-              type="search"
-              aria-label="Search by meaning"
-              placeholder={
-                retrieval?.available === false
-                  ? "Semantic search unavailable"
-                  : "Search by meaning — e.g. cardiac valve"
-              }
-              value={
+          <SearchFields
+            keyword={{
+              value: keywordInput,
+              onChange: updateKeywordInput,
+              inputRef: searchInputRef,
+              label: "Search cards",
+              placeholder:
+                pinnedSearch.grammar !== ""
+                  ? "Search within the pinned grammar…"
+                  : "Search cards — try deck:Default, tag:geo, is:due",
+            }}
+            meaning={{
+              value:
                 pinnedSearch.meaning !== ""
                   ? pinnedSearch.meaning
-                  : meaningInput
-              }
-              disabled={
+                  : meaningInput,
+              onChange: updateMeaningInput,
+              inputRef: meaningInputRef,
+              label: "Search by meaning",
+              placeholder:
+                retrieval?.available === false
+                  ? "Semantic search unavailable"
+                  : "Search by meaning — e.g. cardiac valve",
+              disabled:
                 pinnedSearch.meaning !== "" ||
-                (retrieval !== null && retrieval.available !== true)
-              }
-              title={
+                (retrieval !== null && retrieval.available !== true),
+              title:
                 pinnedSearch.meaning !== ""
                   ? `Pinned meaning: ${pinnedSearch.meaning}. Unpin to edit.`
                   : retrieval?.available === false
                     ? "Semantic search needs the local embedding model"
-                    : "Rank the grammar results by meaning; both fields combine with AND"
-              }
-              onChange={(event) => updateMeaningInput(event.target.value)}
-            />
-            {meaningInput !== "" && pinnedSearch.meaning === "" ? (
-              <button
-                type="button"
-                className={styles.meaningClear}
-                aria-label="Clear meaning search"
-                title="Clear the meaning search"
-                onClick={clearMeaning}
-              >
-                ×
-              </button>
-            ) : null}
-          </div>
-          </div>
-          <button
-            className={styles.searchButton}
-            type="submit"
-            aria-label="Search"
-            title="Search now (Enter)"
-          >
-            Go
-          </button>
-          <button
-            type="button"
-            className={styles.textButton}
-            aria-pressed={matchCase}
-            aria-label="Match case"
-            title={
-              matchCase
-                ? "Match case on: text is matched exactly"
-                : "Match case off: text is matched ignoring case"
-            }
-            data-testid="browse-match-case"
-            onClick={toggleMatchCase}
-          >
-            Aa
-          </button>
-          <button
-            type="button"
-            className={styles.iconToggle}
-            aria-pressed={liveSearch}
-            aria-label="Live search"
-            title={
-              liveSearch
-                ? "Live search on: results update as you type"
-                : "Live search off: press Enter to search"
-            }
-            onClick={toggleLiveSearch}
-          >
-            <LiveIcon />
-          </button>
-          <button
-            type="button"
-            className={styles.iconToggle}
-            aria-pressed={pinActive}
-            aria-label={pinActive ? "Unpin search" : "Pin search"}
-            title={
-              pinActive
-                ? "Unpin the search and return it to the fields"
-                : "Pin this complete search so it stays when the fields are cleared"
-            }
-            data-testid="browse-pin-search"
-            disabled={
-              !pinActive &&
-              effectiveGrammar === "" &&
-              effectiveMeaning.trim() === ""
-            }
-            onClick={() => {
-              if (pinActive) {
-                unpinSearch();
-              } else {
-                pinCurrentSearch();
-              }
+                    : "Rank the grammar results by meaning; both fields combine with AND",
             }}
-          >
-            <PinIcon />
-          </button>
-          <button
-            type="button"
-            className={styles.textButton}
-            title={
-              pinActive
-                ? "Clear the working fields; the pinned search stays"
-                : "Clear the search"
-            }
-            onClick={() => applySearchState("", "")}
-            disabled={
+            matchCase={matchCase}
+            onToggleMatchCase={toggleMatchCase}
+            onClear={() => applySearchState("", "")}
+            clearDisabled={
               keywordQuery === "" &&
               keywordInput === "" &&
               meaningQuery === "" &&
               meaningInput === "" &&
               noteIdScope === null
             }
-          >
-            Clear
-          </button>
+            clearTitle={
+              pinActive
+                ? "Clear the working fields; the pinned search stays"
+                : "Clear the search"
+            }
+            clearTestId="browse-search-clear"
+            matchCaseTestId="browse-match-case"
+            helpSubject="Browse"
+            helpHint="Search syntax: deck:, note:, tag:, is:, flag:, added:, due:, prop: and plain words. The sparkle field searches by meaning."
+            fieldsRef={searchFieldsRef}
+            fieldsStyle={
+              { "--keyword-share": searchSplit } as CSSProperties
+            }
+            separator={
+              <div
+                className={styles.searchDivider}
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize search fields"
+                aria-valuemin={Math.round(MIN_SEARCH_SPLIT * 100)}
+                aria-valuemax={Math.round(MAX_SEARCH_SPLIT * 100)}
+                aria-valuenow={Math.round(searchSplit * 100)}
+                tabIndex={0}
+                title="Drag to resize the search fields; use Left/Right arrows; double-click to reset"
+                data-testid="browse-search-split"
+                onPointerDown={beginSearchSplitResize}
+                onPointerMove={moveSearchSplitResize}
+                onPointerUp={endSearchSplitResize}
+                onPointerCancel={endSearchSplitResize}
+                onKeyDown={keySearchSplitResize}
+                onDoubleClick={resetSearchSplit}
+              />
+            }
+            beforeMatch={
+              <button
+                className={styles.searchButton}
+                type="submit"
+                aria-label="Search"
+                title="Search now (Enter)"
+              >
+                Go
+              </button>
+            }
+            afterMatch={
+              <>
+                <button
+                  type="button"
+                  className={styles.iconToggle}
+                  aria-pressed={liveSearch}
+                  aria-label="Live search"
+                  title={
+                    liveSearch
+                      ? "Live search on: results update as you type"
+                      : "Live search off: press Enter to search"
+                  }
+                  onClick={toggleLiveSearch}
+                >
+                  <LiveIcon />
+                </button>
+                <button
+                  type="button"
+                  className={styles.iconToggle}
+                  aria-pressed={pinActive}
+                  aria-label={pinActive ? "Unpin search" : "Pin search"}
+                  title={
+                    pinActive
+                      ? "Unpin the search and return it to the fields"
+                      : "Pin this complete search so it stays when the fields are cleared"
+                  }
+                  data-testid="browse-pin-search"
+                  disabled={
+                    !pinActive &&
+                    effectiveGrammar === "" &&
+                    effectiveMeaning.trim() === ""
+                  }
+                  onClick={() => {
+                    if (pinActive) {
+                      unpinSearch();
+                    } else {
+                      pinCurrentSearch();
+                    }
+                  }}
+                >
+                  <PinIcon />
+                </button>
+              </>
+            }
+            afterClear={
+              <button
+                type="button"
+                className={styles.elementFilterButton}
+                aria-expanded={filterStripVisible}
+                aria-controls="browse-filter-strip"
+                aria-label="Filter rows"
+                title={filterTitle}
+                data-testid="browse-filter-toggle"
+                onClick={toggleFilterStrip}
+              >
+                <FunnelIcon />
+                Filter
+                {filterBadgeCount > 0 ? (
+                  <span className={styles.elementFilterBadge}>
+                    {filterBadgeCount}
+                  </span>
+                ) : null}
+              </button>
+            }
+          />
         </form>
-        <HelpButton
-          topic="browse"
-          subject="Browse"
-          hint="Search syntax: deck:, note:, tag:, is:, flag:, added:, due:, prop: and plain words. The sparkle field searches by meaning."
-        />
         <span className={styles.spacer} />
         <div
           className={styles.historyGroup}
@@ -5368,14 +5545,16 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
             </button>
           </span>
         </div>
-        <span className={styles.cardCount}>
-          {page === null
-            ? loading
-              ? "Searching…"
-              : "0 cards"
-            : page.total > pageSize
-              ? `${start}–${end} of ${page.total}`
-              : `${page.total} card${page.total === 1 ? "" : "s"}`}
+        <span className={styles.cardCount} aria-live="polite">
+          {loading || (liveSearch && searchPending)
+            ? "Searching…"
+            : searchPending
+              ? "Press Enter to search"
+              : page === null
+                ? "0 cards"
+                : page.total > pageSize
+                  ? `${start}–${end} of ${page.total}`
+                  : `${page.total} card${page.total === 1 ? "" : "s"}`}
           {matchSelection !== null
             ? ` · all ${matchSelection.rows.length} selected`
             : ""}
@@ -5479,6 +5658,26 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
           Save search…
         </button>
       </div>
+
+      {filterStripVisible && filterRows !== null ? (
+        <BrowseFilterStrip
+          rows={filterRows}
+          onRowsChange={setFilterRows}
+          onApply={applyFilterRows}
+          onClear={clearFilterRows}
+          onOpenSaved={() => setFilterManagerOpen(true)}
+          previewCount={previewFilterRows}
+          rowLimit={filterRowLimit}
+          deckPaths={deckPaths.map((deck) => deck.path)}
+          tags={tags}
+          currentDeckPath={currentDeckPathForFilter()}
+          noteTypes={noteTypes.map((noteType) => ({
+            key: noteType.key,
+            name: noteType.name,
+          }))}
+          priorityLabels={priorityLabels}
+        />
+      ) : null}
 
       {pinActive ||
       (semanticActive && showSemanticIndex && retrieval) ||
@@ -5604,7 +5803,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
               className={styles.sidebarSearch}
               type="search"
               aria-label="Filter sidebar"
-              placeholder="Filter…"
+              placeholder="Filter tree…"
               value={sidebarSearch}
               onChange={(event) => {
                 setSidebarSearch(event.target.value);
@@ -5815,7 +6014,9 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
               </div>
             ) : (
             <table
-              className={styles.table}
+              className={`${styles.table} ${
+                loading ? styles.tableLoading : ""
+              }`}
               style={{ width: tableWidth }}
               role="grid"
               aria-label="Cards"
@@ -6135,7 +6336,9 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                 <p>
                   {hasSemanticQuery && searchPrefs.minSimilarity > 0
                     ? `No notes meet the minimum similarity (${searchPrefs.minSimilarity}%). Lower it in Settings → Browser search.`
-                    : "No cards match this search."}
+                    : activeFilterMatch !== null
+                      ? "No cards match this search and filter."
+                      : "No cards match this search."}
                 </p>
                 <button
                   type="button"
@@ -6144,6 +6347,16 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                 >
                   Clear search
                 </button>
+                {activeFilterMatch !== null ? (
+                  <button
+                    type="button"
+                    className={styles.textButton}
+                    data-testid="browse-empty-clear-filter"
+                    onClick={clearFilterRows}
+                  >
+                    Clear filter
+                  </button>
+                ) : null}
                 {pinActive ? (
                   <button
                     type="button"
@@ -6575,6 +6788,58 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
               void deleteNotes(noteIds);
             }
           }}
+        />
+      ) : null}
+      {filterManagerOpen ? (
+        <BrowseFilterManagerDialog
+          container={panelRef.current}
+          searches={savedSearches}
+          currentFilterFragment={draftFilterFragment}
+          onLoad={loadSavedSearch}
+          onSaveFilter={(name) => {
+            const trimmed = name.trim();
+            if (
+              savedSearches.some(
+                (search) =>
+                  search.name.toLowerCase() === trimmed.toLowerCase(),
+              )
+            ) {
+              return "A saved entry with that name already exists.";
+            }
+            const next = addSavedSearch(
+              savedSearches,
+              trimmed,
+              draftFilterFragment,
+            );
+            setSavedSearches(next);
+            saveSavedSearches(next);
+            return null;
+          }}
+          onRename={(oldName, newName) => {
+            const trimmed = newName.trim();
+            if (
+              savedSearches.some(
+                (search) =>
+                  search.name !== oldName &&
+                  search.name.toLowerCase() === trimmed.toLowerCase(),
+              )
+            ) {
+              return "That name is already used.";
+            }
+            const next = renameSavedSearch(savedSearches, oldName, trimmed);
+            if (next === savedSearches) {
+              return "Could not rename that entry.";
+            }
+            setSavedSearches(next);
+            saveSavedSearches(next);
+            return null;
+          }}
+          onDelete={(name) => {
+            const next = removeSavedSearch(savedSearches, name);
+            setSavedSearches(next);
+            saveSavedSearches(next);
+          }}
+          onClose={() => setFilterManagerOpen(false)}
         />
       ) : null}
       <SemanticIndexDialog />

@@ -19,50 +19,15 @@
 
 .searchForm {
   display: flex;
-  flex: 1 1 320px;
+  flex: 1 1 520px;
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
-  max-width: 1040px;
-}
-
-.searchInput {
-  flex: 1;
-  min-width: 120px;
-  padding: 6px 9px;
-  font-size: 13px;
-  color: var(--text-primary);
-  background: var(--surface-0);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-
-.searchInput:focus {
-  border-color: var(--focus);
-  outline: 1px solid var(--focus);
-}
-
-/*
- * The grammar and meaning fields share one row. The divider allocates the row
- * by a stored ratio; the form wraps the whole group as a unit, so the fields
- * stay side by side while the buttons drop below on narrow panels.
- */
-.searchFields {
-  display: flex;
-  flex: 1 1 360px;
-  gap: 0;
-  align-items: center;
-  min-width: 280px;
-}
-
-.searchFields .searchInput {
-  flex: 0 0 calc((100% - 7px) * var(--keyword-share, 0.5));
   min-width: 0;
 }
 
-.searchFields .meaningField {
-  flex: 1 1 0;
-  min-width: 0;
+.toolbar .spacer {
+  flex: 0 1 0;
 }
 
 .searchDivider {
@@ -98,60 +63,6 @@
 .searchDivider:focus-visible {
   outline: 1px solid var(--focus);
   outline-offset: -2px;
-}
-
-.meaningField {
-  display: flex;
-  flex: 1 1 200px;
-  gap: 5px;
-  align-items: center;
-  min-width: 160px;
-  padding: 0 6px;
-  background: var(--surface-0);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-
-.meaningField:focus-within {
-  border-color: var(--focus);
-  outline: 1px solid var(--focus);
-}
-
-.meaningIcon {
-  display: inline-flex;
-  flex: 0 0 auto;
-  color: var(--text-muted);
-}
-
-.meaningInput {
-  flex: 1;
-  min-width: 0;
-  padding: 6px 0;
-  font-size: 13px;
-  color: var(--text-primary);
-  background: transparent;
-  border: 0;
-  outline: none;
-}
-
-.meaningInput:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.meaningClear {
-  flex: 0 0 auto;
-  padding: 0 3px;
-  font-size: 13px;
-  line-height: 1;
-  color: var(--text-muted);
-  cursor: pointer;
-  background: transparent;
-  border: 0;
-}
-
-.meaningClear:hover {
-  color: var(--text-primary);
 }
 
 .searchButton {
@@ -206,6 +117,44 @@
 .iconToggle:disabled {
   cursor: default;
   opacity: 0.4;
+}
+
+.elementFilterButton {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 5px;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.elementFilterButton:hover,
+.elementFilterButton:focus-visible {
+  color: var(--text-primary);
+  background: var(--surface-2);
+}
+
+.elementFilterButton[aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.elementFilterBadge {
+  min-width: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--on-accent);
+  text-align: center;
+  background: var(--accent);
+  border-radius: 999px;
 }
 
 .semanticBar {
@@ -1222,6 +1171,11 @@
   font-size: 12px;
   table-layout: fixed;
   border-collapse: collapse;
+}
+
+.tableLoading {
+  opacity: 0.55;
+  transition: opacity 120ms ease;
 }
 
 .table th {

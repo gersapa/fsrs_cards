@@ -59,7 +59,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 165 accepted records, numbered 0001–0165.
+- [ADR index](decisions/README.md) — 169 accepted records, numbered 0001–0169.
 
 ## Online help
 
@@ -91,6 +91,9 @@ authority.
 
 ## Slice records
 
+- [Shared search fields](tasks/slices/2026-11-21-shared-search-fields.md) — Use one shared grammar + meaning search field component in Browse and Quick Search; Quick Search stays an always-live launcher, and the fields stretch to the available width.
+- [Exact tag filter](tasks/slices/2026-11-21-exact-tag-filter.md) — Make tag: match only the tag or child tags, add tagexact: for one tag, and add a Tag filter row with Include child tags.
+- [Browse filter row builder](tasks/slices/2026-11-21-browse-element-filter.md) — Replace the element-filter modal with a docked, collapsible row builder: rows AND, categorical values are visible chips, Include/Exclude is one toggle, and saved filters reuse saved searches.
 - [Semantic index auto-maintenance](tasks/slices/2026-11-20-semantic-index-maintenance.md) — Maintain the semantic index from the workbench while idle, with write-through saves, explicit large builds, a Browser dialog, and a hash-only status read.
 - [Profile list sort order](tasks/slices/2026-11-20-profile-sort-order.md) — The Profiles window and picker keep the current profile first and sort the rest case-insensitively A–Z, ignoring last-used time.
 - [Profile action modal dialogs](tasks/slices/2026-11-20-profile-modal-dialogs.md) — Switch, create, rename, password, delete, erase, and remove profile actions now use one shared floating modal frame across every surface.

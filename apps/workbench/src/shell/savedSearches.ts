@@ -116,6 +116,30 @@ export function removeSavedSearch(
   return searches.filter((search) => search.name !== name);
 }
 
+/** Returns the list unchanged when the new name is empty or already taken. */
+export function renameSavedSearch(
+  searches: SavedSearch[],
+  oldName: string,
+  newName: string,
+): SavedSearch[] {
+  const trimmed = newName.trim();
+  if (trimmed === "" || !searches.some((search) => search.name === oldName)) {
+    return searches;
+  }
+  const folded = trimmed.toLowerCase();
+  if (
+    searches.some(
+      (search) =>
+        search.name !== oldName && search.name.toLowerCase() === folded,
+    )
+  ) {
+    return searches;
+  }
+  return searches.map((search) =>
+    search.name === oldName ? { ...search, name: trimmed } : search,
+  );
+}
+
 /**
  * Export scopes are grammar-only: the export API has no semantic path, so a
  * saved search with a meaning is a Browse-only view.

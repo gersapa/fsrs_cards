@@ -266,9 +266,15 @@ export function buildKnownValues(input: KnownInput): KnownValues {
 const TOKEN =
   /\s*(\(|\)|(?:[^\s()"']|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')+)/y;
 
+interface TokenSpan {
+  value: string;
+  start: number;
+  end: number;
+}
+
 /** Returns null when the text ends in an unbalanced quote. */
-function tokenize(text: string): string[] | null {
-  const tokens: string[] = [];
+function tokenizeSpans(text: string): TokenSpan[] | null {
+  const tokens: TokenSpan[] = [];
   let position = 0;
   while (position < text.length) {
     TOKEN.lastIndex = position;
@@ -276,10 +282,15 @@ function tokenize(text: string): string[] | null {
     if (match === null) {
       break;
     }
-    tokens.push(match[1]!);
-    position = TOKEN.lastIndex;
+    const end = TOKEN.lastIndex;
+    tokens.push({ value: match[1]!, start: end - match[1]!.length, end });
+    position = end;
   }
   return text.slice(position).trim() === "" ? tokens : null;
+}
+
+function tokenize(text: string): string[] | null {
+  return tokenizeSpans(text)?.map((token) => token.value) ?? null;
 }
 
 /** The backend's `_unquote`: one quote layer, backslash escapes. */
@@ -295,14 +306,24 @@ function unquote(token: string): string {
 }
 
 interface BucketToken {
+  kind: "bucket";
   entry: KnownEntry;
   text: string;
+  start: number;
+  end: number;
 }
 
-type Token = string | BucketToken;
+interface PlainToken {
+  kind: "plain";
+  value: string;
+  start: number;
+  end: number;
+}
+
+type Token = PlainToken | BucketToken;
 
 /** Replace consecutive multi-term bucket tokens with one tagged token. */
-function tagBuckets(tokens: string[], buckets: TodayBucket[]): Token[] {
+function tagBuckets(tokens: TokenSpan[], buckets: TodayBucket[]): Token[] {
   const tagged: Token[] = [];
   let index = 0;
   outer: while (index < tokens.length) {
@@ -313,19 +334,26 @@ function tagBuckets(tokens: string[], buckets: TodayBucket[]): Token[] {
       let matches = true;
       for (let offset = 0; offset < bucket.tokens.length; offset += 1) {
         if (
-          tokens[index + offset]!.toLowerCase() !== bucket.tokens[offset]
+          tokens[index + offset]!.value.toLowerCase() !== bucket.tokens[offset]
         ) {
           matches = false;
           break;
         }
       }
       if (matches) {
-        tagged.push({ entry: bucket.entry, text: bucket.text });
+        tagged.push({
+          kind: "bucket",
+          entry: bucket.entry,
+          text: bucket.text,
+          start: tokens[index]!.start,
+          end: tokens[index + bucket.tokens.length - 1]!.end,
+        });
         index += bucket.tokens.length;
         continue outer;
       }
     }
-    tagged.push(tokens[index]!);
+    const token = tokens[index]!;
+    tagged.push({ kind: "plain", ...token });
     index += 1;
   }
   return tagged;
@@ -334,6 +362,7 @@ function tagBuckets(tokens: string[], buckets: TodayBucket[]): Token[] {
 type Node =
   | { kind: "term"; token: string }
   | { kind: "bucket"; bucket: BucketToken }
+  | { kind: "group"; child: Node; raw: string }
   | { kind: "not"; child: Node }
   | { kind: "and"; children: Node[] }
   | { kind: "or"; children: Node[] };
@@ -341,7 +370,10 @@ type Node =
 class Parser {
   private index = 0;
 
-  constructor(private readonly tokens: Token[]) {}
+  constructor(
+    private readonly tokens: Token[],
+    private readonly source: string,
+  ) {}
 
   parse(): Node {
     const node = this.parseExpression();
@@ -355,6 +387,11 @@ class Parser {
     return this.tokens[this.index];
   }
 
+  private peekValue(): string | undefined {
+    const token = this.peek();
+    return token?.kind === "plain" ? token.value : undefined;
+  }
+
   private next(): Token {
     const token = this.tokens[this.index];
     if (token === undefined) {
@@ -366,13 +403,10 @@ class Parser {
 
   private parseExpression(): Node {
     const alternatives: Node[] = [this.parseConjunction()];
-    while (
-      typeof this.peek() === "string" &&
-      (this.peek() as string).toLowerCase() === "or"
-    ) {
+    while (this.peekValue()?.toLowerCase() === "or") {
       this.next();
       const following = this.peek();
-      if (following === undefined || following === ")") {
+      if (following === undefined || this.peekValue() === ")") {
         throw new Error("Missing term after or");
       }
       alternatives.push(this.parseConjunction());
@@ -388,8 +422,8 @@ class Parser {
       const token = this.peek();
       if (
         token === undefined ||
-        token === ")" ||
-        (typeof token === "string" && token.toLowerCase() === "or")
+        this.peekValue() === ")" ||
+        this.peekValue()?.toLowerCase() === "or"
       ) {
         break;
       }
@@ -405,28 +439,34 @@ class Parser {
 
   private parseUnary(): Node {
     const token = this.next();
-    if (token === "(") {
+    if (token.kind === "plain" && token.value === "(") {
       const node = this.parseExpression();
-      if (this.peek() !== ")") {
+      const close = this.peek();
+      if (close === undefined || this.peekValue() !== ")") {
         throw new Error("Missing closing parenthesis");
       }
       this.next();
-      return node;
+      return {
+        kind: "group",
+        child: node,
+        raw: this.source.slice(token.start, close.end),
+      };
     }
-    if (token === ")") {
+    if (token.kind === "plain" && token.value === ")") {
       throw new Error("Unexpected closing parenthesis");
     }
-    if (typeof token === "string") {
-      if (token === "-") {
+    if (token.kind === "plain") {
+      const { value } = token;
+      if (value === "-") {
         return { kind: "not", child: this.parseUnary() };
       }
-      if (token.startsWith("-") && token.length > 1) {
+      if (value.startsWith("-") && value.length > 1) {
         return {
           kind: "not",
-          child: { kind: "term", token: token.slice(1) },
+          child: { kind: "term", token: value.slice(1) },
         };
       }
-      return { kind: "term", token };
+      return { kind: "term", token: value };
     }
     return { kind: "bucket", bucket: token };
   }
@@ -502,6 +542,20 @@ function lookupTerm(
   return known.byFoldedTerm.get(folded) ?? null;
 }
 
+function containsGroup(node: Node): boolean {
+  switch (node.kind) {
+    case "group":
+      return true;
+    case "not":
+      return containsGroup(node.child);
+    case "and":
+    case "or":
+      return node.children.some(containsGroup);
+    default:
+      return false;
+  }
+}
+
 function resolveNode(
   node: Node,
   negated: boolean,
@@ -518,6 +572,20 @@ function resolveNode(
     }
     case "bucket":
       return [resolvedClause(node.bucket.entry, negated)];
+    case "group": {
+      if (containsGroup(node.child)) {
+        return null;
+      }
+      const clauses: ResolvedClause[] = [];
+      for (const child of flattenConjunction(node.child)) {
+        const resolved = resolveNode(child, negated, known, caseSensitive);
+        if (resolved === null) {
+          return null;
+        }
+        clauses.push(...resolved);
+      }
+      return clauses;
+    }
     case "not":
       return resolveNode(node.child, !negated, known, caseSensitive);
     case "or": {
@@ -568,6 +636,8 @@ function renderNode(node: Node): string {
       return node.token;
     case "bucket":
       return node.bucket.text;
+    case "group":
+      return node.raw;
     case "not": {
       const inner = renderNode(node.child);
       const needsParens =
@@ -617,14 +687,14 @@ export function parseSidebarSelection(
   if (trimmed === "") {
     return selection;
   }
-  const tokens = tokenize(trimmed);
-  if (tokens === null) {
+  const spans = tokenizeSpans(trimmed);
+  if (spans === null) {
     selection.opaque.push(wrapOpaque(trimmed));
     return selection;
   }
   let root: Node;
   try {
-    root = new Parser(tagBuckets(tokens, known.buckets)).parse();
+    root = new Parser(tagBuckets(spans, known.buckets), trimmed).parse();
   } catch {
     selection.opaque.push(wrapOpaque(trimmed));
     return selection;

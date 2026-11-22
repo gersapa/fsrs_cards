@@ -1,6 +1,10 @@
 import { useState } from "react";
 
 import {
+  loadFilterRowLimit,
+  saveFilterRowLimit,
+} from "../../shell/filterRowLimit";
+import {
   PAGE_SIZE_OPTIONS,
   getSearchPrefs,
   saveSearchPrefs,
@@ -12,6 +16,9 @@ import styles from "./SettingsPanel.module.css";
 /** Profile-local Browser and semantic-search preferences. */
 export function BrowserSearchSettingsSection() {
   const [prefs, setPrefs] = useState<SearchPrefs>(() => getSearchPrefs());
+  const [filterRowLimit, setFilterRowLimit] = useState(() =>
+    loadFilterRowLimit(),
+  );
 
   function update(patch: Partial<SearchPrefs>) {
     setPrefs(saveSearchPrefs({ ...prefs, ...patch }));
@@ -83,6 +90,26 @@ export function BrowserSearchSettingsSection() {
           />
           Keep the semantic index updated automatically
         </label>
+        <label>
+          Filter rows
+          <select
+            value={filterRowLimit}
+            data-testid="browse-filter-row-limit"
+            onChange={(event) => {
+              setFilterRowLimit(
+                saveFilterRowLimit(Number(event.target.value)),
+              );
+            }}
+          >
+            {Array.from({ length: 16 }, (_, index) => index + 5).map(
+              (limit) => (
+                <option key={limit} value={limit}>
+                  {limit}
+                </option>
+              ),
+            )}
+          </select>
+        </label>
       </div>
       <p className={styles.hint}>
         Semantic results is how many closest notes the Browser asks for (1–100,
@@ -91,7 +118,8 @@ export function BrowserSearchSettingsSection() {
         change how much is shown, not what matches. Automatic maintenance indexes
         a few notes at a time after a minute of inactivity, pauses for active
         reviews, and never runs while the setting is off. Manual builds from
-        Browser use a larger batch. Changes save immediately.
+        Browser use a larger batch. Filter rows caps the docked filter strip at
+        5–20 rows (default 10). Changes save immediately.
       </p>
     </section>
   );

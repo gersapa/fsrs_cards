@@ -189,6 +189,27 @@ describe("sidebar selection parser", () => {
     expect(selection.opaque).toEqual([]);
   });
 
+  it("preserves a nested structured group verbatim", () => {
+    const fragment =
+      "((prop:priority=5) (is:review) (deckexact:Embryology))";
+    const selection = parse(`${fragment} tag:geo`);
+    expect(selection.opaque).toEqual([fragment]);
+    expect(keys(selection, "tags", "include")).toEqual(["tag:geo"]);
+
+    const toggled = toggleSelection(selection, target("decks"), "include");
+    const serialized = serializeSidebarSelection(toggled);
+    expect(serialized).toContain(fragment);
+    const reparsed = parse(serialized);
+    expect(reparsed.opaque).toEqual([fragment]);
+    expect(keys(reparsed, "decks", "include")).toEqual(["deck:Embryology"]);
+  });
+
+  it("treats nested groups as opaque even when their terms map to facets", () => {
+    const selection = parse("((deck:Embryology))");
+    expect(selection.include.decks).toEqual([]);
+    expect(selection.opaque).toEqual(["((deck:Embryology))"]);
+  });
+
   it("keeps a second positive same-facet clause opaque", () => {
     const selection = parse("deck:Embryology deck:Cardiology");
     expect(keys(selection, "decks", "include")).toEqual(["deck:Embryology"]);
