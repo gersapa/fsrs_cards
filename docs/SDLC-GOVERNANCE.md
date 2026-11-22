@@ -368,7 +368,7 @@ CI uses two sibling repositories. In the `fsrs_cards` GitHub repository set:
 | Name | Kind | Value |
 |---|---|---|
 | `FSRS_FULL_REPOSITORY` | variable | `gersapa/fsrs-full` |
-| `FSRS_FULL_REF` | variable | `a1c10c45d81c8fffd0272a6063997fea25e3800b` (2026-11-08) |
+| `FSRS_FULL_REF` | variable | `70d897e36d4119962e2a514789a2f85256bf48f3` (2026-11-22) |
 | `EXAM_REVISION_REPOSITORY` | variable | `gersapa/exam_revision` |
 | `EXAM_REVISION_REF` | variable | `830120d113ac80029546ed950c5bce4fabc617dc` (2026-11-07) |
 | `SIBLING_REPOS_TOKEN` | secret | fine-grained PAT with **Contents: Read** on both siblings |
@@ -377,11 +377,12 @@ The pinned SHAs are the audited commits. Update them deliberately and record the
 in this table. A pinned SHA must remain reachable from a pushed branch, even if it is not on
 the default branch.
 
-The simulation commit `a1c10c45d81c8fffd0272a6063997fea25e3800b` is the audited
-`fsrs-full` pin for the read-only Simulation slice (ADR 0109). The GitHub repository
-variable `FSRS_FULL_REF` must be set to the same SHA; the value lives in repository
-settings, not in a checked-in file. The frozen desktop backend must be rebuilt so its
-`_native` extension includes the simulation functions.
+The current `fsrs-full` pin is `70d897e36d4119962e2a514789a2f85256bf48f3` (0.4.0,
+the review-path performance landing). The read-only Simulation slice was audited at
+`a1c10c45d81c8fffd0272a6063997fea25e3800b` (ADR 0109). The GitHub repository variable
+`FSRS_FULL_REF` must be set to the current SHA; the value lives in repository settings,
+not in a checked-in file. The frozen desktop backend must be rebuilt so its `_native`
+extension includes the current native functions.
 
 The workflow checks the main repository out into `fsrs_cards/` and the siblings into
 `Kuremo/fsrs-full` and `Kuremo/exam_revision` so the `../../../Kuremo/...` path dependencies
