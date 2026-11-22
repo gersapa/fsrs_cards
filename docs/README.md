@@ -43,6 +43,7 @@ authority.
 - [Delivered Slice Log](tasks/delivered-log.md) — Append-only delivery records for work delivered under the workstream policy.
 - [AI Assistant Capability Plan and Roadmap](tasks/ai-assistant-roadmap.md) — The assistant is a browser-local chat with a bounded tool loop. It is not a backend service, and it has no write path.
 - [Parallel delivery program report](tasks/parallel-delivery-program-report.md) — Status, problems, diagnostics, plan, results, benchmarks, hardware scaling, and a reusable playbook from the parallel-delivery program.
+- [RSD delivery plan](tasks/rsd-delivery-plan.md) — Executable slice plan for the RSD Browser column and derived scope filter, with ordered workstreams, file maps, gates, and handoff instructions.
 
 ## Architecture
 
@@ -59,7 +60,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 169 accepted records, numbered 0001–0169.
+- [ADR index](decisions/README.md) — 170 accepted records, numbered 0001–0170.
 
 ## Online help
 
@@ -92,6 +93,7 @@ authority.
 ## Slice records
 
 - [Shared search fields](tasks/slices/2026-11-21-shared-search-fields.md) — Use one shared grammar + meaning search field component in Browse and Quick Search; Quick Search stays an always-live launcher, and the fields stretch to the available width.
+- [RSD: retention at a specific date](tasks/slices/2026-11-21-rsd-retention-at-specific-date.md) — Add the RSD Browser column and date-first RSD filter row, carried as a derived scope filter through counts, facets, exports, sessions, and saved searches, with a per-card cache.
 - [Exact tag filter](tasks/slices/2026-11-21-exact-tag-filter.md) — Make tag: match only the tag or child tags, add tagexact: for one tag, and add a Tag filter row with Include child tags.
 - [Browse filter row builder](tasks/slices/2026-11-21-browse-element-filter.md) — Replace the element-filter modal with a docked, collapsible row builder: rows AND, categorical values are visible chips, Include/Exclude is one toggle, and saved filters reuse saved searches.
 - [Semantic index auto-maintenance](tasks/slices/2026-11-20-semantic-index-maintenance.md) — Maintain the semantic index from the workbench while idle, with write-through saves, explicit large builds, a Browser dialog, and a hash-only status read.
