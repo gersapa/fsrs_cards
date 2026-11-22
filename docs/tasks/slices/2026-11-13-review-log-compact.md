@@ -50,3 +50,15 @@ value or external response:
   and the pre-migration snapshot remained schema 42 with 178 logs.
 - PostgreSQL suite not run because `TEST_POSTGRES_URL` is unset; the migration has a
   separate PostgreSQL branch.
+
+## Addendum (2026-11-22): PostgreSQL constraint drop
+
+The separate PostgreSQL branch was never exercised. Its first CI run failed while upgrading
+to schema 45: `_retention_check_name` returned the stored
+`ck_review_logs_ck_review_logs_retention_source`, and `op.drop_constraint` applied the
+`ck_%(table_name)s_%(constraint_name)s` convention again, targeting a triple-prefixed name
+that does not exist.
+
+Upgrade and downgrade now drop the constraint by the exact catalog name with raw SQL. The
+resulting schema is unchanged. SQLite's upgrade → downgrade base → upgrade round-trip passes
+locally; the PostgreSQL suite in CI is the gate for this fix.
