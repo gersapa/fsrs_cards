@@ -635,7 +635,29 @@ class BrowserRepository(Protocol):
         user_id: UserId,
         expression: Any,
         context: BrowserSearchContext,
+        *,
+        note_ids: frozenset[UUID] | None = None,
     ) -> tuple[UUID, ...] | None: ...
+
+    def ordered_card_ids_for_search(
+        self,
+        user_id: UserId,
+        expression: Any,
+        context: BrowserSearchContext,
+        *,
+        sort: str,
+        direction: str,
+        note_ids: frozenset[UUID] | None = None,
+        relevance_order: Sequence[UUID] | None = None,
+    ) -> tuple[UUID, ...] | None: ...
+
+    def records_for_ids(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+    ) -> Sequence[BrowserRecord]:
+        """Project browser records for the given ids, preserving their order."""
+        ...
 
     def aggregate_counts(
         self,
@@ -645,8 +667,13 @@ class BrowserRepository(Protocol):
         today_start: datetime,
         tomorrow_start: datetime,
         yesterday_start: datetime,
+        card_ids: Sequence[UUID] | None = None,
     ) -> BrowserAggregateCounts:
-        """Grouped totals for the filter sidebar without materialising rows."""
+        """Grouped totals for the filter sidebar without materialising rows.
+
+        ``card_ids`` narrows the aggregation to a resolved query + RSD scope;
+        ``None`` aggregates the whole library (the unchanged default).
+        """
         ...
 
 

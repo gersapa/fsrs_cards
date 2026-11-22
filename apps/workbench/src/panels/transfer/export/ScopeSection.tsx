@@ -2,6 +2,7 @@ import type { DeckOut } from "@fsrs-cards/api-client";
 import { useMemo } from "react";
 
 import { deckPathLabel } from "../../../shell/deckPath";
+import { describeRsd } from "../../../shell/rsd";
 import type { SavedSearch } from "../../../shell/savedSearches";
 import styles from "../TransferPanel.module.css";
 import {
@@ -53,6 +54,8 @@ export function ScopeSection({
   );
   const kinds = scopeKindsFor(format);
   const needsDeck = scopeKind === "deck" || scopeKind === "deck_subtrees";
+  const selectedSavedSearch =
+    savedSearches.find((saved) => saved.name === savedSearchName) ?? null;
 
   return (
     <section className={styles.section} data-testid="export-scope">
@@ -160,6 +163,13 @@ export function ScopeSection({
           {browseNoteCount === 0
             ? " Select cards there to enable this scope."
             : ""}
+        </p>
+      ) : null}
+
+      {scopeKind === "saved_search" && selectedSavedSearch?.rsd ? (
+        <p className={styles.hint} data-testid="export-saved-search-rsd">
+          This saved search is read-only here and also filters by{" "}
+          {describeRsd(selectedSavedSearch.rsd)}.
         </p>
       ) : null}
 

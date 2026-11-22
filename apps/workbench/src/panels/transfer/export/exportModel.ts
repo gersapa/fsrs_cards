@@ -7,6 +7,7 @@ import type {
 } from "@fsrs-cards/api-client";
 
 import type { TransferExportIntent } from "../../../shell/transferExport";
+import type { RsdScopePayload } from "../../../shell/rsd";
 import type { TransferDelimiter } from "../../../transfer/transferPreferences";
 import { noteGuidsFromList, safeFileBase } from "../exportScopes";
 
@@ -28,7 +29,7 @@ export type ExportScopeKind =
 export type ResolvedExportScope =
   | { kind: "collection" }
   | { kind: "deck"; deck_id: string; include_subdecks: boolean }
-  | { kind: "search"; query: string }
+  | { kind: "search"; query: string; rsd?: RsdScopePayload | null }
   | { kind: "notes"; note_guids?: string[]; note_ids?: string[] };
 
 export interface ExportFormatOption {
@@ -135,6 +136,8 @@ export interface ScopeResolutionInput {
   deckId: string;
   search: string;
   savedSearchQuery: string | null;
+  /** The saved search's derived RSD scope, forwarded read-only. */
+  savedSearchRsd?: RsdScopePayload | null;
   browseNoteIds: readonly string[];
   noteList: string;
 }
@@ -164,7 +167,11 @@ export function resolveExportScope(
         : null;
     case "saved_search": {
       const query = input.savedSearchQuery?.trim() ?? "";
-      return query ? { kind: "search", query } : null;
+      const rsd = input.savedSearchRsd ?? null;
+      if (query === "" && rsd === null) {
+        return null;
+      }
+      return { kind: "search", query, ...(rsd === null ? {} : { rsd }) };
     }
     case "notes": {
       const guids = noteGuidsFromList(input.noteList);
@@ -478,10 +485,20 @@ export interface ExportSummaryData {
   cards: TableSummary | null;
   fszc: FszcSummaryLike | null;
   mode: FszExportMode;
+  /** The saved search's read-only RSD description, when one applies. */
+  rsd?: string | null;
 }
 
 /** The lines shown in the live pre-save summary. */
 export function exportSummaryLines(
+  format: ExportFormatId,
+  data: ExportSummaryData,
+): string[] {
+  const lines = summaryLines(format, data);
+  return data.rsd ? [...lines, `Also filters by ${data.rsd}.`] : lines;
+}
+
+function summaryLines(
   format: ExportFormatId,
   data: ExportSummaryData,
 ): string[] {

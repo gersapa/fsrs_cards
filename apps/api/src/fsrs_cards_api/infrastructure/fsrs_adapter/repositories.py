@@ -41,6 +41,7 @@ from fsrs_cards_api.infrastructure.content.browser_index import (
     SqlBrowserIndexRepository,
     mark_card_dirty,
 )
+from fsrs_cards_api.modules.content.rsd import RsdInput
 
 from .errors import (
     describe,
@@ -179,6 +180,50 @@ class SqlCardRepository:
             )
         ).mappings()
         return tuple(card_from_row(row) for row in rows)
+
+    def list_rsd_inputs(
+        self,
+        user_id: UserId,
+        card_ids: Collection[CardId],
+    ) -> Sequence[RsdInput]:
+        """Narrow scheduling projection for RSD; no full ``Card`` loads.
+
+        Chunked so a large candidate set never becomes one oversized ``IN``
+        list. The returned order follows ``card_ids`` and skips missing rows.
+        """
+        wanted = list(dict.fromkeys(card_ids))
+        if not wanted:
+            return ()
+        found: dict[CardId, RsdInput] = {}
+        for start in range(0, len(wanted), 400):
+            chunk = wanted[start : start + 400]
+            rows = self._session.execute(
+                select(
+                    cards.c.card_id,
+                    cards.c.preset_id,
+                    cards.c.stability,
+                    cards.c.last_review,
+                    cards.c.retention_override,
+                ).where(
+                    cards.c.user_id == user_id,
+                    cards.c.card_id.in_(chunk),
+                )
+            ).all()
+            for (
+                card_id,
+                preset_id,
+                stability,
+                last_review,
+                retention_override,
+            ) in rows:
+                found[card_id] = RsdInput(
+                    card_id=card_id,
+                    preset_id=preset_id,
+                    stability=stability,
+                    last_review=last_review,
+                    retention_override=retention_override,
+                )
+        return tuple(found[card_id] for card_id in wanted if card_id in found)
 
     def add(self, user_id: UserId, card: Card) -> None:
         if card.user_id != user_id:

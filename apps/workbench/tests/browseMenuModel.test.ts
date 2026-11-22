@@ -449,6 +449,24 @@ describe("browse menu model", () => {
       hint: "▲",
     });
 
+    const noRsd = buildSubmenuEntries("sort", context());
+    expect(findItem(noRsd, "sort:ascending_rsd")).toBeUndefined();
+
+    const rsd = buildSubmenuEntries(
+      "sort",
+      context({ rsdDate: "2026-12-01", columns: [...DEFAULT_VISIBLE_COLUMNS, "rsd"] }),
+    );
+    expect(findItem(rsd, "sort:ascending_rsd")).toMatchObject({
+      checked: false,
+    });
+    expect(findItem(rsd, "sort:descending_rsd")).toBeDefined();
+
+    const rsdHiddenColumn = buildSubmenuEntries(
+      "sort",
+      context({ rsdDate: "2026-12-01" }),
+    );
+    expect(findItem(rsdHiddenColumn, "sort:ascending_rsd")).toBeUndefined();
+
     const saved = buildSubmenuEntries(
       "saved",
       context({ savedSearches: [{ name: "Hard", query: "prop:lapses>=2" }] }),

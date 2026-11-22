@@ -187,6 +187,8 @@ export interface BrowseMenuContext {
   matchCase: boolean;
   /** The pin holds a grammar, a meaning, or both. */
   pinnedSearchActive: boolean;
+  /** The applied RSD target day, or null when none is applied. */
+  rsdDate?: string | null;
   /** A meaning is active and the model is available. */
   semanticActive: boolean;
   semanticAvailable: boolean;
@@ -663,6 +665,30 @@ export function buildSubmenuEntries(
                 : undefined,
             radio: true,
           }),
+        );
+      }
+      if (context.rsdDate && context.columns.includes("rsd")) {
+        entries.push(
+          item(
+            "sort:ascending_rsd" as BrowseMenuActionId,
+            "RSD ascending",
+            {
+              checked: context.sort === "ascending_rsd",
+              hint:
+                context.sort === "ascending_rsd" ? "▲" : undefined,
+              radio: true,
+            },
+          ),
+          item(
+            "sort:descending_rsd" as BrowseMenuActionId,
+            "RSD descending",
+            {
+              checked: context.sort === "descending_rsd",
+              hint:
+                context.sort === "descending_rsd" ? "▼" : undefined,
+              radio: true,
+            },
+          ),
         );
       }
       return entries;

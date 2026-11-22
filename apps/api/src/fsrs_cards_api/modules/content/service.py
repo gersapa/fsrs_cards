@@ -13,7 +13,7 @@ import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from uuid import UUID, uuid4
 
 from fsrs_core.adapters.fsrs.optimizer import (
@@ -72,7 +72,7 @@ from .browser_settings import (
     BrowserSettingsPatch,
     merge_browser_settings,
 )
-from .browser_sort import sort_browser_rows
+from .browser_sort import RSD_SORTS, sort_browser_rows
 from .deletion import SYSTEM, USER, new_deletion_batch
 from .errors import (
     CardDefinitionNotFound,
@@ -170,6 +170,13 @@ from .rendering import (
     CHOICES_TOKEN,
     CORRECT_ANSWERS_TOKEN,
     build_card_content,
+)
+from .rsd import (
+    RsdCache,
+    RsdCondition,
+    RsdEngine,
+    RsdInput,
+    resolve_rsd_values,
 )
 from .search import parse_search
 from .search_projection import deck_paths
@@ -359,6 +366,10 @@ class ContentService:
         # Keyed by user as well as card id to keep queries user-scoped.
         self._card_contents: dict[tuple[UserId, CardId], CardContent] = {}
         self._card_contents_generation = -1
+        # RSD estimates are deterministic per (user, target day, stability,
+        # last review, decay). The table, counts, exports, and sorting reuse
+        # one bounded map; a review invalidates only the reviewed card.
+        self._rsd_cache = RsdCache()
 
     # -- bootstrap ---------------------------------------------------------
 
@@ -3388,6 +3399,78 @@ class ContentService:
             )
         return values
 
+    def _rsd_inputs_in(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+    ) -> Sequence[RsdInput]:
+        """Load the narrow scheduling projection RSD needs.
+
+        The SQL adapter exposes ``list_rsd_inputs``; implementations without it
+        fall back to full card loads so alternate unit-of-work fakes still work.
+        """
+        ids = [CardId(card_id) for card_id in card_ids]
+        loader = getattr(uow.cards, "list_rsd_inputs", None)
+        if callable(loader):
+            return tuple(loader(user_id, ids))
+        inputs: list[RsdInput] = []
+        get_many = getattr(uow.cards, "get_many", None)
+        if callable(get_many):
+            for card in get_many(user_id, ids):
+                inputs.append(
+                    RsdInput(
+                        card_id=card.id,
+                        preset_id=card.preset_id,
+                        stability=card.stability,
+                        last_review=card.last_review,
+                        retention_override=card.retention_override,
+                    )
+                )
+        return inputs
+
+    def _resolve_rsd_in(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+        condition: RsdCondition,
+    ) -> dict[UUID, float | None]:
+        """Resolve RSD inside an existing unit of work (no nesting)."""
+        ids = list(dict.fromkeys(card_ids))
+        if not ids:
+            return {}
+        if self._engine is None:
+            return {card_id: None for card_id in ids}
+        settings = uow.settings.get(user_id)
+        if settings is None:
+            return {card_id: None for card_id in ids}
+        presets: dict[UUID, SchedulingPreset] = {
+            cast(UUID, preset.id): preset
+            for preset in uow.presets.list_for_user(user_id)
+        }
+        inputs = self._rsd_inputs_in(uow, user_id, ids)
+        return resolve_rsd_values(
+            inputs,
+            presets=presets,
+            calendar=settings.calendar,
+            now=self._clock.now_utc(),
+            condition=condition,
+            engine=cast(RsdEngine, self._engine),
+            cache=self._rsd_cache,
+            user_id=user_id,
+        )
+
+    def resolve_rsd(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+        condition: RsdCondition,
+    ) -> dict[UUID, float | None]:
+        """Public RSD resolver for consumers outside the Browser page path."""
+        with self._uow() as uow:
+            return self._resolve_rsd_in(uow, user_id, card_ids, condition)
+
     def browse_cards(
         self,
         user_id: UserId,
@@ -3399,6 +3482,7 @@ class ContentService:
         offset: int = 0,
         note_ids: Sequence[UUID] | None = None,
         case_sensitive: bool = False,
+        rsd: RsdCondition | None = None,
     ) -> BrowserPage:
         if not _is_browser_sort(sort):
             raise InvalidSearch(f"Unknown browser sort column: {sort!r}.")
@@ -3406,6 +3490,8 @@ class ContentService:
             raise InvalidSearch("Sort direction must be ascending or descending.")
         if sort == "relevance" and note_ids is None:
             raise InvalidSearch("Relevance sort requires note_ids.")
+        if sort in RSD_SORTS and rsd is None:
+            raise InvalidSearch("RSD sorting requires an RSD date.")
         expression = parse_search(query)
         limit = max(1, min(limit, BROWSER_MAX_LIMIT))
         offset = max(0, offset)
@@ -3431,45 +3517,63 @@ class ContentService:
                     user_id,
                     case_sensitive=case_sensitive,
                 )
-                result = uow.browser.search_page(
-                    user_id,
-                    expression,
-                    context,
-                    sort=sort,
-                    direction=direction,
-                    limit=limit,
-                    offset=offset,
-                    note_ids=note_id_set,
-                    relevance_order=(
-                        ordered_note_ids if rank is not None else None
-                    ),
-                )
-                if result is not None:
-                    retrievability = self._retrievability_for(
+                if rsd is not None:
+                    rsd_page = self._browse_cards_with_rsd_in(
                         uow,
                         user_id,
-                        result.records,
-                    )
-                    day_cache: dict[datetime, date] = {}
-                    items = [
-                        _browser_row(
-                            record,
-                            context.note_types,
-                            context.deck_paths,
-                            context.today,
-                            context.calendar,
-                            retrievability.get(record.card_id),
-                            day_cache,
-                        )
-                        for record in result.records
-                    ]
-                    sort_browser_rows(items, sort, direction, rank)
-                    return BrowserPage(
-                        total=result.total,
-                        offset=offset,
+                        context,
+                        expression,
+                        rsd,
+                        sort=sort,
+                        direction=direction,
                         limit=limit,
-                        items=tuple(items),
+                        offset=offset,
+                        note_id_set=note_id_set,
+                        ordered_note_ids=ordered_note_ids,
+                        rank=rank,
                     )
+                    if rsd_page is not None:
+                        return rsd_page
+                else:
+                    result = uow.browser.search_page(
+                        user_id,
+                        expression,
+                        context,
+                        sort=sort,
+                        direction=direction,
+                        limit=limit,
+                        offset=offset,
+                        note_ids=note_id_set,
+                        relevance_order=(
+                            ordered_note_ids if rank is not None else None
+                        ),
+                    )
+                    if result is not None:
+                        retrievability = self._retrievability_for(
+                            uow,
+                            user_id,
+                            result.records,
+                        )
+                        day_cache: dict[datetime, date] = {}
+                        items = [
+                            _browser_row(
+                                record,
+                                context.note_types,
+                                context.deck_paths,
+                                context.today,
+                                context.calendar,
+                                retrievability.get(record.card_id),
+                                day_cache,
+                            )
+                            for record in result.records
+                        ]
+                        sort_browser_rows(items, sort, direction, rank)
+                        return BrowserPage(
+                            total=result.total,
+                            offset=offset,
+                            limit=limit,
+                            items=tuple(items),
+                        )
             rows, now, today = self._browser_rows_in(uow, user_id)
             matching = [
                 row
@@ -3482,6 +3586,18 @@ class ContentService:
                     case_sensitive=case_sensitive,
                 )
             ]
+            if rsd is not None:
+                rsd_values = self._resolve_rsd_in(
+                    uow,
+                    user_id,
+                    [row.card_id for row in matching],
+                    rsd,
+                )
+                matching = [
+                    replace(row, rsd=rsd_values.get(row.card_id))
+                    for row in matching
+                    if rsd.matches(rsd_values.get(row.card_id))
+                ]
             sort_browser_rows(matching, sort, direction, rank)
             page = matching[offset : offset + limit]
             values = self._retrievability_for_cards(
@@ -3501,6 +3617,88 @@ class ContentService:
             offset=offset,
             limit=limit,
             items=tuple(page),
+        )
+
+    def _browse_cards_with_rsd_in(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        context: BrowserSearchContext,
+        expression: Any,
+        rsd: RsdCondition,
+        *,
+        sort: str,
+        direction: str,
+        limit: int,
+        offset: int,
+        note_id_set: frozenset[UUID] | None,
+        ordered_note_ids: Sequence[UUID] | None,
+        rank: Mapping[UUID, int] | None,
+    ) -> BrowserPage | None:
+        """RSD-filtered page on the SQL search path.
+
+        Returns ``None`` when the query cannot be compiled to SQL so the caller
+        falls back to the Python oracle. The full candidate set is resolved
+        first because RSD filtering changes ``total`` and pagination.
+        """
+        rsd_sort = sort in RSD_SORTS
+        candidates = uow.browser.ordered_card_ids_for_search(
+            user_id,
+            expression,
+            context,
+            sort="sort_field" if rsd_sort else sort,
+            direction="asc" if rsd_sort else direction,
+            note_ids=note_id_set,
+            relevance_order=(
+                ordered_note_ids if rank is not None else None
+            ),
+        )
+        if candidates is None:
+            return None
+        values = self._resolve_rsd_in(uow, user_id, candidates, rsd)
+        passing = [
+            card_id for card_id in candidates if rsd.matches(values.get(card_id))
+        ]
+        if rsd_sort:
+            descending = sort == "descending_rsd"
+            order_index = {
+                card_id: index for index, card_id in enumerate(candidates)
+            }
+
+            def sort_key(card_id: UUID) -> tuple[int, float, int]:
+                value = values.get(card_id)
+                if value is None:
+                    return (1, 0.0, order_index[card_id])
+                return (
+                    0,
+                    -value if descending else value,
+                    order_index[card_id],
+                )
+
+            passing.sort(key=sort_key)
+        total = len(passing)
+        page_ids = passing[offset : offset + limit]
+        records = uow.browser.records_for_ids(user_id, page_ids)
+        retrievability = self._retrievability_for(uow, user_id, records)
+        day_cache: dict[datetime, date] = {}
+        items = [
+            _browser_row(
+                record,
+                context.note_types,
+                context.deck_paths,
+                context.today,
+                context.calendar,
+                retrievability.get(record.card_id),
+                day_cache,
+                rsd=values.get(record.card_id),
+            )
+            for record in records
+        ]
+        return BrowserPage(
+            total=total,
+            offset=offset,
+            limit=limit,
+            items=tuple(items),
         )
 
     def _browser_rows(
@@ -3596,13 +3794,26 @@ class ContentService:
         ]
         return tuple(rows), now, today
 
-    def browse_counts(self, user_id: UserId) -> BrowserCounts:
+    def browse_counts(
+        self,
+        user_id: UserId,
+        *,
+        query: str = "",
+        case_sensitive: bool = False,
+        rsd: RsdCondition | None = None,
+    ) -> BrowserCounts:
         """Count cards the way each sidebar filter would select them.
 
         Deck totals roll up their descendants, like the ``deck:`` query. The
         due buckets partition active study cards by study day, so all_due equals
         due_today plus overdue; added/edited/rated mirror their query windows.
+
+        Counts are scope-aware: when a query or an RSD condition is present they
+        aggregate only the cards that scope selects, so the sidebar agrees with
+        the table. With neither, the library-wide totals are unchanged and no
+        candidate collection or engine work runs.
         """
+        expression = parse_search(query) if query.strip() else None
         with self._uow() as uow:
             now, today, calendar = self._browser_day_in(uow, user_id)
             note_types = {
@@ -3613,14 +3824,96 @@ class ContentService:
                 )
             }
             deck_path_map = deck_paths(uow.decks.list_for_user(user_id))
+            card_ids: Sequence[UUID] | None = None
+            if expression is not None or rsd is not None:
+                card_ids = self._counts_card_ids_in(
+                    uow,
+                    user_id,
+                    expression,
+                    case_sensitive=case_sensitive,
+                    rsd=rsd,
+                )
             aggregates = uow.browser.aggregate_counts(
                 user_id,
                 today=today,
                 today_start=_study_day_start(calendar, now, 0),
                 tomorrow_start=_study_day_start(calendar, now, 1),
                 yesterday_start=_study_day_start(calendar, now, -1),
+                card_ids=card_ids,
             )
         return _browser_counts_from_aggregates(aggregates, deck_path_map, note_types)
+
+    def _counts_card_ids_in(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        expression: Any,
+        *,
+        case_sensitive: bool,
+        rsd: RsdCondition | None,
+    ) -> Sequence[UUID]:
+        """The cards a scoped counts request aggregates.
+
+        ``expression`` is ``None`` when no query is active, in which case the
+        scope is every actionable card (plus the RSD filter). The SQL path is
+        preferred; an uncompilable query falls back to the Python oracle.
+        """
+        if expression is not None and self._browser_search_backend != "python":
+            context = self._browser_search_context_in(
+                uow,
+                user_id,
+                case_sensitive=case_sensitive,
+            )
+            candidates = uow.browser.card_ids_for_search(
+                user_id,
+                expression,
+                context,
+            )
+            if candidates is not None:
+                return self._apply_rsd_filter_in(uow, user_id, candidates, rsd)
+        if expression is None and self._browser_search_backend != "python":
+            context = self._browser_search_context_in(
+                uow,
+                user_id,
+                case_sensitive=case_sensitive,
+            )
+            candidates = uow.browser.card_ids_for_search(
+                user_id,
+                parse_search(""),
+                context,
+            )
+            if candidates is not None:
+                return self._apply_rsd_filter_in(uow, user_id, candidates, rsd)
+        rows, now, today = self._browser_rows_in(uow, user_id)
+        matching = [
+            row
+            for row in rows
+            if expression is None
+            or expression.matches(
+                row,
+                now=now,
+                today=today,
+                case_sensitive=case_sensitive,
+            )
+        ]
+        return self._apply_rsd_filter_in(
+            uow,
+            user_id,
+            [row.card_id for row in matching],
+            rsd,
+        )
+
+    def _apply_rsd_filter_in(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+        rsd: RsdCondition | None,
+    ) -> Sequence[UUID]:
+        if rsd is None:
+            return card_ids
+        values = self._resolve_rsd_in(uow, user_id, card_ids, rsd)
+        return [card_id for card_id in card_ids if rsd.matches(values.get(card_id))]
 
     def rebuild_search_index(self, user_id: UserId) -> None:
         """Recompute every derived browser-search value for one user."""
@@ -3754,15 +4047,48 @@ class ContentService:
             )
         return tuple(cards)
 
-    def search_note_ids(self, user_id: UserId, query: str) -> set[UUID]:
+    def search_note_ids(
+        self,
+        user_id: UserId,
+        query: str,
+        *,
+        rsd: RsdCondition | None = None,
+    ) -> set[UUID]:
         """Resolve a browser search to the active notes that own matching cards.
 
         This is the unbounded counterpart to ``browse_cards`` for scoped
-        exports; it reuses the same search grammar and denormalized rows.
+        exports; it reuses the same search grammar and denormalized rows. A
+        non-null ``rsd`` narrows the matching cards first, then maps the
+        passing cards to their notes.
         """
         expression = parse_search(query)
         with self._uow() as uow:
             context = self._browser_search_context_in(uow, user_id)
+            if rsd is not None:
+                card_ids = uow.browser.card_ids_for_search(
+                    user_id, expression, context
+                )
+                if card_ids is not None:
+                    return self._note_ids_for_rsd_cards_in(
+                        uow, user_id, card_ids, rsd
+                    )
+                rows, now, today = self._browser_rows_in(uow, user_id)
+                matching = [
+                    row
+                    for row in rows
+                    if expression.matches(row, now=now, today=today)
+                ]
+                values = self._resolve_rsd_in(
+                    uow,
+                    user_id,
+                    [row.card_id for row in matching],
+                    rsd,
+                )
+                return {
+                    row.note_id
+                    for row in matching
+                    if rsd.matches(values.get(row.card_id))
+                }
             note_ids = uow.browser.note_ids_for_search(
                 user_id, expression, context
             )
@@ -3774,6 +4100,26 @@ class ContentService:
             for row in rows
             if expression.matches(row, now=now, today=today)
         }
+
+    def _note_ids_for_rsd_cards_in(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+        rsd: RsdCondition,
+    ) -> set[UUID]:
+        values = self._resolve_rsd_in(uow, user_id, card_ids, rsd)
+        passing = [
+            CardId(card_id)
+            for card_id in card_ids
+            if rsd.matches(values.get(card_id))
+        ]
+        if not passing:
+            return set()
+        definitions = uow.card_definitions.list_active_for_card_ids(
+            user_id, passing
+        )
+        return {definition.note_id for definition in definitions}
 
     def search_card_ids(self, user_id: UserId, query: str) -> tuple[CardId, ...]:
         """Resolve a browser search to every matching active card id.
@@ -4263,6 +4609,15 @@ class ContentService:
                     for row in rows
                     if expression.matches(row, now=now, today=today)
                 }
+        if card_filter.rsd is not None:
+            values = self._resolve_rsd_in(
+                uow, user_id, list(ids), card_filter.rsd
+            )
+            ids = {
+                card_id
+                for card_id in ids
+                if card_filter.rsd.matches(values.get(card_id))
+            }
         return tuple(sorted(ids, key=str))
 
     def scope_card_ids(

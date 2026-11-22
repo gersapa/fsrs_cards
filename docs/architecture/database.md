@@ -531,7 +531,9 @@ registry, and notes/cards table exports. ADR 0157 defines `.fszc` v2, app export
 split sets, and atomic set import. ADR 0160 restricts delimited fields to Tab or Pipe and
 makes comma the tag-list separator with quoting. ADR 0011 defines import/export scope; 0052
 and 0053 define identity; 0048, 0054, 0055, 0151, 0153, 0154, and 0155 define the surviving
-delimited, archive, and deck semantics. No schema change is required: the main schema stays
+delimited, archive, and deck semantics. ADR 0170 adds an optional `rsd` condition to a
+search scope so an export can follow the Browser's derived RSD filter; it is stored in the
+request body only, never in a table. No schema change is required: the main schema stays
 45 and the media companion stays 6.
 
 - **Mixed positional delimited text** (ADRs 0156, 0160): one row per note. Fields use Tab or

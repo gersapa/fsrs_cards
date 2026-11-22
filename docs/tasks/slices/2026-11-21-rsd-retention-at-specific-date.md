@@ -1,7 +1,7 @@
 ---
 title: "RSD: retention at a specific date"
 summary: "Add the RSD Browser column and date-first RSD filter row, carried as a derived scope filter through counts, facets, exports, sessions, and saved searches, with a per-card cache."
-status: "Active"
+status: "Delivered"
 date: "2026-11-21"
 adrs: "0170"
 ---
@@ -123,3 +123,27 @@ The detailed work order, file map, gates, and executor instructions are in the
 - `pnpm openapi:export && pnpm client:generate && pnpm client:typecheck`
 - `pnpm e2e e2e/browse-element-filter.spec.ts e2e/browse-search.spec.ts`
 - `uv run pytest tests/architecture/test_documentation.py -q`
+
+## Delivery evidence
+
+Delivered 2026-11-22 on `rsd-retention-at-specific-date`; no schema or migration change.
+
+- **Backend** — `RustFsrsEngine`-parity unit tests for the condition, target day, and cache
+  (`tests/unit/content/test_rsd.py`, 22 tests); browser API RSD/Include/Exclude/sort/counts
+  integration tests; session scope tests (`tests/integration/sessions/test_rsd_scope.py`,
+  `tests/unit/sessions/test_scope_json.py`); export tests for JSON, CSV, notes table, cards
+  table, and `.fszd` (`tests/integration/transfer/test_transfer_rsd.py`).
+- **Contract** — `docs/contracts/openapi.v1.json` and
+  `packages/api-client/src/generated/schema.d.ts` regenerated; client typecheck and 56
+  client tests pass.
+- **Workbench** — typecheck, 1,163 Vitest tests, and the production build pass; the RSD
+  filter row, saved search/pin migration, and column/sort unit tests are included.
+- **E2E** — `browse-element-filter.spec.ts` (including the new RSD test),
+  `browse-interaction.spec.ts`, and `transfer.spec.ts`: 41 passed.
+- **Integration gate** — `pnpm ci:backend` passed (1,263 passed, 7 skipped) after one
+  unrelated review-undo test flaked on the first run and passed in isolation and on the
+  rerun; `pnpm ci:frontend` passed (56 client tests, 1,169 workbench tests, typechecks,
+  build). Migration round-trip passed on a disposable database. The PostgreSQL gated suite
+  was not run because `TEST_POSTGRES_URL` is unset.
+- **Docs** — this record, the roadmap, the delivered log, `docs:generate`, `docs:check`,
+  and the architecture documentation test.

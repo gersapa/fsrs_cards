@@ -23,6 +23,7 @@ from .errors import (
     InvalidPriority,
     InvalidWeightProfile,
 )
+from .rsd import RsdCondition
 
 GroupKind = Literal["dynamic", "snapshot"]
 
@@ -577,6 +578,8 @@ class CardFilter:
     # intersected with the other selectors. Tag scopes use this rather than
     # ``tag`` so a parent tag also selects its descendants.
     query: str | None = None
+    # A derived RSD scope beside the query, never part of the grammar.
+    rsd: RsdCondition | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -825,6 +828,7 @@ class BrowserRow:
     priority_breakdown: tuple[BrowserPriority, ...] = ()
     time_average_seconds: float | None = None
     retrievability: float | None = None
+    rsd: float | None = None
     days_until_due: int = 0
 
 

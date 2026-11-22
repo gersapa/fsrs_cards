@@ -6,15 +6,21 @@
  */
 
 import { profileStorage } from "../../shell/profileStorage";
+import { normalizeRsd, type RsdCondition } from "../../shell/rsd";
 
 export interface PinnedSearch {
   /** Browser search grammar. */
   grammar: string;
   /** One semantic description; empty means no semantic layer. */
   meaning: string;
+  /** Derived RSD scope; null/absent means no RSD condition. */
+  rsd?: RsdCondition | null;
 }
 
-export const PINNED_SEARCH_STORAGE = "fsrs-cards.browse.pinned-search.v2";
+export const PINNED_SEARCH_STORAGE = "fsrs-cards.browse.pinned-search.v3";
+/** Pre-v3 pins stored a grammar and meaning only. */
+export const LEGACY_PINNED_SEARCH_STORAGE =
+  "fsrs-cards.browse.pinned-search.v2";
 /** Pre-v2 pins stored a grammar string only. */
 export const LEGACY_PINNED_FILTER_STORAGE =
   "fsrs-cards.browse.pinned-filter.v1";
@@ -23,6 +29,7 @@ const MAX_LENGTH = 1_000;
 export const EMPTY_PINNED_SEARCH: PinnedSearch = {
   grammar: "",
   meaning: "",
+  rsd: null,
 };
 
 function bounded(value: unknown): string {
@@ -31,7 +38,7 @@ function bounded(value: unknown): string {
 
 export function normalizePinnedSearch(value: unknown): PinnedSearch {
   if (typeof value === "string") {
-    return { grammar: bounded(value), meaning: "" };
+    return { grammar: bounded(value), meaning: "", rsd: null };
   }
   if (typeof value !== "object" || value === null) {
     return { ...EMPTY_PINNED_SEARCH };
@@ -40,11 +47,16 @@ export function normalizePinnedSearch(value: unknown): PinnedSearch {
   return {
     grammar: bounded(record.grammar),
     meaning: bounded(record.meaning),
+    rsd: normalizeRsd(record.rsd),
   };
 }
 
 export function pinnedSearchActive(pin: PinnedSearch): boolean {
-  return pin.grammar !== "" || pin.meaning !== "";
+  return (
+    pin.grammar !== "" ||
+    pin.meaning !== "" ||
+    (pin.rsd ?? null) !== null
+  );
 }
 
 function storageOrNull(): Storage | null {
@@ -63,7 +75,11 @@ export function loadPinnedSearch(storage = storageOrNull()): PinnedSearch {
     if (raw !== null) {
       return normalizePinnedSearch(JSON.parse(raw));
     }
-    // Migrate a pre-v2 grammar-only pin on first read.
+    // Migrate a pre-v3 grammar+meaning pin, then a pre-v2 grammar-only pin.
+    const legacyV2 = storage.getItem(LEGACY_PINNED_SEARCH_STORAGE);
+    if (legacyV2 !== null) {
+      return normalizePinnedSearch(JSON.parse(legacyV2));
+    }
     const legacy = storage.getItem(LEGACY_PINNED_FILTER_STORAGE);
     if (legacy !== null) {
       return normalizePinnedSearch(JSON.parse(legacy));

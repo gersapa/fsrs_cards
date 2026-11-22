@@ -75,6 +75,11 @@ def start_session(
         card_ids=tuple(CardId(value) for value in payload.scope.card_ids),
         include_new=include_new,
         query=payload.scope.query,
+        rsd=(
+            payload.scope.rsd.to_condition()
+            if payload.scope.rsd is not None
+            else None
+        ),
     )
     settings = SessionSettings(
         category_order=payload.settings.category_order,

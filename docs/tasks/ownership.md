@@ -110,6 +110,56 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-11-22-rsd-retention
+
+- **Slice:** RSD: retention at a specific date (ADR 0170)
+- **Owner:** Claude Code (rsd-retention)
+- **Status:** closed
+- **Integrator:** Claude Code (rsd-retention)
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/modules/content/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/content/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/fsrs_adapter/repositories.py`
+  - `apps/api/src/fsrs_cards_api/modules/sessions/`
+  - `apps/api/src/fsrs_cards_api/modules/import_export/`
+  - `apps/api/tests/unit/content/`
+  - `apps/api/tests/unit/sessions/`
+  - `apps/api/tests/integration/content/`
+  - `apps/api/tests/integration/sessions/`
+  - `apps/api/tests/integration/transfer/`
+  - `apps/workbench/src/shell/rsd.ts`
+  - `apps/workbench/src/shell/savedSearches.ts`
+  - `apps/workbench/src/panels/browse/`
+  - `apps/workbench/src/panels/transfer/export/`
+  - `apps/workbench/src/panels/transfer/ExportScreen.tsx`
+  - `apps/workbench/tests/`
+  - `apps/workbench/e2e/browse-element-filter.spec.ts`
+  - `packages/api-client/src/client.ts`
+  - `packages/api-client/tests/client.test.ts`
+  - `docs/architecture/workbench.md`
+  - `docs/architecture/scheduling.md`
+  - `docs/help/browse.md`
+  - `docs/help/transfer.md`
+  - `docs/tasks/slices/2026-11-21-rsd-retention-at-specific-date.md`
+- **Shared files needed (no write):**
+  - `docs/contracts/openapi.v1.json` — integrator: Claude Code (rsd-retention)
+  - `packages/api-client/src/generated/schema.d.ts` — integrator: Claude Code (rsd-retention)
+  - `docs/tasks/ownership.md` — integrator: Claude Code (rsd-retention)
+  - `docs/tasks/slice-roadmap.md` — integrator: Claude Code (rsd-retention)
+  - `docs/tasks/delivered-log.md` — integrator: Claude Code (rsd-retention)
+  - `docs/README.md` — integrator: Claude Code (rsd-retention)
+- **Scoped verification:**
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `cd apps/api && uv run pytest tests/unit/content tests/integration/content tests/unit/sessions tests/integration/sessions tests/integration/transfer tests/architecture tests/test_openapi_snapshot.py -q`
+  - `pnpm openapi:export && pnpm client:generate && pnpm client:typecheck && pnpm client:test`
+  - `pnpm workbench:typecheck && pnpm workbench:test && pnpm workbench:build`
+  - `pnpm --filter @fsrs-cards/workbench exec playwright test e2e/browse-element-filter.spec.ts e2e/browse-interaction.spec.ts e2e/transfer.spec.ts`
+  - `pnpm docs:generate && pnpm docs:check`
+- **Integration request:** Delivered 2026-11-22; evidence in
+  `docs/tasks/slices/2026-11-21-rsd-retention-at-specific-date.md`. Single-session slice;
+  the integrator is the same session, so the shared contract, client, and process files
+  were edited directly. No schema or migration change.
+
 ### WS-2026-11-20-profile-sort-order
 
 - **Slice:** Profile list sort order (UI refinement)

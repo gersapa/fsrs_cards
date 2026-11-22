@@ -299,7 +299,10 @@ The shared scope control offers whole collection, deck, deck + subdecks, search,
 selection, saved search, and a pasted note GUID list, filtered to the formats that accept
 each scope. A normal open defaults to Deck archive; a deck row opens Deck archive at that
 deck; the Browser selection and Note Editor open Notes table. UWorld export is offered only
-when the scope resolves to one Multiple Choice note type.
+when the scope resolves to one Multiple Choice note type. A saved search that carries an
+RSD condition (a target study day and recall bounds saved from the Browser) also exports
+only the cards that condition selects; its date is shown read-only in the scope and summary
+and cannot be edited here.
 
 Export shows a live summary before saving and a result banner after saving. The banner
 reports the saved path (or browser download location), the counts, **Show in folder** when

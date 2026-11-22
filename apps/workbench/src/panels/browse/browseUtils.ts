@@ -112,7 +112,8 @@ export type BrowseColumnId =
   | "flag"
   | "added"
   | "edited"
-  | "time_average";
+  | "time_average"
+  | "rsd";
 
 export type BrowseFieldColumnId = `field:${string}`;
 export type BrowseColumnKey = BrowseColumnId | BrowseFieldColumnId;
@@ -260,6 +261,16 @@ export const BROWSE_COLUMNS: readonly BrowseColumn[] = [
     defaultVisible: true,
     numeric: true,
     minChars: 3,
+  },
+  {
+    id: "rsd",
+    heading: "RSD",
+    label: "RSD (Recall at date)",
+    description:
+      "Predicted recall on the applied RSD date. Show it, then sort it from its header while a date is applied.",
+    defaultVisible: false,
+    numeric: true,
+    minChars: 4,
   },
   {
     id: "difficulty",
@@ -649,6 +660,27 @@ export function formatPercent(fraction: number | null): string {
   return fraction === null ? "—" : `${Math.round(fraction * 100)}%`;
 }
 
+/** RSD cells show two decimal percentage places, or an em dash for no estimate. */
+export function rsdCell(row: BrowserRowOut): string {
+  return row.rsd === null || row.rsd === undefined
+    ? "—"
+    : `${(row.rsd * 100).toFixed(2)}%`;
+}
+
+/** The exact value plus the target date and the no-reviews caveat. */
+export function rsdCellTitle(
+  row: BrowserRowOut,
+  targetDate: string | null,
+): string | undefined {
+  if (targetDate === null) {
+    return undefined;
+  }
+  if (row.rsd === null || row.rsd === undefined) {
+    return `No RSD estimate for ${targetDate} (no review history).`;
+  }
+  return `${(row.rsd * 100).toFixed(4)}% on ${targetDate}; assumes no reviews before this date.`;
+}
+
 export function formatTimeAverage(seconds: number | null): string {
   return seconds === null ? "—" : `${seconds.toFixed(1)} s`;
 }
@@ -785,6 +817,8 @@ export function cellText(
       return String(row.postponed_count);
     case "retrievability":
       return formatPercent(row.retrievability);
+    case "rsd":
+      return rsdCell(row);
     case "difficulty":
       return row.difficulty === null ? "—" : oneDecimal(row.difficulty);
     case "easyness":

@@ -7,6 +7,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from fsrs_cards_api.modules.content.schemas import RsdScopeSchema
+
 ExistingNotes = Literal["update", "ignore", "preserve", "duplicate"]
 MatchScope = Literal["notetype", "notetype_and_deck"]
 Delimiter = Literal["\t", "|"]
@@ -58,6 +60,8 @@ class DeckScope(BaseModel):
 class SearchScope(BaseModel):
     kind: Literal["search"]
     query: str = ""
+    # Derived RSD scope beside the query; never part of the search grammar.
+    rsd: RsdScopeSchema | None = None
 
 
 class NotesScope(BaseModel):

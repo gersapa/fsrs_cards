@@ -101,6 +101,7 @@ import {
   priorityCell,
   priorityTitle,
   rowAccent,
+  rsdCellTitle,
   stateLabel,
   tagSearch,
   visibleColumns,
@@ -133,12 +134,21 @@ import {
   newFilterRow,
   removeFilterFragment,
   resolveDefaultDeckPath,
+  rowsWithRsd,
+  rsdFromRows,
   saveFilterRows,
   validateFilterRows,
   type FilterFragmentMatch,
   type FilterRow,
 } from "./elementFilter";
 import { loadFilterRowLimit } from "../../shell/filterRowLimit";
+import {
+  defaultRsdDate,
+  describeRsd,
+  rsdToClient,
+  rsdToScope,
+  type RsdCondition,
+} from "../../shell/rsd";
 import { BrowseRowPreview } from "./BrowseRowPreview";
 import { buildDeckTree, type DeckTreeNode } from "./browseDeckTree";
 import {
@@ -498,6 +508,12 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   const indexing = semanticIndex.state.phase === "running";
   const [sort, setSort] = useState<BrowserSort>("none");
   const [direction, setDirection] = useState<"asc" | "desc">("asc");
+  /** The non-RSD sort to restore when the RSD date is cleared. */
+  const previousSortRef = useRef<{
+    sort: BrowserSort;
+    direction: "asc" | "desc";
+  }>({ sort: "none", direction: "asc" });
+  const rsdSortActive = sort === "ascending_rsd" || sort === "descending_rsd";
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<BrowserPageOut | null>(null);
   const [loading, setLoading] = useState(true);
@@ -631,6 +647,12 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   /** The docked filter strip and its draft rows. */
   const [filterStripVisible, setFilterStripVisible] = useState(false);
   const [filterRows, setFilterRows] = useState<FilterRow[] | null>(null);
+  /** The applied RSD scope; the draft lives in the RSD filter row until Apply. */
+  const [appliedRsd, setAppliedRsd] = useState<RsdCondition | null>(
+    () => getPinnedSearch().rsd ?? null,
+  );
+  /** Default target day offered when an RSD row is added. */
+  const [rsdDefault, setRsdDefault] = useState(() => defaultRsdDate());
   const [filterManagerOpen, setFilterManagerOpen] = useState(false);
   const [filterRowLimit, setFilterRowLimit] = useState(() =>
     loadFilterRowLimit(),
@@ -804,12 +826,19 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     [pinnedSearch.grammar],
   );
   const activeFilterMatch = keywordFilterMatch ?? pinFilterMatch;
-  const filterBadgeCount = activeFilterMatch
-    ? countFilterRows(activeFilterMatch.rows)
-    : 0;
-  const filterTitle = activeFilterMatch
-    ? describeFilterRows(activeFilterMatch.rows).join(" · ") || "Filter rows"
-    : "Show or hide filter rows";
+  const filterBadgeCount =
+    (activeFilterMatch ? countFilterRows(activeFilterMatch.rows) : 0) +
+    (appliedRsd === null ? 0 : 1);
+  const filterChips = activeFilterMatch
+    ? describeFilterRows(activeFilterMatch.rows)
+    : [];
+  if (appliedRsd !== null) {
+    filterChips.push(describeRsd(appliedRsd));
+  }
+  const filterTitle =
+    filterChips.length > 0
+      ? filterChips.join(" · ")
+      : "Show or hide filter rows";
   const draftFilterFragment = useMemo(() => {
     if (filterRows === null || !validateFilterRows(filterRows).valid) {
       return "";
@@ -993,17 +1022,15 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       client.listDecks(),
       client.listNoteTypes(),
       client.listTags(),
-      client.getBrowserCounts(),
       client.listPriorityLabels(),
     ])
-      .then(([deckList, typeList, tagList, countResult, labels]) => {
+      .then(([deckList, typeList, tagList, labels]) => {
         if (!mounted) {
           return;
         }
         setDecks(deckList);
         setNoteTypes(typeList);
         setTags(tagList);
-        setCounts(countResult);
         if (labels.length > 0) {
           setPriorityLabels(labels);
         }
@@ -1019,6 +1046,62 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       mounted = false;
     };
   }, [client, refreshToken]);
+
+  // The default RSD target is the active exam plan's date when one exists.
+  useEffect(() => {
+    let mounted = true;
+    client
+      .getLatestPlan()
+      .then((plan) => {
+        if (mounted) {
+          setRsdDefault(defaultRsdDate(plan?.target_at));
+        }
+      })
+      .catch(() => {
+        // Keep today + 30 as the default.
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [client]);
+
+  // Clearing the RSD date drops an RSD sort back to the previous order.
+  useEffect(() => {
+    if (
+      appliedRsd === null &&
+      (sort === "ascending_rsd" || sort === "descending_rsd")
+    ) {
+      setSort(previousSortRef.current.sort);
+      setDirection(previousSortRef.current.direction);
+      setOffset(0);
+    }
+  }, [appliedRsd, sort]);
+
+  // Counts follow the active scope (query + RSD), debounced with the search.
+  useEffect(() => {    let mounted = true;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      client
+        .getBrowserCounts({
+          query: effectiveGrammar,
+          caseSensitive: matchCase,
+          rsd: appliedRsd === null ? null : rsdToClient(appliedRsd),
+        })
+        .then((next) => {
+          if (mounted && !controller.signal.aborted) {
+            setCounts(next);
+          }
+        })
+        .catch(() => {
+          // Keep the previous counts; the rows stay useful without them.
+        });
+    }, 250);
+    return () => {
+      mounted = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [appliedRsd, client, effectiveGrammar, matchCase, refreshToken]);
 
   useEffect(() => {
     let mounted = true;
@@ -1132,6 +1215,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         limit: pageSize,
         offset,
         caseSensitive: matchCase,
+        rsd: appliedRsd === null ? null : rsdToClient(appliedRsd),
         signal: controller.signal,
       });
       if (!mounted || generation !== requestGenerationRef.current) {
@@ -1163,6 +1247,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     client,
     effectiveGrammar,
     effectiveMeaning,
+    appliedRsd,
     sort,
     direction,
     offset,
@@ -1782,6 +1867,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
           limit: BROWSER_PAGE_MAX,
           offset,
           caseSensitive: matchCase,
+          rsd: appliedRsd === null ? null : rsdToClient(appliedRsd),
           signal: controller.signal,
         });
         if (matchRequestRef.current !== requestId) {
@@ -1863,6 +1949,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     const next: PinnedSearch = {
       grammar: effectiveGrammar,
       meaning: effectiveMeaning,
+      rsd: appliedRsd,
     };
     if (!pinnedSearchActive(next)) {
       return;
@@ -1878,6 +1965,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     const nextKeyword = combineFilters(pinnedSearch.grammar, keywordQuery);
     const nextMeaning = pinnedSearch.meaning || meaningQuery;
     updatePinnedSearch(EMPTY_PINNED_SEARCH);
+    setAppliedRsd(null);
     applySearchState(nextKeyword, nextMeaning);
   }
 
@@ -1897,6 +1985,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     if (pinActive) {
       updatePinnedSearch(EMPTY_PINNED_SEARCH);
     }
+    setAppliedRsd(null);
     applySearchState("", "");
   }
 
@@ -1983,6 +2072,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     if (pinActive) {
       updatePinnedSearch(EMPTY_PINNED_SEARCH);
     }
+    setAppliedRsd(search.rsd ?? null);
     applySearchState(search.query, search.semantic ?? "");
   }
 
@@ -1990,7 +2080,12 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   function loadSavedSearch(search: SavedSearch) {
     applySavedSearch(search);
     const match = findFilterFragment(search.query);
-    setFilterRows(match !== null ? match.rows : [newFilterRow(null)]);
+    setFilterRows(
+      rowsWithRsd(
+        match !== null ? match.rows : [],
+        search.rsd ?? null,
+      ),
+    );
   }
 
   function currentFilterExpression(): string {
@@ -2026,14 +2121,17 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   }
 
   function initialFilterRows(): FilterRow[] {
+    let base: FilterRow[];
     if (activeFilterMatch !== null) {
-      return activeFilterMatch.rows;
+      base = activeFilterMatch.rows;
+    } else {
+      const stored = loadFilterRows();
+      base =
+        stored !== null && stored.length > 0
+          ? stored
+          : defaultFilterRows(currentDeckPathForFilter());
     }
-    const stored = loadFilterRows();
-    if (stored !== null && stored.length > 0) {
-      return stored;
-    }
-    return defaultFilterRows(currentDeckPathForFilter());
+    return appliedRsd === null ? base : rowsWithRsd(base, appliedRsd);
   }
 
   function toggleFilterStrip(): void {
@@ -2068,11 +2166,13 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         ? removeFilterFragment(target.layer, target.match)
         : target.layer;
     const next = composeFilterFragment(fragment, base);
+    const nextRsd = rsdFromRows(rows);
     if (target.pin) {
-      updatePinnedSearch({ ...pinnedSearch, grammar: next });
+      updatePinnedSearch({ ...pinnedSearch, grammar: next, rsd: nextRsd });
     } else {
       applyKeyword(next);
     }
+    setAppliedRsd(nextRsd);
     saveFilterRows(rows);
     setFilterRows(rows);
   }
@@ -2082,11 +2182,12 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     if (target.match !== null) {
       const next = removeFilterFragment(target.layer, target.match);
       if (target.pin) {
-        updatePinnedSearch({ ...pinnedSearch, grammar: next });
+        updatePinnedSearch({ ...pinnedSearch, grammar: next, rsd: null });
       } else {
         applyKeyword(next);
       }
     }
+    setAppliedRsd(null);
     const reset = [newFilterRow(null)];
     setFilterRows(reset);
     saveFilterRows(reset);
@@ -2095,6 +2196,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   const previewFilterRows = useCallback(
     async (
       fragment: string,
+      rsd: RsdCondition | null,
       signal: AbortSignal,
     ): Promise<number | null> => {
       const target = filterTarget();
@@ -2113,6 +2215,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
           sort: "none",
           direction: "asc",
           caseSensitive: matchCase,
+          rsd: rsd === null ? null : rsdToClient(rsd),
           signal,
         });
         return page.total;
@@ -2756,6 +2859,24 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   const anySectionCollapsed = browseSections.some((entry) => !entry.expanded);
 
   function toggleSort(column: BrowseColumn) {
+    if (column.id === "rsd") {
+      if (appliedRsd === null) {
+        return;
+      }
+      if (sort === "ascending_rsd") {
+        setSort("descending_rsd");
+        setDirection("desc");
+      } else if (sort === "descending_rsd") {
+        setSort(previousSortRef.current.sort);
+        setDirection(previousSortRef.current.direction);
+      } else {
+        previousSortRef.current = { sort, direction };
+        setSort("ascending_rsd");
+        setDirection("asc");
+      }
+      setOffset(0);
+      return;
+    }
     if (!column.sort) {
       return;
     }
@@ -3225,6 +3346,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       name,
       effectiveGrammar,
       effectiveMeaning,
+      appliedRsd,
     );
     setSavedSearches(next);
     saveSavedSearches(next);
@@ -3362,6 +3484,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       liveSearch,
       matchCase,
       pinnedSearchActive: pinActive,
+      rsdDate: appliedRsd?.targetDate ?? null,
       semanticActive,
       semanticAvailable: retrieval?.available === true,
       semanticIndexed: retrieval?.indexed ?? 0,
@@ -3799,6 +3922,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
           group_id: null,
           card_ids: cardIds,
           include_new: true,
+          rsd: appliedRsd === null ? null : rsdToScope(appliedRsd),
         },
       });
       showMessage(
@@ -4125,6 +4249,20 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       if (key === "relevance") {
         setSort("relevance");
         setDirection("asc");
+        setOffset(0);
+        return;
+      }
+      if (key === "ascending_rsd" || key === "descending_rsd") {
+        if (appliedRsd === null) {
+          return;
+        }
+        if (!rsdSortActive) {
+          previousSortRef.current = { sort, direction };
+        }
+        const rsdSort: BrowserSort =
+          key === "descending_rsd" ? "descending_rsd" : "ascending_rsd";
+        setSort(rsdSort);
+        setDirection(key === "descending_rsd" ? "desc" : "asc");
         setOffset(0);
         return;
       }
@@ -5676,6 +5814,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
             name: noteType.name,
           }))}
           priorityLabels={priorityLabels}
+          rsdDefaultDate={rsdDefault}
         />
       ) : null}
 
@@ -6123,13 +6262,20 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                       aria-label={column.label}
                       style={pinnedStyle(column.id)}
                       aria-sort={
-                        column.sort === sort && sort !== "none"
+                        (column.sort === sort && sort !== "none") ||
+                        (column.id === "rsd" && rsdSortActive)
                           ? direction === "asc"
                             ? "ascending"
                             : "descending"
                           : "none"
                       }
-                      title={`${column.label} — ${column.description}`}
+                      title={
+                        column.id === "rsd"
+                          ? appliedRsd !== null
+                            ? `${column.label} — ${appliedRsd.targetDate}`
+                            : `${column.label} — Apply an RSD date in the filter to compute values.`
+                          : `${column.label} — ${column.description}`
+                      }
                       onContextMenu={(event) =>
                         openColumnMenu(event, column.id)
                       }
@@ -6151,6 +6297,23 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                               : " ▼"
                             : ""}
                         </button>
+                      ) : column.id === "rsd" && appliedRsd !== null ? (
+                        <button
+                          type="button"
+                          className={styles.headerButton}
+                          aria-label={`${column.label} on ${appliedRsd.targetDate}`}
+                          onClick={() => toggleSort(column)}
+                          onContextMenu={(event) =>
+                            openColumnMenu(event, column.id)
+                          }
+                        >
+                          {column.heading}
+                          {rsdSortActive
+                            ? direction === "asc"
+                              ? " ▲"
+                              : " ▼"
+                            : ""}
+                        </button>
                       ) : (
                         <span
                           className={styles.headerStatic}
@@ -6160,6 +6323,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                           }
                         >
                           {column.heading}
+                          {column.id === "rsd" ? " ?" : ""}
                         </span>
                       )}
                       <span
@@ -6290,7 +6454,12 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                         title={
                           column.id === "priority"
                             ? priorityTitle(row, priorityLabels)
-                            : undefined
+                            : column.id === "rsd"
+                              ? rsdCellTitle(
+                                  row,
+                                  appliedRsd?.targetDate ?? null,
+                                )
+                              : undefined
                         }
                       >
                         {column.id === "flag" && row.flag > 0 ? (
@@ -6795,6 +6964,9 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
           container={panelRef.current}
           searches={savedSearches}
           currentFilterFragment={draftFilterFragment}
+          currentFilterRsd={
+            filterRows === null ? null : rsdFromRows(filterRows)
+          }
           onLoad={loadSavedSearch}
           onSaveFilter={(name) => {
             const trimmed = name.trim();
@@ -6810,6 +6982,8 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
               savedSearches,
               trimmed,
               draftFilterFragment,
+              "",
+              filterRows === null ? null : rsdFromRows(filterRows),
             );
             setSavedSearches(next);
             saveSavedSearches(next);

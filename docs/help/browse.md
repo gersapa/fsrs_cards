@@ -259,6 +259,11 @@ The terms are:
 - **Reps**, **Lapses**, and **Postpones** — integer ranges.
 - **Last review** — relative days ago or an absolute study-day range.
 - **Due date** — relative days from today (negative means overdue) or an absolute date range.
+- **RSD (Recall at date)** — a target study day, then minimum and maximum recall with a
+  `%` / `0.x` toggle. It estimates each card's recall on that date assuming no reviews
+  between now and then. The date defaults to the active exam plan's date, or today + 30.
+  Cards with no estimate (New cards) match only Exclude. There is one RSD row and it
+  applies beside the search, not as a search term; the search box never shows it.
 
 **Exclude** is the negation of the row, so for **Stability**, **Difficulty**, **Interval**,
 and **Last review** a card with no value matches the exclusion. Those rows say so. The strip
@@ -357,6 +362,11 @@ have one, in both directions. No value means a dash/NULL metric, a blank text ce
 Rep/Rev/Lap/Pos, Flag 0, or no Easyness ratio. Real zeros keep their place: Priority,
 Interval below 0.1 d, and 0% retrievability are values. A new card has no scheduled due,
 so its Due cell reads — and the Due sort always puts new cards last in both directions.
+**RSD (Recall at date)** is available from the column chooser and starts hidden. With no
+applied RSD date every cell reads — and the header carries a hint; with a date it shows two
+decimal percentage places and an exact tooltip with the target date and the no-reviews
+caveat. Its header sorts ascending, descending, then back to the previous order, but only
+while a date is applied; clearing the date drops an RSD sort back to the previous order.
 The Due value is colored by state: learning yellow, relearning orange, due today light
 red/pink, and overdue red; future review cards keep the normal color. It shows one
 representation at a time: right-click any header and choose **Due.date** (the default) or

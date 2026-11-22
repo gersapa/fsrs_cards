@@ -20,6 +20,8 @@ import {
   removeFilterFragment,
   resolveDefaultDeckPath,
   rowIsEffective,
+  rowsWithRsd,
+  rsdFromRows,
   saveFilterRows,
   validateFilterRows,
   type FilterRow,
@@ -364,5 +366,130 @@ describe("filter rows", () => {
     saveFilterRows(rows, storage);
     expect(store.has(FILTER_STORAGE_KEY)).toBe(true);
     expect(stripIds(loadFilterRows(storage)!)).toEqual(stripIds(rows));
+  });
+});
+
+describe("RSD filter row", () => {
+  it("is never emitted into the search grammar", () => {
+    const rows: FilterRow[] = [
+      row("deck", { values: ["Default"] }),
+      row("rsd", {
+        rsdDate: "2026-12-01",
+        min: "40",
+        max: "60",
+      }),
+    ];
+    expect(buildFilterFragment(rows)).toBe("((deck:Default))");
+  });
+
+  it("validates the target date and at least one bound", () => {
+    const noDate = row("rsd", { min: "40" });
+    expect(validateFilterRows([noDate]).errors[noDate.id]).toBe(
+      "Choose a target date.",
+    );
+
+    const noBound = row("rsd", { rsdDate: "2026-12-01" });
+    expect(validateFilterRows([noBound]).errors[noBound.id]).toBe(
+      "Set at least one bound.",
+    );
+
+    const outOfRange = row("rsd", {
+      rsdDate: "2026-12-01",
+      min: "120",
+    });
+    expect(validateFilterRows([outOfRange]).errors[outOfRange.id]).toBe(
+      "Use a percentage from 0 to 100.",
+    );
+
+    const inverted = row("rsd", {
+      rsdDate: "2026-12-01",
+      min: "80",
+      max: "20",
+    });
+    expect(validateFilterRows([inverted]).errors[inverted.id]).toBe(
+      "Minimum must be at most the maximum.",
+    );
+
+    const valid = row("rsd", {
+      rsdDate: "2026-12-01",
+      min: "40",
+      max: "60",
+    });
+    expect(validateFilterRows([valid]).valid).toBe(true);
+  });
+
+  it("converts the row into a fraction condition", () => {
+    const rows: FilterRow[] = [
+      row("rsd", {
+        rsdDate: "2026-12-01",
+        min: "40",
+        max: "60",
+        mode: "exclude",
+      }),
+    ];
+    expect(rsdFromRows(rows)).toEqual({
+      targetDate: "2026-12-01",
+      min: 0.4,
+      max: 0.6,
+      mode: "exclude",
+    });
+  });
+
+  it("restores a condition into rows and clears it", () => {
+    const rows = rowsWithRsd([row("deck", { values: ["Default"] })], {
+      targetDate: "2026-12-01",
+      min: 0.4,
+      max: null,
+      mode: "include",
+    });
+    const rsdRow = rows.find((item) => item.term === "rsd");
+    expect(rsdRow?.rsdDate).toBe("2026-12-01");
+    expect(rsdRow?.min).toBe("40");
+    expect(rsdRow?.max).toBe("");
+    expect(rowsWithRsd(rows, null).some((item) => item.term === "rsd")).toBe(
+      false,
+    );
+  });
+
+  it("appears in the chip summary", () => {
+    const rows = [
+      row("rsd", { rsdDate: "2026-12-01", min: "40", max: "60" }),
+    ];
+    expect(describeFilterRows(rows)).toEqual([
+      "RSD 2026-12-01: 40%–60%",
+    ]);
+  });
+
+  it("allows only one RSD row", () => {
+    const first = row("rsd", { rsdDate: "2026-12-01", min: "40" });
+    const second = row("rsd", { rsdDate: "2026-12-02", min: "50" });
+    expect(countFilterRows([first, second])).toBe(2);
+    expect(termOptionDisabled([first], second, "rsd")).toBe(true);
+    expect(duplicateRowWarning([first, second])?.term).toBe("rsd");
+  });
+
+  it("persists the date in the draft", () => {
+    const store = new Map<string, string>();
+    const storage = {
+      get length() {
+        return store.size;
+      },
+      clear: () => store.clear(),
+      getItem: (key: string) => store.get(key) ?? null,
+      key: (index: number) => [...store.keys()][index] ?? null,
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+    };
+    const rows = [
+      row("rsd", { rsdDate: "2026-12-01", min: "40", max: "60" }),
+    ];
+    saveFilterRows(rows, storage);
+    const restored = loadFilterRows(storage);
+    expect(restored?.[0]?.rsdDate).toBe("2026-12-01");
+    expect(restored?.[0]?.min).toBe("40");
   });
 });

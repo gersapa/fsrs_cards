@@ -13,6 +13,7 @@ from uuid import UUID
 
 from fsrs_core.kernel.study_calendar import StudyCalendar
 
+from .browser_sort import RSD_SORTS
 from .errors import InvalidGroup
 from .models import (
     BrowserAggregateCounts,
@@ -57,8 +58,10 @@ BROWSER_MAX_LIMIT = 500
 
 
 def is_browser_sort(sort: str) -> bool:
-    return sort in BROWSER_SORTS or (
-        sort.startswith("field:") and len(sort) > len("field:")
+    return (
+        sort in BROWSER_SORTS
+        or sort in RSD_SORTS
+        or (sort.startswith("field:") and len(sort) > len("field:"))
     )
 
 
@@ -70,6 +73,8 @@ def browser_row(
     calendar: StudyCalendar | None,
     retrievability: float | None = None,
     day_cache: dict[datetime, date] | None = None,
+    *,
+    rsd: float | None = None,
 ) -> BrowserRow:
     def day_of(value: datetime) -> date:
         if calendar is None:
@@ -164,6 +169,7 @@ def browser_row(
             else record.duration_total_ms / record.duration_count / 1000.0
         ),
         retrievability=retrievability,
+        rsd=rsd,
         # Raw projection value. A NEW card's due is its creation instant, so an
         # old unstudied card has a negative value here; the UI shows New instead.
         days_until_due=(due_day - today).days,

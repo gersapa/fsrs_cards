@@ -6,9 +6,10 @@ from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .models import NoteType
+from .rsd import RsdCondition
 from .suggestion_settings import (
     MAX_MAX_DECKS,
     MAX_MAX_TAGS,
@@ -390,6 +391,7 @@ class BrowserRowOut(BaseModel):
     priority_breakdown: list[BrowserPriorityOut]
     time_average_seconds: float | None
     retrievability: float | None
+    rsd: float | None = None
     due_day: date
     days_until_due: int
 
@@ -399,6 +401,31 @@ class BrowserPageOut(BaseModel):
     offset: int
     limit: int
     items: list[BrowserRowOut]
+
+
+class RsdScopeSchema(BaseModel):
+    """The optional RSD condition carried by session and export scopes."""
+
+    target_date: date
+    min: float | None = Field(default=None, ge=0, le=1)
+    max: float | None = Field(default=None, ge=0, le=1)
+    mode: Literal["include", "exclude"] = "include"
+
+    @model_validator(mode="after")
+    def _require_bound(self) -> RsdScopeSchema:
+        if self.min is None and self.max is None:
+            raise ValueError("RSD requires at least one bound.")
+        if self.min is not None and self.max is not None and self.min > self.max:
+            raise ValueError("RSD minimum must not exceed the maximum.")
+        return self
+
+    def to_condition(self) -> RsdCondition:
+        return RsdCondition(
+            target_day=self.target_date,
+            min_fraction=self.min,
+            max_fraction=self.max,
+            mode=self.mode,
+        )
 
 
 class BrowserCountsOut(BaseModel):

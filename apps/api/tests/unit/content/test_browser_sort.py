@@ -118,6 +118,26 @@ def test_easyness_is_missing_for_zero_stability() -> None:
     assert not is_missing(row(2, stability=0.1), "easyness")
 
 
+def test_rsd_sorts_by_value_and_keeps_nulls_last() -> None:
+    low = row(1, rsd=0.2)
+    high = row(2, rsd=0.9)
+    missing = row(3, rsd=None)
+
+    for sort, expected in (
+        ("ascending_rsd", [low, high, missing]),
+        ("descending_rsd", [high, low, missing]),
+    ):
+        rows = [missing, low, high]
+        sort_browser_rows(rows, sort, "asc")
+        assert rows == expected, sort
+
+
+def test_rsd_is_missing_only_without_a_value() -> None:
+    assert is_missing(row(1, rsd=None), "ascending_rsd")
+    assert not is_missing(row(1, rsd=0.0), "descending_rsd")
+    assert has_missing_policy("ascending_rsd")
+
+
 def test_due_keeps_the_timestamp_but_puts_new_cards_last() -> None:
     earlier = row(1, state=2, due=NOW)
     later = row(2, state=2, due=NOW + timedelta(days=1))

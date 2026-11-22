@@ -1113,12 +1113,14 @@ class TransferService:
             note_ids = self._resolve_note_selection(user_id, scope)
             return note_ids, None, {"kind": "notes"}
         if isinstance(scope, SearchScope):
-            note_ids = self._content.search_note_ids(user_id, scope.query)
-            return (
-                note_ids,
-                None,
-                {"kind": "search", "query": scope.query},
+            rsd = scope.rsd.to_condition() if scope.rsd is not None else None
+            note_ids = self._content.search_note_ids(
+                user_id, scope.query, rsd=rsd
             )
+            meta: dict[str, Any] = {"kind": "search", "query": scope.query}
+            if scope.rsd is not None:
+                meta["rsd"] = scope.rsd.model_dump(mode="json")
+            return note_ids, None, meta
         if isinstance(scope, DeckScope):
             subtree = self._content.deck_subtree_ids(user_id, scope.deck_id)
             deck_ids = (
@@ -1151,7 +1153,11 @@ class TransferService:
         if isinstance(scope, NotesScope):
             return self._resolve_note_selection(user_id, scope), None
         if isinstance(scope, SearchScope):
-            return self._content.search_note_ids(user_id, scope.query), None
+            rsd = scope.rsd.to_condition() if scope.rsd is not None else None
+            return (
+                self._content.search_note_ids(user_id, scope.query, rsd=rsd),
+                None,
+            )
         raise ExportScopeError("Unsupported CSV export scope.")
 
     def _resolve_note_selection(

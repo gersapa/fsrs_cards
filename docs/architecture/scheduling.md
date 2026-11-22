@@ -140,9 +140,10 @@ A scope may also carry a **query** in the Browser grammar. It is resolved server
 `ContentService.search_card_ids` and intersected with the other selectors, so a parent
 `tag:` includes descendants (unlike the exact `tag` field), and active-deck, suspension,
 and soft-delete rules still apply. The query is additive in the stored scope JSON; older
-sessions load it as absent (ADR 0057). **Planned (ADR 0170):** the scope may also carry the
-same derived RSD condition as the Browser, so a session started from an RSD-filtered table
-reviews exactly the visible cards; older scope JSON loads it as absent.
+sessions load it as absent (ADR 0057). The scope may also carry the same derived RSD
+condition as the Browser (`{ target_date, min, max, mode }`), so a session started from an
+RSD-filtered table reviews exactly the visible cards; older scope JSON loads it as absent
+(ADR 0170). RSD is resolved by the content service beside the query, never in the grammar.
 
 **Filtered** is the scope's universe flag: `filtered: true` selects every matching card
 (learning/relearning, review, and new only when `include_new` is explicitly enabled; an

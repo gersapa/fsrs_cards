@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 
 import { HelpButton } from "../../shell/HelpButton";
 import { ownerDocumentOf, portalTargetOf } from "../../shell/portalTarget";
+import { describeRsd, type RsdCondition } from "../../shell/rsd";
 import type { SavedSearch } from "../../shell/savedSearches";
 import { useEscapeToClose } from "../../shell/useEscapeToClose";
 import {
@@ -22,6 +23,9 @@ function isFilterOnly(search: SavedSearch): boolean {
   if (search.semantic) {
     return false;
   }
+  if (search.query.trim() === "") {
+    return true;
+  }
   const match = findFilterFragment(search.query);
   return (
     match !== null &&
@@ -33,6 +37,8 @@ export interface BrowseFilterManagerDialogProps {
   container: HTMLElement | null;
   searches: SavedSearch[];
   currentFilterFragment: string;
+  /** The RSD condition in the draft filter rows, or null. */
+  currentFilterRsd: RsdCondition | null;
   onLoad(search: SavedSearch): void;
   onSaveFilter(name: string): string | null;
   onRename(oldName: string, newName: string): string | null;
@@ -44,6 +50,7 @@ export function BrowseFilterManagerDialog({
   container,
   searches,
   currentFilterFragment,
+  currentFilterRsd,
   onLoad,
   onSaveFilter,
   onRename,
@@ -59,6 +66,8 @@ export function BrowseFilterManagerDialog({
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const titleId = useId();
+  const hasDraft =
+    currentFilterFragment.trim() !== "" || currentFilterRsd !== null;
 
   useEscapeToClose(true, onClose, container, dialogRef);
 
@@ -247,6 +256,11 @@ export function BrowseFilterManagerDialog({
                       meaning: {search.semantic}
                     </span>
                   ) : null}
+                  {search.rsd ? (
+                    <span className={styles.semantic}>
+                      {describeRsd(search.rsd)}
+                    </span>
+                  ) : null}
                 </div>
                 <div className={styles.actions}>
                   <button
@@ -302,7 +316,7 @@ export function BrowseFilterManagerDialog({
               value={saveName}
               placeholder="Name"
               data-testid="browse-filter-save-name"
-              disabled={currentFilterFragment.trim() === ""}
+              disabled={!hasDraft}
               onChange={(event) => {
                 setSaveName(event.target.value);
                 setError(null);
@@ -319,9 +333,7 @@ export function BrowseFilterManagerDialog({
             type="button"
             className={styles.smallButton}
             data-testid="browse-filter-save"
-            disabled={
-              currentFilterFragment.trim() === "" || saveName.trim() === ""
-            }
+            disabled={!hasDraft || saveName.trim() === ""}
             onClick={saveFilter}
           >
             Save filter
@@ -330,6 +342,9 @@ export function BrowseFilterManagerDialog({
             Close
           </button>
         </div>
+        {currentFilterRsd ? (
+          <p className={styles.hint}>{describeRsd(currentFilterRsd)}</p>
+        ) : null}
         <p className={styles.hint}>
           A saved filter stores only the filter rows. A saved search can also
           keep the text and meaning fields.
