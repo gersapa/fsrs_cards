@@ -81,15 +81,21 @@ export function RecycleBinPanel({ instance }: PanelProps) {
   }, [load]);
 
   useEffect(() => {
+    const next = query.trim();
+    if (next === committed) {
+      // The mount run must not clear a selection made while the first page
+      // finished loading.
+      return;
+    }
     const timer = window.setTimeout(() => {
-      setCommitted(query.trim());
+      setCommitted(next);
       setOffset(0);
       setSelected([]);
       setAnchor(null);
       setFocused(null);
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [query]);
+  }, [committed, query]);
 
   useEffect(() => {
     const refresh = () => {
