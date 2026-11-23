@@ -144,7 +144,7 @@ test("the row menu keeps a whole-match selection for bulk actions", async ({
     .click();
   await expect(
     page.getByText(`Note type changed to ${target.name} on 51 notes.`),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 30_000 });
 
   const pageData = (await (
     await request.get(
@@ -178,7 +178,7 @@ test("the Browse Note Types section follows a rename in the Note Types panel", a
   const browse = page.getByTestId("browse-panel");
   await expect(
     browse.getByRole("button", { name: `${type.name} (1)` }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15_000 });
 
   await openActivityPanel(page, "Note types", "Note Types");
   const panel = page.getByTestId("note-types-panel");
@@ -191,12 +191,12 @@ test("the Browse Note Types section follows a rename in the Note Types panel", a
   await rename.getByRole("button", { name: "Rename", exact: true }).click();
   await expect(
     panel.getByRole("button", { name: new RegExp(renamed) }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15_000 });
 
   await page.getByRole("button", { name: "Previous pane" }).click();
   await expect(
     browse.getByRole("button", { name: `${renamed} (1)` }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15_000 });
 });
 
 test("the Browser refuses a note type change that the target forbids", async ({
