@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from fsrs_core.domain.card import Card
 from fsrs_core.domain.review_log import ReviewLog
+from fsrs_core.kernel.enums import State
 from fsrs_core.kernel.ids import CardId, UserId
 from sqlalchemy import delete, insert
 from sqlalchemy.orm import Session
@@ -42,14 +43,16 @@ class ReviewUndoSnapshotWriter:
         if card is None or card.user_id != user_id:
             return
         # The captured row belongs to the same transaction as this log only
-        # when every pre-review value agrees. A mismatched capture is dropped
-        # rather than stored as a wrong undo target.
+        # when every pre-review value agrees. ``sequence`` is the append order
+        # and can exceed ``reps`` after a reset, so the counter is not compared
+        # to it; the state relation still rejects a cross-episode capture.
         if (
             card.state is not log.state_before
             or card.step != log.step_before
             or not _close(card.stability, log.stability_before)
             or not _close(card.difficulty, log.difficulty_before)
-            or card.reps != log.sequence
+            or (log.state_before is State.NEW and card.reps != 0)
+            or (log.state_before is not State.NEW and card.reps < 1)
         ):
             return
         self._session.execute(

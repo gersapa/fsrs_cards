@@ -39,7 +39,12 @@ class SqlUnitOfWork:
     without committing rolls the transaction back and closes the session.
     """
 
-    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+    def __init__(
+        self,
+        session_factory: sessionmaker[Session],
+        *,
+        current_episode_only: bool = False,
+    ) -> None:
         self._session = session_factory()
         self._finished = False
         self._undo_writer = ReviewUndoSnapshotWriter(self._session)
@@ -50,6 +55,7 @@ class SqlUnitOfWork:
         self.review_logs: ReviewLogRepository = SqlReviewLogRepository(
             self._session,
             undo_writer=self._undo_writer,
+            current_episode_only=current_episode_only,
         )
         self.presets: PresetRepository = SqlPresetRepository(self._session)
         self.settings: UserSettingsRepository = SqlUserSettingsRepository(self._session)
@@ -80,8 +86,17 @@ class SqlUnitOfWork:
 class SqlUnitOfWorkFactory:
     """Callable factory implementing ``fsrs_core.ports.UnitOfWorkFactory``."""
 
-    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+    def __init__(
+        self,
+        session_factory: sessionmaker[Session],
+        *,
+        current_episode_only: bool = False,
+    ) -> None:
         self._session_factory = session_factory
+        self._current_episode_only = current_episode_only
 
     def __call__(self) -> UnitOfWork:
-        return SqlUnitOfWork(self._session_factory)
+        return SqlUnitOfWork(
+            self._session_factory,
+            current_episode_only=self._current_episode_only,
+        )

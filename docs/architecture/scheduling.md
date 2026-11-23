@@ -57,7 +57,10 @@ Rules the app must not break:
 - Learning/relearning reviews bypass daily limits; learning grace keeps same-day steps at
   engine elapsed 0.
 - Review logs are append-only and carry `sequence`, preset version, parameter hash, and
-  before/after state. Two exceptions exist: the user-confirmed **Delete permanently**
+  before/after state. `sequence` is the card's append order and is unique per card even
+  after a reset (ADR 0180); it is not the FSRS `reps` counter, which a reset zeroes. A reset
+  keeps the logs and returns the card to NEW, and full-history rescheduling replays only the
+  current episode. Two exceptions exist: the user-confirmed **Delete permanently**
   action in the content Recycle Bin, which erases the selected cards' logs and related
   rows in one transaction (ADR 0152), and the reviewer's one-step undo (ADR 0164), which
   restores the card from the log's before-state and removes only the card's latest log.
