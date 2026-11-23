@@ -368,7 +368,7 @@ CI uses two sibling repositories. In the `fsrs_cards` GitHub repository set:
 | `FSRS_FULL_REPOSITORY` | variable | `gersapa/fsrs-full` |
 | `FSRS_FULL_REF` | variable | `70d897e36d4119962e2a514789a2f85256bf48f3` (2026-11-22) |
 | `FSRS_EXAM_OPTIMIZER_REPOSITORY` | variable | `gersapa/fsrs-exam-optimizer` |
-| `FSRS_EXAM_OPTIMIZER_REF` | variable | `d812ba8cf31ece81e00b8ff1342da2a1c8dde01e` (2026-11-23) |
+| `FSRS_EXAM_OPTIMIZER_REF` | variable | `b4d8d1d21f888e203b12c9c8609d358a2df6bb81` (2026-11-23) |
 | `SIBLING_REPOS_TOKEN` | secret | fine-grained PAT with **Contents: Read** on both siblings |
 
 The pinned SHAs are the audited commits. Update them deliberately and record the new values
@@ -383,9 +383,9 @@ not in a checked-in file. The frozen desktop backend must be rebuilt so its `_na
 extension includes the current native functions.
 
 The current `fsrs-exam-optimizer` pin is
-`d812ba8cf31ece81e00b8ff1342da2a1c8dde01e` (0.1.0, SLICE-10D rolling replan with
-`replan_at`). Always verify `import fsrs_exam_optimizer` against the pinned commit before
-moving this variable.
+`b4d8d1d21f888e203b12c9c8609d358a2df6bb81` (0.1.0, SLICE-10D rolling replan with
+`replan_at`, shipping `py.typed`). Always verify `import fsrs_exam_optimizer` against the
+pinned commit before moving this variable.
 
 The workflow checks the main repository out into `fsrs_cards/`, `fsrs-full` into
 `Kuremo/fsrs-full`, and `fsrs-exam-optimizer` into `fsrs-exam-optimizer/` so the
