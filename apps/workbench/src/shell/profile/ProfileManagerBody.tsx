@@ -7,8 +7,6 @@ import type {
   ProfilesList,
 } from "../../platform";
 import { hasDirtyEditors } from "../editorDirtyState";
-import { FloatingWindow } from "../FloatingWindow";
-import { HelpButton } from "../HelpButton";
 import { ProfileDeleteDialog } from "./ProfileDeleteDialog";
 import { ProfileNameDialog } from "./ProfileNameDialog";
 import { ProfilePasswordDialog } from "./ProfilePasswordDialog";
@@ -23,22 +21,28 @@ import {
 } from "./profileModel";
 import styles from "./ProfileManager.module.css";
 
-export interface ProfileManagerProps {
+export interface ProfileManagerBodyProps {
   platform: PlatformAdapter;
   client: FsrsCardsClient;
-  onClose: () => void;
   onSwitch: (profile: ProfileSummary) => Promise<void>;
   onProfileRenamed: (name: string) => void;
+  /** Element inside the owning window; defaults to the main document. */
+  container?: HTMLElement | null;
 }
 
-/** The floating, non-modal profile manager opened from the Home sidebar. */
-export function ProfileManager({
+/**
+ * Profile list and actions shared by the Profiles panel.
+ *
+ * The body owns no surface chrome: the pane supplies its header, and action
+ * dialogs portal into the owning window.
+ */
+export function ProfileManagerBody({
   platform,
   client,
-  onClose,
   onSwitch,
   onProfileRenamed,
-}: ProfileManagerProps) {
+  container = null,
+}: ProfileManagerBodyProps) {
   const [list, setList] = useState<ProfilesList | null>(null);
   const [activeStatus, setActiveStatus] = useState<ProfileStatusOut | null>(
     null,
@@ -236,32 +240,8 @@ export function ProfileManager({
   }
 
   return (
-    <FloatingWindow
-      title="Profiles"
-      ariaLabel="Profiles"
-      closeLabel="Close profiles window"
-      resizeLabel="Resize profiles window"
-      onClose={onClose}
-      preferredWidth={620}
-      preferredHeight={680}
-      minWidth={480}
-      minHeight={420}
-      rememberSizeKey="fsrs-cards.profile-manager.size.v1"
-      testId="profile-manager"
-      headerActions={
-        <HelpButton
-          topic="profiles"
-          subject="Profiles"
-          hint="Switch, create, rename, password-protect, or delete a desktop profile."
-        />
-      }
-    >
+    <>
       <div className={styles.manager}>
-        <p className={styles.intro}>
-          Manage the learners on this computer. Each profile has its own cards,
-          settings, media, and backups.
-        </p>
-
         {error ? (
           <p className={styles.error} role="alert">
             {error}
@@ -426,6 +406,7 @@ export function ProfileManager({
         <ProfileSwitchDialog
           profile={switchTarget}
           hasDirtyEditors={hasDirtyEditors()}
+          container={container}
           testId="profile-manager-switch"
           onCancel={() => setSwitchTarget(null)}
           onConfirm={() => switchProfile(switchTarget)}
@@ -434,6 +415,7 @@ export function ProfileManager({
       {createOpen ? (
         <ProfileNameDialog
           mode="create"
+          container={container}
           testId="profile-manager-create"
           onCancel={() => setCreateOpen(false)}
           onConfirm={createProfile}
@@ -444,6 +426,7 @@ export function ProfileManager({
           mode="rename"
           initialName={renameTarget.name}
           requiresCurrentPassword={renameTarget.active && activeHasPassword}
+          container={container}
           testId="profile-manager-rename"
           onCancel={() => setRenameTarget(null)}
           onConfirm={renameProfile}
@@ -454,6 +437,7 @@ export function ProfileManager({
           mode={passwordMode}
           hasPassword={activeHasPassword}
           passwordMinLength={passwordMinLength}
+          container={container}
           testId={
             passwordMode === "save"
               ? "profile-manager-password"
@@ -471,6 +455,7 @@ export function ProfileManager({
           profileName={deleteTarget.name}
           isLastProfile={profiles.length <= 1}
           requiresCurrentPassword={deleteTarget.active && activeHasPassword}
+          container={container}
           testId="profile-manager-delete"
           onCancel={() => setDeleteTarget(null)}
           onConfirm={deleteProfile}
@@ -479,11 +464,12 @@ export function ProfileManager({
       {forgetTarget ? (
         <ProfileRemoveDialog
           profileName={forgetTarget.name}
+          container={container}
           testId="profile-manager-remove"
           onCancel={() => setForgetTarget(null)}
           onConfirm={forgetProfile}
         />
       ) : null}
-    </FloatingWindow>
+    </>
   );
 }

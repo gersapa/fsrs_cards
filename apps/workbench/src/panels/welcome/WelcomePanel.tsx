@@ -33,47 +33,49 @@ export function WelcomePanel({ instance }: PanelProps) {
 
   return (
     <section className={styles.panel} data-testid="welcome-panel">
-      <p className={styles.eyebrow}>{instance.title}</p>
-      <h1 className={styles.title}>FSRS Cards</h1>
-      <p className={styles.lead}>
-        A card-only spaced-repetition app with Anki-style notes and cards, FSRS scheduling,
-        and multiple-choice reviews whose option positions change every repetition.
-      </p>
-      <div className={styles.status} role="status">
-        <span className={health ? styles.ok : error ? styles.error : styles.pending}>
-          {health ? "API connected" : error ? "API unavailable" : "Checking API…"}
-        </span>
-        {health ? <span>fsrs-core {health.fsrs_core_version}</span> : null}
-        {error ? <span>{error}</span> : null}
-      </div>
-      <div className={styles.next}>
-        <h2>Quick start</h2>
-        <ol className={styles.steps}>
-          <li>
-            Open <strong>Import / export</strong> and load the sample CSV (or paste your
-            questions). Imported cards are NEW and due immediately.
-          </li>
-          <li>
-            Open <strong>Review</strong> and rate the cards that are due with FSRS. The
-            stream recalculates whenever you open it.
-          </li>
-          <li>
-            Use <strong>Settings → Data &amp; backups</strong> to snapshot or restore the
-            desktop library.
-          </li>
-        </ol>
-        <p>
-          New cards are introduced under your preset&apos;s daily new-card limit; raise the
-          limit in Settings or the session allowance if you want more today.
+      <div className={styles.frame}>
+        <p className={styles.eyebrow}>{instance.title}</p>
+        <h1 className={styles.title}>FSRS Cards</h1>
+        <p className={styles.lead}>
+          A card-only spaced-repetition app with Anki-style notes and cards, FSRS scheduling,
+          and multiple-choice reviews whose option positions change every repetition.
         </p>
+        <div className={styles.status} role="status">
+          <span className={health ? styles.ok : error ? styles.error : styles.pending}>
+            {health ? "API connected" : error ? "API unavailable" : "Checking API…"}
+          </span>
+          {health ? <span>fsrs-core {health.fsrs_core_version}</span> : null}
+          {error ? <span>{error}</span> : null}
+        </div>
+        <div className={styles.next}>
+          <h2>Quick start</h2>
+          <ol className={styles.steps}>
+            <li>
+              Open <strong>Import / export</strong> and load the sample CSV (or paste your
+              questions). Imported cards are NEW and due immediately.
+            </li>
+            <li>
+              Open <strong>Review</strong> and rate the cards that are due with FSRS. The
+              stream recalculates whenever you open it.
+            </li>
+            <li>
+              Use <strong>Settings → Data &amp; backups</strong> to snapshot or restore the
+              desktop library.
+            </li>
+          </ol>
+          <p>
+            New cards are introduced under your preset&apos;s daily new-card limit; raise the
+            limit in Settings or the session allowance if you want more today.
+          </p>
+        </div>
+        <footer className={styles.slice}>
+          <h2>Current slice</h2>
+          <p>
+            v1 is complete: sessions in every mode, statistics by kind, settings,
+            import/export, and a hosted bearer-auth API over PostgreSQL.
+          </p>
+        </footer>
       </div>
-      <footer className={styles.slice}>
-        <h2>Current slice</h2>
-        <p>
-          v1 is complete: sessions in every mode, statistics by kind, settings,
-          import/export, and a hosted bearer-auth API over PostgreSQL.
-        </p>
-      </footer>
     </section>
   );
 }

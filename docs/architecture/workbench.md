@@ -2,7 +2,7 @@
 title: "Frontend Workbench"
 summary: "Workbench shell, self-registering panel contracts, layout, events, assistant, design tokens, and platform adapters."
 status: "Active"
-date: "2026-11-18"
+date: "2026-11-22"
 ---
 
 # Frontend Workbench
@@ -10,7 +10,7 @@ date: "2026-11-18"
 - **Status:** Architecture of record for the implemented workbench: shell, panels, layout,
   events, assistant, import/backup UI, design tokens, and platform adapters. Current slice
   and refinement state lives in `docs/tasks/slice-roadmap.md`.
-- **Date:** 2026-11-18
+- **Date:** 2026-11-22
 
 ## Regions
 
@@ -50,28 +50,32 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   The desktop polls `backend_info` every 75 ms, starts the profile-registry probe alongside
   the local HTTP probes, and treats the identity registry sync as fire-and-forget; the lock
   check still resolves before `/v1/auth/me` (ADR 0120).
-- **Entry points:** the Home sidebar has **Profiles…**, which opens a non-modal floating
-  `ProfileManager`; the command palette has **Switch profile…**, **Create profile…**, and
-  **Manage profiles…**; Settings has a **Profile** category. There is no new File menu.
-  These surfaces are gated by the runtime `profilesManaged` flag, which the shell reports
-  true only when it owns and has initialized the profile registry. The external dev API
-  mode reports false, so the Home action, command entries, and Settings category are
-  hidden there.
-  The floating manager lists active, password, default, and missing-folder badges; supports
+- **Entry points:** the Home sidebar has **Profiles…**, which opens the **Profiles** panel
+  in the middle pane; the command palette has **Switch profile…**, **Create profile…**, and
+  **Manage profiles…**, and the last also opens or focuses the Profiles panel; Settings has
+  a **Profile** category. There is no new File menu (ADR 0173). These surfaces are gated by
+  the runtime `profilesManaged` flag, which the shell reports true only when it owns and has
+  initialized the profile registry. The external dev API mode reports false, so the Home
+  action, command entries, and Settings category are hidden there.
+  The Profiles panel lists active, password, default, and missing-folder badges; supports
   switch, rename, password set/change/remove for the active profile, typed-name delete with
   the final archive path, removing a missing folder from the list, and create-only. Active
   rename uses the profile API; an unprotected inactive profile is renamed through the
-  desktop admin CLI, while a protected inactive profile must be opened first. The window
-  remembers its size under the device-level key `fsrs-cards.profile-manager.size.v1`. The
-  workbench header and status bar show the active profile name (`Local library · <name>`).
+  desktop admin CLI, while a protected inactive profile must be opened first. Like every
+  pane it participates in the saved layout, so opening it again focuses the existing pane
+  instead of duplicating it. The panel keeps the floating window's reading width as a
+  top-aligned column about 640px wide, centered horizontally when the pane is wider. The
+  workbench header and status bar show the active profile name
+  (`Local library · <name>`); a rename emits `profile.renamed` to update it.
 - **Profile dialogs:** switch, create, rename, password set/change/remove, delete, erase,
   and remove-missing all use the shared `shell/profile/ProfileDialog` frame. It portals into
-  the owning document body, sets `--z-profile-dialog` above the floating window and
+  the owning document body, sets `--z-profile-dialog` above floating windows and the
   full-screen picker/lock screen, and uses the capture-phase `useEscapeToClose` so Escape
-  closes only the dialog, not the Profiles window. Each action dialog owns its fields,
+  closes only the dialog, not the Profiles pane. Each action dialog owns its fields,
   validation, busy state, and error; Cancel, Escape, and backdrop click dismiss when idle,
   and focus returns to the trigger. The picker's inactive, unlocked-profile delete stays a
-  simple confirmation; the manager and Settings keep the typed-name and password checks.
+  simple confirmation; the Profiles panel and Settings keep the typed-name and password
+  checks.
 - **Switching:** the picker opens the switch dialog, checks for dirty editors and an active
   review, pauses the review, calls `profile_switch`, and reloads. The switch stops and
   restarts the backend against the selected library; the reload resets module-level

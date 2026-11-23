@@ -61,11 +61,10 @@ import {
 } from "./quickSearchIntent";
 import { resetReviewScope, setReviewScope } from "./reviewScope";
 import { getReviewCardDeck } from "./reviewCardScope";
-import { pauseRunningSet } from "./runningSession";
+import { switchToProfile } from "./profile/profileSwitch";
 import { SecondarySidebar } from "./SecondarySidebar";
 import { StatusBar } from "./StatusBar";
 import { ProfilePicker } from "./profile/ProfilePicker";
-import { ProfileManager } from "./profile/ProfileManager";
 import type { ProfileSummary } from "../platform";
 import {
   setPendingExportIntent,
@@ -193,6 +192,7 @@ const dockviewComponents: Record<PanelType, typeof PanelHost> = {
   media: PanelHost,
   simulation: PanelHost,
   "recycle-bin": PanelHost,
+  profiles: PanelHost,
 };
 
 /**
@@ -256,13 +256,17 @@ export function Workbench({
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [profilePickerOpen, setProfilePickerOpen] = useState(false);
   const [profilePickerCreate, setProfilePickerCreate] = useState(false);
-  const [profileManagerOpen, setProfileManagerOpen] = useState(false);
   const [profileDisplayName, setProfileDisplayName] = useState(
     user?.display_name ?? "",
   );
   useEffect(() => {
     setProfileDisplayName(user?.display_name ?? "");
   }, [user?.display_name]);
+  useEffect(() => {
+    return services.events.on("profile.renamed", ({ name }) =>
+      setProfileDisplayName(name),
+    );
+  }, [services.events]);
   const [fastAddOpen, setFastAddOpen] = useState(false);
   const [fastAddDeckId, setFastAddDeckId] = useState<string | null>(null);
   const [statusHint, setStatusHint] = useState<string | null>(null);
@@ -299,11 +303,9 @@ export function Workbench({
 
   const switchProfile = useCallback(
     async (profile: ProfileSummary) => {
-      await pauseRunningSet(services.client, services.events);
-      await services.platform.switchProfile(profile.id);
-      window.location.reload();
+      await switchToProfile(services, profile);
     },
-    [services.client, services.events, services.platform],
+    [services],
   );
 
   const setActivePanel = useCallback((next: string | null) => {
@@ -1796,7 +1798,7 @@ export function Workbench({
               id: "profile.manage",
               label: "Manage profiles…",
               group: "Profile",
-              run: () => setProfileManagerOpen(true),
+              run: () => openPanelOfType("profiles"),
             },
           ]
         : []),
@@ -1939,7 +1941,6 @@ export function Workbench({
           onDeckColumnsChange={setDeckColumns}
           onOpenPanel={openPanelOfType}
           onOpenPalette={() => setPaletteOpen(true)}
-          onOpenProfiles={() => setProfileManagerOpen(true)}
         />
         {sidebarOpen ? (
           <div
@@ -2038,15 +2039,6 @@ export function Workbench({
             : null
         }
       />
-      {profileManagerOpen ? (
-        <ProfileManager
-          platform={services.platform}
-          client={services.client}
-          onClose={() => setProfileManagerOpen(false)}
-          onSwitch={switchProfile}
-          onProfileRenamed={setProfileDisplayName}
-        />
-      ) : null}
       {paletteOpen ? (
         <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />
       ) : null}

@@ -30,7 +30,6 @@ export function ContextualSidebar({
   onDeckColumnsChange,
   onOpenPanel,
   onOpenPalette,
-  onOpenProfiles,
 }: {
   activity: ActivityId;
   hidden: boolean;
@@ -39,7 +38,6 @@ export function ContextualSidebar({
   onDeckColumnsChange: (next: DeckColumns) => void;
   onOpenPanel: (type: PanelType) => void;
   onOpenPalette: () => void;
-  onOpenProfiles: () => void;
 }) {
   const panelType = ACTIVITY_PANEL[activity];
   const { client, events, profilesManaged } = useServices();
@@ -319,7 +317,7 @@ export function ContextualSidebar({
               className={styles.action}
               type="button"
               data-testid="activity-profiles"
-              onClick={onOpenProfiles}
+              onClick={() => onOpenPanel("profiles")}
             >
               Profiles…
             </button>
