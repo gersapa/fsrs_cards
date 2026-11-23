@@ -9,6 +9,13 @@ date: "2026-11-22"
 
 ## Current work — Slice R1 delivered
 
+- **2026-11-22 — Profiles panel (ADR 0173).** Home's **Profiles…** and the palette's
+  **Manage profiles…** now open or focus a dockable **Profiles** panel in the middle pane
+  instead of a floating window. The list and actions moved into a shared
+  `ProfileManagerBody`; dialogs portal into the pane's document, and an active rename emits
+  `profile.renamed` so the library label updates. No API or schema change. Verification:
+  `ci:frontend`, docs/help gates. Record:
+  [2026-11-22-profiles-panel](slices/2026-11-22-profiles-panel.md).
 - **2026-11-22 — Retire exam_revision and the old exam planner (ADR 0172).** Removed the
   `exam_revision` dependency, backend planning module and `/v1/plans*` API, six `revision_*`
   tables (migration `0050`, schema **48**), Planner pane/help/layout support, and the

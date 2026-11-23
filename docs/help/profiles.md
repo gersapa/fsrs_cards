@@ -2,7 +2,7 @@
 title: "Profiles"
 summary: "A profile is a separate learner's library on this computer. Each profile has its own cards, notes, decks, review history, statistics, settings, media, and…"
 status: "Active"
-date: "2026-11-13"
+date: "2026-11-22"
 ---
 
 # Profiles
@@ -12,16 +12,17 @@ cards, notes, decks, review history, statistics, settings, media, and backups. P
 are for different people sharing one Windows account; they are not hosted accounts and
 they never share cards or settings.
 
-**Where to find it.** Open **Settings → Profile**, the **Profiles…** window from Home, or
-the startup profile picker. The Settings section and the Profiles window have a `?`; the
+**Where to find it.** Open **Settings → Profile**, the **Profiles** panel from Home, or
+the startup profile picker. The Settings section and the Profiles panel have a `?`; the
 startup picker has a **Help** link.
 
 ## Managing profiles
 
-**Home → Profiles…** opens a floating Profiles window. It is non-modal and can stay open
-beside the workbench; close it with `Esc` or `✕`. The window lists every profile with an
-initial avatar, name, last-used time, and badges for **Current**, **Password**, **Default**,
-and **Folder missing**.
+**Home → Profiles…** opens the Profiles panel in the middle pane, beside the workbench.
+It is an ordinary pane: it takes part in the saved layout, and choosing **Profiles…** again
+focuses it rather than opening another. The panel lists every profile with an initial
+avatar, name, last-used time, and badges for **Current**, **Password**, **Default**, and
+**Folder missing**.
 
 Every profile action opens a centered dialog. **Cancel**, `Esc`, or clicking outside the
 dialog closes it without changing anything; while the action is running, those are
@@ -45,8 +46,8 @@ disabled. Errors and validation stay inside the dialog.
 - **+ New profile** — opens a create dialog for an empty profile with the normal defaults.
   It does not switch automatically; choose **Switch** when ready.
 
-The window remembers its size between opens. The workbench header and status bar show the
-active profile name, for example `Local library · Alice`.
+The workbench header and status bar show the active profile name, for example
+`Local library · Alice`.
 
 ## Switching profiles
 
@@ -66,8 +67,8 @@ empty profile with the normal default deck, preset, and settings.
 ## Passwords
 
 A profile password is optional. Set, change, or remove it in **Settings → Profile** or in
-the **Profiles…** window's **Password…** action for the current profile; both open a
-dialog, and **Remove password…** opens a confirmation dialog.
+the Profiles panel's **Password…** action for the current profile; both open a dialog, and
+**Remove password…** opens a confirmation dialog.
 
 - Passwords are at least 8 characters.
 - A protected profile locks on every app start and every switch restart. Enter the
@@ -87,8 +88,8 @@ so the password is not a defence against a determined local user.
 
 ## Deleting a profile
 
-**Settings → Profile → Delete this profile…** or the **Profiles…** window's **Delete**
-opens a confirmation dialog. It writes a final portable backup outside the profile folder,
+**Settings → Profile → Delete this profile…** or the Profiles panel's **Delete** opens a
+confirmation dialog. It writes a final portable backup outside the profile folder,
 then removes the profile. Backups stored inside the folder are deleted; external/
 shared-folder backups remain. You must type the profile name and provide the current
 password when one is set.

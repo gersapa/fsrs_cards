@@ -104,6 +104,8 @@ export interface WorkbenchEventMap {
   "quickSearch.searchIntent": QuickSearchIntent;
   // One-line contextual help shown in the status bar; null clears it.
   "status.hint": { text: string | null };
+  // The active desktop profile was renamed; the shell updates its label.
+  "profile.renamed": { name: string };
   // The external backup reminder was saved, exported, snoozed, or disabled.
   "backup.reminderChanged": Record<string, never>;
   // Ask an open or newly created Settings pane to jump to a category/section.

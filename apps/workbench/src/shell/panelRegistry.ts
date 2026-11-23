@@ -15,6 +15,7 @@ const modules = import.meta.glob<{ definition: PanelDefinition }>(
   { eager: true },
 );
 
+// Definitions register in directory order; duplicate types are a build error.
 const definitions = new Map<string, PanelDefinition>();
 for (const [path, module] of Object.entries(modules)) {
   const definition = module.definition;

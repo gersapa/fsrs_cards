@@ -58,7 +58,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 172 accepted records, numbered 0001–0172.
+- [ADR index](decisions/README.md) — 173 accepted records, numbered 0001–0173.
 
 ## Online help
 
@@ -90,6 +90,7 @@ authority.
 ## Slice records
 
 - [Retire exam_revision and the old exam planner](tasks/slices/2026-11-22-retire-exam-revision.md) — Remove the exam_revision dependency, planning tables, /v1/plans API, Planner pane, and plan-driven Study Mode state; keep RSD and a dormant Exam option; bump the schema to 48.
+- [Profiles panel](tasks/slices/2026-11-22-profiles-panel.md) — Open profile management as a dockable middle-pane panel from Home and the command palette; retire the floating profile window.
 - [Shared search fields](tasks/slices/2026-11-21-shared-search-fields.md) — Use one shared grammar + meaning search field component in Browse and Quick Search; Quick Search stays an always-live launcher, and the fields stretch to the available width.
 - [RSD: retention at a specific date](tasks/slices/2026-11-21-rsd-retention-at-specific-date.md) — Add the RSD Browser column and date-first RSD filter row, carried as a derived scope filter through counts, facets, exports, sessions, and saved searches, with a per-card cache.
 - [Exact tag filter](tasks/slices/2026-11-21-exact-tag-filter.md) — Make tag: match only the tag or child tags, add tagexact: for one tag, and add a Tag filter row with Include child tags.
