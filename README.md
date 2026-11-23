@@ -1,8 +1,8 @@
 # FSRS Cards
 
 A local-first, card-only spaced-repetition application. It keeps Anki's note/card
-separation and adds exam-date-driven planning from the `exam_revision` library, plus
-field-based Multiple Choice: `front`, up to eight choice fields, and a correct-answer
+separation and adds FSRS scheduling, field-based Multiple Choice: `front`, up to eight
+choice fields, and a correct-answer
 marker, with single-answer cards and a multi-answer clone whose positions are reshuffled
 on every repetition. A typed-answer note type compares what you type, and cloze hints are
 supported.
@@ -51,17 +51,16 @@ file.
 
 ## Dependencies
 
-This repository depends on two sibling Python packages as editable path dependencies:
+This repository depends on one sibling Python package as an editable path dependency:
 
 - `D:\_Projects\Kuremo\fsrs-full` — authoritative FSRS-6 scheduling and preset
   optimization (import package `fsrs_core`).
-- `D:\_Projects\Kuremo\exam_revision` — deadline-driven revision planning.
 
-They are read-only from this repository's point of view. Do not modify them here.
-`fsrs-full` is a maturin/Rust project, so `uv sync` builds a native extension and needs a
-Rust toolchain (1.77+; the sibling pins 1.97.0). CI checks out both siblings at audited
-commit SHAs into the same `Kuremo/...` layout; the required repository variables and token
-are in [`docs/SDLC-GOVERNANCE.md`](docs/SDLC-GOVERNANCE.md) §9.2.
+It is read-only from this repository's point of view. Do not modify it here. `fsrs-full` is
+a maturin/Rust project, so `uv sync` builds a native extension and needs a Rust toolchain
+(1.77+; the sibling pins 1.97.0). CI checks out the sibling at an audited commit SHA into
+the same `Kuremo/...` layout; the required repository variables and token are in
+[`docs/SDLC-GOVERNANCE.md`](docs/SDLC-GOVERNANCE.md) §9.2.
 
 ## Quick start
 
@@ -97,8 +96,8 @@ existed. Stop and restart `uvicorn` (the Vite server can stay up), then reload t
    preset limit in Settings or use Start Session's **New cards** allowance override to
    introduce more today.
 
-Native JSON is content transfer, not a full backup: it requires an empty library and excludes
-planning history. Use Settings → Data & backups for complete snapshots.
+Native JSON is content transfer, not a full backup: it requires an empty library. Use
+Settings → Data & backups for complete snapshots.
 
 ## Layout
 

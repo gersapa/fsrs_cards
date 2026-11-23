@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const LAYOUT_VERSION = 9 as const;
+export const LAYOUT_VERSION = 10 as const;
 
 export const DEFAULT_SIDEBAR_WIDTH = 310;
 export const DEFAULT_SECONDARY_SIDEBAR_WIDTH = 280;
@@ -58,7 +58,6 @@ export const ACTIVITY_IDS = [
   "review",
   "statistics",
   "graphics",
-  "planner",
   "simulation",
   "noteTypes",
   "recycleBin",
@@ -106,10 +105,6 @@ const settingsPanelConfigSchema = z.strictObject({
 
 const weightedPanelConfigSchema = z.strictObject({
   kind: z.literal("weighted").optional(),
-});
-
-const plannerPanelConfigSchema = z.strictObject({
-  kind: z.literal("planner").optional(),
 });
 
 const transferPanelConfigSchema = z.strictObject({
@@ -216,11 +211,6 @@ export const panelInstanceSchema = z.discriminatedUnion("type", [
     ...panelBase,
     type: z.literal("weighted"),
     config: weightedPanelConfigSchema,
-  }),
-  z.strictObject({
-    ...panelBase,
-    type: z.literal("planner"),
-    config: plannerPanelConfigSchema,
   }),
   z.strictObject({
     ...panelBase,

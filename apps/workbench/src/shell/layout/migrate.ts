@@ -47,6 +47,8 @@ export function defaultLayout(): Layout {
  *          migration because stored widths are still valid)
  *   v8 → v9 removes the Library activity; a layout saved on it falls back to
  *          the Home activity (the Note Editor shortcut still opens Notes)
+ *   v9 → v10 removes the Planner activity and panel; a layout saved on it falls
+ *          back to Home and drops the planner panel and its Dockview tree
  * Malformed values and unknown versions/fields fall back to the default layout at the
  * call site.
  */
@@ -161,10 +163,55 @@ export function migrateLayout(raw: unknown): Layout | null {
     const activity = (shell as { activity?: unknown }).activity;
     candidate = {
       ...candidate,
-      version: LAYOUT_VERSION,
+      version: 9,
       shell: {
         ...(shell as Record<string, unknown>),
         activity: activity === "library" ? "home" : activity,
+      },
+    };
+  }
+
+  if (candidate.version === 9) {
+    const shell = candidate.shell;
+    if (typeof shell !== "object" || shell === null) {
+      return null;
+    }
+    const panels = Array.isArray(candidate.panels) ? candidate.panels : [];
+    const kept = panels.filter(
+      (panel) =>
+        !(
+          typeof panel === "object" &&
+          panel !== null &&
+          (panel as { type?: unknown }).type === "planner"
+        ),
+    );
+    const removed = kept.length !== panels.length;
+    const activity = (shell as { activity?: unknown }).activity;
+    const activeId = candidate.activePanelId;
+    const activeStillPresent =
+      typeof activeId === "string" &&
+      kept.some(
+        (panel) =>
+          typeof panel === "object" &&
+          panel !== null &&
+          (panel as { id?: unknown }).id === activeId,
+      );
+    const first = kept.find(
+      (panel) =>
+        typeof panel === "object" &&
+        panel !== null &&
+        typeof (panel as { id?: unknown }).id === "string",
+    ) as { id: string } | undefined;
+    candidate = {
+      ...candidate,
+      version: LAYOUT_VERSION,
+      panels: kept,
+      activePanelId:
+        removed && !activeStillPresent ? (first?.id ?? null) : activeId,
+      dockview: removed ? null : candidate.dockview,
+      shell: {
+        ...(shell as Record<string, unknown>),
+        activity: activity === "planner" ? "home" : activity,
       },
     };
   }

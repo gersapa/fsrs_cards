@@ -7,9 +7,8 @@ read the owning document before changing a subject.
 ## What this repository is
 
 `fsrs_cards` is a local-first, card-only spaced-repetition application. It keeps Anki's
-note/card separation, uses `fsrs-full` (import package `fsrs_core`) as the authoritative
-FSRS-6 scheduler and preset optimizer, and uses `exam_revision` to plan reviews toward a fixed
-date. The desktop UI is a VS Code-like React workbench shared with a future webapp; the
+note/card separation, and uses `fsrs-full` (import package `fsrs_core`) as the authoritative
+FSRS-6 scheduler and preset optimizer. The desktop UI is a VS Code-like React workbench shared with a future webapp; the
 backend is a FastAPI modular monolith over a portable SQLite library pair (PostgreSQL when hosted).
 
 This is a fresh repository: do not import or copy code from the sibling `learning-app`;
@@ -27,9 +26,9 @@ Every substantial session reads this file, [docs/SDLC-GOVERNANCE.md](docs/SDLC-G
 | Requirements and scope | [Product brief](docs/product/PROJECT_BRIEF.md) | — |
 | Process, gates, releases | [SDLC governance](docs/SDLC-GOVERNANCE.md) | — |
 | Current slice, workstreams, and handoff | [Slice roadmap](docs/tasks/slice-roadmap.md), [Ownership](docs/tasks/ownership.md) | 0138 |
-| System context, modules, runtime, auth, desktop profiles | [Overview](docs/architecture/overview.md), [Profiles help](docs/help/profiles.md) | 0001, 0005, 0006, 0021–0024, 0118 |
+| System context, modules, runtime, auth, desktop profiles | [Overview](docs/architecture/overview.md), [Profiles help](docs/help/profiles.md) | 0001, 0005, 0021–0024, 0118 |
 | Notes, note types, templates | [Domain model](docs/architecture/domain-model.md) | 0004, 0030–0033, 0046, 0047, 0050, 0058, 0106, 0108, 0128 |
-| Scheduling, queues, sessions, planning | [Scheduling](docs/architecture/scheduling.md), [Simulation](docs/architecture/simulation.md), [exam_revision integration](docs/architecture/exam-revision-integration.md) | 0005, 0006, 0012–0020, 0045 |
+| Scheduling, queues, sessions | [Scheduling](docs/architecture/scheduling.md), [Simulation](docs/architecture/simulation.md) | 0005, 0012–0018, 0045 |
 | Storage, schema, migrations, backups, media store | [Database](docs/architecture/database.md) | 0003, 0021, 0023, 0024, 0105, 0115, 0116, 0117, 0118, 0129 |
 | UI, panels, layout, events, assistant | [Workbench](docs/architecture/workbench.md), [Assistant](docs/architecture/assistant.md) | 0009, 0029, 0035–0044, 0051, 0059–0062 |
 | Note identity and future sync | [Synchronization](docs/architecture/synchronization.md) | 0053 |
@@ -42,14 +41,14 @@ routing row instead.
 
 ## Hard boundaries
 
-- `fsrs_core` (shipped by `fsrs-full`) owns FSRS-6 scheduling and optimization;
-  `exam_revision` owns deadline planning. Never modify either sibling, never import
-  `learning_api`/`learning_app`; direction is `fsrs_cards → exam_revision → fsrs-full`.
+- `fsrs_core` (shipped by `fsrs-full`) owns FSRS-6 scheduling and optimization. Never
+  modify the sibling, never import `learning_api`/`learning_app`, and never reimplement
+  FSRS math or planning logic.
 - Submit reviews only through `ReviewService`. Never reimplement FSRS math, import
   `fsrs_core._native` or py-fsrs, use `Card.to_dict`/`from_dict`, call
   `Scheduler.reschedule_card`, or bump versions by hand.
-- Plans never write cards, `due`, or review logs; plan versions are append-only. Never
-  replan silently: the user chooses replan or continue.
+- Exam planning is retired until the new `fsrs-exam-optimizer` integration lands. Any
+  future plan is a forecast and never writes cards, `due`, or review logs.
 - Store UTC instants plus the stored `study_day`; never re-derive timezone or day-start
   rules in SQL or the frontend.
 - Review logs are append-only. One UnitOfWork per review; card and log commit atomically;
@@ -77,16 +76,15 @@ and storage detail: [Scheduling](docs/architecture/scheduling.md),
 ## Sibling dependencies (read-only)
 
 From `apps/api`: `../../../Kuremo/fsrs-full` (`fsrs_core`, FSRS-6 scheduling, optimization,
-and persistence ports)
-and `../../../Kuremo/exam_revision` (`exam_revision`, deadline planning). Reading list and
-boundaries: [Overview §Sibling library references](docs/architecture/overview.md).
+and persistence ports). The new `fsrs-exam-optimizer` is not yet a dependency. Reading list
+and boundaries: [Overview §Sibling library references](docs/architecture/overview.md).
 
 ## Commands
 
 Backend, from `apps/api` (Python 3.11 pinned in `.python-version`, managed with `uv`):
 
 ```powershell
-uv sync                                       # backend + both editable siblings
+uv sync                                       # backend + the editable fsrs-full sibling
 uv sync --group build                         # add PyInstaller for the desktop backend
 uv run alembic upgrade head                   # create/upgrade data/library.sqlite
 uv run alembic downgrade base                 # migration round-trip (then upgrade again)
@@ -142,9 +140,9 @@ apps/api/          FastAPI backend
   src/fsrs_cards_api/  main.py, app_factory.py, desktop.py, composition.py
     shared/            dependencies, error envelope, HTTPBearer principal
     infrastructure/    database; fsrs_adapter; content/session/review/statistics/
-                       planning/import_export/assistant/retrieval; identity; backups
+                       import_export/assistant/retrieval; identity; backups
     modules/           health, identity, maintenance, content, sessions, reviews,
-                       statistics, planning, simulation, import_export, assistant, retrieval, bridge
+                       statistics, simulation, import_export, assistant, retrieval, bridge
   migrations/          Alembic migrations
   scripts/             OpenAPI export, admin, embedding model, MCP bridge, deploy
   tests/               unit/integration/architecture/postgres
@@ -167,7 +165,7 @@ boilerplate.
 ## Target architecture
 
 One React workbench (browser and Tauri), one FastAPI backend, one database, with
-`fsrs_core` and `exam_revision` linked as libraries. No microservices, no second UI, no
+`fsrs_core` linked as a library. No microservices, no second UI, no
 background worker until a feature needs one, and no ADR-free architecture change. Modules
 talk through typed interfaces, never each other's tables. The Tauri shell is thin: it
 supervises the bundled PyInstaller backend and exposes its loopback URL plus a per-launch

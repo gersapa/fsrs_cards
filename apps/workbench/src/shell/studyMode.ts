@@ -2,8 +2,7 @@
  * The selected Study Mode, remembered in this browser profile.
  *
  * SRS is the scheduling owner today. Exam mode is registered in the UI but
- * dormant: selecting it does not change queues or scheduling until the
- * plan-first review slice lands.
+ * dormant and disabled: it stays visible until the new exam optimizer ships.
  */
 
 import { profileStorage } from "./profileStorage";

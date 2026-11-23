@@ -15,10 +15,7 @@ DESKTOP_ROOT = ROOT / "apps" / "desktop"
 SPEC = DESKTOP_ROOT / "backend" / "fsrs_cards_api.spec"
 DIST = DESKTOP_ROOT / "src-tauri" / "backend-dist"
 WORK = DESKTOP_ROOT / "backend" / "build"
-SIBLINGS = (
-    ROOT.parent / "Kuremo" / "fsrs-full",
-    ROOT.parent / "Kuremo" / "exam_revision",
-)
+SIBLINGS = (ROOT.parent / "Kuremo" / "fsrs-full",)
 
 
 def run(command: list[str], *, cwd: Path) -> None:

@@ -21,11 +21,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Install the read-only sibling libraries first so the API's path requirements
-# are already satisfied when it is installed.
+# Install the read-only fsrs-full sibling first so the API's path requirement is
+# already satisfied when it is installed.
 COPY deps /deps
 COPY --from=fsrs-builder /wheels /wheels
-RUN pip install /wheels/*.whl /deps/exam-revision
+RUN pip install /wheels/*.whl
 
 COPY apps/api /app
 RUN pip install ".[postgres]"

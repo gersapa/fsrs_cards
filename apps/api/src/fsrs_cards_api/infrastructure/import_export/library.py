@@ -807,15 +807,6 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
             .where(weight_profiles.c.user_id == user_id)
         ).scalar_one()
     )
-    from fsrs_cards_api.infrastructure.planning.models import revision_plans
-
-    plans_count = int(
-        session.execute(
-            select(func.count())
-            .select_from(revision_plans)
-            .where(revision_plans.c.user_id == user_id)
-        ).scalar_one()
-    )
     if (
         notes_count
         or cards_count
@@ -823,7 +814,6 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
         or sessions_count
         or groups_count
         or profiles_count
-        or plans_count
     ):
         raise LibraryNotEmpty()
 

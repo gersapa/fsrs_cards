@@ -20,10 +20,9 @@ deck.
 
 ## Study Mode
 
-The mode control above the deck tree chooses **SRS optimized** or **Exam
-optimized**. SRS-optimized review follows the FSRS due queues and is always
-available. Exam-optimized review needs a plan in the Planner; its plan-driven
-rules are not implemented yet, so selecting it does not change the queue.
+The mode control above the deck tree shows **SRS optimized**, which follows the
+FSRS due queues. **Exam optimized** remains visible but disabled until the new
+exam optimizer is available; it does not change the queue or scheduling today.
 
 ## Deck table
 

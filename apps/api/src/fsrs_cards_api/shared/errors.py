@@ -6,16 +6,6 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
-from exam_revision.domain.errors import (
-    CapacityUnavailable,
-    CrossUserAccess,
-    ExamRevisionError,
-    InvalidPlanRequest,
-    PlanNotFound,
-    PlanVersionConflict,
-    ScopeEmpty,
-    UnboundedPlanningError,
-)
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -112,12 +102,6 @@ from fsrs_cards_api.modules.media.errors import (
     MediaNotFound,
     MediaTooLarge,
     UnsupportedMediaType,
-)
-from fsrs_cards_api.modules.planning.errors import (
-    PlanAccessDenied,
-    PlanningError,
-    PlanRequestInvalid,
-    PlanStaleResolutionInvalid,
 )
 from fsrs_cards_api.modules.recycle_bin.errors import RecycleBinConflict
 from fsrs_cards_api.modules.retrieval.errors import (
@@ -277,18 +261,6 @@ def install_error_handlers(app: FastAPI) -> None:
         (ReviewUndoConflict, 409, "review_undo_conflict"),
         (ReviewUndoSessionClosed, 409, "review_undo_session_closed"),
         (ReviewUndoError, 409, "review_undo_error"),
-        (PlanNotFound, 404, "not_found"),
-        (CrossUserAccess, 404, "not_found"),
-        (PlanAccessDenied, 404, "not_found"),
-        (PlanVersionConflict, 409, "conflict"),
-        (InvalidPlanRequest, 422, "validation_error"),
-        (ScopeEmpty, 422, "empty_plan_scope"),
-        (UnboundedPlanningError, 422, "unbounded_plan"),
-        (CapacityUnavailable, 422, "capacity_unavailable"),
-        (PlanRequestInvalid, 422, "validation_error"),
-        (PlanStaleResolutionInvalid, 422, "validation_error"),
-        (PlanningError, 422, "planning_error"),
-        (ExamRevisionError, 422, "planning_error"),
         (LibraryNotEmpty, 409, "library_not_empty"),
         (UnsupportedFormatVersion, 422, "unsupported_format_version"),
         (UnsupportedContainerVersion, 422, "unsupported_container_version"),

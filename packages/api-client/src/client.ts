@@ -170,13 +170,6 @@ export type PresentationOut = Schemas["PresentationOut"];
 export type ServePresentation = Schemas["ServePresentationSchema"];
 export type AnswerPresentation = Schemas["AnswerPresentationSchema"];
 export type AddAhead = Schemas["AddAheadSchema"];
-export type CreatePlan = Schemas["CreatePlanSchema"];
-export type PlanWindowRequest = Schemas["PlanWindowSchema"];
-export type PlanWindow = Schemas["PlanWindowOut"];
-export type PlanOut = Schemas["PlanOut"];
-export type PlanScope = Schemas["PlanScopeSchema"];
-export type PlanVersionOut = Schemas["PlanVersionOut"];
-export type StaleResolution = Schemas["StaleResolutionSchema"];
 export type ImportInspect = Schemas["ImportInspectSchema"];
 export type CsvInspectOut = Schemas["CsvInspectOut"];
 export type LibraryJsonInspectOut = Schemas["LibraryJsonInspectOut"];
@@ -318,7 +311,6 @@ export interface HealthResponse {
   status: string;
   database: string;
   fsrs_core_version: string;
-  exam_revision_version: string;
   library_file: string;
 }
 
@@ -704,14 +696,6 @@ export interface FsrsCardsClient {
     presentationId: string,
     body: AnswerPresentation,
   ): Promise<PresentationOut>;
-
-  createPlan(body: CreatePlan): Promise<PlanOut>;
-  resolvePlanWindow(body: PlanWindowRequest): Promise<PlanWindow>;
-  getLatestPlan(): Promise<PlanOut | null>;
-  listPlanVersions(): Promise<PlanVersionOut[]>;
-  getPlan(planId: string): Promise<PlanOut>;
-  replanPlan(planId: string): Promise<PlanOut>;
-  resolveStale(planId: string, body: StaleResolution): Promise<PlanOut>;
 
   exportJson(options?: {
     scope?: ExportScope;
@@ -1677,20 +1661,6 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     answerPresentation: (presentationId, body) =>
       call<PresentationOut>(
         `/v1/presentations/${presentationId}/answer`,
-        jsonBody("POST", body),
-      ),
-
-    createPlan: (body) => call<PlanOut>("/v1/plans", jsonBody("POST", body)),
-    resolvePlanWindow: (body) =>
-      call<PlanWindow>("/v1/plans/window", jsonBody("POST", body)),
-    getLatestPlan: () => call<PlanOut | null>("/v1/plans/latest"),
-    listPlanVersions: () => call<PlanVersionOut[]>("/v1/plans"),
-    getPlan: (planId) => call<PlanOut>(`/v1/plans/${planId}`),
-    replanPlan: (planId) =>
-      call<PlanOut>(`/v1/plans/${planId}/replan`, { method: "POST" }),
-    resolveStale: (planId, body) =>
-      call<PlanOut>(
-        `/v1/plans/${planId}/stale-resolution`,
         jsonBody("POST", body),
       ),
 

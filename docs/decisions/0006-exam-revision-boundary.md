@@ -1,13 +1,13 @@
 ---
 title: "0006 — exam_revision boundary and persistence"
 summary: "exam_revision is a planning library, not a scheduler. It consumes fsrs-core card states and produces deadline-driven plans. The application must persist plans…"
-status: "Accepted"
+status: "Superseded"
 date: "2026-10-31"
 ---
 
 # 0006 — exam_revision boundary and persistence
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR 0172
 - **Date:** 2026-10-31
 
 ## Context

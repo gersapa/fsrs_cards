@@ -1,8 +1,7 @@
-"""Health endpoint; proves the app, database, and sibling libraries are wired."""
+"""Health endpoint; proves the app, database, and fsrs-full are wired."""
 
 from __future__ import annotations
 
-import exam_revision
 import fsrs_core
 from fastapi import APIRouter
 from sqlalchemy import text
@@ -29,6 +28,5 @@ def health(context: ContextDep) -> dict[str, str]:
         "status": "ok",
         "database": "ok",
         "fsrs_core_version": fsrs_core.__version__,
-        "exam_revision_version": exam_revision.__version__,
         "library_file": context.library_file or "",
     }

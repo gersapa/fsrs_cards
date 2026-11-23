@@ -24,7 +24,6 @@ authority.
 | Changing product behavior | [Product brief](product/PROJECT_BRIEF.md), the owning architecture document, and the ADRs |
 | Planning or closing a slice | [Slice roadmap](tasks/slice-roadmap.md), [Workstream ownership](tasks/ownership.md), [SDLC governance](SDLC-GOVERNANCE.md) |
 | Changing an API, schema, or invariant | [Database](architecture/database.md), [Synchronization](architecture/synchronization.md), [Scheduling](architecture/scheduling.md), ADRs |
-| Integrating or changing exam planning | [exam_revision integration](architecture/exam-revision-integration.md), [Scheduling](architecture/scheduling.md), ADRs 0006, 0019, 0020, 0056 |
 | Simulating workload or retention | [Simulation](architecture/simulation.md), [Scheduling](architecture/scheduling.md) |
 | Working on the frontend | [Frontend workbench](architecture/workbench.md), [Help topics](help/) |
 | Verifying work | [Testing](testing.md), [Workstream ownership](tasks/ownership.md), [Slice roadmap §How to resume](tasks/slice-roadmap.md#how-to-resume-a-workstream) |
@@ -50,17 +49,16 @@ authority.
 - [AI Assistant Architecture](architecture/assistant.md) — Assistant architecture: reasoning surface, capability broker, read-only tools, consent, proposals, and retrieval.
 - [Database and Persistence](architecture/database.md) — A library is a main .sqlite file plus, once media is used, a companion library.media.sqlite metadata database and a library.media/ media folder in the same…
 - [Domain Model](architecture/domain-model.md) — These five words are the vocabulary for the rest of the project. Use them exactly; do not use "card type" as a synonym for "template".
-- [exam_revision integration](architecture/exam-revision-integration.md) — The app-owned fsrs_cards side of the exam_revision integration: data mapping, capacity precedence, persistence, plan-aware queue, and verification.
 - [Image Occlusion](architecture/image-occlusion.md) — Anki's stock note types are Basic, Basic (and reversed card), Basic (optional reversed card), Basic (type in the answer), Cloze, and Image Occlusion.…
 - [Architecture Overview](architecture/overview.md) — The desktop shell is thin. It loads the same workbench the browser uses and adds no feature logic. The backend is one process; background workers are added…
-- [Scheduling and Planning](architecture/scheduling.md) — Memory scheduling and parameter optimization — fsrs-full (import package fsrscore). Decides when a card is due and owns stability, difficulty, state, reps,…
+- [Scheduling](architecture/scheduling.md) — Memory scheduling and parameter optimization — fsrs-full (import package fsrscore). Decides when a card is due and owns stability, difficulty, state, reps,…
 - [Simulation and Forecasting](architecture/simulation.md) — fsrs-full commit a1c10c45d81c8fffd0272a6063997fea25e3800b adds simulation, workload forecasting, retention experiments, and synthetic histories. The…
 - [Note identity and future synchronization](architecture/synchronization.md) — This document describes the identity/versioning foundation implemented in schema 21 and the master → student synchronization model the application is prepared…
 - [Frontend Workbench](architecture/workbench.md) — Workbench shell, self-registering panel contracts, layout, events, assistant, design tokens, and platform adapters.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 171 accepted records, numbered 0001–0171.
+- [ADR index](decisions/README.md) — 172 accepted records, numbered 0001–0172.
 
 ## Online help
 
@@ -76,7 +74,6 @@ authority.
 - [Media](help/media.md) — Images, video, and audio can be uploaded into card fields and shown in the editor preview, Review, Browse hover previews, Quick Search, and the Preview window.
 - [The note editor](help/note-editor.md) — The Notes panel is a create/edit window, not a library list.
 - [Note types](help/note-types.md) — A note is the content you author: one value per field. Its note type is the schema — the fields and one or more templates. Each template creates one card type…
-- [Exam planner](help/planner.md) — The Planner builds a read-only exam plan from a target date, study window, capacity, and deck scope; it shows the forecast and replans when the plan goes stale.
 - [Profiles](help/profiles.md) — A profile is a separate learner's library on this computer. Each profile has its own cards, notes, decks, review history, statistics, settings, media, and…
 - [Recycle Bin](help/recycle-bin.md) — Deleted notes and cards wait in a separate Recycle Bin panel, where they can be restored or permanently erased with their review history.
 - [Review](help/review.md) — Review is the card-by-card study screen: show the answer, rate with 1–4, undo a grade, and use the card actions menu for flags, bury, suspend, reschedule, priority, and retention.
@@ -92,6 +89,7 @@ authority.
 
 ## Slice records
 
+- [Retire exam_revision and the old exam planner](tasks/slices/2026-11-22-retire-exam-revision.md) — Remove the exam_revision dependency, planning tables, /v1/plans API, Planner pane, and plan-driven Study Mode state; keep RSD and a dormant Exam option; bump the schema to 48.
 - [Shared search fields](tasks/slices/2026-11-21-shared-search-fields.md) — Use one shared grammar + meaning search field component in Browse and Quick Search; Quick Search stays an always-live launcher, and the fields stretch to the available width.
 - [RSD: retention at a specific date](tasks/slices/2026-11-21-rsd-retention-at-specific-date.md) — Add the RSD Browser column and date-first RSD filter row, carried as a derived scope filter through counts, facets, exports, sessions, and saved searches, with a per-card cache.
 - [Exact tag filter](tasks/slices/2026-11-21-exact-tag-filter.md) — Make tag: match only the tag or child tags, add tagexact: for one tag, and add a Tag filter row with Include child tags.

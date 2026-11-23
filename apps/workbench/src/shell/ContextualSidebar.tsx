@@ -341,9 +341,6 @@ Start a session
           <button className={styles.action} type="button" onClick={() => onOpenPanel("weighted")}>
             Weighted review
           </button>
-          <button className={styles.action} type="button" onClick={() => onOpenPanel("planner")}>
-            Exam planner
-          </button>
           <button className={styles.action} type="button" onClick={() => onOpenPanel("settings")}>
             Settings
           </button>

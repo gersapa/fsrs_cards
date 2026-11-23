@@ -312,8 +312,8 @@ the platform provides a path, and **Export again**. There is no inline text prev
 
 - **Full fidelity** keeps scheduling, history, presets, and settings.
 - **Fresh copy** strips review history, FSRS state, due dates, flags, suspensions, burials,
-  sessions, presentations, plans, assistant proposals, groups, priorities, and weight
-  profiles; presets, FSRS parameters, and settings return to defaults, and cards become new.
+  sessions, presentations, assistant proposals, groups, priorities, and weight profiles;
+  presets, FSRS parameters, and settings return to defaults, and cards become new.
 - **Include referenced media** is on by default.
 - **Include deck presets** is on by default.
 

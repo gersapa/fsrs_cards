@@ -90,9 +90,9 @@ date: "2026-10-31"
 
 FSRS Cards is a local-first, card-only spaced-repetition application for one learner per
 library. Hosted mode supports multiple accounts over PostgreSQL. It keeps Anki's separation
-between authored notes and scheduled cards, uses `fsrs-full` (import package `fsrs_core`)
-as the authoritative memory scheduler, and uses `exam_revision` to plan reviews toward a
-fixed date such as an exam.
+between authored notes and scheduled cards and uses `fsrs-full` (import package `fsrs_core`)
+as the authoritative memory scheduler. Exam optimization is future work owned by the new
+`fsrs-exam-optimizer` library.
 
 The desktop application is a VS Code-like workbench: activity bar, contextual sidebar,
 a single-pane dock with splits and detached panes, and a command palette. The same React
@@ -105,7 +105,6 @@ In scope:
 - Notes and cards, multiple built-in note types, decks, tags, scheduling presets.
 - Standard reviews with FSRS ratings, previews, and review history.
 - Multiple-choice reviews with reshuffled option positions.
-- Exam-date planning with replanning and capacity/forecast reporting.
 - Read-only workload forecasting and retention simulation over the active collection or a
   deck/Browser-query scope (ADR 0109).
 - Import/export: one file-first Import surface for Tab/Pipe-delimited text, `.fsz`/`.fszd` archives,
@@ -405,8 +404,8 @@ interval, fuzz, and daily limits. Presets are owned by `fsrs-full`.
 **Review log** — an append-only record of a real review. Logs are the replay source of
 truth for rescheduling and statistics.
 
-**Plan** — an append-only, versioned schedule produced by `exam_revision`. Plans never
-modify cards or review logs.
+**Plan** — a future forecast produced by the new `fsrs-exam-optimizer`. No plan exists in
+the current product; any future plan never modifies cards or review logs.
 
 **Priority** — an app-owned ordering value from 1 (very low) to 5 (very high), default 3.
 It orders cards within a session; it never changes FSRS memory state. Percentiles are
@@ -580,8 +579,8 @@ Multiple Choice rules (ADRs 0046, 0050, and 0128):
   within-band shuffle, priority-weighted random, and an exploration quota; the default is
   within-band shuffle plus 10% exploration.
 - Ahead and filtered reviews are real reviews and real logs. They are excluded from the
-  normal daily allowances at the claim level, included in statistics and capacity with a
-  kind breakdown, and mark an active exam plan stale.
+  normal daily allowances at the claim level and included in statistics and capacity with
+  a kind breakdown.
 - The ahead prompt is off by default; a warning is visible by default because early
   reviews can change future intervals.
 - **One-step undo (REQ-SESS-015, ADR 0164).** The Card tab offers **Undo grade** for the
@@ -601,37 +600,13 @@ Multiple Choice rules (ADRs 0046, 0050, and 0128):
   history stays append-only except the one-step undo (REQ-SESS-015) and the user-confirmed
   Recycle Bin purge (REQ-CONTENT-006); v1 uses soft deletion for content.
 
-## 6. Exam-date planning
+## 6. Exam optimization (future)
 
-Deadline-driven review is the primary reason for this application. Given an exam instant,
-card states, available days, rest days, and a time budget or target retention,
-`exam_revision` answers which cards to review on which day and reports the realistically
-achievable recall.
-
-Requirements:
-
-- Create a plan with a target date/time and timezone, target retention, daily time or
-  review cap, scope (decks/cards/tags), and rest days.
-- **REQ-PLAN-001 — Two-way window input.** The Planner accepts either a start date or a
-  count of days available before the exam; choosing one fills the other from the exam
-  study day. "Days available" is the window length from the start date through the day
-  before the exam and includes blackout days. Acceptance: a start-date change fills days
-  available; a days change fills the start date; the resolved exam study day is shown.
-- **REQ-PLAN-002 — Rest-day input.** Blackout days are an integer count of trailing
-  no-study days before the exam, strictly fewer than days available. Acceptance: the API
-  returns 422 when the count is not fewer than the window; no date entry is required.
-- Preview expected mean recall, gap to target, warnings, and options
-  (more time, more days, narrower scope, lower retention).
-- Replan after missed days or new capacity evidence; create a new append-only version
-  with a diff and reason.
-- The daily queue can follow the plan. A plan never fabricates review logs or changes
-  `due`/memory state.
-- Report infeasibility honestly; never promise an unachievable target.
-- Ahead and filtered reviews can invalidate an active plan. The app marks the plan stale,
-  notifies the user, and lets them choose “replan now” or “continue with the old plan”;
-  the plan stays stale until replanned. No automatic replan.
-- Exam planning priority is separate from card priority. The default recommendation is
-  plan-first; the final exam-vs-user-priority rule is a later decision.
+Exam planning was retired with the `exam_revision` integration (ADR 0172). The new
+`fsrs-exam-optimizer` library will own deadline planning and work directly with
+`fsrs-full`; its requirements will be re-authored when the read-only planner pane is
+integrated. No plan endpoint, Planner pane, or plan-driven queue exists in the current
+product.
 
 ### Simulation and forecasting
 
@@ -801,11 +776,10 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
   row; Undo restores an accidental unpin and Redo removes it again.
 - **REQ-SHELL-006 — Study Mode selector.** The Decks sidebar header shows the active
   Study Mode and opens a menu headed STUDY MODE with **SRS optimized** (default, always
-  available) and **Exam optimized** (available once a plan has been set). The selection
-  persists in the browser profile. Exam mode is dormant: choosing it does not change
-  queues or scheduling until the plan-first slice lands, and the UI says so.
-  Acceptance: SRS is the default; Exam is disabled without a plan and enabled with one;
-  reload restores the selection; selecting Exam leaves review behavior unchanged.
+  available) and **Exam optimized** (visible but disabled). The selection persists in the
+  browser profile. Exam mode is dormant until the new exam optimizer ships.
+  Acceptance: SRS is the default; Exam is always disabled and explains that it is coming
+  soon; reload shows SRS; the Exam option never queries a plan endpoint.
 - **REQ-SHELL-007 — Decks action list and resizable sections.** The Decks sidebar presents
   **All decks**, **Browser**, **Search**, and a disabled placeholder, followed by four
   vertically stacked sections: Pinned and Decks (mandatory), Tags and Today (configurable,
@@ -909,6 +883,6 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
 A learner can author Basic, Basic+Reversed, Cloze, and Multiple Choice notes; set card
 priorities and desired retention at the appropriate scopes; review with FSRS scheduling;
 run normal, weighted, ahead, and filtered sessions over arbitrary scopes; import and export
-Tab/Pipe-delimited text and JSON; create an exam plan, follow it, and replan after reviews; forecast
-workload and compare retention choices without changing the schedule; and open the same
+Tab/Pipe-delimited text and JSON; forecast workload and compare retention choices without
+changing the schedule; and open the same
 library pair from another machine without the application.

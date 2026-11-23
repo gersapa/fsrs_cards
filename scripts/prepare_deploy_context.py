@@ -1,8 +1,8 @@
 """Stage a build context for the hosted Docker image.
 
-The image needs this repository plus its two read-only sibling packages. Docker
-cannot copy files outside the build context, so this script copies all three and
-rewrites the API's path dependencies into the staged tree.
+The image needs this repository plus its read-only fsrs-full sibling. Docker
+cannot copy files outside the build context, so this script copies both and
+rewrites the API's path dependency into the staged tree.
 """
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WORKSPACE = REPO_ROOT.parent
 DEFAULT_FSRS = WORKSPACE / "Kuremo" / "fsrs-full"
-DEFAULT_EXAM = WORKSPACE / "Kuremo" / "exam_revision"
 
 _IGNORE = shutil.ignore_patterns(
     ".git",
@@ -56,7 +55,6 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, default=REPO_ROOT / "deploy" / "build")
     parser.add_argument("--fsrs-full", type=Path, default=DEFAULT_FSRS)
-    parser.add_argument("--exam-revision", type=Path, default=DEFAULT_EXAM)
     args = parser.parse_args()
 
     output: Path = args.output.resolve()
@@ -66,7 +64,6 @@ def main() -> int:
 
     _copy(REPO_ROOT / "apps" / "api", output / "apps" / "api")
     _copy(args.fsrs_full, output / "deps" / "fsrs-full")
-    _copy(args.exam_revision, output / "deps" / "exam-revision")
     shutil.copy2(REPO_ROOT / "deploy" / "entrypoint.sh", output / "entrypoint.sh")
 
     pyproject = output / "apps" / "api" / "pyproject.toml"
@@ -74,11 +71,6 @@ def main() -> int:
     text = re.sub(
         r'fsrs-full = \{ path = "[^"]+", editable = true \}',
         'fsrs-full = { path = "../../deps/fsrs-full", editable = true }',
-        text,
-    )
-    text = re.sub(
-        r'exam-revision = \{ path = "[^"]+", editable = true \}',
-        'exam-revision = { path = "../../deps/exam-revision", editable = true }',
         text,
     )
     pyproject.write_text(text, encoding="utf-8")

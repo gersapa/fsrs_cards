@@ -19,7 +19,7 @@ describe("resolveActivityClick", () => {
       kind: "select",
       activity: "browse",
     });
-    expect(resolveActivityClick("planner", true, "statistics")).toEqual({
+    expect(resolveActivityClick("decks", true, "statistics")).toEqual({
       kind: "select",
       activity: "statistics",
     });
@@ -29,15 +29,15 @@ describe("resolveActivityClick", () => {
     expect(resolveActivityClick("browse", true, "browse")).toEqual({
       kind: "collapse",
     });
-    expect(resolveActivityClick("planner", true, "planner")).toEqual({
+    expect(resolveActivityClick("decks", true, "decks")).toEqual({
       kind: "collapse",
     });
   });
 
   it("reopens the same area after the sidebar was collapsed", () => {
-    expect(resolveActivityClick("planner", false, "planner")).toEqual({
+    expect(resolveActivityClick("decks", false, "decks")).toEqual({
       kind: "select",
-      activity: "planner",
+      activity: "decks",
     });
   });
 });

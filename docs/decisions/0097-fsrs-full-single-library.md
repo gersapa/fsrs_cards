@@ -9,6 +9,7 @@ date: "2026-11-07"
 
 - **Status:** Accepted
 - **Date:** 2026-11-07
+- **Amended by:** ADR 0172 (exam planning retired)
 - **Related:** ADR 0005 (fsrs-core boundary), ADR 0006 (exam_revision boundary),
   `docs/architecture/scheduling.md`.
 

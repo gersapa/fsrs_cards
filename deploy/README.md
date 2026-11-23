@@ -5,9 +5,8 @@ The API runs unchanged against PostgreSQL. SQLite remains the desktop default.
 ## Prerequisites
 
 - Docker with Compose.
-- The two read-only sibling packages at `../Kuremo/fsrs-full` and
-  `../Kuremo/exam_revision` (or pass `--fsrs-full` / `--exam-revision` to the staging
-  script). `fsrs-full` is compiled in a Rust builder stage of the image.
+- The read-only `fsrs-full` sibling at `../Kuremo/fsrs-full` (or pass `--fsrs-full`
+  to the staging script). `fsrs-full` is compiled in a Rust builder stage of the image.
 
 ## Run
 
@@ -114,7 +113,7 @@ proxy, the entrypoint's `--proxy-headers` supplies the client address.
 - Schema and migrations are portable (UUID, JSON, UTC timestamps, partial unique index).
 - Daily-slot claims take a row lock on the user's settings row before counting, so
   concurrent submissions cannot exceed limits.
-- Review history, sessions, priorities, groups, weights, and plans are user-scoped.
+- Review history, sessions, priorities, groups, and weights are user-scoped.
 - Verify portability with a dedicated database:
 
 ```powershell

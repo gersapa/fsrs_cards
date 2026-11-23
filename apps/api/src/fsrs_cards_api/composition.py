@@ -38,8 +38,6 @@ from fsrs_cards_api.infrastructure.media.store import (
 from fsrs_cards_api.infrastructure.media.unit_of_work import (
     SqlMediaUnitOfWorkFactory,
 )
-from fsrs_cards_api.infrastructure.planning.reader import SqlPlanningReader
-from fsrs_cards_api.infrastructure.planning.repositories import SqlPlanRepository
 from fsrs_cards_api.infrastructure.retrieval.adaptive import (
     AdaptiveOnnxTextEmbedder,
 )
@@ -71,7 +69,6 @@ from fsrs_cards_api.modules.media.service import MediaService
 from fsrs_cards_api.modules.media.tag_suggestions import (
     MediaTagSuggestionService,
 )
-from fsrs_cards_api.modules.planning.service import PlanningService
 from fsrs_cards_api.modules.recycle_bin.service import RecycleBinService
 from fsrs_cards_api.modules.retrieval.ports import RetrievalStore, TextEmbedder
 from fsrs_cards_api.modules.retrieval.service import RetrievalService
@@ -128,7 +125,6 @@ class AppContext:
     review_service: ReviewSubmissionService
     presentation_service: PresentationService
     statistics_service: GraphicsStatisticsService
-    planning_service: PlanningService
     transfer_service: TransferService
     simulation_service: SimulationService
     identity_settings: IdentitySettings
@@ -385,12 +381,6 @@ def create_app_context(
         content_service,
         app_clock,
     )
-    planning_service = PlanningService(
-        SqlPlanningReader(session_factory, fsrs_uow_factory, content_service),
-        SqlPlanRepository(session_factory),
-        content_service,
-        app_clock,
-    )
     transfer_service = TransferService(
         session_factory,
         content_service,
@@ -412,7 +402,6 @@ def create_app_context(
         sessions=session_service,
         presentations=presentation_service,
         clock=app_clock,
-        staleness=planning_service,
     )
     return AppContext(
         environment=env,
@@ -434,7 +423,6 @@ def create_app_context(
         review_service=review_service,
         presentation_service=presentation_service,
         statistics_service=statistics_service,
-        planning_service=planning_service,
         transfer_service=transfer_service,
         simulation_service=simulation_service,
         identity_settings=settings,

@@ -28,7 +28,6 @@ PANEL_TOPICS: dict[str, str] = {
     "notes": "note-editor",
     "noteTypes": "note-types",
     "overview": "decks",
-    "planner": "planner",
     "quickSearch": "browse",
     "recycle-bin": "recycle-bin",
     "related": "assistant",

@@ -20,7 +20,6 @@ from fsrs_cards_api.modules.identity.api import router as identity_router
 from fsrs_cards_api.modules.import_export.api import router as transfer_router
 from fsrs_cards_api.modules.maintenance.api import router as maintenance_router
 from fsrs_cards_api.modules.media.api import router as media_router
-from fsrs_cards_api.modules.planning.api import router as planning_router
 from fsrs_cards_api.modules.profiles.api import router as profiles_router
 from fsrs_cards_api.modules.recycle_bin.api import router as recycle_bin_router
 from fsrs_cards_api.modules.retrieval.api import router as retrieval_router
@@ -59,7 +58,6 @@ def create_app(context: AppContext | None = None) -> FastAPI:
     application.include_router(reviews_router)
     application.include_router(statistics_router)
     application.include_router(simulation_router)
-    application.include_router(planning_router)
     application.include_router(transfer_router)
     install_error_handlers(application)
     return application
