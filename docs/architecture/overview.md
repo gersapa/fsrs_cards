@@ -20,6 +20,7 @@ React workbench (browser or Tauri)
         │ HTTP JSON (/v1)
         ▼
 FastAPI modular monolith ──► fsrs-full      (FSRS-6 scheduling + optimization)
+        └──────────────────► fsrs-exam-optimizer ──► fsrs-full
         ▼
 SQLite library file (one per library)     [PostgreSQL for hosted mode]
 ```
@@ -32,32 +33,40 @@ feature justifies them.
 
 ```text
 fsrs_cards ─────► fsrs-full
+fsrs_cards ─────► fsrs-exam-optimizer ─────► fsrs-full
 ```
 
 - `fsrs-full` (import package `fsrs_core`) is authoritative for FSRS-6 scheduling and
   parameter optimization. This repository never reimplements, copies, or patches that
   math, and never edits the sibling package.
-- Exam planning is retired. A future `fsrs-exam-optimizer` library will own it and work
-  directly with `fsrs-full`; it is not a dependency yet.
+- `fsrs-exam-optimizer` owns exam planning. It is a read-only planning library that works
+  directly with `fsrs-full`; the app imports it only through
+  `infrastructure/exam_optimizer/` (ADR 0174). It does not write cards, `due`, or logs.
 - `learning-app` is an unrelated sibling. This repository must not import it or share
   its database.
 
 ## Sibling library references
 
-The only sibling is an editable path dependency from `apps/api`:
+Both are editable path dependencies from `apps/api`:
 
 - `../../../Kuremo/fsrs-full` — package `fsrs_core`, authoritative FSRS-6 scheduling,
   parameter optimization, and persistence ports.
+- `../../../fsrs-exam-optimizer` — package `fsrs_exam_optimizer`, read-only exam planning
+  over `fsrs-full`.
 
-Read before scheduling work (paths are relative to the repository root):
+Read before scheduling or planning work (paths are relative to the repository root):
 
 - `../Kuremo/fsrs-full/AGENTS.md`, `../Kuremo/fsrs-full/docs/architecture.md`,
   `../Kuremo/fsrs-full/docs/db-contract.md`, `../Kuremo/fsrs-full/docs/optimization.md`,
   `../Kuremo/fsrs-full/docs/simulation.md`
+- `../fsrs-exam-optimizer/CLAUDE.md`,
+  `../fsrs-exam-optimizer/docs/architecture/01_ARCHITECTURE.md`,
+  `../fsrs-exam-optimizer/docs/architecture/02_CONTRACTS.md`,
+  `../fsrs-exam-optimizer/docs/tasks/transition-plan.md`
 
-CI checks out `fsrs-full` at the SHA pinned by `FSRS_FULL_REF`; see
-[SDLC governance](../SDLC-GOVERNANCE.md) §9.2. Never modify the sibling from this
-repository.
+CI checks out both siblings at the SHAs pinned by `FSRS_FULL_REF` and
+`FSRS_EXAM_OPTIMIZER_REF`; see [SDLC governance](../SDLC-GOVERNANCE.md) §9.2. Never
+modify either sibling from this repository.
 
 ## Backend modules
 
@@ -67,6 +76,8 @@ Modules are created only when a slice uses them:
 |---|---|
 | `health` | Liveness plus dependency/database versions (implemented). |
 | `fsrs_store` (infrastructure) | SQLite implementation of the `fsrs_core` persistence ports (implemented). |
+| `exam_optimizer` (infrastructure) | Read-only snapshot/scenario/result adapter over `fsrs_exam_optimizer` (implemented, ADR 0174). |
+| `exam_planning` | Advisory exam-plan service, `/v1/exam-plans` API, and the app-owned `exam_plans` snapshot store; the pane is read-only (implemented, ADR 0175). |
 | `content` | Note types, notes, card bindings (`card_definitions`), decks, priorities, groups, retention overrides, weight profiles (implemented). |
 | `recycle_bin` | Content Recycle Bin over soft-deleted notes and cards: filtered/paged listing, batch restore by deletion batch, and the user-confirmed permanent purge that also erases review history (implemented, ADR 0152). |
 | `media` | `library.media.sqlite` metadata plus the content-addressed `library.media/` blob folder: image/video/audio signature validation and metadata probing, per-user SHA-256 dedupe, friendly storage names and index, authenticated content bytes, note usage and used-by references via the content service, filtered/sorted/paged library listing, and unused-only deletion (implemented, ADRs 0105/0110/0116/0129). |

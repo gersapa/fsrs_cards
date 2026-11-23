@@ -1,0 +1,278 @@
+import {
+  FsrsCardsApiError,
+  type DeckOut,
+  type ExamPlanOut,
+} from "@fsrs-cards/api-client";
+import { useCallback, useEffect, useState } from "react";
+
+import { HelpButton } from "../../shell/HelpButton";
+import { useServices } from "../../shell/PanelServicesContext";
+import type { PanelProps } from "../../shell/types";
+import {
+  buildCreateExamPlan,
+  DEFAULT_DAILY_ATTEMPTS,
+  defaultExamAt,
+  shortCardId,
+  summarizePlan,
+} from "./examPlannerModel";
+import styles from "./ExamPlannerPanel.module.css";
+
+function errorText(caught: unknown): string {
+  if (caught instanceof FsrsCardsApiError || caught instanceof Error) {
+    return caught.message;
+  }
+  return "The exam plan request failed.";
+}
+
+export function ExamPlannerPanel({ instance }: PanelProps) {
+  const { client } = useServices();
+  const [decks, setDecks] = useState<DeckOut[]>([]);
+  const [plan, setPlan] = useState<ExamPlanOut | null>(null);
+  const [examAt, setExamAt] = useState(() => defaultExamAt());
+  const [dailyCap, setDailyCap] = useState(String(DEFAULT_DAILY_ATTEMPTS));
+  const [optimizer, setOptimizer] = useState<"greedy" | "monte_carlo">(
+    "greedy",
+  );
+  const [deckIds, setDeckIds] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([client.listDecks(), client.getLatestExamPlan()])
+      .then(([nextDecks, latest]) => {
+        if (!active) {
+          return;
+        }
+        setDecks(nextDecks);
+        setPlan(latest);
+      })
+      .catch((caught: unknown) => {
+        if (active) {
+          setError(errorText(caught));
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [client]);
+
+  const create = useCallback(async () => {
+    const body = buildCreateExamPlan({
+      examAt,
+      dailyAttemptCap: dailyCap,
+      optimizer,
+      deckIds,
+    });
+    if (body === null) {
+      setError("Choose a valid exam date and time.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const next = await client.createExamPlan(body);
+      setPlan(next);
+      setMessage("Plan created. It is advisory and changes no due dates.");
+    } catch (caught) {
+      setError(errorText(caught));
+    } finally {
+      setBusy(false);
+    }
+  }, [client, dailyCap, deckIds, examAt, optimizer]);
+
+  const replan = useCallback(async () => {
+    if (plan === null) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const next = await client.replanExamPlan(plan.plan_id);
+      setPlan(next);
+      setMessage("Replanned from the current card state.");
+    } catch (caught) {
+      setError(errorText(caught));
+    } finally {
+      setBusy(false);
+    }
+  }, [client, plan]);
+
+  const summary = plan === null ? null : summarizePlan(plan);
+
+  return (
+    <section
+      className={styles.panel}
+      data-testid="exam-planner-panel"
+      aria-label={instance.title}
+    >
+      <header className={styles.header}>
+        <div>
+          <p className={styles.eyebrow}>Exam optimization</p>
+          <h1 className={styles.title}>Exam planner</h1>
+        </div>
+        <HelpButton
+          topic="exam-planner"
+          subject="Exam planner"
+          hint="Build a read-only exam plan with the fsrs-exam-optimizer. Plans never change due dates or review logs."
+        />
+      </header>
+
+      <form
+        className={styles.form}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void create();
+        }}
+      >
+        <label className={styles.field}>
+          <span>Exam date and time</span>
+          <input
+            type="datetime-local"
+            value={examAt}
+            onChange={(event) => setExamAt(event.target.value)}
+          />
+        </label>
+        <label className={styles.field}>
+          <span>Daily attempt cap</span>
+          <input
+            type="number"
+            min={0}
+            value={dailyCap}
+            onChange={(event) => setDailyCap(event.target.value)}
+          />
+        </label>
+        <label className={styles.field}>
+          <span>Optimizer</span>
+          <select
+            value={optimizer}
+            onChange={(event) =>
+              setOptimizer(event.target.value as "greedy" | "monte_carlo")
+            }
+          >
+            <option value="greedy">Greedy (fast)</option>
+            <option value="monte_carlo">Monte Carlo (slower)</option>
+          </select>
+        </label>
+        <fieldset className={styles.decks}>
+          <legend>Decks (none selected means all)</legend>
+          {decks.map((deck) => (
+            <label key={deck.deck_id} className={styles.deck}>
+              <input
+                type="checkbox"
+                checked={deckIds.includes(deck.deck_id)}
+                onChange={(event) =>
+                  setDeckIds((current) =>
+                    event.target.checked
+                      ? [...current, deck.deck_id]
+                      : current.filter((value) => value !== deck.deck_id),
+                  )
+                }
+              />
+              <span>{deck.name}</span>
+            </label>
+          ))}
+        </fieldset>
+        <div className={styles.actions}>
+          <button className={styles.primary} type="submit" disabled={busy}>
+            {busy ? "Planning…" : "Create plan"}
+          </button>
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={() => void replan()}
+            disabled={busy || plan === null}
+          >
+            Replan
+          </button>
+        </div>
+      </form>
+
+      {error !== null ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      ) : null}
+      {message !== null ? <p className={styles.message}>{message}</p> : null}
+
+      {plan !== null && summary !== null ? (
+        <article className={styles.plan} data-testid="exam-plan-result">
+          <header className={styles.planHeader}>
+            <div>
+              <h2>{plan.status.replaceAll("_", " ")}</h2>
+              <p className={styles.meta}>
+                {new Date(plan.exam_at).toLocaleString()} · {plan.optimizer} ·{" "}
+                {plan.engine_id} {plan.engine_version}
+              </p>
+            </div>
+            <span className={styles.badge}>{summary.dayCount} days</span>
+          </header>
+
+          <dl className={styles.stats}>
+            <div>
+              <dt>Planned actions</dt>
+              <dd>{summary.actionCount}</dd>
+            </div>
+            <div>
+              <dt>Expected attempts</dt>
+              <dd>{summary.expectedAttempts}</dd>
+            </div>
+            <div>
+              <dt>Eligible cards</dt>
+              <dd>{summary.eligibleCards ?? "—"}</dd>
+            </div>
+            <div>
+              <dt>Weighted recall</dt>
+              <dd>{summary.weightedRecall?.toFixed(3) ?? "—"}</dd>
+            </div>
+            <div>
+              <dt>Δ vs baseline</dt>
+              <dd>{summary.deltaRecall?.toFixed(3) ?? "—"}</dd>
+            </div>
+          </dl>
+
+          <table className={styles.days}>
+            <thead>
+              <tr>
+                <th>Study day</th>
+                <th>Actions</th>
+                <th>Attempts</th>
+                <th>Cap</th>
+              </tr>
+            </thead>
+            <tbody>
+              {plan.days.map((day) => (
+                <tr key={day.study_date}>
+                  <td>{day.study_date}</td>
+                  <td>
+                    {day.actions
+                      .map((action) => shortCardId(action.card_id))
+                      .join(", ")}
+                  </td>
+                  <td>{day.expected_attempts}</td>
+                  <td>{day.attempt_cap ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {plan.warnings.length > 0 ? (
+            <ul className={styles.warnings}>
+              {plan.warnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+          ) : null}
+        </article>
+      ) : (
+        <p className={styles.empty}>
+          No exam plan yet. Create one from the current library; it stays a
+          forecast and never changes scheduling state.
+        </p>
+      )}
+    </section>
+  );
+}

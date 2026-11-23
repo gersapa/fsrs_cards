@@ -7,9 +7,10 @@ read the owning document before changing a subject.
 ## What this repository is
 
 `fsrs_cards` is a local-first, card-only spaced-repetition application. It keeps Anki's
-note/card separation, and uses `fsrs-full` (import package `fsrs_core`) as the authoritative
-FSRS-6 scheduler and preset optimizer. The desktop UI is a VS Code-like React workbench shared with a future webapp; the
-backend is a FastAPI modular monolith over a portable SQLite library pair (PostgreSQL when hosted).
+note/card separation, uses `fsrs-full` (import package `fsrs_core`) as the authoritative
+FSRS-6 scheduler and preset optimizer, and has a read-only `fsrs-exam-optimizer` adapter.
+The desktop UI is a VS Code-like React workbench shared with a future webapp; the backend is a
+FastAPI modular monolith over a portable SQLite library pair (PostgreSQL when hosted).
 
 This is a fresh repository: do not import or copy code from the sibling `learning-app`;
 reuse its proven patterns only. Current state: v1 slices 0–19, desktop packaging, hosted
@@ -47,8 +48,8 @@ routing row instead.
 - Submit reviews only through `ReviewService`. Never reimplement FSRS math, import
   `fsrs_core._native` or py-fsrs, use `Card.to_dict`/`from_dict`, call
   `Scheduler.reschedule_card`, or bump versions by hand.
-- Exam planning is retired until the new `fsrs-exam-optimizer` integration lands. Any
-  future plan is a forecast and never writes cards, `due`, or review logs.
+- `fsrs_exam_optimizer` may be imported only from `infrastructure/exam_optimizer/`. The
+  adapter is read-only; a plan never writes cards, `due`, or review logs.
 - Store UTC instants plus the stored `study_day`; never re-derive timezone or day-start
   rules in SQL or the frontend.
 - Review logs are append-only. One UnitOfWork per review; card and log commit atomically;
@@ -75,16 +76,16 @@ and storage detail: [Scheduling](docs/architecture/scheduling.md),
 
 ## Sibling dependencies (read-only)
 
-From `apps/api`: `../../../Kuremo/fsrs-full` (`fsrs_core`, FSRS-6 scheduling, optimization,
-and persistence ports). The new `fsrs-exam-optimizer` is not yet a dependency. Reading list
-and boundaries: [Overview §Sibling library references](docs/architecture/overview.md).
+From `apps/api`: `../../../Kuremo/fsrs-full` (`fsrs_core`) and
+`../../../fsrs-exam-optimizer` (`fsrs_exam_optimizer`). Reading list and boundaries:
+[Overview §Sibling library references](docs/architecture/overview.md).
 
 ## Commands
 
 Backend, from `apps/api` (Python 3.11 pinned in `.python-version`, managed with `uv`):
 
 ```powershell
-uv sync                                       # backend + the editable fsrs-full sibling
+uv sync                                       # backend + both editable siblings
 uv sync --group build                         # add PyInstaller for the desktop backend
 uv run alembic upgrade head                   # create/upgrade data/library.sqlite
 uv run alembic downgrade base                 # migration round-trip (then upgrade again)
@@ -139,8 +140,8 @@ Hosted environment variables, E2E ports, and Chromium installation are in
 apps/api/          FastAPI backend
   src/fsrs_cards_api/  main.py, app_factory.py, desktop.py, composition.py
     shared/            dependencies, error envelope, HTTPBearer principal
-    infrastructure/    database; fsrs_adapter; content/session/review/statistics/
-                       import_export/assistant/retrieval; identity; backups
+    infrastructure/    database; fsrs_adapter; exam_optimizer; content/session/review/
+                       statistics/import_export/assistant/retrieval; identity; backups
     modules/           health, identity, maintenance, content, sessions, reviews,
                        statistics, simulation, import_export, assistant, retrieval, bridge
   migrations/          Alembic migrations
@@ -165,7 +166,7 @@ boilerplate.
 ## Target architecture
 
 One React workbench (browser and Tauri), one FastAPI backend, one database, with
-`fsrs_core` linked as a library. No microservices, no second UI, no
+`fsrs_core` and `fsrs_exam_optimizer` linked as libraries. No microservices, no second UI, no
 background worker until a feature needs one, and no ADR-free architecture change. Modules
 talk through typed interfaces, never each other's tables. The Tauri shell is thin: it
 supervises the bundled PyInstaller backend and exposes its loopback URL plus a per-launch

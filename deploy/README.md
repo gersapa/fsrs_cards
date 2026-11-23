@@ -5,8 +5,9 @@ The API runs unchanged against PostgreSQL. SQLite remains the desktop default.
 ## Prerequisites
 
 - Docker with Compose.
-- The read-only `fsrs-full` sibling at `../Kuremo/fsrs-full` (or pass `--fsrs-full`
-  to the staging script). `fsrs-full` is compiled in a Rust builder stage of the image.
+- The read-only siblings at `../Kuremo/fsrs-full` and `../fsrs-exam-optimizer`
+  (or pass `--fsrs-full` / `--fsrs-exam-optimizer` to the staging script).
+  `fsrs-full` is compiled in a Rust builder stage of the image.
 
 ## Run
 

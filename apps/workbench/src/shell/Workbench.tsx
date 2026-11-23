@@ -181,6 +181,7 @@ const dockviewComponents: Record<PanelType, typeof PanelHost> = {
   "graphics-statistics": PanelHost,
   settings: PanelHost,
   weighted: PanelHost,
+  "exam-planner": PanelHost,
   transfer: PanelHost,
   "deck-summary": PanelHost,
   "deck-options": PanelHost,
@@ -1695,6 +1696,12 @@ export function Workbench({
         label: "Open Simulation panel",
         group: "Panels",
         run: () => openPanelOfType("simulation"),
+      },
+      {
+        id: "panel.add.exam-planner",
+        label: "Open Exam Planner panel",
+        group: "Panels",
+        run: () => openPanelOfType("exam-planner"),
       },
       {
         id: "panel.add.transfer",

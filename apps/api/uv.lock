@@ -453,6 +453,7 @@ dependencies = [
     { name = "argon2-cffi" },
     { name = "email-validator" },
     { name = "fastapi" },
+    { name = "fsrs-exam-optimizer" },
     { name = "fsrs-full" },
     { name = "mcp" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -489,6 +490,7 @@ requires-dist = [
     { name = "argon2-cffi", specifier = ">=23.1,<26" },
     { name = "email-validator", specifier = ">=2.2,<3" },
     { name = "fastapi", specifier = ">=0.115,<1" },
+    { name = "fsrs-exam-optimizer", editable = "../../../fsrs-exam-optimizer" },
     { name = "fsrs-full", editable = "../../../Kuremo/fsrs-full" },
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "numpy", specifier = ">=2.4.6" },
@@ -508,6 +510,29 @@ provides-extras = ["postgres"]
 build = [{ name = "pyinstaller", specifier = ">=6.10,<7" }]
 dev = [
     { name = "httpx", specifier = ">=0.27" },
+    { name = "mypy", specifier = ">=1.11" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "ruff", specifier = ">=0.6" },
+]
+
+[[package]]
+name = "fsrs-exam-optimizer"
+version = "0.1.0"
+source = { editable = "../../../fsrs-exam-optimizer" }
+dependencies = [
+    { name = "fsrs-full" },
+    { name = "tzdata" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fsrs-full", editable = "../../../Kuremo/fsrs-full" },
+    { name = "tzdata", specifier = ">=2025.2" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "hypothesis", specifier = ">=6" },
     { name = "mypy", specifier = ">=1.11" },
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.6" },

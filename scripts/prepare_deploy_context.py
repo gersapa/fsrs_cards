@@ -1,8 +1,9 @@
 """Stage a build context for the hosted Docker image.
 
-The image needs this repository plus its read-only fsrs-full sibling. Docker
-cannot copy files outside the build context, so this script copies both and
-rewrites the API's path dependency into the staged tree.
+The image needs this repository plus its read-only fsrs-full and
+fsrs-exam-optimizer siblings. Docker cannot copy files outside the build context,
+so this script copies all three and rewrites their path dependencies into the
+staged tree.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WORKSPACE = REPO_ROOT.parent
 DEFAULT_FSRS = WORKSPACE / "Kuremo" / "fsrs-full"
+DEFAULT_OPTIMIZER = WORKSPACE / "fsrs-exam-optimizer"
 
 _IGNORE = shutil.ignore_patterns(
     ".git",
@@ -55,6 +57,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, default=REPO_ROOT / "deploy" / "build")
     parser.add_argument("--fsrs-full", type=Path, default=DEFAULT_FSRS)
+    parser.add_argument("--fsrs-exam-optimizer", type=Path, default=DEFAULT_OPTIMIZER)
     args = parser.parse_args()
 
     output: Path = args.output.resolve()
@@ -64,6 +67,7 @@ def main() -> int:
 
     _copy(REPO_ROOT / "apps" / "api", output / "apps" / "api")
     _copy(args.fsrs_full, output / "deps" / "fsrs-full")
+    _copy(args.fsrs_exam_optimizer, output / "deps" / "fsrs-exam-optimizer")
     shutil.copy2(REPO_ROOT / "deploy" / "entrypoint.sh", output / "entrypoint.sh")
 
     pyproject = output / "apps" / "api" / "pyproject.toml"
@@ -73,7 +77,23 @@ def main() -> int:
         'fsrs-full = { path = "../../deps/fsrs-full", editable = true }',
         text,
     )
+    text = re.sub(
+        r'fsrs-exam-optimizer = \{ path = "[^"]+", editable = true \}',
+        'fsrs-exam-optimizer = { path = "../../deps/fsrs-exam-optimizer", editable = true }',
+        text,
+    )
     pyproject.write_text(text, encoding="utf-8")
+
+    optimizer_pyproject = (
+        output / "deps" / "fsrs-exam-optimizer" / "pyproject.toml"
+    )
+    optimizer_text = optimizer_pyproject.read_text(encoding="utf-8")
+    optimizer_text = re.sub(
+        r'fsrs-full = \{ path = "[^"]+", editable = true \}',
+        'fsrs-full = { path = "../fsrs-full", editable = true }',
+        optimizer_text,
+    )
+    optimizer_pyproject.write_text(optimizer_text, encoding="utf-8")
     print(f"staged build context at {output}")
     print("Next: cd deploy && cp .env.example .env && docker compose up --build -d")
     return 0

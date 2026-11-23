@@ -51,15 +51,17 @@ file.
 
 ## Dependencies
 
-This repository depends on one sibling Python package as an editable path dependency:
+This repository depends on two sibling Python packages as editable path dependencies:
 
 - `D:\_Projects\Kuremo\fsrs-full` — authoritative FSRS-6 scheduling and preset
   optimization (import package `fsrs_core`).
+- `D:\_Projects\fsrs-exam-optimizer` — read-only exam planning over `fsrs-full` (import
+  package `fsrs_exam_optimizer`).
 
-It is read-only from this repository's point of view. Do not modify it here. `fsrs-full` is
-a maturin/Rust project, so `uv sync` builds a native extension and needs a Rust toolchain
-(1.77+; the sibling pins 1.97.0). CI checks out the sibling at an audited commit SHA into
-the same `Kuremo/...` layout; the required repository variables and token are in
+Both are read-only from this repository's point of view. Do not modify them here.
+`fsrs-full` is a maturin/Rust project, so `uv sync` builds a native extension and needs a
+Rust toolchain (1.77+; the sibling pins 1.97.0). CI checks out both siblings at audited
+commit SHAs; the required repository variables and token are in
 [`docs/SDLC-GOVERNANCE.md`](docs/SDLC-GOVERNANCE.md) §9.2.
 
 ## Quick start

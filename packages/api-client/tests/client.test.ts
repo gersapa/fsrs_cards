@@ -162,6 +162,36 @@ describe("createFsrsCardsClient", () => {
     );
   });
 
+  it("creates and replans advisory exam plans", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ plan_id: "plan-1" }), {
+        status: 201,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.createExamPlan({
+      exam_at: "2026-12-01T09:00:00Z",
+      daily_attempt_cap: 100,
+      optimizer: "greedy",
+    });
+    await client.replanExamPlan("plan-1");
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/v1/exam-plans",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/v1/exam-plans/plan-1/replan",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
   it("fetches deck roll-up ownership counts", async () => {
     const fetchMock = vi.fn(async () =>
       new Response(

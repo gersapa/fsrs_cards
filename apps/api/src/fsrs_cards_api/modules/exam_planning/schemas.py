@@ -1,0 +1,110 @@
+"""Pydantic schemas for the advisory exam-plan API."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+from fsrs_cards_api.infrastructure.exam_planning import ExamPlanRecord
+
+MAX_DAILY_ATTEMPTS = 10_000
+
+
+class ExamPlanScopeSchema(BaseModel):
+    preset_ids: list[UUID] = Field(default_factory=list)
+    deck_ids: list[UUID] = Field(default_factory=list)
+    card_ids: list[UUID] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list)
+    include_new_cards: bool = True
+    exclude_card_ids: list[UUID] = Field(default_factory=list)
+
+
+class CreateExamPlanSchema(BaseModel):
+    scenario_id: str | None = None
+    exam_at: datetime
+    plan_start_at: datetime | None = None
+    daily_attempt_cap: int | None = Field(
+        default=500, ge=0, le=MAX_DAILY_ATTEMPTS
+    )
+    total_attempt_cap: int | None = Field(default=None, ge=0)
+    allowed_study_dates: list[date] | None = None
+    blackout_dates: list[date] = Field(default_factory=list)
+    optimizer: Literal["greedy", "monte_carlo"] = "greedy"
+    scope: ExamPlanScopeSchema = Field(default_factory=ExamPlanScopeSchema)
+
+
+class ExamPlanActionOut(BaseModel):
+    card_id: str
+    priority: int
+    estimated_marginal_gain: float | None
+
+
+class ExamPlanDayOut(BaseModel):
+    study_date: str
+    actions: list[ExamPlanActionOut]
+    expected_attempts: int
+    attempt_cap: int | None
+    remaining_budget: int | None
+
+
+class ExamPlanOut(BaseModel):
+    plan_id: UUID
+    status: str
+    exam_at: datetime
+    plan_start_at: datetime
+    time_zone: str
+    optimizer: str
+    daily_attempt_cap: int | None
+    snapshot_fingerprint: str
+    engine_id: str
+    engine_version: str
+    memory_model_id: str
+    memory_model_version: str
+    created_at: datetime
+    superseded_at: datetime | None
+    supersedes_plan_id: UUID | None
+    days: list[ExamPlanDayOut]
+    predictions: dict[str, Any]
+    warnings: list[str]
+    request: dict[str, Any]
+
+
+def exam_plan_out(record: ExamPlanRecord) -> ExamPlanOut:
+    result = record.result
+    days = [
+        ExamPlanDayOut(
+            study_date=str(day["study_date"]),
+            actions=[
+                ExamPlanActionOut(**action)
+                for action in day.get("actions", [])
+            ],
+            expected_attempts=int(day["expected_attempts"]),
+            attempt_cap=day.get("attempt_cap"),
+            remaining_budget=day.get("remaining_budget"),
+        )
+        for day in result.get("days", [])
+    ]
+    return ExamPlanOut(
+        plan_id=record.plan_id,
+        status=record.status,
+        exam_at=record.exam_at,
+        plan_start_at=record.plan_start_at,
+        time_zone=record.time_zone,
+        optimizer=record.optimizer,
+        daily_attempt_cap=record.daily_attempt_cap,
+        snapshot_fingerprint=record.snapshot_fingerprint,
+        engine_id=record.engine_id,
+        engine_version=record.engine_version,
+        memory_model_id=record.memory_model_id,
+        memory_model_version=record.memory_model_version,
+        created_at=record.created_at,
+        superseded_at=record.superseded_at,
+        supersedes_plan_id=record.supersedes_plan_id,
+        days=days,
+        predictions=dict(result.get("predictions") or {}),
+        warnings=[str(warning) for warning in result.get("warnings", [])],
+        request=dict(record.request),
+    )

@@ -114,6 +114,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
+| Exam planner | Advisory optimizer plan: exam instant, daily attempt cap, optimizer/deck scope, create/replan, daily actions and attempts, recall predictions, warnings; never changes queues or scheduling state | implemented |
 | Settings | category navigation, color themes, study days, presets, daily limits, priority labels, randomization defaults, capture shortcuts, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Media Library tag-suggestion controls, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
 | Import / Export | One file-first Import surface for auto-detected Tab/Pipe-delimited text, collection `.fsz`, deck `.fszd`, split sets, and UWorld `.fszc` v2, with preflight, destination, options, shared positional mapping, comma tag lists with quoting, source fill, staged atomic set import, progress/cancel, and a unified New/Updated/Skipped/Failed report with full-log download and Show in Browser; one five-format Export surface (`.fsz`, `.fszd`, notes table, cards table, `.fszc`) with a shared scope, format-specific options, live summary, save/progress/cancel, and a result banner | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
@@ -144,7 +145,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   title, the error message, and **Retry** inside that pane instead of blanking the whole
   workbench.
 - Activities: Home, Browse, Decks, Note types, Review, Statistics, Graphics
-  statistics. Activity icons only select or collapse/expand the contextual
+  statistics, Simulation, Exam planner. Activity icons only select or collapse/expand the contextual
   sidebar; they never open or replace a middle pane. Each activity sidebar has an
   explicit **Open <panel> panel** action (Decks puts **Open Overview panel** in its `⋯`
   menu). The Note types activity's action opens the `note-types` panel: a filterable
@@ -1233,7 +1234,7 @@ payloads carry IDs; panels fetch through their services.
 
 - Activity bar: 44px icon rail with accessible labels, `aria-current`, `aria-expanded`,
   and keyboard focus. It has Home, Browse, Decks, Review, Statistics, Graphics statistics,
-  and Note types. Clicking an icon only selects/switches the contextual sidebar
+  Note types, Simulation, and Exam planner. Clicking an icon only selects/switches the contextual sidebar
   or, when it is already active, collapses/expands that sidebar. It never opens, focuses,
   replaces, or re-scopes a middle pane; scope changes stay on explicit controls such as
   **All decks**, overview **← All Decks**, and review setup. The active icon keeps
@@ -1267,7 +1268,8 @@ payloads carry IDs; panels fetch through their services.
   (Open Overview panel, New deck, Organize decks, Collapse all sections, Expand all
   sections, New/Learn/Due column toggles) on its right. Its menu is headed
   `STUDY MODE`; selecting a mode stores it under `fsrs-cards.study-mode.v1`. Exam mode is
-  **dormant and disabled** until the new exam optimizer ships (ADR 0172). The action list has
+  **dormant and disabled**; the Exam planner is advisory and does not shape queues
+  (ADR 0172, ADR 0175). The action list has
   **All decks** (whole-collection Overview, clears deck/tag selection), **Browser**
   (focus/open the Browser), **Search** (focus/open the Quick Search panel), and a disabled
   placeholder.

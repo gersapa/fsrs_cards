@@ -3027,6 +3027,104 @@
         "title": "CreateDeckProposalSchema",
         "type": "object"
       },
+      "CreateExamPlanSchema": {
+        "properties": {
+          "allowed_study_dates": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "date",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Study Dates"
+          },
+          "blackout_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Blackout Dates",
+            "type": "array"
+          },
+          "daily_attempt_cap": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 500,
+            "title": "Daily Attempt Cap"
+          },
+          "exam_at": {
+            "format": "date-time",
+            "title": "Exam At",
+            "type": "string"
+          },
+          "optimizer": {
+            "default": "greedy",
+            "enum": [
+              "greedy",
+              "monte_carlo"
+            ],
+            "title": "Optimizer",
+            "type": "string"
+          },
+          "plan_start_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Start At"
+          },
+          "scenario_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Id"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ExamPlanScopeSchema"
+          },
+          "total_attempt_cap": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Attempt Cap"
+          }
+        },
+        "required": [
+          "exam_at"
+        ],
+        "title": "CreateExamPlanSchema",
+        "type": "object"
+      },
       "CreateMoveProposalSchema": {
         "properties": {
           "client_request_id": {
@@ -4304,6 +4402,274 @@
           }
         },
         "title": "EndSessionSchema",
+        "type": "object"
+      },
+      "ExamPlanActionOut": {
+        "properties": {
+          "card_id": {
+            "title": "Card Id",
+            "type": "string"
+          },
+          "estimated_marginal_gain": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Marginal Gain"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "card_id",
+          "priority",
+          "estimated_marginal_gain"
+        ],
+        "title": "ExamPlanActionOut",
+        "type": "object"
+      },
+      "ExamPlanDayOut": {
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/ExamPlanActionOut"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "attempt_cap": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt Cap"
+          },
+          "expected_attempts": {
+            "title": "Expected Attempts",
+            "type": "integer"
+          },
+          "remaining_budget": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Budget"
+          },
+          "study_date": {
+            "title": "Study Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "study_date",
+          "actions",
+          "expected_attempts",
+          "attempt_cap",
+          "remaining_budget"
+        ],
+        "title": "ExamPlanDayOut",
+        "type": "object"
+      },
+      "ExamPlanOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "daily_attempt_cap": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Attempt Cap"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/ExamPlanDayOut"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "engine_id": {
+            "title": "Engine Id",
+            "type": "string"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "exam_at": {
+            "format": "date-time",
+            "title": "Exam At",
+            "type": "string"
+          },
+          "memory_model_id": {
+            "title": "Memory Model Id",
+            "type": "string"
+          },
+          "memory_model_version": {
+            "title": "Memory Model Version",
+            "type": "string"
+          },
+          "optimizer": {
+            "title": "Optimizer",
+            "type": "string"
+          },
+          "plan_id": {
+            "format": "uuid",
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "plan_start_at": {
+            "format": "date-time",
+            "title": "Plan Start At",
+            "type": "string"
+          },
+          "predictions": {
+            "additionalProperties": true,
+            "title": "Predictions",
+            "type": "object"
+          },
+          "request": {
+            "additionalProperties": true,
+            "title": "Request",
+            "type": "object"
+          },
+          "snapshot_fingerprint": {
+            "title": "Snapshot Fingerprint",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "superseded_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Superseded At"
+          },
+          "supersedes_plan_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Plan Id"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "plan_id",
+          "status",
+          "exam_at",
+          "plan_start_at",
+          "time_zone",
+          "optimizer",
+          "daily_attempt_cap",
+          "snapshot_fingerprint",
+          "engine_id",
+          "engine_version",
+          "memory_model_id",
+          "memory_model_version",
+          "created_at",
+          "superseded_at",
+          "supersedes_plan_id",
+          "days",
+          "predictions",
+          "warnings",
+          "request"
+        ],
+        "title": "ExamPlanOut",
+        "type": "object"
+      },
+      "ExamPlanScopeSchema": {
+        "properties": {
+          "card_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Card Ids",
+            "type": "array"
+          },
+          "deck_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Deck Ids",
+            "type": "array"
+          },
+          "exclude_card_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Exclude Card Ids",
+            "type": "array"
+          },
+          "include_new_cards": {
+            "default": true,
+            "title": "Include New Cards",
+            "type": "boolean"
+          },
+          "preset_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Preset Ids",
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "title": "ExamPlanScopeSchema",
         "type": "object"
       },
       "ExportBackupSchema": {
@@ -18513,6 +18879,182 @@
         "summary": "Move Deck",
         "tags": [
           "content"
+        ]
+      }
+    },
+    "/v1/exam-plans": {
+      "post": {
+        "operationId": "create_exam_plan_v1_exam_plans_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateExamPlanSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExamPlanOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create Exam Plan",
+        "tags": [
+          "exam-planning"
+        ]
+      }
+    },
+    "/v1/exam-plans/latest": {
+      "get": {
+        "operationId": "latest_exam_plan_v1_exam_plans_latest_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ExamPlanOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Latest Exam Plan V1 Exam Plans Latest Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Latest Exam Plan",
+        "tags": [
+          "exam-planning"
+        ]
+      }
+    },
+    "/v1/exam-plans/{plan_id}": {
+      "get": {
+        "operationId": "get_exam_plan_v1_exam_plans__plan_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExamPlanOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get Exam Plan",
+        "tags": [
+          "exam-planning"
+        ]
+      }
+    },
+    "/v1/exam-plans/{plan_id}/replan": {
+      "post": {
+        "operationId": "replan_exam_plan_v1_exam_plans__plan_id__replan_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExamPlanOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Replan Exam Plan",
+        "tags": [
+          "exam-planning"
         ]
       }
     },

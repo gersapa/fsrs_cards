@@ -447,6 +447,14 @@ Rules:
   presentation to the review log in the same transaction as the card update.
 - Correctness never selects a rating; the learner still rates AGAIN/HARD/GOOD/EASY.
 
+## Exam plan snapshots
+
+Migration `0051_exam_plans` adds `exam_plans`, one immutable advisory result per row:
+status, exam/start instants, timezone, optimizer, request JSON, full result JSON, snapshot
+fingerprint, engine/memory provenance, created time, `superseded_at`, and
+`supersedes_plan_id`. A replan inserts a new row and marks the previous row superseded; no
+row is rewritten. Plans never write cards, `due`, or review logs (ADR 0175).
+
 ## Slice 9 auth table
 
 Migration `0007_auth` adds `api_tokens`: `token_id`, user-scoped `user_id`, a unique
@@ -804,11 +812,12 @@ gives `review_logs` its compact SQLite layout, merges the daily-statistics index
 bumps to **43** (ADR 0142). `0046_review_log_id_blob` stores the three connected review-log
 identifiers as 16-byte SQLite BLOBs and bumps to **44** (ADR 0144). `0047_content_recycle_bin` adds `deleted_reason` and `deletion_batch_id` to `notes` and `card_definitions`, indexes `(user_id, deleted_at)`, and bumps to **45** (ADR 0152). `0048_review_undo_snapshots` adds the internal undo snapshot table and bumps to **46** (ADR 0164). `0049_uworld_qbank` seeds the built-in Uworld Qbank note type and bumps to **47**.
 `0050_retire_exam_planning` drops the six planning tables and bumps to **48** (ADR 0172).
-Each downgrade reverses its changes and
+`0051_exam_plans` adds the app-owned advisory plan snapshot table and bumps to **49**
+(ADR 0175). Each downgrade reverses its changes and
 restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 48);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 49);
 that constant must be bumped with each schema version. The desktop fast path additionally
 compares `alembic_version.version_num` with `EXPECTED_ALEMBIC_REVISION`, so that constant
 must be bumped with **every** revision, including data-only ones that do not change the

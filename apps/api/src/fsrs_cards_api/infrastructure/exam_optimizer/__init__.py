@@ -1,0 +1,36 @@
+"""Read-only integration with ``fsrs_exam_optimizer``.
+
+Only this package, the composition root, and tests may import the optimizer.
+R2a provides snapshot/scenario/result adapters; it does not add API routes, UI,
+plan persistence, or review-path changes.
+"""
+
+from __future__ import annotations
+
+from .errors import ExamOptimizerError, ScenarioInvalid, SnapshotUnavailable
+from .factory import compare_for_user, optimize_for_user
+from .result import (
+    ExamPlanActionView,
+    ExamPlanDayView,
+    ExamPlanView,
+    PolicyComparisonView,
+)
+from .scenario import ExamPlanRequest, build_exam_scenario
+from .snapshot import SnapshotScope, build_memory_snapshot, read_user_settings
+
+__all__ = [
+    "ExamOptimizerError",
+    "ExamPlanActionView",
+    "ExamPlanDayView",
+    "ExamPlanRequest",
+    "ExamPlanView",
+    "PolicyComparisonView",
+    "ScenarioInvalid",
+    "SnapshotScope",
+    "SnapshotUnavailable",
+    "build_exam_scenario",
+    "build_memory_snapshot",
+    "compare_for_user",
+    "optimize_for_user",
+    "read_user_settings",
+]

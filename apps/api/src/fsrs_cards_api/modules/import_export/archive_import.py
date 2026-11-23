@@ -33,6 +33,7 @@ from fsrs_cards_api.infrastructure.content.models import (
     review_rating_keys,
     suggestion_settings,
 )
+from fsrs_cards_api.infrastructure.exam_planning.models import exam_plans
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import (
     cards,
     presets,
@@ -121,6 +122,7 @@ _SECTION_TABLES = {
     "assistant_proposal_batches": assistant_proposal_batches,
     "assistant_proposal_items": assistant_proposal_items,
     "assistant_proposal_events": assistant_proposal_events,
+    "exam_plans": exam_plans,
     "retention_options": retention_options,
     "review_rating_keys": review_rating_keys,
     "browser_settings": browser_settings,
@@ -139,6 +141,7 @@ _EXTRA_SECTIONS = (
     "assistant_proposal_batches",
     "assistant_proposal_items",
     "assistant_proposal_events",
+    "exam_plans",
     "retention_options",
     "review_rating_keys",
     "browser_settings",
@@ -162,6 +165,7 @@ _LEARNING_SECTIONS = frozenset(
         "assistant_proposal_batches",
         "assistant_proposal_items",
         "assistant_proposal_events",
+        "exam_plans",
     }
 )
 
@@ -831,6 +835,7 @@ def _delete_extras(session: Session, user_id: UserId) -> None:
         assistant_proposal_events,
         assistant_proposal_items,
         assistant_proposal_batches,
+        exam_plans,
         card_presentation_options,
         card_presentations,
         card_schedule_changes,

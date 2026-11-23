@@ -11,7 +11,7 @@ import type {
  * `lazyPanel`, so the initial bundle does not grow.
  */
 const modules = import.meta.glob<{ definition: PanelDefinition }>(
-  "../panels/*/definition.ts",
+  "../panels/**/definition.ts",
   { eager: true },
 );
 

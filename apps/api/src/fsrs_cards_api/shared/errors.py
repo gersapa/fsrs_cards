@@ -63,6 +63,11 @@ from fsrs_cards_api.modules.content.errors import (
     TagChangeConflict,
     WeightProfileNotFound,
 )
+from fsrs_cards_api.modules.exam_planning.errors import (
+    ExamPlanningError,
+    ExamPlanNotFound,
+    ExamPlanRequestInvalid,
+)
 from fsrs_cards_api.modules.import_export.errors import (
     ArchiveCancelled,
     ArchiveFormatError,
@@ -261,6 +266,9 @@ def install_error_handlers(app: FastAPI) -> None:
         (ReviewUndoConflict, 409, "review_undo_conflict"),
         (ReviewUndoSessionClosed, 409, "review_undo_session_closed"),
         (ReviewUndoError, 409, "review_undo_error"),
+        (ExamPlanNotFound, 404, "not_found"),
+        (ExamPlanRequestInvalid, 422, "validation_error"),
+        (ExamPlanningError, 422, "exam_planning_error"),
         (LibraryNotEmpty, 409, "library_not_empty"),
         (UnsupportedFormatVersion, 422, "unsupported_format_version"),
         (UnsupportedContainerVersion, 422, "unsupported_container_version"),

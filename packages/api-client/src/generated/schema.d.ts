@@ -968,6 +968,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/exam-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Exam Plan */
+        post: operations["create_exam_plan_v1_exam_plans_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/exam-plans/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Latest Exam Plan */
+        get: operations["latest_exam_plan_v1_exam_plans_latest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/exam-plans/{plan_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Exam Plan */
+        get: operations["get_exam_plan_v1_exam_plans__plan_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/exam-plans/{plan_id}/replan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replan Exam Plan */
+        post: operations["replan_exam_plan_v1_exam_plans__plan_id__replan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/export/cards-table": {
         parameters: {
             query?: never;
@@ -4410,6 +4478,36 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /** CreateExamPlanSchema */
+        CreateExamPlanSchema: {
+            /** Allowed Study Dates */
+            allowed_study_dates?: string[] | null;
+            /** Blackout Dates */
+            blackout_dates?: string[];
+            /**
+             * Daily Attempt Cap
+             * @default 500
+             */
+            daily_attempt_cap: number | null;
+            /**
+             * Exam At
+             * Format: date-time
+             */
+            exam_at: string;
+            /**
+             * Optimizer
+             * @default greedy
+             * @enum {string}
+             */
+            optimizer: "greedy" | "monte_carlo";
+            /** Plan Start At */
+            plan_start_at?: string | null;
+            /** Scenario Id */
+            scenario_id?: string | null;
+            scope?: components["schemas"]["ExamPlanScopeSchema"];
+            /** Total Attempt Cap */
+            total_attempt_cap?: number | null;
+        };
         /** CreateMoveProposalSchema */
         CreateMoveProposalSchema: {
             /** Client Request Id */
@@ -4813,6 +4911,103 @@ export interface components {
              * @default manual
              */
             reason: string;
+        };
+        /** ExamPlanActionOut */
+        ExamPlanActionOut: {
+            /** Card Id */
+            card_id: string;
+            /** Estimated Marginal Gain */
+            estimated_marginal_gain: number | null;
+            /** Priority */
+            priority: number;
+        };
+        /** ExamPlanDayOut */
+        ExamPlanDayOut: {
+            /** Actions */
+            actions: components["schemas"]["ExamPlanActionOut"][];
+            /** Attempt Cap */
+            attempt_cap: number | null;
+            /** Expected Attempts */
+            expected_attempts: number;
+            /** Remaining Budget */
+            remaining_budget: number | null;
+            /** Study Date */
+            study_date: string;
+        };
+        /** ExamPlanOut */
+        ExamPlanOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Daily Attempt Cap */
+            daily_attempt_cap: number | null;
+            /** Days */
+            days: components["schemas"]["ExamPlanDayOut"][];
+            /** Engine Id */
+            engine_id: string;
+            /** Engine Version */
+            engine_version: string;
+            /**
+             * Exam At
+             * Format: date-time
+             */
+            exam_at: string;
+            /** Memory Model Id */
+            memory_model_id: string;
+            /** Memory Model Version */
+            memory_model_version: string;
+            /** Optimizer */
+            optimizer: string;
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+            /**
+             * Plan Start At
+             * Format: date-time
+             */
+            plan_start_at: string;
+            /** Predictions */
+            predictions: {
+                [key: string]: unknown;
+            };
+            /** Request */
+            request: {
+                [key: string]: unknown;
+            };
+            /** Snapshot Fingerprint */
+            snapshot_fingerprint: string;
+            /** Status */
+            status: string;
+            /** Superseded At */
+            superseded_at: string | null;
+            /** Supersedes Plan Id */
+            supersedes_plan_id: string | null;
+            /** Time Zone */
+            time_zone: string;
+            /** Warnings */
+            warnings: string[];
+        };
+        /** ExamPlanScopeSchema */
+        ExamPlanScopeSchema: {
+            /** Card Ids */
+            card_ids?: string[];
+            /** Deck Ids */
+            deck_ids?: string[];
+            /** Exclude Card Ids */
+            exclude_card_ids?: string[];
+            /**
+             * Include New Cards
+             * @default true
+             */
+            include_new_cards: boolean;
+            /** Preset Ids */
+            preset_ids?: string[];
+            /** Tags */
+            tags?: string[];
         };
         /** ExportBackupSchema */
         ExportBackupSchema: {
@@ -10846,6 +11041,121 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_exam_plan_v1_exam_plans_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateExamPlanSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamPlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    latest_exam_plan_v1_exam_plans_latest_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamPlanOut"] | null;
+                };
+            };
+        };
+    };
+    get_exam_plan_v1_exam_plans__plan_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamPlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replan_exam_plan_v1_exam_plans__plan_id__replan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamPlanOut"];
                 };
             };
             /** @description Validation Error */

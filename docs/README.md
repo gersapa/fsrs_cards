@@ -58,7 +58,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 173 accepted records, numbered 0001–0173.
+- [ADR index](decisions/README.md) — 175 accepted records, numbered 0001–0175.
 
 ## Online help
 
@@ -68,6 +68,7 @@ authority.
 - [Capture shortcuts](help/capture-shortcuts.md) — Type ==answer|hint== for a cloze and question::answer for two fields in Fast Add and the note editor.
 - [Templates and card types](help/card-types.md) — A note type presents a note's content through one or more templates. Each template creates one card type — the presentation shape you review, such as Forward,…
 - [Decks](help/decks.md) — The Decks sidebar is the study home: All decks, Browser, Search, Study Mode, New/Learn/Due counts, pinned decks, Today buckets, and the deck actions menu.
+- [Exam planner](help/exam-planner.md) — Build a read-only advisory exam plan from the current library with fsrs-exam-optimizer; plans never change due dates, cards, or review logs.
 - [Fast Add](help/fast-add.md) — Fast Add is the quick-note window: type the fields, pick a deck, add tags, and save with Ctrl/Cmd+Enter, with capture shortcuts and image paste/drop.
 - [Graphics Statistics](help/graphics-statistics.md) — The Graphics Statistics window shows the same review history as Anki's graphs. Select Graphics statistics on the fixed activity bar, then choose Open Graphics…
 - [Session history](help/history.md) — Session history lists past and paused review sets, with Resume, Pause, End, Delete, and a Recycle Bin for deleted sets.
@@ -89,6 +90,9 @@ authority.
 
 ## Slice records
 
+- [Read-only four-policy shadow comparison](tasks/slices/2026-11-23-exam-optimizer-shadow-comparison.md) — Expose compare_for_user over the app snapshot so the four-policy comparison can run without a route, pane, persistence, or review-path change.
+- [Read-only fsrs-exam-optimizer adapter](tasks/slices/2026-11-23-exam-optimizer-adapter.md) — Add the optimizer as an editable dependency behind one app-owned adapter that builds read-only snapshots and scenarios; Gate 2 proves a valid snapshot and a feasible greedy plan with zero writes.
+- [Advisory exam plan store, API, and pane](tasks/slices/2026-11-23-advisory-exam-plan-store.md) — Persist immutable optimizer results in exam_plans, expose /v1/exam-plans, and add an Exam planner pane; plans stay advisory and never change queues or scheduling state.
 - [Retire exam_revision and the old exam planner](tasks/slices/2026-11-22-retire-exam-revision.md) — Remove the exam_revision dependency, planning tables, /v1/plans API, Planner pane, and plan-driven Study Mode state; keep RSD and a dormant Exam option; bump the schema to 48.
 - [Profiles panel](tasks/slices/2026-11-22-profiles-panel.md) — Open profile management as a dockable middle-pane panel from Home and the command palette; retire the floating profile window.
 - [Shared search fields](tasks/slices/2026-11-21-shared-search-fields.md) — Use one shared grammar + meaning search field component in Browse and Quick Search; Quick Search stays an always-live launcher, and the fields stretch to the available width.

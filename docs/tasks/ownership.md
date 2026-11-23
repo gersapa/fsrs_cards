@@ -110,6 +110,54 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-11-23-advisory-exam-plan-store
+
+- **Slice:** Advisory exam plan store, API, and pane (ADR 0175)
+- **Owner:** fsrs-cards-28
+- **Status:** closed
+- **Integrator:** fsrs-cards-28
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/modules/exam_planning/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/exam_planning/`
+  - `apps/api/migrations/versions/0051_exam_plans.py`
+  - `apps/workbench/src/panels/examPlanner/`
+  - `docs/`
+- **Shared files needed (no write):** none (single active workstream; self-integrated)
+- **Scoped verification:**
+  - `pnpm ci:backend`
+  - `pnpm ci:frontend`
+  - `pnpm docs:check`
+- **Integration request:** closed 2026-11-23; see the slice record for evidence.
+
+### WS-2026-11-23-exam-optimizer-adapter
+
+- **Slice:** Read-only fsrs-exam-optimizer adapter (ADR 0174)
+- **Owner:** fsrs-cards-28
+- **Status:** closed
+- **Integrator:** fsrs-cards-28
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/`
+  - `apps/api/tests/integration/exam_optimizer/`
+  - `apps/api/tests/architecture/test_import_boundaries.py`
+  - `apps/api/pyproject.toml`
+  - `apps/api/uv.lock`
+  - `apps/desktop/backend/fsrs_cards_api.spec`
+  - `scripts/build_desktop_backend.py`
+  - `scripts/prepare_deploy_context.py`
+  - `deploy/Dockerfile`
+  - `deploy/README.md`
+  - `.github/actions/`
+  - `.github/workflows/`
+  - `docs/`
+  - `CLAUDE.md`
+- **Shared files needed (no write):** none (single active workstream; self-integrated)
+- **Scoped verification:**
+  - `pnpm ci:backend`
+  - `pnpm ci:frontend`
+  - `pnpm docs:check`
+- **Integration request:** closed 2026-11-23. Gate 2 tests pass; CI variables and pins
+  recorded in SDLC governance §9.2.
+
 ### WS-2026-11-22-retire-exam-revision
 
 - **Slice:** Retire exam_revision and the old exam planner (ADR 0172)
