@@ -57,6 +57,21 @@ class ExamPlanDayOut(BaseModel):
     remaining_budget: int | None
 
 
+class ExamPlanNextActionOut(BaseModel):
+    card_id: str
+    priority: int
+    estimated_marginal_gain: float | None
+    due_at: datetime | None
+
+
+class ExamPlanBudgetOut(BaseModel):
+    study_date: str
+    attempts_used: int
+    attempts_allowed: int | None
+    remaining: int | None
+    completed_reviews: int
+
+
 class ExamPlanOut(BaseModel):
     plan_id: UUID
     status: str
@@ -79,6 +94,9 @@ class ExamPlanOut(BaseModel):
     request: dict[str, Any]
     stale: bool = False
     stale_reason: str | None = None
+    next_action: ExamPlanNextActionOut | None = None
+    advisory_reason: str | None = None
+    budget: ExamPlanBudgetOut | None = None
 
 
 def exam_plan_out(
@@ -86,6 +104,9 @@ def exam_plan_out(
     *,
     stale: bool = False,
     stale_reason: str | None = None,
+    next_action: dict[str, Any] | None = None,
+    advisory_reason: str | None = None,
+    budget: dict[str, Any] | None = None,
 ) -> ExamPlanOut:
     result = record.result
     days = [
@@ -123,4 +144,11 @@ def exam_plan_out(
         request=dict(record.request),
         stale=stale,
         stale_reason=stale_reason,
+        next_action=(
+            None if next_action is None else ExamPlanNextActionOut(**next_action)
+        ),
+        advisory_reason=advisory_reason,
+        budget=(
+            None if budget is None else ExamPlanBudgetOut(**budget)
+        ),
     )

@@ -82,6 +82,28 @@ export function summarizePlan(plan: ExamPlanOut): PlanSummary {
   };
 }
 
+export function advisoryText(
+  reason: string | null | undefined,
+): string | null {
+  switch (reason) {
+    case null:
+    case undefined:
+      return null;
+    case "stale":
+      return "The plan is stale. Replan or use rolling replan for a fresh recommendation.";
+    case "budget_exhausted":
+      return "Today's optimizer attempt budget is used. Normal review still works.";
+    case "no_plan_today":
+      return "This plan has no study day for today.";
+    case "today_complete":
+      return "Today's planned cards are complete.";
+    case "snapshot_unavailable":
+      return "The current card state could not be read for a recommendation.";
+    default:
+      return null;
+  }
+}
+
 export function shortCardId(cardId: string): string {
   return cardId.length > 8 ? cardId.slice(0, 8) : cardId;
 }

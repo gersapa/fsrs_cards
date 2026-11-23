@@ -4434,6 +4434,53 @@
         "title": "ExamPlanActionOut",
         "type": "object"
       },
+      "ExamPlanBudgetOut": {
+        "properties": {
+          "attempts_allowed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempts Allowed"
+          },
+          "attempts_used": {
+            "title": "Attempts Used",
+            "type": "integer"
+          },
+          "completed_reviews": {
+            "title": "Completed Reviews",
+            "type": "integer"
+          },
+          "remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining"
+          },
+          "study_date": {
+            "title": "Study Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "study_date",
+          "attempts_used",
+          "attempts_allowed",
+          "remaining",
+          "completed_reviews"
+        ],
+        "title": "ExamPlanBudgetOut",
+        "type": "object"
+      },
       "ExamPlanDayOut": {
         "properties": {
           "actions": {
@@ -4484,8 +4531,72 @@
         "title": "ExamPlanDayOut",
         "type": "object"
       },
+      "ExamPlanNextActionOut": {
+        "properties": {
+          "card_id": {
+            "title": "Card Id",
+            "type": "string"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          },
+          "estimated_marginal_gain": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Marginal Gain"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "card_id",
+          "priority",
+          "estimated_marginal_gain",
+          "due_at"
+        ],
+        "title": "ExamPlanNextActionOut",
+        "type": "object"
+      },
       "ExamPlanOut": {
         "properties": {
+          "advisory_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advisory Reason"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExamPlanBudgetOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -4529,6 +4640,16 @@
           "memory_model_version": {
             "title": "Memory Model Version",
             "type": "string"
+          },
+          "next_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExamPlanNextActionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "optimizer": {
             "title": "Optimizer",

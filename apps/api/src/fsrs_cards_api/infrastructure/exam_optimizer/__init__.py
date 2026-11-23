@@ -17,7 +17,11 @@ from .result import (
     ExamPlanView,
     PolicyComparisonView,
 )
-from .rolling import read_progress_ledger, rolling_replan_for_user
+from .rolling import (
+    read_completed_card_ids,
+    read_progress_ledger,
+    rolling_replan_for_user,
+)
 from .scenario import ExamPlanRequest, build_exam_scenario
 from .snapshot import SnapshotScope, build_memory_snapshot, read_user_settings
 
@@ -36,6 +40,7 @@ __all__ = [
     "build_memory_snapshot",
     "compare_for_user",
     "optimize_for_user",
+    "read_completed_card_ids",
     "read_progress_ledger",
     "read_user_settings",
     "rolling_replan_for_user",

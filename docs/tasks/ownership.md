@@ -110,6 +110,27 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-11-23-advisory-mode
+
+- **Slice:** Advisory exam-plan mode (ADR 0178)
+- **Owner:** fsrs-cards-28
+- **Status:** closed
+- **Integrator:** fsrs-cards-28
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/modules/exam_planning/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/`
+  - `apps/api/tests/integration/exam_planning/`
+  - `apps/api/tests/unit/exam_planning/`
+  - `apps/workbench/src/panels/examPlanner/`
+  - `packages/api-client/`
+  - `docs/`
+- **Shared files needed (no write):** none (single active workstream; self-integrated)
+- **Scoped verification:**
+  - `pnpm ci:backend`
+  - `pnpm ci:frontend`
+  - `pnpm docs:check`
+- **Integration request:** closed 2026-11-23; see the slice record.
+
 ### WS-2026-11-23-plan-staleness
 
 - **Slice:** Advisory plan staleness (ADR 0177)

@@ -2,6 +2,7 @@ import type { ExamPlanOut } from "@fsrs-cards/api-client";
 import { describe, expect, it } from "vitest";
 
 import {
+  advisoryText,
   buildCreateExamPlan,
   defaultExamAt,
   summarizePlan,
@@ -32,6 +33,14 @@ describe("exam planner model", () => {
     expect(body?.daily_attempt_cap).toBe(250);
     expect(body?.optimizer).toBe("monte_carlo");
     expect(body?.scope?.deck_ids).toEqual(["deck-1"]);
+  });
+
+  it("explains advisory fallback reasons", () => {
+    expect(advisoryText(null)).toBeNull();
+    expect(advisoryText("budget_exhausted")).toContain(
+      "Normal review still works",
+    );
+    expect(advisoryText("stale")).toContain("Replan");
   });
 
   it("summarizes days and predictions", () => {

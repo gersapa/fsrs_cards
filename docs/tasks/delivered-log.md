@@ -7,7 +7,7 @@ date: "2026-11-23"
 
 # Delivered Slice Log
 
-- **Status:** 41 delivery records; newest first.
+- **Status:** 42 delivery records; newest first.
 - **Date:** 2026-11-23
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
@@ -18,6 +18,7 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 | 2026-11-23 | [Advisory plan staleness](slices/2026-11-23-plan-staleness.md) | Delivered | 0177 | 49 |
 | 2026-11-23 | [Read-only four-policy shadow comparison](slices/2026-11-23-exam-optimizer-shadow-comparison.md) | Delivered | 0174 | 48 |
 | 2026-11-23 | [Read-only fsrs-exam-optimizer adapter](slices/2026-11-23-exam-optimizer-adapter.md) | Delivered | 0174 | 48 |
+| 2026-11-23 | [Advisory exam-plan mode](slices/2026-11-23-advisory-mode.md) | Delivered | 0178 | 49 |
 | 2026-11-23 | [Advisory exam plan store, API, and pane](slices/2026-11-23-advisory-exam-plan-store.md) | Delivered | 0175 | 49 |
 | 2026-11-22 | [Retire exam_revision and the old exam planner](slices/2026-11-22-retire-exam-revision.md) | Delivered | 0172 | 48 |
 | 2026-11-22 | [Profiles panel](slices/2026-11-22-profiles-panel.md) | Delivered | 0173 | — |

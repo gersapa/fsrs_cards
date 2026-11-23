@@ -70,11 +70,14 @@ def latest_exam_plan(
     record = service.latest(user)
     if record is None:
         return None
-    stale = service.is_stale(user, record)
+    advisory = service.advisory(user, record)
     return exam_plan_out(
         record,
-        stale=stale,
-        stale_reason="snapshot_changed" if stale else None,
+        stale=advisory.stale,
+        stale_reason="snapshot_changed" if advisory.stale else None,
+        next_action=advisory.next_action,
+        advisory_reason=advisory.reason,
+        budget=advisory.budget,
     )
 
 
@@ -85,11 +88,14 @@ def get_exam_plan(
     service: ServiceDep,
 ) -> ExamPlanOut:
     record = service.get(user, plan_id)
-    stale = service.is_stale(user, record)
+    advisory = service.advisory(user, record)
     return exam_plan_out(
         record,
-        stale=stale,
-        stale_reason="snapshot_changed" if stale else None,
+        stale=advisory.stale,
+        stale_reason="snapshot_changed" if advisory.stale else None,
+        next_action=advisory.next_action,
+        advisory_reason=advisory.reason,
+        budget=advisory.budget,
     )
 
 
