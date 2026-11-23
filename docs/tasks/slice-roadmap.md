@@ -2,13 +2,19 @@
 title: "Slice Roadmap and Handoff"
 summary: "Current work, delivery log, resume instructions, and verification commands for fsrs_cards."
 status: "Active"
-date: "2026-11-22"
+date: "2026-11-23"
 ---
 
 # Slice Roadmap and Handoff
 
-## Current work — Slice R3 delivered
+## Current work — Sibling pin reconciliation delivered
 
+- **2026-11-23 — Sibling pin reconciliation (optimizer SLICE-14, `fsrs-full` 0.4.1).**
+  App CI now pins optimizer `4dfc53c` (fuzz sensitivity preview plus optimizer ADR-0031)
+  and `fsrs-full` `5e3910e` (0.4.1, injected `fuzz_draw`). The direct floor is
+  `fsrs-full>=0.4.1,<0.5`, `apps/api/uv.lock` resolves 0.4.1, and both GitHub variables
+  were moved together. No app code, API, OpenAPI, migration, or schema change. Record:
+  [2026-11-23-sibling-pin-0-4-1](slices/2026-11-23-sibling-pin-0-4-1.md).
 - **2026-11-23 — Explicit optimizer session (ADR 0179).** Added the `optimizer` session
   mode and item kind (migration `0052`, schema **50**). Starting with `optimizer: true` or
   an explicit plan builds today's plan queue after re-validating eligibility; stale,

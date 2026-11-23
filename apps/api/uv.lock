@@ -533,6 +533,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "hypothesis", specifier = ">=6" },
+    { name = "jsonschema", specifier = ">=4.23" },
     { name = "mypy", specifier = ">=1.11" },
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.6" },
@@ -540,7 +541,7 @@ dev = [
 
 [[package]]
 name = "fsrs-full"
-version = "0.4.0"
+version = "0.4.1"
 source = { editable = "../../../Kuremo/fsrs-full" }
 dependencies = [
     { name = "tzdata" },
