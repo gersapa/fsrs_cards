@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0180."
+summary: "Index of every architecture decision record, numbered 0001–0184."
 status: "Active"
 date: "2026-11-23"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 180 accepted records, numbered 0001–0180; this page indexes every ADR.
+- **Status:** 184 accepted records, numbered 0001–0184; this page indexes every ADR.
 - **Date:** 2026-11-23
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -198,6 +198,10 @@ authority for its decision, status, and supersession history.
 | 0178 | [Advisory exam-plan mode](0178-advisory-exam-plan-mode.md) |
 | 0179 | [Explicit optimizer session](0179-explicit-optimizer-session.md) |
 | 0180 | [Reset-safe review-log sequences](0180-reset-safe-review-sequences.md) |
+| 0181 | [Optimizer cadence, day rollover, and session budget visibility](0181-optimizer-cadence-and-rollover.md) |
+| 0182 | [Planner scenario controls and time budgets](0182-planner-scenario-controls-and-time-budgets.md) |
+| 0183 | [Read-only four-policy comparison surface](0183-four-policy-comparison-surface.md) |
+| 0184 | [Read-only calibration readiness report](0184-read-only-calibration-readiness.md) |
 
 ## Adding a decision
 

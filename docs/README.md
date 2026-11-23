@@ -41,6 +41,7 @@ authority.
 - [Workstream Ownership](tasks/ownership.md) — This document is the mechanism behind SDLC governance §15. A slice is the unit of delivery. A workstream is one session working one slice with declared owned…
 - [Delivered Slice Log](tasks/delivered-log.md) — Append-only delivery records for work delivered under the workstream policy.
 - [AI Assistant Capability Plan and Roadmap](tasks/ai-assistant-roadmap.md) — The assistant is a browser-local chat with a bounded tool loop. It is not a backend service, and it has no write path.
+- [Exam optimizer completion — parallel delivery plan](tasks/exam-optimizer-parallel-plan.md) — Phase 0 contracts, four concurrent tracks, owned paths, shared files, and integration order for the optimizer cadence, planner controls, comparison, and calibration work.
 - [Parallel delivery program report](tasks/parallel-delivery-program-report.md) — Status, problems, diagnostics, plan, results, benchmarks, hardware scaling, and a reusable playbook from the parallel-delivery program.
 - [RSD delivery plan](tasks/rsd-delivery-plan.md) — Executable slice plan for the RSD Browser column and derived scope filter, with ordered workstreams, file maps, gates, and handoff instructions.
 
@@ -58,7 +59,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 180 accepted records, numbered 0001–0180.
+- [ADR index](decisions/README.md) — 184 accepted records, numbered 0001–0184.
 
 ## Online help
 
