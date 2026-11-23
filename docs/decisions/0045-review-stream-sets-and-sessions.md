@@ -9,6 +9,7 @@ date: "2026-11-02"
 
 - **Status:** Accepted
 - **Date:** 2026-11-02
+- **Amended by:** ADR 0172 (exam planning retired)
 - **Supersedes:** ADR 0014 (review lifecycle), ADR 0016 (filtered review ends the current
   session)
 - **Amends:** ADR 0015 (filtered + weighted combination)

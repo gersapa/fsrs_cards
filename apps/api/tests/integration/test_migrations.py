@@ -44,12 +44,6 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "review_session_items",
             "card_presentations",
             "card_presentation_options",
-            "revision_plans",
-            "revision_plan_versions",
-            "revision_plan_days",
-            "revision_planned_reviews",
-            "revision_capacity_observations",
-            "revision_plan_adjustments",
             "api_tokens",
             "preset_optimizations",
             "preset_options",
@@ -72,7 +66,7 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "backup_settings",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (47, "0.1.0")
+        assert row == (48, "0.1.0")
         tag_columns = {
             row[1]: row[2]
             for row in connection.execute("pragma table_info(tags)")
@@ -215,9 +209,6 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "review_session_items",
             "card_presentations",
             "card_presentation_options",
-            "revision_plans",
-            "revision_plan_versions",
-            "revision_planned_reviews",
         ):
             assert table not in tables
 

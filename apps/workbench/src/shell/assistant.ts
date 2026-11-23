@@ -577,7 +577,7 @@ export function saveAssistantFontSize(percent: number): void {
 const BASE_SYSTEM_PROMPT =
   "You are the built-in study assistant inside FSRS Cards, a local-first " +
   "spaced-repetition app. Help the user understand their cards, study habits, " +
-  "FSRS scheduling, exam planning, and how to use the app. Be concise and " +
+  "FSRS scheduling, and how to use the app. Be concise and " +
   "practical.";
 
 function systemPrompt(

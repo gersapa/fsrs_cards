@@ -126,20 +126,8 @@ function localIsoDate(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-/**
- * The default target: the active exam plan's date when one exists, otherwise
- * thirty days from today (both as local study days).
- */
-export function defaultRsdDate(
-  planTargetAt?: string | null,
-  now: Date = new Date(),
-): string {
-  if (planTargetAt) {
-    const parsed = new Date(planTargetAt);
-    if (!Number.isNaN(parsed.getTime())) {
-      return localIsoDate(parsed);
-    }
-  }
+/** The default target: thirty days from today as a local study day. */
+export function defaultRsdDate(now: Date = new Date()): string {
   const future = new Date(now.getTime());
   future.setDate(future.getDate() + 30);
   return localIsoDate(future);

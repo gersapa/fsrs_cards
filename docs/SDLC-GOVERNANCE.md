@@ -86,8 +86,8 @@ All decisions support these objectives:
 - Hosted multi-user PostgreSQL is **not** server sync. Cloud synchronization is out of
   scope until a separate decision.
 - `fsrs-full` (import package `fsrs_core`) is the authoritative FSRS-6 scheduler and
-  parameter optimizer; `exam_revision` is the authoritative deadline planner. Neither may
-  be modified from this repository, and neither may be reimplemented here.
+  parameter optimizer. It may not be modified from this repository or reimplemented here.
+  Exam planning is retired pending the new `fsrs-exam-optimizer`.
 - `learning-app` is an unrelated sibling. Never import or copy it; only proven patterns may
   be reused.
 
@@ -190,12 +190,11 @@ React workbench (browser or Tauri)
         │ HTTP JSON /v1
         ▼
 FastAPI modular monolith ──► fsrs-full      (scheduling + optimization)
-        │               └──► exam_revision  (deadline planning)
         ▼
 SQLite library file (desktop)  /  PostgreSQL (hosted)
 ```
 
-Dependency direction is one-way: `fsrs_cards → exam_revision → fsrs-full`.
+Dependency direction is one-way: `fsrs_cards → fsrs-full`.
 
 ### 5.2 Rules
 
@@ -218,7 +217,7 @@ Dependency direction is one-way: `fsrs_cards → exam_revision → fsrs-full`.
 
 ### 5.3 Sibling dependency policy
 
-- `fsrs-full` and `exam_revision` are read-only editable path dependencies.
+- `fsrs-full` is a read-only editable path dependency.
 - CI must check out **pinned commits**, not floating branches, so a sibling change cannot
   silently alter behavior. Record the audited SHAs in the initialization report and update
   them deliberately.
@@ -307,7 +306,7 @@ every feature needs every category.
 | Contract | incompatible changes at boundaries | `run_store_contract`, OpenAPI snapshot |
 | End-to-end | complete user workflows | Playwright local and auth suites |
 | Regression | breakage caused by new changes | add a test with every confirmed bug |
-| Property-based | invariants across generated inputs | limited; `exam_revision` only |
+| Property-based | invariants across generated inputs | limited |
 | Edge-case | boundaries, invalid input, unusual states | present in unit/integration |
 | Performance | latency, memory, throughput | not yet baselined |
 | Stress/longevity | sustained or excessive workloads | not yet automated |
@@ -326,7 +325,6 @@ Critical areas that must stay deterministic:
 - Card/note lifecycle and review-log append-only guarantees.
 - Migrations and backup/restore.
 - Multiple-choice reshuffling.
-- Plan staleness and the plan-first rule.
 - Import/export fidelity and schema versions.
 
 Rules:
@@ -363,15 +361,13 @@ Desktop/packaging remains a release/manual check until a Windows release workflo
 Every workflow that installs the backend sets up the pinned Rust 1.97.0 toolchain first,
 because `fsrs-full` compiles its scheduler/optimizer extension during `uv sync`.
 
-CI uses two sibling repositories. In the `fsrs_cards` GitHub repository set:
+CI uses one sibling repository. In the `fsrs_cards` GitHub repository set:
 
 | Name | Kind | Value |
 |---|---|---|
 | `FSRS_FULL_REPOSITORY` | variable | `gersapa/fsrs-full` |
 | `FSRS_FULL_REF` | variable | `70d897e36d4119962e2a514789a2f85256bf48f3` (2026-11-22) |
-| `EXAM_REVISION_REPOSITORY` | variable | `gersapa/exam_revision` |
-| `EXAM_REVISION_REF` | variable | `66997e7e63db3d44bc8cab743ceae0ae7d6d2b6b` (2026-11-07) |
-| `SIBLING_REPOS_TOKEN` | secret | fine-grained PAT with **Contents: Read** on both siblings |
+| `SIBLING_REPOS_TOKEN` | secret | fine-grained PAT with **Contents: Read** on `fsrs-full` |
 
 The pinned SHAs are the audited commits. Update them deliberately and record the new values
 in this table. A pinned SHA must remain reachable from a pushed branch, even if it is not on
@@ -384,13 +380,10 @@ the review-path performance landing). The read-only Simulation slice was audited
 not in a checked-in file. The frozen desktop backend must be rebuilt so its `_native`
 extension includes the current native functions.
 
-The current `exam_revision` pin is `66997e7e63db3d44bc8cab743ceae0ae7d6d2b6b` (0.2.0,
-the resolved-scheduler-config cache); `EXAM_REVISION_REF` must match it.
-
-The workflow checks the main repository out into `fsrs_cards/` and the siblings into
-`Kuremo/fsrs-full` and `Kuremo/exam_revision` so the `../../../Kuremo/...` path dependencies
-resolve. Every checkout uses `persist-credentials: false`. The token is read-only and should
-be rotated; never log it.
+The workflow checks the main repository out into `fsrs_cards/` and the sibling into
+`Kuremo/fsrs-full` so the `../../../Kuremo/...` path dependency resolves. Every checkout
+uses `persist-credentials: false`. The token is read-only and should be rotated; never log
+it.
 
 Fork pull requests cannot read repository variables or the sibling token. The pipeline is
 for same-repository branches; fork contributions need an owner-run workflow or a GitHub App.

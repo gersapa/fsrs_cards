@@ -2,18 +2,19 @@
 title: "Delivered Slice Log"
 summary: "Append-only delivery records for work delivered under the workstream policy."
 status: "Active"
-date: "2026-11-21"
+date: "2026-11-22"
 ---
 
 # Delivered Slice Log
 
-- **Status:** 34 delivery records; newest first.
-- **Date:** 2026-11-21
+- **Status:** 35 delivery records; newest first.
+- **Date:** 2026-11-22
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
 
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
+| 2026-11-22 | [Retire exam_revision and the old exam planner](slices/2026-11-22-retire-exam-revision.md) | Delivered | 0172 | 48 |
 | 2026-11-21 | [Shared search fields](slices/2026-11-21-shared-search-fields.md) | Delivered | 0168 | — |
 | 2026-11-21 | [RSD: retention at a specific date](slices/2026-11-21-rsd-retention-at-specific-date.md) | Delivered | 0170 | — |
 | 2026-11-21 | [Exact tag filter](slices/2026-11-21-exact-tag-filter.md) | Delivered | 0169 | — |

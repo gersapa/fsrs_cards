@@ -8,7 +8,7 @@ date: "2026-11-18"
 # Domain Model
 
 - **Status:** Architecture of record for terminology, entities, relationships, and
-  invariants across content, sessions, scheduling, presentation, and planning. Current
+  invariants across content, sessions, scheduling, and presentation. Current
   slice state lives in `docs/tasks/slice-roadmap.md`. Group and session retention
   overrides are stored but not yet applied (initialization report G-002).
 - **Date:** 2026-11-18
@@ -53,7 +53,6 @@ Consequences of these definitions:
 | Scheduling | `presets`, `cards`, `review_logs`, `user_settings`, `user_day_counters` (optional; log counting is the primary claim path) | fsrs-full contract; app persists |
 | Sessions | `review_sessions`, `review_session_items` | reviews/session module |
 | Presentation | `card_presentations`, `card_presentation_options` | content/reviews |
-| Planning | `revision_plans`, `revision_plan_versions`, `revision_plan_days`, `revision_planned_reviews`, `revision_capacity_observations`, `revision_plan_adjustments`, plus stale columns | planning module |
 | Media (companion) | `media_files`, `media_meta` in `library.media.sqlite`; image bytes under `library.media/` | media module |
 
 Every user-owned row carries `user_id`. The local profile is a real `users` row so the
@@ -309,30 +308,6 @@ clone stores the exact set and is correct only on an exact match (ADR 0046). The
 content also carries rendered template segments (`text`, `choices`, `correct_answers`) so
 the client places the virtual token blocks in the template order (ADR 0050).
 
-## Planning
-
-**RevisionPlan** — plan identity, user, target instant/timezone, target retention, start
-day, available days, status, and the full `PlanRequest` JSON (so replan can round-trip
-every policy, blackout day, and session time). The API accepts
-`blackout_before_target_days` as an input count, but the stored request always holds the
-resolved concrete blackout dates, and the count must be fewer than the window. The
-read-only `POST /v1/plans/window` preview resolves the start/day pair from the settings
-calendar and never persists a plan. It also carries `stale_at`, `stale_reason`, and
-`stale_resolution` (`replan`/`continue`).
-
-**RevisionPlanVersion** — append-only version with reason, created time, capacity and
-forecast JSON.
-
-**RevisionPlanDay** — per-version study day and estimated minutes.
-
-**RevisionPlannedReview** — card, day, reason, predicted recalls, stability before,
-priority weight.
-
-**RevisionCapacityObservation** — per user/day completed reviews, minutes, queue-had-work,
-unusual/blackout flags, source, day type, seconds per review.
-
-**RevisionPlanAdjustment** — card, old/new day, kind (added/removed/moved), reason.
-
 ## Relationships and lifecycles
 
 ```text
@@ -395,9 +370,9 @@ Plan ─► PlanVersion ─► PlanDay ─► PlannedReview ──(card_id, stud
     status; a pending item without a log is harmless.
 17. Ahead/filtered logs are excluded from normal daily allowances at the claim level, but
     remain real logs for replay, statistics, and capacity.
-18. Randomization changes order only; it never changes the selected set or plan coverage.
-19. A plan is stale after a filtered review, or after an ahead review outside plan scope
-    or on a different original due day; the user decides whether to replan.
+18. Randomization changes order only; it never changes the selected set.
+19. Exam planning is retired. A future optimizer-owned plan is a forecast and never writes
+    cards, `due`, or review logs.
 20. Weighted-review weights are integer tenths; allocation never exceeds per-preset due
     allowances and redistributes only after deck/preset caps.
 21. Shared built-in note types never change per profile: the first field edit copies the

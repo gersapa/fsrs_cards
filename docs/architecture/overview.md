@@ -20,7 +20,6 @@ React workbench (browser or Tauri)
         │ HTTP JSON (/v1)
         ▼
 FastAPI modular monolith ──► fsrs-full      (FSRS-6 scheduling + optimization)
-        │               └──► exam_revision  (deadline planning)
         ▼
 SQLite library file (one per library)     [PostgreSQL for hosted mode]
 ```
@@ -32,41 +31,33 @@ feature justifies them.
 ## Repository boundaries
 
 ```text
-exam_revision ──► fsrs-full
-fsrs_cards ─────► exam_revision, fsrs-full
+fsrs_cards ─────► fsrs-full
 ```
 
 - `fsrs-full` (import package `fsrs_core`) is authoritative for FSRS-6 scheduling and
   parameter optimization. This repository never reimplements, copies, or patches that
   math, and never edits the sibling package.
-- `exam_revision` is a planning library. This repository implements its ports and saves
-  its plans, but never moves planning logic into the app.
+- Exam planning is retired. A future `fsrs-exam-optimizer` library will own it and work
+  directly with `fsrs-full`; it is not a dependency yet.
 - `learning-app` is an unrelated sibling. This repository must not import it or share
   its database.
 
 ## Sibling library references
 
-Both are editable path dependencies from `apps/api`:
+The only sibling is an editable path dependency from `apps/api`:
 
 - `../../../Kuremo/fsrs-full` — package `fsrs_core`, authoritative FSRS-6 scheduling,
   parameter optimization, and persistence ports.
-- `../../../Kuremo/exam_revision` — package `exam_revision`, deadline planning library.
 
-Read before scheduling or planning work (paths are relative to the repository root):
+Read before scheduling work (paths are relative to the repository root):
 
 - `../Kuremo/fsrs-full/AGENTS.md`, `../Kuremo/fsrs-full/docs/architecture.md`,
   `../Kuremo/fsrs-full/docs/db-contract.md`, `../Kuremo/fsrs-full/docs/optimization.md`,
   `../Kuremo/fsrs-full/docs/simulation.md`
-- `../Kuremo/exam_revision/CLAUDE.md`, `../Kuremo/exam_revision/docs/architecture.md`,
-  `../Kuremo/exam_revision/docs/api.md`
-- [exam_revision integration](exam-revision-integration.md) — this repository's
-  app-side contract, data mapping, capacity precedence, defaults, plan-aware
-  queue, and verification.
 
-CI checks out both siblings at the SHAs pinned by `FSRS_FULL_REF` and
-`EXAM_REVISION_REF` into these paths; see [SDLC governance](../SDLC-GOVERNANCE.md) §9.2.
-
-Never modify either sibling from this repository.
+CI checks out `fsrs-full` at the SHA pinned by `FSRS_FULL_REF`; see
+[SDLC governance](../SDLC-GOVERNANCE.md) §9.2. Never modify the sibling from this
+repository.
 
 ## Backend modules
 
@@ -83,7 +74,6 @@ Modules are created only when a slice uses them:
 | `reviews` | Review submission (session or sessionless stream), previews, statistics, daily-limit accounting, session tagging, and multiple-choice presentations (implemented). |
 | `statistics` | Read-only Anki-style graphics report over active cards, deck/search scope, review logs, maturity, and FSRS memory state; the collection overview endpoint behind the Decks Overview panel (implemented). |
 | `simulation` | Read-only workload forecasts and retention comparisons through the app-owned scoped fsrs unit of work; Schedule/Upstream engines, deck/query scope, and the Simulation panel (implemented, ADR 0109). |
-| `planning` | `exam_revision` ports, plans, versions, adjustments, capacity observations, staleness (implemented). |
 | `import_export` | File-first import with manifest-authoritative inspection for Tab/Pipe-delimited text, Library JSON, `.fsz`/`.fszd` archives, and `.fszc` v2 containers; a shared positional delimited engine for mixed note types and decks, one-transaction delimited imports, comma tag lists with quoting, source fill, a bounded import report registry with full-log CSV, notes/cards table exports, full/fresh `.fsz` and `.fszd` export, UWorld v2 export, and staged atomic split-set import with an in-archive set block (implemented, ADRs 0156–0157, 0160). |
 | `assistant` | Durable proposal batches/items/events: validate note drafts against the target note type, group the AI Inbox by deck, and apply an approved batch through the content service in one transaction (implemented, slice A2). |
 | `retrieval` | Local multilingual ONNX embeddings, a derived vector index (SQLite sidecar or hosted table), cosine search with browser-grammar filters, and bounded index/status/rebuild endpoints (implemented, slice A3; multilingual model since ADR 0070). |

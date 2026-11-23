@@ -64,7 +64,6 @@ test("every activity icon switches only the sidebar", async ({ page }) => {
     ["Statistics", "statistics"],
     ["Graphics statistics", "graphics"],
     ["Note types", "noteTypes"],
-    ["Planner", "planner"],
   ] as const;
 
   await expect(sidebar).toBeVisible();
@@ -94,22 +93,25 @@ test("a collapsed sidebar and its selected activity survive reload", async ({
   await page.goto("/");
   const bar = page.getByTestId("activity-bar");
   const sidebar = page.getByTestId("contextual-sidebar");
-  const planner = bar.getByRole("button", { name: "Planner", exact: true });
+  const statistics = bar.getByRole("button", {
+    name: "Statistics",
+    exact: true,
+  });
 
-  await planner.click();
+  await statistics.click();
   await expect(sidebar).toBeVisible();
-  await planner.click();
+  await statistics.click();
   await expect(sidebar).toBeHidden();
 
   await page.reload();
   await expect(sidebar).toBeHidden();
-  await expect(planner).toHaveAttribute("aria-current", "page");
-  await expect(planner).toHaveAttribute("aria-expanded", "false");
+  await expect(statistics).toHaveAttribute("aria-current", "page");
+  await expect(statistics).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByTestId("welcome-panel")).toBeVisible();
 
-  await planner.click();
+  await statistics.click();
   await expect(sidebar).toBeVisible();
-  await expect(sidebar).toHaveAttribute("data-activity", "planner");
+  await expect(sidebar).toHaveAttribute("data-activity", "statistics");
   await expect(page.getByTestId("welcome-panel")).toBeVisible();
 });
 

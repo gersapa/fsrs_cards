@@ -65,14 +65,6 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.models import (
 from fsrs_cards_api.infrastructure.fsrs_adapter.review_order import review_log_order
 from fsrs_cards_api.infrastructure.import_export.library import _preset_dict
 from fsrs_cards_api.infrastructure.media.blobs import extension_for
-from fsrs_cards_api.infrastructure.planning.models import (
-    revision_capacity_observations,
-    revision_plan_adjustments,
-    revision_plan_days,
-    revision_plan_versions,
-    revision_planned_reviews,
-    revision_plans,
-)
 from fsrs_cards_api.infrastructure.reviews.models import (
     card_presentation_options,
     card_presentations,
@@ -136,12 +128,6 @@ _DIRECT_TABLES = {
     "review_session_items": review_session_items,
     "card_presentations": card_presentations,
     "card_presentation_options": card_presentation_options,
-    "revision_plans": revision_plans,
-    "revision_plan_versions": revision_plan_versions,
-    "revision_plan_days": revision_plan_days,
-    "revision_planned_reviews": revision_planned_reviews,
-    "revision_capacity_observations": revision_capacity_observations,
-    "revision_plan_adjustments": revision_plan_adjustments,
     "assistant_proposal_batches": assistant_proposal_batches,
     "assistant_proposal_items": assistant_proposal_items,
     "assistant_proposal_events": assistant_proposal_events,
@@ -166,8 +152,6 @@ class ScopeSelection:
     group_ids: frozenset[UUID]
     profile_ids: frozenset[UUID]
     presentation_ids: frozenset[UUID]
-    plan_ids: frozenset[UUID]
-    version_ids: frozenset[UUID]
     assistant_batch_ids: frozenset[UUID]
 
 
@@ -192,45 +176,6 @@ def _deck_closure(
             keep.add(current)
             current = row.parent_deck_id
     return keep
-
-
-def _plan_scope(
-    session: Session,
-    user_id: UserId,
-    card_ids: set[UUID],
-) -> tuple[set[UUID], set[UUID]]:
-    version_plan = {
-        row.version_id: row.plan_id
-        for row in session.execute(
-            select(revision_plan_versions.c.version_id, revision_plan_versions.c.plan_id).where(
-                revision_plan_versions.c.user_id == user_id
-            )
-        ).all()
-    }
-    cards_by_version: dict[UUID, set[UUID]] = {}
-    for row in session.execute(
-        select(
-            revision_planned_reviews.c.version_id,
-            revision_planned_reviews.c.card_id,
-        ).where(revision_planned_reviews.c.user_id == user_id)
-    ).all():
-        cards_by_version.setdefault(row.version_id, set()).add(row.card_id)
-    plan_cards: dict[UUID, set[UUID]] = {}
-    for version_id, plan_id in version_plan.items():
-        plan_cards.setdefault(plan_id, set()).update(
-            cards_by_version.get(version_id, set())
-        )
-    plan_ids = {
-        plan_id
-        for plan_id, cards in plan_cards.items()
-        if cards and cards <= card_ids
-    }
-    version_ids = {
-        version_id
-        for version_id, plan_id in version_plan.items()
-        if plan_id in plan_ids
-    }
-    return plan_ids, version_ids
 
 
 def _assistant_scope(
@@ -390,7 +335,6 @@ def _scope_selection(
             ).scalars()
         )
 
-    plan_ids, version_ids = _plan_scope(session, user_id, card_ids)
     assistant_batch_ids = _assistant_scope(
         session,
         user_id,
@@ -409,8 +353,6 @@ def _scope_selection(
         group_ids=frozenset(group_ids),
         profile_ids=frozenset(profile_ids),
         presentation_ids=frozenset(presentation_ids),
-        plan_ids=frozenset(plan_ids),
-        version_ids=frozenset(version_ids),
         assistant_batch_ids=frozenset(assistant_batch_ids),
     )
 
@@ -553,11 +495,6 @@ _SECTION_FILTERS: dict[str, tuple[str, str]] = {
     "review_sessions": ("session_id", "session_ids"),
     "review_session_items": ("session_id", "session_ids"),
     "card_presentations": ("card_id", "card_ids"),
-    "revision_plans": ("plan_id", "plan_ids"),
-    "revision_plan_versions": ("plan_id", "plan_ids"),
-    "revision_plan_days": ("version_id", "version_ids"),
-    "revision_planned_reviews": ("version_id", "version_ids"),
-    "revision_plan_adjustments": ("version_id", "version_ids"),
     "assistant_proposal_batches": ("batch_id", "assistant_batch_ids"),
     "assistant_proposal_items": ("batch_id", "assistant_batch_ids"),
     "assistant_proposal_events": ("batch_id", "assistant_batch_ids"),

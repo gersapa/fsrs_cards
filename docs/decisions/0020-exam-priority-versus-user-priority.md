@@ -1,13 +1,13 @@
 ---
 title: "0020 — Exam priority versus user priority"
 summary: "Two ordering signals coexist: the card's app-owned priority (1–5, ADR 0012) and the exam plan produced by exam_revision. The plan decides which cards are worth…"
-status: "Accepted"
+status: "Superseded"
 date: "2026-10-31"
 ---
 
 # 0020 — Exam priority versus user priority
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR 0172
 - **Date:** 2026-10-31
 
 ## Context

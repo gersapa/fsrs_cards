@@ -56,7 +56,6 @@ from .models import (
     StatsReport,
     SubmitReviewCommand,
 )
-from .ports import StalenessNotifier
 from .presentation_service import PresentationService
 
 logger = logging.getLogger(__name__)
@@ -97,7 +96,6 @@ class ReviewSubmissionService:
         sessions: SessionService,
         presentations: PresentationService,
         clock: Clock,
-        staleness: StalenessNotifier | None = None,
     ) -> None:
         self._fsrs_uow = fsrs_unit_of_work
         self._session_uow = session_unit_of_work
@@ -107,7 +105,6 @@ class ReviewSubmissionService:
         self._sessions = sessions
         self._presentations = presentations
         self._clock = clock
-        self._staleness = staleness
         self._stats = StatsService(fsrs_unit_of_work, clock)
 
     # -- submission --------------------------------------------------------
@@ -117,7 +114,7 @@ class ReviewSubmissionService:
         user_id: UserId,
         session_id: UUID,
         command: SubmitReviewCommand,
-    ) -> tuple[bool, ReviewLogId, str, datetime]:
+    ) -> tuple[bool, ReviewLogId, str]:
         with self._session_uow() as uow:
             session = uow.sessions.get(user_id, session_id)
             if session is None:
@@ -144,8 +141,7 @@ class ReviewSubmissionService:
             if item.status != "planned" and not retry:
                 raise SessionItemNotPlanned(item.id)
             source_kind = item.source_kind
-            original_due = item.original_due
-        return retry, supplied_log or ReviewLogId(uuid4()), source_kind, original_due
+        return retry, supplied_log or ReviewLogId(uuid4()), source_kind
 
     def _validate_presentation(
         self,
@@ -189,7 +185,7 @@ class ReviewSubmissionService:
         *,
         session_id: UUID,
     ) -> ReviewSubmission:
-        _retry, log_id, source_kind, original_due = self._preflight(
+        _retry, log_id, source_kind = self._preflight(
             user_id,
             session_id,
             command,
@@ -263,17 +259,6 @@ class ReviewSubmissionService:
                 log_id=log_id,
                 review_at=review_at,
             )
-        if self._staleness is not None and source_kind in ("ahead", "filtered"):
-            try:
-                self._staleness.on_review(
-                    user_id,
-                    command.card_id,
-                    source_kind,
-                    original_due,
-                    review_at,
-                )
-            except Exception:  # noqa: BLE001 - never fail a committed review
-                logger.exception("Plan staleness check failed after review")
         self._apply_leech(user_id, command, result)
         state = self._sessions.state_after_review(
             user_id,

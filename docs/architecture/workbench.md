@@ -107,7 +107,6 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Start Session | scope selection, ordering/randomization settings, normal/filtered start, ahead options | implemented |
 | Review | queue, reveal, ratings with interval previews, skip, pause/end, history, MC shuffle, ahead prompt, card-actions menu, card info | implemented |
 | Session History | History / Recycle bin views with row selection and keyboard navigation, pause/resume/end, soft delete, restore, and confirmed permanent delete, status, kinds and planned/reviewed/skipped counts | implemented |
-| Planner | exam target, two-way start/days window, blackout count, capacity, plan preview/replan, versions, stale notification | implemented |
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
@@ -141,7 +140,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   title, the error message, and **Retry** inside that pane instead of blanking the whole
   workbench.
 - Activities: Home, Browse, Decks, Note types, Review, Statistics, Graphics
-  statistics, Planner. Activity icons only select or collapse/expand the contextual
+  statistics. Activity icons only select or collapse/expand the contextual
   sidebar; they never open or replace a middle pane. Each activity sidebar has an
   explicit **Open <panel> panel** action (Decks puts **Open Overview panel** in its `⋯`
   menu). The Note types activity's action opens the `note-types` panel: a filterable
@@ -1030,13 +1029,6 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - Ahead is a mode on the current session, not a separate panel. Before an ahead block show
   a warning (configurable). After the queue empties, offer the ahead prompt only when
   enabled.
-- **Plan staleness:** after a stale-triggering review, the Planner shows the reason with
-  “Replan now” and “Continue with current plan”; never replans silently. The Planner also
-  shows expected vs all-good forecast, feasibility/gap, capacity confidence, warnings,
-  options, and day rows.
-- **Plan window:** Start date and Days available stay in sync through the read-only
-  `POST /v1/plans/window` preview; the form shows the resolved exam study day. Blackout
-  days are an integer strictly fewer than days available.
 - **Statistics:** combined totals plus a kind filter/breakdown (normal, weighted, ahead,
   filtered) and a reviewed-ahead count.
 - **Graphics Statistics:** the `graphics-statistics` panel reports from
@@ -1200,16 +1192,14 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - `statistics.visibilityChanged` — Settings changed the visible-graph set; an open
   Graphics Statistics window reloads the preference.
 - `session.queue.updated` — remaining counts or coverage changed.
-- `review.ahead` — an ahead/filtered review was submitted; statistics and plan staleness
-  consumers react.
-- `plan.stale` — an active plan needs a user decision (replan or continue).
+- `review.ahead` — an ahead/filtered review was submitted; statistics consumers react.
 - `palette.openRequested` — the Browse Help menu opens the command palette.
 - `status.hint` — one-line contextual help for the status bar; `null` clears it. The
   shared `HelpButton` (`?`) emits it on hover or focus and opens the matching
   `docs/help/<topic>.md` page on click.
 
-`session.queue.updated`, `review.ahead`, and `plan.stale` are declared when their features
-land. Event payloads carry IDs; panels fetch through their services.
+`session.queue.updated` and `review.ahead` are declared when their features land. Event
+payloads carry IDs; panels fetch through their services.
 
 ## Layout persistence
 
@@ -1239,7 +1229,7 @@ land. Event payloads carry IDs; panels fetch through their services.
 
 - Activity bar: 44px icon rail with accessible labels, `aria-current`, `aria-expanded`,
   and keyboard focus. It has Home, Browse, Decks, Review, Statistics, Graphics statistics,
-  Note types, and Planner. Clicking an icon only selects/switches the contextual sidebar
+  and Note types. Clicking an icon only selects/switches the contextual sidebar
   or, when it is already active, collapses/expands that sidebar. It never opens, focuses,
   replaces, or re-scopes a middle pane; scope changes stay on explicit controls such as
   **All decks**, overview **← All Decks**, and review setup. The active icon keeps
@@ -1269,12 +1259,11 @@ land. Event payloads carry IDs; panels fetch through their services.
   for a second monitor, or closes the active pane. Starting a session focuses Review.
 - Decks activity: the sidebar is a Study Mode header, a ChatGPT-style action list, and
   four sections in a vertical resizable accordion. The header shows the active mode only
-  (`SRS optimized` by default; `Exam optimized` once a plan exists) with the deck `⋯` menu
+  (`SRS optimized`) with the deck `⋯` menu
   (Open Overview panel, New deck, Organize decks, Collapse all sections, Expand all
   sections, New/Learn/Due column toggles) on its right. Its menu is headed
   `STUDY MODE`; selecting a mode stores it under `fsrs-cards.study-mode.v1`. Exam mode is
-  **dormant**: it never changes queues or scheduling until the plan-first review slice
-  (ADR 0020, G-001/G-002) lands, and a stale plan still counts as set. The action list has
+  **dormant and disabled** until the new exam optimizer ships (ADR 0172). The action list has
   **All decks** (whole-collection Overview, clears deck/tag selection), **Browser**
   (focus/open the Browser), **Search** (focus/open the Quick Search panel), and a disabled
   placeholder.

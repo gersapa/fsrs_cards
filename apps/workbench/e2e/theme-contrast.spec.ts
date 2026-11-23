@@ -288,7 +288,6 @@ async function auditTheme(
     "Review",
     "Statistics",
     "Graphics statistics",
-    "Planner",
     "Note types",
   ]) {
     await selectActivity(page, activity);
@@ -376,9 +375,6 @@ async function auditTheme(
 
   await openPanel(page, "Open Graphics Statistics panel");
   await capture("graphics");
-
-  await openPanel(page, "Open Planner panel");
-  await capture("planner");
 
   await openPanel(page, "Open Note Types panel");
   await capture("note-types");

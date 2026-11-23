@@ -31,7 +31,7 @@ def test_migrate_creates_the_expected_schema_version(tmp_path: Path) -> None:
     desktop.migrate(url)
 
     assert desktop.read_schema_version(url) == desktop.EXPECTED_SCHEMA_VERSION
-    assert desktop.EXPECTED_SCHEMA_VERSION == 47
+    assert desktop.EXPECTED_SCHEMA_VERSION == 48
 
 
 def test_migrate_ignores_an_inherited_database_url(

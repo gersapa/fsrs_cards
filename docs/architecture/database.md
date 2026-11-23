@@ -78,8 +78,8 @@ optional password hash. Nothing is shared between profiles at the data level.
   refused by `library_meta.library_id`, and a backup whose library identity cannot be
   proven is not accepted. Copying a profile folder duplicates its library identity and is
   unsupported.
-- **Schema:** profiles add no tables and no migration; the main schema is **45** (after
-  the content Recycle Bin migration) and the media companion schema is **6**.
+- **Schema:** profiles add no tables and no migration; the main schema is **48** and the
+  media companion schema is **6**.
 
 ## Companion media store
 
@@ -110,7 +110,7 @@ The content endpoint reads the blob file (or the hosted BLOB) and serves its can
 content type with an ETag, `private` caching, and `nosniff`; metadata queries select only
 metadata columns. It deliberately serves recycled rows until they are purged so the
 Recycle Bin can render them. `Range`/`206` is not implemented: the workbench plays the whole
-blob from a local object URL. The main DB schema is unchanged by media (currently 47) and
+blob from a local object URL. The main DB schema is unchanged by media (currently 48) and
 has no media table. On PostgreSQL the same metadata table lives in the main database (or
 `MEDIA_DATABASE_URL`) with BLOB content; `pg_dump` covers it. Desktop backup/restore media
 placement assumes the default companion layout beside the library; `MEDIA_DATABASE_URL` is
@@ -447,28 +447,6 @@ Rules:
   presentation to the review log in the same transaction as the card update.
 - Correctness never selects a rating; the learner still rates AGAIN/HARD/GOOD/EASY.
 
-## Slice 7 planning tables
-
-Migration `0006_planning` adds the append-only planning store. It never references review
-logs as reviews and never writes cards or `due`.
-
-| Table | Notes |
-|---|---|
-| `revision_plans` | Plan identity, user, target instant/timezone/label/retention, start day, available days, status, full `request_json`, created time, and app-owned staleness (`stale_at`, `stale_reason`, `stale_resolution`). |
-| `revision_plan_versions` | Append-only version with reason, capacity/forecast JSON, the full `plan_json` (lossless), a `result_json` summary (feasible/gap/warnings/options/all-good), and diff JSON. Unique `(plan_id, version)`. |
-| `revision_plan_days` | Per-version study day and estimated minutes (including empty blackout days). |
-| `revision_planned_reviews` | Card/day, reason, predicted recall before/at target, stability before, priority weight. |
-| `revision_capacity_observations` | Per user/day observed reviews, minutes, queue-had-work, unusual/blackout flags, source, day type, seconds per review. |
-| `revision_plan_adjustments` | Added/removed/moved explanations per version. |
-
-Rules: plan generation is read-only and the caller saves `result.plan`; replans append a
-version with a reason and diff. The full request and plan JSON accompany normalized rows so
-round-trips are lossless. Staleness is metadata on the plan row (not a plan version rewrite).
-A filtered review always marks the latest plan stale; an ahead review does so when the card
-is outside plan scope or its original due study day differs from the earliest planned day.
-The user resolves by continuing (the stale mark remains) or replanning (a new version clears
-it). Planning never modifies scheduling state.
-
 ## Slice 9 auth table
 
 Migration `0007_auth` adds `api_tokens`: `token_id`, user-scoped `user_id`, a unique
@@ -605,7 +583,7 @@ request body only, never in a table. No schema change is required: the main sche
   content-addressed `media/<sha256>.<ext>` folder. `full` mode carries every non-secret
   table: the Library JSON content plus card flags/suspensions/burials/schedule changes,
   preset options and optimization history, retention/rating/browser/suggestion preferences,
-  presentations, revision plans, and assistant proposal history. It keeps soft-deleted
+  presentations, and assistant proposal history. It keeps soft-deleted
   notes, cards, and decks, including the Recycle Bin `deleted_reason`/`deletion_batch_id`
   fields. `fresh` mode carries note types, decks, tags, active notes, cards as new, and
   referenced media, with presets/settings reset to `fsrs_core` defaults. `users`,
@@ -624,7 +602,7 @@ request body only, never in a table. No schema change is required: the main sche
   scope selects an explicit note set. Only active notes, cards, and decks travel. The scoped
   dependency closure follows Library JSON scope rules, including note types/prefs, decks,
   presets, tags, cards, logs, options, priorities, card actions, and presentations; groups,
-  weight profiles, sessions, plans, and assistant batches travel only when every referenced
+  weight profiles, sessions, and assistant batches travel only when every referenced
   card/note/deck is in scope, otherwise they are omitted with a warning. `full` keeps
   scheduling/history; `fresh` uses the fresh subset with new cards and defaults.
   `POST /v1/export/fszd` and the matching inspect/import routes reuse the `.fsz` progress
@@ -699,8 +677,7 @@ request body only, never in a table. No schema change is required: the main sche
   `note_type_fields` and active `card_templates` in one unit of work. It always creates a
   custom type, never changes an existing row, and resolves a taken name with an
   `(imported)` suffix. Soft-deleted templates are not exported. No notes, cards, media,
-  decks, or review history travel, and there is no schema change (main schema 45).
-- Plans are not part of Library JSON; the planning history remains in the originating library.
+  decks, or review history travel, and there is no schema change (main schema 48).
   The schema itself stays directly readable by other applications.
 
 ## Derived browser read model
@@ -825,12 +802,13 @@ Choice type to six choice fields, cleans its notes and option mirror, raises the
 (ADR 0128). `0044_long_note_tags` widens tag names and bumps to **42**. `0045_review_log_compact`
 gives `review_logs` its compact SQLite layout, merges the daily-statistics indexes, and
 bumps to **43** (ADR 0142). `0046_review_log_id_blob` stores the three connected review-log
-identifiers as 16-byte SQLite BLOBs and bumps to **44** (ADR 0144). `0047_content_recycle_bin` adds `deleted_reason` and `deletion_batch_id` to `notes` and `card_definitions`, indexes `(user_id, deleted_at)`, and bumps to **45** (ADR 0152). `0048_review_undo_snapshots` adds the internal undo snapshot table and bumps to **46** (ADR 0164). `0049_uworld_qbank` seeds the built-in Uworld Qbank note type and bumps to **47**. Each downgrade reverses
-its changes and
+identifiers as 16-byte SQLite BLOBs and bumps to **44** (ADR 0144). `0047_content_recycle_bin` adds `deleted_reason` and `deletion_batch_id` to `notes` and `card_definitions`, indexes `(user_id, deleted_at)`, and bumps to **45** (ADR 0152). `0048_review_undo_snapshots` adds the internal undo snapshot table and bumps to **46** (ADR 0164). `0049_uworld_qbank` seeds the built-in Uworld Qbank note type and bumps to **47**.
+`0050_retire_exam_planning` drops the six planning tables and bumps to **48** (ADR 0172).
+Each downgrade reverses its changes and
 restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 47);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 48);
 that constant must be bumped with each schema version. The desktop fast path additionally
 compares `alembic_version.version_num` with `EXPECTED_ALEMBIC_REVISION`, so that constant
 must be bumped with **every** revision, including data-only ones that do not change the

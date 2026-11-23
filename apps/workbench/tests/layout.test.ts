@@ -247,6 +247,33 @@ describe("layout persistence", () => {
     expect(migrated?.shell.activity).toBe("home");
   });
 
+  it("migrates a version 9 layout off the removed Planner activity and panel", () => {
+    const layout = defaultLayout();
+    const planner = {
+      id: "planner-1",
+      type: "planner",
+      title: "Planner",
+      config: { kind: "planner" },
+    };
+    const legacy = {
+      ...layout,
+      version: 9,
+      panels: [...layout.panels, planner],
+      activePanelId: "planner-1",
+      dockview: { grid: {}, panels: {} },
+      shell: { ...layout.shell, activity: "planner" },
+    };
+
+    const migrated = migrateLayout(legacy);
+
+    expect(migrated?.version).toBe(LAYOUT_VERSION);
+    expect(migrated?.panels).toHaveLength(1);
+    expect(migrated?.panels[0]?.type).toBe("welcome");
+    expect(migrated?.shell.activity).toBe("home");
+    expect(migrated?.activePanelId).toBe(layout.panels[0]?.id);
+    expect(migrated?.dockview).toBeNull();
+  });
+
   it("migrates a version 6 layout to one tab-free panel", () => {
     const layout = defaultLayout();
     const first = layout.panels[0];

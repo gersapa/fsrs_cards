@@ -9,6 +9,7 @@ date: "2026-11-05"
 
 - **Status:** Accepted
 - **Date:** 2026-11-05
+- **Amended by:** ADR 0172 (exam planning retired)
 - **Amends:** ADR 0079 (Today due buckets by study day).
 - **Related:** ADR 0045, ADR 0057, `docs/architecture/scheduling.md`,
   `docs/architecture/workbench.md`.

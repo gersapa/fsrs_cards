@@ -35,7 +35,6 @@ from fsrs_cards_api.infrastructure.content.models import (
 )
 from fsrs_cards_api.infrastructure.content.repositories import SqlDeckRepository
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards, review_logs
-from fsrs_cards_api.infrastructure.planning.models import revision_planned_reviews
 from fsrs_cards_api.infrastructure.reviews.models import (
     card_presentation_options,
     card_presentations,
@@ -694,7 +693,6 @@ class SqlRecycleBinRepository:
         self, user_id: UserId, card_ids: Sequence[UUID]
     ) -> None:
         for table in (
-            revision_planned_reviews,
             card_schedule_changes,
             group_members,
             card_priorities,

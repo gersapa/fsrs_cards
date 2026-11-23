@@ -218,7 +218,7 @@ test("the activity bar switches and collapses the sidebar without changing the p
     name: "Statistics",
     exact: true,
   });
-  const planner = activityBar.getByRole("button", { name: "Planner" });
+  const simulation = activityBar.getByRole("button", { name: "Simulation" });
 
   await expect(sidebar).toBeVisible();
   await expect(welcome).toBeVisible();
@@ -235,30 +235,30 @@ test("the activity bar switches and collapses the sidebar without changing the p
   await expect(statistics).toHaveAttribute("aria-current", "page");
   await expect(statistics).toHaveAttribute("aria-expanded", "true");
 
-  await planner.click();
+  await simulation.click();
   await expect(sidebar).toBeVisible();
-  await expect(sidebar.getByRole("heading", { name: "Planner" })).toBeVisible();
+  await expect(sidebar.getByRole("heading", { name: "Simulation" })).toBeVisible();
   await expect(welcome).toBeVisible();
   await expect(activityBar.locator('[aria-current="page"]')).toHaveCount(1);
 
   // Re-clicking the active icon only collapses; the selection stays current.
-  await planner.click();
+  await simulation.click();
   await expect(sidebar).toBeHidden();
   await expect(welcome).toBeVisible();
-  await expect(planner).toHaveAttribute("aria-current", "page");
-  await expect(planner).toHaveAttribute("aria-expanded", "false");
+  await expect(simulation).toHaveAttribute("aria-current", "page");
+  await expect(simulation).toHaveAttribute("aria-expanded", "false");
   await expect(activityBar.locator('[aria-current="page"]')).toHaveCount(1);
 
   // Re-clicking it again only expands; the pane is still untouched.
-  await planner.click();
+  await simulation.click();
   await expect(sidebar).toBeVisible();
-  await expect(sidebar.getByRole("heading", { name: "Planner" })).toBeVisible();
+  await expect(sidebar.getByRole("heading", { name: "Simulation" })).toBeVisible();
   await expect(welcome).toBeVisible();
-  await expect(page.getByTestId("planner-panel")).toHaveCount(0);
+  await expect(page.getByTestId("simulation-panel")).toHaveCount(0);
 
   // Only the sidebar's explicit opener changes the middle pane.
-  await openPanelFromSidebar(page, "Planner");
-  await expect(page.getByTestId("planner-panel")).toBeVisible();
+  await openPanelFromSidebar(page, "Simulation");
+  await expect(page.getByTestId("simulation-panel")).toBeVisible();
   await expect(welcome).toHaveCount(0);
 
   // The Notes shortcut is a pane action, not a second active activity.
@@ -273,7 +273,7 @@ test("the activity bar switches and collapses the sidebar without changing the p
     "page",
   );
   await expect(activityBar.locator('[aria-current="page"]')).toHaveCount(1);
-  await expect(planner).toHaveAttribute("aria-current", "page");
+  await expect(simulation).toHaveAttribute("aria-current", "page");
 
   // Switching to Statistics keeps the Notes pane and does not open Statistics.
   await statistics.click();

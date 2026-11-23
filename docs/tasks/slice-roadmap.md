@@ -7,7 +7,19 @@ date: "2026-11-22"
 
 # Slice Roadmap and Handoff
 
-## Current work — program complete (Phase 7 delivered)
+## Current work — Slice R1 delivered
+
+- **2026-11-22 — Retire exam_revision and the old exam planner (ADR 0172).** Removed the
+  `exam_revision` dependency, backend planning module and `/v1/plans*` API, six `revision_*`
+  tables (migration `0050`, schema **48**), Planner pane/help/layout support, and the
+  plan-driven Study Mode state. RSD now always defaults to today + 30; Study Mode keeps a
+  visible, disabled Exam option. The new `fsrs-exam-optimizer` is not yet a dependency; its
+  read-only planner pane is the next slice. Verification: `ci:backend` (1243 passed,
+  7 skipped), `ci:frontend`, migration round-trip, docs/help gates, and desktop smoke at
+  schema 48; the gated PostgreSQL suite was not run because `TEST_POSTGRES_URL` is unset.
+  Record: [2026-11-22-retire-exam-revision](slices/2026-11-22-retire-exam-revision.md).
+
+## Previous program — program complete (Phase 7 delivered)
 
 - **Status:** The workstream, E2E isolation, documentation, panel self-registration, and
   god-file program (Phases 0–7) is complete as of 2026-11-13. The final release gate passed:
@@ -3612,8 +3624,8 @@ Generated files: `docs/decisions/README.md`, the region between the `docs-index`
 `pnpm docs:generate` instead.
 
 CI is defined at `.github/workflows/ci.yml` (PR gate) and `.github/workflows/e2e.yml`
-(nightly/manual Playwright). It requires the three GitHub repositories, the
-`FSRS_FULL_*`/`EXAM_REVISION_*` repository variables, and `SIBLING_REPOS_TOKEN`; see
+(nightly/manual Playwright). It requires the two GitHub repositories, the `FSRS_FULL_*`
+repository variables, and `SIBLING_REPOS_TOKEN`; see
 `docs/SDLC-GOVERNANCE.md` §9.2. Until the variables and secret are configured and the first
 CI run is green, `pnpm ci:backend`, `pnpm ci:frontend`, and `pnpm ci:postgres` are the local
 gate.
@@ -4252,7 +4264,8 @@ The desktop packaging verification (2026-10-31):
 
 ## Guardrails
 
-- Never modify `fsrs-full`, `exam_revision`, or `learning-app`.
+- Never modify `fsrs-full` or `learning-app`; add `fsrs-exam-optimizer` when it becomes a
+  dependency.
 - Never reimplement FSRS math or planning logic.
 - Never fabricate reviews or plan writes into card state.
 - Desired retention is the only retention field; card-level always wins.

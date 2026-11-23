@@ -97,7 +97,6 @@ def parse_library_json(content: str) -> dict[str, Any]:
 
 
 def library_is_empty(session: Session, user_id: UserId) -> bool:
-    from fsrs_cards_api.infrastructure.planning.models import revision_plans
     from fsrs_cards_api.modules.content.service import DEFAULT_PRIORITY_LABELS
 
     for table in (
@@ -107,7 +106,6 @@ def library_is_empty(session: Session, user_id: UserId) -> bool:
         review_sessions,
         groups,
         weight_profiles,
-        revision_plans,
         tags,
     ):
         count = session.execute(

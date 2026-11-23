@@ -56,7 +56,7 @@ name a different integrator for that file.
 
 ## Active workstreams
 
-None. The profile-modal-dialogs workstream closed on 2026-11-20.
+None.
 
 ## Shared files and the integrator
 
@@ -109,6 +109,41 @@ release gate, not a per-session requirement.
 release sequence remain the integration baseline.
 
 ## Closed workstreams
+
+### WS-2026-11-22-retire-exam-revision
+
+- **Slice:** Retire exam_revision and the old exam planner (ADR 0172)
+- **Owner:** fsrs-cards-28
+- **Status:** closed
+- **Integrator:** fsrs-cards-28
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/`
+  - `apps/api/tests/`
+  - `apps/api/migrations/`
+  - `apps/api/pyproject.toml`
+  - `apps/api/uv.lock`
+  - `apps/workbench/src/`
+  - `apps/workbench/tests/`
+  - `apps/workbench/e2e/`
+  - `packages/api-client/`
+  - `apps/desktop/backend/fsrs_cards_api.spec`
+  - `scripts/`
+  - `deploy/Dockerfile`
+  - `deploy/README.md`
+  - `.github/actions/`
+  - `.github/workflows/`
+  - `docs/` except generated index regions and slice records
+  - `CLAUDE.md`
+  - `README.md`
+- **Shared files needed (no write):** none (single active workstream; self-integrated)
+- **Scoped verification:**
+  - `pnpm ci:backend`
+  - `pnpm ci:frontend`
+  - `pnpm docs:check`
+  - `uv run pytest tests/architecture/test_documentation.py tests/architecture/test_help_coverage.py -q`
+- **Integration request:** closed 2026-11-22. Backend 1243 passed / 7 skipped; frontend
+  gate green; migration round-trip and desktop smoke at schema 48; see
+  `docs/tasks/slices/2026-11-22-retire-exam-revision.md`.
 
 ### WS-2026-11-22-rsd-retention
 

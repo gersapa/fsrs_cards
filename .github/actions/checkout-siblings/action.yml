@@ -1,7 +1,7 @@
 name: Checkout sibling libraries
 description: >
-  Check out the pinned fsrs-full and exam_revision repositories into the layout expected
-  by apps/api (Kuremo/fsrs-full and Kuremo/exam_revision).
+  Check out the pinned fsrs-full repository into the layout expected by
+  apps/api (Kuremo/fsrs-full).
 
 inputs:
   fsrs_full_repository:
@@ -10,14 +10,8 @@ inputs:
   fsrs_full_ref:
     description: Commit SHA to check out for fsrs-full.
     required: true
-  exam_revision_repository:
-    description: GitHub repository for exam_revision, for example owner/exam_revision.
-    required: true
-  exam_revision_ref:
-    description: Commit SHA to check out for exam_revision.
-    required: true
   token:
-    description: Read-only token with access to both private sibling repositories.
+    description: Read-only token with access to the private fsrs-full repository.
     required: true
 
 runs:
@@ -28,13 +22,10 @@ runs:
       env:
         FSRS_FULL_REPOSITORY: ${{ inputs.fsrs_full_repository }}
         FSRS_FULL_REF: ${{ inputs.fsrs_full_ref }}
-        EXAM_REVISION_REPOSITORY: ${{ inputs.exam_revision_repository }}
-        EXAM_REVISION_REF: ${{ inputs.exam_revision_ref }}
         SIBLING_REPOS_TOKEN: ${{ inputs.token }}
       run: |
         set -euo pipefail
-        for name in FSRS_FULL_REPOSITORY FSRS_FULL_REF EXAM_REVISION_REPOSITORY \
-          EXAM_REVISION_REF SIBLING_REPOS_TOKEN; do
+        for name in FSRS_FULL_REPOSITORY FSRS_FULL_REF SIBLING_REPOS_TOKEN; do
           if [ -z "${!name:-}" ]; then
             echo "::error::Missing required repository variable or secret: $name"
             exit 1
@@ -47,14 +38,5 @@ runs:
         repository: ${{ inputs.fsrs_full_repository }}
         ref: ${{ inputs.fsrs_full_ref }}
         path: Kuremo/fsrs-full
-        token: ${{ inputs.token }}
-        persist-credentials: false
-
-    - name: Check out exam_revision
-      uses: actions/checkout@v4
-      with:
-        repository: ${{ inputs.exam_revision_repository }}
-        ref: ${{ inputs.exam_revision_ref }}
-        path: Kuremo/exam_revision
         token: ${{ inputs.token }}
         persist-credentials: false

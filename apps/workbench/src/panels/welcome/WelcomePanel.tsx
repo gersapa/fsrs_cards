@@ -36,19 +36,14 @@ export function WelcomePanel({ instance }: PanelProps) {
       <p className={styles.eyebrow}>{instance.title}</p>
       <h1 className={styles.title}>FSRS Cards</h1>
       <p className={styles.lead}>
-        A card-only spaced-repetition app with Anki-style notes and cards, exam-date planning,
+        A card-only spaced-repetition app with Anki-style notes and cards, FSRS scheduling,
         and multiple-choice reviews whose option positions change every repetition.
       </p>
       <div className={styles.status} role="status">
         <span className={health ? styles.ok : error ? styles.error : styles.pending}>
           {health ? "API connected" : error ? "API unavailable" : "Checking API…"}
         </span>
-        {health ? (
-          <span>
-            fsrs-core {health.fsrs_core_version} · exam_revision{" "}
-            {health.exam_revision_version}
-          </span>
-        ) : null}
+        {health ? <span>fsrs-core {health.fsrs_core_version}</span> : null}
         {error ? <span>{error}</span> : null}
       </div>
       <div className={styles.next}>
@@ -75,9 +70,8 @@ export function WelcomePanel({ instance }: PanelProps) {
       <footer className={styles.slice}>
         <h2>Current slice</h2>
         <p>
-          v1 is complete: sessions in every mode, exam plans with staleness decisions,
-          statistics by kind, settings, import/export, and a hosted bearer-auth API over
-          PostgreSQL. Plans never change scheduling state.
+          v1 is complete: sessions in every mode, statistics by kind, settings,
+          import/export, and a hosted bearer-auth API over PostgreSQL.
         </p>
       </footer>
     </section>

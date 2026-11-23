@@ -9,6 +9,7 @@ date: "2026-11-04"
 
 - **Status:** Accepted
 - **Date:** 2026-11-04
+- **Amended by:** ADR 0172 (exam planning retired)
 - **Related:** ADR 0006, ADR 0020, `docs/architecture/scheduling.md`,
   `docs/architecture/workbench.md`.
 

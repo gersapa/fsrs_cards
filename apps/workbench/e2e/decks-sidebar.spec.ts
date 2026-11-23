@@ -44,7 +44,6 @@ test("Decks surfaces help in the sidebar and deck actions menu", async ({
 
 test("the decks sidebar exposes Study Mode and its action list", async ({
   page,
-  request,
 }) => {
   const sidebar = await openDecks(page);
 
@@ -150,57 +149,30 @@ test("the decks sidebar exposes Study Mode and its action list", async ({
 
   // The fourth action is a disabled placeholder.
   await expect(sidebar.getByTestId("decks-action-more")).toBeDisabled();
-
-  // The Study Mode menu never changes queues; it is a stored preference.
-  await request.get(`/v1/plans/latest`);
 });
 
-test("Study Mode enables Exam once a plan exists", async ({ page, request }) => {
-  const latest = await request.get(`/v1/plans/latest`);
-  const existing = (await latest.json()) as unknown | null;
+test("Study Mode keeps Exam dormant until the optimizer ships", async ({
+  page,
+}) => {
+  const planRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/v1/plans")) {
+      planRequests.push(request.url());
+    }
+  });
 
   const sidebar = await openDecks(page);
   const mode = sidebar.getByTestId("study-mode-button");
   await mode.click();
   const exam = sidebar.getByTestId("study-mode-exam");
-  if (existing === null) {
-    await expect(exam).toBeDisabled();
-    await expect(sidebar.getByTestId("study-mode-menu")).toContainText(
-      "Set a study plan in Planner to enable",
-    );
-
-    const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
-      deck_id: string;
-    }>;
-    const deck = decks[0]!;
-    const create = await request.post(`/v1/plans`, {
-      data: {
-        target_at: new Date(Date.now() + 7 * 86_400_000).toISOString(),
-        target_timezone: "UTC",
-        label: `Study mode plan ${Date.now()}`,
-        scope: { deck_ids: [deck.deck_id], include_new_cards: true },
-      },
-    });
-    expect(create.ok()).toBeTruthy();
-    await mode.click();
-    await mode.click();
-    await expect(exam).toBeEnabled();
-  } else {
-    await expect(exam).toBeEnabled();
-  }
-
-  await exam.click();
-  await expect(mode).toContainText("Exam optimized");
-  await page.reload();
-  const reloaded = page.getByTestId("contextual-sidebar");
-  await expect(reloaded.getByTestId("study-mode-button")).toContainText(
-    "Exam optimized",
+  await expect(exam).toBeDisabled();
+  await expect(sidebar.getByTestId("study-mode-menu")).toContainText(
+    "Exam-optimized review is coming soon.",
   );
-  await reloaded.getByTestId("study-mode-button").click();
-  await reloaded.getByRole("menuitemradio", { name: /SRS optimized/ }).click();
-  await expect(
-    reloaded.getByTestId("study-mode-button"),
-  ).toContainText("SRS optimized");
+
+  await sidebar.getByRole("menuitemradio", { name: /SRS optimized/ }).click();
+  await expect(mode).toContainText("SRS optimized");
+  expect(planRequests).toEqual([]);
 });
 
 test("the sidebar sections collapse, resize, and remember their state", async ({

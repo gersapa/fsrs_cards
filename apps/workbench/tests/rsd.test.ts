@@ -84,12 +84,8 @@ describe("RSD condition", () => {
     });
   });
 
-  it("defaults to the plan date, else today + 30", () => {
+  it("defaults to today + 30", () => {
     const now = new Date(2026, 10, 21, 9, 0, 0);
-    expect(defaultRsdDate(null, now)).toBe("2026-12-21");
-    expect(defaultRsdDate("not-a-date", now)).toBe("2026-12-21");
-    expect(defaultRsdDate("2027-03-05T09:00:00Z", now)).toMatch(
-      /^2027-03-0[45]$/,
-    );
+    expect(defaultRsdDate(now)).toBe("2026-12-21");
   });
 });

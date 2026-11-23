@@ -1,30 +1,28 @@
 ---
-title: "Scheduling and Planning"
+title: "Scheduling"
 summary: "Memory scheduling and parameter optimization — fsrs-full (import package fsrscore). Decides when a card is due and owns stability, difficulty, state, reps,…"
 status: "Active"
 date: "2026-11-18"
 ---
 
-# Scheduling and Planning
+# Scheduling
 
-- **Status:** Architecture of record for memory scheduling, deadline planning, the
-  sessionless review stream, composable sets, weighted/ahead/filtered review, and daily
-  accounting. Current slice state lives in `docs/tasks/slice-roadmap.md`. Group/session
-  retention precedence and plan-aware daily session shaping remain pending (G-002).
+- **Status:** Architecture of record for memory scheduling, the sessionless review stream,
+  composable sets, weighted/ahead/filtered review, and daily accounting. Current slice state
+  lives in `docs/tasks/slice-roadmap.md`. Group/session retention precedence remains pending
+  (G-002); exam planning is retired until the new optimizer lands.
 - **Date:** 2026-11-18
 
-## Three separate responsibilities
+## Responsibilities
 
 1. **Memory scheduling and parameter optimization** — `fsrs-full` (import package
    `fsrs_core`). Decides when a card is due and owns stability, difficulty, state, reps,
    lapses, review logs, and the preset optimizer.
-2. **Deadline planning** — `exam_revision`. Decides which cards to present on which day
-   for a target date, and reports achievable recall.
-3. **Incremental reading** — not implemented and out of scope. There is no article or
+2. **Incremental reading** — not implemented and out of scope. There is no article or
    extract scheduler in this product.
 
-Planning never writes memory state; memory scheduling never knows about exams. A session
-may be shaped by a plan, but a real review always goes through `ReviewService`.
+Exam planning was removed with the `exam_revision` integration (ADR 0172). A future
+`fsrs-exam-optimizer` will own it; real reviews still go through `ReviewService`.
 
 ## Memory scheduling
 
@@ -86,41 +84,6 @@ The app uses the schedule and upstream forecasts and the retention grid through
 `modules/simulation/` and the Simulation panel (ADR 0109); they never write cards, review
 logs, presets, or settings. The scoped wrapper, endpoints, panel, and dependency/pin notes
 are in [Simulation](simulation.md).
-
-## Deadline planning
-
-Integration rules, data mapping, capacity precedence, persistence, workbench
-defaults, and verification are owned by this repository and documented in
-[exam_revision integration](exam-revision-integration.md).
-
-Implemented in slice 7:
-
-- The app implements `PlanningReader` and `PlanRepository` over SQLite. Scope supports
-  preset ids, card ids, tags, deck subtrees, exclusions, and optional NEW inclusion.
-- `Planner.generate_plan` is read-only; the service saves `result.plan`. `replan` reads
-  actual logs/capacity observations and returns a new append-only version with a diff. The
-  full `PlanRequest` and `Plan` are stored as versioned JSON alongside normalized rows.
-- The window is specified by a start date or by a count of days before the exam; the
-  count derives the start so the window ends the day before the target study day
-  (`include_target_day` keeps the library's "end on the target" meaning). Capacity is
-  declared (minutes/reviews per day) or learned from review history with confidence.
-  Rest days are entered as `blackout_before_target_days` and resolved to the trailing
-  concrete days of that window; a count that is not fewer than the window is rejected
-  with a 422. The workbench keeps the start date and days-available fields in sync
-  through the read-only `POST /v1/plans/window` preview, which resolves the pair from the
-  user's settings calendar and returns the target study day; the frontend never derives
-  study days itself. Feasibility reports expected mean, gap, warnings, and options; the
-  all-good bound is labeled separately and never presented as the expected result.
-- Plans never write cards, `due`, or review logs. Plan adjustments are separate rows.
-- ADR 0020 chooses **plan-first**: plan coverage for a day precedes user priority, which
-  orders within the planned day and fills spare capacity. Daily queue wiring uses this rule
-  when the planner shapes a session.
-- Staleness: a filtered review always marks the latest plan stale; an ahead review marks it
-  stale when the card is outside plan scope or its original due study day differs from the
-  earliest planned day. The plan row records `stale_at`, `stale_reason`, and
-  `stale_resolution`; the user chooses continue (stays stale) or replan (new version clears
-  it). No automatic replan.
-
 
 ## Sessions and the queue
 
@@ -223,9 +186,9 @@ Ordinary review is sessionless:
   allowances and the statistics kind breakdown afterward. Deleted sessions are frozen: the
   bin read skips reconciliation. There is no automatic purge.
 
-Still pending: group/session retention precedence and plan-aware daily session shaping.
-The Decks sidebar's **Exam optimized** Study Mode is a stored selector only; it does not
-shape queues or scheduling until that plan-aware slice lands (ADR 0056).
+Still pending: group/session retention precedence. The Decks sidebar's **Exam optimized**
+Study Mode remains visible but disabled until the new exam optimizer ships; SRS-optimized
+review owns the queues (ADR 0056, ADR 0172).
 
 ### Weighted review (slice 5)
 
@@ -285,9 +248,7 @@ shape queues or scheduling until that plan-aware slice lands (ADR 0056).
 - Priority is app-owned and never changes FSRS state. Desired retention is resolved
   app-side into one scalar and passed as `deck_retention_override` on submit, preview, and
   reschedule (ADR 0013).
-- Review submission still calls `ReviewService` with the real timestamp. Planning
-  postponement and advancement are planning adjustments stored in planning tables, not
-  changes to `cards.due`.
+- Review submission still calls `ReviewService` with the real timestamp.
 - The **card-level Reschedule** action is separate: `POST /v1/cards/{id}/reschedule`
   sets an absolute study day (`days` from today or `date`), moves only `cards.due`, and
   keeps stability, difficulty, steps, and review logs untouched; it also unburied the
@@ -296,8 +257,6 @@ shape queues or scheduling until that plan-aware slice lands (ADR 0056).
   moves append one `card_schedule_changes` event; only postponed increments the per-card
   `postponed_count` that the Browser projects. Automatically adjusting priority from that
   count is pending resolution (ADR 0091).
-- An active plan can shape the session, but ahead/filtered reviews outside the plan mark it
-  stale; the user chooses replan or continue (ADR 0019).
 
 ## Daily-limit accounting
 
@@ -318,6 +277,4 @@ shape queues or scheduling until that plan-aware slice lands (ADR 0056).
 - Study day = local date, shifted back one day when the local hour is before
   `day_start_hour`.
 - DST gaps/overlaps follow `StudyCalendar`; a 23h or 25h day is one study-day step.
-- The planner's `session_time_local` must map to the requested study day under the user's
-  settings, or the request is rejected.
 - Tests must cover DST transitions and non-hour offsets when scheduling code changes.

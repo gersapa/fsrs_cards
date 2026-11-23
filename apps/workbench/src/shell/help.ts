@@ -12,7 +12,6 @@ export type HelpTopic =
   | "decks"
   | "history"
   | "fast-add"
-  | "planner"
   | "statistics"
   | "settings"
   | "note-types"

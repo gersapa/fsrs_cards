@@ -67,7 +67,6 @@ SHARED_SECTIONS = (
     "browser_settings",
     "suggestion_settings",
     "weight_profiles",
-    "revision_capacity_observations",
 )
 
 NOTE_SECTIONS = ("notes", "note_options", "card_definitions")
@@ -85,11 +84,6 @@ CROSS_SECTIONS = (
     "groups",
     "review_sessions",
     "review_session_items",
-    "revision_plans",
-    "revision_plan_versions",
-    "revision_plan_days",
-    "revision_planned_reviews",
-    "revision_plan_adjustments",
     "assistant_proposal_batches",
     "assistant_proposal_items",
     "assistant_proposal_events",
@@ -570,36 +564,6 @@ def _select_cross_rows(
         chosen["review_session_items"] = [
             item for session_id in kept_sessions for item in items_by_session.get(session_id, [])
         ]
-    version_plan = {
-        str(row.get("version_id") or ""): str(row.get("plan_id") or "")
-        for row in source.sections.get("revision_plan_versions", [])
-    }
-    planned_by_version: dict[str, list[dict[str, Any]]] = {}
-    for row in source.sections.get("revision_planned_reviews", []):
-        planned_by_version.setdefault(str(row.get("version_id") or ""), []).append(row)
-    plan_cards: dict[str, set[str]] = {}
-    for version_id, plan_id in version_plan.items():
-        plan_cards.setdefault(plan_id, set()).update(
-            str(row.get("card_id") or "") for row in planned_by_version.get(version_id, [])
-        )
-    kept_plans = {plan_id for plan_id, cards in plan_cards.items() if cards and cards <= card_ids}
-    kept_versions = {
-        version_id for version_id, plan_id in version_plan.items() if plan_id in kept_plans
-    }
-    for name in (
-        "revision_plans",
-        "revision_plan_versions",
-        "revision_plan_days",
-        "revision_planned_reviews",
-        "revision_plan_adjustments",
-    ):
-        rows = source.sections.get(name, [])
-        if name == "revision_plans":
-            selected = [row for row in rows if str(row.get("plan_id") or "") in kept_plans]
-        else:
-            selected = [row for row in rows if str(row.get("version_id") or "") in kept_versions]
-        if selected:
-            chosen[name] = selected
     batches = []
     items_by_batch: dict[str, list[dict[str, Any]]] = {}
     for row in source.sections.get("assistant_proposal_items", []):
@@ -625,7 +589,7 @@ def _select_cross_rows(
             for event in source.sections.get("assistant_proposal_events", [])
             if str(event.get("batch_id") or "") in kept_batches
         ]
-    for name in ("groups", "review_sessions", "revision_plans", "assistant_proposal_batches"):
+    for name in ("groups", "review_sessions", "assistant_proposal_batches"):
         total = len(source.sections.get(name, []))
         kept = len(chosen.get(name, []))
         if total > kept:

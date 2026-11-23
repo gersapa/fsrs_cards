@@ -1047,24 +1047,6 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     };
   }, [client, refreshToken]);
 
-  // The default RSD target is the active exam plan's date when one exists.
-  useEffect(() => {
-    let mounted = true;
-    client
-      .getLatestPlan()
-      .then((plan) => {
-        if (mounted) {
-          setRsdDefault(defaultRsdDate(plan?.target_at));
-        }
-      })
-      .catch(() => {
-        // Keep today + 30 as the default.
-      });
-    return () => {
-      mounted = false;
-    };
-  }, [client]);
-
   // Clearing the RSD date drops an RSD sort back to the previous order.
   useEffect(() => {
     if (

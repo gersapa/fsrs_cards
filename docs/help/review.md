@@ -14,9 +14,8 @@ saved session.
 ## Starting a review
 
 - **Decks sidebar:** click a deck's New, Learn, or Due count to start studying
-  that queue. The sidebar's Study Mode control chooses SRS-optimized mode;
-  Exam-optimized mode needs a plan in the Planner and does not change the queue
-  yet.
+  that queue. The sidebar's Study Mode control shows SRS-optimized mode;
+  Exam-optimized mode remains disabled until the new exam optimizer is available.
 - **Overview:** **Study Now** starts the selected deck.
 - **Browse:** select cards and choose **Review set now**. The set can be resumed
   later from Session History.

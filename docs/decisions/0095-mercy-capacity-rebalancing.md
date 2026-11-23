@@ -9,6 +9,7 @@ date: "2026-11-06"
 
 - **Status:** Accepted
 - **Date:** 2026-11-06
+- **Amended by:** ADR 0172 (exam planning retired)
 - **Amends:** ADR 0018 (daily-limit accounting), ADR 0091 (Pos semantics), ADR 0093
   (the deferred mercy note)
 - **Related:** ADR 0012 (priority), ADR 0013 (retention scopes), ADR 0019 (plan

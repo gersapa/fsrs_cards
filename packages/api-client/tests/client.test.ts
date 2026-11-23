@@ -10,7 +10,6 @@ describe("createFsrsCardsClient", () => {
           status: "ok",
           database: "ok",
           fsrs_core_version: "0.1.0",
-          exam_revision_version: "0.1.0",
           library_file: "data/library.sqlite",
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
@@ -86,50 +85,6 @@ describe("createFsrsCardsClient", () => {
           deck_id: "deck-1",
           fields: { front: "Q", back: "A" },
           priority: 3,
-        }),
-      }),
-    );
-  });
-
-  it("creates plans with a derived start and a trailing blackout count", async () => {
-    const fetchMock = vi.fn(async () =>
-      new Response(JSON.stringify({ plan_id: "plan-1" }), {
-        status: 201,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
-    const client = createFsrsCardsClient({
-      fetch: fetchMock as unknown as typeof fetch,
-    });
-
-    await client.createPlan({
-      target_at: "2026-11-20T09:00:00Z",
-      target_timezone: "UTC",
-      start_day: null,
-      available_days: 30,
-      blackout_before_target_days: 2,
-      target_retention: 0.9,
-      include_target_day: false,
-      time_per_day_minutes: 60,
-      session_time_local: "09:00",
-      allow_second_pass: true,
-    });
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/plans",
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({
-          target_at: "2026-11-20T09:00:00Z",
-          target_timezone: "UTC",
-          start_day: null,
-          available_days: 30,
-          blackout_before_target_days: 2,
-          target_retention: 0.9,
-          include_target_day: false,
-          time_per_day_minutes: 60,
-          session_time_local: "09:00",
-          allow_second_pass: true,
         }),
       }),
     );
@@ -272,45 +227,6 @@ describe("createFsrsCardsClient", () => {
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ parent_id: null, position: 1 }),
-      }),
-    );
-  });
-
-  it("resolves a plan window without creating a plan", async () => {
-    const fetchMock = vi.fn(async () =>
-      new Response(
-        JSON.stringify({
-          target_day: "2026-11-20",
-          start_day: "2026-11-10",
-          available_days: 10,
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
-    const client = createFsrsCardsClient({
-      fetch: fetchMock as unknown as typeof fetch,
-    });
-
-    const window = await client.resolvePlanWindow({
-      target_at: "2026-11-20T09:00:00Z",
-      available_days: 10,
-      include_target_day: false,
-    });
-
-    expect(window).toEqual({
-      target_day: "2026-11-20",
-      start_day: "2026-11-10",
-      available_days: 10,
-    });
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/plans/window",
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({
-          target_at: "2026-11-20T09:00:00Z",
-          available_days: 10,
-          include_target_day: false,
-        }),
       }),
     );
   });
@@ -2066,7 +1982,6 @@ describe("bulk card action methods", () => {
           status: "ok",
           database: "ok",
           fsrs_core_version: "0.2.0",
-          exam_revision_version: "0.2.0",
           library_file: "data/library.sqlite",
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
