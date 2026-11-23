@@ -1036,6 +1036,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/exam-plans/{plan_id}/rolling-replan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rolling Replan Exam Plan */
+        post: operations["rolling_replan_exam_plan_v1_exam_plans__plan_id__rolling_replan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/export/cards-table": {
         parameters: {
             query?: never;
@@ -8087,6 +8104,26 @@ export interface components {
             /** Total Time Ms */
             total_time_ms: number;
         };
+        /** RollingReplanSchema */
+        RollingReplanSchema: {
+            /**
+             * Evaluation Rollouts
+             * @default 10
+             */
+            evaluation_rollouts: number;
+            /**
+             * Evaluation Seed
+             * @default 0
+             */
+            evaluation_seed: number;
+            /**
+             * Search Rollouts
+             * @default 1
+             */
+            search_rollouts: number;
+            /** Search Seed */
+            search_seed?: number | null;
+        };
         /**
          * RsdScopeSchema
          * @description The optional RSD condition carried by session and export scopes.
@@ -11148,6 +11185,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamPlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rolling_replan_exam_plan_v1_exam_plans__plan_id__rolling_replan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RollingReplanSchema"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             201: {

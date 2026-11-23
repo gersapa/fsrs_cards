@@ -110,6 +110,26 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-11-23-rolling-replan
+
+- **Slice:** Manual rolling replan from real reviews (ADR 0176)
+- **Owner:** fsrs-cards-28
+- **Status:** closed
+- **Integrator:** fsrs-cards-28
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/rolling.py`
+  - `apps/api/src/fsrs_cards_api/modules/exam_planning/`
+  - `apps/api/tests/integration/exam_planning/`
+  - `apps/workbench/src/panels/examPlanner/`
+  - `packages/api-client/`
+  - `docs/`
+- **Shared files needed (no write):** none (single active workstream; self-integrated)
+- **Scoped verification:**
+  - `pnpm ci:backend`
+  - `pnpm ci:frontend`
+  - `pnpm docs:check`
+- **Integration request:** closed 2026-11-23; see the slice record.
+
 ### WS-2026-11-23-advisory-exam-plan-store
 
 - **Slice:** Advisory exam plan store, API, and pane (ADR 0175)

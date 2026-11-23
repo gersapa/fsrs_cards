@@ -14,9 +14,15 @@ test("creates and replans an advisory exam plan", async ({ page }) => {
   await expect(result).toBeVisible({ timeout: 30_000 });
   await expect(result).toContainText("feasible");
 
-  await panel.getByRole("button", { name: "Replan" }).click();
+  await panel.getByRole("button", { name: "Replan", exact: true }).click();
   await expect(
     panel.getByText("Replanned from the current card state."),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(result).toContainText("feasible");
+
+  await panel.getByRole("button", { name: "Rolling replan", exact: true }).click();
+  await expect(
+    panel.getByText("Rolling replan used the real reviews since this plan was made."),
   ).toBeVisible({ timeout: 30_000 });
   await expect(result).toContainText("feasible");
 });

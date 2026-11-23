@@ -168,6 +168,7 @@ export type SimulationRetentionRequest = Schemas["SimulationRetentionRequest"];
 export type SimulationRetentionOut = Schemas["SimulationRetentionOut"];
 export type ExamPlanScope = Schemas["ExamPlanScopeSchema"];
 export type CreateExamPlan = Schemas["CreateExamPlanSchema"];
+export type RollingReplan = Schemas["RollingReplanSchema"];
 export type ExamPlanOut = Schemas["ExamPlanOut"];
 export type PresentationOut = Schemas["PresentationOut"];
 export type ServePresentation = Schemas["ServePresentationSchema"];
@@ -697,6 +698,10 @@ export interface FsrsCardsClient {
   getLatestExamPlan(): Promise<ExamPlanOut | null>;
   getExamPlan(planId: string): Promise<ExamPlanOut>;
   replanExamPlan(planId: string): Promise<ExamPlanOut>;
+  rollingReplanExamPlan(
+    planId: string,
+    body?: Partial<RollingReplan>,
+  ): Promise<ExamPlanOut>;
 
   servePresentation(body: ServePresentation): Promise<PresentationOut>;
   getPresentation(presentationId: string): Promise<PresentationOut>;
@@ -1670,6 +1675,16 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<ExamPlanOut>(`/v1/exam-plans/${planId}/replan`, {
         method: "POST",
       }),
+    rollingReplanExamPlan: (planId, body = {}) =>
+      call<ExamPlanOut>(
+        `/v1/exam-plans/${planId}/rolling-replan`,
+        jsonBody("POST", {
+          evaluation_rollouts: body.evaluation_rollouts ?? 10,
+          evaluation_seed: body.evaluation_seed ?? 0,
+          search_rollouts: body.search_rollouts ?? 1,
+          search_seed: body.search_seed ?? null,
+        }),
+      ),
 
     servePresentation: (body) =>
       call<PresentationOut>("/v1/presentations", jsonBody("POST", body)),

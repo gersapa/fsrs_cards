@@ -27,6 +27,8 @@ command palette.
 
 Choose **Create plan**. The newest plan is kept as the active advisory plan. **Replan**
 rebuilds it from the current card state and marks the previous plan superseded.
+**Rolling replan** does the same while subtracting the real reviews you have submitted since
+the plan was created; completed reviews are never replayed.
 
 ## Reading the result
 

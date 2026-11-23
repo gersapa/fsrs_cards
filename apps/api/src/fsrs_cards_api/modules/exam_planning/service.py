@@ -14,11 +14,13 @@ from fsrs_cards_api.infrastructure.exam_optimizer import (
     ExamOptimizerError,
     ExamPlanRequest,
     ExamPlanView,
+    PolicyComparisonOptions,
     ScenarioInvalid,
     SnapshotScope,
     SnapshotUnavailable,
     optimize_for_user,
     read_user_settings,
+    rolling_replan_for_user,
 )
 from fsrs_cards_api.infrastructure.exam_planning import (
     ExamPlanRecord,
@@ -67,6 +69,53 @@ class ExamPlanService:
             supersedes_plan_id=previous.plan_id,
             previous_plan_id=previous.plan_id,
         )
+
+    def rolling_replan(
+        self,
+        user_id: UserId,
+        plan_id: UUID,
+        *,
+        options: PolicyComparisonOptions | None = None,
+    ) -> ExamPlanRecord:
+        previous = self._repository.get(user_id, plan_id)
+        if previous is None:
+            raise ExamPlanNotFound(plan_id)
+        if previous.superseded_at is not None:
+            raise ExamPlanRequestInvalid("The plan has already been superseded.")
+        now = self._clock.now_utc()
+        request = _request_from_payload(
+            previous.request,
+            scenario_id=str(uuid4()),
+            plan_start_at=now,
+        )
+        try:
+            view = rolling_replan_for_user(
+                self._session_factory,
+                user_id,
+                request,
+                now=now,
+                since=previous.created_at,
+                existing_plan_id=previous.plan_id,
+                options=options,
+            )
+        except (ExamOptimizerError, SnapshotUnavailable, ScenarioInvalid) as exc:
+            raise ExamPlanRequestInvalid(str(exc)) from exc
+        settings = read_user_settings(self._session_factory, user_id)
+        record = _record(
+            user_id,
+            view,
+            request,
+            time_zone=settings.timezone,
+            now=now,
+            supersedes_plan_id=previous.plan_id,
+            optimizer_override="rolling",
+        )
+        self._repository.supersede_and_save(
+            user_id,
+            previous.plan_id,
+            record,
+        )
+        return record
 
     def latest(self, user_id: UserId) -> ExamPlanRecord | None:
         return self._repository.latest(user_id)
@@ -151,6 +200,7 @@ def _record(
     time_zone: str,
     now: datetime,
     supersedes_plan_id: UUID | None,
+    optimizer_override: str | None = None,
 ) -> ExamPlanRecord:
     return ExamPlanRecord(
         plan_id=uuid4(),
@@ -159,7 +209,7 @@ def _record(
         exam_at=request.exam_at,
         plan_start_at=request.plan_start_at,
         time_zone=time_zone,
-        optimizer=request.optimizer,
+        optimizer=optimizer_override or request.optimizer,
         daily_attempt_cap=(
             None
             if request.daily_attempt_caps is not None

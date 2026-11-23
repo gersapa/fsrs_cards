@@ -58,7 +58,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 175 accepted records, numbered 0001–0175.
+- [ADR index](decisions/README.md) — 176 accepted records, numbered 0001–0176.
 
 ## Online help
 
@@ -90,6 +90,7 @@ authority.
 
 ## Slice records
 
+- [Manual rolling replan from real reviews](tasks/slices/2026-11-23-rolling-replan.md) — Build a ProgressLedger from review logs and expose an explicit rolling-replan endpoint and pane action; completed reviews are never replayed, and the plan stays advisory.
 - [Read-only four-policy shadow comparison](tasks/slices/2026-11-23-exam-optimizer-shadow-comparison.md) — Expose compare_for_user over the app snapshot so the four-policy comparison can run without a route, pane, persistence, or review-path change.
 - [Read-only fsrs-exam-optimizer adapter](tasks/slices/2026-11-23-exam-optimizer-adapter.md) — Add the optimizer as an editable dependency behind one app-owned adapter that builds read-only snapshots and scenarios; Gate 2 proves a valid snapshot and a feasible greedy plan with zero writes.
 - [Advisory exam plan store, API, and pane](tasks/slices/2026-11-23-advisory-exam-plan-store.md) — Persist immutable optimizer results in exam_plans, expose /v1/exam-plans, and add an Exam planner pane; plans stay advisory and never change queues or scheduling state.
