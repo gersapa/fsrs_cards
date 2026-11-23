@@ -77,7 +77,7 @@ Modules are created only when a slice uses them:
 | `health` | Liveness plus dependency/database versions (implemented). |
 | `fsrs_store` (infrastructure) | SQLite implementation of the `fsrs_core` persistence ports (implemented). |
 | `exam_optimizer` (infrastructure) | Read-only snapshot/scenario/result adapter over `fsrs_exam_optimizer` (implemented, ADR 0174). |
-| `exam_planning` | Advisory exam-plan service, `/v1/exam-plans` API, and the app-owned `exam_plans` snapshot store; the pane is read-only (implemented, ADR 0175). |
+| `exam_planning` | Advisory exam-plan service, `/v1/exam-plans` API, app-owned `exam_plans` snapshot store, and manual rolling replan from real reviews; the pane is read-only (implemented, ADRs 0175–0176). |
 | `content` | Note types, notes, card bindings (`card_definitions`), decks, priorities, groups, retention overrides, weight profiles (implemented). |
 | `recycle_bin` | Content Recycle Bin over soft-deleted notes and cards: filtered/paged listing, batch restore by deletion batch, and the user-confirmed permanent purge that also erases review history (implemented, ADR 0152). |
 | `media` | `library.media.sqlite` metadata plus the content-addressed `library.media/` blob folder: image/video/audio signature validation and metadata probing, per-user SHA-256 dedupe, friendly storage names and index, authenticated content bytes, note usage and used-by references via the content service, filtered/sorted/paged library listing, and unused-only deletion (implemented, ADRs 0105/0110/0116/0129). |

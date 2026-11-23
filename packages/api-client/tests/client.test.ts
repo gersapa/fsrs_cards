@@ -179,6 +179,10 @@ describe("createFsrsCardsClient", () => {
       optimizer: "greedy",
     });
     await client.replanExamPlan("plan-1");
+    await client.rollingReplanExamPlan("plan-1", {
+      evaluation_rollouts: 5,
+      search_rollouts: 1,
+    });
 
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
@@ -189,6 +193,19 @@ describe("createFsrsCardsClient", () => {
       2,
       "/api/v1/exam-plans/plan-1/replan",
       expect.objectContaining({ method: "POST" }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      "/api/v1/exam-plans/plan-1/rolling-replan",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          evaluation_rollouts: 5,
+          evaluation_seed: 0,
+          search_rollouts: 1,
+          search_seed: null,
+        }),
+      }),
     );
   });
 

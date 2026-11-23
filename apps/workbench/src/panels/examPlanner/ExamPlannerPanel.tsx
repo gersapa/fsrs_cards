@@ -101,6 +101,27 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
     }
   }, [client, plan]);
 
+  const rollingReplan = useCallback(async () => {
+    if (plan === null) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const next = await client.rollingReplanExamPlan(plan.plan_id, {
+        evaluation_rollouts: 10,
+        search_rollouts: 1,
+      });
+      setPlan(next);
+      setMessage("Rolling replan used the real reviews since this plan was made.");
+    } catch (caught) {
+      setError(errorText(caught));
+    } finally {
+      setBusy(false);
+    }
+  }, [client, plan]);
+
   const summary = plan === null ? null : summarizePlan(plan);
 
   return (
@@ -187,6 +208,14 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
             disabled={busy || plan === null}
           >
             Replan
+          </button>
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={() => void rollingReplan()}
+            disabled={busy || plan === null}
+          >
+            Rolling replan
           </button>
         </div>
       </form>

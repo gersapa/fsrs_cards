@@ -36,6 +36,13 @@ class CreateExamPlanSchema(BaseModel):
     scope: ExamPlanScopeSchema = Field(default_factory=ExamPlanScopeSchema)
 
 
+class RollingReplanSchema(BaseModel):
+    evaluation_rollouts: int = Field(default=10, ge=1, le=1000)
+    search_rollouts: int = Field(default=1, ge=1, le=20)
+    search_seed: int | None = Field(default=None, ge=0)
+    evaluation_seed: int = Field(default=0, ge=0)
+
+
 class ExamPlanActionOut(BaseModel):
     card_id: str
     priority: int

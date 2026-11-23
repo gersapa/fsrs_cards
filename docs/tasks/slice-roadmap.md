@@ -7,8 +7,18 @@ date: "2026-11-22"
 
 # Slice Roadmap and Handoff
 
-## Current work — Slice R2b delivered
+## Current work — Slice R3a delivered
 
+- **2026-11-23 — Manual rolling replan from real reviews (ADR 0176).** Added a
+  `ProgressLedger` built from `review_logs` since plan creation and
+  `POST /v1/exam-plans/{id}/rolling-replan`. It runs the optimizer's SLICE-10 rolling
+  replan, maps the `FULLY_OPTIMIZED` result into the plan view, persists a new
+  `optimizer = "rolling"` snapshot, and supersedes the previous row. The pane has a
+  **Rolling replan** action. No automatic replan, queue, Study Mode, or live budget
+  change. Verification: `ci:backend` (1251 passed, 7 skipped), `ci:frontend`, rolling E2E,
+  docs gates, desktop smoke at schema 49; optimizer pin
+  `d812ba8` (SLICE-10D, `replan_at`). Record:
+  [2026-11-23-rolling-replan](slices/2026-11-23-rolling-replan.md).
 - **2026-11-23 — Advisory exam plan store, API, and pane (ADR 0175).** Added the
   app-owned `exam_plans` snapshot table (migration `0051`, schema **49**), the
   `/v1/exam-plans` create/latest/get/replan API, and an **Exam planner** pane with greedy

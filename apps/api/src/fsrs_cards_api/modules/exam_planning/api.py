@@ -7,6 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
 
+from fsrs_cards_api.infrastructure.exam_optimizer import PolicyComparisonOptions
 from fsrs_cards_api.modules.exam_planning.models import (
     CreateExamPlanCommand,
     ExamPlanScopeCommand,
@@ -14,6 +15,7 @@ from fsrs_cards_api.modules.exam_planning.models import (
 from fsrs_cards_api.modules.exam_planning.schemas import (
     CreateExamPlanSchema,
     ExamPlanOut,
+    RollingReplanSchema,
     exam_plan_out,
 )
 from fsrs_cards_api.modules.exam_planning.service import ExamPlanService
@@ -89,3 +91,29 @@ def replan_exam_plan(
     service: ServiceDep,
 ) -> ExamPlanOut:
     return exam_plan_out(service.replan(user, plan_id))
+
+
+@router.post(
+    "/{plan_id}/rolling-replan",
+    response_model=ExamPlanOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def rolling_replan_exam_plan(
+    plan_id: UUID,
+    user: LocalUserDep,
+    service: ServiceDep,
+    payload: RollingReplanSchema | None = None,
+) -> ExamPlanOut:
+    options = (
+        None
+        if payload is None
+        else PolicyComparisonOptions(
+            evaluation_rollouts=payload.evaluation_rollouts,
+            search_rollouts=payload.search_rollouts,
+            search_seed=payload.search_seed,
+            evaluation_seed=payload.evaluation_seed,
+        )
+    )
+    return exam_plan_out(
+        service.rolling_replan(user, plan_id, options=options)
+    )

@@ -92,6 +92,42 @@ def test_create_latest_get_and_replan(
     assert _rows(context) == before
 
 
+def test_rolling_replan_uses_real_reviews(
+    context: AppContext,
+    client: TestClient,
+) -> None:
+    card_id = _reviewed_card(client)
+    exam_at = context.clock.now_utc() + timedelta(days=10)
+    created = client.post(
+        "/v1/exam-plans",
+        json={"exam_at": exam_at.isoformat(), "optimizer": "greedy"},
+    )
+    assert created.status_code == 201, created.text
+    plan = created.json()
+
+    reviewed = client.post(
+        "/v1/reviews",
+        json={"session_id": None, "card_id": str(card_id), "rating": 3},
+    )
+    assert reviewed.status_code == 200, reviewed.text
+    before = _rows(context)
+
+    rolled = client.post(
+        f"/v1/exam-plans/{plan['plan_id']}/rolling-replan",
+        json={"evaluation_rollouts": 5, "search_rollouts": 1},
+    )
+    assert rolled.status_code == 201, rolled.text
+    newer = rolled.json()
+    assert newer["optimizer"] == "rolling"
+    assert newer["supersedes_plan_id"] == plan["plan_id"]
+    assert newer["predictions"]["completed_reviews"] >= 1
+    assert newer["predictions"]["policy"] == "FULLY_OPTIMIZED"
+    assert _rows(context) == before
+
+    old = client.get(f"/v1/exam-plans/{plan['plan_id']}").json()
+    assert old["superseded_at"] is not None
+
+
 def test_unknown_plan_is_not_found(client: TestClient) -> None:
     response = client.get(f"/v1/exam-plans/{uuid4()}")
     assert response.status_code == 404
