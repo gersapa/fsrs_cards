@@ -18,6 +18,7 @@ from fsrs_cards_api.infrastructure.exam_optimizer import (
     ScenarioInvalid,
     SnapshotScope,
     SnapshotUnavailable,
+    build_memory_snapshot,
     optimize_for_user,
     read_user_settings,
     rolling_replan_for_user,
@@ -126,6 +127,24 @@ class ExamPlanService:
             raise ExamPlanNotFound(plan_id)
         return record
 
+    def is_stale(self, user_id: UserId, record: ExamPlanRecord) -> bool:
+        """True when the current card scope no longer matches the plan snapshot."""
+        request = _request_from_payload(
+            record.request,
+            scenario_id=str(record.result.get("scenario_id") or record.plan_id),
+            plan_start_at=record.plan_start_at,
+        )
+        try:
+            snapshot = build_memory_snapshot(
+                self._session_factory,
+                user_id,
+                now=self._clock.now_utc(),
+                scope=request.scope,
+            )
+        except (ExamOptimizerError, SnapshotUnavailable):
+            return True
+        return snapshot.source_fingerprint != record.snapshot_fingerprint
+
     # -- internals ---------------------------------------------------------
 
     def _run_and_save(
@@ -217,7 +236,9 @@ def _record(
         ),
         request=_request_payload(request),
         result=view.to_dict(),
-        snapshot_fingerprint=view.snapshot_fingerprint,
+        snapshot_fingerprint=(
+            view.source_fingerprint or view.snapshot_fingerprint
+        ),
         engine_id=view.engine_id,
         engine_version=view.engine_version,
         memory_model_id=view.memory_model_id,

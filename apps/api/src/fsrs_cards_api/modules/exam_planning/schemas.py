@@ -77,9 +77,16 @@ class ExamPlanOut(BaseModel):
     predictions: dict[str, Any]
     warnings: list[str]
     request: dict[str, Any]
+    stale: bool = False
+    stale_reason: str | None = None
 
 
-def exam_plan_out(record: ExamPlanRecord) -> ExamPlanOut:
+def exam_plan_out(
+    record: ExamPlanRecord,
+    *,
+    stale: bool = False,
+    stale_reason: str | None = None,
+) -> ExamPlanOut:
     result = record.result
     days = [
         ExamPlanDayOut(
@@ -114,4 +121,6 @@ def exam_plan_out(record: ExamPlanRecord) -> ExamPlanOut:
         predictions=dict(result.get("predictions") or {}),
         warnings=[str(warning) for warning in result.get("warnings", [])],
         request=dict(record.request),
+        stale=stale,
+        stale_reason=stale_reason,
     )

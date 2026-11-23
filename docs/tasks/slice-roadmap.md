@@ -7,8 +7,15 @@ date: "2026-11-22"
 
 # Slice Roadmap and Handoff
 
-## Current work — Slice R3a delivered
+## Current work — Slice R3b delivered
 
+- **2026-11-23 — Advisory plan staleness (ADR 0177).** Each plan stores a stable app
+  content fingerprint (cards, presets, settings, scope, flags, retention). `GET latest` and
+  `GET by id` compare it with the current snapshot and return `stale`; the pane shows a
+  banner. Replan or rolling replan refreshes it; nothing is automatic and no scheduling
+  state changes. Verification: `ci:backend` (1251 passed, 7 skipped), `ci:frontend`, docs
+  gates, and desktop smoke at schema 49. Record:
+  [2026-11-23-plan-staleness](slices/2026-11-23-plan-staleness.md).
 - **2026-11-23 — Manual rolling replan from real reviews (ADR 0176).** Added a
   `ProgressLedger` built from `review_logs` since plan creation and
   `POST /v1/exam-plans/{id}/rolling-replan`. It runs the optimizer's SLICE-10 rolling

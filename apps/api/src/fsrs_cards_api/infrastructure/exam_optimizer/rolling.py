@@ -133,6 +133,7 @@ def rolling_replan_for_user(
         result,
         ledger=ledger,
         snapshot_card_count=len(snapshot.cards),
+        source_fingerprint=snapshot.source_fingerprint,
         request=request,
     )
 
@@ -143,6 +144,7 @@ def _view(
     *,
     ledger: ProgressLedger,
     snapshot_card_count: int,
+    source_fingerprint: str,
     request: ExamPlanRequest,
 ) -> ExamPlanView:
     comparisons = comparison.comparisons
@@ -195,6 +197,7 @@ def _view(
         memory_model_id=result.provenance.memory_model_id,
         memory_model_version=result.provenance.memory_model_version,
         snapshot_fingerprint=comparison.snapshot_fingerprint,
+        source_fingerprint=source_fingerprint,
         days=days,
         predictions=predictions,
         warnings=tuple(result.warnings) + tuple(comparison.warnings),

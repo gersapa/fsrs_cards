@@ -56,13 +56,19 @@ class ExamPlanView:
     memory_model_id: str
     memory_model_version: str
     snapshot_fingerprint: str
+    source_fingerprint: str
     days: tuple[ExamPlanDayView, ...]
     predictions: dict[str, Any]
     warnings: tuple[str, ...]
     quality: dict[str, Any]
 
     @classmethod
-    def from_result(cls, result: ScheduleResult) -> ExamPlanView:
+    def from_result(
+        cls,
+        result: ScheduleResult,
+        *,
+        source_fingerprint: str,
+    ) -> ExamPlanView:
         return cls(
             run_id=result.run_id,
             scenario_id=result.scenario_id,
@@ -72,6 +78,7 @@ class ExamPlanView:
             memory_model_id=result.memory_model_id,
             memory_model_version=result.memory_model_version,
             snapshot_fingerprint=result.snapshot_fingerprint,
+            source_fingerprint=source_fingerprint,
             days=tuple(
                 ExamPlanDayView(
                     study_date=day.study_date.isoformat(),
@@ -104,6 +111,7 @@ class ExamPlanView:
             "memory_model_id": self.memory_model_id,
             "memory_model_version": self.memory_model_version,
             "snapshot_fingerprint": self.snapshot_fingerprint,
+            "source_fingerprint": self.source_fingerprint,
             "days": [day.to_dict() for day in self.days],
             "predictions": self.predictions,
             "warnings": list(self.warnings),

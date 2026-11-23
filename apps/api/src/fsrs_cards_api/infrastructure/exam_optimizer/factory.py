@@ -52,7 +52,10 @@ def optimize_for_user(
         )
     except UnsupportedCapability as exc:
         raise ExamOptimizerError(str(exc)) from exc
-    return ExamPlanView.from_result(result)
+    return ExamPlanView.from_result(
+        result,
+        source_fingerprint=snapshot.source_fingerprint,
+    )
 
 
 def compare_for_user(

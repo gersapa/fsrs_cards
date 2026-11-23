@@ -112,6 +112,10 @@ def test_rolling_replan_uses_real_reviews(
     assert reviewed.status_code == 200, reviewed.text
     before = _rows(context)
 
+    stale = client.get("/v1/exam-plans/latest").json()
+    assert stale["stale"] is True
+    assert stale["stale_reason"] == "snapshot_changed"
+
     rolled = client.post(
         f"/v1/exam-plans/{plan['plan_id']}/rolling-replan",
         json={"evaluation_rollouts": 5, "search_rollouts": 1},
@@ -122,7 +126,12 @@ def test_rolling_replan_uses_real_reviews(
     assert newer["supersedes_plan_id"] == plan["plan_id"]
     assert newer["predictions"]["completed_reviews"] >= 1
     assert newer["predictions"]["policy"] == "FULLY_OPTIMIZED"
+    assert newer["stale"] is False
     assert _rows(context) == before
+
+    latest = client.get("/v1/exam-plans/latest").json()
+    assert latest["plan_id"] == newer["plan_id"]
+    assert latest["stale"] is False
 
     old = client.get(f"/v1/exam-plans/{plan['plan_id']}").json()
     assert old["superseded_at"] is not None

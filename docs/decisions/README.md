@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0176."
+summary: "Index of every architecture decision record, numbered 0001–0177."
 status: "Active"
 date: "2026-11-23"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 176 accepted records, numbered 0001–0176; this page indexes every ADR.
+- **Status:** 177 accepted records, numbered 0001–0177; this page indexes every ADR.
 - **Date:** 2026-11-23
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -194,6 +194,7 @@ authority for its decision, status, and supersession history.
 | 0174 | [Read-only adapter for fsrs-exam-optimizer](0174-exam-optimizer-read-only-adapter.md) |
 | 0175 | [App-owned advisory exam plan store and pane](0175-advisory-exam-plan-store.md) |
 | 0176 | [Manual rolling replan from the real review ledger](0176-manual-rolling-replan.md) |
+| 0177 | [Advisory plan staleness from the app source fingerprint](0177-advisory-plan-staleness.md) |
 
 ## Adding a decision
 

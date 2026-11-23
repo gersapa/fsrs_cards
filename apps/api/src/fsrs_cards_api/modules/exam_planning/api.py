@@ -68,7 +68,14 @@ def latest_exam_plan(
     service: ServiceDep,
 ) -> ExamPlanOut | None:
     record = service.latest(user)
-    return None if record is None else exam_plan_out(record)
+    if record is None:
+        return None
+    stale = service.is_stale(user, record)
+    return exam_plan_out(
+        record,
+        stale=stale,
+        stale_reason="snapshot_changed" if stale else None,
+    )
 
 
 @router.get("/{plan_id}", response_model=ExamPlanOut)
@@ -77,7 +84,13 @@ def get_exam_plan(
     user: LocalUserDep,
     service: ServiceDep,
 ) -> ExamPlanOut:
-    return exam_plan_out(service.get(user, plan_id))
+    record = service.get(user, plan_id)
+    stale = service.is_stale(user, record)
+    return exam_plan_out(
+        record,
+        stale=stale,
+        stale_reason="snapshot_changed" if stale else None,
+    )
 
 
 @router.post(

@@ -240,6 +240,13 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
             <span className={styles.badge}>{summary.dayCount} days</span>
           </header>
 
+          {plan.stale ? (
+            <p className={styles.stale} role="status">
+              The card state changed since this plan was made. Replan or use
+              rolling replan to refresh it.
+            </p>
+          ) : null}
+
           <dl className={styles.stats}>
             <div>
               <dt>Planned actions</dt>

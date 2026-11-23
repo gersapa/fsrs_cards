@@ -188,7 +188,9 @@ def build_memory_snapshot(
             created_at=now,
             cards=card_states,
             presets=preset_map,
-            source_fingerprint=_fingerprint(settings, preset_rows, card_rows, resolved_scope),
+            source_fingerprint=_fingerprint(
+                settings, preset_rows, card_rows, resolved_scope, today
+            ),
         )
     except InvalidMemorySnapshot as exc:
         raise SnapshotUnavailable(str(exc)) from exc
@@ -248,6 +250,7 @@ def _fingerprint(
     preset_rows: Sequence[RowMapping],
     card_rows: Sequence[RowMapping],
     scope: SnapshotScope,
+    today: date,
 ) -> str:
     payload = {
         "scope": {
@@ -267,9 +270,35 @@ def _fingerprint(
                 str(row["card_id"]),
                 int(row["card_version"]),
                 str(row["preset_id"]),
+                int(row["state"]),
+                row["step"],
+                row["stability"],
+                row["difficulty"],
+                _iso(row["due"]),
+                _iso(row["last_review"]),
+                int(row["reps"]),
+                int(row["lapses"]),
+                str(row["deck_id"]),
+                sorted(str(tag) for tag in row["tags"]),
+                None if row["retention"] is None else float(row["retention"]),
+                int(row["priority"]),
+                bool(row["suspended"]),
+                (
+                    row["burial_until"] is not None
+                    and str(row["burial_until"]) > today.isoformat()
+                ),
+                _iso(row["burial_until"]),
             ]
             for row in card_rows
         ),
     }
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _iso(value: object) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return str(value)
