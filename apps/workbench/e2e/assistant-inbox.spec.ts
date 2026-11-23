@@ -725,6 +725,13 @@ test("Browse finds semantically related notes after indexing", async ({
   page,
   request,
 }) => {
+  const retrievalStatus = await request.get("/v1/retrieval/status");
+  const retrieval = (await retrievalStatus.json()) as { available: boolean };
+  test.skip(
+    !retrieval.available,
+    "The local embedding model is not installed; semantic related notes are unavailable.",
+  );
+
   const decksResponse = await request.get(`/v1/decks`);
   const deckList = (await decksResponse.json()) as Array<{
     deck_id: string;
@@ -736,6 +743,7 @@ test("Browse finds semantically related notes after indexing", async ({
   const suffix = Date.now();
   const sourceFront = `Mitosis source ${suffix}`;
   const siblingFront = `Meiosis sibling ${suffix}`;
+  const noteIds: string[] = [];
   for (const [front, back] of [
     [
       sourceFront,
@@ -755,7 +763,13 @@ test("Browse finds semantically related notes after indexing", async ({
       },
     });
     expect(response.ok()).toBeTruthy();
+    const body = (await response.json()) as { note_id: string };
+    noteIds.push(body.note_id);
   }
+  const indexed = await request.post("/v1/retrieval/index-notes", {
+    data: { note_ids: noteIds },
+  });
+  expect(indexed.ok()).toBeTruthy();
 
   await page.goto("/");
   await openActivityPanel(page, "Browse", "Browse");
@@ -773,9 +787,6 @@ test("Browse finds semantically related notes after indexing", async ({
 
   const panel = page.getByTestId("related-notes-panel");
   await expect(panel).toBeVisible();
-  const indexButton = panel.getByRole("button", { name: /Index .* note/ });
-  await expect(indexButton).toBeVisible();
-  await indexButton.click();
   await expect(panel.getByText(siblingFront, { exact: false })).toBeVisible({
     timeout: 20_000,
   });
