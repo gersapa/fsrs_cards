@@ -59,10 +59,6 @@ strict = true
 mypy_path = "src"
 packages = ["fsrs_cards_api"]
 
-[[tool.mypy.overrides]]
-module = ["fsrs_exam_optimizer", "fsrs_exam_optimizer.*"]
-ignore_missing_imports = true
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
