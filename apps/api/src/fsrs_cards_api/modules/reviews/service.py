@@ -6,6 +6,7 @@ import logging
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
+from typing import cast
 from uuid import UUID, uuid4
 
 from fsrs_core.application.review_service import ReviewService as CoreReviewService
@@ -27,13 +28,20 @@ from fsrs_cards_api.modules.content.errors import (
 )
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.sessions.errors import (
+    OptimizerBudgetExhausted,
+    OptimizerSessionExpired,
     SessionItemNotFound,
     SessionItemNotPlanned,
     SessionNotActive,
     SessionNotFound,
 )
+from fsrs_cards_api.modules.sessions.models import (
+    OptimizerBudget,
+    optimizer_budget,
+)
 from fsrs_cards_api.modules.sessions.ports import (
     SessionReviewFactory,
+    SessionReviewLogRepository,
     SessionUnitOfWork,
     SessionUnitOfWorkFactory,
 )
@@ -114,7 +122,7 @@ class ReviewSubmissionService:
         user_id: UserId,
         session_id: UUID,
         command: SubmitReviewCommand,
-    ) -> tuple[bool, ReviewLogId, str]:
+    ) -> tuple[bool, ReviewLogId, str, OptimizerBudget | None]:
         with self._session_uow() as uow:
             session = uow.sessions.get(user_id, session_id)
             if session is None:
@@ -141,7 +149,8 @@ class ReviewSubmissionService:
             if item.status != "planned" and not retry:
                 raise SessionItemNotPlanned(item.id)
             source_kind = item.source_kind
-        return retry, supplied_log or ReviewLogId(uuid4()), source_kind
+            budget = optimizer_budget(session)
+        return retry, supplied_log or ReviewLogId(uuid4()), source_kind, budget
 
     def _validate_presentation(
         self,
@@ -185,7 +194,7 @@ class ReviewSubmissionService:
         *,
         session_id: UUID,
     ) -> ReviewSubmission:
-        _retry, log_id, source_kind = self._preflight(
+        _retry, log_id, source_kind, optimizer = self._preflight(
             user_id,
             session_id,
             command,
@@ -212,6 +221,21 @@ class ReviewSubmissionService:
                 reviewed_at=review_at,
             ):
                 raise SessionItemNotPlanned(item.id)
+            if optimizer is not None and not _retry:
+                settings = uow.settings.get(user_id)
+                if settings is None:
+                    raise SessionNotActive("user settings are missing")
+                if settings.calendar.study_day(review_at) != optimizer.study_day:
+                    raise OptimizerSessionExpired()
+                used = cast(
+                    SessionReviewLogRepository, uow.review_logs
+                ).count_attempts(
+                    user_id,
+                    study_day=optimizer.study_day,
+                    since=optimizer.plan_created_at,
+                )
+                if used > optimizer.attempt_cap:
+                    raise OptimizerBudgetExhausted()
             if command.presentation_id is not None and not (
                 uow.presentation_links.link_review_log(
                     user_id,

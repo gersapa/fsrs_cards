@@ -15103,6 +15103,29 @@
             "title": "Filtered",
             "type": "boolean"
           },
+          "optimizer": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Optimizer"
+          },
+          "optimizer_plan_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Optimizer Plan Id"
+          },
           "scope": {
             "$ref": "#/components/schemas/ScopeSchema"
           },

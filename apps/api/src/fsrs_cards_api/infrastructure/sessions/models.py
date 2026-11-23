@@ -59,7 +59,7 @@ review_sessions = Table(
         name="uq_review_sessions_user_id_session_id",
     ),
     CheckConstraint(
-        "mode IN ('normal', 'weighted', 'filtered')",
+        "mode IN ('normal', 'weighted', 'filtered', 'optimizer')",
         name="ck_review_sessions_mode",
     ),
     CheckConstraint(
@@ -149,7 +149,7 @@ review_session_items = Table(
         name="uq_review_session_items_session_id_card_id",
     ),
     CheckConstraint(
-        "source_kind IN ('normal', 'weighted', 'ahead', 'filtered')",
+        "source_kind IN ('normal', 'weighted', 'ahead', 'filtered', 'optimizer')",
         name="ck_review_session_items_source_kind",
     ),
     CheckConstraint(

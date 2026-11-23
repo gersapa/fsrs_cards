@@ -7,8 +7,20 @@ date: "2026-11-22"
 
 # Slice Roadmap and Handoff
 
-## Current work — Slice R3c delivered
+## Current work — Slice R3 delivered
 
+- **2026-11-23 — Explicit optimizer session (ADR 0179).** Added the `optimizer` session
+  mode and item kind (migration `0052`, schema **50**). Starting with `optimizer: true` or
+  an explicit plan builds today's plan queue after re-validating eligibility; stale,
+  empty-day, non-actionable, and exhausted plans fall back to a normal session with a typed
+  `optimizer_fallback`. The `ReviewService` commit hook enforces the plan's all-attempt cap
+  (learning/relearning included) while preset claims keep running first, and a different
+  study day raises `optimizer_session_expired`. Study Mode enables **Exam optimized** for a
+  fresh actionable plan, resumes an active session, and reports fallbacks in the status bar.
+  Verification: backend full suite (1261 passed, 7 skipped), migration round-trip,
+  OpenAPI/client (55 tests), workbench typecheck/Vitest (1169), Study Mode E2E, and docs
+  gates. Record:
+  [2026-11-23-optimizer-session](slices/2026-11-23-optimizer-session.md).
 - **2026-11-23 — Advisory exam-plan mode (ADR 0178).** The plan read now carries a
   re-validated `next_action` and today's `budget`, derived from current snapshot cards and
   review logs since plan creation. Stale/exhausted/no-plan states return a typed

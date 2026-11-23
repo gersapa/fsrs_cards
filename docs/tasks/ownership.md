@@ -110,6 +110,37 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-11-23-optimizer-session
+
+- **Slice:** Explicit optimizer session and all-attempt budget (Option 2, ADR 0179)
+- **Owner:** fsrs-cards-28
+- **Status:** closed
+- **Integrator:** fsrs-cards-28
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/modules/sessions/`
+  - `apps/api/src/fsrs_cards_api/modules/reviews/service.py`
+  - `apps/api/src/fsrs_cards_api/modules/exam_planning/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/sessions/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/fsrs_adapter/repositories.py`
+  - `apps/api/src/fsrs_cards_api/infrastructure/database/schema.py`
+  - `apps/api/src/fsrs_cards_api/shared/errors.py`
+  - `apps/api/src/fsrs_cards_api/composition.py`
+  - `apps/api/migrations/versions/0052_optimizer_session_mode.py`
+  - `apps/api/tests/`
+  - `apps/workbench/src/shell/sidebar/StudyModeHeader.tsx`
+  - `apps/workbench/src/shell/studyModePlan.ts`
+  - `apps/workbench/e2e/`
+  - `packages/api-client/`
+  - `docs/`
+  - `CLAUDE.md`
+- **Shared files needed (no write):** none (single active workstream; self-integrated)
+- **Scoped verification:**
+  - `pnpm ci:backend`
+  - `pnpm ci:frontend`
+  - `pnpm docs:check`
+  - Alembic upgrade/downgrade round-trip
+- **Integration request:** closed 2026-11-23; see the slice record for evidence.
+
 ### WS-2026-11-23-advisory-mode
 
 - **Slice:** Advisory exam-plan mode (ADR 0178)

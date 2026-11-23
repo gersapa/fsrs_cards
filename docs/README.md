@@ -58,7 +58,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 178 accepted records, numbered 0001–0178.
+- [ADR index](decisions/README.md) — 179 accepted records, numbered 0001–0179.
 
 ## Online help
 
@@ -92,6 +92,7 @@ authority.
 
 - [Manual rolling replan from real reviews](tasks/slices/2026-11-23-rolling-replan.md) — Build a ProgressLedger from review logs and expose an explicit rolling-replan endpoint and pane action; completed reviews are never replayed, and the plan stays advisory.
 - [Advisory plan staleness](tasks/slices/2026-11-23-plan-staleness.md) — Store a stable content fingerprint with each plan and report stale plans when the current cards, presets, settings, or scope differ; the user replans explicitly.
+- [Explicit optimizer session](tasks/slices/2026-11-23-optimizer-session.md) — Add the optimizer session mode: today's plan queue, typed fallback, and an all-attempt daily cap enforced alongside preset claims through ReviewService.
 - [Read-only four-policy shadow comparison](tasks/slices/2026-11-23-exam-optimizer-shadow-comparison.md) — Expose compare_for_user over the app snapshot so the four-policy comparison can run without a route, pane, persistence, or review-path change.
 - [Read-only fsrs-exam-optimizer adapter](tasks/slices/2026-11-23-exam-optimizer-adapter.md) — Add the optimizer as an editable dependency behind one app-owned adapter that builds read-only snapshots and scenarios; Gate 2 proves a valid snapshot and a feasible greedy plan with zero writes.
 - [Advisory exam-plan mode](tasks/slices/2026-11-23-advisory-mode.md) — Show a re-validated next card and budget in the plan read; normal queue, submission path, one-active-card rule, and preset limits stay unchanged.
