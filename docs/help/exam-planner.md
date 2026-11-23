@@ -9,7 +9,8 @@ date: "2026-11-23"
 
 The **Exam planner** asks `fsrs-exam-optimizer` to propose which cards to review before an
 exam. The result is a forecast: it never changes a card's due date, stability, difficulty, or
-review log, and it does not change the review queue.
+review log. A fresh plan can also supply the queue for an explicit **Exam optimized** Study
+Mode session.
 
 Open it from the **Exam planner** activity, the sidebar's **Exam planner** action, or the
 command palette.
@@ -42,9 +43,19 @@ marks it **stale**. Replan or use rolling replan when you want a fresh forecast.
 
 When the plan is fresh, **Next recommended** shows the first planned card for today that is
 still eligible and not yet reviewed since the plan was made, plus today's attempt budget.
-This is advisory: the normal review queue, submission path, and preset daily limits are
-unchanged. When the plan is stale or the optimizer budget is used, the recommendation is
-withheld and ordinary due scheduling continues.
+
+## Starting an exam-optimized session
+
+Open **Study Mode** in the Decks sidebar. **Exam optimized** is available when the latest
+plan is fresh and has an action for today, or when an exam session is already active.
+Choosing it starts or resumes a session whose queue is today's plan order.
+
+- Every attempt counts toward the plan's daily cap, including learning and relearning. The
+  normal preset New/Review limits still apply; the plan does not bypass them.
+- A card reviewed since the plan was made can make the plan stale. Resume the active session
+  rather than starting a new one; replan when you want a fresh forecast.
+- If the plan is stale, has no actions today, or its budget is used, the normal due queue
+  starts instead and the status bar explains why.
 
 Plans do not write scheduling state. If something changes later, replan explicitly; the app
 never replans silently.

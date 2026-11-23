@@ -419,6 +419,12 @@ Rules enforced by the module:
   `claim_daily_slot`; normal/weighted claims exclude logs whose session item kind is
   `ahead`/`filtered` through `NOT EXISTS`, so early/filtered work never consumes the normal
   allowance.
+- Optimizer sessions use `mode='optimizer'` and `source_kind='optimizer'`. Their plan id,
+  plan creation time, plan study day, attempt cap, attempts used, and snapshot fingerprint
+  live in `settings_json['optimizer']`; `coverage_json` records the queue counts and the
+  fallback reason when the normal queue was used instead. Optimizer logs are not excluded
+  from preset claims. Migration `0052_optimizer_session_mode` widens both CHECK constraints
+  and rebuilds the tables on SQLite while preserving the partial active-session index.
 - Starting a filtered session pauses the active session; filtered sessions cover every
   matching card except NEW by default. Ahead eligibility is `now < due < end_of_local_day`
   and never includes overdue cards.
@@ -454,6 +460,13 @@ status, exam/start instants, timezone, optimizer, request JSON, full result JSON
 fingerprint, engine/memory provenance, created time, `superseded_at`, and
 `supersedes_plan_id`. A replan inserts a new row and marks the previous row superseded; no
 row is rewritten. Plans never write cards, `due`, or review logs (ADR 0175).
+
+Migration `0052_optimizer_session_mode` adds no table. It widens
+`review_sessions.mode` with `optimizer` and `review_session_items.source_kind` with
+`optimizer`. SQLite has no `ALTER ... CHECK`, so the migration rebuilds both tables from
+their stored DDL, copies every row, replays every index (including the partial active-session
+index), and verifies foreign keys; PostgreSQL drops and recreates the named checks. A
+downgrade maps optimizer rows to `normal` before narrowing the checks (ADR 0179).
 
 ## Slice 9 auth table
 
@@ -813,11 +826,12 @@ bumps to **43** (ADR 0142). `0046_review_log_id_blob` stores the three connected
 identifiers as 16-byte SQLite BLOBs and bumps to **44** (ADR 0144). `0047_content_recycle_bin` adds `deleted_reason` and `deletion_batch_id` to `notes` and `card_definitions`, indexes `(user_id, deleted_at)`, and bumps to **45** (ADR 0152). `0048_review_undo_snapshots` adds the internal undo snapshot table and bumps to **46** (ADR 0164). `0049_uworld_qbank` seeds the built-in Uworld Qbank note type and bumps to **47**.
 `0050_retire_exam_planning` drops the six planning tables and bumps to **48** (ADR 0172).
 `0051_exam_plans` adds the app-owned advisory plan snapshot table and bumps to **49**
-(ADR 0175). Each downgrade reverses its changes and
+(ADR 0175). `0052_optimizer_session_mode` widens the session mode/item-kind checks and bumps
+to **50** (ADR 0179). Each downgrade reverses its changes and
 restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 49);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 50);
 that constant must be bumped with each schema version. The desktop fast path additionally
 compares `alembic_version.version_num` with `EXPECTED_ALEMBIC_REVISION`, so that constant
 must be bumped with **every** revision, including data-only ones that do not change the

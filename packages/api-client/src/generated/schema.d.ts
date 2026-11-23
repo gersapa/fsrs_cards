@@ -8882,6 +8882,10 @@ export interface components {
              * @default false
              */
             filtered: boolean;
+            /** Optimizer */
+            optimizer?: boolean | null;
+            /** Optimizer Plan Id */
+            optimizer_plan_id?: string | null;
             scope?: components["schemas"]["ScopeSchema"];
             /** Seed */
             seed?: number | null;

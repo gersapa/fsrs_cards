@@ -256,15 +256,16 @@ review. Weights are integer tenths (0–1000), corresponding to the 0–100 one-
 
 ## Sessions
 
-**ReviewSession** — `mode` (`normal`/`weighted`/`filtered`), `allow_ahead`, versioned
-scope and settings JSON, seed, target count, coverage, `queue_as_of`, status
+**ReviewSession** — `mode` (`normal`/`weighted`/`filtered`/`optimizer`), `allow_ahead`,
+versioned scope and settings JSON, seed, target count, coverage, `queue_as_of`, status
 (`active`/`paused`/`ended`/`abandoned`), `ended_reason`, timestamps. One active session per
 user.
 
 **ReviewSessionItem** — one card in a session: `source_kind`
-(`normal`/`weighted`/`ahead`/`filtered`), `status` (`planned`/`reviewed`/`skipped`),
-nullable `log_id` (unique when present), `card_id`, `ordinal`, `original_due`, `study_day`.
-This is the join point for daily-limit exclusion, resumability, and statistics breakdowns.
+(`normal`/`weighted`/`ahead`/`filtered`/`optimizer`), `status`
+(`planned`/`reviewed`/`skipped`), nullable `log_id` (unique when present), `card_id`,
+`ordinal`, `original_due`, `study_day`. This is the join point for daily-limit exclusion,
+resumability, and statistics breakdowns.
 
 Starting a filtered session pauses the current session; already-reviewed items remain
 saved. Restore after an app restart recomputes the remaining queue from the stored scope,

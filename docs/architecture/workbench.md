@@ -1268,8 +1268,10 @@ payloads carry IDs; panels fetch through their services.
   (Open Overview panel, New deck, Organize decks, Collapse all sections, Expand all
   sections, New/Learn/Due column toggles) on its right. Its menu is headed
   `STUDY MODE`; selecting a mode stores it under `fsrs-cards.study-mode.v1`. Exam mode is
-  **dormant and disabled**; the Exam planner is advisory and does not shape queues
-  (ADR 0172, ADR 0175). The action list has
+  enabled when the latest plan is fresh and has a today action, or when an optimizer session
+  is active; choosing it resumes an active session or starts one from the plan, and falls
+  back to the normal queue with a status hint when the plan is stale, empty, or out of budget
+  (ADR 0179). The action list has
   **All decks** (whole-collection Overview, clears deck/tag selection), **Browser**
   (focus/open the Browser), **Search** (focus/open the Quick Search panel), and a disabled
   placeholder.

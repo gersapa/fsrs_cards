@@ -151,12 +151,12 @@ test("the decks sidebar exposes Study Mode and its action list", async ({
   await expect(sidebar.getByTestId("decks-action-more")).toBeDisabled();
 });
 
-test("Study Mode keeps Exam dormant until the optimizer ships", async ({
+test("Study Mode explains the missing exam plan and keeps SRS available", async ({
   page,
 }) => {
   const planRequests: string[] = [];
   page.on("request", (request) => {
-    if (request.url().includes("/v1/plans")) {
+    if (request.url().includes("/v1/exam-plans/latest")) {
       planRequests.push(request.url());
     }
   });
@@ -167,12 +167,12 @@ test("Study Mode keeps Exam dormant until the optimizer ships", async ({
   const exam = sidebar.getByTestId("study-mode-exam");
   await expect(exam).toBeDisabled();
   await expect(sidebar.getByTestId("study-mode-menu")).toContainText(
-    "Exam-optimized review is coming soon.",
+    "Create an exam plan first.",
   );
+  await expect.poll(() => planRequests.length).toBeGreaterThan(0);
 
   await sidebar.getByRole("menuitemradio", { name: /SRS optimized/ }).click();
   await expect(mode).toContainText("SRS optimized");
-  expect(planRequests).toEqual([]);
 });
 
 test("the sidebar sections collapse, resize, and remember their state", async ({

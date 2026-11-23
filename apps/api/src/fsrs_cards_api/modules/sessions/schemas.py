@@ -50,6 +50,8 @@ class StartSessionSchema(BaseModel):
     settings: SessionSettingsSchema = Field(default_factory=SessionSettingsSchema)
     seed: int | None = None
     filtered: bool = False
+    optimizer: bool | None = None
+    optimizer_plan_id: UUID | None = None
     target_count: int | None = Field(default=None, ge=0)
     weight_profile_id: UUID | None = None
     weights: dict[UUID, int] | None = None

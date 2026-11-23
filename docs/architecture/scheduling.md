@@ -189,8 +189,22 @@ Ordinary review is sessionless:
   bin read skips reconciliation. There is no automatic purge.
 
 Still pending: group/session retention precedence. The Decks sidebar's **Exam optimized**
-Study Mode remains visible but disabled until the new exam optimizer ships; SRS-optimized
-review owns the queues (ADR 0056, ADR 0172).
+Study Mode is active when the latest exam plan is fresh and has a today action, or when an
+optimizer session is active (ADR 0179); otherwise SRS-optimized review owns the queue.
+
+### Optimizer sessions (ADR 0179)
+
+- `StartSession` accepts `optimizer` (latest plan) or `optimizer_plan_id` (explicit plan).
+  The mode is `optimizer`, items are tagged `source_kind='optimizer'`, and the queue is
+  today's plan action order after re-validating cards against the current snapshot.
+  Plan order is authoritative; the normal ordering/randomization functions are not applied.
+- The queue is trimmed to the plan's remaining attempt cap after subtracting attempts used
+  since plan creation. Metadata is stored in `settings_json['optimizer']` so submission can
+  enforce it without reading the plan tables.
+- A missing latest plan, stale fingerprint, non-`feasible`/`partial` status, absent today
+  day, empty eligible set, or exhausted cap falls back to a normal due session and records
+  `coverage_json['optimizer_fallback']`. An explicit unknown plan is a 404.
+- Optimizer sessions never combine with `filtered`, weights, or ahead options.
 
 ### Weighted review (slice 5)
 
@@ -263,9 +277,15 @@ review owns the queues (ADR 0056, ADR 0172).
 ## Daily-limit accounting
 
 - `ReviewService.submit` claims NEW/REVIEW slots before the engine; learning/relearning
-  bypass.
+  bypass the preset claim.
 - The SQLite adapter’s `claim_daily_slot` counts matching logs atomically and excludes logs
-  tagged `ahead`/`filtered` for normal/weighted submissions.
+  tagged `ahead`/`filtered` for normal/weighted submissions. Optimizer-tagged logs are not
+  excluded: they consume preset slots like normal work.
+- Optimizer sessions add a second, all-attempt cap. The commit hook counts every review log
+  for the plan day with `review_time >= plan_created_at` (learning/relearning included) and
+  rejects when the count exceeds the stored cap. The rejection rolls back the whole
+  submission. Retries with the same log id skip the check, and a different study day raises
+  `OptimizerSessionExpired`.
 - Ahead/filtered submissions use a session-scoped `UnitOfWorkFactory` wrapper whose claim
   returns true without incrementing. The wrapper forwards every repository and transaction
   method.

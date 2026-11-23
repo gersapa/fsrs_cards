@@ -303,6 +303,14 @@
   color: var(--text-muted);
 }
 
+.modeError {
+  padding: 4px 8px 6px;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--danger);
+}
+
 .modeNote {
   padding: 2px 8px 6px;
   margin: 0;

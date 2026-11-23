@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -48,7 +48,11 @@ from .models import (
     SessionState,
     StartSessionCommand,
 )
-from .ports import SessionUnitOfWork, SessionUnitOfWorkFactory
+from .ports import (
+    OptimizerPlanReader,
+    SessionUnitOfWork,
+    SessionUnitOfWorkFactory,
+)
 from .queue import order_candidates, stream_seed
 from .reconcile import resolve_pending_items
 from .weighted import (
@@ -144,16 +148,25 @@ def _settings_json(
     return data
 
 
+def _iso_utc(value: datetime) -> str:
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(UTC).isoformat()
+
+
 class SessionService:
     def __init__(
         self,
         unit_of_work: SessionUnitOfWorkFactory,
         content: ContentService,
         clock: Clock,
+        *,
+        optimizer_reader: OptimizerPlanReader | None = None,
     ) -> None:
         self._uow = unit_of_work
         self._content = content
         self._clock = clock
+        self._optimizer_reader = optimizer_reader
         # Last built state per (user, session, include_deleted). Any committed
         # write bumps the library generation and invalidates it.
         self._state_cache: dict[
@@ -447,6 +460,8 @@ class SessionService:
         user_id: UserId,
         command: StartSessionCommand,
     ) -> SessionState:
+        if command.optimizer or command.optimizer_plan_id is not None:
+            return self._start_optimizer(user_id, command)
         weighted = (
             command.weights is not None or command.weight_profile_id is not None
         )
@@ -456,10 +471,177 @@ class SessionService:
             return self._start_filtered(user_id, command)
         return self._start_normal(user_id, command)
 
+    def _start_optimizer(
+        self,
+        user_id: UserId,
+        command: StartSessionCommand,
+    ) -> SessionState:
+        if (
+            command.filtered
+            or command.weights is not None
+            or command.weight_profile_id is not None
+            or command.allow_ahead
+            or command.start_ahead
+        ):
+            raise InvalidScope(
+                "optimizer sessions cannot combine with filtered, weighted, or ahead options"
+            )
+        if self._optimizer_reader is None:
+            raise InvalidScope("optimizer sessions are not configured")
+
+        queue = self._optimizer_reader.today_queue(
+            user_id,
+            plan_id=command.optimizer_plan_id,
+        )
+        if queue.fallback_reason is not None:
+            coverage: dict[str, object] = {
+                "optimizer_fallback": queue.fallback_reason,
+            }
+            if queue.plan_id is not None:
+                coverage["optimizer_plan_id"] = str(queue.plan_id)
+            return self._start_normal(
+                user_id,
+                replace(command, optimizer=False, optimizer_plan_id=None),
+                extra_coverage=coverage,
+            )
+        if (
+            queue.plan_id is None
+            or queue.plan_created_at is None
+            or queue.snapshot_fingerprint is None
+        ):
+            raise InvalidScope("optimizer plan metadata is missing")
+
+        now = self._clock.now_utc()
+        seed = command.seed if command.seed is not None else secrets.randbits(62)
+        active, suspended, buried = (
+            self._content.card_membership(user_id, queue.card_ids)
+            if queue.card_ids
+            else (set(), set(), set())
+        )
+        with self._uow() as uow:
+            user_settings = uow.settings.get(user_id)
+            if user_settings is None:
+                raise SessionNotActive("user settings are missing")
+            day = queue.study_day or user_settings.calendar.study_day(now)
+            cards = (
+                uow.session_cards.get_many(user_id, queue.card_ids)
+                if queue.card_ids
+                else ()
+            )
+            by_id = {card.id: card for card in cards}
+            candidates: list[QueueCandidate] = []
+            for card_id in queue.card_ids:
+                card = by_id.get(card_id)
+                if (
+                    card is None
+                    or card_id not in active
+                    or card_id in suspended
+                    or card_id in buried
+                ):
+                    continue
+                category: Literal["learning", "review", "new"] = (
+                    "new"
+                    if card.state is State.NEW
+                    else "learning"
+                    if card.state in (State.LEARNING, State.RELEARNING)
+                    else "review"
+                )
+                candidates.append(
+                    QueueCandidate(
+                        card=card,
+                        category=category,
+                        priority=uow.priorities.get(user_id, card.id),
+                        source_kind="optimizer",
+                    )
+                )
+        if command.target_count is not None:
+            candidates = candidates[: command.target_count]
+        if not candidates:
+            return self._start_normal(
+                user_id,
+                replace(command, optimizer=False, optimizer_plan_id=None),
+                extra_coverage={
+                    "optimizer_fallback": "plan_cards_unavailable",
+                    "optimizer_plan_id": str(queue.plan_id),
+                },
+            )
+
+        coverage = {
+            "cards": len(candidates),
+            "learning": sum(1 for item in candidates if item.category == "learning"),
+            "review": sum(1 for item in candidates if item.category == "review"),
+            "new": sum(1 for item in candidates if item.category == "new"),
+            "optimizer_plan_id": str(queue.plan_id),
+        }
+        if command.target_count is not None:
+            coverage["requested_target"] = command.target_count
+            coverage["effective_target"] = len(candidates)
+        composition = _SetComposition(
+            filtered=False,
+            weighted=False,
+            target_count=command.target_count,
+            weights={},
+            weight_profile_id=None,
+            allow_ahead=False,
+            ahead_horizon_days=command.ahead_horizon_days,
+            ahead_target_count=command.ahead_target_count,
+        )
+        settings_json = _settings_json(command.settings, seed, composition)
+        settings_json["optimizer"] = {
+            "plan_id": str(queue.plan_id),
+            "plan_created_at": _iso_utc(queue.plan_created_at),
+            "study_day": day.value.isoformat(),
+            "attempt_cap": queue.attempt_cap,
+            "attempts_used": queue.attempts_used,
+            "snapshot_fingerprint": queue.snapshot_fingerprint,
+        }
+        session_id = uuid4()
+        session = ReviewSession(
+            id=session_id,
+            user_id=user_id,
+            mode="optimizer",
+            allow_ahead=False,
+            scope_schema_version=SCOPE_SCHEMA_VERSION,
+            scope_json=command.scope.to_json(),
+            settings_schema_version=SETTINGS_SCHEMA_VERSION,
+            settings_json=settings_json,
+            seed=seed,
+            target_count=command.target_count,
+            coverage_json=coverage,
+            queue_as_of=now,
+            status="active",
+            ended_reason=None,
+            created_at=now,
+            updated_at=now,
+            ended_at=None,
+        )
+        items = tuple(
+            SessionItem(
+                id=uuid4(),
+                user_id=user_id,
+                session_id=session_id,
+                card_id=candidate.card.id,
+                source_kind="optimizer",
+                status="planned",
+                log_id=None,
+                ordinal=ordinal,
+                original_due=candidate.card.due,
+                study_day=day,
+                created_at=now,
+                updated_at=now,
+                reviewed_at=None,
+            )
+            for ordinal, candidate in enumerate(candidates)
+        )
+        self._persist_new_session(user_id, session, items, now=now)
+        return self.get_session_state(user_id, session_id)
+
     def _start_normal(
         self,
         user_id: UserId,
         command: StartSessionCommand,
+        *,
+        extra_coverage: Mapping[str, object] | None = None,
     ) -> SessionState:
         now = self._clock.now_utc()
         seed = command.seed if command.seed is not None else secrets.randbits(62)
@@ -488,6 +670,8 @@ class SessionService:
             "new": sum(1 for item in ordered if item.category == "new"),
             "ahead": len(ahead_candidates),
         }
+        if extra_coverage:
+            coverage.update(extra_coverage)
         if command.target_count is not None:
             coverage["requested_target"] = command.target_count
             coverage["effective_target"] = len(ordered)

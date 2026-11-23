@@ -7,10 +7,10 @@ formats compare against the same constant so they cannot drift.
 
 from __future__ import annotations
 
-EXPECTED_SCHEMA_VERSION = 49
+EXPECTED_SCHEMA_VERSION = 50
 
 # The Alembic head this build knows. Bump this with **every** revision,
 # including data-only revisions (for example 0031 and 0032), which deliberately
 # do not change ``library_meta.schema_version``. The desktop sidecar uses it to
 # skip a no-op migration on launch; a test compares it with the migration head.
-EXPECTED_ALEMBIC_REVISION = "0051_exam_plans"
+EXPECTED_ALEMBIC_REVISION = "0052_optimizer_session_mode"

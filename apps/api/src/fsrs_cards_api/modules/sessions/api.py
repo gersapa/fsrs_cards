@@ -96,6 +96,8 @@ def start_session(
             settings=settings,
             seed=payload.seed,
             filtered=payload.filtered,
+            optimizer=bool(payload.optimizer),
+            optimizer_plan_id=payload.optimizer_plan_id,
             target_count=payload.target_count,
             weight_profile_id=payload.weight_profile_id,
             weights=payload.weights,

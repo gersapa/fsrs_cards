@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -17,9 +17,9 @@ from fsrs_cards_api.modules.content.rsd import RsdCondition
 
 from .errors import InvalidSessionSettings
 
-SessionMode = Literal["normal", "weighted", "filtered"]
+SessionMode = Literal["normal", "weighted", "filtered", "optimizer"]
 SessionStatus = Literal["active", "paused", "ended", "abandoned"]
-ItemKind = Literal["normal", "weighted", "ahead", "filtered"]
+ItemKind = Literal["normal", "weighted", "ahead", "filtered", "optimizer"]
 ItemStatus = Literal["planned", "reviewed", "skipped"]
 
 SCOPE_SCHEMA_VERSION = 1
@@ -173,6 +173,36 @@ class ReviewSession:
 
 
 @dataclass(frozen=True, slots=True)
+class OptimizerBudget:
+    """The plan snapshot an optimizer session enforces at submission time."""
+
+    plan_id: UUID
+    study_day: StudyDay
+    plan_created_at: datetime
+    attempt_cap: int
+
+
+def optimizer_budget(session: ReviewSession) -> OptimizerBudget | None:
+    if session.mode != "optimizer":
+        return None
+    raw = session.settings_json.get("optimizer")
+    if not isinstance(raw, dict):
+        raise InvalidSessionSettings("optimizer session metadata is missing")
+    cap = raw.get("attempt_cap")
+    if cap is None:
+        return None
+    try:
+        return OptimizerBudget(
+            plan_id=UUID(str(raw["plan_id"])),
+            study_day=StudyDay.from_date(date.fromisoformat(str(raw["study_day"]))),
+            plan_created_at=datetime.fromisoformat(str(raw["plan_created_at"])),
+            attempt_cap=int(cap),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise InvalidSessionSettings("optimizer session metadata is invalid") from exc
+
+
+@dataclass(frozen=True, slots=True)
 class SessionItem:
     id: UUID
     user_id: UserId
@@ -269,6 +299,8 @@ class StartSessionCommand:
     settings: SessionSettings = field(default_factory=SessionSettings)
     seed: int | None = None
     filtered: bool = False
+    optimizer: bool = False
+    optimizer_plan_id: UUID | None = None
     target_count: int | None = None
     weight_profile_id: UUID | None = None
     weights: Mapping[UUID, int] | None = None

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol, Self
 from uuid import UUID
@@ -145,6 +146,42 @@ class PresentationLinkRepository(Protocol):
         user_id: UserId,
         log_id: UUID,
     ) -> tuple[UUID, ...]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class OptimizerQueue:
+    """Today's validated optimizer queue, independent of the plan store."""
+
+    plan_id: UUID | None
+    card_ids: tuple[CardId, ...]
+    attempt_cap: int | None
+    attempts_used: int
+    plan_created_at: datetime | None
+    snapshot_fingerprint: str | None
+    study_day: StudyDay | None
+    completed_reviews: int
+    fallback_reason: str | None
+
+
+class OptimizerPlanReader(Protocol):
+    def today_queue(
+        self,
+        user_id: UserId,
+        *,
+        plan_id: UUID | None,
+    ) -> OptimizerQueue: ...
+
+
+class SessionReviewLogRepository(ReviewLogRepository, Protocol):
+    """The fsrs review-log port plus the optimizer all-attempt count."""
+
+    def count_attempts(
+        self,
+        user_id: UserId,
+        *,
+        study_day: StudyDay,
+        since: datetime,
+    ) -> int: ...
 
 
 class SessionUnitOfWork(Protocol):
