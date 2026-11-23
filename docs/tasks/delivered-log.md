@@ -7,7 +7,7 @@ date: "2026-11-23"
 
 # Delivered Slice Log
 
-- **Status:** 44 delivery records; newest first.
+- **Status:** 45 delivery records; newest first.
 - **Date:** 2026-11-23
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
@@ -16,6 +16,7 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 |---|---|---|---|---|
 | 2026-11-23 | [Sibling pin reconciliation to optimizer SLICE-14 and fsrs-full 0.4.1](slices/2026-11-23-sibling-pin-0-4-1.md) | Delivered | — | — |
 | 2026-11-23 | [Manual rolling replan from real reviews](slices/2026-11-23-rolling-replan.md) | Delivered | 0176 | 49 |
+| 2026-11-23 | [Reset-safe review sequences](slices/2026-11-23-reset-safe-review-sequences.md) | Delivered | 0180 | — |
 | 2026-11-23 | [Advisory plan staleness](slices/2026-11-23-plan-staleness.md) | Delivered | 0177 | 49 |
 | 2026-11-23 | [Explicit optimizer session](slices/2026-11-23-optimizer-session.md) | Delivered | 0179 | 50 |
 | 2026-11-23 | [Read-only four-policy shadow comparison](slices/2026-11-23-exam-optimizer-shadow-comparison.md) | Delivered | 0174 | 48 |

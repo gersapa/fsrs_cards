@@ -58,7 +58,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 179 accepted records, numbered 0001–0179.
+- [ADR index](decisions/README.md) — 180 accepted records, numbered 0001–0180.
 
 ## Online help
 
@@ -92,6 +92,7 @@ authority.
 
 - [Sibling pin reconciliation to optimizer SLICE-14 and fsrs-full 0.4.1](tasks/slices/2026-11-23-sibling-pin-0-4-1.md) — Move the app's audited sibling pins to optimizer 4dfc53c and fsrs-full 5e3910e (0.4.1), raise the dependency floor, and refresh the lock and CI variables.
 - [Manual rolling replan from real reviews](tasks/slices/2026-11-23-rolling-replan.md) — Build a ProgressLedger from review logs and expose an explicit rolling-replan endpoint and pane action; completed reviews are never replayed, and the plan stays advisory.
+- [Reset-safe review sequences](tasks/slices/2026-11-23-reset-safe-review-sequences.md) — Allocate review-log sequence past the stored maximum so Reset can be reviewed again, make undo reset-aware, and replay only the current episode when rescheduling.
 - [Advisory plan staleness](tasks/slices/2026-11-23-plan-staleness.md) — Store a stable content fingerprint with each plan and report stale plans when the current cards, presets, settings, or scope differ; the user replans explicitly.
 - [Explicit optimizer session](tasks/slices/2026-11-23-optimizer-session.md) — Add the optimizer session mode: today's plan queue, typed fallback, and an all-attempt daily cap enforced alongside preset claims through ReviewService.
 - [Read-only four-policy shadow comparison](tasks/slices/2026-11-23-exam-optimizer-shadow-comparison.md) — Expose compare_for_user over the app snapshot so the four-policy comparison can run without a route, pane, persistence, or review-path change.

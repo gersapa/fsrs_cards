@@ -173,7 +173,7 @@ class OptimizerPlanReader(Protocol):
 
 
 class SessionReviewLogRepository(ReviewLogRepository, Protocol):
-    """The fsrs review-log port plus the optimizer all-attempt count."""
+    """The fsrs review-log port plus the optimizer and undo helpers."""
 
     def count_attempts(
         self,
@@ -182,6 +182,8 @@ class SessionReviewLogRepository(ReviewLogRepository, Protocol):
         study_day: StudyDay,
         since: datetime,
     ) -> int: ...
+
+    def latest_sequence(self, user_id: UserId, card_id: CardId) -> int | None: ...
 
 
 class SessionUnitOfWork(Protocol):

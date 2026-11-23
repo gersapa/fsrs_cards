@@ -300,6 +300,9 @@ def create_app_context(
         limiter,
     )
     fsrs_uow_factory = SqlUnitOfWorkFactory(session_factory)
+    reschedule_uow_factory = SqlUnitOfWorkFactory(
+        session_factory, current_episode_only=True
+    )
     fsrs_engine = PyFsrsEngine()
     content_uow_factory = SqlContentUnitOfWorkFactory(session_factory)
     content_service = ContentService(
@@ -404,6 +407,7 @@ def create_app_context(
     )
     review_service = ReviewSubmissionService(
         fsrs_unit_of_work=fsrs_uow_factory,
+        reschedule_unit_of_work=reschedule_uow_factory,
         session_unit_of_work=session_uow_factory,
         session_review_factory=SqlSessionReviewFactory(session_factory),
         engine=fsrs_engine,

@@ -84,8 +84,6 @@ def _card_matches_log_after(card: Card, log: ReviewLog) -> bool:
         return False
     if not _close(card.difficulty, log.difficulty_after):
         return False
-    if card.reps != log.sequence + 1:
-        return False
     if card.last_review != log.review_time:
         return False
     expected_due = log.review_time + timedelta(seconds=log.scheduled_interval_seconds)
@@ -97,6 +95,7 @@ class ReviewSubmissionService:
         self,
         *,
         fsrs_unit_of_work: UnitOfWorkFactory,
+        reschedule_unit_of_work: UnitOfWorkFactory,
         session_unit_of_work: SessionUnitOfWorkFactory,
         session_review_factory: SessionReviewFactory,
         engine: SchedulerEngine,
@@ -106,6 +105,7 @@ class ReviewSubmissionService:
         clock: Clock,
     ) -> None:
         self._fsrs_uow = fsrs_unit_of_work
+        self._reschedule_uow = reschedule_unit_of_work
         self._session_uow = session_unit_of_work
         self._session_review_factory = session_review_factory
         self._engine = engine
@@ -368,7 +368,7 @@ class ReviewSubmissionService:
             self._engine,
             self._clock,
         )
-        return service.submit(
+        result = service.submit(
             user_id,
             CardId(command.card_id),
             Rating(command.rating),
@@ -378,6 +378,25 @@ class ReviewSubmissionService:
             review_log_id=log_id,
             deck_retention_override=deck_override,
         )
+        return self._with_persisted_log(user_id, result)
+
+    def _with_persisted_log(
+        self,
+        user_id: UserId,
+        result: ReviewResult,
+    ) -> ReviewResult:
+        """Return the result with the row's allocated append sequence.
+
+        A reset zeroes ``reps`` but keeps the logs, so the SQL repository may
+        move a new log past the card's existing maximum sequence. The core
+        returns its pre-insert log object, so read the persisted row back.
+        """
+
+        with self._fsrs_uow() as uow:
+            persisted = uow.review_logs.get(user_id, result.log.id)
+        if persisted is None or persisted.sequence == result.log.sequence:
+            return result
+        return replace(result, log=persisted)
 
     # -- full-history reschedule -------------------------------------------
 
@@ -402,7 +421,7 @@ class ReviewSubmissionService:
 
         active, suspended, buried = self._content.card_membership(user_id, ids)
         contexts = self._content.card_contexts(user_id, ids)
-        service = CoreReviewService(self._fsrs_uow, self._engine, self._clock)
+        service = CoreReviewService(self._reschedule_uow, self._engine, self._clock)
         items: list[HistoryRescheduleItem] = []
 
         for card_id in ids:
@@ -649,12 +668,14 @@ class ReviewSubmissionService:
             card = uow.cards.get(user_id, log.card_id)
             if card is None:
                 raise ReviewUndoConflict("The card no longer exists")
-            # ``sequence`` is the card's append order: it is stamped from
-            # ``card.reps`` when the review is written and restored by undo.
-            # It therefore decides "latest" even when two reviews share one
-            # clock instant, where ordering by review time would fall back to
-            # an arbitrary log id.
-            if card.reps != log.sequence + 1:
+            # ``sequence`` is the card's append order and is unique per card,
+            # including after a reset. ``reps`` is the FSRS counter and is
+            # zeroed by a reset, so the highest sequence identifies the latest
+            # review even when ``reps`` is smaller.
+            latest = cast(
+                SessionReviewLogRepository, uow.review_logs
+            ).latest_sequence(user_id, card.id)
+            if latest is None or latest != log.sequence:
                 raise ReviewNotLatest()
             if not _card_matches_log_after(card, log):
                 raise ReviewUndoConflict()
@@ -698,6 +719,17 @@ class ReviewSubmissionService:
             lapses_before = card.lapses - lapsed
             if lapses_before < 0:
                 raise ReviewUndoConflict()
+            # The core increments ``reps`` by one for every review, so the
+            # pre-review counter is one lower. This stays correct after a reset
+            # (0) and for truncated histories whose sequence is ahead of reps.
+            reps_before = card.reps - 1
+            if reps_before < 0:
+                raise ReviewUndoConflict()
+            if log.state_before is State.NEW:
+                if reps_before != 0:
+                    raise ReviewUndoConflict()
+            elif reps_before < 1:
+                raise ReviewUndoConflict()
             restored = Card(
                 id=card.id,
                 user_id=user_id,
@@ -710,7 +742,7 @@ class ReviewSubmissionService:
                 last_review=snapshot.last_review_before,
                 created_at=card.created_at,
                 updated_at=now,
-                reps=log.sequence,
+                reps=reps_before,
                 lapses=lapses_before,
                 retention_override=card.retention_override,
                 version=card.version,

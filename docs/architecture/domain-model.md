@@ -283,7 +283,9 @@ undo only; it is never read by scheduling and is removed with the review.
 
 **ReviewLog** — append-only, exactly the `fsrs_core.domain.ReviewLog` fields: rating,
 review time, stored study day, timezone/day-start snapshot, elapsed days, retention
-source, before/after state, intervals, duration, sequence. The user-triggered one-step
+source, before/after state, intervals, duration, sequence. `sequence` is the app-allocated
+per-card append order and stays unique across a reset; it is not the FSRS `reps` counter,
+which the reset zeroes (ADR 0180). The user-triggered one-step
 undo (ADR 0164) is the only non-administrative removal.
 
 **UserSettings** — IANA timezone, day-start hour, default preset, version.

@@ -110,6 +110,40 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-11-23-reset-sequences
+
+- **Slice:** Reset-safe review sequences (F-01, ADR 0180)
+- **Owner:** fsrs-cards-reset-sequences
+- **Status:** closed
+- **Integrator:** fsrs-cards-reset-sequences
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/modules/reviews/`
+  - `apps/api/src/fsrs_cards_api/modules/sessions/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/fsrs_adapter/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/reviews/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/sessions/`
+  - `apps/api/src/fsrs_cards_api/composition.py`
+  - `apps/api/tests/integration/sessions/`
+  - `docs/decisions/0180-reset-safe-review-sequences.md`
+  - `docs/tasks/slices/2026-11-23-reset-safe-review-sequences.md`
+  - `docs/architecture/scheduling.md`
+  - `docs/architecture/domain-model.md`
+  - `docs/architecture/database.md`
+  - `docs/tasks/slice-roadmap.md`
+- **Shared files needed (no write):**
+  - `docs/tasks/ownership.md` — integrator: fsrs-cards-reset-sequences
+  - `docs/decisions/README.md` — integrator: fsrs-cards-reset-sequences
+  - `docs/README.md` — integrator: fsrs-cards-reset-sequences
+  - `docs/tasks/delivered-log.md` — integrator: fsrs-cards-reset-sequences
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/integration/sessions tests/integration/content tests/integration/statistics tests/integration/transfer tests/integration/fsrs_store tests/unit/reviews tests/architecture -q`
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `pnpm ci:backend`
+  - `pnpm docs:check`
+- **Integration request:** closed 2026-11-23. Full backend gate 1265 passed / 7 skipped;
+  docs, ownership, and help-coverage gates pass. No schema, API, or frontend change.
+  Evidence: [the slice record](slices/2026-11-23-reset-safe-review-sequences.md).
+
 ### WS-2026-11-23-sibling-pin-0-4-1
 
 - **Slice:** Sibling pin reconciliation — optimizer SLICE-14 and `fsrs-full` 0.4.1

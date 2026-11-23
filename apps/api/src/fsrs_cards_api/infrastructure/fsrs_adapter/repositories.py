@@ -480,12 +480,14 @@ class SqlReviewLogRepository:
         *,
         bypass_claims: bool = False,
         undo_writer: ReviewUndoSnapshotWriter | None = None,
+        current_episode_only: bool = False,
     ) -> None:
         self._session = session
         self._bypass_claims = bypass_claims
         self._reservations: dict[SlotKey, int] = {}
         self._browser_index = SqlBrowserIndexRepository(session)
         self._undo_writer = undo_writer
+        self._current_episode_only = current_episode_only
 
     def add(self, user_id: UserId, log: ReviewLog) -> None:
         if log.user_id != user_id:
@@ -495,6 +497,14 @@ class SqlReviewLogRepository:
         ).scalar_one_or_none()
         if duplicate is not None:
             raise DuplicateReview(log.id)
+        # ``sequence`` is the card's append order, not the FSRS ``reps``. A
+        # reset zeroes ``reps`` but keeps the logs, so the core's candidate
+        # sequence can collide with an existing row. Allocate past the current
+        # maximum while preserving the legacy sequence for truncated histories
+        # whose ``reps`` is ahead of the stored logs.
+        latest = self.latest_sequence(user_id, log.card_id)
+        if latest is not None and latest + 1 > log.sequence:
+            log = replace(log, sequence=latest + 1)
         try:
             self._session.execute(
                 insert(review_logs).values(**review_log_to_values(log))
@@ -510,6 +520,16 @@ class SqlReviewLogRepository:
         self._browser_index.sync_review_stats(user_id, log.card_id)
         if self._undo_writer is not None:
             self._undo_writer.record(user_id, log)
+
+    def latest_sequence(self, user_id: UserId, card_id: CardId) -> int | None:
+        """Return the card's highest review-log sequence, or ``None``."""
+        value = self._session.execute(
+            select(func.max(review_logs.c.sequence)).where(
+                review_logs.c.user_id == user_id,
+                review_logs.c.card_id == card_id,
+            )
+        ).scalar_one_or_none()
+        return None if value is None else int(value)
 
     def get(self, user_id: UserId, log_id: ReviewLogId) -> ReviewLog | None:
         row = self._session.execute(
@@ -537,6 +557,38 @@ class SqlReviewLogRepository:
             statement = statement.where(review_logs.c.card_id == card_id)
         return self._session.execute(statement).scalar_one_or_none()
 
+    def _current_episode(
+        self,
+        user_id: UserId,
+        card_id: CardId,
+        *,
+        ascending: bool,
+    ) -> tuple[ReviewLog, ...]:
+        """Return the logs after the card's most recent reset boundary.
+
+        A reset returns the card to NEW while its prior logs stay in place, so
+        the first log after a reset has ``state_before`` NEW and at least one
+        predecessor. Replaying the current episode is what makes full-history
+        rescheduling valid after a reset; display, export, and statistics still
+        read every log.
+        """
+
+        rows = self._session.execute(
+            select(review_logs)
+            .where(
+                review_logs.c.user_id == user_id,
+                review_logs.c.card_id == card_id,
+            )
+            .order_by(*review_log_order(ascending=True))
+        ).mappings()
+        logs = tuple(review_log_from_row(row) for row in rows)
+        start = 0
+        for index in range(1, len(logs)):
+            if logs[index].state_before is State.NEW:
+                start = index
+        episode = logs[start:]
+        return episode if ascending else tuple(reversed(episode))
+
     def list_for_card(
         self,
         user_id: UserId,
@@ -548,6 +600,9 @@ class SqlReviewLogRepository:
     ) -> Sequence[ReviewLog]:
         if limit is not None and limit <= 0:
             return ()
+        if self._current_episode_only and after is None:
+            episode = self._current_episode(user_id, card_id, ascending=ascending)
+            return episode if limit is None else episode[:limit]
         conditions: list[ColumnElement[bool]] = [
             review_logs.c.user_id == user_id,
             review_logs.c.card_id == card_id,

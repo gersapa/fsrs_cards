@@ -7,8 +7,16 @@ date: "2026-11-23"
 
 # Slice Roadmap and Handoff
 
-## Current work — Sibling pin reconciliation delivered
+## Current work — Reset-safe review sequences delivered
 
+- **2026-11-23 — Reset-safe review sequences (ADR 0180).** Fixes F-01: after
+  `Reset Cards… (Forget)`, the next review reused sequence 0 and hit the
+  `(user_id, card_id, sequence)` unique index. The SQL review-log repository now allocates
+  the per-card append order past the stored maximum, the response re-reads the persisted
+  log, undo identifies the latest review by the highest sequence and restores
+  `reps = post_reps - 1`, and full-history rescheduling replays only the current reset
+  episode. No schema, migration, API, or frontend change. Record:
+  [2026-11-23-reset-safe-review-sequences](slices/2026-11-23-reset-safe-review-sequences.md).
 - **2026-11-23 — Sibling pin reconciliation (optimizer SLICE-14, `fsrs-full` 0.4.1).**
   App CI now pins optimizer `4dfc53c` (fuzz sensitivity preview plus optimizer ADR-0031)
   and `fsrs-full` `5e3910e` (0.4.1, injected `fuzz_draw`). The direct floor is
