@@ -9,6 +9,7 @@ import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import {
+  advisoryText,
   buildCreateExamPlan,
   DEFAULT_DAILY_ATTEMPTS,
   defaultExamAt,
@@ -244,6 +245,39 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
             <p className={styles.stale} role="status">
               The card state changed since this plan was made. Replan or use
               rolling replan to refresh it.
+            </p>
+          ) : null}
+
+          {plan.next_action ? (
+            <div className={styles.next}>
+              <h3>Next recommended</h3>
+              <p>
+                <strong>{shortCardId(plan.next_action.card_id)}</strong> ·
+                priority {plan.next_action.priority}
+                {plan.next_action.due_at
+                  ? ` · due ${new Date(plan.next_action.due_at).toLocaleString()}`
+                  : ""}
+              </p>
+              <p className={styles.hint}>
+                Advisory only: the normal queue and submission path are
+                unchanged.
+              </p>
+            </div>
+          ) : advisoryText(plan.advisory_reason) ? (
+            <p className={styles.notice}>{advisoryText(plan.advisory_reason)}</p>
+          ) : null}
+
+          {plan.budget ? (
+            <p className={styles.budget}>
+              Today: {plan.budget.attempts_used}
+              {plan.budget.attempts_allowed === null
+                ? " attempts (no cap)"
+                : ` / ${plan.budget.attempts_allowed} attempts`}
+              {plan.budget.remaining === null
+                ? ""
+                : ` · ${plan.budget.remaining} remaining`}
+              {" · "}
+              {plan.budget.completed_reviews} reviews completed
             </p>
           ) : null}
 

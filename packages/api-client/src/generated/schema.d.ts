@@ -4938,6 +4938,19 @@ export interface components {
             /** Priority */
             priority: number;
         };
+        /** ExamPlanBudgetOut */
+        ExamPlanBudgetOut: {
+            /** Attempts Allowed */
+            attempts_allowed: number | null;
+            /** Attempts Used */
+            attempts_used: number;
+            /** Completed Reviews */
+            completed_reviews: number;
+            /** Remaining */
+            remaining: number | null;
+            /** Study Date */
+            study_date: string;
+        };
         /** ExamPlanDayOut */
         ExamPlanDayOut: {
             /** Actions */
@@ -4951,8 +4964,22 @@ export interface components {
             /** Study Date */
             study_date: string;
         };
+        /** ExamPlanNextActionOut */
+        ExamPlanNextActionOut: {
+            /** Card Id */
+            card_id: string;
+            /** Due At */
+            due_at: string | null;
+            /** Estimated Marginal Gain */
+            estimated_marginal_gain: number | null;
+            /** Priority */
+            priority: number;
+        };
         /** ExamPlanOut */
         ExamPlanOut: {
+            /** Advisory Reason */
+            advisory_reason?: string | null;
+            budget?: components["schemas"]["ExamPlanBudgetOut"] | null;
             /**
              * Created At
              * Format: date-time
@@ -4975,6 +5002,7 @@ export interface components {
             memory_model_id: string;
             /** Memory Model Version */
             memory_model_version: string;
+            next_action?: components["schemas"]["ExamPlanNextActionOut"] | null;
             /** Optimizer */
             optimizer: string;
             /**

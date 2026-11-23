@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 
@@ -16,6 +16,16 @@ class ExamPlanScopeCommand:
     tags: tuple[str, ...] = ()
     include_new_cards: bool = True
     exclude_card_ids: tuple[UUID, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class ExamPlanAdvisory:
+    """Read-only next-card and budget view for the advisory mode."""
+
+    stale: bool
+    next_action: dict[str, Any] | None
+    reason: str | None
+    budget: dict[str, Any] | None
 
 
 @dataclass(frozen=True, slots=True)

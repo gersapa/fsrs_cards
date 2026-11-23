@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, date, datetime
 from typing import Any, cast
 from uuid import UUID, uuid4
@@ -20,6 +21,8 @@ from fsrs_cards_api.infrastructure.exam_optimizer import (
     SnapshotUnavailable,
     build_memory_snapshot,
     optimize_for_user,
+    read_completed_card_ids,
+    read_progress_ledger,
     read_user_settings,
     rolling_replan_for_user,
 )
@@ -29,7 +32,7 @@ from fsrs_cards_api.infrastructure.exam_planning import (
 )
 
 from .errors import ExamPlanNotFound, ExamPlanRequestInvalid
-from .models import CreateExamPlanCommand
+from .models import CreateExamPlanCommand, ExamPlanAdvisory
 
 
 class ExamPlanService:
@@ -127,8 +130,19 @@ class ExamPlanService:
             raise ExamPlanNotFound(plan_id)
         return record
 
-    def is_stale(self, user_id: UserId, record: ExamPlanRecord) -> bool:
-        """True when the current card scope no longer matches the plan snapshot."""
+    def advisory(
+        self,
+        user_id: UserId,
+        record: ExamPlanRecord,
+    ) -> ExamPlanAdvisory:
+        """Next recommended card and budget for the advisory mode.
+
+        The normal review queue and submission path are unchanged; this only
+        reports a re-validated recommendation from today's plan.
+        """
+        now = self._clock.now_utc()
+        settings = read_user_settings(self._session_factory, user_id)
+        today = settings.calendar.study_day(now).value
         request = _request_from_payload(
             record.request,
             scenario_id=str(record.result.get("scenario_id") or record.plan_id),
@@ -138,12 +152,66 @@ class ExamPlanService:
             snapshot = build_memory_snapshot(
                 self._session_factory,
                 user_id,
-                now=self._clock.now_utc(),
+                now=now,
                 scope=request.scope,
             )
         except (ExamOptimizerError, SnapshotUnavailable):
-            return True
-        return snapshot.source_fingerprint != record.snapshot_fingerprint
+            return ExamPlanAdvisory(
+                stale=True,
+                next_action=None,
+                reason="snapshot_unavailable",
+                budget=None,
+            )
+        stale = snapshot.source_fingerprint != record.snapshot_fingerprint
+        ledger = read_progress_ledger(
+            self._session_factory,
+            user_id,
+            since=record.created_at,
+            snapshot_fingerprint=snapshot.fingerprint(),
+            existing_plan_id=record.plan_id,
+        )
+        completed = read_completed_card_ids(
+            self._session_factory,
+            user_id,
+            since=record.created_at,
+        )
+        day = next(
+            (
+                item
+                for item in record.result.get("days", [])
+                if item.get("study_date") == today.isoformat()
+            ),
+            None,
+        )
+        used = ledger.attempts_used_by_study_day.get(today, 0)
+        cap = None if day is None else day.get("attempt_cap")
+        budget = (
+            None
+            if day is None
+            else {
+                "study_date": today.isoformat(),
+                "attempts_used": used,
+                "attempts_allowed": cap,
+                "remaining": (
+                    None if cap is None else max(0, int(cap) - used)
+                ),
+                "completed_reviews": len(ledger.completed_review_ids),
+            }
+        )
+        if stale:
+            return ExamPlanAdvisory(True, None, "stale", budget)
+        if day is None:
+            return ExamPlanAdvisory(False, None, "no_plan_today", budget)
+        if cap is not None and used >= int(cap):
+            return ExamPlanAdvisory(False, None, "budget_exhausted", budget)
+        action = _next_action(
+            day.get("actions", []),
+            {card.card_id: card for card in snapshot.cards},
+            completed,
+        )
+        if action is None:
+            return ExamPlanAdvisory(False, None, "today_complete", budget)
+        return ExamPlanAdvisory(False, action, None, budget)
 
     # -- internals ---------------------------------------------------------
 
@@ -246,6 +314,26 @@ def _record(
         created_at=now,
         supersedes_plan_id=supersedes_plan_id,
     )
+
+
+def _next_action(
+    actions: list[dict[str, Any]],
+    cards: Mapping[str, Any],
+    completed: set[str],
+) -> dict[str, Any] | None:
+    for action in actions:
+        card_id = str(action.get("card_id") or "")
+        card = cards.get(card_id)
+        if card is None or card.suspended or card.buried or card_id in completed:
+            continue
+        due = getattr(card, "due_at", None)
+        return {
+            "card_id": card_id,
+            "priority": int(action.get("priority", 1)),
+            "estimated_marginal_gain": action.get("estimated_marginal_gain"),
+            "due_at": None if due is None else due.isoformat(),
+        }
+    return None
 
 
 def _iso(value: datetime) -> str:

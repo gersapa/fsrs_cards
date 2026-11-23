@@ -37,6 +37,23 @@ from .scenario import ExamPlanRequest, build_exam_scenario
 from .snapshot import build_memory_snapshot, read_user_settings
 
 
+def read_completed_card_ids(
+    session_factory: sessionmaker[Session],
+    user_id: UserId,
+    *,
+    since: datetime,
+) -> set[str]:
+    """Card ids with a real review since the plan was created."""
+    with session_factory() as session:
+        rows = session.execute(
+            select(review_logs.c.card_id).where(
+                review_logs.c.user_id == user_id,
+                review_logs.c.review_time >= since,
+            )
+        ).all()
+    return {str(row.card_id) for row in rows}
+
+
 def read_progress_ledger(
     session_factory: sessionmaker[Session],
     user_id: UserId,

@@ -40,5 +40,11 @@ limits; they are not errors.
 If the card state, presets, settings, or scope changed after the plan was made, the panel
 marks it **stale**. Replan or use rolling replan when you want a fresh forecast.
 
+When the plan is fresh, **Next recommended** shows the first planned card for today that is
+still eligible and not yet reviewed since the plan was made, plus today's attempt budget.
+This is advisory: the normal review queue, submission path, and preset daily limits are
+unchanged. When the plan is stale or the optimizer budget is used, the recommendation is
+withheld and ordinary due scheduling continues.
+
 Plans do not write scheduling state. If something changes later, replan explicitly; the app
 never replans silently.

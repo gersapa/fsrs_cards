@@ -73,7 +73,31 @@ def test_create_latest_get_and_replan(
 
     latest = client.get("/v1/exam-plans/latest")
     assert latest.status_code == 200
-    assert latest.json()["plan_id"] == plan["plan_id"]
+    latest_body = latest.json()
+    assert latest_body["plan_id"] == plan["plan_id"]
+    assert latest_body["advisory_reason"] in {
+        None,
+        "stale",
+        "no_plan_today",
+        "budget_exhausted",
+        "today_complete",
+        "snapshot_unavailable",
+    }
+    if latest_body["next_action"] is not None:
+        assert set(latest_body["next_action"]) == {
+            "card_id",
+            "priority",
+            "estimated_marginal_gain",
+            "due_at",
+        }
+    if latest_body["budget"] is not None:
+        assert set(latest_body["budget"]) == {
+            "study_date",
+            "attempts_used",
+            "attempts_allowed",
+            "remaining",
+            "completed_reviews",
+        }
 
     fetched = client.get(f"/v1/exam-plans/{plan['plan_id']}")
     assert fetched.status_code == 200

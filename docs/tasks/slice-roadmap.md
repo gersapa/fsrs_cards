@@ -7,8 +7,16 @@ date: "2026-11-22"
 
 # Slice Roadmap and Handoff
 
-## Current work — Slice R3b delivered
+## Current work — Slice R3c delivered
 
+- **2026-11-23 — Advisory exam-plan mode (ADR 0178).** The plan read now carries a
+  re-validated `next_action` and today's `budget`, derived from current snapshot cards and
+  review logs since plan creation. Stale/exhausted/no-plan states return a typed
+  `advisory_reason` and fall back to the normal queue. No route, schema, session kind,
+  review-path, or queue change; preset limits remain authoritative. Verification:
+  `ci:backend` (1253 passed, 7 skipped), `ci:frontend`, exam-planner E2E, docs gates, and
+  desktop smoke at schema 49. Record:
+  [2026-11-23-advisory-mode](slices/2026-11-23-advisory-mode.md).
 - **2026-11-23 — Advisory plan staleness (ADR 0177).** Each plan stores a stable app
   content fingerprint (cards, presets, settings, scope, flags, retention). `GET latest` and
   `GET by id` compare it with the current snapshot and return `stale`; the pane shows a
