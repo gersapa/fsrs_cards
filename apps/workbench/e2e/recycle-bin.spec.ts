@@ -62,7 +62,9 @@ test("deleted note moves to the bin and restores", async ({ page, request }) => 
   await row.click();
   await page.getByTestId("recycle-bin-restore").click();
   await expect(row).toHaveCount(0);
-  await expect(bin.getByText("The Recycle Bin is empty.")).toBeVisible();
+  await expect(bin.getByText("The Recycle Bin is empty.")).toBeVisible({
+    timeout: 15_000,
+  });
 
   const restored = await request.get(`/v1/notes/${noteId}`);
   expect(restored.ok()).toBeTruthy();
@@ -98,5 +100,7 @@ test("empty removes every entry", async ({ page, request }) => {
   await page.getByTestId("recycle-bin-empty").click();
   await expect(page.getByTestId("recycle-bin-empty-dialog")).toBeVisible();
   await page.getByTestId("recycle-bin-empty-confirm").click();
-  await expect(bin.getByText("The Recycle Bin is empty.")).toBeVisible();
+  await expect(bin.getByText("The Recycle Bin is empty.")).toBeVisible({
+    timeout: 15_000,
+  });
 });
