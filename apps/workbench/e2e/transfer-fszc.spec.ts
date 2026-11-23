@@ -1,63 +1,16 @@
-import { expect, test, type APIRequestContext } from "./fixtures/test";
+import { expect, test } from "./fixtures/test";
 
-
-const QBANK_FIELDS = [
-  "front",
-  "stem_media",
-  "choice_1",
-  "choice_2",
-  "choice_3",
-  "choice_4",
-  "choice_5",
-  "choice_6",
-  "correct",
-  "explanation",
-  "explanation_media",
-  "user_notes",
-  "agent_notes",
-  "source",
-  "question_id",
-  "choice_7",
-  "choice_8",
-  "choice_9",
-  "choice_10",
-  "choice_11",
-  "choice_12",
-];
-
-async function createQbankType(
-  request: APIRequestContext,
-): Promise<string> {
-  const created = await request.post(`/v1/note-types`, {
-    data: { name: "Uworld Qbank", clone_from: "multiple_choice" },
-  });
-  expect(created.ok()).toBeTruthy();
-  const body = (await created.json()) as {
-    note_type_id: string;
-    key: string;
-    fields: Array<{ name: string }>;
-  };
-  const existing = new Set(body.fields.map((field) => field.name));
-  const updated = await request.put(
-    `/v1/note-types/${body.note_type_id}/fields`,
-    {
-      data: {
-        fields: QBANK_FIELDS.map((name) =>
-          existing.has(name) ? { name, original_name: name } : { name },
-        ),
-        sort_field_index: 0,
-      },
-    },
-  );
-  expect(updated.ok()).toBeTruthy();
-  return body.key;
-}
 
 test("specialized .fszc import adds a UWorld Qbank note, media, and source", async ({
   page,
   request,
 }) => {
-  const noteTypeKey = await createQbankType(request);
+  const noteTypes = (await (
+    await request.get("/v1/note-types")
+  ).json()) as Array<{ key: string; name: string }>;
+  const qbank = noteTypes.find((type) => type.key === "uworld_qbank");
+  expect(qbank).toBeTruthy();
+  const noteTypeKey = qbank!.key;
 
   const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     preset_id: string;
