@@ -205,8 +205,19 @@ def _replace_postgres_check(
     values: str,
 ) -> None:
     name = _postgres_check_name(connection, table=table, column=column)
-    op.drop_constraint(name, table, type_="check")
-    op.create_check_constraint(name, table, f"{column} IN ({values})")
+    # Raw DDL keeps the catalog name intact; Alembic's drop/create helpers
+    # apply the metadata naming convention again and produce a doubled name.
+    op.execute(
+        sa.text(
+            f"ALTER TABLE {_quote(table)} DROP CONSTRAINT {_quote(name)}"
+        )
+    )
+    op.execute(
+        sa.text(
+            f"ALTER TABLE {_quote(table)} ADD CONSTRAINT {_quote(name)} "
+            f"CHECK ({column} IN ({values}))"
+        )
+    )
 
 
 def upgrade() -> None:
