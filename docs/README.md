@@ -90,6 +90,7 @@ authority.
 
 ## Slice records
 
+- [Sibling pin reconciliation to optimizer SLICE-14 and fsrs-full 0.4.1](tasks/slices/2026-11-23-sibling-pin-0-4-1.md) — Move the app's audited sibling pins to optimizer 4dfc53c and fsrs-full 5e3910e (0.4.1), raise the dependency floor, and refresh the lock and CI variables.
 - [Manual rolling replan from real reviews](tasks/slices/2026-11-23-rolling-replan.md) — Build a ProgressLedger from review logs and expose an explicit rolling-replan endpoint and pane action; completed reviews are never replayed, and the plan stays advisory.
 - [Advisory plan staleness](tasks/slices/2026-11-23-plan-staleness.md) — Store a stable content fingerprint with each plan and report stale plans when the current cards, presets, settings, or scope differ; the user replans explicitly.
 - [Explicit optimizer session](tasks/slices/2026-11-23-optimizer-session.md) — Add the optimizer session mode: today's plan queue, typed fallback, and an all-attempt daily cap enforced alongside preset claims through ReviewService.

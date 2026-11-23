@@ -110,6 +110,31 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-11-23-sibling-pin-0-4-1
+
+- **Slice:** Sibling pin reconciliation — optimizer SLICE-14 and `fsrs-full` 0.4.1
+- **Owner:** fsrs-cards-pin-0-4-1
+- **Status:** closed
+- **Integrator:** fsrs-cards-pin-0-4-1
+- **Owned paths (write):**
+  - `docs/SDLC-GOVERNANCE.md`
+  - `docs/tasks/slice-roadmap.md`
+  - `docs/tasks/slices/2026-11-23-sibling-pin-0-4-1.md`
+  - `apps/api/pyproject.toml`
+  - `apps/api/uv.lock`
+- **Shared files needed (no write):**
+  - `docs/tasks/ownership.md` — integrator: fsrs-cards-pin-0-4-1
+  - `docs/README.md` — integrator: fsrs-cards-pin-0-4-1
+  - `docs/tasks/delivered-log.md` — integrator: fsrs-cards-pin-0-4-1
+- **Scoped verification:**
+  - `cd apps/api && uv lock --check`
+  - `pnpm ci:backend`
+  - `pnpm docs:check`
+  - `cd apps/api && uv run pytest tests/architecture/test_documentation.py tests/architecture/test_ownership.py tests/architecture/test_help_coverage.py -q`
+- **Integration request:** closed 2026-11-23. Single-session self-integration; GitHub
+  variables `FSRS_FULL_REF` and `FSRS_EXAM_OPTIMIZER_REF` updated to the audited commits.
+  Evidence: [the slice record](slices/2026-11-23-sibling-pin-0-4-1.md).
+
 ### WS-2026-11-23-optimizer-session
 
 - **Slice:** Explicit optimizer session and all-attempt budget (Option 2, ADR 0179)
