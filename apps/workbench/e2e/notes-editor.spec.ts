@@ -570,25 +570,33 @@ test("fields grow with content and tags stay above the actions", async ({ page }
   const notes = page.getByTestId("notes-panel");
   const front = notes.getByRole("textbox", { name: /front/i });
   const back = notes.getByRole("textbox", { name: /back/i });
+  await expect(front).toBeVisible();
+  await expect(back).toBeVisible();
 
   const frontBefore = await front.boundingBox();
   const backBefore = await back.boundingBox();
+  expect(frontBefore).not.toBeNull();
+  expect(backBefore).not.toBeNull();
   expect(Math.abs(frontBefore!.height - backBefore!.height)).toBeLessThan(2);
 
   await front.fill("line one\nline two\nline three\nline four");
   const frontAfter = await front.boundingBox();
+  expect(frontAfter).not.toBeNull();
   expect(frontAfter!.height).toBeGreaterThan(frontBefore!.height + 20);
 
   await front.hover();
   await notes.getByRole("button", { name: "Clear front field" }).click();
   await expectFieldValue(front, "");
   const cleared = await front.boundingBox();
+  expect(cleared).not.toBeNull();
   expect(cleared!.height).toBeLessThan(frontAfter!.height);
 
   const tags = notes.getByRole("textbox", { name: "Tags" });
   await expect(tags).toBeVisible();
   const tagsBox = await tags.boundingBox();
   const saveBox = await notes.getByRole("button", { name: "Save" }).boundingBox();
+  expect(tagsBox).not.toBeNull();
+  expect(saveBox).not.toBeNull();
   expect(tagsBox!.y).toBeLessThan(saveBox!.y);
   expect(tagsBox!.y + tagsBox!.height).toBeLessThanOrEqual(saveBox!.y + 1);
 });
