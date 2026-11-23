@@ -1,7 +1,7 @@
 name: Checkout sibling libraries
 description: >
-  Check out the pinned fsrs-full repository into the layout expected by
-  apps/api (Kuremo/fsrs-full).
+  Check out the pinned fsrs-full and fsrs-exam-optimizer repositories into the
+  layout expected by apps/api (Kuremo/fsrs-full and fsrs-exam-optimizer).
 
 inputs:
   fsrs_full_repository:
@@ -10,8 +10,14 @@ inputs:
   fsrs_full_ref:
     description: Commit SHA to check out for fsrs-full.
     required: true
+  fsrs_exam_optimizer_repository:
+    description: GitHub repository for fsrs-exam-optimizer.
+    required: true
+  fsrs_exam_optimizer_ref:
+    description: Commit SHA to check out for fsrs-exam-optimizer.
+    required: true
   token:
-    description: Read-only token with access to the private fsrs-full repository.
+    description: Read-only token with access to the private sibling repositories.
     required: true
 
 runs:
@@ -22,10 +28,14 @@ runs:
       env:
         FSRS_FULL_REPOSITORY: ${{ inputs.fsrs_full_repository }}
         FSRS_FULL_REF: ${{ inputs.fsrs_full_ref }}
+        FSRS_EXAM_OPTIMIZER_REPOSITORY: ${{ inputs.fsrs_exam_optimizer_repository }}
+        FSRS_EXAM_OPTIMIZER_REF: ${{ inputs.fsrs_exam_optimizer_ref }}
         SIBLING_REPOS_TOKEN: ${{ inputs.token }}
       run: |
         set -euo pipefail
-        for name in FSRS_FULL_REPOSITORY FSRS_FULL_REF SIBLING_REPOS_TOKEN; do
+        for name in FSRS_FULL_REPOSITORY FSRS_FULL_REF \
+          FSRS_EXAM_OPTIMIZER_REPOSITORY FSRS_EXAM_OPTIMIZER_REF \
+          SIBLING_REPOS_TOKEN; do
           if [ -z "${!name:-}" ]; then
             echo "::error::Missing required repository variable or secret: $name"
             exit 1
@@ -38,5 +48,14 @@ runs:
         repository: ${{ inputs.fsrs_full_repository }}
         ref: ${{ inputs.fsrs_full_ref }}
         path: Kuremo/fsrs-full
+        token: ${{ inputs.token }}
+        persist-credentials: false
+
+    - name: Check out fsrs-exam-optimizer
+      uses: actions/checkout@v4
+      with:
+        repository: ${{ inputs.fsrs_exam_optimizer_repository }}
+        ref: ${{ inputs.fsrs_exam_optimizer_ref }}
+        path: fsrs-exam-optimizer
         token: ${{ inputs.token }}
         persist-credentials: false

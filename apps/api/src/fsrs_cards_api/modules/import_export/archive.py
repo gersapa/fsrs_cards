@@ -89,6 +89,7 @@ SECTION_NAMES: tuple[str, ...] = (
     "assistant_proposal_batches",
     "assistant_proposal_items",
     "assistant_proposal_events",
+    "exam_plans",
     "retention_options",
     "review_rating_keys",
     "browser_settings",

@@ -1,0 +1,91 @@
+"""Advisory exam-plan endpoints."""
+
+from __future__ import annotations
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, status
+
+from fsrs_cards_api.modules.exam_planning.models import (
+    CreateExamPlanCommand,
+    ExamPlanScopeCommand,
+)
+from fsrs_cards_api.modules.exam_planning.schemas import (
+    CreateExamPlanSchema,
+    ExamPlanOut,
+    exam_plan_out,
+)
+from fsrs_cards_api.modules.exam_planning.service import ExamPlanService
+from fsrs_cards_api.shared.dependencies import ContextDep, LocalUserDep
+
+router = APIRouter(prefix="/v1/exam-plans", tags=["exam-planning"])
+
+
+def _service(context: ContextDep) -> ExamPlanService:
+    return context.exam_plan_service
+
+
+ServiceDep = Annotated[ExamPlanService, Depends(_service)]
+
+
+@router.post("", response_model=ExamPlanOut, status_code=status.HTTP_201_CREATED)
+def create_exam_plan(
+    payload: CreateExamPlanSchema,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> ExamPlanOut:
+    command = CreateExamPlanCommand(
+        exam_at=payload.exam_at,
+        plan_start_at=payload.plan_start_at,
+        scenario_id=payload.scenario_id,
+        daily_attempt_cap=payload.daily_attempt_cap,
+        total_attempt_cap=payload.total_attempt_cap,
+        allowed_study_dates=(
+            None
+            if payload.allowed_study_dates is None
+            else tuple(payload.allowed_study_dates)
+        ),
+        blackout_dates=tuple(payload.blackout_dates),
+        optimizer=payload.optimizer,
+        scope=ExamPlanScopeCommand(
+            preset_ids=tuple(payload.scope.preset_ids),
+            deck_ids=tuple(payload.scope.deck_ids),
+            card_ids=tuple(payload.scope.card_ids),
+            tags=tuple(payload.scope.tags),
+            include_new_cards=payload.scope.include_new_cards,
+            exclude_card_ids=tuple(payload.scope.exclude_card_ids),
+        ),
+    )
+    return exam_plan_out(service.create(user, command))
+
+
+@router.get("/latest", response_model=ExamPlanOut | None)
+def latest_exam_plan(
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> ExamPlanOut | None:
+    record = service.latest(user)
+    return None if record is None else exam_plan_out(record)
+
+
+@router.get("/{plan_id}", response_model=ExamPlanOut)
+def get_exam_plan(
+    plan_id: UUID,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> ExamPlanOut:
+    return exam_plan_out(service.get(user, plan_id))
+
+
+@router.post(
+    "/{plan_id}/replan",
+    response_model=ExamPlanOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def replan_exam_plan(
+    plan_id: UUID,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> ExamPlanOut:
+    return exam_plan_out(service.replan(user, plan_id))

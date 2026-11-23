@@ -25,6 +25,7 @@ from fsrs_cards_api.infrastructure.content.unit_of_work import (
 )
 from fsrs_cards_api.infrastructure.database.engine import create_db_engine
 from fsrs_cards_api.infrastructure.database.session import create_session_factory
+from fsrs_cards_api.infrastructure.exam_planning import SqlExamPlanRepository
 from fsrs_cards_api.infrastructure.fsrs_adapter.unit_of_work import (
     SqlUnitOfWorkFactory,
 )
@@ -61,6 +62,7 @@ from fsrs_cards_api.modules.assistant.automation_service import AutomationTokenS
 from fsrs_cards_api.modules.assistant.service import ProposalService
 from fsrs_cards_api.modules.content.media_usage import ContentMediaUsageService
 from fsrs_cards_api.modules.content.service import ContentService
+from fsrs_cards_api.modules.exam_planning.service import ExamPlanService
 from fsrs_cards_api.modules.identity.service import IdentityService, IdentitySettings
 from fsrs_cards_api.modules.import_export.progress import ImportProgressRegistry
 from fsrs_cards_api.modules.import_export.service import TransferService
@@ -127,6 +129,7 @@ class AppContext:
     statistics_service: GraphicsStatisticsService
     transfer_service: TransferService
     simulation_service: SimulationService
+    exam_plan_service: ExamPlanService
     identity_settings: IdentitySettings
     identity_service: IdentityService
     media_store: MediaStore
@@ -316,6 +319,11 @@ def create_app_context(
         fsrs_engine,
         simulation_engine=RustSimulationEngine(),
     )
+    exam_plan_service = ExamPlanService(
+        session_factory,
+        SqlExamPlanRepository(session_factory),
+        app_clock,
+    )
     media_uow_factory = SqlMediaUnitOfWorkFactory(
         media_store.session_factory,
         media_store.blob_store,
@@ -425,6 +433,7 @@ def create_app_context(
         statistics_service=statistics_service,
         transfer_service=transfer_service,
         simulation_service=simulation_service,
+        exam_plan_service=exam_plan_service,
         identity_settings=settings,
         identity_service=identity_service,
         media_store=media_store,

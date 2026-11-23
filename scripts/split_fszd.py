@@ -67,6 +67,7 @@ SHARED_SECTIONS = (
     "browser_settings",
     "suggestion_settings",
     "weight_profiles",
+    "exam_plans",
 )
 
 NOTE_SECTIONS = ("notes", "note_options", "card_definitions")

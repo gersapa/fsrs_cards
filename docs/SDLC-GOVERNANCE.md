@@ -217,7 +217,7 @@ Dependency direction is one-way: `fsrs_cards → fsrs-full`.
 
 ### 5.3 Sibling dependency policy
 
-- `fsrs-full` is a read-only editable path dependency.
+- `fsrs-full` and `fsrs-exam-optimizer` are read-only editable path dependencies.
 - CI must check out **pinned commits**, not floating branches, so a sibling change cannot
   silently alter behavior. Record the audited SHAs in the initialization report and update
   them deliberately.
@@ -361,13 +361,15 @@ Desktop/packaging remains a release/manual check until a Windows release workflo
 Every workflow that installs the backend sets up the pinned Rust 1.97.0 toolchain first,
 because `fsrs-full` compiles its scheduler/optimizer extension during `uv sync`.
 
-CI uses one sibling repository. In the `fsrs_cards` GitHub repository set:
+CI uses two sibling repositories. In the `fsrs_cards` GitHub repository set:
 
 | Name | Kind | Value |
 |---|---|---|
 | `FSRS_FULL_REPOSITORY` | variable | `gersapa/fsrs-full` |
 | `FSRS_FULL_REF` | variable | `70d897e36d4119962e2a514789a2f85256bf48f3` (2026-11-22) |
-| `SIBLING_REPOS_TOKEN` | secret | fine-grained PAT with **Contents: Read** on `fsrs-full` |
+| `FSRS_EXAM_OPTIMIZER_REPOSITORY` | variable | `gersapa/fsrs-exam-optimizer` |
+| `FSRS_EXAM_OPTIMIZER_REF` | variable | `a4a732c22589b34237ce5d003141a19da500cc2f` (2026-11-23) |
+| `SIBLING_REPOS_TOKEN` | secret | fine-grained PAT with **Contents: Read** on both siblings |
 
 The pinned SHAs are the audited commits. Update them deliberately and record the new values
 in this table. A pinned SHA must remain reachable from a pushed branch, even if it is not on
@@ -380,10 +382,17 @@ the review-path performance landing). The read-only Simulation slice was audited
 not in a checked-in file. The frozen desktop backend must be rebuilt so its `_native`
 extension includes the current native functions.
 
-The workflow checks the main repository out into `fsrs_cards/` and the sibling into
-`Kuremo/fsrs-full` so the `../../../Kuremo/...` path dependency resolves. Every checkout
-uses `persist-credentials: false`. The token is read-only and should be rotated; never log
-it.
+The current `fsrs-exam-optimizer` pin is
+`a4a732c22589b34237ce5d003141a19da500cc2f` (0.1.0, four-policy, Monte Carlo, orchestration,
+and rolling replan). An earlier import failure traced to the shared dirty worktree during an
+in-progress SLICE-10 edit, not to a pushed commit. Always verify `import fsrs_exam_optimizer`
+against the pinned commit before moving this variable.
+
+The workflow checks the main repository out into `fsrs_cards/`, `fsrs-full` into
+`Kuremo/fsrs-full`, and `fsrs-exam-optimizer` into `fsrs-exam-optimizer/` so the
+`../../../Kuremo/...` and `../../../fsrs-exam-optimizer` path dependencies resolve. Every
+checkout uses `persist-credentials: false`. The token is read-only and should be rotated;
+never log it.
 
 Fork pull requests cannot read repository variables or the sibling token. The pipeline is
 for same-repository branches; fork contributions need an owner-run workflow or a GitHub App.

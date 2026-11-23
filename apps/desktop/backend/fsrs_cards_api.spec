@@ -13,6 +13,7 @@ ROOT = Path(SPECPATH).resolve().parents[2]
 API_ROOT = ROOT / "apps" / "api"
 KUREMO = ROOT.parent / "Kuremo"
 FSRS_FULL = KUREMO / "fsrs-full"
+FSRS_EXAM_OPTIMIZER = ROOT.parent / "fsrs-exam-optimizer"
 
 MIGRATIONS = API_ROOT / "migrations"
 datas = [
@@ -41,6 +42,7 @@ hiddenimports = (
         "fsrs_core",
         filter=lambda name: not name.endswith("reference_engine"),
     )
+    + collect_submodules("fsrs_exam_optimizer")
     + [
         "sqlalchemy.dialects.sqlite",
         "sqlalchemy.dialects.sqlite.pysqlite",
@@ -73,6 +75,7 @@ a = Analysis(
     pathex=[
         str(API_ROOT / "src"),
         str(FSRS_FULL / "src"),
+        str(FSRS_EXAM_OPTIMIZER / "src"),
     ],
     binaries=binaries,
     datas=datas,

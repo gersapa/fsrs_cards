@@ -59,6 +59,7 @@ export const ACTIVITY_IDS = [
   "statistics",
   "graphics",
   "simulation",
+  "examPlanner",
   "noteTypes",
   "recycleBin",
 ] as const;
@@ -150,6 +151,10 @@ const mediaPanelConfigSchema = z.strictObject({
 
 const simulationPanelConfigSchema = z.strictObject({
   kind: z.literal("simulation").optional(),
+});
+
+const examPlannerPanelConfigSchema = z.strictObject({
+  kind: z.literal("exam-planner").optional(),
 });
 
 const recycleBinPanelConfigSchema = z.strictObject({
@@ -265,6 +270,11 @@ export const panelInstanceSchema = z.discriminatedUnion("type", [
     ...panelBase,
     type: z.literal("simulation"),
     config: simulationPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("exam-planner"),
+    config: examPlannerPanelConfigSchema,
   }),
   z.strictObject({
     ...panelBase,

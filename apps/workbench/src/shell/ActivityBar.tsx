@@ -43,6 +43,11 @@ const ACTIVITIES: Array<{ id: ActivityId; label: string; path: string }> = [
     path: "M4 20V4m0 16h16M7 15l3-4 3 3 4-6m0 0h-3m3 0v3",
   },
   {
+    id: "examPlanner",
+    label: "Exam planner",
+    path: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm3 8h3v3H8v-3Z",
+  },
+  {
     id: "recycleBin",
     label: "Recycle Bin",
     path: "M5 7h14M10 4h4l1 3H9l1-3Zm-2 3 1 13h6l1-13M10 11v6m4-6v6",

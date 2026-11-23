@@ -1,14 +1,14 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0173."
+summary: "Index of every architecture decision record, numbered 0001–0175."
 status: "Active"
-date: "2026-11-22"
+date: "2026-11-23"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 173 accepted records, numbered 0001–0173; this page indexes every ADR.
-- **Date:** 2026-11-22
+- **Status:** 175 accepted records, numbered 0001–0175; this page indexes every ADR.
+- **Date:** 2026-11-23
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -191,6 +191,8 @@ authority for its decision, status, and supersession history.
 | 0171 | [Due column: date-only cells with an exact-time tooltip](0171-due-column-date-time-tooltip.md) |
 | 0172 | [Retire the exam_revision integration and the old planner](0172-retire-exam-revision-planning.md) |
 | 0173 | [Profiles panel instead of a floating profile manager](0173-profiles-panel.md) |
+| 0174 | [Read-only adapter for fsrs-exam-optimizer](0174-exam-optimizer-read-only-adapter.md) |
+| 0175 | [App-owned advisory exam plan store and pane](0175-advisory-exam-plan-store.md) |
 
 ## Adding a decision
 

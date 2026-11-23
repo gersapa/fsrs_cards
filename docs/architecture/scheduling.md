@@ -21,8 +21,10 @@ date: "2026-11-18"
 2. **Incremental reading** — not implemented and out of scope. There is no article or
    extract scheduler in this product.
 
-Exam planning was removed with the `exam_revision` integration (ADR 0172). A future
-`fsrs-exam-optimizer` will own it; real reviews still go through `ReviewService`.
+Exam planning was removed with the `exam_revision` integration (ADR 0172).
+`fsrs-exam-optimizer` now has a read-only app adapter (ADR 0174) that can produce a plan,
+but there is no route, pane, or persistence yet. Real reviews still go through
+`ReviewService`.
 
 ## Memory scheduling
 

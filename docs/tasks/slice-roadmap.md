@@ -7,8 +7,33 @@ date: "2026-11-22"
 
 # Slice Roadmap and Handoff
 
-## Current work — Slice R1 delivered
+## Current work — Slice R2b delivered
 
+- **2026-11-23 — Advisory exam plan store, API, and pane (ADR 0175).** Added the
+  app-owned `exam_plans` snapshot table (migration `0051`, schema **49**), the
+  `/v1/exam-plans` create/latest/get/replan API, and an **Exam planner** pane with greedy
+  or Monte Carlo plans. A replan inserts a new row and marks the previous superseded; plans
+  never change queues, allowances, `due`, or review logs. OpenAPI/client and the help topic
+  are updated; full `.fsz` archives carry the plans, fresh restores strip them.
+  Verification: `ci:backend` (1250 passed, 7 skipped), `ci:frontend`, migration round-trip,
+  workbench/e2e, docs gates, and desktop smoke at schema 49. Record:
+  [2026-11-23-advisory-exam-plan-store](slices/2026-11-23-advisory-exam-plan-store.md).
+- **2026-11-23 — Read-only four-policy shadow comparison (ADR 0174).** Added
+  `compare_for_user` over the same neutral snapshot and scenario, returning an app-owned
+  `PolicyComparisonView`; no route, pane, persistence, or review-path change. Re-verified
+  the adapter against the optimizer's four-policy/Monte Carlo landing and moved the CI pin
+  to `33881b1e895c18214ce410c655209c5413acdb50`. Gate 3 smoke: all four policies and five
+  comparisons on a synthetic library, with zero writes. Verification: `ci:backend`
+  (1247 passed, 7 skipped), `ci:frontend`, desktop smoke at schema 48. Record:
+  [2026-11-23-exam-optimizer-shadow-comparison](slices/2026-11-23-exam-optimizer-shadow-comparison.md).
+- **2026-11-23 — Read-only fsrs-exam-optimizer adapter (ADR 0174).** Added the optimizer
+  as an editable dependency behind `infrastructure/exam_optimizer/`: neutral snapshot from
+  `cards`/`presets`/`user_settings`/`browser_cards`, scenario from the app calendar,
+  `ScheduleResult` mapping, and a greedy plan. Gate 2 passes on a real SQLite library with
+  zero writes. No API route, pane, plan store, or review-path change yet. Verification:
+  `ci:backend` (1246 passed, 7 skipped), `ci:frontend`, Gate 2 (2), architecture gates (26),
+  desktop smoke at schema 48, and isolated `cargo check`. Record:
+  [2026-11-23-exam-optimizer-adapter](slices/2026-11-23-exam-optimizer-adapter.md).
 - **2026-11-22 — Profiles panel (ADR 0173).** Home's **Profiles…** and the palette's
   **Manage profiles…** now open or focus a dockable **Profiles** panel in the middle pane
   instead of a floating window. The list and actions moved into a shared

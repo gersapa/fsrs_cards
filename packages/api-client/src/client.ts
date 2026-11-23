@@ -166,6 +166,9 @@ export type SimulationForecastRequest = Schemas["SimulationForecastRequest"];
 export type SimulationForecastOut = Schemas["SimulationForecastOut"];
 export type SimulationRetentionRequest = Schemas["SimulationRetentionRequest"];
 export type SimulationRetentionOut = Schemas["SimulationRetentionOut"];
+export type ExamPlanScope = Schemas["ExamPlanScopeSchema"];
+export type CreateExamPlan = Schemas["CreateExamPlanSchema"];
+export type ExamPlanOut = Schemas["ExamPlanOut"];
 export type PresentationOut = Schemas["PresentationOut"];
 export type ServePresentation = Schemas["ServePresentationSchema"];
 export type AnswerPresentation = Schemas["AnswerPresentationSchema"];
@@ -689,6 +692,11 @@ export interface FsrsCardsClient {
   simulationRetention(
     body: SimulationRetentionRequest,
   ): Promise<SimulationRetentionOut>;
+
+  createExamPlan(body: CreateExamPlan): Promise<ExamPlanOut>;
+  getLatestExamPlan(): Promise<ExamPlanOut | null>;
+  getExamPlan(planId: string): Promise<ExamPlanOut>;
+  replanExamPlan(planId: string): Promise<ExamPlanOut>;
 
   servePresentation(body: ServePresentation): Promise<PresentationOut>;
   getPresentation(presentationId: string): Promise<PresentationOut>;
@@ -1653,6 +1661,15 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         "/v1/simulation/retention",
         jsonBody("POST", body),
       ),
+
+    createExamPlan: (body) =>
+      call<ExamPlanOut>("/v1/exam-plans", jsonBody("POST", body)),
+    getLatestExamPlan: () => call<ExamPlanOut | null>("/v1/exam-plans/latest"),
+    getExamPlan: (planId) => call<ExamPlanOut>(`/v1/exam-plans/${planId}`),
+    replanExamPlan: (planId) =>
+      call<ExamPlanOut>(`/v1/exam-plans/${planId}/replan`, {
+        method: "POST",
+      }),
 
     servePresentation: (body) =>
       call<PresentationOut>("/v1/presentations", jsonBody("POST", body)),

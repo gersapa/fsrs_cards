@@ -1,0 +1,106 @@
+"""Advisory exam-plan API: create, latest, get, replan, and no review writes."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from uuid import UUID, uuid4
+
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from fsrs_cards_api.composition import AppContext
+from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards, review_logs
+
+
+def _reviewed_card(client: TestClient) -> UUID:
+    deck = client.get("/v1/decks").json()[0]
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "Exam plan me", "back": "Answer"},
+        },
+    )
+    assert note.status_code == 201, note.text
+    card_id = UUID(note.json()["cards"][0]["card_id"])
+    reviewed = client.post(
+        "/v1/reviews",
+        json={"session_id": None, "card_id": str(card_id), "rating": 4},
+    )
+    assert reviewed.status_code == 200, reviewed.text
+    return card_id
+
+
+def _rows(context: AppContext) -> tuple[list[tuple[object, ...]], int]:
+    with context.session_factory() as session:
+        card_rows = [
+            tuple(row)
+            for row in session.execute(
+                select(cards).order_by(cards.c.card_id)
+            ).all()
+        ]
+        logs = len(session.execute(select(review_logs.c.log_id)).all())
+    return card_rows, logs
+
+
+def test_create_latest_get_and_replan(
+    context: AppContext,
+    client: TestClient,
+) -> None:
+    card_id = _reviewed_card(client)
+    exam_at = context.clock.now_utc() + timedelta(days=10)
+    before = _rows(context)
+
+    created = client.post(
+        "/v1/exam-plans",
+        json={
+            "exam_at": exam_at.isoformat(),
+            "daily_attempt_cap": 100,
+            "optimizer": "greedy",
+        },
+    )
+    assert created.status_code == 201, created.text
+    plan = created.json()
+    assert plan["status"] == "feasible"
+    assert plan["days"]
+    assert any(
+        action["card_id"] == str(card_id)
+        for day in plan["days"]
+        for action in day["actions"]
+    )
+    assert plan["predictions"]["eligible_cards"] >= 1
+
+    latest = client.get("/v1/exam-plans/latest")
+    assert latest.status_code == 200
+    assert latest.json()["plan_id"] == plan["plan_id"]
+
+    fetched = client.get(f"/v1/exam-plans/{plan['plan_id']}")
+    assert fetched.status_code == 200
+    assert fetched.json()["plan_id"] == plan["plan_id"]
+
+    replanned = client.post(f"/v1/exam-plans/{plan['plan_id']}/replan")
+    assert replanned.status_code == 201, replanned.text
+    newer = replanned.json()
+    assert newer["plan_id"] != plan["plan_id"]
+    assert newer["supersedes_plan_id"] == plan["plan_id"]
+
+    old = client.get(f"/v1/exam-plans/{plan['plan_id']}").json()
+    assert old["superseded_at"] is not None
+    assert client.get("/v1/exam-plans/latest").json()["plan_id"] == newer["plan_id"]
+
+    assert _rows(context) == before
+
+
+def test_unknown_plan_is_not_found(client: TestClient) -> None:
+    response = client.get(f"/v1/exam-plans/{uuid4()}")
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"
+
+
+def test_exam_in_the_past_is_rejected(client: TestClient) -> None:
+    response = client.post(
+        "/v1/exam-plans",
+        json={"exam_at": "2020-01-01T00:00:00Z"},
+    )
+    assert response.status_code == 422
