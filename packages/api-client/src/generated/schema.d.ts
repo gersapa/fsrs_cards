@@ -4997,6 +4997,13 @@ export interface components {
             };
             /** Snapshot Fingerprint */
             snapshot_fingerprint: string;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+            /** Stale Reason */
+            stale_reason?: string | null;
             /** Status */
             status: string;
             /** Superseded At */

@@ -37,5 +37,8 @@ The summary shows eligible cards, total planned actions, expected attempts, weig
 and the modeled difference from the no-extra-review baseline. Warnings explain modeling
 limits; they are not errors.
 
+If the card state, presets, settings, or scope changed after the plan was made, the panel
+marks it **stale**. Replan or use rolling replan when you want a fresh forecast.
+
 Plans do not write scheduling state. If something changes later, replan explicitly; the app
 never replans silently.
