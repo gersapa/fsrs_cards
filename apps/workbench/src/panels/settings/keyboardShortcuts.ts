@@ -1,0 +1,106 @@
+/**
+ * The keyboard shortcuts shown in Settings → Keyboard shortcuts.
+ *
+ * Only bindings that exist today carry a key. Actions that live in the Review
+ * card actions menu but have no binding yet are listed as placeholders so the
+ * pane grows a section at a time instead of being rewritten.
+ */
+
+export interface ShortcutEntry {
+  action: string;
+  /** The binding, or null when the action is listed but unassigned. */
+  keys: string | null;
+  /** Optional clarification shown after the keys. */
+  note?: string;
+}
+
+export interface ShortcutSection {
+  id: string;
+  title: string;
+  description: string;
+  entries: ShortcutEntry[];
+}
+
+export type RatingKeys = Record<1 | 2 | 3 | 4, string>;
+
+function planned(action: string): ShortcutEntry {
+  return { action, keys: null };
+}
+
+export function buildKeyboardShortcuts(
+  ratingKeys: RatingKeys,
+): ShortcutSection[] {
+  return [
+    {
+      id: "review",
+      title: "During review",
+      description:
+        "Bindings that work on the Review card. Rating keys are edited under Study → Review shortcuts.",
+      entries: [
+        { action: "Show answer", keys: "Space / Enter" },
+        { action: "Rate Again", keys: ratingKeys[1] },
+        { action: "Rate Hard", keys: ratingKeys[2] },
+        {
+          action: "Rate Good",
+          keys: ratingKeys[3],
+          note: "also Space / Enter on the answer side",
+        },
+        { action: "Rate Easy", keys: ratingKeys[4] },
+        { action: "Next card after a rating", keys: "Space / Enter" },
+        { action: "Bury card", keys: "Alt+B" },
+        { action: "Cancel the repetition", keys: "Escape" },
+      ],
+    },
+    {
+      id: "card",
+      title: "Card actions",
+      description: "Card menu actions that have no shortcut yet.",
+      entries: [
+        planned("Flag card"),
+        planned("Reset card to new"),
+        planned("Set due date"),
+        planned("Suspend card"),
+        planned("Card info"),
+        planned("Previous card info"),
+        planned("Forget card"),
+        planned("Priority"),
+        planned("Retention"),
+        planned("Delete card"),
+      ],
+    },
+    {
+      id: "note",
+      title: "Note actions",
+      description: "Note menu actions that have no shortcut yet.",
+      entries: [
+        planned("Edit note"),
+        planned("Mark note"),
+        planned("Bury note"),
+        planned("Suspend note"),
+        planned("Create copy"),
+        planned("Change note type"),
+        planned("Delete note"),
+      ],
+    },
+    {
+      id: "deck-media",
+      title: "Deck and media",
+      description: "Deck and audio menu actions that have no shortcut yet.",
+      entries: [
+        planned("Deck options"),
+        planned("Replay audio"),
+        planned("Pause audio"),
+        planned("Audio -5s"),
+        planned("Audio +5s"),
+        planned("Record own voice"),
+        planned("Replay own voice"),
+      ],
+    },
+    {
+      id: "assistant",
+      title: "Assistant",
+      description: "Assistant actions on the card that have no shortcut yet.",
+      entries: [planned("Explain this card"), planned("Rewrite for clarity")],
+    },
+  ];
+}

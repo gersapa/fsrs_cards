@@ -38,6 +38,7 @@ import { TransferSettingsSection } from "./TransferSettingsSection";
 import { BrowserEditorSettingsSection } from "./BrowserEditorSettingsSection";
 import { BrowserSearchSettingsSection } from "./BrowserSearchSettingsSection";
 import { CaptureSettingsSection } from "./CaptureSettingsSection";
+import { KeyboardShortcutsSection } from "./KeyboardShortcutsSection";
 import { QuickSearchSettingsSection } from "./QuickSearchSettingsSection";
 import { ProfileSettingsSection } from "./ProfileSettingsSection";
 import { ReviewNextCardSettingsSection } from "./ReviewNextCardSettingsSection";
@@ -95,6 +96,14 @@ const SETTINGS_CATEGORIES = [
       "Calendar, presets, daily limits, review and capture shortcuts, the Next card pause, and priority labels.",
     help: "settings",
     helpHint: "Study calendar, presets, daily limits, review shortcuts, and priority labels.",
+  },
+  {
+    id: "shortcuts",
+    title: "Keyboard shortcuts",
+    summary:
+      "Active review keys and the card, note, deck, media, and assistant actions waiting for a binding.",
+    help: "keyboard-shortcuts",
+    helpHint: "Active review keys and the actions awaiting a binding.",
   },
   {
     id: "scheduling",
@@ -518,7 +527,7 @@ export function SettingsPanel({ instance }: PanelProps) {
           <HelpButton
             topic="settings"
             subject="Settings"
-            hint="Theme, study calendar, presets, review tools, search, automation, and data backups."
+            hint="Theme, study calendar, presets, review tools, keyboard shortcuts, search, automation, and data backups."
           />
         </div>
       </header>
@@ -847,10 +856,14 @@ export function SettingsPanel({ instance }: PanelProps) {
             </SettingsCategory>
 
             <SettingsCategory category={SETTINGS_CATEGORIES[2]}>
-              <SchedulingToolsSettingsSection />
+              <KeyboardShortcutsSection ratingKeys={ratingKeys} />
             </SettingsCategory>
 
             <SettingsCategory category={SETTINGS_CATEGORIES[3]}>
+              <SchedulingToolsSettingsSection />
+            </SettingsCategory>
+
+            <SettingsCategory category={SETTINGS_CATEGORIES[4]}>
               <section className={styles.block} data-testid="statistics-settings">
                 <h2>
                   Statistics{" "}
@@ -995,7 +1008,7 @@ export function SettingsPanel({ instance }: PanelProps) {
               <QuickSearchSettingsSection />
             </SettingsCategory>
 
-            <SettingsCategory category={SETTINGS_CATEGORIES[4]}>
+            <SettingsCategory category={SETTINGS_CATEGORIES[5]}>
               {settings ? (
                 <SuggestionSettingsSection settings={settings} onSaved={setSettings} />
               ) : null}
@@ -1007,13 +1020,13 @@ export function SettingsPanel({ instance }: PanelProps) {
               <AutomationTokensSection />
             </SettingsCategory>
 
-            <SettingsCategory category={SETTINGS_CATEGORIES[5]}>
+            <SettingsCategory category={SETTINGS_CATEGORIES[6]}>
               <BackupsSection />
               <TransferSettingsSection />
             </SettingsCategory>
 
             {profilesManaged ? (
-              <SettingsCategory category={SETTINGS_CATEGORIES[6]}>
+              <SettingsCategory category={SETTINGS_CATEGORIES[7]}>
                 <ProfileSettingsSection client={client} platform={platform} />
               </SettingsCategory>
             ) : null}

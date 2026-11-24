@@ -26,7 +26,8 @@ export type HelpTopic =
   | "exam-planner"
   | "backups"
   | "recycle-bin"
-  | "capture-shortcuts";
+  | "capture-shortcuts"
+  | "keyboard-shortcuts";
 
 export function helpUrl(topic: HelpTopic): string {
   return `${HELP_BASE_URL}/${topic}.md`;

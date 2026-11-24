@@ -151,3 +151,68 @@ test("rating keys follow the profile settings and Space/Enter rate Good", async 
   await expect(review.getByText(`Enter shortcut card ${stamp}`)).toHaveCount(0);
   expect(await latestRating(request, third.cardId)).toBe(3);
 });
+
+test("Alt+B buries the current card and advances the queue", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Bury shortcut deck ${stamp}`);
+  const firstFront = `Bury first card ${stamp}`;
+  const secondFront = `Bury second card ${stamp}`;
+  const first = await createCard(request, deckId, firstFront);
+  const second = await createCard(request, deckId, secondFront);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect
+    .poll(
+      async () =>
+        (await review.getByText(firstFront).count()) +
+        (await review.getByText(secondFront).count()),
+    )
+    .toBe(1);
+  const shownFirst = (await review.getByText(firstFront).count()) === 1;
+  const shown = shownFirst ? firstFront : secondFront;
+  const hidden = shownFirst ? secondFront : firstFront;
+  const buriedCardId = shownFirst ? first.cardId : second.cardId;
+
+  await page.keyboard.press("Alt+b");
+  await expect(review.getByText(hidden)).toBeVisible();
+  await expect(review.getByText(shown)).toHaveCount(0);
+
+  const burial = await request.get(`/v1/cards/${buriedCardId}/burial`);
+  expect(burial.ok()).toBeTruthy();
+  expect(((await burial.json()) as { buried: boolean }).buried).toBe(true);
+});
+
+test("Settings lists the active keys and classified placeholders", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.getByTestId("settings-panel");
+  const pane = settings.getByTestId("keyboard-shortcuts");
+  await expect(pane).toBeVisible();
+  await expect(
+    settings.getByRole("heading", { name: "Keyboard shortcuts", level: 2 }),
+  ).toBeVisible();
+  await expect(
+    pane.getByTestId("shortcut-group-review").getByText("Alt+B"),
+  ).toBeVisible();
+  await expect(
+    pane.getByTestId("shortcut-group-review").getByText("Cancel the repetition"),
+  ).toBeVisible();
+  const card = pane.getByTestId("shortcut-group-card");
+  await expect(card.getByText("Delete card")).toBeVisible();
+  await expect(card.getByText("Not assigned").first()).toBeVisible();
+  await expect(pane.getByTestId("shortcut-group-note")).toContainText("Bury note");
+  await expect(pane.getByTestId("shortcut-group-deck-media")).toContainText(
+    "Deck options",
+  );
+  await expect(pane.getByTestId("shortcut-group-assistant")).toContainText(
+    "Explain this card",
+  );
+});

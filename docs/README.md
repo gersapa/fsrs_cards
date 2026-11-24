@@ -74,6 +74,7 @@ authority.
 - [Fast Add](help/fast-add.md) — Fast Add is the quick-note window: type the fields, pick a deck, add tags, and save with Ctrl/Cmd+Enter, with capture shortcuts and image paste/drop.
 - [Graphics Statistics](help/graphics-statistics.md) — The Graphics Statistics window shows the same review history as Anki's graphs. Select Graphics statistics on the fixed activity bar, then choose Open Graphics…
 - [Session history](help/history.md) — Session history lists past and paused review sets, with Resume, Pause, End, Delete, and a Recycle Bin for deleted sets.
+- [Keyboard shortcuts](help/keyboard-shortcuts.md) — Keys that work during review, grouped with the card, note, deck, media, and assistant actions that have no binding yet.
 - [Media](help/media.md) — Images, video, and audio can be uploaded into card fields and shown in the editor preview, Review, Browse hover previews, Quick Search, and the Preview window.
 - [The note editor](help/note-editor.md) — The Notes panel is a create/edit window, not a library list.
 - [Note types](help/note-types.md) — A note is the content you author: one value per field. Its note type is the schema — the fields and one or more templates. Each template creates one card type…
@@ -92,6 +93,7 @@ authority.
 
 ## Slice records
 
+- [Review bury shortcut and the keyboard shortcuts pane](tasks/slices/2026-11-24-keyboard-shortcuts-pane.md) — Bind Alt+B to bury the current review card and add a Settings → Keyboard shortcuts pane grouping active keys and the unassigned menu actions.
 - [Greedy v2 grade model and last_rating snapshot](tasks/slices/2026-11-24-greedy-v2-last-rating-repin.md) — Pass the selected grade model to both engines, populate learning cards' latest rating, remove the greedy-ignores-personalization warning, and pin the optimizer at the greedy_v2 release.
 - [Exam planner revision calendar](tasks/slices/2026-11-24-exam-planner-calendar.md) — Define the planner window with a revision start date and exam date, paint off days on a heatmap, expand weekday and day caps into a complete map, and cap the horizon at twelve months.
 - [Escape cancels an unrated repetition](tasks/slices/2026-11-24-escape-cancels-repetition.md) — Escape on the card cancels the current repetition from the question or answer side, resets the question side without writing a review, and does nothing after a rating or on the summary.

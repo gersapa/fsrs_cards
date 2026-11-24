@@ -304,6 +304,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const nextCardEnabledRef = useRef(nextCardEnabled);
   const displayKeyRef = useRef<string | null>(null);
   const nextCardRef = useRef<HTMLButtonElement | null>(null);
+  const buryShortcutRef = useRef<() => void>(() => {});
   const typedInputRef = useRef<HTMLInputElement | null>(null);
   const itemRef = useRef<ReviewCardView | null>(null);
   // The pre-flight summary is shown on mount, whenever this pane becomes the
@@ -1240,6 +1241,78 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [busy, deckOptionsOpen, paused, summaryOpen]);
+
+  // Alt+B buries the current card, matching the card actions menu. Overlays,
+  // text targets, another pane's focus, and a busy action keep the key.
+  buryShortcutRef.current = () => {
+    if (cardId) {
+      void applyAction(() => client.buryCard(cardId), { skipCurrent: true });
+    }
+  };
+  useEffect(() => {
+    if (!active || summaryOpen) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key.toLowerCase() !== "b" ||
+        !event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.repeat
+      ) {
+        return;
+      }
+      if (
+        busy ||
+        actionBusy ||
+        deckOptionsOpen ||
+        cardInfo ||
+        rescheduleCard ||
+        !cardId
+      ) {
+        return;
+      }
+      const targetNode = event.target instanceof Node ? event.target : null;
+      const root = reviewRootRef.current;
+      if (!root || !targetNode) {
+        return;
+      }
+      const owner = root.ownerDocument;
+      if (
+        !root.contains(targetNode) &&
+        targetNode !== owner.body &&
+        targetNode !== owner.documentElement
+      ) {
+        return;
+      }
+      const target = targetNode instanceof HTMLElement ? targetNode : null;
+      if (
+        target?.closest(
+          "input, textarea, select, audio, video, [contenteditable='true'], [role='dialog'], [role='menu']",
+        )
+      ) {
+        return;
+      }
+      if (owner.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      event.preventDefault();
+      buryShortcutRef.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    actionBusy,
+    active,
+    busy,
+    cardId,
+    cardInfo,
+    deckOptionsOpen,
+    rescheduleCard,
+    summaryOpen,
+  ]);
 
   async function answerWith(optionIds: string[]) {
     if (!presentation || presentation.answered_at !== null || optionIds.length === 0) {

@@ -82,6 +82,10 @@ Deleting a card deletes only that card; deleting the last card also deletes the
 note. Deleting a note moves it to the Recycle Bin. **Reschedule** is disabled for
 new cards because the new-card limit introduces them.
 
+**Alt+B** buries the current card without opening the menu; it does the same as
+**Bury card** and advances the queue. See
+[Keyboard shortcuts](keyboard-shortcuts.md) for the other keys.
+
 The flag button in the card footer sets a flag directly. **Priority** and
 **Retention** open their pickers inside the menu; retention shows **Inherit**
 when the card uses its deck or preset value.

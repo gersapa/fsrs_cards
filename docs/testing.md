@@ -244,6 +244,13 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   either side without a log (question side restarts, answer side returns to the question
   side, an answered multiple-choice presentation is re-served), Escape doing nothing on
   the summary and after a rating, and overlays consuming Escape first.
+- **Keyboard shortcuts:** `tests/keyboardShortcuts.test.ts` covers the grouped active
+  bindings (including Alt+B for Bury card), the configured rating keys, and the
+  placeholder classification of the card, note, deck/media, and assistant menu actions.
+  Playwright `e2e/review-shortcuts.spec.ts` checks the rating-key bindings and
+  Space/Enter, **Alt+B** burying the current card and advancing the queue (verified
+  through the card's burial endpoint), and Settings → Keyboard shortcuts listing the
+  active keys and the "Not assigned" placeholders in titled sections.
 - **Browse editor setting:** the editor-pane tests cover the closed default, the legacy
   stored open flag being ignored, and geometry-only persistence. Backend integration
   covers the `browser_settings` default, the nested `browser` PATCH, omitted fields keeping

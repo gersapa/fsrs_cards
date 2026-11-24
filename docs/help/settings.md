@@ -26,6 +26,16 @@ guide.
 - **Next card** — pause after each rating: the graded card stays on screen with
   its answer and statistics until **Next card** (or Space/Enter) shows the
   following card.
+- **Review shortcuts** — the single keys that rate a card during review.
+
+## Keyboard shortcuts
+
+- **Active keys** — Show answer (Space/Enter), the rating keys from Study, Next
+  card after a rating (Space/Enter), **Alt+B** to bury the card, and Escape to
+  cancel the repetition.
+- **Placeholders** — the card, note, deck/media, and assistant actions that have
+  no binding yet, grouped by title and shown as **Not assigned**. See
+  [Keyboard shortcuts](keyboard-shortcuts.md).
 - **Exam session rollover** — opt in to ending an expired exam session, refreshing
   the plan once, and starting today's session while reviewing. See
   [Exam planner](exam-planner.md).

@@ -1,0 +1,52 @@
+---
+title: "Keyboard shortcuts"
+summary: "Keys that work during review, grouped with the card, note, deck, media, and assistant actions that have no binding yet."
+status: "Active"
+date: "2026-11-24"
+---
+
+# Keyboard shortcuts
+
+**Settings → Keyboard shortcuts** lists the keys that work on the Review card
+and the actions that are waiting for one. The pane is grouped so a new binding
+can be added to its section without reorganizing the page. Actions listed as
+**Not assigned** currently exist only in the card actions menu.
+
+## During review
+
+| Action | Keys |
+|---|---|
+| Show answer | Space or Enter |
+| Rate Again / Hard / Good / Easy | The rating keys from **Settings → Study → Review shortcuts** (defaults 1, 2, 3, 4) |
+| Rate Good | Space or Enter on the answer side |
+| Next card after a rating | Space or Enter during the graded-card pause |
+| Bury card | Alt+B |
+| Cancel the repetition | Escape |
+
+Rating keys are single characters and are kept with your profile. Change them
+under **Study → Review shortcuts**; the shortcuts pane shows the configured keys.
+
+## Card actions
+
+These menu actions have no shortcut yet and are listed as placeholders: Flag
+card, Reset card to new, Set due date, Suspend card, Card info, Previous card
+info, Forget card, Priority, Retention, and Delete card.
+
+## Note actions
+
+Edit note, Mark note, Bury note, Suspend note, Create copy, Change note type, and
+Delete note are placeholders.
+
+## Deck and media
+
+Deck options and the audio actions (Replay audio, Pause audio, Audio -5s,
+Audio +5s, Record own voice, Replay own voice) are placeholders.
+
+## Assistant
+
+Explain this card and Rewrite for clarity are placeholders.
+
+## See also
+
+- [Review](review.md) — the card, rating, undo, and Escape.
+- [Settings](settings.md) — where rating keys and this pane live.

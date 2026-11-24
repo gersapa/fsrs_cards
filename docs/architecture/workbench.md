@@ -1006,9 +1006,13 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   submenu lists only the configured choices, lowest to highest, plus Inherit. Study also
   carries the profile-local **Next card** preference.
 - **Settings layout and themes:** the panel is a two-column surface: a category list
-  (Appearance, Study, Review & search, Assistant & automation, Data & backups) that
-  highlights the section in view and jumps to it on click, and a scrolling content column
-  of card-style sections. Appearance offers 32 palettes in five picker sections: **Essentials**
+  (Appearance, Study, Keyboard shortcuts, Scheduling tools, Review & search, Assistant &
+  automation, Data & backups, Profile) that highlights the section in view and jumps to it
+  on click, and a scrolling content column of card-style sections. **Keyboard shortcuts**
+  lists the active bindings (Show answer, the configured rating keys, Next card, Alt+B for
+  Bury card, Escape to cancel a repetition) and groups the card, note, deck/media, and
+  assistant menu actions that have no binding yet as "Not assigned" placeholders; Alt+B is
+  the only new binding. Appearance offers 32 palettes in five picker sections: **Essentials**
   (System, Default Dark, Default Light), **Popular dark** (One Dark, Dracula, Catppuccin
   Mocha, Tokyo Night, Nord, Gruvbox Dark, Rosé Pine), **More dark** (Catppuccin Macchiato,
   Catppuccin Frappé, Rosé Pine Moon, Everforest Dark, Kanagawa, Night Owl, Ayu Mirage,
