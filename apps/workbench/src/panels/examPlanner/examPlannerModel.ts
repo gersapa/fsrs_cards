@@ -54,9 +54,91 @@ export function parseDateList(value: string): string[] | null {
   return dates.length === 0 ? null : dates;
 }
 
+export const MAX_DAILY_ATTEMPTS = 10_000;
+
+const CAP_ENTRY = /^(\d{4}-\d{2}-\d{2})\s*=\s*(\d+)$/;
+
+function isRealDate(value: string): boolean {
+  const [year, month, day] = value.split("-").map(Number);
+  if (year === undefined || month === undefined || day === undefined) {
+    return false;
+  }
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+export type DailyAttemptCapsResult =
+  | { ok: true; caps: Record<string, number> | null }
+  | { ok: false; error: string };
+
+/**
+ * Parse `YYYY-MM-DD=count` entries separated by newlines or commas.
+ *
+ * The optimizer treats the map as a complete day-to-cap schedule, not sparse
+ * overrides: every effective study day needs an entry. This parser only checks
+ * the format; the server reports a missing day with a 422 naming it.
+ */
+export function parseDailyAttemptCaps(value: string): DailyAttemptCapsResult {
+  const entries = value
+    .split(/\r?\n|,/)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+  if (entries.length === 0) {
+    return { ok: true, caps: null };
+  }
+  const caps: Record<string, number> = {};
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index];
+    if (entry === undefined) {
+      continue;
+    }
+    const match = CAP_ENTRY.exec(entry);
+    if (match === null) {
+      return {
+        ok: false,
+        error: `Per-date caps: entry ${index + 1} must be YYYY-MM-DD=count.`,
+      };
+    }
+    const date = match[1];
+    const rawCount = match[2];
+    if (date === undefined || rawCount === undefined) {
+      return {
+        ok: false,
+        error: `Per-date caps: entry ${index + 1} must be YYYY-MM-DD=count.`,
+      };
+    }
+    if (!isRealDate(date)) {
+      return {
+        ok: false,
+        error: `Per-date caps: ${date} is not a real date.`,
+      };
+    }
+    const count = Number(rawCount);
+    if (count < 0 || count > MAX_DAILY_ATTEMPTS) {
+      return {
+        ok: false,
+        error: `Per-date caps: ${date} must be between 0 and ${MAX_DAILY_ATTEMPTS}.`,
+      };
+    }
+    if (Object.prototype.hasOwnProperty.call(caps, date)) {
+      return {
+        ok: false,
+        error: `Per-date caps: duplicate date ${date}.`,
+      };
+    }
+    caps[date] = count;
+  }
+  return { ok: true, caps };
+}
+
 export interface CreateExamPlanInput {
   examAt: string;
   dailyAttemptCap: string;
+  dailyAttemptCaps?: string;
   totalAttemptCap?: string;
   allowedStudyDates?: string;
   blackoutDates?: string;
@@ -75,11 +157,13 @@ export function buildCreateExamPlan(
   if (examAt === null) {
     return null;
   }
+  const perDate = parseDailyAttemptCaps(input.dailyAttemptCaps ?? "");
+  const caps = perDate.ok ? perDate.caps : null;
   return {
     exam_at: examAt,
     plan_start_at: null,
-    daily_attempt_cap: parseOptionalInt(input.dailyAttemptCap),
-    daily_attempt_caps: null,
+    daily_attempt_cap: caps === null ? parseOptionalInt(input.dailyAttemptCap) : null,
+    daily_attempt_caps: caps,
     total_attempt_cap: parseOptionalInt(input.totalAttemptCap ?? ""),
     allowed_study_dates: parseDateList(input.allowedStudyDates ?? ""),
     blackout_dates: parseDateList(input.blackoutDates ?? "") ?? [],

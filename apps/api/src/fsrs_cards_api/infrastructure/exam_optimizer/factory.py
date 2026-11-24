@@ -50,7 +50,7 @@ def optimize_for_user(
             scenario,
             optimizer=request.optimizer,
         )
-    except UnsupportedCapability as exc:
+    except (InvalidScenario, UnsupportedCapability) as exc:
         raise ExamOptimizerError(str(exc)) from exc
     return ExamPlanView.from_result(
         result,

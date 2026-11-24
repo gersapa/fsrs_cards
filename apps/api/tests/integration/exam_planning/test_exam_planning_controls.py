@@ -136,6 +136,34 @@ def test_create_and_replan_preserve_scenario_controls(
     assert replanned_payload["scope"]["include_new_cards"] is False
 
 
+def test_sparse_per_date_caps_are_rejected(
+    context: AppContext,
+    client: TestClient,
+) -> None:
+    _reviewed_card(client)
+    now = context.clock.now_utc()
+    settings = read_user_settings(
+        context.session_factory,
+        context.local_profile_lock.user_id(),
+    )
+    today = settings.calendar.study_day(now)
+    tomorrow = settings.calendar.add_days(today, 1)
+    response = client.post(
+        "/v1/exam-plans",
+        json={
+            "exam_at": (now + timedelta(days=10)).isoformat(),
+            "daily_attempt_caps": {today.value.isoformat(): 50},
+            "allowed_study_dates": [
+                today.value.isoformat(),
+                tomorrow.value.isoformat(),
+            ],
+            "optimizer": "greedy",
+        },
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+
+
 def test_negative_total_cap_is_rejected(
     context: AppContext,
     client: TestClient,

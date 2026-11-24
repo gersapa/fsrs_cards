@@ -10,6 +10,7 @@ import {
   buildCreateExamPlan,
   DEFAULT_DAILY_ATTEMPTS,
   defaultExamAt,
+  parseDailyAttemptCaps,
 } from "./examPlannerModel";
 import styles from "./PolicyComparisonSection.module.css";
 
@@ -170,6 +171,7 @@ export function formatSigned(value: number): string {
 export interface CompareRequestInput {
   examAt: string;
   dailyAttemptCap: string;
+  dailyAttemptCaps?: string;
   optimizer: "greedy" | "monte_carlo";
   deckIds: string[];
 }
@@ -191,6 +193,7 @@ export function buildCompareRequest(
     exam_at: plan.exam_at,
     plan_start_at: plan.plan_start_at ?? null,
     daily_attempt_cap: plan.daily_attempt_cap,
+    daily_attempt_caps: plan.daily_attempt_caps ?? null,
     total_attempt_cap: plan.total_attempt_cap ?? null,
     allowed_study_dates: plan.allowed_study_dates ?? null,
     blackout_dates: plan.blackout_dates ?? [],
@@ -214,6 +217,7 @@ function errorText(caught: unknown): string {
 export interface PolicyComparisonSectionProps {
   examAt?: string;
   dailyAttemptCap?: string;
+  dailyAttemptCaps?: string;
   optimizer?: "greedy" | "monte_carlo";
   deckIds?: string[];
 }
@@ -221,6 +225,7 @@ export interface PolicyComparisonSectionProps {
 export function PolicyComparisonSection({
   examAt,
   dailyAttemptCap,
+  dailyAttemptCaps,
   optimizer,
   deckIds,
 }: PolicyComparisonSectionProps) {
@@ -233,9 +238,15 @@ export function PolicyComparisonSection({
   const [summary, setSummary] = useState<PolicyComparisonSummary | null>(null);
 
   const compare = useCallback(async () => {
+    const parsedCaps = parseDailyAttemptCaps(dailyAttemptCaps ?? "");
+    if (!parsedCaps.ok) {
+      setError(parsedCaps.error);
+      return;
+    }
     const body = buildCompareRequest({
       examAt: examAt ?? defaultExamAt(),
       dailyAttemptCap: dailyAttemptCap ?? String(DEFAULT_DAILY_ATTEMPTS),
+      dailyAttemptCaps: dailyAttemptCaps ?? "",
       optimizer: optimizer ?? "greedy",
       deckIds: deckIds ?? [],
     });
@@ -256,7 +267,7 @@ export function PolicyComparisonSection({
     } finally {
       setBusy(false);
     }
-  }, [client, deckIds, dailyAttemptCap, examAt, optimizer]);
+  }, [client, dailyAttemptCap, dailyAttemptCaps, deckIds, examAt, optimizer]);
 
   return (
     <section

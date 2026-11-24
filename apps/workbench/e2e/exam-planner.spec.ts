@@ -59,3 +59,69 @@ test("creates and replans an advisory exam plan", async ({ page }) => {
   ).toBeVisible({ timeout: 30_000 });
   await expect(result).toContainText("feasible");
 });
+
+function localDate(offsetDays: number): string {
+  const value = new Date();
+  value.setDate(value.getDate() + offsetDays);
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+}
+
+test("creates a plan with per-date attempt caps", async ({ page }) => {
+  const createBodies: unknown[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      request.url().endsWith("/v1/exam-plans")
+    ) {
+      createBodies.push(JSON.parse(request.postData() ?? "null"));
+    }
+  });
+
+  await page.goto("/");
+  await openActivityPanel(page, "Exam planner", "Exam planner");
+  const panel = page.getByTestId("exam-planner-panel");
+  await expect(panel).toBeVisible();
+
+  const first = localDate(1);
+  const second = localDate(2);
+  await panel.getByLabel("Allowed study dates").fill(`${first}, ${second}`);
+  await panel
+    .getByLabel("Per-date attempt caps")
+    .fill(`${first}=500\n${second}=500`);
+
+  await panel.getByRole("button", { name: "Create plan" }).click();
+  await expect(page.getByTestId("exam-plan-result")).toBeVisible({
+    timeout: 30_000,
+  });
+
+  expect(createBodies).toHaveLength(1);
+  expect(createBodies[0]).toMatchObject({
+    allowed_study_dates: [first, second],
+    daily_attempt_cap: null,
+    daily_attempt_caps: { [first]: 500, [second]: 500 },
+  });
+});
+
+test("rejects a malformed per-date cap before posting", async ({ page }) => {
+  const createBodies: unknown[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      request.url().endsWith("/v1/exam-plans")
+    ) {
+      createBodies.push(JSON.parse(request.postData() ?? "null"));
+    }
+  });
+
+  await page.goto("/");
+  await openActivityPanel(page, "Exam planner", "Exam planner");
+  const panel = page.getByTestId("exam-planner-panel");
+  await expect(panel).toBeVisible();
+
+  await panel.getByLabel("Per-date attempt caps").fill("2026-02-30=10");
+  await panel.getByRole("button", { name: "Create plan" }).click();
+
+  await expect(panel.getByRole("alert")).toContainText("Per-date caps:");
+  expect(createBodies).toHaveLength(0);
+});

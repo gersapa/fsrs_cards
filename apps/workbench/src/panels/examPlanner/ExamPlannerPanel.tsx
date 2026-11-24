@@ -13,6 +13,7 @@ import {
   buildCreateExamPlan,
   DEFAULT_DAILY_ATTEMPTS,
   defaultExamAt,
+  parseDailyAttemptCaps,
   shortCardId,
   summarizePlan,
 } from "./examPlannerModel";
@@ -32,6 +33,7 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
   const [plan, setPlan] = useState<ExamPlanOut | null>(null);
   const [examAt, setExamAt] = useState(() => defaultExamAt());
   const [dailyCap, setDailyCap] = useState(String(DEFAULT_DAILY_ATTEMPTS));
+  const [dailyCaps, setDailyCaps] = useState("");
   const [totalCap, setTotalCap] = useState("");
   const [allowedDates, setAllowedDates] = useState("");
   const [blackoutDates, setBlackoutDates] = useState("");
@@ -68,9 +70,15 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
   }, [client]);
 
   const create = useCallback(async () => {
+    const parsedCaps = parseDailyAttemptCaps(dailyCaps);
+    if (!parsedCaps.ok) {
+      setError(parsedCaps.error);
+      return;
+    }
     const body = buildCreateExamPlan({
       examAt,
       dailyAttemptCap: dailyCap,
+      dailyAttemptCaps: dailyCaps,
       totalAttemptCap: totalCap,
       allowedStudyDates: allowedDates,
       blackoutDates,
@@ -103,6 +111,7 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
     cardIds,
     client,
     dailyCap,
+    dailyCaps,
     deckIds,
     examAt,
     excludeCardIds,
@@ -195,6 +204,20 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
             onChange={(event) => setDailyCap(event.target.value)}
           />
         </label>
+        <label className={`${styles.field} ${styles.wide}`}>
+          <span>Per-date attempt caps</span>
+          <textarea
+            rows={3}
+            data-testid="exam-per-date-caps"
+            placeholder={"2026-12-01=120\n2026-12-02=80"}
+            value={dailyCaps}
+            onChange={(event) => setDailyCaps(event.target.value)}
+          />
+        </label>
+        <p className={styles.note}>
+          One YYYY-MM-DD=count per line. Per-date caps replace the daily attempt
+          cap and must cover every allowed study day.
+        </p>
         <label className={styles.field}>
           <span>Total attempt cap</span>
           <input
@@ -446,6 +469,7 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
       <PolicyComparisonSection
         examAt={examAt}
         dailyAttemptCap={dailyCap}
+        dailyAttemptCaps={dailyCaps}
         optimizer={optimizer}
         deckIds={deckIds}
       />
