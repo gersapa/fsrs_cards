@@ -199,7 +199,7 @@ authority for its decision, status, and supersession history.
 | 0179 | [Explicit optimizer session](0179-explicit-optimizer-session.md) |
 | 0180 | [Reset-safe review-log sequences](0180-reset-safe-review-sequences.md) |
 | 0181 | [Optimizer cadence, day rollover, and session budget visibility](0181-optimizer-cadence-and-rollover.md) |
-| 0182 | [Planner scenario controls and time budgets](0182-planner-scenario-controls-and-time-budgets.md) |
+| 0182 | [Planner scenario controls and the time-cap boundary](0182-planner-scenario-controls-and-time-cap-boundary.md) |
 | 0183 | [Read-only four-policy comparison surface](0183-four-policy-comparison-surface.md) |
 | 0184 | [Read-only calibration readiness report](0184-read-only-calibration-readiness.md) |
 

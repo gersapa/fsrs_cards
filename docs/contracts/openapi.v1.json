@@ -2975,6 +2975,161 @@
         "title": "CollectionScope",
         "type": "object"
       },
+      "CompareExamPoliciesSchema": {
+        "description": "The plan request fields the comparison supports, plus sampling.\n\nReview-time caps are unsupported by the optimizer contract (ADR-0015/0034),\nso the comparison request deliberately omits them.",
+        "properties": {
+          "allowed_study_dates": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "date",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Study Dates"
+          },
+          "blackout_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Blackout Dates",
+            "type": "array"
+          },
+          "daily_attempt_cap": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 500,
+            "title": "Daily Attempt Cap"
+          },
+          "daily_attempt_caps": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "propertyNames": {
+                  "format": "date"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Attempt Caps"
+          },
+          "evaluation_rollouts": {
+            "default": 10,
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Evaluation Rollouts",
+            "type": "integer"
+          },
+          "evaluation_seed": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Evaluation Seed",
+            "type": "integer"
+          },
+          "exam_at": {
+            "format": "date-time",
+            "title": "Exam At",
+            "type": "string"
+          },
+          "optimizer": {
+            "default": "greedy",
+            "enum": [
+              "greedy",
+              "monte_carlo"
+            ],
+            "title": "Optimizer",
+            "type": "string"
+          },
+          "plan_start_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Start At"
+          },
+          "policies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Policies",
+            "type": "array"
+          },
+          "scenario_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Id"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ExamPlanScopeSchema"
+          },
+          "search_rollouts": {
+            "default": 1,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Search Rollouts",
+            "type": "integer"
+          },
+          "search_seed": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Seed"
+          },
+          "total_attempt_cap": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Attempt Cap"
+          }
+        },
+        "required": [
+          "exam_at"
+        ],
+        "title": "CompareExamPoliciesSchema",
+        "type": "object"
+      },
       "CreateBackupSchema": {
         "properties": {
           "reason": {
@@ -3065,6 +3220,23 @@
             ],
             "default": 500,
             "title": "Daily Attempt Cap"
+          },
+          "daily_attempt_caps": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "propertyNames": {
+                  "format": "date"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Attempt Caps"
           },
           "exam_at": {
             "format": "date-time",
@@ -4786,7 +4958,7 @@
             "type": "array"
           },
           "include_new_cards": {
-            "default": true,
+            "default": false,
             "title": "Include New Cards",
             "type": "boolean"
           },
@@ -10248,6 +10420,48 @@
         "title": "OcclusionShapeOut",
         "type": "object"
       },
+      "OptimizerSessionBudgetOut": {
+        "description": "The typed attempt budget an optimizer session enforces.",
+        "properties": {
+          "attempt_cap": {
+            "title": "Attempt Cap",
+            "type": "integer"
+          },
+          "attempts_used": {
+            "title": "Attempts Used",
+            "type": "integer"
+          },
+          "plan_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Id"
+          },
+          "remaining": {
+            "title": "Remaining",
+            "type": "integer"
+          },
+          "study_day": {
+            "title": "Study Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id",
+          "study_day",
+          "attempt_cap",
+          "attempts_used",
+          "remaining"
+        ],
+        "title": "OptimizerSessionBudgetOut",
+        "type": "object"
+      },
       "OptionInputSchema": {
         "properties": {
           "is_correct": {
@@ -10504,6 +10718,56 @@
           "heatmap"
         ],
         "title": "OverviewStatsOut",
+        "type": "object"
+      },
+      "PolicyComparisonOut": {
+        "properties": {
+          "payload": {
+            "additionalProperties": true,
+            "title": "Payload",
+            "type": "object"
+          },
+          "policies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Policies",
+            "type": "array"
+          },
+          "primary_comparison": {
+            "title": "Primary Comparison",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "scenario_id": {
+            "title": "Scenario Id",
+            "type": "string"
+          },
+          "snapshot_fingerprint": {
+            "title": "Snapshot Fingerprint",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run_id",
+          "scenario_id",
+          "snapshot_fingerprint",
+          "policies",
+          "primary_comparison",
+          "warnings",
+          "payload"
+        ],
+        "title": "PolicyComparisonOut",
         "type": "object"
       },
       "PrepareProfileDeleteSchema": {
@@ -14134,6 +14398,16 @@
           "mode": {
             "title": "Mode",
             "type": "string"
+          },
+          "optimizer_budget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OptimizerSessionBudgetOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "queue_as_of": {
             "format": "date-time",
@@ -19123,6 +19397,52 @@
         "summary": "Create Exam Plan",
         "tags": [
           "exam-planning"
+        ]
+      }
+    },
+    "/v1/exam-plans/compare": {
+      "post": {
+        "operationId": "compare_exam_policies_v1_exam_plans_compare_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompareExamPoliciesSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyComparisonOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Compare Exam Policies",
+        "tags": [
+          "exam-compare"
         ]
       }
     },

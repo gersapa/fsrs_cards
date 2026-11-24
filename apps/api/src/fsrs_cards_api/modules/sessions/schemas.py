@@ -11,7 +11,8 @@ from pydantic import BaseModel, Field
 from fsrs_cards_api.modules.content.models import CardContent, TemplateSegment
 from fsrs_cards_api.modules.content.schemas import RsdScopeSchema
 
-from .models import ReviewSession, ReviewStream, SessionState
+from .errors import InvalidSessionSettings
+from .models import ReviewSession, ReviewStream, SessionState, optimizer_budget
 
 
 class ScopeSchema(BaseModel):
@@ -70,6 +71,16 @@ class EndSessionSchema(BaseModel):
     reason: str = Field(default="manual", min_length=1, max_length=32)
 
 
+class OptimizerSessionBudgetOut(BaseModel):
+    """The typed attempt budget an optimizer session enforces."""
+
+    plan_id: UUID | None
+    study_day: str
+    attempt_cap: int
+    attempts_used: int
+    remaining: int
+
+
 class SessionSummaryOut(BaseModel):
     session_id: UUID
     mode: str
@@ -80,6 +91,8 @@ class SessionSummaryOut(BaseModel):
     coverage: dict[str, Any]
     scope: dict[str, Any]
     settings: dict[str, Any]
+    # Typed mirror of ``settings["optimizer"]``; ``None`` for every other mode.
+    optimizer_budget: OptimizerSessionBudgetOut | None = None
     queue_as_of: datetime
     created_at: datetime
     updated_at: datetime
@@ -296,6 +309,34 @@ def card_content_out(content: CardContent) -> SessionCardContentOut:
     )
 
 
+def optimizer_budget_out(
+    session: ReviewSession,
+) -> OptimizerSessionBudgetOut | None:
+    """Read the stored optimizer budget; malformed metadata stays untyped."""
+    if session.mode != "optimizer":
+        return None
+    raw = session.settings_json.get("optimizer")
+    if not isinstance(raw, dict):
+        return None
+    try:
+        budget = optimizer_budget(session)
+    except InvalidSessionSettings:
+        return None
+    if budget is None:
+        return None
+    try:
+        attempts_used = int(raw.get("attempts_used", 0))
+    except (TypeError, ValueError):
+        attempts_used = 0
+    return OptimizerSessionBudgetOut(
+        plan_id=budget.plan_id,
+        study_day=budget.study_day.value.isoformat(),
+        attempt_cap=budget.attempt_cap,
+        attempts_used=attempts_used,
+        remaining=max(0, budget.attempt_cap - attempts_used),
+    )
+
+
 def session_to_summary(session: ReviewSession) -> SessionSummaryOut:
     return SessionSummaryOut(
         session_id=session.id,
@@ -307,6 +348,7 @@ def session_to_summary(session: ReviewSession) -> SessionSummaryOut:
         coverage=dict(session.coverage_json),
         scope=dict(session.scope_json),
         settings=dict(session.settings_json),
+        optimizer_budget=optimizer_budget_out(session),
         queue_as_of=session.queue_as_of,
         created_at=session.created_at,
         updated_at=session.updated_at,

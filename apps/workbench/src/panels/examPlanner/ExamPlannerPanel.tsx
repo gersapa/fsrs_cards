@@ -16,6 +16,7 @@ import {
   shortCardId,
   summarizePlan,
 } from "./examPlannerModel";
+import { PolicyComparisonSection } from "./PolicyComparisonSection";
 import styles from "./ExamPlannerPanel.module.css";
 
 function errorText(caught: unknown): string {
@@ -31,6 +32,13 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
   const [plan, setPlan] = useState<ExamPlanOut | null>(null);
   const [examAt, setExamAt] = useState(() => defaultExamAt());
   const [dailyCap, setDailyCap] = useState(String(DEFAULT_DAILY_ATTEMPTS));
+  const [totalCap, setTotalCap] = useState("");
+  const [allowedDates, setAllowedDates] = useState("");
+  const [blackoutDates, setBlackoutDates] = useState("");
+  const [presetIds, setPresetIds] = useState("");
+  const [cardIds, setCardIds] = useState("");
+  const [tags, setTags] = useState("");
+  const [excludeCardIds, setExcludeCardIds] = useState("");
   const [optimizer, setOptimizer] = useState<"greedy" | "monte_carlo">(
     "greedy",
   );
@@ -63,6 +71,13 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
     const body = buildCreateExamPlan({
       examAt,
       dailyAttemptCap: dailyCap,
+      totalAttemptCap: totalCap,
+      allowedStudyDates: allowedDates,
+      blackoutDates,
+      presetIds,
+      cardIds,
+      tags,
+      excludeCardIds,
       optimizer,
       deckIds,
     });
@@ -82,7 +97,20 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
     } finally {
       setBusy(false);
     }
-  }, [client, dailyCap, deckIds, examAt, optimizer]);
+  }, [
+    allowedDates,
+    blackoutDates,
+    cardIds,
+    client,
+    dailyCap,
+    deckIds,
+    examAt,
+    excludeCardIds,
+    optimizer,
+    presetIds,
+    tags,
+    totalCap,
+  ]);
 
   const replan = useCallback(async () => {
     if (plan === null) {
@@ -168,6 +196,16 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
           />
         </label>
         <label className={styles.field}>
+          <span>Total attempt cap</span>
+          <input
+            type="number"
+            min={0}
+            placeholder="No total cap"
+            value={totalCap}
+            onChange={(event) => setTotalCap(event.target.value)}
+          />
+        </label>
+        <label className={styles.field}>
           <span>Optimizer</span>
           <select
             value={optimizer}
@@ -179,6 +217,63 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
             <option value="monte_carlo">Monte Carlo (slower)</option>
           </select>
         </label>
+        <label className={styles.field}>
+          <span>Allowed study dates</span>
+          <input
+            type="text"
+            placeholder="2026-12-01, 2026-12-02 (blank means all)"
+            value={allowedDates}
+            onChange={(event) => setAllowedDates(event.target.value)}
+          />
+        </label>
+        <label className={styles.field}>
+          <span>Blackout dates</span>
+          <input
+            type="text"
+            placeholder="2026-12-05, 2026-12-06"
+            value={blackoutDates}
+            onChange={(event) => setBlackoutDates(event.target.value)}
+          />
+        </label>
+        <fieldset className={styles.scope}>
+          <legend>Scope (blank means every eligible card)</legend>
+          <label className={styles.field}>
+            <span>Preset IDs</span>
+            <input
+              type="text"
+              placeholder="Comma-separated preset IDs"
+              value={presetIds}
+              onChange={(event) => setPresetIds(event.target.value)}
+            />
+          </label>
+          <label className={styles.field}>
+            <span>Tags</span>
+            <input
+              type="text"
+              placeholder="Comma-separated tags"
+              value={tags}
+              onChange={(event) => setTags(event.target.value)}
+            />
+          </label>
+          <label className={styles.field}>
+            <span>Card IDs</span>
+            <input
+              type="text"
+              placeholder="Comma-separated card IDs"
+              value={cardIds}
+              onChange={(event) => setCardIds(event.target.value)}
+            />
+          </label>
+          <label className={styles.field}>
+            <span>Exclude card IDs</span>
+            <input
+              type="text"
+              placeholder="Comma-separated card IDs"
+              value={excludeCardIds}
+              onChange={(event) => setExcludeCardIds(event.target.value)}
+            />
+          </label>
+        </fieldset>
         <fieldset className={styles.decks}>
           <legend>Decks (none selected means all)</legend>
           {decks.map((deck) => (
@@ -198,6 +293,10 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
             </label>
           ))}
         </fieldset>
+        <p className={styles.note} data-testid="exam-new-card-note">
+          The optimizer does not introduce new cards. It only schedules cards
+          that already exist in the selected scope.
+        </p>
         <div className={styles.actions}>
           <button className={styles.primary} type="submit" disabled={busy}>
             {busy ? "Planning…" : "Create plan"}
@@ -343,6 +442,13 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
           forecast and never changes scheduling state.
         </p>
       )}
+
+      <PolicyComparisonSection
+        examAt={examAt}
+        dailyAttemptCap={dailyCap}
+        optimizer={optimizer}
+        deckIds={deckIds}
+      />
     </section>
   );
 }

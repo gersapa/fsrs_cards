@@ -109,8 +109,8 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   deck summary** reaches `deck-summary`. Playwright coverage lives in `shell.spec.ts`,
   `browse.spec.ts`, and the shared `e2e/support/activity.ts` helpers.
 - **Decks sidebar and query scopes:** stack defaults, persistence, caps/redistribution,
-  mandatory sections, and the one-open invariant; Study Mode default, dormant Exam option,
-  and persistence; Browse search intent take-once; tag tree counts; Overview query counts,
+  mandatory sections, and the one-open invariant; Study Mode default, Exam-option
+  availability, one-refresh start, day rollover, budget display, and persistence; Browse search intent take-once; tag tree counts; Overview query counts,
   log/heatmap scoping, no-match and invalid-query cases; descendant-tag filtered sessions
   versus exact `scope.tag`; the virtual **All decks** row's placement, totals, active
   state, real-deck deselection, tag/Today non-highlight, reload default, and exclusion

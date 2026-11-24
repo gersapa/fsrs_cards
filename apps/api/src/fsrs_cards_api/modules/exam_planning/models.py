@@ -14,7 +14,7 @@ class ExamPlanScopeCommand:
     deck_ids: tuple[UUID, ...] = ()
     card_ids: tuple[UUID, ...] = ()
     tags: tuple[str, ...] = ()
-    include_new_cards: bool = True
+    include_new_cards: bool = False
     exclude_card_ids: tuple[UUID, ...] = ()
 
 
@@ -35,6 +35,7 @@ class CreateExamPlanCommand:
     scenario_id: str | None = None
     daily_attempt_cap: int | None = 500
     total_attempt_cap: int | None = None
+    daily_attempt_caps: dict[date, int] | None = None
     allowed_study_dates: tuple[date, ...] | None = None
     blackout_dates: tuple[date, ...] = ()
     optimizer: Literal["greedy", "monte_carlo"] = "greedy"

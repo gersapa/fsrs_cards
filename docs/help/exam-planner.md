@@ -21,10 +21,20 @@ command palette.
   profile calendar.
 - **Daily attempt cap** — the maximum number of review attempts the plan may use each day.
   Leave it blank for no daily cap.
+- **Total attempt cap** — the maximum number of review attempts across the whole plan. Leave
+  it blank for no total cap.
+- **Allowed study dates** — comma-separated dates such as `2026-12-01, 2026-12-02`. Leave it
+  blank to allow every study day before the exam.
+- **Blackout dates** — comma-separated dates the plan must skip.
 - **Optimizer** — **Greedy** is fast and deterministic; **Monte Carlo** searches more
   possibilities and takes longer.
+- **Scope** — preset IDs, tags, card IDs, and excluded card IDs narrow the eligible cards.
+  Values are comma-separated; leave a field blank to skip that filter.
 - **Decks** — limit the plan to selected decks. If none are selected, every active card is
   eligible.
+
+The optimizer never introduces new cards: it only schedules cards that already exist in the
+selected scope. The planner always sends `include_new_cards: false`.
 
 Choose **Create plan**. The newest plan is kept as the active advisory plan. **Replan**
 rebuilds it from the current card state and marks the previous plan superseded.
@@ -44,18 +54,36 @@ marks it **stale**. Replan or use rolling replan when you want a fresh forecast.
 When the plan is fresh, **Next recommended** shows the first planned card for today that is
 still eligible and not yet reviewed since the plan was made, plus today's attempt budget.
 
+## Comparing policies
+
+Choose **Compare policies** to run the read-only four-policy comparison over the current
+library: **No reviews**, **Regular FSRS**, **FSRS + optimized**, and **Fully optimized**. The
+table shows each policy's weighted recall, attempts allowed and used, and evaluation time
+allowed and used, with the primary **Fully optimized − Regular FSRS** difference and its
+uncertainty. Warnings explain modeling limits.
+
+The comparison is simulated and advisory. It is recomputed on demand, is not saved as a plan,
+and never changes scheduling state. **Evaluation time** is the optimizer's compute time, not a
+study-time budget; the plan's study budget is attempt-based.
+
 ## Starting an exam-optimized session
 
-Open **Study Mode** in the Decks sidebar. **Exam optimized** is available when the latest
-plan is fresh and has an action for today, or when an exam session is already active.
-Choosing it starts or resumes a session whose queue is today's plan order.
+Open **Study Mode** in the Decks sidebar. **Exam optimized** is available when an exam plan
+exists. Choosing it starts or resumes a session whose queue is today's plan order.
 
+- On the first start, if the latest plan is stale, has no action for today, or has used its
+  attempt budget, the app performs **one rolling replan** and then starts. This is the only
+  automatic refresh; it never runs in the background while you review. If the refresh fails,
+  the normal due queue starts and the status bar explains why.
+- While the session is active, the Study Mode header shows attempts used / allowed, the
+  remaining count, and the next planned cards.
 - Every attempt counts toward the plan's daily cap, including learning and relearning. The
   normal preset New/Review limits still apply; the plan does not bypass them.
 - A card reviewed since the plan was made can make the plan stale. Resume the active session
-  rather than starting a new one; replan when you want a fresh forecast.
-- If the plan is stale, has no actions today, or its budget is used, the normal due queue
-  starts instead and the status bar explains why.
+  rather than starting a new one.
+- If the study day changes, the active session is ended and a new session starts from the
+  refreshed plan. If a review is submitted right at the boundary, the status bar asks you to
+  reopen **Exam optimized** to roll over.
 
-Plans do not write scheduling state. If something changes later, replan explicitly; the app
-never replans silently.
+Plans do not write scheduling state. Replanning creates a new app-owned plan snapshot; it
+never changes a card's due date, stability, difficulty, or review log.

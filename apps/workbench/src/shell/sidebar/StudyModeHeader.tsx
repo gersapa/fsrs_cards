@@ -6,20 +6,50 @@ import {
   type ReactNode,
 } from "react";
 
-import { type ExamPlanOut } from "@fsrs-cards/api-client";
+import {
+  FsrsCardsApiError,
+  type ExamPlanOut,
+  type SessionStateOut,
+} from "@fsrs-cards/api-client";
 
+import {
+  SessionBudget,
+  type OptimizerSessionBudgetView,
+} from "./SessionBudget";
 import { useServices } from "../PanelServicesContext";
 import {
+  OPTIMIZER_ROLLOVER_REASON,
   examModeDescription,
   examModeReady,
   fallbackText,
+  planRefreshReason,
+  refreshHint,
+  rolloverHint,
 } from "../studyModePlan";
 import { loadStudyMode, saveStudyMode, type StudyMode } from "../studyMode";
 import styles from "./Sidebar.module.css";
 
+type SessionWithOptimizerBudget = SessionStateOut["session"] & {
+  optimizer_budget?: OptimizerSessionBudgetView | null;
+};
+
 /**
- * The Study Mode switcher. SRS is always available; Exam starts an explicit
- * optimizer session only when the latest plan has a fresh, actionable queue.
+ * Read the typed budget field; it is optional until the regenerated contract
+ * lands, so the shell does not depend on a hand-edited schema.
+ */
+function optimizerBudgetOf(
+  state: SessionStateOut | null | undefined,
+): OptimizerSessionBudgetView | null {
+  return (
+    (state?.session as SessionWithOptimizerBudget | undefined)
+      ?.optimizer_budget ?? null
+  );
+}
+
+/**
+ * The Study Mode switcher. SRS is always available; Exam starts (or resumes)
+ * an explicit optimizer session. A stale, empty-day, or exhausted plan gets
+ * exactly one rolling replan when the user starts it (ADR 0181).
  */
 export function StudyModeHeader({ deckMenu }: { deckMenu?: ReactNode }) {
   const { client, events } = useServices();
@@ -28,6 +58,7 @@ export function StudyModeHeader({ deckMenu }: { deckMenu?: ReactNode }) {
   const [plan, setPlan] = useState<ExamPlanOut | null>(null);
   const [planLoaded, setPlanLoaded] = useState(false);
   const [activeOptimizer, setActiveOptimizer] = useState(false);
+  const [activeState, setActiveState] = useState<SessionStateOut | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -39,10 +70,9 @@ export function StudyModeHeader({ deckMenu }: { deckMenu?: ReactNode }) {
       client.getActiveSession(),
     ]);
     setPlan(latest.status === "fulfilled" ? latest.value : null);
-    setActiveOptimizer(
-      active.status === "fulfilled" &&
-        active.value?.session.mode === "optimizer",
-    );
+    const activeValue = active.status === "fulfilled" ? active.value : null;
+    setActiveState(activeValue);
+    setActiveOptimizer(activeValue?.session.mode === "optimizer");
     setPlanLoaded(true);
   }, [client]);
 
@@ -83,6 +113,7 @@ export function StudyModeHeader({ deckMenu }: { deckMenu?: ReactNode }) {
   }, [menuOpen]);
 
   const examReady = examModeReady(plan, activeOptimizer);
+  const activeBudget = optimizerBudgetOf(activeState);
   const effectiveMode: StudyMode = mode === "exam" && examReady ? "exam" : "srs";
 
   function select(next: StudyMode) {
@@ -91,17 +122,116 @@ export function StudyModeHeader({ deckMenu }: { deckMenu?: ReactNode }) {
     setMenuOpen(false);
   }
 
+  async function refreshPlanOnce(
+    latest: ExamPlanOut | null,
+  ): Promise<ExamPlanOut | null> {
+    const reason = planRefreshReason(latest);
+    if (latest === null || reason === null) {
+      return latest;
+    }
+    events.emit("status.hint", { text: refreshHint(reason) });
+    await client.rollingReplanExamPlan(latest.plan_id);
+    return (await client.getLatestExamPlan().catch(() => null)) ?? latest;
+  }
+
+  function applyStartedState(
+    state: SessionStateOut,
+    fallbackReason?: string,
+  ): void {
+    setActiveState(state);
+    if (state.session.mode === "optimizer") {
+      saveStudyMode("exam");
+      setMode("exam");
+      setActiveOptimizer(true);
+    } else {
+      events.emit("status.hint", {
+        text: fallbackText(
+          fallbackReason ?? state.session.coverage.optimizer_fallback,
+        ),
+      });
+      saveStudyMode("srs");
+      setMode("srs");
+      setActiveOptimizer(false);
+      setPlan(null);
+      setPlanLoaded(false);
+    }
+    events.emit("session.started", {
+      sessionId: state.session.session_id,
+    });
+    setMenuOpen(false);
+  }
+
+  async function rolloverAndStart(): Promise<SessionStateOut> {
+    events.emit("status.hint", { text: rolloverHint() });
+    const active = await client.getActiveSession().catch(() => null);
+    if (active?.session.mode === "optimizer") {
+      await client.endSession(active.session.session_id, {
+        reason: OPTIMIZER_ROLLOVER_REASON,
+      });
+      events.emit("session.ended", {
+        sessionId: active.session.session_id,
+        status: "ended",
+      });
+    }
+    const latest = await client.getLatestExamPlan().catch(() => null);
+    await refreshPlanOnce(latest);
+    return client.startSession({
+      filtered: false,
+      optimizer: true,
+      allow_ahead: false,
+      start_ahead: false,
+      ahead_horizon_days: 1,
+    });
+  }
+
   async function startOptimizer() {
     setBusy(true);
     setError(null);
     try {
       const active = await client.getActiveSession();
+      const latest = await client.getLatestExamPlan();
       if (active?.session.mode === "optimizer") {
-        setActiveOptimizer(true);
-        events.emit("session.started", {
-          sessionId: active.session.session_id,
+        const today = latest?.budget?.study_date ?? null;
+        const sessionDay = optimizerBudgetOf(active)?.study_day ?? null;
+        // No day for today in the latest plan means the stored day has passed
+        // (a same-day session always starts from a plan with a today budget).
+        const dayChanged =
+          sessionDay !== null && today !== null
+            ? sessionDay !== today
+            : today === null;
+        if (!dayChanged) {
+          setActiveState(active);
+          setActiveOptimizer(true);
+          events.emit("session.started", {
+            sessionId: active.session.session_id,
+          });
+          select("exam");
+          return;
+        }
+        // Day rollover: close the stranded session, refresh once, start again.
+        await client.endSession(active.session.session_id, {
+          reason: OPTIMIZER_ROLLOVER_REASON,
         });
-        select("exam");
+        events.emit("session.ended", {
+          sessionId: active.session.session_id,
+          status: "ended",
+        });
+        events.emit("status.hint", { text: rolloverHint() });
+      }
+      try {
+        await refreshPlanOnce(latest);
+      } catch {
+        // ADR 0181: a failed refresh degrades to the normal queue, typed.
+        applyStartedState(
+          await client.startSession({
+            filtered: false,
+            optimizer: false,
+            allow_ahead: false,
+            start_ahead: false,
+            ahead_horizon_days: 1,
+          }),
+          "optimizer_refresh_failed",
+        );
         return;
       }
       const state = await client.startSession({
@@ -111,25 +241,37 @@ export function StudyModeHeader({ deckMenu }: { deckMenu?: ReactNode }) {
         start_ahead: false,
         ahead_horizon_days: 1,
       });
-      if (state.session.mode === "optimizer") {
-        saveStudyMode("exam");
-        setMode("exam");
-        setActiveOptimizer(true);
-      } else {
-        events.emit("status.hint", {
-          text: fallbackText(state.session.coverage.optimizer_fallback),
-        });
-        saveStudyMode("srs");
-        setMode("srs");
-        setActiveOptimizer(false);
-        setPlan(null);
-        setPlanLoaded(false);
-      }
-      events.emit("session.started", {
-        sessionId: state.session.session_id,
-      });
-      setMenuOpen(false);
+      applyStartedState(state);
     } catch (caught) {
+      if (
+        caught instanceof FsrsCardsApiError &&
+        caught.code === "optimizer_session_expired"
+      ) {
+        // One rollover attempt; a second failure degrades to the normal queue.
+        try {
+          applyStartedState(await rolloverAndStart());
+        } catch {
+          try {
+            applyStartedState(
+              await client.startSession({
+                filtered: false,
+                optimizer: false,
+                allow_ahead: false,
+                start_ahead: false,
+                ahead_horizon_days: 1,
+              }),
+              "optimizer_rollover_failed",
+            );
+          } catch (fallbackError) {
+            setError(
+              fallbackError instanceof Error
+                ? fallbackError.message
+                : "Could not start a review session.",
+            );
+          }
+        }
+        return;
+      }
       setError(
         caught instanceof Error
           ? caught.message
@@ -164,6 +306,14 @@ export function StudyModeHeader({ deckMenu }: { deckMenu?: ReactNode }) {
           <span className={styles.modeLabel}>
             {effectiveMode === "exam" ? "Exam optimized" : "SRS optimized"}
           </span>
+          {activeOptimizer && activeBudget ? (
+            <span
+              data-testid="study-mode-budget"
+              style={{ fontSize: 10, color: "var(--text-muted)" }}
+            >
+              {activeBudget.attempts_used}/{activeBudget.attempt_cap}
+            </span>
+          ) : null}
           <span className={styles.modeCaret} aria-hidden="true">
             ⌄
           </span>
@@ -213,6 +363,12 @@ export function StudyModeHeader({ deckMenu }: { deckMenu?: ReactNode }) {
                 </span>
               </span>
             </button>
+            {activeOptimizer && activeState ? (
+              <SessionBudget
+                budget={activeBudget}
+                items={activeState.items}
+              />
+            ) : null}
             {error ? (
               <p className={styles.modeError} role="alert">
                 {error}

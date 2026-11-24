@@ -15,13 +15,19 @@ saved session.
 
 - **Decks sidebar:** click a deck's New, Learn, or Due count to start studying
   that queue. The sidebar's Study Mode control offers **SRS optimized** and, when
-  a fresh exam plan has an action today, **Exam optimized**. The exam mode builds
-  its queue from today's plan and counts every attempt toward the plan's daily
-  cap; the normal preset limits still apply.
+  an exam plan exists, **Exam optimized**. The first start refreshes a stale or
+  empty plan once and then begins; the exam mode builds its queue from today's
+  plan and counts every attempt toward the plan's daily cap; the normal preset
+  limits still apply. While it is active, the header shows used / allowed
+  attempts and the next planned cards.
 - **Overview:** **Study Now** starts the selected deck.
 - **Browse:** select cards and choose **Review set now**. The set can be resumed
   later from Session History.
 - **Command palette:** choose **Open Review**.
+
+If an exam-optimized session crosses the study-day boundary, a grade returns a
+day-change message; reopen **Exam optimized** in the Decks sidebar to roll over
+into the new day's plan.
 
 A session can be **paused** or **ended** from the Review header. Paused and ended
 sets are listed in [Session history](history.md). The full review summary shows

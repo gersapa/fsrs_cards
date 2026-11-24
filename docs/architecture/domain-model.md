@@ -318,7 +318,7 @@ NoteType ─► Note ─────────────► Card (card_defin
     │                              ▲
     └──────► Template ─► Card type ┘
 
-Plan ─► PlanVersion ─► PlanDay ─► PlannedReview ──(card_id, study_day)──► ReviewLog
+ExamPlan (exam_plans) ──(card ids, study dates)──► Card
 ```
 
 - Creating a note creates all cards its templates generate in one transaction.
@@ -327,8 +327,8 @@ Plan ─► PlanVersion ─► PlanDay ─► PlannedReview ──(card_id, stud
   target templates. The editor stages the change locally and applies it on Save (ADR 0047);
   saved MC notes may only move within the MC family and never from multi- to single-answer.
 - A review writes exactly one card update and one log in one UnitOfWork.
-- A plan version references cards by ID and day only; it never references a review log
-  row or mutates scheduling state.
+- An advisory exam plan is an immutable snapshot that references cards by ID and study day
+  only; it never references a review log row or mutates scheduling state.
 
 ## Invariants
 
@@ -374,8 +374,8 @@ Plan ─► PlanVersion ─► PlanDay ─► PlannedReview ──(card_id, stud
 17. Ahead/filtered logs are excluded from normal daily allowances at the claim level, but
     remain real logs for replay, statistics, and capacity.
 18. Randomization changes order only; it never changes the selected set.
-19. Exam planning is retired. A future optimizer-owned plan is a forecast and never writes
-    cards, `due`, or review logs.
+19. Exam planning is advisory. An optimizer plan is stored as an immutable `exam_plans`
+    snapshot and never writes cards, `due`, or review logs.
 20. Weighted-review weights are integer tenths; allocation never exceeds per-preset due
     allowances and redistributes only after deck/preset caps.
 21. Shared built-in note types never change per profile: the first field edit copies the

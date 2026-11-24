@@ -1,6 +1,7 @@
-import type {
-  CardRetentionOut,
-  DeckOut,
+import {
+  FsrsCardsApiError,
+  type CardRetentionOut,
+  type DeckOut,
   NoteOut,
   OverviewStatsOut,
   PresetOptionsOut,
@@ -1399,6 +1400,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         }
       }
     } catch (caught) {
+      if (
+        caught instanceof FsrsCardsApiError &&
+        caught.code === "optimizer_session_expired"
+      ) {
+        events.emit("status.hint", {
+          text: "The study day changed. Reopen Exam optimized to roll over.",
+        });
+      }
       setError(caught instanceof Error ? caught.message : "Could not submit the review.");
     } finally {
       setBusy(false);

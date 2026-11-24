@@ -25,34 +25,72 @@ export function toIsoInstant(value: string): string | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
-export function buildCreateExamPlan(input: {
+/** Split a comma-separated input into trimmed, non-empty values. */
+export function splitCommaList(value: string): string[] {
+  return value
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+}
+
+/** Parse a blank-or-non-negative-integer input; blank returns null. */
+export function parseOptionalInt(value: string): number | null {
+  const trimmed = value.trim();
+  if (trimmed === "") {
+    return null;
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return null;
+  }
+  return Math.trunc(parsed);
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Parse a comma-separated date list; invalid entries are dropped. */
+export function parseDateList(value: string): string[] | null {
+  const dates = splitCommaList(value).filter((part) => ISO_DATE.test(part));
+  return dates.length === 0 ? null : dates;
+}
+
+export interface CreateExamPlanInput {
   examAt: string;
   dailyAttemptCap: string;
+  totalAttemptCap?: string;
+  allowedStudyDates?: string;
+  blackoutDates?: string;
+  presetIds?: string;
+  cardIds?: string;
+  tags?: string;
+  excludeCardIds?: string;
   optimizer: "greedy" | "monte_carlo";
   deckIds: string[];
-}): CreateExamPlan | null {
+}
+
+export function buildCreateExamPlan(
+  input: CreateExamPlanInput,
+): CreateExamPlan | null {
   const examAt = toIsoInstant(input.examAt);
   if (examAt === null) {
     return null;
   }
-  const cap = input.dailyAttemptCap.trim();
-  const dailyAttemptCap =
-    cap === "" ? null : Number.isFinite(Number(cap)) ? Number(cap) : null;
   return {
     exam_at: examAt,
     plan_start_at: null,
-    daily_attempt_cap: dailyAttemptCap,
-    total_attempt_cap: null,
-    allowed_study_dates: null,
-    blackout_dates: [],
+    daily_attempt_cap: parseOptionalInt(input.dailyAttemptCap),
+    daily_attempt_caps: null,
+    total_attempt_cap: parseOptionalInt(input.totalAttemptCap ?? ""),
+    allowed_study_dates: parseDateList(input.allowedStudyDates ?? ""),
+    blackout_dates: parseDateList(input.blackoutDates ?? "") ?? [],
     optimizer: input.optimizer,
     scope: {
-      preset_ids: [],
+      preset_ids: splitCommaList(input.presetIds ?? ""),
       deck_ids: input.deckIds,
-      card_ids: [],
-      tags: [],
-      include_new_cards: true,
-      exclude_card_ids: [],
+      card_ids: splitCommaList(input.cardIds ?? ""),
+      tags: splitCommaList(input.tags ?? ""),
+      include_new_cards: false,
+      exclude_card_ids: splitCommaList(input.excludeCardIds ?? ""),
     },
   };
 }

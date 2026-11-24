@@ -7,7 +7,7 @@ date: "2026-11-23"
 
 # Delivered Slice Log
 
-- **Status:** 45 delivery records; newest first.
+- **Status:** 49 delivery records; newest first.
 - **Date:** 2026-11-23
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
@@ -17,10 +17,14 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 | 2026-11-23 | [Sibling pin reconciliation to optimizer SLICE-14 and fsrs-full 0.4.1](slices/2026-11-23-sibling-pin-0-4-1.md) | Delivered | — | — |
 | 2026-11-23 | [Manual rolling replan from real reviews](slices/2026-11-23-rolling-replan.md) | Delivered | 0176 | 49 |
 | 2026-11-23 | [Reset-safe review sequences](slices/2026-11-23-reset-safe-review-sequences.md) | Delivered | 0180 | — |
+| 2026-11-23 | [Planner scenario controls](slices/2026-11-23-planner-scenario-controls.md) | Delivered | 0182 | — |
 | 2026-11-23 | [Advisory plan staleness](slices/2026-11-23-plan-staleness.md) | Delivered | 0177 | 49 |
 | 2026-11-23 | [Explicit optimizer session](slices/2026-11-23-optimizer-session.md) | Delivered | 0179 | 50 |
+| 2026-11-23 | [Optimizer cadence, day rollover, and session budget](slices/2026-11-23-optimizer-cadence.md) | Delivered | 0181 | — |
+| 2026-11-23 | [Read-only four-policy comparison](slices/2026-11-23-four-policy-comparison.md) | Delivered | 0183 | — |
 | 2026-11-23 | [Read-only four-policy shadow comparison](slices/2026-11-23-exam-optimizer-shadow-comparison.md) | Delivered | 0174 | 48 |
 | 2026-11-23 | [Read-only fsrs-exam-optimizer adapter](slices/2026-11-23-exam-optimizer-adapter.md) | Delivered | 0174 | 48 |
+| 2026-11-23 | [Calibration readiness report](slices/2026-11-23-calibration-readiness.md) | Delivered | 0184 | — |
 | 2026-11-23 | [Advisory exam-plan mode](slices/2026-11-23-advisory-mode.md) | Delivered | 0178 | 49 |
 | 2026-11-23 | [Advisory exam plan store, API, and pane](slices/2026-11-23-advisory-exam-plan-store.md) | Delivered | 0175 | 49 |
 | 2026-11-22 | [Retire exam_revision and the old exam planner](slices/2026-11-22-retire-exam-revision.md) | Delivered | 0172 | 48 |

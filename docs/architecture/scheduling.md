@@ -2,7 +2,7 @@
 title: "Scheduling"
 summary: "Memory scheduling and parameter optimization — fsrs-full (import package fsrscore). Decides when a card is due and owns stability, difficulty, state, reps,…"
 status: "Active"
-date: "2026-11-18"
+date: "2026-11-23"
 ---
 
 # Scheduling
@@ -10,8 +10,9 @@ date: "2026-11-18"
 - **Status:** Architecture of record for memory scheduling, the sessionless review stream,
   composable sets, weighted/ahead/filtered review, and daily accounting. Current slice state
   lives in `docs/tasks/slice-roadmap.md`. Group/session retention precedence remains pending
-  (G-002); exam planning is retired until the new optimizer lands.
-- **Date:** 2026-11-18
+  (G-002); exam planning is advisory through the read-only optimizer adapter and plan store
+  (ADRs 0174–0184).
+- **Date:** 2026-11-23
 
 ## Responsibilities
 
@@ -22,9 +23,9 @@ date: "2026-11-18"
    extract scheduler in this product.
 
 Exam planning was removed with the `exam_revision` integration (ADR 0172).
-`fsrs-exam-optimizer` now has a read-only app adapter (ADR 0174) that can produce a plan,
-but there is no route, pane, or persistence yet. Real reviews still go through
-`ReviewService`.
+`fsrs-exam-optimizer` has a read-only app adapter with `/v1/exam-plans` create/latest/replan,
+the advisory `exam_plans` store, the Exam planner pane, and a read-only comparison route
+(ADRs 0174–0178, 0183). Real reviews still go through `ReviewService`.
 
 ## Memory scheduling
 
@@ -192,8 +193,10 @@ Ordinary review is sessionless:
   bin read skips reconciliation. There is no automatic purge.
 
 Still pending: group/session retention precedence. The Decks sidebar's **Exam optimized**
-Study Mode is active when the latest exam plan is fresh and has a today action, or when an
-optimizer session is active (ADR 0179); otherwise SRS-optimized review owns the queue.
+Study Mode is available when an exam plan exists; a start performs at most one rolling replan
+when the plan is stale, has no today action, or is out of budget, then starts or falls back
+(ADRs 0179, 0181). A study-day change ends the session with `optimizer_rollover`, and the next
+start uses the refreshed plan.
 
 ### Optimizer sessions (ADR 0179)
 
@@ -208,6 +211,13 @@ optimizer session is active (ADR 0179); otherwise SRS-optimized review owns the 
   day, empty eligible set, or exhausted cap falls back to a normal due session and records
   `coverage_json['optimizer_fallback']`. An explicit unknown plan is a 404.
 - Optimizer sessions never combine with `filtered`, weights, or ahead options.
+- The session summary exposes `optimizer_budget` (`plan_id`, `study_day`, `attempt_cap`,
+  `attempts_used`, `remaining`). The commit hook updates
+  `settings_json['optimizer']['attempts_used']` after each real review, so the Study Mode
+  header counts down without reading the plan tables.
+- The four-policy comparison (`compare_for_user`) is exposed read-only by
+  `POST /v1/exam-plans/compare`; it never persists a plan or writes cards, `due`, or review
+  logs (ADR 0183).
 
 ### Weighted review (slice 5)
 
