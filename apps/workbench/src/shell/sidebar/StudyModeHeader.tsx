@@ -22,10 +22,12 @@ import {
   examModeDescription,
   examModeReady,
   fallbackText,
-  planRefreshReason,
-  refreshHint,
   rolloverHint,
 } from "../studyModePlan";
+import {
+  refreshPlanOnce,
+  rolloverOptimizerSession,
+} from "../optimizerRollover";
 import { loadStudyMode, saveStudyMode, type StudyMode } from "../studyMode";
 import styles from "./Sidebar.module.css";
 
@@ -91,6 +93,34 @@ export function StudyModeHeader({ deckMenu }: { deckMenu?: ReactNode }) {
   }, [events]);
 
   useEffect(() => {
+    const offStarted = events.on("session.started", ({ sessionId }) => {
+      setMode(loadStudyMode());
+      void client
+        .getLatestExamPlan()
+        .then((next) => {
+          setPlan(next);
+          setPlanLoaded(true);
+        })
+        .catch(() => {});
+      void client
+        .getSession(sessionId)
+        .then((state) => {
+          setActiveState(state);
+          setActiveOptimizer(state.session.mode === "optimizer");
+        })
+        .catch(() => {});
+    });
+    const offEnded = events.on("session.ended", () => {
+      setActiveState(null);
+      setActiveOptimizer(false);
+    });
+    return () => {
+      offStarted();
+      offEnded();
+    };
+  }, [client, events]);
+
+  useEffect(() => {
     if (!menuOpen) {
       return;
     }
@@ -122,18 +152,6 @@ export function StudyModeHeader({ deckMenu }: { deckMenu?: ReactNode }) {
     setMenuOpen(false);
   }
 
-  async function refreshPlanOnce(
-    latest: ExamPlanOut | null,
-  ): Promise<ExamPlanOut | null> {
-    const reason = planRefreshReason(latest);
-    if (latest === null || reason === null) {
-      return latest;
-    }
-    events.emit("status.hint", { text: refreshHint(reason) });
-    await client.rollingReplanExamPlan(latest.plan_id);
-    return (await client.getLatestExamPlan().catch(() => null)) ?? latest;
-  }
-
   function applyStartedState(
     state: SessionStateOut,
     fallbackReason?: string,
@@ -159,29 +177,6 @@ export function StudyModeHeader({ deckMenu }: { deckMenu?: ReactNode }) {
       sessionId: state.session.session_id,
     });
     setMenuOpen(false);
-  }
-
-  async function rolloverAndStart(): Promise<SessionStateOut> {
-    events.emit("status.hint", { text: rolloverHint() });
-    const active = await client.getActiveSession().catch(() => null);
-    if (active?.session.mode === "optimizer") {
-      await client.endSession(active.session.session_id, {
-        reason: OPTIMIZER_ROLLOVER_REASON,
-      });
-      events.emit("session.ended", {
-        sessionId: active.session.session_id,
-        status: "ended",
-      });
-    }
-    const latest = await client.getLatestExamPlan().catch(() => null);
-    await refreshPlanOnce(latest);
-    return client.startSession({
-      filtered: false,
-      optimizer: true,
-      allow_ahead: false,
-      start_ahead: false,
-      ahead_horizon_days: 1,
-    });
   }
 
   async function startOptimizer() {
@@ -219,7 +214,9 @@ export function StudyModeHeader({ deckMenu }: { deckMenu?: ReactNode }) {
         events.emit("status.hint", { text: rolloverHint() });
       }
       try {
-        await refreshPlanOnce(latest);
+        await refreshPlanOnce(client, events, latest, {
+          allowBudgetExhausted: true,
+        });
       } catch {
         // ADR 0181: a failed refresh degrades to the normal queue, typed.
         applyStartedState(
@@ -249,7 +246,13 @@ export function StudyModeHeader({ deckMenu }: { deckMenu?: ReactNode }) {
       ) {
         // One rollover attempt; a second failure degrades to the normal queue.
         try {
-          applyStartedState(await rolloverAndStart());
+          applyStartedState(
+            (
+              await rolloverOptimizerSession(client, events, {
+                allowBudgetExhausted: true,
+              })
+            ).state,
+          );
         } catch {
           try {
             applyStartedState(

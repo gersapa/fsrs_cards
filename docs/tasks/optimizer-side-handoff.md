@@ -1,0 +1,90 @@
+---
+title: "Optimizer-side handoff for real fitting"
+summary: "Read-only sibling boundary, the missing license decision, optimizer CI and pin, the real-fitting acceptance checklist, owner decisions, and the app follow-up after SLICE-07B."
+status: "Active"
+date: "2026-11-23"
+---
+
+# Optimizer-side handoff for real fitting
+
+- **Status:** Active
+- **Date:** 2026-11-23
+- **Related:** [ADR 0184](../decisions/0184-read-only-calibration-readiness.md),
+  [ADR 0187](../decisions/0187-calibration-observations-export.md), and the
+  calibration export slice
+  ([record](slices/2026-11-23-calibration-export.md)).
+- **Owner:** the `fsrs-exam-optimizer` maintainer; the app side is gated on it.
+
+## Read-only sibling boundary
+
+- `fsrs-exam-optimizer` is a read-only editable dependency. The app never
+  modifies, vendors, or copies its code, and imports `fsrs_exam_optimizer` only
+  inside `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/`. The
+  `calibrate_exam_model.py` CLI imports only the app adapter, never the sibling
+  directly.
+- The app pin is the audited commit in `FSRS_EXAM_OPTIMIZER_REF`; see
+  [SDLC governance](../SDLC-GOVERNANCE.md) §9.2 and the sibling checkout action.
+  Move it only deliberately, with the new SHA recorded.
+- The app has no model loader today: the export artifact is written but not
+  consumed, and `fit_grade_model(source="real")` still raises by decision.
+
+## License file decision
+
+- The optimizer repository has **no `LICENSE` file yet** (its README says so).
+  Before any distribution, bundling, or hosted deployment that ships the
+  library, the owner must choose and add a license. Until then, treat the
+  editable dependency as internal/undistributed and do not copy its code.
+- This is an owner action, not an app change; the app only links the package.
+
+## Optimizer CI and pin
+
+- The pull-request **fast gate** runs `ruff`, `mypy`, and the non-performance
+  test layers. Performance (`pytest tests/performance -m slow`) and GATE-1B
+  (`-m gate1b`) are explicit release checks, not part of the standard gate.
+- Any real-fitting work must add its tests to the fast layer (or a clearly
+  named marker) so the app's pinned commit exercises them.
+- After the change lands, update `vars.FSRS_EXAM_OPTIMIZER_REF` to the new
+  audited commit, refresh `apps/api/uv.lock` deliberately, and re-run the app's
+  scoped checks against the new pin.
+
+## Real fitting acceptance checklist
+
+The optimizer's SLICE-07B should accept the following before the app consumes a
+model:
+
+- Accept `source="real"` in `fit_grade_model` and `calibrate_grade_model`
+  instead of refusing it, and label the result `personalized_calibration` with
+  `personalized=True`.
+- Emit real-source warnings (single-user, sample-size limited, not FSRS
+  transition calibration) and keep the caller-declared provenance warning.
+- Keep the reset-safe rule: drop every post-reset observation by default,
+  expose the excluded count, and never train across an episode boundary (F-10).
+- Define and test the coverage rules (which `state_before`/step buckets are
+  usable) and the minimum-data fallback when a bucket is thin.
+- Add tests for the refusal removal, label/personalized flags, reset exclusion,
+  thin-bucket fallback, and the report fields the app will stamp.
+- Update optimizer ADR-0019 and the SLICE-07B record with the accepted gate.
+
+## Owner decisions still open
+
+- Minimum data: keep the current 50-observation default or ratify a different
+  threshold, and how to handle coverage shortfalls (fallback vs refusal).
+- Metrics and bins: confirm the held-out log-loss/Brier thresholds and the
+  reliability-bin count and aggregation.
+- Pooling: decide whether same-user external history may be pooled with real
+  history, and how the label and warnings should disclose it.
+
+## App follow-up after the gate
+
+Once SLICE-07B lands and the pin moves:
+
+1. Load the export artifact (`exam_calibration_observations/1`) behind an app
+   adapter; keep the DB read-only and the fitting call inside
+   `infrastructure/exam_optimizer/`.
+2. Add the `grade_model` pass-through: feed the fitted model to planning without
+   changing FSRS scheduling or writing cards.
+3. Add provenance fields and a migration: `model_id`, `model_version`,
+   `source`, `artifact_hash`, calibration label, and `personalized`, taken from
+   the optimizer's `CalibrationReport`/`FittedGradeModel`.
+4. Surface the model id, version, artifact hash, label, and personalization
+   flag in the readiness/report output and any UI that shows the plan's model.

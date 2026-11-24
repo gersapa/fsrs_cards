@@ -56,41 +56,7 @@ name a different integrator for that file.
 
 ## Active workstreams
 
-### WS-2026-11-23-optional-optimizer
-
-- **Slice:** Optional optimizer improvements — per-date caps, strategy plan, opt-in rollover,
-  calibration export (ADRs 0185–0187)
-- **Owner:** fsrs-cards-optional-optimizer
-- **Status:** active
-- **Integrator:** fsrs-cards-optional-optimizer
-- **Owned paths (write):**
-  - `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/`
-  - `apps/api/src/fsrs_cards_api/modules/exam_planning/`
-  - `apps/api/src/fsrs_cards_api/modules/exam_compare/`
-  - `apps/api/scripts/calibrate_exam_model.py`
-  - `apps/api/tests/integration/exam_planning/`
-  - `apps/api/tests/integration/exam_compare/`
-  - `apps/api/tests/integration/exam_optimizer/`
-  - `apps/api/tests/unit/exam_optimizer/`
-  - `apps/workbench/src/panels/examPlanner/`
-  - `apps/workbench/src/panels/review/ReviewPanel.tsx`
-  - `apps/workbench/src/panels/settings/`
-  - `apps/workbench/src/shell/`
-  - `apps/workbench/tests/`
-  - `apps/workbench/e2e/`
-  - `packages/api-client/`
-  - `docs/`
-- **Shared files needed (no write):** none (single active workstream; self-integrated)
-- **Scoped verification:**
-  - `cd apps/api && uv run pytest tests/integration/exam_planning tests/integration/exam_compare tests/integration/exam_optimizer tests/unit/exam_optimizer tests/architecture -q`
-  - `cd apps/api && uv run ruff check . && uv run mypy src`
-  - `pnpm workbench:typecheck && pnpm workbench:test`
-  - `pnpm openapi:export && pnpm client:generate && pnpm client:typecheck && pnpm client:test`
-  - targeted Playwright specs for the planner, study mode, comparison, and auto-rollover
-  - `pnpm docs:generate && pnpm docs:check`
-- **Integration request:** P1 (per-date caps) and P2 (strategy plan, ADR 0185) delivered;
-  P3 (opt-in rollover, ADR 0186) and P4 (calibration export, ADR 0187) remain. Full backend
-  and frontend gates run at integration.
+None.
 
 ## Shared files and the integrator
 
@@ -143,6 +109,40 @@ release gate, not a per-session requirement.
 release sequence remain the integration baseline.
 
 ## Closed workstreams
+
+### WS-2026-11-23-optional-optimizer
+
+- **Slice:** Optional optimizer improvements — per-date caps, strategy plan, opt-in rollover,
+  calibration export (ADRs 0185–0187)
+- **Owner:** fsrs-cards-optional-optimizer
+- **Status:** closed
+- **Integrator:** fsrs-cards-optional-optimizer
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/`
+  - `apps/api/src/fsrs_cards_api/modules/exam_planning/`
+  - `apps/api/src/fsrs_cards_api/modules/exam_compare/`
+  - `apps/api/scripts/calibrate_exam_model.py`
+  - `apps/api/tests/integration/exam_planning/`
+  - `apps/api/tests/integration/exam_compare/`
+  - `apps/api/tests/integration/exam_optimizer/`
+  - `apps/api/tests/unit/exam_optimizer/`
+  - `apps/workbench/src/panels/examPlanner/`
+  - `apps/workbench/src/panels/review/ReviewPanel.tsx`
+  - `apps/workbench/src/panels/settings/`
+  - `apps/workbench/src/shell/`
+  - `apps/workbench/tests/`
+  - `apps/workbench/e2e/`
+  - `packages/api-client/`
+  - `docs/`
+- **Shared files needed (no write):** none (single active workstream; self-integrated)
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/integration/exam_planning tests/integration/exam_compare tests/integration/exam_optimizer tests/unit/exam_optimizer tests/architecture -q`
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `pnpm workbench:typecheck && pnpm workbench:test`
+  - `pnpm openapi:export && pnpm client:generate && pnpm client:typecheck && pnpm client:test`
+  - targeted Playwright specs for the planner, study mode, comparison, and auto-rollover
+  - `pnpm docs:generate && pnpm docs:check`
+- **Integration request:** closed 2026-11-23. P1–P4 delivered: per-date caps, strategy-backed plans (ADR 0185), opt-in rollover (ADR 0186), and the calibration observations export plus optimizer handoff (ADR 0187). Gates: backend 1310 passed / 7 skipped; frontend gate; 8 targeted Playwright specs; client 55; docs/help/ownership gates. Optimizer pin unchanged at 7373c40. Evidence: the four slice records and the handoff note.
 
 ### WS-2026-11-23-optimizer-integrator
 

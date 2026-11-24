@@ -35,6 +35,8 @@ import {
 import { scopedCss } from "../../noteTypes/scopedCss";
 import { useServices } from "../../shell/PanelServicesContext";
 import { HelpButton } from "../../shell/HelpButton";
+import { getOptimizerAutoRollover } from "../../shell/optimizerRolloverPreference";
+import { shouldRequestRollover } from "../../shell/optimizerRollover";
 import { deckDisplayPath } from "../../shell/deckPath";
 import { RescheduleDialog } from "../../shell/reschedule/RescheduleDialog";
 import type { RescheduleCard } from "../../shell/reschedule/rescheduleMath";
@@ -1335,6 +1337,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     const durationMs =
       maxSeconds > 0 ? Math.min(elapsed, maxSeconds * 1000) : elapsed;
     const currentSessionId = sessionId;
+    const currentSessionMode = state?.session.mode ?? null;
     const logId =
       currentSessionId === null && displayKey !== null
         ? streamLogId(displayKey)
@@ -1404,9 +1407,28 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         caught instanceof FsrsCardsApiError &&
         caught.code === "optimizer_session_expired"
       ) {
-        events.emit("status.hint", {
-          text: "The study day changed. Reopen Exam optimized to roll over.",
-        });
+        if (
+          currentSessionId !== null &&
+          shouldRequestRollover({
+            code: caught.code,
+            enabled: getOptimizerAutoRollover(),
+            sessionMode: currentSessionMode,
+            sessionId: currentSessionId,
+          })
+        ) {
+          events.emit("session.rolloverRequested", {
+            sessionId: currentSessionId,
+            panelId: instance.id,
+            reason: "optimizer_session_expired",
+          });
+          events.emit("status.hint", {
+            text: "The study day changed. Rolling over…",
+          });
+        } else {
+          events.emit("status.hint", {
+            text: "The study day changed. Reopen Exam optimized to roll over.",
+          });
+        }
       }
       setError(caught instanceof Error ? caught.message : "Could not submit the review.");
     } finally {

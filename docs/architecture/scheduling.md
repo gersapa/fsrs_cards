@@ -221,6 +221,9 @@ start uses the refreshed plan.
 - A policy-backed plan stores `policy` and its sampling options in `request_json` and sets
   `optimizer` to the policy id. Replan and rolling replan re-evaluate the stored policy;
   `NO_REVIEWS` and non-feasible/partial results are rejected (ADR 0185). No schema change.
+- An opt-in profile setting can roll over an expired optimizer session during review: the
+  shell ends it with `optimizer_rollover`, refreshes once for stale or empty plans (never an
+  exhausted budget), and starts today's session. The backend is unchanged (ADR 0186).
 
 ### Weighted review (slice 5)
 

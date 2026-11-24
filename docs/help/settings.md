@@ -25,6 +25,9 @@ guide.
 
 - **Next card** — whether the answer side closes and **Next card** opens the next
   card.
+- **Exam session rollover** — opt in to ending an expired exam session, refreshing
+  the plan once, and starting today's session while reviewing. See
+  [Exam planner](exam-planner.md).
 - **Capture shortcuts** — the two Fast Add/editor shortcuts and their toggles.
   See [Capture shortcuts](capture-shortcuts.md).
 - **Study calendar** — timezone, day-start hour, default preset, and the card

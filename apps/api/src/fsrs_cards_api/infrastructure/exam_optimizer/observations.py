@@ -38,6 +38,15 @@ REAL_FITTING_GATE: Final[str] = (
     "personalized model."
 )
 
+# Version of the portable observations artifact (ADR 0187). Bump only on a
+# backwards-incompatible shape change; the optimizer-side loader will key on it.
+OBSERVATIONS_EXPORT_SCHEMA: Final[str] = "exam_calibration_observations/1"
+
+# The export carries no caller-configured threshold yet, so it reports the same
+# default the readiness CLI uses. A future producer/loader may stamp the ratified
+# value from the optimizer's SLICE-07B decision.
+DEFAULT_MINIMUM_OBSERVATIONS: Final[int] = 50
+
 _MISSING: Final[object] = object()
 
 
@@ -236,6 +245,88 @@ def minimum_data_check(
         eligible_observations=eligible,
         meets_minimum=eligible >= minimum_observations,
     )
+
+
+def eligible_observations(
+    readiness: ObservationReadiness,
+) -> tuple[ReviewObservation, ...]:
+    """Flatten the pre-reset episodes in canonical, reproducible order.
+
+    A reset boundary (ADR 0180/F-10) starts a new episode that calibration must
+    never train across, so only episodes where ``starts_at_reset`` is false are
+    eligible for a future fit. The result is re-sorted with the library's
+    canonical order so the export is deterministic even though episodes are
+    grouped per card.
+    """
+
+    return sort_observations(
+        observation
+        for episode in readiness.episodes
+        if not episode.starts_at_reset
+        for observation in episode.observations
+    )
+
+
+def observations_export_payload(
+    readiness: ObservationReadiness,
+    *,
+    user_id: UserId,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    include_post_reset: bool = False,
+) -> dict[str, object]:
+    """Build the portable observations artifact (schema 1, ADR 0187).
+
+    The payload is JSON-serializable and read-only: it carries no fitted model
+    and claims no personalization. By default it contains only the eligible
+    (pre-reset) observations; ``include_post_reset=True`` appends the excluded
+    post-reset observations for diagnostics only and must never be used as fit
+    input. ``since``/``until`` are the window the readiness was read with and are
+    echoed for provenance; this function does not re-query or re-filter.
+
+    The artifact is local-only: every entry is a per-review row for one user, so
+    it must not be uploaded or copied into a shared backup without an explicit
+    request. The optimizer cannot load it yet (real fitting is gated), which is
+    why ``real_fitting.gated`` is always true.
+    """
+
+    _require_aware("since", since)
+    _require_aware("until", until)
+    if since is not None and until is not None and since > until:
+        raise ValueError("since must not be after until")
+
+    included = (
+        readiness.observations
+        if include_post_reset
+        else eligible_observations(readiness)
+    )
+    minimum = readiness.minimum_check(DEFAULT_MINIMUM_OBSERVATIONS)
+    return {
+        "schema": OBSERVATIONS_EXPORT_SCHEMA,
+        "generated_at": datetime.now(UTC).isoformat(),
+        "source": "real",
+        "personalized": False,
+        "user_id": str(user_id),
+        "window": {
+            "since": None if since is None else since.isoformat(),
+            "until": None if until is None else until.isoformat(),
+        },
+        "include_post_reset": include_post_reset,
+        "count": len(included),
+        "eligible_count": readiness.eligible_observations,
+        "total_count": readiness.total_observations,
+        "excluded_post_reset": readiness.excluded_post_reset,
+        "minimum_data": minimum.to_dict(),
+        "observations": [observation.to_dict() for observation in included],
+        "reset_boundaries": [
+            boundary.to_dict() for boundary in readiness.reset_boundaries
+        ],
+        "real_fitting": {
+            "gated": True,
+            "statement": REAL_FITTING_GATE,
+        },
+        "warnings": list(readiness.warnings),
+    }
 
 
 def calibration_pipeline_check(
@@ -646,13 +737,17 @@ def _payload_state(value: object) -> CardState:
 
 
 __all__ = [
+    "DEFAULT_MINIMUM_OBSERVATIONS",
     "MinimumDataCheck",
+    "OBSERVATIONS_EXPORT_SCHEMA",
     "ObservationReadiness",
     "REAL_FITTING_GATE",
     "ResetBoundary",
     "calibration_pipeline_check",
+    "eligible_observations",
     "minimum_data_check",
     "observation_from_row",
+    "observations_export_payload",
     "observations_from_payload",
     "read_observations",
     "summarize_observations",

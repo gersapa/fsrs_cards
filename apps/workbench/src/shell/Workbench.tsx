@@ -51,6 +51,7 @@ import {
 } from "./browseNotesIntent";
 import { setPendingSemanticIndexIntent } from "./semanticIndexIntent";
 import { useSemanticIndex } from "./SemanticIndexProvider";
+import { useOptimizerRollover } from "./useOptimizerRollover";
 import {
   setPendingBrowseSearchIntent,
   type BrowseSearchIntent,
@@ -219,6 +220,7 @@ export function Workbench({
   onSignOut?: () => void;
 }) {
   const semanticIndex = useSemanticIndex();
+  useOptimizerRollover(services);
   const apiRef = useRef<DockviewApi | null>(null);
   const panelsRef = useRef<PanelInstance[]>([]);
   const activePanelRef = useRef<string | null>(null);
