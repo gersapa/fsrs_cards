@@ -207,7 +207,7 @@ def test_personalized_opt_in_survives_replan(
         warning.startswith("personalized_model_unavailable")
         for warning in grade_model["warnings"]
     )
-    assert any(
+    assert not any(
         warning.startswith("personalized_model_greedy_no_effect")
         for warning in plan["warnings"]
     )

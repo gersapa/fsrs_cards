@@ -7,6 +7,7 @@ the remaining horizon by the library.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date, datetime
 from uuid import UUID
 
@@ -27,9 +28,9 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.models import review_logs
 from fsrs_cards_api.infrastructure.fsrs_adapter.review_order import review_log_order
 
 from .errors import ExamOptimizerError
+from .factory import resolve_grade_model_choice
 from .result import ExamPlanView
 from .scenario import ExamPlanRequest, build_exam_scenario
-from .selection import grade_model_disclosure, select_grade_model_for_user
 from .snapshot import build_memory_snapshot, read_user_settings
 
 
@@ -111,6 +112,8 @@ def rolling_replan_for_user(
     policies: tuple[PolicyId, ...] = ALL_POLICIES,
     policy: str | PolicyId = PolicyId.FULLY_OPTIMIZED,
     personalized_model: bool = False,
+    stored_model_json: Mapping[str, object] | None = None,
+    stored_disclosure: Mapping[str, object] | None = None,
 ) -> ExamPlanView:
     """Run the library's rolling replan and map the chosen policy result."""
     try:
@@ -125,10 +128,12 @@ def rolling_replan_for_user(
         scope=request.scope,
         snapshot_id=request.snapshot_id,
     )
-    selection = select_grade_model_for_user(
+    model, disclosure, _personalized = resolve_grade_model_choice(
         session_factory,
         user_id,
-        personalized_opt_in=personalized_model,
+        personalized_model=personalized_model,
+        stored_model_json=stored_model_json,
+        stored_disclosure=stored_disclosure,
     )
     scenario = build_exam_scenario(settings, request)
     ledger = read_progress_ledger(
@@ -146,7 +151,7 @@ def rolling_replan_for_user(
             policies=policies,
             options=options,
             replan_at=now,
-            grade_model=selection.model,
+            grade_model=model,
         )
     except (InvalidScenario, ValueError) as exc:
         raise ExamOptimizerError(str(exc)) from exc
@@ -163,7 +168,7 @@ def rolling_replan_for_user(
         request_optimizer=request.optimizer,
         completed_reviews=len(ledger.completed_review_ids),
         attempts_used_by_study_day=ledger.attempts_used_by_study_day,
-        grade_model=grade_model_disclosure(selection),
+        grade_model=disclosure,
     )
 
 

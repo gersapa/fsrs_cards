@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from fsrs_core.domain.settings import UserSettings
 from fsrs_core.kernel.ids import UserId
@@ -12,6 +13,7 @@ from fsrs_core.kernel.ids import UserId
 from fsrs_cards_api.composition import AppContext
 from fsrs_cards_api.infrastructure.exam_optimizer import (
     ExamPlanRequest,
+    ScenarioInvalid,
     build_exam_scenario,
     read_user_settings,
 )
@@ -162,6 +164,77 @@ def test_sparse_per_date_caps_are_rejected(
     )
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "validation_error"
+
+
+def test_parent_tag_scope_includes_nested_tags(
+    context: AppContext,
+    client: TestClient,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "Nested tag card", "back": "Answer"},
+            "tags": ["parent::child"],
+        },
+    )
+    assert note.status_code == 201, note.text
+    card_id = note.json()["cards"][0]["card_id"]
+    reviewed = client.post(
+        "/v1/reviews",
+        json={"session_id": None, "card_id": card_id, "rating": 4},
+    )
+    assert reviewed.status_code == 200, reviewed.text
+
+    exam_at = context.clock.now_utc() + timedelta(days=10)
+    created = client.post(
+        "/v1/exam-plans",
+        json={
+            "exam_at": exam_at.isoformat(),
+            "tags": ["parent"],
+            "optimizer": "greedy",
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["predictions"]["eligible_cards"] == 1
+
+
+def test_scenario_rejects_a_window_over_twelve_months() -> None:
+    now = datetime(2026, 11, 24, 12, tzinfo=UTC)
+    request = ExamPlanRequest(
+        scenario_id="long-window",
+        exam_at=now + timedelta(days=367),
+        plan_start_at=now,
+    )
+    with pytest.raises(ScenarioInvalid, match="12 months"):
+        build_exam_scenario(_settings(), request)
+
+
+def test_scenario_accepts_a_twelve_month_window() -> None:
+    now = datetime(2026, 11, 24, 12, tzinfo=UTC)
+    request = ExamPlanRequest(
+        scenario_id="twelve-months",
+        exam_at=now + timedelta(days=366),
+        plan_start_at=now,
+    )
+    scenario = build_exam_scenario(_settings(), request)
+    assert scenario.exam_at == now + timedelta(days=366)
+
+
+def test_exam_beyond_twelve_months_is_rejected(
+    context: AppContext,
+    client: TestClient,
+) -> None:
+    exam_at = context.clock.now_utc() + timedelta(days=367)
+    response = client.post(
+        "/v1/exam-plans",
+        json={"exam_at": exam_at.isoformat()},
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+    assert "12 months" in response.json()["error"]["message"]
 
 
 def test_negative_total_cap_is_rejected(

@@ -1,14 +1,14 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0190."
+summary: "Index of every architecture decision record, numbered 0001–0193."
 status: "Active"
-date: "2026-11-23"
+date: "2026-11-24"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 190 accepted records, numbered 0001–0190; this page indexes every ADR.
-- **Date:** 2026-11-23
+- **Status:** 193 accepted records, numbered 0001–0193; this page indexes every ADR.
+- **Date:** 2026-11-24
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -208,6 +208,9 @@ authority for its decision, status, and supersession history.
 | 0188 | [App-side personalized grade-model opt-in](0188-personalized-grade-model-optin.md) |
 | 0189 | [Graded-card pause instead of a hidden-front gate](0189-graded-card-pause.md) |
 | 0190 | [Persisted grade-model provenance](0190-persisted-grade-model-provenance.md) |
+| 0191 | [Load calibration exports and store fitted grade models](0191-calibration-export-model-store.md) |
+| 0192 | [Exam planner revision calendar and twelve-month horizon](0192-exam-planner-revision-calendar.md) |
+| 0193 | [Greedy v2, last_rating, and the optimizer re-pin](0193-greedy-v2-last-rating-repin.md) |
 
 ## Adding a decision
 

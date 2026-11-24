@@ -3,13 +3,32 @@ import { describe, expect, it } from "vitest";
 import {
   buildCreateExamPlan,
   gradeModelNotice,
-  MAX_DAILY_ATTEMPTS,
-  parseDailyAttemptCaps,
-  parseDateList,
   parseOptionalInt,
   splitCommaList,
   summarizeGradeModel,
+  type PlannerScenarioInput,
 } from "../src/panels/examPlanner/examPlannerModel";
+
+const NOW = new Date(2026, 10, 24, 10, 0, 0);
+
+const BASE: PlannerScenarioInput = {
+  examAt: "2026-12-15T09:00",
+  startDay: "2026-12-01",
+  dailyAttemptCap: "250",
+  optimizer: "greedy",
+  deckIds: [],
+  now: NOW,
+  dayStartHour: 4,
+};
+
+function bodyOf(input: PlannerScenarioInput) {
+  const built = buildCreateExamPlan(input);
+  expect(built.ok).toBe(true);
+  if (!built.ok) {
+    throw new Error(built.error);
+  }
+  return built.body;
+}
 
 describe("exam planner request model", () => {
   it("splits comma-separated lists and drops empty entries", () => {
@@ -26,59 +45,13 @@ describe("exam planner request model", () => {
     expect(parseOptionalInt("not-a-number")).toBeNull();
   });
 
-  it("parses ISO date lists and ignores invalid entries", () => {
-    expect(parseDateList("")).toBeNull();
-    expect(parseDateList("2026-12-01, 2026-12-02")).toEqual([
-      "2026-12-01",
-      "2026-12-02",
-    ]);
-    expect(parseDateList("2026-12-01, tomorrow")).toEqual(["2026-12-01"]);
-  });
-
-  it("parses per-date caps separated by newlines or commas", () => {
-    expect(parseDailyAttemptCaps("")).toEqual({ ok: true, caps: null });
-    expect(parseDailyAttemptCaps("  \n ")).toEqual({ ok: true, caps: null });
-    expect(
-      parseDailyAttemptCaps("2026-12-01=120\n2026-12-02=80"),
-    ).toEqual({
-      ok: true,
-      caps: { "2026-12-01": 120, "2026-12-02": 80 },
-    });
-    expect(
-      parseDailyAttemptCaps(" 2026-12-01 = 0 , 2026-12-02 =10000 "),
-    ).toEqual({
-      ok: true,
-      caps: { "2026-12-01": 0, "2026-12-02": MAX_DAILY_ATTEMPTS },
-    });
-  });
-
-  it("rejects malformed per-date caps", () => {
-    for (const value of [
-      "2026-12-01",
-      "2026-12-01=abc",
-      "2026-12-01=12.5",
-      "2026-12-01=-1",
-      "2026-12-01=10001",
-      "2026-02-30=10",
-      "2026-13-01=10",
-      "2026-12-01=10\n2026-12-01=20",
-    ]) {
-      const parsed = parseDailyAttemptCaps(value);
-      expect(parsed.ok).toBe(false);
-      if (!parsed.ok) {
-        expect(parsed.error).toMatch(/Per-date caps:/);
-      }
-    }
-  });
-
   it("builds a request with every scenario control", () => {
-    const body = buildCreateExamPlan({
-      examAt: "2026-12-07T09:00",
-      dailyAttemptCap: "250",
-      dailyAttemptCaps: "2026-12-01=120, 2026-12-02=80",
+    const body = bodyOf({
+      ...BASE,
       totalAttemptCap: "1200",
-      allowedStudyDates: "2026-12-01, 2026-12-02",
-      blackoutDates: "2026-12-03",
+      weekdayCaps: ["", "", "", "", "", "40", "80"],
+      dayCaps: { "2026-12-02": "120" },
+      offDays: ["2026-12-03"],
       presetIds: "preset-1, preset-2",
       cardIds: "card-1",
       tags: "uworld::cardio, high-yield",
@@ -87,17 +60,24 @@ describe("exam planner request model", () => {
       deckIds: ["deck-1"],
     });
 
-    expect(body).not.toBeNull();
-    expect(body?.daily_attempt_cap).toBeNull();
-    expect(body?.daily_attempt_caps).toEqual({
-      "2026-12-01": 120,
-      "2026-12-02": 80,
-    });
-    expect(body?.total_attempt_cap).toBe(1200);
-    expect(body?.allowed_study_dates).toEqual(["2026-12-01", "2026-12-02"]);
-    expect(body?.blackout_dates).toEqual(["2026-12-03"]);
-    expect(body?.optimizer).toBe("monte_carlo");
-    expect(body?.scope).toEqual({
+    const start = new Date(body.plan_start_at ?? "");
+    expect(start.getFullYear()).toBe(2026);
+    expect(start.getMonth()).toBe(11);
+    expect(start.getDate()).toBe(1);
+    expect(start.getHours()).toBe(4);
+    expect(body.daily_attempt_cap).toBeNull();
+    const caps = body.daily_attempt_caps ?? {};
+    expect(Object.keys(caps)).toHaveLength(13);
+    expect(caps["2026-12-03"]).toBeUndefined();
+    expect(caps["2026-12-02"]).toBe(120);
+    expect(caps["2026-12-04"]).toBe(40);
+    expect(caps["2026-12-05"]).toBe(80);
+    expect(caps["2026-12-01"]).toBe(250);
+    expect(body.total_attempt_cap).toBe(1200);
+    expect(body.allowed_study_dates).toBeNull();
+    expect(body.blackout_dates).toEqual(["2026-12-03"]);
+    expect(body.optimizer).toBe("monte_carlo");
+    expect(body.scope).toEqual({
       preset_ids: ["preset-1", "preset-2"],
       deck_ids: ["deck-1"],
       card_ids: ["card-1"],
@@ -107,67 +87,152 @@ describe("exam planner request model", () => {
     });
   });
 
-  it("keeps the scalar cap when per-date caps are blank", () => {
-    const body = buildCreateExamPlan({
-      examAt: "2026-12-07T09:00",
-      dailyAttemptCap: "250",
-      dailyAttemptCaps: "",
-      optimizer: "greedy",
-      deckIds: [],
-    });
+  it("keeps the scalar cap when no weekday or day cap is set", () => {
+    const body = bodyOf(BASE);
 
-    expect(body?.daily_attempt_cap).toBe(250);
-    expect(body?.daily_attempt_caps).toBeNull();
+    expect(body.daily_attempt_cap).toBe(250);
+    expect(body.daily_attempt_caps).toBeNull();
+    expect(body.blackout_dates).toEqual([]);
   });
 
   it("defaults to no extra caps, no scope filters, and no new cards", () => {
-    const body = buildCreateExamPlan({
-      examAt: "2026-12-07T09:00",
-      dailyAttemptCap: "",
-      optimizer: "greedy",
-      deckIds: [],
-    });
+    const body = bodyOf({ ...BASE, dailyAttemptCap: "" });
 
-    expect(body?.daily_attempt_cap).toBeNull();
-    expect(body?.daily_attempt_caps).toBeNull();
-    expect(body?.total_attempt_cap).toBeNull();
-    expect(body?.allowed_study_dates).toBeNull();
-    expect(body?.blackout_dates).toEqual([]);
-    expect(body?.scope?.include_new_cards).toBe(false);
-    expect(body?.scope?.preset_ids).toEqual([]);
-    expect(body?.scope?.card_ids).toEqual([]);
-    expect(body?.scope?.tags).toEqual([]);
-    expect(body?.scope?.exclude_card_ids).toEqual([]);
+    expect(body.daily_attempt_cap).toBeNull();
+    expect(body.daily_attempt_caps).toBeNull();
+    expect(body.total_attempt_cap).toBeNull();
+    expect(body.allowed_study_dates).toBeNull();
+    expect(body.blackout_dates).toEqual([]);
+    expect(body.scope?.include_new_cards).toBe(false);
+    expect(body.scope?.preset_ids).toEqual([]);
+    expect(body.scope?.card_ids).toEqual([]);
+    expect(body.scope?.tags).toEqual([]);
+    expect(body.scope?.exclude_card_ids).toEqual([]);
+  });
+
+  it("starts a future window at the saved day-start boundary", () => {
+    const body = bodyOf(BASE);
+    const start = new Date(body.plan_start_at ?? "");
+    expect([start.getHours(), start.getMinutes()]).toEqual([4, 0]);
+  });
+
+  it("starts today at now, not at a past boundary", () => {
+    const body = bodyOf({ ...BASE, startDay: "2026-11-24" });
+    expect(body.plan_start_at).toBe(NOW.toISOString());
+  });
+
+  it("treats an exam before the day start as the previous study day", () => {
+    const body = bodyOf({
+      ...BASE,
+      examAt: "2026-12-15T02:00",
+      weekdayCaps: ["", "", "", "", "", "40", "80"],
+    });
+    const caps = body.daily_attempt_caps ?? {};
+    expect(Object.keys(caps)).toHaveLength(13);
+    expect(caps["2026-12-14"]).toBeUndefined();
   });
 
   it("rejects an invalid exam date", () => {
+    const built = buildCreateExamPlan({ ...BASE, examAt: "not-a-date" });
+    expect(built.ok).toBe(false);
+  });
+
+  it("rejects a start on or after the exam day", () => {
+    const built = buildCreateExamPlan({
+      ...BASE,
+      startDay: "2026-12-15",
+    });
+    expect(built.ok).toBe(false);
+    if (!built.ok) {
+      expect(built.error).toContain("before the exam day");
+    }
+  });
+
+  it("rejects a window over twelve months", () => {
+    const built = buildCreateExamPlan({
+      ...BASE,
+      examAt: "2027-12-10T09:00",
+    });
+    expect(built.ok).toBe(false);
+    if (!built.ok) {
+      expect(built.error).toContain("12 months");
+    }
+  });
+
+  it("rejects a start in the past", () => {
+    const built = buildCreateExamPlan({
+      ...BASE,
+      startDay: "2026-11-20",
+    });
+    expect(built.ok).toBe(false);
+    if (!built.ok) {
+      expect(built.error).toContain("past");
+    }
+  });
+
+  it("rejects a window with every day marked off", () => {
+    const built = buildCreateExamPlan({
+      ...BASE,
+      startDay: "2026-12-01",
+      examAt: "2026-12-03T09:00",
+      offDays: ["2026-12-01", "2026-12-02"],
+    });
+    expect(built.ok).toBe(false);
+    if (!built.ok) {
+      expect(built.error).toContain("at least one study day");
+    }
+  });
+
+  it("requires a daily cap when a weekday or day cap is set", () => {
+    const withoutDaily = buildCreateExamPlan({
+      ...BASE,
+      dailyAttemptCap: "",
+      weekdayCaps: ["", "", "", "", "", "40", ""],
+    });
+    expect(withoutDaily.ok).toBe(false);
+    if (!withoutDaily.ok) {
+      expect(withoutDaily.error).toContain("daily attempt cap");
+    }
+
+    const withDayCap = buildCreateExamPlan({
+      ...BASE,
+      dailyAttemptCap: "",
+      dayCaps: { "2026-12-02": "120" },
+    });
+    expect(withDayCap.ok).toBe(false);
+  });
+
+  it("rejects invalid cap values", () => {
+    expect(
+      buildCreateExamPlan({ ...BASE, dailyAttemptCap: "-5" }).ok,
+    ).toBe(false);
     expect(
       buildCreateExamPlan({
-        examAt: "not-a-date",
-        dailyAttemptCap: "100",
-        optimizer: "greedy",
-        deckIds: [],
-      }),
-    ).toBeNull();
+        ...BASE,
+        weekdayCaps: ["", "", "", "", "", "", "10001"],
+      }).ok,
+    ).toBe(false);
+    expect(
+      buildCreateExamPlan({
+        ...BASE,
+        dayCaps: { "2026-12-02": "12.5" },
+      }).ok,
+    ).toBe(false);
   });
 
   it("sends the personalized model opt-in, off by default", () => {
-    const generic = buildCreateExamPlan({
-      examAt: "2026-12-07T09:00",
-      dailyAttemptCap: "100",
-      optimizer: "greedy",
-      deckIds: [],
-    });
-    const personalized = buildCreateExamPlan({
-      examAt: "2026-12-07T09:00",
-      dailyAttemptCap: "100",
-      optimizer: "greedy",
-      deckIds: [],
-      personalizedModel: true,
-    });
+    expect(bodyOf(BASE).personalized_model).toBe(false);
+    expect(
+      bodyOf({ ...BASE, personalizedModel: true }).personalized_model,
+    ).toBe(true);
+  });
 
-    expect(generic?.personalized_model).toBe(false);
-    expect(personalized?.personalized_model).toBe(true);
+  it("sends a stored grade model id, null when none is selected", () => {
+    expect(bodyOf(BASE).grade_model_artifact_id).toBeNull();
+    expect(
+      bodyOf({ ...BASE, gradeModelArtifactId: "artifact-1" })
+        .grade_model_artifact_id,
+    ).toBe("artifact-1");
   });
 
   it("summarizes the grade-model selection disclosure", () => {
@@ -217,9 +282,9 @@ describe("exam planner request model", () => {
       sufficient: false,
       modelId: "fitted",
       modelVersion: "1",
-        source: "real",
-        label: "personalized_calibration",
-        artifactHash: "a".repeat(64),
+      source: "real",
+      label: "personalized_calibration",
+      artifactHash: "a".repeat(64),
       totalObservations: 120,
       testObservations: 24,
       reasons: ["total observations 120 < 300"],

@@ -1019,6 +1019,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/exam-plans/grade-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Grade Models */
+        get: operations["list_grade_models_v1_exam_plans_grade_models_get"];
+        put?: never;
+        /** Create Grade Model */
+        post: operations["create_grade_model_v1_exam_plans_grade_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/exam-plans/grade-models/{artifact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Grade Model */
+        get: operations["get_grade_model_v1_exam_plans_grade_models__artifact_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/exam-plans/latest": {
         parameters: {
             query?: never;
@@ -3701,6 +3736,14 @@ export interface components {
             /** Progress Id */
             progress_id?: string | null;
         };
+        /** Body_create_grade_model_v1_exam_plans_grade_models_post */
+        Body_create_grade_model_v1_exam_plans_grade_models_post: {
+            /**
+             * File
+             * @description Calibration observations export
+             */
+            file: string;
+        };
         /** Body_import_fsz_v1_import_fsz_post */
         Body_import_fsz_v1_import_fsz_post: {
             /**
@@ -4547,6 +4590,8 @@ export interface components {
              * Format: date-time
              */
             exam_at: string;
+            /** Grade Model Artifact Id */
+            grade_model_artifact_id?: string | null;
             /**
              * Optimizer
              * @default greedy
@@ -4626,6 +4671,8 @@ export interface components {
              * Format: date-time
              */
             exam_at: string;
+            /** Grade Model Artifact Id */
+            grade_model_artifact_id?: string | null;
             /**
              * Optimizer
              * @default greedy
@@ -4674,6 +4721,8 @@ export interface components {
              * Format: date-time
              */
             exam_at: string;
+            /** Grade Model Artifact Id */
+            grade_model_artifact_id?: string | null;
             /**
              * Optimizer
              * @default greedy
@@ -5663,6 +5712,48 @@ export interface components {
              * Format: date
              */
             window_end: string;
+        };
+        /**
+         * GradeModelArtifactOut
+         * @description A stored fitted model; aggregate data only, never review rows.
+         */
+        GradeModelArtifactOut: {
+            /** Artifact Hash */
+            artifact_hash: string;
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Export */
+            export: {
+                [key: string]: unknown;
+            };
+            /** Grade Model */
+            grade_model: {
+                [key: string]: unknown;
+            };
+            /** Label */
+            label: string;
+            /** Model Id */
+            model_id: string;
+            /** Model Version */
+            model_version: string;
+            /** Personalized */
+            personalized: boolean;
+            /** Source */
+            source: string;
+            /** Sufficient */
+            sufficient: boolean;
+            /** Test Observations */
+            test_observations: number;
+            /** Total Observations */
+            total_observations: number;
         };
         /** GraphicsStatsOut */
         GraphicsStatsOut: {
@@ -11430,6 +11521,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExamPlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_grade_models_v1_exam_plans_grade_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradeModelArtifactOut"][];
+                };
+            };
+        };
+    };
+    create_grade_model_v1_exam_plans_grade_models_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_create_grade_model_v1_exam_plans_grade_models_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradeModelArtifactOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_grade_model_v1_exam_plans_grade_models__artifact_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradeModelArtifactOut"];
                 };
             };
             /** @description Validation Error */

@@ -478,6 +478,19 @@ their stored DDL, copies every row, replays every index (including the partial a
 index), and verifies foreign keys; PostgreSQL drops and recreates the named checks. A
 downgrade maps optimizer rows to `normal` before narrowing the checks (ADR 0179).
 
+### Stored grade models
+
+Migration `0054_exam_grade_models` adds `exam_grade_models`, one immutable
+aggregate model per fitted calibration export. Each row stores the user,
+model id/version, source, calibration label, model artifact hash,
+`personalized`, sufficiency counts, the fitted probabilities/counts JSON, the
+selection disclosure JSON, and the loader's content-free export metadata. The
+raw export (per-review rows, card ids, exported user id) is never stored; the
+upload is processed in memory and discarded. A unique `(user_id,
+artifact_hash)` key makes an identical re-upload reuse the row. Plans and
+comparisons reference a row by `grade_model_artifact_id` in their request JSON
+(ADR 0191). Loading is available only in local mode.
+
 ## Slice 9 auth table
 
 Migration `0007_auth` adds `api_tokens`: `token_id`, user-scoped `user_id`, a unique
@@ -838,11 +851,12 @@ identifiers as 16-byte SQLite BLOBs and bumps to **44** (ADR 0144). `0047_conten
 `0051_exam_plans` adds the app-owned advisory plan snapshot table and bumps to **49**
 (ADR 0175). `0052_optimizer_session_mode` widens the session mode/item-kind checks and bumps
 to **50** (ADR 0179). `0053_exam_plan_grade_model_provenance` adds the exam-plan grade-model
-provenance columns and bumps to **51** (ADR 0190). Each downgrade reverses its changes and
-restores the previous version. All
+provenance columns and bumps to **51** (ADR 0190). `0054_exam_grade_models` adds the stored
+aggregate grade-model table and bumps to **52** (ADR 0191). Each downgrade reverses its
+changes and restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 51);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 52);
 that constant must be bumped with each schema version. The desktop fast path additionally
 compares `alembic_version.version_num` with `EXPECTED_ALEMBIC_REVISION`, so that constant
 must be bumped with **every** revision, including data-only ones that do not change the

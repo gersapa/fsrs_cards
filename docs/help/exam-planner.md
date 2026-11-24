@@ -17,20 +17,28 @@ command palette.
 
 ## Creating a plan
 
+- **Revision start date** — the first day you can study. The planner window runs from this
+  day through the day before the exam and may span at most twelve months. The start is
+  prefilled with today and cannot be in the past.
 - **Exam date and time** — the exam instant. The study-day boundary follows the saved
-  profile calendar.
-- **Daily attempt cap** — the maximum number of review attempts the plan may use each day.
-  Leave it blank for no daily cap.
-- **Per-date attempt caps** — one `YYYY-MM-DD=count` entry per line or comma-separated, for
-  example `2026-12-01=120, 2026-12-02=80`. This **replaces** the daily cap and must include an
-  entry for every effective study day; pair it with **Allowed study dates** to keep the set
-  small. Leave it blank to use the daily cap. The server rejects a missing day with an error
-  naming it.
+  profile calendar; an exam before the saved day-start hour belongs to the previous study
+  day.
+- **Calendar** — every day in the window is a study day until you mark it off. Click a day
+  to toggle it, drag across days to paint, or shift-click to paint a range. The weekday
+  buttons on the left toggle every Monday, Tuesday, and so on. **Weekends off**, **Invert**,
+  **Clear off days**, and **Undo** cover bulk changes. The first day is outlined in green,
+  the exam day is red and cannot be selected, and the summary counts study and off days.
+- **Set day caps** — switch the calendar to **Set day caps** and click a day to give it its
+  own attempt cap in the inspector below the grid. A dot marks days with a cap; the input is
+  disabled for off days, which are skipped.
+- **Daily attempt cap** — the default maximum number of review attempts each day. Leave it
+  blank for no daily cap.
+- **Attempt cap by weekday** — optional caps for Sunday through Saturday. A cap replaces the
+  daily cap on that weekday; blank means use the daily cap. A day cap beats both. Setting a
+  weekday or day cap requires a daily cap, because the planner must fill the remaining days.
+  The planner expands all three into a complete day-to-cap schedule automatically.
 - **Total attempt cap** — the maximum number of review attempts across the whole plan. Leave
   it blank for no total cap.
-- **Allowed study dates** — comma-separated dates such as `2026-12-01, 2026-12-02`. Leave it
-  blank to allow every study day before the exam.
-- **Blackout dates** — comma-separated dates the plan must skip.
 - **Optimizer** — **Greedy** is fast and deterministic; **Monte Carlo** searches more
   possibilities and takes longer.
 - **Personalize the grade model** — off by default, which uses the generic FSRS 6.6.2
@@ -69,6 +77,17 @@ marks it **stale**. Replan or use rolling replan when you want a fresh forecast.
 
 When the plan is fresh, **Next recommended** shows the first planned card for today that is
 still eligible and not yet reviewed since the plan was made, plus today's attempt budget.
+
+## Stored grade models
+
+In the local desktop app, **Load calibration export** accepts a
+`exam_calibration_observations/1` JSON file written by the calibration/readiness tool. The
+planner reads its review rows in memory, fits a personalized model, and keeps only aggregate
+model probabilities and counts; the review rows and card ids are not stored. Choose the
+saved model in **Stored grade model** to use it for plans and comparisons. A stored model
+takes precedence over the history checkbox and is reused without refitting. Loading is
+unavailable in hosted/web profiles, and a sample below the guardrail is still shown as
+**Experimental: small sample**.
 
 ## Comparing policies
 

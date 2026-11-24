@@ -368,7 +368,7 @@ CI uses two sibling repositories. In the `fsrs_cards` GitHub repository set:
 | `FSRS_FULL_REPOSITORY` | variable | `gersapa/fsrs-full` |
 | `FSRS_FULL_REF` | variable | `5e3910e8d16143b6b9ff1358a2f7f4c55102a27b` (2026-11-23) |
 | `FSRS_EXAM_OPTIMIZER_REPOSITORY` | variable | `gersapa/fsrs-exam-optimizer` |
-| `FSRS_EXAM_OPTIMIZER_REF` | variable | `c6ada8616b935ba73f5a723779e8dab36d280139` (2026-11-23) |
+| `FSRS_EXAM_OPTIMIZER_REF` | variable | `cd52c056dad26b782222e6ae144de4db4728a06e` (2026-11-24) |
 | `SIBLING_REPOS_TOKEN` | secret | fine-grained PAT with **Contents: Read** on both siblings |
 
 The pinned SHAs are the audited commits. Update them deliberately and record the new values
@@ -383,11 +383,12 @@ not in a checked-in file. The frozen desktop backend must be rebuilt so its `_na
 extension includes the current native functions.
 
 The current `fsrs-exam-optimizer` pin is
-`c6ada8616b935ba73f5a723779e8dab36d280139` (SLICE-07B real per-user calibration, ANKI-03
+`cd52c056dad26b782222e6ae144de4db4728a06e` (SLICE-07B real per-user calibration, ANKI-03
 exploratory duration model, REAL-SENSITIVITY-01 labelled fallback-vs-fitted comparison,
 grade-model run-ID provenance, explicit personalization opt-in with the sufficiency
-guardrail, and the `exam_calibration_observations/1` export loader/learning curve at
-`820a4e3`; `fsrs-full>=0.4.1,<0.5`; `py.typed` since SLICE-10B). Always verify
+guardrail, the `exam_calibration_observations/1` export loader/learning curve at
+`820a4e3`, and expected-value `greedy_v2` with optional `last_rating`;
+`fsrs-full>=0.4.1,<0.5`; `py.typed` since SLICE-10B). Always verify
 `import fsrs_exam_optimizer` against the pinned commit before moving this variable.
 
 The app's own floor in `apps/api/pyproject.toml` matches the optimizer:

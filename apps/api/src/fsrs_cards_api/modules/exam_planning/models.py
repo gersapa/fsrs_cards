@@ -42,3 +42,4 @@ class CreateExamPlanCommand:
     scope: ExamPlanScopeCommand = field(default_factory=ExamPlanScopeCommand)
     policy: str | None = None
     personalized_model: bool = False
+    grade_model_artifact_id: UUID | None = None

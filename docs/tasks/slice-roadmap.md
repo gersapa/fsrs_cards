@@ -9,6 +9,30 @@ date: "2026-11-23"
 
 ## Current work — Optional optimizer improvements
 
+- **2026-11-24 — Greedy v2, last_rating, and optimizer re-pin (ADR 0193).** Both optimizer
+  engines now receive the selected grade model; the old greedy-ignores-personalization
+  warning is removed. The snapshot supplies each LEARNING/RELEARNING card's latest submitted
+  rating as `last_rating` (canonical review-log order, included in the fingerprint). Greedy
+  plans now use `greedy_v2`, report `estimate_kind="expected_gain_proxy"`, and change
+  predicted recall, priorities, and run ids; historical `greedy_v1` results are not
+  reproducible. `FSRS_EXAM_OPTIMIZER_REF` moves to `cd52c05`. Record:
+  [2026-11-24-greedy-v2-last-rating-repin](slices/2026-11-24-greedy-v2-last-rating-repin.md).
+- **2026-11-24 — Exam planner revision calendar (ADR 0192).** The pane defines its window
+  with a revision start date and the exam date and paints off days on a whole-window
+  heatmap (click, drag, shift-range, weekday rows, presets, undo), with a green first-day
+  marker and a red exam day. Daily, weekday, and per-day attempt caps expand into the
+  complete per-date map automatically; the allowed/blackout and per-date text fields are
+  gone. The adapter rejects a window longer than 366 days, which covers create, from-policy,
+  and comparison requests. No schema, migration, or API shape change. Record:
+  [2026-11-24-exam-planner-calendar](slices/2026-11-24-exam-planner-calendar.md).
+- **2026-11-24 — Calibration export loading and stored grade models (ADR 0191).** The local
+  planner can load an `exam_calibration_observations/1` export, fit the personalized model,
+  and store only aggregate probabilities/counts, disclosure, and content-free export
+  metadata in the new `exam_grade_models` table (migration `0054_exam_grade_models`, schema
+  52). Plans and comparisons select a stored model with `grade_model_artifact_id` and reuse
+  it without refitting; the endpoint is local-mode only, and the export's review rows are
+  never persisted. Record:
+  [2026-11-24-calibration-export-model-store](slices/2026-11-24-calibration-export-model-store.md).
 - **2026-11-23 — Persisted grade-model provenance and optimizer pin (ADR 0190).** Activated
   plans now stamp the selected grade model's id, version, source, artifact hash, calibration
   label, and `personalized` flag in dedicated `exam_plans` columns (migration

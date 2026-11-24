@@ -2,18 +2,21 @@
 title: "Delivered Slice Log"
 summary: "Append-only delivery records for work delivered under the workstream policy."
 status: "Active"
-date: "2026-11-23"
+date: "2026-11-24"
 ---
 
 # Delivered Slice Log
 
-- **Status:** 56 delivery records; newest first.
-- **Date:** 2026-11-23
+- **Status:** 59 delivery records; newest first.
+- **Date:** 2026-11-24
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
 
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
+| 2026-11-24 | [Greedy v2 grade model and last_rating snapshot](slices/2026-11-24-greedy-v2-last-rating-repin.md) | Delivered | 0193 | — |
+| 2026-11-24 | [Exam planner revision calendar](slices/2026-11-24-exam-planner-calendar.md) | Delivered | 0192 | — |
+| 2026-11-24 | [Calibration export loading and stored grade models](slices/2026-11-24-calibration-export-model-store.md) | Delivered | 0191 | 52 |
 | 2026-11-23 | [Strategy to active exam plan](slices/2026-11-23-strategy-active-plan.md) | Delivered | 0185 | — |
 | 2026-11-23 | [Sibling pin reconciliation to optimizer SLICE-14 and fsrs-full 0.4.1](slices/2026-11-23-sibling-pin-0-4-1.md) | Delivered | — | — |
 | 2026-11-23 | [Manual rolling replan from real reviews](slices/2026-11-23-rolling-replan.md) | Delivered | 0176 | 49 |

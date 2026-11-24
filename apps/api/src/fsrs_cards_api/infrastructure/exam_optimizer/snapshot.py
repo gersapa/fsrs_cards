@@ -9,7 +9,7 @@ and never writes: it opens the existing session factory, reads the authoritative
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from hashlib import sha256
@@ -23,8 +23,9 @@ from fsrs_exam_optimizer import (
     InvalidMemorySnapshot,
     MemorySnapshot,
     PresetConfig,
+    Rating,
 )
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -32,7 +33,11 @@ from fsrs_cards_api.infrastructure.content.models import browser_cards
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import (
     cards,
     presets,
+    review_logs,
     user_settings,
+)
+from fsrs_cards_api.infrastructure.fsrs_adapter.review_order import (
+    review_log_order,
 )
 
 from .errors import SnapshotUnavailable
@@ -154,6 +159,12 @@ def build_memory_snapshot(
             query = query.where(cards.c.state != int(CardState.NEW))
         card_rows = session.execute(query).mappings().all()
 
+        last_ratings = _latest_learning_ratings(
+            session,
+            user_id,
+            card_rows,
+        )
+
     if resolved_scope.tags:
         requested = tuple(tag.casefold() for tag in resolved_scope.tags)
         card_rows = [
@@ -181,7 +192,10 @@ def build_memory_snapshot(
         )
 
     try:
-        card_states = tuple(_card_state(row, today) for row in card_rows)
+        card_states = tuple(
+            _card_state(row, today, last_ratings.get(row["card_id"]))
+            for row in card_rows
+        )
         return MemorySnapshot(
             snapshot_id=snapshot_id or str(uuid4()),
             subject_id=str(user_id),
@@ -189,14 +203,71 @@ def build_memory_snapshot(
             cards=card_states,
             presets=preset_map,
             source_fingerprint=_fingerprint(
-                settings, preset_rows, card_rows, resolved_scope, today
+                settings,
+                preset_rows,
+                card_rows,
+                resolved_scope,
+                today,
+                last_ratings,
             ),
         )
     except InvalidMemorySnapshot as exc:
         raise SnapshotUnavailable(str(exc)) from exc
 
 
-def _card_state(row: RowMapping, today: date) -> CardMemoryState:
+def _latest_learning_ratings(
+    session: Session,
+    user_id: UserId,
+    card_rows: Sequence[RowMapping],
+) -> dict[object, Rating]:
+    """The latest submitted rating for each LEARNING/RELEARNING card.
+
+    The optimizer uses it for the plan-time learning row and warns when it is
+    omitted. Only learning-state cards need it, so no review history is read for
+    NEW or REVIEW cards.
+    """
+
+    learning_ids = [
+        row["card_id"]
+        for row in card_rows
+        if int(row["state"])
+        in (int(CardState.LEARNING), int(CardState.RELEARNING))
+    ]
+    if not learning_ids:
+        return {}
+    ranked = (
+        select(
+            review_logs.c.card_id,
+            review_logs.c.rating,
+            func.row_number()
+            .over(
+                partition_by=review_logs.c.card_id,
+                order_by=list(review_log_order(ascending=False)),
+            )
+            .label("position"),
+        )
+        .where(
+            review_logs.c.user_id == user_id,
+            review_logs.c.card_id.in_(learning_ids),
+        )
+        .subquery()
+    )
+    rows = session.execute(
+        select(ranked.c.card_id, ranked.c.rating).where(
+            ranked.c.position == 1
+        )
+    ).all()
+    return {
+        row.card_id: Rating(int(row.rating))
+        for row in rows
+    }
+
+
+def _card_state(
+    row: RowMapping,
+    today: date,
+    last_rating: Rating | None = None,
+) -> CardMemoryState:
     state = CardState(int(row["state"]))
     step = row["step"]
     stability = row["stability"]
@@ -207,8 +278,10 @@ def _card_state(row: RowMapping, today: date) -> CardMemoryState:
         stability = None
         difficulty = None
         last_review = None
+        last_rating = None
     elif state is CardState.REVIEW:
         step = None
+        last_rating = None
     burial_until = row["burial_until"]
     buried = burial_until is not None and str(burial_until) > today.isoformat()
     return CardMemoryState(
@@ -222,6 +295,7 @@ def _card_state(row: RowMapping, today: date) -> CardMemoryState:
         difficulty=difficulty,
         due_at=row["due"],
         last_review_at=last_review,
+        last_rating=last_rating,
         created_at=row["created_at"],
         reps=int(row["reps"]),
         lapses=int(row["lapses"]),
@@ -251,6 +325,7 @@ def _fingerprint(
     card_rows: Sequence[RowMapping],
     scope: SnapshotScope,
     today: date,
+    last_ratings: Mapping[object, Rating],
 ) -> str:
     payload = {
         "scope": {
@@ -262,6 +337,10 @@ def _fingerprint(
             "exclude_card_ids": sorted(str(value) for value in scope.exclude_card_ids),
         },
         "settings": [settings.timezone, settings.day_start_hour, settings.version],
+        "last_ratings": sorted(
+            [str(card_id), rating.name]
+            for card_id, rating in last_ratings.items()
+        ),
         "presets": sorted(
             [str(row["preset_id"]), int(row["version"])] for row in preset_rows
         ),

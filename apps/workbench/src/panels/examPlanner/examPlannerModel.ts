@@ -1,5 +1,16 @@
 import type { CreateExamPlan, ExamPlanOut } from "@fsrs-cards/api-client";
 
+import {
+  buildCapPlan,
+  effectiveStudyDays,
+  localTodayISO,
+  planStartInstant,
+  validateWindow,
+  windowDays,
+} from "./examCalendarMath";
+
+export { MAX_DAILY_ATTEMPTS } from "./examCalendarMath";
+
 export const DEFAULT_DAILY_ATTEMPTS = 500;
 
 export function defaultExamAt(now: Date = new Date()): string {
@@ -46,102 +57,14 @@ export function parseOptionalInt(value: string): number | null {
   return Math.trunc(parsed);
 }
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-/** Parse a comma-separated date list; invalid entries are dropped. */
-export function parseDateList(value: string): string[] | null {
-  const dates = splitCommaList(value).filter((part) => ISO_DATE.test(part));
-  return dates.length === 0 ? null : dates;
-}
-
-export const MAX_DAILY_ATTEMPTS = 10_000;
-
-const CAP_ENTRY = /^(\d{4}-\d{2}-\d{2})\s*=\s*(\d+)$/;
-
-function isRealDate(value: string): boolean {
-  const [year, month, day] = value.split("-").map(Number);
-  if (year === undefined || month === undefined || day === undefined) {
-    return false;
-  }
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return (
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
-  );
-}
-
-export type DailyAttemptCapsResult =
-  | { ok: true; caps: Record<string, number> | null }
-  | { ok: false; error: string };
-
-/**
- * Parse `YYYY-MM-DD=count` entries separated by newlines or commas.
- *
- * The optimizer treats the map as a complete day-to-cap schedule, not sparse
- * overrides: every effective study day needs an entry. This parser only checks
- * the format; the server reports a missing day with a 422 naming it.
- */
-export function parseDailyAttemptCaps(value: string): DailyAttemptCapsResult {
-  const entries = value
-    .split(/\r?\n|,/)
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
-  if (entries.length === 0) {
-    return { ok: true, caps: null };
-  }
-  const caps: Record<string, number> = {};
-  for (let index = 0; index < entries.length; index += 1) {
-    const entry = entries[index];
-    if (entry === undefined) {
-      continue;
-    }
-    const match = CAP_ENTRY.exec(entry);
-    if (match === null) {
-      return {
-        ok: false,
-        error: `Per-date caps: entry ${index + 1} must be YYYY-MM-DD=count.`,
-      };
-    }
-    const date = match[1];
-    const rawCount = match[2];
-    if (date === undefined || rawCount === undefined) {
-      return {
-        ok: false,
-        error: `Per-date caps: entry ${index + 1} must be YYYY-MM-DD=count.`,
-      };
-    }
-    if (!isRealDate(date)) {
-      return {
-        ok: false,
-        error: `Per-date caps: ${date} is not a real date.`,
-      };
-    }
-    const count = Number(rawCount);
-    if (count < 0 || count > MAX_DAILY_ATTEMPTS) {
-      return {
-        ok: false,
-        error: `Per-date caps: ${date} must be between 0 and ${MAX_DAILY_ATTEMPTS}.`,
-      };
-    }
-    if (Object.prototype.hasOwnProperty.call(caps, date)) {
-      return {
-        ok: false,
-        error: `Per-date caps: duplicate date ${date}.`,
-      };
-    }
-    caps[date] = count;
-  }
-  return { ok: true, caps };
-}
-
-export interface CreateExamPlanInput {
+export interface PlannerScenarioInput {
   examAt: string;
+  startDay: string;
   dailyAttemptCap: string;
-  dailyAttemptCaps?: string;
   totalAttemptCap?: string;
-  allowedStudyDates?: string;
-  blackoutDates?: string;
+  weekdayCaps?: readonly string[];
+  dayCaps?: Readonly<Record<string, string>>;
+  offDays?: ReadonlySet<string> | readonly string[];
   presetIds?: string;
   cardIds?: string;
   tags?: string;
@@ -149,34 +72,107 @@ export interface CreateExamPlanInput {
   optimizer: "greedy" | "monte_carlo";
   deckIds: string[];
   personalizedModel?: boolean;
+  gradeModelArtifactId?: string | null;
+  dayStartHour?: number;
+  now?: Date;
 }
 
-export function buildCreateExamPlan(
-  input: CreateExamPlanInput,
-): CreateExamPlan | null {
-  const examAt = toIsoInstant(input.examAt);
-  if (examAt === null) {
-    return null;
+export type PlanRequestResult =
+  | { ok: true; body: CreateExamPlan }
+  | { ok: false; error: string };
+
+function asDaySet(
+  days: PlannerScenarioInput["offDays"],
+): Set<string> {
+  if (days === undefined) {
+    return new Set();
   }
-  const perDate = parseDailyAttemptCaps(input.dailyAttemptCaps ?? "");
-  const caps = perDate.ok ? perDate.caps : null;
+  return days instanceof Set ? new Set(days) : new Set(days);
+}
+
+/**
+ * Build the create request from the calendar state.
+ *
+ * Off days are sent as blackout dates and the allowed-study-date whitelist is
+ * left empty, so the optimizer plans every day in the window except the ones
+ * the user marked. A weekday pattern or per-day override is expanded into the
+ * complete day-to-cap map the optimizer requires.
+ */
+export function buildCreateExamPlan(
+  input: PlannerScenarioInput,
+): PlanRequestResult {
+  const now = input.now ?? new Date();
+  const dayStartHour = input.dayStartHour ?? 4;
+  const todayDay = localTodayISO(now);
+  const window = validateWindow(
+    input.startDay,
+    input.examAt,
+    todayDay,
+    dayStartHour,
+  );
+  const firstError = window.errors[0];
+  if (window.examDay === null || firstError !== undefined) {
+    return {
+      ok: false,
+      error: firstError ?? "Choose a valid exam window.",
+    };
+  }
+  const off = asDaySet(input.offDays);
+  const studyDays = effectiveStudyDays(
+    window.startDay,
+    window.examDay,
+    off,
+  );
+  if (studyDays.length === 0) {
+    return {
+      ok: false,
+      error:
+        "Every day in the revision window is marked off. Leave at least one study day.",
+    };
+  }
+  const caps = buildCapPlan({
+    effectiveDays: studyDays,
+    dailyCap: input.dailyAttemptCap,
+    weekdayCaps: input.weekdayCaps,
+    dayCaps: input.dayCaps,
+  });
+  if (!caps.ok) {
+    return caps;
+  }
+  const examAt = toIsoInstant(input.examAt);
+  const planStartAt = planStartInstant(
+    window.startDay,
+    dayStartHour,
+    now,
+  );
+  if (examAt === null || planStartAt === null) {
+    return { ok: false, error: "Choose a valid exam date and time." };
+  }
+  const blackoutDates = windowDays(
+    window.startDay,
+    window.examDay,
+  ).filter((day) => off.has(day));
   return {
-    exam_at: examAt,
-    plan_start_at: null,
-    daily_attempt_cap: caps === null ? parseOptionalInt(input.dailyAttemptCap) : null,
-    daily_attempt_caps: caps,
-    total_attempt_cap: parseOptionalInt(input.totalAttemptCap ?? ""),
-    allowed_study_dates: parseDateList(input.allowedStudyDates ?? ""),
-    blackout_dates: parseDateList(input.blackoutDates ?? "") ?? [],
-    optimizer: input.optimizer,
-    personalized_model: input.personalizedModel ?? false,
-    scope: {
-      preset_ids: splitCommaList(input.presetIds ?? ""),
-      deck_ids: input.deckIds,
-      card_ids: splitCommaList(input.cardIds ?? ""),
-      tags: splitCommaList(input.tags ?? ""),
-      include_new_cards: false,
-      exclude_card_ids: splitCommaList(input.excludeCardIds ?? ""),
+    ok: true,
+    body: {
+      exam_at: examAt,
+      plan_start_at: planStartAt,
+      daily_attempt_cap: caps.dailyCap,
+      daily_attempt_caps: caps.map,
+      total_attempt_cap: parseOptionalInt(input.totalAttemptCap ?? ""),
+      allowed_study_dates: null,
+      blackout_dates: blackoutDates,
+      optimizer: input.optimizer,
+      personalized_model: input.personalizedModel ?? false,
+      grade_model_artifact_id: input.gradeModelArtifactId ?? null,
+      scope: {
+        preset_ids: splitCommaList(input.presetIds ?? ""),
+        deck_ids: input.deckIds,
+        card_ids: splitCommaList(input.cardIds ?? ""),
+        tags: splitCommaList(input.tags ?? ""),
+        include_new_cards: false,
+        exclude_card_ids: splitCommaList(input.excludeCardIds ?? ""),
+      },
     },
   };
 }

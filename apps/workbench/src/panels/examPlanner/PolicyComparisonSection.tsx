@@ -10,10 +10,8 @@ import { useCallback, useState } from "react";
 import { useServices } from "../../shell/PanelServicesContext";
 import {
   buildCreateExamPlan,
-  DEFAULT_DAILY_ATTEMPTS,
-  defaultExamAt,
-  parseDailyAttemptCaps,
   summarizeGradeModel,
+  type PlannerScenarioInput,
 } from "./examPlannerModel";
 import { PersonalizationNotice } from "./PersonalizationNotice";
 import styles from "./PolicyComparisonSection.module.css";
@@ -202,44 +200,44 @@ export function formatSigned(value: number): string {
   return `${value >= 0 ? "+" : ""}${value.toFixed(3)}`;
 }
 
-export interface CompareRequestInput {
-  examAt: string;
-  dailyAttemptCap: string;
-  dailyAttemptCaps?: string;
-  optimizer: "greedy" | "monte_carlo";
-  deckIds: string[];
-  personalizedModel?: boolean;
-}
+export type CompareRequestResult =
+  | { ok: true; body: CompareExamPolicies }
+  | { ok: false; error: string };
 
-/** Build the comparison request from the planner's form values.
+/** Build the comparison request from the planner's calendar state.
  *
  * Review-time caps are unsupported by the optimizer contract, so the request
  * intentionally carries none of the planner's time-cap fields.
  */
 export function buildCompareRequest(
-  input: CompareRequestInput,
-): CompareExamPolicies | null {
-  const plan = buildCreateExamPlan(input);
-  if (plan === null) {
-    return null;
+  input: PlannerScenarioInput,
+): CompareRequestResult {
+  const built = buildCreateExamPlan(input);
+  if (!built.ok) {
+    return built;
   }
+  const plan = built.body;
   return {
-    scenario_id: plan.scenario_id ?? null,
-    exam_at: plan.exam_at,
-    plan_start_at: plan.plan_start_at ?? null,
-    daily_attempt_cap: plan.daily_attempt_cap,
-    daily_attempt_caps: plan.daily_attempt_caps ?? null,
-    total_attempt_cap: plan.total_attempt_cap ?? null,
-    allowed_study_dates: plan.allowed_study_dates ?? null,
-    blackout_dates: plan.blackout_dates ?? [],
-    optimizer: plan.optimizer,
-    personalized_model: plan.personalized_model ?? false,
-    scope: plan.scope,
-    policies: [...DEFAULT_COMPARISON_POLICIES],
-    evaluation_rollouts: 10,
-    search_rollouts: 1,
-    search_seed: null,
-    evaluation_seed: 0,
+    ok: true,
+    body: {
+      scenario_id: plan.scenario_id ?? null,
+      exam_at: plan.exam_at,
+      plan_start_at: plan.plan_start_at ?? null,
+      daily_attempt_cap: plan.daily_attempt_cap,
+      daily_attempt_caps: plan.daily_attempt_caps ?? null,
+      total_attempt_cap: plan.total_attempt_cap ?? null,
+      allowed_study_dates: plan.allowed_study_dates ?? null,
+      blackout_dates: plan.blackout_dates ?? [],
+      optimizer: plan.optimizer,
+      personalized_model: plan.personalized_model ?? false,
+      grade_model_artifact_id: plan.grade_model_artifact_id ?? null,
+      scope: plan.scope,
+      policies: [...DEFAULT_COMPARISON_POLICIES],
+      evaluation_rollouts: 10,
+      search_rollouts: 1,
+      search_seed: null,
+      evaluation_seed: 0,
+    },
   };
 }
 
@@ -251,23 +249,13 @@ function errorText(caught: unknown): string {
 }
 
 export interface PolicyComparisonSectionProps {
-  examAt?: string;
-  dailyAttemptCap?: string;
-  dailyAttemptCaps?: string;
-  optimizer?: "greedy" | "monte_carlo";
-  deckIds?: string[];
-  personalizedModel?: boolean;
+  scenario: PlannerScenarioInput;
   onPersonalizedModelChange?: (value: boolean) => void;
   onPlanActivated?: (plan: ExamPlanOut) => void;
 }
 
 export function PolicyComparisonSection({
-  examAt,
-  dailyAttemptCap,
-  dailyAttemptCaps,
-  optimizer,
-  deckIds,
-  personalizedModel,
+  scenario,
   onPersonalizedModelChange,
   onPlanActivated,
 }: PolicyComparisonSectionProps) {
@@ -288,23 +276,12 @@ export function PolicyComparisonSection({
   );
 
   const compare = useCallback(async () => {
-    const parsedCaps = parseDailyAttemptCaps(dailyAttemptCaps ?? "");
-    if (!parsedCaps.ok) {
-      setError(parsedCaps.error);
+    const built = buildCompareRequest(scenario);
+    if (!built.ok) {
+      setError(built.error);
       return;
     }
-    const body = buildCompareRequest({
-      examAt: examAt ?? defaultExamAt(),
-      dailyAttemptCap: dailyAttemptCap ?? String(DEFAULT_DAILY_ATTEMPTS),
-      dailyAttemptCaps: dailyAttemptCaps ?? "",
-      optimizer: optimizer ?? "greedy",
-      deckIds: deckIds ?? [],
-      personalizedModel: personalizedModel ?? false,
-    });
-    if (body === null) {
-      setError("Choose a valid exam date and time.");
-      return;
-    }
+    const body = built.body;
     setBusy(true);
     setError(null);
     try {
@@ -328,15 +305,7 @@ export function PolicyComparisonSection({
     } finally {
       setBusy(false);
     }
-  }, [
-    client,
-    dailyAttemptCap,
-    dailyAttemptCaps,
-    deckIds,
-    examAt,
-    optimizer,
-    personalizedModel,
-  ]);
+  }, [client, scenario]);
 
   const activate = useCallback(async () => {
     if (lastRequest === null) {
@@ -394,7 +363,7 @@ export function PolicyComparisonSection({
         <input
           type="checkbox"
           data-testid="comparison-personalized-model-toggle"
-          checked={personalizedModel ?? false}
+          checked={scenario.personalizedModel ?? false}
           onChange={(event) =>
             onPersonalizedModelChange?.(event.target.checked)
           }

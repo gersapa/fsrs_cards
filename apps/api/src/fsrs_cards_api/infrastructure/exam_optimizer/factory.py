@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import replace
+from collections.abc import Mapping, Sequence
 from datetime import datetime
+from typing import Any
 
 from fsrs_core.kernel.ids import UserId
 from fsrs_exam_optimizer import (
     ALL_POLICIES,
+    FittedGradeModel,
     InvalidScenario,
     PolicyComparisonOptions,
     PolicyId,
@@ -26,6 +27,46 @@ from .selection import grade_model_disclosure, select_grade_model_for_user
 from .snapshot import build_memory_snapshot, read_user_settings
 
 
+def resolve_grade_model_choice(
+    session_factory: sessionmaker[Session],
+    user_id: UserId,
+    *,
+    personalized_model: bool,
+    stored_model_json: Mapping[str, object] | None,
+    stored_disclosure: Mapping[str, object] | None,
+) -> tuple[Any, dict[str, Any], bool]:
+    """Resolve the model a request should use.
+
+    A stored artifact is already fitted and content-free, so it is loaded as-is
+    and wins over the live-history selection. Otherwise the adapter selects from
+    the user's reset-safe history as before.
+    """
+
+    if stored_model_json is not None:
+        try:
+            model = FittedGradeModel.from_dict(stored_model_json)
+        except InvalidScenario as exc:
+            raise ExamOptimizerError(
+                f"The stored grade model is invalid: {exc}"
+            ) from exc
+        disclosure = dict(stored_disclosure or {})
+        personalized = bool(disclosure.get("personalized", True))
+        disclosure["personalized"] = personalized
+        disclosure["mode"] = "personalized" if personalized else "fallback"
+        return model, disclosure, personalized
+
+    selection = select_grade_model_for_user(
+        session_factory,
+        user_id,
+        personalized_opt_in=personalized_model,
+    )
+    return (
+        selection.model,
+        grade_model_disclosure(selection),
+        selection.personalized,
+    )
+
+
 def optimize_for_user(
     session_factory: sessionmaker[Session],
     user_id: UserId,
@@ -33,12 +74,15 @@ def optimize_for_user(
     *,
     now: datetime,
     personalized_model: bool = False,
+    stored_model_json: Mapping[str, object] | None = None,
+    stored_disclosure: Mapping[str, object] | None = None,
 ) -> ExamPlanView:
     """Build a snapshot, run the optimizer, and return the app view.
 
     The call is read-only: the snapshot adapter opens the session factory for
     reads, and the optimizer receives only neutral DTOs. The grade model is the
-    generic preset unless ``personalized_model`` explicitly opts in.
+    generic preset unless ``personalized_model`` opts in or a stored fitted
+    model is supplied.
     """
     settings = read_user_settings(session_factory, user_id)
     snapshot = build_memory_snapshot(
@@ -48,10 +92,12 @@ def optimize_for_user(
         scope=request.scope,
         snapshot_id=request.snapshot_id,
     )
-    selection = select_grade_model_for_user(
+    model, disclosure, _personalized = resolve_grade_model_choice(
         session_factory,
         user_id,
-        personalized_opt_in=personalized_model,
+        personalized_model=personalized_model,
+        stored_model_json=stored_model_json,
+        stored_disclosure=stored_disclosure,
     )
     scenario = build_exam_scenario(settings, request)
     try:
@@ -59,30 +105,15 @@ def optimize_for_user(
             snapshot,
             scenario,
             optimizer=request.optimizer,
-            grade_model=(
-                selection.model
-                if request.optimizer == "monte_carlo"
-                else None
-            ),
+            grade_model=model,
         )
     except (InvalidScenario, UnsupportedCapability) as exc:
         raise ExamOptimizerError(str(exc)) from exc
-    view = ExamPlanView.from_result(
+    return ExamPlanView.from_result(
         result,
         source_fingerprint=snapshot.source_fingerprint,
-        grade_model=grade_model_disclosure(selection),
+        grade_model=disclosure,
     )
-    if personalized_model and request.optimizer != "monte_carlo":
-        view = replace(
-            view,
-            warnings=view.warnings
-            + (
-                "personalized_model_greedy_no_effect: the greedy engine does "
-                "not use a grade model; choose Monte Carlo to apply the "
-                "personalized fit.",
-            ),
-        )
-    return view
 
 
 def compare_for_user(
@@ -94,6 +125,8 @@ def compare_for_user(
     policies: Sequence[str | PolicyId] = ALL_POLICIES,
     options: PolicyComparisonOptions | None = None,
     personalized_model: bool = False,
+    stored_model_json: Mapping[str, object] | None = None,
+    stored_disclosure: Mapping[str, object] | None = None,
 ) -> PolicyComparisonView:
     """Run the four-policy shadow comparison read-only.
 
@@ -109,10 +142,12 @@ def compare_for_user(
         scope=request.scope,
         snapshot_id=request.snapshot_id,
     )
-    selection = select_grade_model_for_user(
+    model, disclosure, _personalized = resolve_grade_model_choice(
         session_factory,
         user_id,
-        personalized_opt_in=personalized_model,
+        personalized_model=personalized_model,
+        stored_model_json=stored_model_json,
+        stored_disclosure=stored_disclosure,
     )
     scenario = build_exam_scenario(settings, request)
     try:
@@ -121,14 +156,14 @@ def compare_for_user(
             scenario,
             policies,
             options=options,
-            grade_model=selection.model,
+            grade_model=model,
         )
     except (InvalidScenario, UnsupportedCapability) as exc:
         raise ExamOptimizerError(str(exc)) from exc
     return PolicyComparisonView.from_result(
         result,
         source_fingerprint=snapshot.source_fingerprint,
-        grade_model=grade_model_disclosure(selection),
+        grade_model=disclosure,
     )
 
 
@@ -141,6 +176,8 @@ def evaluate_policy_for_user(
     policy: str,
     options: PolicyComparisonOptions | None = None,
     personalized_model: bool = False,
+    stored_model_json: Mapping[str, object] | None = None,
+    stored_disclosure: Mapping[str, object] | None = None,
 ) -> ExamPlanView:
     """Evaluate one policy and map it into the active-plan shape.
 
@@ -163,10 +200,12 @@ def evaluate_policy_for_user(
         scope=request.scope,
         snapshot_id=request.snapshot_id,
     )
-    selection = select_grade_model_for_user(
+    model, disclosure, _personalized = resolve_grade_model_choice(
         session_factory,
         user_id,
-        personalized_opt_in=personalized_model,
+        personalized_model=personalized_model,
+        stored_model_json=stored_model_json,
+        stored_disclosure=stored_disclosure,
     )
     scenario = build_exam_scenario(settings, request)
     try:
@@ -175,7 +214,7 @@ def evaluate_policy_for_user(
             scenario,
             ALL_POLICIES,
             options=options,
-            grade_model=selection.model,
+            grade_model=model,
         )
     except (InvalidScenario, UnsupportedCapability) as exc:
         raise ExamOptimizerError(str(exc)) from exc
@@ -195,5 +234,5 @@ def evaluate_policy_for_user(
         source_fingerprint=snapshot.source_fingerprint,
         snapshot_card_count=len(snapshot.cards),
         request_optimizer=request.optimizer,
-        grade_model=grade_model_disclosure(selection),
+        grade_model=disclosure,
     )

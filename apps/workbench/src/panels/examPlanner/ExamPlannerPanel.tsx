@@ -2,25 +2,44 @@ import {
   FsrsCardsApiError,
   type DeckOut,
   type ExamPlanOut,
+  type GradeModelArtifactOut,
 } from "@fsrs-cards/api-client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
+import { ExamCalendar } from "./ExamCalendar";
+import {
+  addDays,
+  localTodayISO,
+  MAX_DAILY_ATTEMPTS,
+  MAX_PLANNING_HORIZON_DAYS,
+  WEEKDAY_LABELS,
+} from "./examCalendarMath";
 import {
   advisoryText,
   buildCreateExamPlan,
   DEFAULT_DAILY_ATTEMPTS,
   defaultExamAt,
-  parseDailyAttemptCaps,
   shortCardId,
   summarizeGradeModel,
   summarizePlan,
+  type PlannerScenarioInput,
 } from "./examPlannerModel";
 import { PersonalizationNotice } from "./PersonalizationNotice";
 import { PolicyComparisonSection } from "./PolicyComparisonSection";
 import styles from "./ExamPlannerPanel.module.css";
+
+const WEEKDAY_NAMES = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+] as const;
 
 function errorText(caught: unknown): string {
   if (caught instanceof FsrsCardsApiError || caught instanceof Error) {
@@ -34,11 +53,16 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
   const [decks, setDecks] = useState<DeckOut[]>([]);
   const [plan, setPlan] = useState<ExamPlanOut | null>(null);
   const [examAt, setExamAt] = useState(() => defaultExamAt());
+  const [startDay, setStartDay] = useState(() => localTodayISO());
+  const [todayDay] = useState(() => localTodayISO());
+  const [dayStartHour, setDayStartHour] = useState(4);
   const [dailyCap, setDailyCap] = useState(String(DEFAULT_DAILY_ATTEMPTS));
-  const [dailyCaps, setDailyCaps] = useState("");
   const [totalCap, setTotalCap] = useState("");
-  const [allowedDates, setAllowedDates] = useState("");
-  const [blackoutDates, setBlackoutDates] = useState("");
+  const [weekdayCaps, setWeekdayCaps] = useState<string[]>(() =>
+    Array.from({ length: WEEKDAY_LABELS.length }, () => ""),
+  );
+  const [dayCaps, setDayCaps] = useState<Record<string, string>>({});
+  const [offDays, setOffDays] = useState<Set<string>>(() => new Set());
   const [presetIds, setPresetIds] = useState("");
   const [cardIds, setCardIds] = useState("");
   const [tags, setTags] = useState("");
@@ -47,6 +71,13 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
     "greedy",
   );
   const [personalizedModel, setPersonalizedModel] = useState(false);
+  const [gradeModels, setGradeModels] = useState<GradeModelArtifactOut[]>([]);
+  const [selectedGradeModelId, setSelectedGradeModelId] = useState<
+    string | null
+  >(null);
+  const [storedModelsAvailable, setStoredModelsAvailable] = useState(true);
+  const [uploadingGradeModel, setUploadingGradeModel] = useState(false);
+  const [gradeModelError, setGradeModelError] = useState<string | null>(null);
   const [deckIds, setDeckIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,18 +85,49 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
 
   useEffect(() => {
     let active = true;
-    Promise.all([client.listDecks(), client.getLatestExamPlan()])
-      .then(([nextDecks, latest]) => {
+    const storedModels = client
+      .listExamGradeModels()
+      .then((models) => ({ available: true, models }))
+      .catch((caught: unknown) => {
+        if (caught instanceof FsrsCardsApiError && caught.status === 403) {
+          return { available: false, models: [] as GradeModelArtifactOut[] };
+        }
+        throw caught;
+      });
+    Promise.all([
+      client.listDecks(),
+      client.getLatestExamPlan(),
+      storedModels,
+      client.getSettings(),
+    ])
+      .then(([nextDecks, latest, grade, settings]) => {
         if (!active) {
           return;
         }
         setDecks(nextDecks);
         setPlan(latest);
+        setDayStartHour(settings.day_start_hour);
+        setGradeModels((current) => {
+          const loaded = new Set(
+            grade.models.map((artifact) => artifact.artifact_id),
+          );
+          return [
+            ...grade.models,
+            ...current.filter(
+              (artifact) => !loaded.has(artifact.artifact_id),
+            ),
+          ];
+        });
+        setStoredModelsAvailable(grade.available);
         if (
           latest !== null &&
           typeof latest.request?.personalized_model === "boolean"
         ) {
           setPersonalizedModel(latest.request.personalized_model);
+        }
+        const artifactId = latest?.request?.grade_model_artifact_id;
+        if (typeof artifactId === "string") {
+          setSelectedGradeModelId(artifactId);
         }
       })
       .catch((caught: unknown) => {
@@ -78,19 +140,40 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
     };
   }, [client]);
 
-  const create = useCallback(async () => {
-    const parsedCaps = parseDailyAttemptCaps(dailyCaps);
-    if (!parsedCaps.ok) {
-      setError(parsedCaps.error);
-      return;
-    }
-    const body = buildCreateExamPlan({
+  const uploadGradeModel = useCallback(
+    async (file: File) => {
+      setUploadingGradeModel(true);
+      setGradeModelError(null);
+      try {
+        const artifact = await client.createExamGradeModel(file);
+        setGradeModels((current) => [
+          artifact,
+          ...current.filter(
+            (item) => item.artifact_id !== artifact.artifact_id,
+          ),
+        ]);
+        setSelectedGradeModelId(artifact.artifact_id);
+        setMessage(
+          `Loaded a personalized model from ${artifact.total_observations} observations.`,
+        );
+      } catch (caught) {
+        setGradeModelError(errorText(caught));
+      } finally {
+        setUploadingGradeModel(false);
+      }
+    },
+    [client],
+  );
+
+  const scenario = useMemo<PlannerScenarioInput>(
+    () => ({
       examAt,
+      startDay,
       dailyAttemptCap: dailyCap,
-      dailyAttemptCaps: dailyCaps,
       totalAttemptCap: totalCap,
-      allowedStudyDates: allowedDates,
-      blackoutDates,
+      weekdayCaps,
+      dayCaps,
+      offDays,
       presetIds,
       cardIds,
       tags,
@@ -98,16 +181,40 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
       optimizer,
       deckIds,
       personalizedModel,
-    });
-    if (body === null) {
-      setError("Choose a valid exam date and time.");
+      gradeModelArtifactId: selectedGradeModelId,
+      dayStartHour,
+    }),
+    [
+      cardIds,
+      dailyCap,
+      dayCaps,
+      dayStartHour,
+      deckIds,
+      examAt,
+      excludeCardIds,
+      offDays,
+      optimizer,
+      personalizedModel,
+      presetIds,
+      selectedGradeModelId,
+      startDay,
+      tags,
+      totalCap,
+      weekdayCaps,
+    ],
+  );
+
+  const create = useCallback(async () => {
+    const built = buildCreateExamPlan(scenario);
+    if (!built.ok) {
+      setError(built.error);
       return;
     }
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      const next = await client.createExamPlan(body);
+      const next = await client.createExamPlan(built.body);
       setPlan(next);
       setMessage("Plan created. It is advisory and changes no due dates.");
     } catch (caught) {
@@ -115,22 +222,7 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
     } finally {
       setBusy(false);
     }
-  }, [
-    allowedDates,
-    blackoutDates,
-    cardIds,
-    client,
-    dailyCap,
-    dailyCaps,
-    deckIds,
-    examAt,
-    excludeCardIds,
-    optimizer,
-    personalizedModel,
-    presetIds,
-    tags,
-    totalCap,
-  ]);
+  }, [client, scenario]);
 
   const replan = useCallback(async () => {
     if (plan === null) {
@@ -193,15 +285,29 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
 
       <form
         className={styles.form}
+        noValidate
         onSubmit={(event) => {
           event.preventDefault();
           void create();
         }}
       >
         <label className={styles.field}>
+          <span>Revision start date</span>
+          <input
+            type="date"
+            data-testid="exam-start-date"
+            min={todayDay}
+            value={startDay}
+            onChange={(event) => setStartDay(event.target.value)}
+          />
+        </label>
+        <label className={styles.field}>
           <span>Exam date and time</span>
           <input
             type="datetime-local"
+            data-testid="exam-date"
+            min={`${addDays(startDay, 1)}T00:00`}
+            max={`${addDays(startDay, MAX_PLANNING_HORIZON_DAYS)}T23:59`}
             value={examAt}
             onChange={(event) => setExamAt(event.target.value)}
           />
@@ -211,24 +317,11 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
           <input
             type="number"
             min={0}
+            max={MAX_DAILY_ATTEMPTS}
             value={dailyCap}
             onChange={(event) => setDailyCap(event.target.value)}
           />
         </label>
-        <label className={`${styles.field} ${styles.wide}`}>
-          <span>Per-date attempt caps</span>
-          <textarea
-            rows={3}
-            data-testid="exam-per-date-caps"
-            placeholder={"2026-12-01=120\n2026-12-02=80"}
-            value={dailyCaps}
-            onChange={(event) => setDailyCaps(event.target.value)}
-          />
-        </label>
-        <p className={styles.note}>
-          One YYYY-MM-DD=count per line. Per-date caps replace the daily attempt
-          cap and must cover every allowed study day.
-        </p>
         <label className={styles.field}>
           <span>Total attempt cap</span>
           <input
@@ -263,24 +356,108 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
             the generic preset)
           </span>
         </label>
-        <label className={styles.field}>
-          <span>Allowed study dates</span>
-          <input
-            type="text"
-            placeholder="2026-12-01, 2026-12-02 (blank means all)"
-            value={allowedDates}
-            onChange={(event) => setAllowedDates(event.target.value)}
+        {storedModelsAvailable ? (
+          <label className={styles.field}>
+            <span>Stored grade model</span>
+            <select
+              data-testid="grade-model-select"
+              value={selectedGradeModelId ?? ""}
+              onChange={(event) =>
+                setSelectedGradeModelId(event.target.value || null)
+              }
+            >
+              <option value="">Fit from current history</option>
+              {gradeModels.map((artifact) => (
+                <option
+                  key={artifact.artifact_id}
+                  value={artifact.artifact_id}
+                >
+                  {`${artifact.label} · ${artifact.total_observations} obs · ${artifact.artifact_hash.slice(0, 8)}`}
+                </option>
+              ))}
+            </select>
+            <input
+              type="file"
+              accept="application/json,.json"
+              data-testid="grade-model-file"
+              disabled={uploadingGradeModel}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file !== undefined) {
+                  void uploadGradeModel(file);
+                }
+                event.target.value = "";
+              }}
+            />
+            <small className={styles.meta}>
+              Local only. The export&apos;s review rows are read and discarded;
+              only aggregate model probabilities are saved. A stored model takes
+              precedence over the history checkbox.
+            </small>
+            {gradeModelError !== null ? (
+              <span className={styles.error} role="alert">
+                {gradeModelError}
+              </span>
+            ) : null}
+          </label>
+        ) : null}
+        <fieldset className={`${styles.scope} ${styles.wide}`}>
+          <legend>Attempt cap by weekday (blank uses the daily cap)</legend>
+          <div className={styles.weekdayCaps}>
+            {WEEKDAY_LABELS.map((label, index) => (
+              <label key={label} className={styles.field}>
+                <span>{WEEKDAY_NAMES[index]}</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={MAX_DAILY_ATTEMPTS}
+                  placeholder="Default"
+                  value={weekdayCaps[index] ?? ""}
+                  onChange={(event) =>
+                    setWeekdayCaps((current) =>
+                      current.map((value, position) =>
+                        position === index
+                          ? event.target.value
+                          : value,
+                      ),
+                    )
+                  }
+                />
+              </label>
+            ))}
+          </div>
+          <p className={styles.note}>
+            Setting a weekday or day cap requires a daily attempt cap. The
+            planner fills every study day automatically, so there is no list to
+            keep complete by hand.
+          </p>
+        </fieldset>
+        <div className={styles.wide}>
+          <ExamCalendar
+            startDay={startDay}
+            examAt={examAt}
+            todayDay={todayDay}
+            dayStartHour={dayStartHour}
+            offDays={offDays}
+            dayCaps={dayCaps}
+            onOffDaysChange={setOffDays}
+            onDayCapInput={(day, value) =>
+              setDayCaps((current) => {
+                const next = { ...current };
+                if (value.trim() === "") {
+                  delete next[day];
+                } else {
+                  next[day] = value;
+                }
+                return next;
+              })
+            }
           />
-        </label>
-        <label className={styles.field}>
-          <span>Blackout dates</span>
-          <input
-            type="text"
-            placeholder="2026-12-05, 2026-12-06"
-            value={blackoutDates}
-            onChange={(event) => setBlackoutDates(event.target.value)}
-          />
-        </label>
+        </div>
+        <p className={styles.note}>
+          Unpainted days are study days. Off days are sent as blackout dates;
+          the optimizer never adds new cards.
+        </p>
         <fieldset className={styles.scope}>
           <legend>Scope (blank means every eligible card)</legend>
           <label className={styles.field}>
@@ -495,17 +672,15 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
       )}
 
       <PolicyComparisonSection
-        examAt={examAt}
-        dailyAttemptCap={dailyCap}
-        dailyAttemptCaps={dailyCaps}
-        optimizer={optimizer}
-        deckIds={deckIds}
-        personalizedModel={personalizedModel}
+        scenario={scenario}
         onPersonalizedModelChange={setPersonalizedModel}
         onPlanActivated={(next) => {
           setPlan(next);
           if (typeof next.request?.personalized_model === "boolean") {
             setPersonalizedModel(next.request.personalized_model);
+          }
+          if (typeof next.request?.grade_model_artifact_id === "string") {
+            setSelectedGradeModelId(next.request.grade_model_artifact_id);
           }
           setMessage("Activated the chosen strategy as the active plan.");
         }}

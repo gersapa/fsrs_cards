@@ -122,60 +122,86 @@ describe("policy comparison model", () => {
     expect(formatSigned(-0.012)).toBe("-0.012");
   });
 
-  it("builds a compare request from the planner form values", () => {
-    const body = buildCompareRequest({
-      examAt: "2026-12-07T09:00",
-      dailyAttemptCap: "250",
+  const BASE = {
+    examAt: "2026-12-07T09:00",
+    startDay: "2026-12-01",
+    dailyAttemptCap: "250",
+    optimizer: "greedy" as const,
+    deckIds: [] as string[],
+    now: new Date(2026, 10, 24, 10, 0, 0),
+  };
+
+  it("builds a compare request from the planner calendar state", () => {
+    const built = buildCompareRequest({
+      ...BASE,
       optimizer: "monte_carlo",
       deckIds: ["deck-1"],
     });
 
-    expect(body).not.toBeNull();
-    expect(body?.daily_attempt_cap).toBe(250);
-    expect(body?.optimizer).toBe("monte_carlo");
-    expect(body?.scope?.deck_ids).toEqual(["deck-1"]);
-    expect(body?.policies).toEqual([...DEFAULT_COMPARISON_POLICIES]);
-    expect(body?.evaluation_rollouts).toBe(10);
-    expect(body?.search_rollouts).toBe(1);
-    expect(body?.evaluation_seed).toBe(0);
-    expect(body?.personalized_model).toBe(false);
+    expect(built.ok).toBe(true);
+    if (!built.ok) {
+      return;
+    }
+    const body = built.body;
+    expect(body.daily_attempt_cap).toBe(250);
+    expect(body.optimizer).toBe("monte_carlo");
+    expect(body.scope?.deck_ids).toEqual(["deck-1"]);
+    expect(body.policies).toEqual([...DEFAULT_COMPARISON_POLICIES]);
+    expect(body.evaluation_rollouts).toBe(10);
+    expect(body.search_rollouts).toBe(1);
+    expect(body.evaluation_seed).toBe(0);
+    expect(body.personalized_model).toBe(false);
+    expect(body.plan_start_at).not.toBeNull();
     expect(body).not.toHaveProperty("daily_time_cap_seconds");
     expect(body).not.toHaveProperty("total_time_cap_seconds");
-    expect(buildCompareRequest({
-      examAt: "",
-      dailyAttemptCap: "250",
-      optimizer: "greedy",
-      deckIds: [],
-    })).toBeNull();
+    expect(
+      buildCompareRequest({ ...BASE, examAt: "" }).ok,
+    ).toBe(false);
   });
 
   it("carries the personalized model opt-in into the comparison request", () => {
-    const body = buildCompareRequest({
-      examAt: "2026-12-07T09:00",
-      dailyAttemptCap: "250",
-      optimizer: "greedy",
-      deckIds: [],
+    const built = buildCompareRequest({
+      ...BASE,
       personalizedModel: true,
     });
 
-    expect(body?.personalized_model).toBe(true);
+    expect(built.ok).toBe(true);
+    if (!built.ok) {
+      return;
+    }
+    expect(built.body.personalized_model).toBe(true);
   });
 
-  it("carries per-date caps into the comparison request", () => {
-    const body = buildCompareRequest({
-      examAt: "2026-12-07T09:00",
-      dailyAttemptCap: "250",
-      dailyAttemptCaps: "2026-12-01=120\n2026-12-02=80",
-      optimizer: "greedy",
-      deckIds: [],
+  it("carries a stored grade model id into the comparison request", () => {
+    const built = buildCompareRequest({
+      ...BASE,
+      gradeModelArtifactId: "artifact-1",
     });
 
-    expect(body).not.toBeNull();
-    expect(body?.daily_attempt_cap).toBeNull();
-    expect(body?.daily_attempt_caps).toEqual({
-      "2026-12-01": 120,
-      "2026-12-02": 80,
+    expect(built.ok).toBe(true);
+    if (!built.ok) {
+      return;
+    }
+    expect(built.body.grade_model_artifact_id).toBe("artifact-1");
+  });
+
+  it("expands weekday caps into the comparison request", () => {
+    const built = buildCompareRequest({
+      ...BASE,
+      weekdayCaps: ["", "", "", "", "", "40", "80"],
     });
+
+    expect(built.ok).toBe(true);
+    if (!built.ok) {
+      return;
+    }
+    const body = built.body;
+    expect(body.daily_attempt_cap).toBeNull();
+    const caps = body.daily_attempt_caps ?? {};
+    expect(Object.keys(caps)).toHaveLength(6);
+    expect(caps["2026-12-04"]).toBe(40);
+    expect(caps["2026-12-05"]).toBe(80);
+    expect(caps["2026-12-01"]).toBe(250);
   });
 
   it("selects only actionable, non-baseline policy rows", () => {
@@ -199,16 +225,15 @@ describe("policy comparison model", () => {
   });
 
   it("builds a from-policy request without the comparison policy list", () => {
-    const request = buildCompareRequest({
-      examAt: "2026-12-07T09:00",
-      dailyAttemptCap: "250",
-      optimizer: "greedy",
+    const built = buildCompareRequest({
+      ...BASE,
       deckIds: ["deck-1"],
     });
-    expect(request).not.toBeNull();
-    if (request === null) {
+    expect(built.ok).toBe(true);
+    if (!built.ok) {
       return;
     }
+    const request = built.body;
     const body = buildPolicyPlanRequest(request, "FULLY_OPTIMIZED");
     expect(body.policy).toBe("FULLY_OPTIMIZED");
     expect(body).not.toHaveProperty("policies");

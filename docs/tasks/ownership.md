@@ -110,6 +110,61 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-11-24-greedy-v2-last-rating
+
+- **Slice:** Greedy v2 grade model and `last_rating` snapshot (ADR 0193)
+- **Owner:** fsrs-cards-greedy-v2
+- **Status:** closed
+- **Integrator:** fsrs-cards-greedy-v2
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/`
+  - `apps/api/tests/integration/exam_planning/`
+  - `apps/api/tests/unit/exam_optimizer/`
+  - `docs/`
+- **Shared files needed (no write):** none (single active workstream; self-integrated)
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/unit/exam_optimizer tests/integration/exam_planning tests/integration/exam_compare tests/architecture -q`
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `pnpm ci:frontend`
+  - `pnpm docs:generate && pnpm docs:check`
+- **Integration request:** closed 2026-11-24. Passes the grade model to both
+  engines, removes the greedy warning, populates `last_rating` from the latest
+  review-log rating for learning cards, and moves
+  `FSRS_EXAM_OPTIMIZER_REF` to `cd52c05` (`greedy_v2`, 0.2.0). Evidence: the
+  slice record.
+
+### WS-2026-11-24-calibration-export-model-store
+
+- **Slice:** Calibration export loading and stored grade models (ADR 0191)
+- **Owner:** fsrs-cards-calibration-export
+- **Status:** closed
+- **Integrator:** fsrs-cards-calibration-export
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/exam_planning/`
+  - `apps/api/src/fsrs_cards_api/modules/exam_planning/`
+  - `apps/api/src/fsrs_cards_api/modules/exam_compare/`
+  - `apps/api/migrations/versions/0054_exam_grade_models.py`
+  - `apps/api/tests/unit/exam_optimizer/`
+  - `apps/api/tests/integration/exam_planning/`
+  - `apps/workbench/src/panels/examPlanner/`
+  - `apps/workbench/tests/`
+  - `apps/workbench/e2e/`
+  - `packages/api-client/`
+  - `docs/`
+- **Shared files needed (no write):** none (single active workstream; self-integrated)
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/unit/exam_optimizer tests/integration/exam_planning tests/integration/exam_compare tests/integration/test_migrations.py tests/architecture -q`
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `pnpm openapi:export && pnpm client:generate && pnpm client:typecheck && pnpm client:test`
+  - `pnpm workbench:typecheck && pnpm workbench:test && pnpm workbench:build`
+  - `pnpm docs:generate && pnpm docs:check`
+- **Integration request:** closed 2026-11-24. Adds the local-only export loader
+  and `exam_grade_models` store (migration `0054_exam_grade_models`, schema
+  51 → 52), the stored-model API and planner controls, and the
+  `grade_model_artifact_id` request field. Review rows are never persisted.
+  Evidence: the slice record.
+
 ### WS-2026-11-23-app-consumption-provenance
 
 - **Slice:** Persisted grade-model provenance and optimizer pin move (ADR 0190)
