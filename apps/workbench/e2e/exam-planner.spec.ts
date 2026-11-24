@@ -50,7 +50,7 @@ test("creates and replans an advisory exam plan", async ({ page }) => {
     scope: { include_new_cards: false },
   });
   await expect(page.getByTestId("grade-model-notice").first()).toContainText(
-    "Generic preset active.",
+    "Generic preset active",
   );
 
   await panel.getByRole("button", { name: "Replan", exact: true }).click();

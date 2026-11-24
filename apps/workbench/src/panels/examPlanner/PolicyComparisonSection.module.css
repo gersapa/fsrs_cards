@@ -131,6 +131,20 @@
   color: var(--text-muted, #6b7280);
 }
 
+.personalization {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--text, #1f2328);
+}
+
+.personalization input {
+  width: 16px;
+  height: 16px;
+}
+
 .activate {
   display: flex;
   flex-wrap: wrap;

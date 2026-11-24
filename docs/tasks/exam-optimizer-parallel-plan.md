@@ -125,9 +125,9 @@ own slice.
 - `read_observations` returns the optimizer's `ReviewObservation` sequence plus episodes,
   counts, reset boundaries, and warnings. Use `sort_observations` and
   `split_reset_episodes`; never reimplement them.
-- The CLI writes a JSON report; `source="real"` is a readiness label only. Real fitting is
-  refused by the optimizer until SLICE-07B. A synthetic fixture may exercise
-  `calibrate_grade_model(source="synthetic")`.
+- The CLI writes a JSON report; `source="real"` is a readiness label only. Personalized
+  fitting is opt-in and sample-gated (ADR 0188/0190), not a readiness claim. A synthetic
+  fixture may exercise `calibrate_grade_model(source="synthetic")`.
 - No writes, no API, no schema change.
 
 ## Shared files (integrator only)

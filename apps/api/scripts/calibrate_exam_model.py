@@ -3,8 +3,8 @@
 The report shows whether one user's reset-safe review history is sufficient for
 a future per-user fit and validates the optimizer's synthetic calibration
 pipeline when an explicit fixture is supplied. It never calls
-``fit_grade_model``/``calibrate_grade_model`` with ``source="real"``: real
-fitting stays gated on the optimizer's SLICE-07B decision (ADR 0184).
+``fit_grade_model``/``calibrate_grade_model`` with ``source="real"`` because
+personalized fitting is opt-in and sample-gated (ADRs 0184, 0188).
 
 ``--observations-output`` additionally writes the portable observations
 artifact (schema ``exam_calibration_observations/1``, ADR 0187): the eligible,
@@ -176,7 +176,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
             "Write a read-only calibration readiness report for one user. "
-            "Real fitting is gated by the optimizer's SLICE-07B decision."
+            "Personalized fitting is opt-in and sample-gated."
         )
     )
     parser.add_argument(

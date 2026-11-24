@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from fsrs_exam_optimizer import CardState, Rating, ReviewObservation
 
 from fsrs_cards_api.infrastructure.exam_optimizer.selection import (
+    grade_model_disclosure,
     select_grade_model_for_observations,
 )
 
@@ -77,3 +78,36 @@ def test_opt_in_with_too_little_data_falls_back() -> None:
         warning.startswith("personalized_model_unavailable")
         for warning in selection.warnings
     )
+
+
+def test_disclosure_flattens_fallback_provenance() -> None:
+    selection = select_grade_model_for_observations(
+        _observations(10),
+        personalized_opt_in=False,
+    )
+
+    payload = grade_model_disclosure(selection)
+    assert payload["mode"] == "fallback"
+    assert payload["personalized"] is False
+    assert payload["source"] == "fallback"
+    assert payload["label"] == "fallback"
+    assert payload["artifact_hash"] is None
+    assert payload["model_id"] == "fsrs_profile_defaults"
+
+
+def test_disclosure_flattens_fitted_provenance() -> None:
+    selection = select_grade_model_for_observations(
+        _observations(400),
+        personalized_opt_in=True,
+    )
+    assert selection.mode == "personalized"
+
+    payload = grade_model_disclosure(selection)
+    report = payload["report"]
+    assert isinstance(report, dict)
+    assert payload["source"] == report["source"] == "real"
+    assert payload["label"] == report["label"] == "personalized_calibration"
+    assert payload["artifact_hash"] == report["artifact_hash"]
+    assert isinstance(payload["artifact_hash"], str)
+    assert len(payload["artifact_hash"]) == 64
+    assert payload["personalized"] is True

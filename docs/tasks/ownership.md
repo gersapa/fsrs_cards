@@ -110,6 +110,36 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-11-23-app-consumption-provenance
+
+- **Slice:** Persisted grade-model provenance and optimizer pin move (ADR 0190)
+- **Owner:** fsrs-cards-app-consumption
+- **Status:** closed
+- **Integrator:** fsrs-cards-app-consumption
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/exam_planning/`
+  - `apps/api/src/fsrs_cards_api/modules/exam_planning/`
+  - `apps/api/migrations/versions/0053_exam_plan_grade_model_provenance.py`
+  - `apps/api/tests/unit/exam_optimizer/`
+  - `apps/api/tests/integration/exam_planning/`
+  - `apps/workbench/src/panels/examPlanner/`
+  - `apps/workbench/tests/`
+  - `apps/workbench/e2e/`
+  - `docs/`
+- **Shared files needed (no write):** none (single active workstream; self-integrated)
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/unit/exam_optimizer tests/integration/exam_compare tests/integration/exam_planning tests/integration/test_migrations.py tests/architecture -q`
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `pnpm workbench:typecheck && pnpm workbench:test && pnpm workbench:build`
+  - `pnpm docs:generate && pnpm docs:check`
+- **Integration request:** closed 2026-11-23. Adds the grade-model provenance
+  columns and migration `0053_exam_plan_grade_model_provenance` (schema 50 → 51),
+  flattens `source`/`label`/`artifact_hash` into the selection disclosure, adds
+  the comparison-section opt-in checkbox, replaces the stale real-fitting
+  refusal copy, and moves `FSRS_EXAM_OPTIMIZER_REF` to `c6ada86`
+  (loader/selection at `820a4e3`). Evidence: the slice record.
+
 ### WS-2026-11-23-personalized-grade-model
 
 - **Slice:** App-side personalized grade-model opt-in (ADR 0188)
@@ -325,7 +355,8 @@ release sequence remain the integration baseline.
   - `cd apps/api && uv run pytest tests/integration/exam_optimizer tests/unit -q`
   - `cd apps/api && uv run ruff check . && uv run mypy src`
 - **Integration request:** read-only observation builder and script; no API, schema, or
-  shared-file change. Real fitting stays refused by the optimizer until SLICE-07B.
+  shared-file change at the time. Superseded by ADR 0188/0190: personalized fitting is now
+  opt-in and sample-gated.
 
 ### WS-2026-11-23-reset-sequences
 

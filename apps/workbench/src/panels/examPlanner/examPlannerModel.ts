@@ -242,6 +242,9 @@ export interface GradeModelSummary {
   sufficient: boolean;
   modelId: string | null;
   modelVersion: string | null;
+  source: string | null;
+  label: string | null;
+  artifactHash: string | null;
   totalObservations: number | null;
   testObservations: number | null;
   reasons: string[];
@@ -267,13 +270,18 @@ export function summarizeGradeModel(value: unknown): GradeModelSummary | null {
     return null;
   }
   const sufficiency = asRecord(root.sufficiency);
+  const report = asRecord(root.report);
+  const text = (value: unknown): string | null =>
+    typeof value === "string" && value !== "" ? value : null;
   return {
     mode: typeof root.mode === "string" ? root.mode : "fallback",
     personalized: root.personalized === true,
     sufficient: root.sufficient === true,
-    modelId: typeof root.model_id === "string" ? root.model_id : null,
-    modelVersion:
-      typeof root.model_version === "string" ? root.model_version : null,
+    modelId: text(root.model_id),
+    modelVersion: text(root.model_version),
+    source: text(root.source) ?? text(report?.source),
+    label: text(root.label) ?? text(report?.label),
+    artifactHash: text(root.artifact_hash) ?? text(report?.artifact_hash),
     totalObservations: numberOrNull(sufficiency?.total_observations),
     testObservations: numberOrNull(sufficiency?.test_observations),
     reasons: stringList(sufficiency?.reasons),
@@ -307,13 +315,13 @@ export function gradeModelNotice(
     if (unavailable) {
       return {
         tone: "unavailable",
-        headline: "Personalized model unavailable; generic preset active.",
+        headline: "Personalized model unavailable; generic preset active",
         details: summary.warnings,
       };
     }
     return {
       tone: "generic",
-      headline: "Generic preset active.",
+      headline: "Generic preset active",
       details: [
         "Personalized fitting is off. The optimizer uses the generic FSRS 6.6.2 profile.",
       ],
@@ -326,25 +334,34 @@ export function gradeModelNotice(
     summary.totalObservations === null
       ? null
       : `${summary.totalObservations} eligible observations`;
+  const provenance = [
+    summary.label === null ? null : `Label ${summary.label}`,
+    summary.source === null ? null : `source ${summary.source}`,
+    summary.artifactHash === null
+      ? null
+      : `artifact ${summary.artifactHash.slice(0, 12)}…`,
+  ].filter((part): part is string => part !== null);
   if (!summary.sufficient) {
     return {
       tone: "experimental",
-      headline: "Experimental, small sample",
+      headline: "Experimental: small sample",
       details: [
         "Personalized model active by your opt-in, but the sample is below the sufficiency guardrail:",
         ...summary.reasons,
+        ...(provenance.length === 0 ? [] : [provenance.join(" · ")]),
       ],
     };
   }
   return {
     tone: "personalized",
-    headline: "Personalized model active.",
+    headline: "Personalized model active",
     details: [
       model === "" ? "Fitted from your review history." : `Model ${model}.`,
       observed ?? "Fitted from your reset-safe review history.",
       summary.testObservations === null
         ? ""
         : `${summary.testObservations} observations held out for the test split.`,
+      provenance.join(" · "),
     ].filter((detail) => detail !== ""),
   };
 }

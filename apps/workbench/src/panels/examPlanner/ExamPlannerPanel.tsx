@@ -259,8 +259,8 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
             onChange={(event) => setPersonalizedModel(event.target.checked)}
           />
           <span>
-            Personalize the grade model from my review history (experimental;
-            off uses the generic preset)
+            Use my review history to personalize plans (experimental; off uses
+            the generic preset)
           </span>
         </label>
         <label className={styles.field}>
@@ -501,6 +501,7 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
         optimizer={optimizer}
         deckIds={deckIds}
         personalizedModel={personalizedModel}
+        onPersonalizedModelChange={setPersonalizedModel}
         onPlanActivated={(next) => {
           setPlan(next);
           if (typeof next.request?.personalized_model === "boolean") {

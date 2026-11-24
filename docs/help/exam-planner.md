@@ -36,7 +36,7 @@ command palette.
 - **Personalize the grade model** — off by default, which uses the generic FSRS 6.6.2
   simulation profile. When on, the optimizer fits a grade model from your reset-safe review
   history. A sample below the library's sufficiency guardrail is still allowed, but the
-  panel marks it **Experimental, small sample** and lists the failed counts. If the history
+  panel marks it **Experimental: small sample** and lists the failed counts. If the history
   is too small to fit at all, the plan falls back to the generic preset and says so. The same
   checkbox applies to **Compare policies**. **Replan** and **Rolling replan** reuse the
   stored choice.
@@ -58,8 +58,11 @@ the plan was created; completed reviews are never replayed.
 The plan lists each study day with planned actions, expected attempts, and the daily cap.
 The summary shows eligible cards, total planned actions, expected attempts, weighted recall,
 and the modeled difference from the no-extra-review baseline. A notice states whether the
-**Generic preset** or the **personalized** model produced the forecast; warnings explain
-modeling limits and are not errors.
+**Generic preset** or the **personalized** model produced the forecast, with the model id,
+calibration label, and source when available; warnings explain modeling limits and are not
+errors. Personalized fitting is opt-in and sample-gated: turn on **Use my review history to
+personalize plans** (or the comparison's own checkbox) to request it, and a small sample is
+shown as **Experimental: small sample** with the counts that missed the guardrail.
 
 If the card state, presets, settings, or scope changed after the plan was made, the panel
 marks it **stale**. Replan or use rolling replan when you want a fresh forecast.

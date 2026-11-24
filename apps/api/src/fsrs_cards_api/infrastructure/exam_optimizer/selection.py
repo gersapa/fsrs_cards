@@ -15,6 +15,7 @@ from collections.abc import Sequence
 
 from fsrs_core.kernel.ids import UserId
 from fsrs_exam_optimizer import (
+    CalibrationLabel,
     GradeModelSelection,
     ReviewObservation,
     select_grade_model,
@@ -52,7 +53,37 @@ def select_grade_model_for_observations(
     )
 
 
+def grade_model_disclosure(selection: GradeModelSelection) -> dict[str, object]:
+    """Flatten the selection into the app's disclosure and provenance record.
+
+    The library's ``to_dict`` nests calibration provenance under ``report`` for
+    a fitted model and omits it for the generic preset. Plans persist and
+    display one flat record, so promote ``source``/``artifact_hash``/``label``
+    at the top level without changing anything else. A fallback selection is
+    labelled ``fallback`` and names the fallback source rather than claiming a
+    calibration report it does not have.
+    """
+
+    payload = selection.to_dict()
+    report = payload.get("report")
+    if isinstance(report, dict):
+        payload["source"] = report.get("source")
+        payload["artifact_hash"] = report.get("artifact_hash")
+        payload["label"] = report.get("label")
+    else:
+        model_label = getattr(selection.model, "label", None)
+        payload["source"] = "fallback"
+        payload["artifact_hash"] = None
+        payload["label"] = (
+            model_label.value
+            if isinstance(model_label, CalibrationLabel)
+            else None
+        )
+    return payload
+
+
 __all__ = [
+    "grade_model_disclosure",
     "select_grade_model_for_observations",
     "select_grade_model_for_user",
 ]

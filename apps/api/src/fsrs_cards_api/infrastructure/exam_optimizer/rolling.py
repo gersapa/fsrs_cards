@@ -29,7 +29,7 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.review_order import review_log_o
 from .errors import ExamOptimizerError
 from .result import ExamPlanView
 from .scenario import ExamPlanRequest, build_exam_scenario
-from .selection import select_grade_model_for_user
+from .selection import grade_model_disclosure, select_grade_model_for_user
 from .snapshot import build_memory_snapshot, read_user_settings
 
 
@@ -163,7 +163,7 @@ def rolling_replan_for_user(
         request_optimizer=request.optimizer,
         completed_reviews=len(ledger.completed_review_ids),
         attempts_used_by_study_day=ledger.attempts_used_by_study_day,
-        grade_model=selection.to_dict(),
+        grade_model=grade_model_disclosure(selection),
     )
 
 

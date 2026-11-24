@@ -9,6 +9,15 @@ date: "2026-11-23"
 
 ## Current work — Optional optimizer improvements
 
+- **2026-11-23 — Persisted grade-model provenance and optimizer pin (ADR 0190).** Activated
+  plans now stamp the selected grade model's id, version, source, artifact hash, calibration
+  label, and `personalized` flag in dedicated `exam_plans` columns (migration
+  `0053_exam_plan_grade_model_provenance`, schema 51). The adapter flattens those fields into
+  the selection disclosure; the comparison section has its own default-off opt-in checkbox;
+  the stale "real fitting is refused" copy now says personalized fitting is opt-in and
+  sample-gated. `FSRS_EXAM_OPTIMIZER_REF` moves to `c6ada86` (loader/selection at `820a4e3`).
+  Record:
+  [2026-11-23-app-consumption-provenance](slices/2026-11-23-app-consumption-provenance.md).
 - **2026-11-23 — Personalized grade-model opt-in (ADR 0188).** The plan and comparison
   requests accept `personalized_model` (default off). The adapter calls the optimizer's
   `select_grade_model`, passes the selected model into `optimize_schedule`,

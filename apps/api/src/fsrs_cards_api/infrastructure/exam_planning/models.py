@@ -14,6 +14,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     CheckConstraint,
     Column,
     ForeignKey,
@@ -23,6 +24,7 @@ from sqlalchemy import (
     Table,
     UniqueConstraint,
     Uuid,
+    false,
 )
 
 from fsrs_cards_api.infrastructure.database.base import UtcDateTime, metadata
@@ -50,6 +52,17 @@ exam_plans = Table(
     Column("engine_version", String(32), nullable=False),
     Column("memory_model_id", String(64), nullable=False),
     Column("memory_model_version", String(32), nullable=False),
+    Column("grade_model_id", String(64), nullable=True),
+    Column("grade_model_version", String(128), nullable=True),
+    Column("grade_model_source", String(16), nullable=True),
+    Column("grade_model_artifact_hash", String(64), nullable=True),
+    Column("grade_model_label", String(64), nullable=True),
+    Column(
+        "grade_model_personalized",
+        Boolean,
+        nullable=False,
+        server_default=false(),
+    ),
     Column("created_at", UtcDateTime(), nullable=False),
     Column("superseded_at", UtcDateTime(), nullable=True),
     Column("supersedes_plan_id", Uuid(as_uuid=True), nullable=True),
@@ -89,6 +102,12 @@ class ExamPlanRecord:
     engine_version: str
     memory_model_id: str
     memory_model_version: str
+    grade_model_id: str | None
+    grade_model_version: str | None
+    grade_model_source: str | None
+    grade_model_artifact_hash: str | None
+    grade_model_label: str | None
+    grade_model_personalized: bool
     created_at: datetime
     superseded_at: datetime | None = None
     supersedes_plan_id: UUID | None = None

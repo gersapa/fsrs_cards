@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime
 
 from fsrs_core.kernel.ids import UserId
@@ -21,7 +22,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from .errors import ExamOptimizerError
 from .result import ExamPlanView, PolicyComparisonView
 from .scenario import ExamPlanRequest, build_exam_scenario
-from .selection import select_grade_model_for_user
+from .selection import grade_model_disclosure, select_grade_model_for_user
 from .snapshot import build_memory_snapshot, read_user_settings
 
 
@@ -58,15 +59,30 @@ def optimize_for_user(
             snapshot,
             scenario,
             optimizer=request.optimizer,
-            grade_model=selection.model,
+            grade_model=(
+                selection.model
+                if request.optimizer == "monte_carlo"
+                else None
+            ),
         )
     except (InvalidScenario, UnsupportedCapability) as exc:
         raise ExamOptimizerError(str(exc)) from exc
-    return ExamPlanView.from_result(
+    view = ExamPlanView.from_result(
         result,
         source_fingerprint=snapshot.source_fingerprint,
-        grade_model=selection.to_dict(),
+        grade_model=grade_model_disclosure(selection),
     )
+    if personalized_model and request.optimizer != "monte_carlo":
+        view = replace(
+            view,
+            warnings=view.warnings
+            + (
+                "personalized_model_greedy_no_effect: the greedy engine does "
+                "not use a grade model; choose Monte Carlo to apply the "
+                "personalized fit.",
+            ),
+        )
+    return view
 
 
 def compare_for_user(
@@ -112,7 +128,7 @@ def compare_for_user(
     return PolicyComparisonView.from_result(
         result,
         source_fingerprint=snapshot.source_fingerprint,
-        grade_model=selection.to_dict(),
+        grade_model=grade_model_disclosure(selection),
     )
 
 
@@ -179,5 +195,5 @@ def evaluate_policy_for_user(
         source_fingerprint=snapshot.source_fingerprint,
         snapshot_card_count=len(snapshot.cards),
         request_optimizer=request.optimizer,
-        grade_model=selection.to_dict(),
+        grade_model=grade_model_disclosure(selection),
     )

@@ -3,8 +3,9 @@
 The app maps its ``review_logs`` rows to the optimizer's neutral
 ``ReviewObservation`` contract, orders them with the library's canonical
 ``sort_observations``, and segments them with ``split_reset_episodes``. Nothing
-here writes, schedules, or fits a model: real-history fitting is refused by
-``fsrs_exam_optimizer`` until its SLICE-07B decision (ADR 0184).
+here writes, schedules, or fits a model. Personalized fitting is opt-in and
+sample-gated: the adapter selects a fitted model only when the user asks and the
+optimizer's sufficiency guardrail passes (ADRs 0184, 0188).
 """
 
 from __future__ import annotations
@@ -33,9 +34,9 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.models import review_logs
 from fsrs_cards_api.infrastructure.fsrs_adapter.review_order import review_log_order
 
 REAL_FITTING_GATE: Final[str] = (
-    "real_fitting_gated: real-history fitting is refused by fsrs_exam_optimizer "
-    "until its SLICE-07B decision; this report is readiness evidence, not a "
-    "personalized model."
+    "personalized_fitting_opt_in: personalized fitting is opt-in and "
+    "sample-gated; this report is readiness evidence unless a request opts in "
+    "and the optimizer's sufficiency guardrail passes."
 )
 
 # Version of the portable observations artifact (ADR 0187). Bump only on a
@@ -44,7 +45,7 @@ OBSERVATIONS_EXPORT_SCHEMA: Final[str] = "exam_calibration_observations/1"
 
 # The export carries no caller-configured threshold yet, so it reports the same
 # default the readiness CLI uses. A future producer/loader may stamp the ratified
-# value from the optimizer's SLICE-07B decision.
+# value from the optimizer's sufficiency guardrail.
 DEFAULT_MINIMUM_OBSERVATIONS: Final[int] = 50
 
 _MISSING: Final[object] = object()
@@ -286,8 +287,10 @@ def observations_export_payload(
 
     The artifact is local-only: every entry is a per-review row for one user, so
     it must not be uploaded or copied into a shared backup without an explicit
-    request. The optimizer cannot load it yet (real fitting is gated), which is
-    why ``real_fitting.gated`` is always true.
+    request. The optimizer can load it as ``exam_calibration_observations/1``;
+    ``real_fitting.gated`` is always true because a plan or comparison only
+    fits a personalized model when the request opts in and the sufficiency
+    guardrail passes.
     """
 
     _require_aware("since", since)
@@ -336,8 +339,8 @@ def calibration_pipeline_check(
 ) -> dict[str, object]:
     """Exercise the optimizer's synthetic calibration pipeline read-only.
 
-    The ``source`` is pinned to ``"synthetic"`` by this adapter; real-history
-    fitting stays refused by the library until SLICE-07B.
+    The ``source`` is pinned to ``"synthetic"`` by this adapter; a real per-user
+    fit is available only through the explicit opt-in selection path.
     """
 
     try:

@@ -96,7 +96,7 @@ def test_read_observations_segments_a_real_reset_episode(
     assert boundary.starts_at == readiness.episodes[1].observations[0].review_time
     assert boundary.preceding_observation_at is not None
 
-    assert any("SLICE-07B" in warning for warning in readiness.warnings)
+    assert any("opt-in and sample-gated" in warning for warning in readiness.warnings)
     assert any(
         "reset_boundaries_detected" in warning for warning in readiness.warnings
     )
