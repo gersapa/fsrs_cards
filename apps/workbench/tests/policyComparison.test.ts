@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  buildCompareRequest,
+  DEFAULT_COMPARISON_POLICIES,
+  formatAttempts,
+  formatSeconds,
+  formatSigned,
+  formatTimePair,
+  formatUncertainty,
+  POLICY_LABELS,
+  summarizePolicyComparison,
+} from "../src/panels/examPlanner/PolicyComparisonSection";
+
+function policyResult(policy: string, recall: number) {
+  return {
+    policy,
+    status: "feasible",
+    weighted_recall: recall,
+    unweighted_recall: recall,
+    mean_terminal_recall: recall,
+    attempts_used: 10,
+    attempts_allowed: 100,
+    time_used_seconds: 300,
+    time_allowed_seconds: 600,
+    uncertainty: {
+      method: "paired_index",
+      sample_count: 10,
+      standard_error: 0.012,
+      ci_low: 0.7,
+      ci_high: 0.76,
+      level: 0.95,
+      paired: true,
+    },
+  };
+}
+
+describe("policy comparison model", () => {
+  it("maps the four policy results into labelled rows", () => {
+    const summary = summarizePolicyComparison({
+      policy_results: DEFAULT_COMPARISON_POLICIES.map((policy, index) =>
+        policyResult(policy, 0.7 + index / 100),
+      ),
+      comparisons: {
+        optimized_vs_regular: {
+          name: "optimized_vs_regular",
+          left: "FULLY_OPTIMIZED",
+          right: "REGULAR_FSRS",
+          difference: 0.031,
+          relative: 0.04,
+          uncertainty: {
+            method: "paired_index",
+            sample_count: 10,
+            standard_error: 0.005,
+            ci_low: 0.02,
+            ci_high: 0.042,
+            level: 0.95,
+            paired: true,
+          },
+        },
+      },
+    });
+
+    expect(summary.results).toHaveLength(4);
+    expect(summary.results.map((row) => row.policy)).toEqual([
+      ...DEFAULT_COMPARISON_POLICIES,
+    ]);
+    const [noReviews, regular] = summary.results;
+    expect(regular?.label).toBe("Regular FSRS");
+    expect(noReviews?.attemptsUsed).toBe(10);
+    expect(noReviews?.attemptsAllowed).toBe(100);
+    expect(noReviews?.standardError).toBe(0.012);
+    expect(summary.primary).toEqual({
+      difference: 0.031,
+      relative: 0.04,
+      standardError: 0.005,
+      ciLow: 0.02,
+      ciHigh: 0.042,
+    });
+  });
+
+  it("tolerates a missing or malformed payload", () => {
+    expect(summarizePolicyComparison(null)).toEqual({
+      results: [],
+      primary: null,
+    });
+    expect(summarizePolicyComparison({ policy_results: "nope" })).toEqual({
+      results: [],
+      primary: null,
+    });
+    expect(
+      summarizePolicyComparison({ policy_results: [{ policy: "" }] }),
+    ).toEqual({ results: [], primary: null });
+    expect(
+      summarizePolicyComparison({
+        policy_results: [],
+        comparisons: { optimized_vs_regular: { difference: null } },
+      }),
+    ).toEqual({ results: [], primary: null });
+  });
+
+  it("formats attempts, time, uncertainty, and signed differences", () => {
+    expect(formatAttempts(12, 100)).toBe("12 / 100");
+    expect(formatAttempts(12, null)).toBe("12 (no cap)");
+    expect(formatSeconds(45)).toBe("45 s");
+    expect(formatSeconds(300)).toBe("5.0 min");
+    expect(formatSeconds(null)).toBe("—");
+    expect(formatTimePair(300, 600)).toBe("5.0 min / 10.0 min");
+    expect(formatTimePair(null, null)).toBe("—");
+    expect(formatUncertainty(0.012, 0.7, 0.76)).toBe(
+      "SE 0.012 · 95% CI 0.700 to 0.760",
+    );
+    expect(formatUncertainty(null, null, null)).toBe("—");
+    expect(formatSigned(0.031)).toBe("+0.031");
+    expect(formatSigned(-0.012)).toBe("-0.012");
+  });
+
+  it("builds a compare request from the planner form values", () => {
+    const body = buildCompareRequest({
+      examAt: "2026-12-07T09:00",
+      dailyAttemptCap: "250",
+      optimizer: "monte_carlo",
+      deckIds: ["deck-1"],
+    });
+
+    expect(body).not.toBeNull();
+    expect(body?.daily_attempt_cap).toBe(250);
+    expect(body?.optimizer).toBe("monte_carlo");
+    expect(body?.scope?.deck_ids).toEqual(["deck-1"]);
+    expect(body?.policies).toEqual([...DEFAULT_COMPARISON_POLICIES]);
+    expect(body?.evaluation_rollouts).toBe(10);
+    expect(body?.search_rollouts).toBe(1);
+    expect(body?.evaluation_seed).toBe(0);
+    expect(body).not.toHaveProperty("daily_time_cap_seconds");
+    expect(body).not.toHaveProperty("total_time_cap_seconds");
+    expect(buildCompareRequest({
+      examAt: "",
+      dailyAttemptCap: "250",
+      optimizer: "greedy",
+      deckIds: [],
+    })).toBeNull();
+  });
+
+  it("labels every policy identifier", () => {
+    for (const policy of DEFAULT_COMPARISON_POLICIES) {
+      expect(POLICY_LABELS[policy]).toBeTruthy();
+    }
+  });
+});

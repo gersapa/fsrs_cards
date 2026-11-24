@@ -21,10 +21,11 @@ deck.
 ## Study Mode
 
 The mode control above the deck tree shows **SRS optimized**, which follows the
-FSRS due queues, or **Exam optimized** when a fresh exam plan has an action for
-today. Choosing Exam starts or resumes an optimizer session from today's plan.
-If the plan is missing, stale, has no actions today, or its budget is used, the
-normal due queue starts instead and the status bar explains why.
+FSRS due queues, or **Exam optimized** when an exam plan exists. Choosing Exam
+starts or resumes an optimizer session from today's plan; the first start
+refreshes a stale, empty-for-today, or exhausted plan once, and a study-day change
+rolls over to the new day's plan. If the refresh fails, the normal due queue
+starts and the status bar explains why.
 
 ## Deck table
 

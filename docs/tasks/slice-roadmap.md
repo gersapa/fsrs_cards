@@ -7,14 +7,18 @@ date: "2026-11-23"
 
 # Slice Roadmap and Handoff
 
-## Current work — Exam optimizer completion program
+## Current work — Exam optimizer completion delivered
 
-- **2026-11-23 — Exam optimizer completion, parallel phase.** Phase 0 fixes the contracts
-  (ADRs 0181–0184) and opens four concurrent workstreams: **A** cadence/rollover and session
-  budget, **B** planner scenario controls and time budgets, **C** read-only four-policy
-  comparison, and **D** calibration readiness. The shared plan, owned paths, and integration
-  order are in [the parallel plan](exam-optimizer-parallel-plan.md). Item 6 (hosted
-  PostgreSQL all-attempt ledger) follows A as its own migration-bearing slice.
+- **2026-11-23 — Exam optimizer completion (ADRs 0181–0184).** Four tracks delivered:
+  **A** cadence/rollover and typed session budget
+  ([record](slices/2026-11-23-optimizer-cadence.md)); **B** planner scenario controls with
+  review-time caps hidden per optimizer ADR-0015/0034
+  ([record](slices/2026-11-23-planner-scenario-controls.md)); **C** read-only four-policy
+  comparison ([record](slices/2026-11-23-four-policy-comparison.md)); **D** calibration
+  readiness ([record](slices/2026-11-23-calibration-readiness.md)). The contract was
+  regenerated; backend 1296 passed / 7 skipped and the frontend gate pass. The shared plan
+  and integration order are in [the parallel plan](exam-optimizer-parallel-plan.md). Item 6
+  (hosted PostgreSQL all-attempt ledger) remains a separate migration-bearing slice.
 - **2026-11-23 — Reset-safe review sequences (ADR 0180).** Fixes F-01: after
   `Reset Cards… (Forget)`, the next review reused sequence 0 and hit the
   `(user_id, card_id, sequence)` unique index. The SQL review-log repository now allocates

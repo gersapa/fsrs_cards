@@ -32,6 +32,7 @@ from fsrs_cards_api.modules.sessions.models import (
     SessionState,
     StartSessionCommand,
 )
+from fsrs_cards_api.modules.sessions.schemas import optimizer_budget_out
 from fsrs_cards_api.modules.sessions.service import SessionService
 
 DETERMINISTIC = SessionSettings(randomization_mode="off")
@@ -150,6 +151,12 @@ def test_optimizer_session_api_accepts_the_plan(
     assert body["session"]["mode"] == "optimizer"
     assert body["items"]
     assert {item["source_kind"] for item in body["items"]} == {"optimizer"}
+    budget = body["session"]["optimizer_budget"]
+    assert budget["plan_id"] == str(record.plan_id)
+    assert budget["attempt_cap"] == 100
+    assert budget["attempts_used"] == 0
+    assert budget["remaining"] == 100
+    assert budget["study_day"]
 
 
 def test_optimizer_session_follows_today_plan_order(
@@ -216,6 +223,60 @@ def test_optimizer_session_falls_back_without_a_plan(
 
     assert state.session.mode == "normal"
     assert state.session.coverage_json["optimizer_fallback"] == "no_plan"
+    assert optimizer_budget_out(state.session) is None
+
+
+def test_optimizer_session_budget_tracks_reviews(
+    context: AppContext,
+    content: ContentService,
+    user: object,
+    reviews: ReviewSubmissionService,
+    client,
+) -> None:
+    deck = _deck(content, user)
+    for index in range(2):
+        _review_card(
+            context,
+            content,
+            user,
+            deck.id,
+            f"Tracked {index}",
+            due=NOW - timedelta(minutes=1),
+        )
+    record = _plan(context, user, deck.id, daily_attempt_cap=10)
+    started = client.post(
+        "/v1/sessions",
+        json={
+            "optimizer": True,
+            "filtered": False,
+            "allow_ahead": False,
+            "start_ahead": False,
+            "ahead_horizon_days": 1,
+        },
+    )
+    assert started.status_code == 201, started.text
+    body = started.json()
+    session_id = UUID(body["session"]["session_id"])
+    budget = body["session"]["optimizer_budget"]
+    assert budget["plan_id"] == str(record.plan_id)
+    assert budget["attempts_used"] == 0
+    assert budget["remaining"] == 10
+
+    reviews.submit(
+        user,  # type: ignore[arg-type]
+        SubmitReviewCommand(
+            session_id=session_id,
+            card_id=UUID(body["items"][0]["card_id"]),
+            rating=3,
+        ),
+    )
+
+    refreshed = client.get(f"/v1/sessions/{session_id}")
+    assert refreshed.status_code == 200, refreshed.text
+    updated = refreshed.json()["session"]
+    assert updated["optimizer_budget"]["attempts_used"] == 1
+    assert updated["optimizer_budget"]["remaining"] == 9
+    assert updated["settings"]["optimizer"]["attempts_used"] == 1
 
 
 def test_optimizer_session_unknown_plan_is_not_found(

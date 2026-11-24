@@ -56,154 +56,7 @@ name a different integrator for that file.
 
 ## Active workstreams
 
-### WS-2026-11-23-optimizer-integrator
-
-- **Slice:** Exam optimizer parallel integration — Phase 0 contracts and shared files
-- **Owner:** fsrs-cards-integrator
-- **Status:** active
-- **Integrator:** fsrs-cards-integrator
-- **Owned paths (write):**
-  - `docs/contracts/openapi.v1.json`
-  - `packages/api-client/src/generated/schema.d.ts`
-  - `packages/api-client/src/client.ts`
-  - `apps/api/src/fsrs_cards_api/app_factory.py`
-  - `apps/api/src/fsrs_cards_api/composition.py`
-  - `docs/tasks/ownership.md`
-  - `docs/tasks/slice-roadmap.md`
-  - `docs/tasks/delivered-log.md`
-  - `docs/README.md`
-  - `docs/decisions/README.md`
-  - `docs/tasks/exam-optimizer-parallel-plan.md`
-  - `apps/api/tests/architecture/`
-- **Shared files needed (no write):** none
-- **Scoped verification:**
-  - `pnpm openapi:export && pnpm client:generate && pnpm client:typecheck && pnpm client:test`
-  - `pnpm docs:generate && pnpm docs:check`
-  - `pnpm ci:backend`
-  - `pnpm ci:frontend`
-- **Integration request:** integrates A–D in order and owns the contract regeneration, router
-  registration, docs indexes, roadmap, and final gates.
-
-### WS-2026-11-23-optimizer-cadence
-
-- **Slice:** Optimizer cadence, day rollover, and session budget (ADR 0181)
-- **Owner:** fsrs-cards-optimizer-cadence
-- **Status:** active
-- **Integrator:** fsrs-cards-integrator
-- **Owned paths (write):**
-  - `apps/api/src/fsrs_cards_api/modules/sessions/service.py`
-  - `apps/api/src/fsrs_cards_api/modules/sessions/schemas.py`
-  - `apps/api/src/fsrs_cards_api/modules/sessions/api.py`
-  - `apps/api/src/fsrs_cards_api/modules/reviews/service.py`
-  - `apps/workbench/src/shell/StudyModeHeader.tsx`
-  - `apps/workbench/src/shell/studyModePlan.ts`
-  - `apps/workbench/src/panels/examPlanner/SessionBudget.tsx`
-  - `apps/api/tests/integration/sessions/test_optimizer_sessions.py`
-  - `apps/api/tests/integration/sessions/test_optimizer_rollover.py`
-  - `apps/workbench/tests/studyModePlan.test.ts`
-  - `apps/workbench/e2e/study-mode.spec.ts`
-- **Shared files needed (no write):**
-  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-integrator
-  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-integrator
-  - `packages/api-client/src/client.ts` — integrator: fsrs-cards-integrator
-  - `apps/workbench/src/panels/examPlanner/ExamPlannerPanel.tsx` — integrator: fsrs-cards-integrator
-  - `docs/tasks/ownership.md` — integrator: fsrs-cards-integrator
-  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-integrator
-  - `docs/tasks/delivered-log.md` — integrator: fsrs-cards-integrator
-- **Scoped verification:**
-  - `cd apps/api && uv run pytest tests/integration/sessions tests/architecture -q`
-  - `cd apps/api && uv run ruff check . && uv run mypy src`
-  - `pnpm workbench:typecheck`
-  - `pnpm --filter @fsrs-cards/workbench exec vitest run tests/studyModePlan.test.ts`
-  - `pnpm --filter @fsrs-cards/workbench exec playwright test e2e/study-mode.spec.ts`
-- **Integration request:** one typed `optimizer_budget` field on `SessionSummaryOut`, no new
-  route; the shell performs one rolling replan and one rollover attempt on start.
-
-### WS-2026-11-23-optimizer-controls
-
-- **Slice:** Planner scenario controls and time budgets (ADR 0182)
-- **Owner:** fsrs-cards-optimizer-controls
-- **Status:** active
-- **Integrator:** fsrs-cards-integrator
-- **Owned paths (write):**
-  - `apps/api/src/fsrs_cards_api/modules/exam_planning/schemas.py`
-  - `apps/api/src/fsrs_cards_api/modules/exam_planning/models.py`
-  - `apps/api/src/fsrs_cards_api/modules/exam_planning/api.py`
-  - `apps/api/src/fsrs_cards_api/modules/exam_planning/service.py`
-  - `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/scenario.py`
-  - `apps/api/tests/integration/exam_planning/`
-  - `apps/workbench/src/panels/examPlanner/examPlannerModel.ts`
-  - `apps/workbench/src/panels/examPlanner/ExamPlannerPanel.tsx`
-  - `apps/workbench/src/panels/examPlanner/ExamPlannerPanel.module.css`
-  - `apps/workbench/tests/examPlannerModel.test.ts`
-  - `apps/workbench/e2e/exam-planner.spec.ts`
-  - `docs/help/exam-planner.md`
-- **Shared files needed (no write):**
-  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-integrator
-  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-integrator
-  - `packages/api-client/src/client.ts` — integrator: fsrs-cards-integrator
-  - `docs/tasks/ownership.md` — integrator: fsrs-cards-integrator
-  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-integrator
-  - `docs/tasks/delivered-log.md` — integrator: fsrs-cards-integrator
-- **Scoped verification:**
-  - `cd apps/api && uv run pytest tests/integration/exam_planning tests/architecture -q`
-  - `cd apps/api && uv run ruff check . && uv run mypy src`
-  - `pnpm workbench:typecheck`
-  - `pnpm --filter @fsrs-cards/workbench exec vitest run tests/examPlannerModel.test.ts`
-  - `pnpm --filter @fsrs-cards/workbench exec playwright test e2e/exam-planner.spec.ts`
-- **Integration request:** request-field additions only; no schema or migration; the contract
-  regenerates in the integration window.
-
-### WS-2026-11-23-optimizer-compare
-
-- **Slice:** Four-policy comparison surface (ADR 0183)
-- **Owner:** fsrs-cards-optimizer-compare
-- **Status:** active
-- **Integrator:** fsrs-cards-integrator
-- **Owned paths (write):**
-  - `apps/api/src/fsrs_cards_api/modules/exam_compare/`
-  - `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/comparison.py`
-  - `apps/api/tests/integration/exam_compare/`
-  - `apps/workbench/src/panels/examPlanner/PolicyComparisonSection.tsx`
-  - `apps/workbench/src/panels/examPlanner/PolicyComparisonSection.module.css`
-  - `apps/workbench/tests/policyComparison.test.ts`
-  - `apps/workbench/e2e/exam-compare.spec.ts`
-- **Shared files needed (no write):**
-  - `apps/api/src/fsrs_cards_api/app_factory.py` — integrator: fsrs-cards-integrator
-  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-integrator
-  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-integrator
-  - `packages/api-client/src/client.ts` — integrator: fsrs-cards-integrator
-  - `apps/workbench/src/panels/examPlanner/ExamPlannerPanel.tsx` — integrator: fsrs-cards-integrator
-  - `docs/help/exam-planner.md` — integrator: fsrs-cards-integrator
-  - `docs/tasks/ownership.md` — integrator: fsrs-cards-integrator
-  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-integrator
-  - `docs/tasks/delivered-log.md` — integrator: fsrs-cards-integrator
-- **Scoped verification:**
-  - `cd apps/api && uv run pytest tests/integration/exam_compare tests/architecture -q`
-  - `cd apps/api && uv run ruff check . && uv run mypy src`
-  - `pnpm workbench:typecheck`
-  - `pnpm --filter @fsrs-cards/workbench exec vitest run tests/policyComparison.test.ts`
-  - `pnpm --filter @fsrs-cards/workbench exec playwright test e2e/exam-compare.spec.ts`
-- **Integration request:** register the new router in `app_factory.py` and add the one-line
-  section import to the planner pane; the route is read-only and never persists.
-
-### WS-2026-11-23-optimizer-calibration
-
-- **Slice:** Read-only calibration readiness report (ADR 0184)
-- **Owner:** fsrs-cards-optimizer-calibration
-- **Status:** active
-- **Integrator:** fsrs-cards-integrator
-- **Owned paths (write):**
-  - `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/observations.py`
-  - `apps/api/scripts/calibrate_exam_model.py`
-  - `apps/api/tests/integration/exam_optimizer/`
-  - `apps/api/tests/unit/exam_optimizer/`
-- **Shared files needed (no write):** none
-- **Scoped verification:**
-  - `cd apps/api && uv run pytest tests/integration/exam_optimizer tests/unit -q`
-  - `cd apps/api && uv run ruff check . && uv run mypy src`
-- **Integration request:** read-only observation builder and script; no API, schema, or
-  shared-file change. Real fitting stays refused by the optimizer until SLICE-07B.
+None.
 
 ## Shared files and the integrator
 
@@ -256,6 +109,158 @@ release gate, not a per-session requirement.
 release sequence remain the integration baseline.
 
 ## Closed workstreams
+
+### WS-2026-11-23-optimizer-integrator
+
+- **Slice:** Exam optimizer parallel integration — Phase 0 contracts and shared files
+- **Owner:** fsrs-cards-integrator
+- **Status:** closed
+- **Integrator:** fsrs-cards-integrator
+- **Owned paths (write):**
+  - `docs/contracts/openapi.v1.json`
+  - `packages/api-client/src/generated/schema.d.ts`
+  - `packages/api-client/src/client.ts`
+  - `apps/api/src/fsrs_cards_api/app_factory.py`
+  - `apps/api/src/fsrs_cards_api/composition.py`
+  - `docs/tasks/ownership.md`
+  - `docs/tasks/slice-roadmap.md`
+  - `docs/tasks/delivered-log.md`
+  - `docs/README.md`
+  - `docs/decisions/README.md`
+  - `docs/tasks/exam-optimizer-parallel-plan.md`
+  - `apps/api/tests/architecture/`
+- **Shared files needed (no write):** none
+- **Scoped verification:**
+  - `pnpm openapi:export && pnpm client:generate && pnpm client:typecheck && pnpm client:test`
+  - `pnpm docs:generate && pnpm docs:check`
+  - `pnpm ci:backend`
+  - `pnpm ci:frontend`
+- **Integration request:** closed 2026-11-23. Integrated A–D in order, regenerated the
+  contract and client, registered the comparison router, applied the pane section, updated
+  the docs indexes and roadmap, and ran the full gates: `ci:backend` 1296 passed / 7 skipped
+  and `ci:frontend` pass. The optimizer pin move to `7373c40` follows as a separate commit.
+
+### WS-2026-11-23-optimizer-cadence
+
+- **Slice:** Optimizer cadence, day rollover, and session budget (ADR 0181)
+- **Owner:** fsrs-cards-optimizer-cadence
+- **Status:** closed
+- **Integrator:** fsrs-cards-integrator
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/modules/sessions/service.py`
+  - `apps/api/src/fsrs_cards_api/modules/sessions/schemas.py`
+  - `apps/api/src/fsrs_cards_api/modules/sessions/api.py`
+  - `apps/api/src/fsrs_cards_api/modules/reviews/service.py`
+  - `apps/workbench/src/shell/sidebar/StudyModeHeader.tsx`
+  - `apps/workbench/src/shell/studyModePlan.ts`
+  - `apps/workbench/src/shell/sidebar/SessionBudget.tsx`
+  - `apps/api/tests/integration/sessions/test_optimizer_sessions.py`
+  - `apps/api/tests/integration/sessions/test_optimizer_rollover.py`
+  - `apps/workbench/tests/studyModePlan.test.ts`
+  - `apps/workbench/e2e/study-mode.spec.ts`
+- **Shared files needed (no write):**
+  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-integrator
+  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-integrator
+  - `packages/api-client/src/client.ts` — integrator: fsrs-cards-integrator
+  - `apps/workbench/src/panels/examPlanner/ExamPlannerPanel.tsx` — integrator: fsrs-cards-integrator
+  - `docs/tasks/ownership.md` — integrator: fsrs-cards-integrator
+  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-integrator
+  - `docs/tasks/delivered-log.md` — integrator: fsrs-cards-integrator
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/integration/sessions tests/architecture -q`
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `pnpm workbench:typecheck`
+  - `pnpm --filter @fsrs-cards/workbench exec vitest run tests/studyModePlan.test.ts`
+  - `pnpm --filter @fsrs-cards/workbench exec playwright test e2e/study-mode.spec.ts`
+- **Integration request:** one typed `optimizer_budget` field on `SessionSummaryOut`, no new
+  route; the shell performs one rolling replan and one rollover attempt on start.
+
+### WS-2026-11-23-optimizer-controls
+
+- **Slice:** Planner scenario controls and the time-cap boundary (ADR 0182)
+- **Owner:** fsrs-cards-optimizer-controls
+- **Status:** closed
+- **Integrator:** fsrs-cards-integrator
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/modules/exam_planning/schemas.py`
+  - `apps/api/src/fsrs_cards_api/modules/exam_planning/models.py`
+  - `apps/api/src/fsrs_cards_api/modules/exam_planning/api.py`
+  - `apps/api/src/fsrs_cards_api/modules/exam_planning/service.py`
+  - `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/scenario.py`
+  - `apps/api/tests/integration/exam_planning/`
+  - `apps/workbench/src/panels/examPlanner/examPlannerModel.ts`
+  - `apps/workbench/src/panels/examPlanner/ExamPlannerPanel.tsx`
+  - `apps/workbench/src/panels/examPlanner/ExamPlannerPanel.module.css`
+  - `apps/workbench/tests/examPlannerModel.test.ts`
+  - `apps/workbench/e2e/exam-planner.spec.ts`
+  - `docs/help/exam-planner.md`
+- **Shared files needed (no write):**
+  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-integrator
+  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-integrator
+  - `packages/api-client/src/client.ts` — integrator: fsrs-cards-integrator
+  - `docs/tasks/ownership.md` — integrator: fsrs-cards-integrator
+  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-integrator
+  - `docs/tasks/delivered-log.md` — integrator: fsrs-cards-integrator
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/integration/exam_planning tests/architecture -q`
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `pnpm workbench:typecheck`
+  - `pnpm --filter @fsrs-cards/workbench exec vitest run tests/examPlannerModel.test.ts`
+  - `pnpm --filter @fsrs-cards/workbench exec playwright test e2e/exam-planner.spec.ts`
+- **Integration request:** request-field additions only; review-time caps stay hidden per
+  optimizer ADR-0015/0034; no schema or migration; the contract regenerates in the integration
+  window.
+
+### WS-2026-11-23-optimizer-compare
+
+- **Slice:** Four-policy comparison surface (ADR 0183)
+- **Owner:** fsrs-cards-optimizer-compare
+- **Status:** closed
+- **Integrator:** fsrs-cards-integrator
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/modules/exam_compare/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/comparison.py`
+  - `apps/api/tests/integration/exam_compare/`
+  - `apps/workbench/src/panels/examPlanner/PolicyComparisonSection.tsx`
+  - `apps/workbench/src/panels/examPlanner/PolicyComparisonSection.module.css`
+  - `apps/workbench/tests/policyComparison.test.ts`
+  - `apps/workbench/e2e/exam-compare.spec.ts`
+- **Shared files needed (no write):**
+  - `apps/api/src/fsrs_cards_api/app_factory.py` — integrator: fsrs-cards-integrator
+  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-integrator
+  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-integrator
+  - `packages/api-client/src/client.ts` — integrator: fsrs-cards-integrator
+  - `apps/workbench/src/panels/examPlanner/ExamPlannerPanel.tsx` — integrator: fsrs-cards-integrator
+  - `docs/help/exam-planner.md` — integrator: fsrs-cards-integrator
+  - `docs/tasks/ownership.md` — integrator: fsrs-cards-integrator
+  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-integrator
+  - `docs/tasks/delivered-log.md` — integrator: fsrs-cards-integrator
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/integration/exam_compare tests/architecture -q`
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `pnpm workbench:typecheck`
+  - `pnpm --filter @fsrs-cards/workbench exec vitest run tests/policyComparison.test.ts`
+  - `pnpm --filter @fsrs-cards/workbench exec playwright test e2e/exam-compare.spec.ts`
+- **Integration request:** register the new router in `app_factory.py` and add the one-line
+  section import to the planner pane; the route is read-only and never persists.
+
+### WS-2026-11-23-optimizer-calibration
+
+- **Slice:** Read-only calibration readiness report (ADR 0184)
+- **Owner:** fsrs-cards-optimizer-calibration
+- **Status:** closed
+- **Integrator:** fsrs-cards-integrator
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/observations.py`
+  - `apps/api/scripts/calibrate_exam_model.py`
+  - `apps/api/tests/integration/exam_optimizer/`
+  - `apps/api/tests/unit/exam_optimizer/`
+- **Shared files needed (no write):** none
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/integration/exam_optimizer tests/unit -q`
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+- **Integration request:** read-only observation builder and script; no API, schema, or
+  shared-file change. Real fitting stays refused by the optimizer until SLICE-07B.
 
 ### WS-2026-11-23-reset-sequences
 

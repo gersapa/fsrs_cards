@@ -985,6 +985,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/exam-plans/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compare Exam Policies */
+        post: operations["compare_exam_policies_v1_exam_plans_compare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/exam-plans/latest": {
         parameters: {
             query?: never;
@@ -4477,6 +4494,65 @@ export interface components {
              */
             kind: "collection";
         };
+        /**
+         * CompareExamPoliciesSchema
+         * @description The plan request fields the comparison supports, plus sampling.
+         *
+         *     Review-time caps are unsupported by the optimizer contract (ADR-0015/0034),
+         *     so the comparison request deliberately omits them.
+         */
+        CompareExamPoliciesSchema: {
+            /** Allowed Study Dates */
+            allowed_study_dates?: string[] | null;
+            /** Blackout Dates */
+            blackout_dates?: string[];
+            /**
+             * Daily Attempt Cap
+             * @default 500
+             */
+            daily_attempt_cap: number | null;
+            /** Daily Attempt Caps */
+            daily_attempt_caps?: {
+                [key: string]: number;
+            } | null;
+            /**
+             * Evaluation Rollouts
+             * @default 10
+             */
+            evaluation_rollouts: number;
+            /**
+             * Evaluation Seed
+             * @default 0
+             */
+            evaluation_seed: number;
+            /**
+             * Exam At
+             * Format: date-time
+             */
+            exam_at: string;
+            /**
+             * Optimizer
+             * @default greedy
+             * @enum {string}
+             */
+            optimizer: "greedy" | "monte_carlo";
+            /** Plan Start At */
+            plan_start_at?: string | null;
+            /** Policies */
+            policies?: string[];
+            /** Scenario Id */
+            scenario_id?: string | null;
+            scope?: components["schemas"]["ExamPlanScopeSchema"];
+            /**
+             * Search Rollouts
+             * @default 1
+             */
+            search_rollouts: number;
+            /** Search Seed */
+            search_seed?: number | null;
+            /** Total Attempt Cap */
+            total_attempt_cap?: number | null;
+        };
         /** CreateBackupSchema */
         CreateBackupSchema: {
             /**
@@ -4506,6 +4582,10 @@ export interface components {
              * @default 500
              */
             daily_attempt_cap: number | null;
+            /** Daily Attempt Caps */
+            daily_attempt_caps?: {
+                [key: string]: number;
+            } | null;
             /**
              * Exam At
              * Format: date-time
@@ -5053,7 +5133,7 @@ export interface components {
             exclude_card_ids?: string[];
             /**
              * Include New Cards
-             * @default true
+             * @default false
              */
             include_new_cards: boolean;
             /** Preset Ids */
@@ -7047,6 +7127,22 @@ export interface components {
             /** Text */
             text?: string | null;
         };
+        /**
+         * OptimizerSessionBudgetOut
+         * @description The typed attempt budget an optimizer session enforces.
+         */
+        OptimizerSessionBudgetOut: {
+            /** Attempt Cap */
+            attempt_cap: number;
+            /** Attempts Used */
+            attempts_used: number;
+            /** Plan Id */
+            plan_id: string | null;
+            /** Remaining */
+            remaining: number;
+            /** Study Day */
+            study_day: string;
+        };
         /** OptionInputSchema */
         OptionInputSchema: {
             /**
@@ -7152,6 +7248,25 @@ export interface components {
             today: string;
             /** Total Time Ms */
             total_time_ms: number;
+        };
+        /** PolicyComparisonOut */
+        PolicyComparisonOut: {
+            /** Payload */
+            payload: {
+                [key: string]: unknown;
+            };
+            /** Policies */
+            policies: string[];
+            /** Primary Comparison */
+            primary_comparison: string;
+            /** Run Id */
+            run_id: string;
+            /** Scenario Id */
+            scenario_id: string;
+            /** Snapshot Fingerprint */
+            snapshot_fingerprint: string;
+            /** Warnings */
+            warnings: string[];
         };
         /** PrepareProfileDeleteSchema */
         PrepareProfileDeleteSchema: {
@@ -8515,6 +8630,7 @@ export interface components {
             ended_reason: string | null;
             /** Mode */
             mode: string;
+            optimizer_budget?: components["schemas"]["OptimizerSessionBudgetOut"] | null;
             /**
              * Queue As Of
              * Format: date-time
@@ -11150,6 +11266,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExamPlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_exam_policies_v1_exam_plans_compare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompareExamPoliciesSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyComparisonOut"];
                 };
             };
             /** @description Validation Error */

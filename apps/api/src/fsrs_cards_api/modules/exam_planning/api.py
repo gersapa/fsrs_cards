@@ -43,6 +43,7 @@ def create_exam_plan(
         scenario_id=payload.scenario_id,
         daily_attempt_cap=payload.daily_attempt_cap,
         total_attempt_cap=payload.total_attempt_cap,
+        daily_attempt_caps=payload.daily_attempt_caps,
         allowed_study_dates=(
             None
             if payload.allowed_study_dates is None

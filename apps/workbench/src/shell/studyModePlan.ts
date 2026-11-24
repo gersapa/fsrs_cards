@@ -14,20 +14,68 @@ const FALLBACK_TEXT: Record<string, string> = {
     "The plan is not actionable. Replan in Exam planner.",
   plan_cards_unavailable:
     "The planned cards are no longer available. The normal queue started instead.",
+  optimizer_refresh_failed:
+    "The exam plan could not refresh. The normal queue started instead.",
+  optimizer_rollover_failed:
+    "The exam plan could not refresh after the study day changed. The normal queue started instead.",
 };
 
+/** The free-text session end reason for a day-boundary rollover (ADR 0181). */
+export const OPTIMIZER_ROLLOVER_REASON = "optimizer_rollover";
+
+export type ExamPlanRefreshReason = "stale" | "no_action" | "budget_exhausted";
+
+/**
+ * Why starting Exam optimized should refresh the plan once, or ``null`` when
+ * the latest plan is fresh, actionable, and still has attempts left.
+ */
+export function planRefreshReason(
+  plan: ExamPlanOut | null,
+): ExamPlanRefreshReason | null {
+  if (!plan) {
+    return null;
+  }
+  if (plan.stale) {
+    return "stale";
+  }
+  if (plan.budget?.remaining === 0) {
+    return "budget_exhausted";
+  }
+  if (!plan.next_action) {
+    return "no_action";
+  }
+  return null;
+}
+
+export function needsPlanRefresh(plan: ExamPlanOut | null): boolean {
+  return planRefreshReason(plan) !== null;
+}
+
+/**
+ * A plan must exist to start (a refresh needs an id). An existing plan that is
+ * stale, empty for today, or out of attempts is still startable: the header
+ * performs exactly one rolling replan before the session starts.
+ */
 export function examModeReady(
   plan: ExamPlanOut | null,
   activeOptimizer = false,
 ): boolean {
-  if (activeOptimizer) {
-    return true;
+  return activeOptimizer || plan !== null;
+}
+
+export function refreshHint(reason: ExamPlanRefreshReason): string {
+  switch (reason) {
+    case "stale":
+      return "Plan is stale. Starting refreshes it once.";
+    case "budget_exhausted":
+      return "Today's attempt budget is used. Starting refreshes it once.";
+    case "no_action":
+      return "The plan has no actions for today. Starting refreshes it once.";
   }
-  if (!plan || plan.stale || !plan.next_action) {
-    return false;
-  }
-  const remaining = plan.budget?.remaining;
-  return remaining === null || remaining === undefined || remaining > 0;
+}
+
+export function rolloverHint(): string {
+  return "The study day changed. Refreshing today's exam plan once…";
 }
 
 export function examModeDescription(
@@ -41,13 +89,11 @@ export function examModeDescription(
   if (!plan) {
     return loaded ? "Create an exam plan first." : "Checking the latest exam plan…";
   }
-  if (plan.stale) {
-    return "Plan is stale. Replan in Exam planner.";
+  const reason = planRefreshReason(plan);
+  if (reason) {
+    return refreshHint(reason);
   }
-  if (plan.next_action) {
-    return "Today's plan order, with the optimizer attempt budget.";
-  }
-  return "The plan has no actions for today.";
+  return "Today's plan order, with the optimizer attempt budget.";
 }
 
 export function fallbackText(reason: unknown): string {

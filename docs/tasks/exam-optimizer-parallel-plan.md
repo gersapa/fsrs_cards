@@ -11,16 +11,38 @@ date: "2026-11-23"
 - **Process:** [SDLC governance](../SDLC-GOVERNANCE.md) and
   [Workstream ownership](ownership.md) (ADR 0138).
 - **ADRs:** [0181](../decisions/0181-optimizer-cadence-and-rollover.md),
-  [0182](../decisions/0182-planner-scenario-controls-and-time-budgets.md),
+  [0182](../decisions/0182-planner-scenario-controls-and-time-cap-boundary.md),
   [0183](../decisions/0183-four-policy-comparison-surface.md), and
   [0184](../decisions/0184-read-only-calibration-readiness.md).
+
+## Status
+
+- **2026-11-23:** Phase 0 contracts fixed and the four workstreams opened.
+- **Track D (calibration):** delivered in the working tree — `observations.py`, the
+  `calibrate_exam_model.py` script, and 21 passing unit/integration tests; import boundaries
+  pass. No shared-file change.
+- **Track B (controls):** delivered in the working tree — per-date/total attempt caps,
+  allowed/blackout dates, new-card default false, planner form and help; all review-time caps
+  removed. 41 backend tests, 11 workbench tests, and the exam-planner E2E pass. The per-date cap
+  map is accepted by the API; the pane exposes the scalar daily cap, total cap, dates, and scope.
+- **Track C (comparison):** delivered in the working tree — new `exam_compare` module and
+  read-only `POST /v1/exam-plans/compare`, adapter re-export, comparison pane section, and 37
+  passing backend tests; full mypy is clean. The router, pane section, OpenAPI, generated
+  client, and `compareExamPolicies` method are integrated.
+- **Track A (cadence):** delivered in the working tree — typed `optimizer_budget`, one-refresh
+  start, day rollover, `SessionBudget` in the shell, and passing sessions/Vitest/E2E checks.
+- **Integration:** the contract is regenerated and the client applied; `ci:backend` (1296
+  passed, 7 skipped) and `ci:frontend` pass. Final commit, pin move, and Playwright gate
+  remain.
+- **Correction:** app ADR-0182 was corrected for optimizer ADR-0015/0034; review-time caps are
+  hidden and Track B was redirected before integration.
 
 ## Tracks
 
 | Track | Scope | ADR | Owned paths (write) |
 |---|---|---|---|
-| **A — cadence** | One-refresh start, day rollover, typed session budget, queue preview | 0181 | `modules/sessions/service.py`, `modules/sessions/schemas.py`, `modules/sessions/api.py`, `infrastructure/reviews/service.py`; `apps/workbench/src/shell/StudyModeHeader.tsx`, `shell/studyModePlan.ts`; tests and E2E listed below |
-| **B — controls** | Per-date/total caps, allowed/blackout dates, time caps, new-card alignment, planner form | 0182 | `modules/exam_planning/` (schemas, models, api, service); `infrastructure/exam_optimizer/scenario.py`; `apps/workbench/src/panels/examPlanner/examPlannerModel.ts`, `ExamPlannerPanel.tsx`; tests and E2E |
+| **A — cadence** | One-refresh start, day rollover, typed session budget, queue preview | 0181 | `modules/sessions/service.py`, `modules/sessions/schemas.py`, `modules/sessions/api.py`, `infrastructure/reviews/service.py`; `apps/workbench/src/shell/sidebar/StudyModeHeader.tsx`, `shell/sidebar/SessionBudget.tsx`, `shell/studyModePlan.ts`; tests and E2E listed below |
+| **B — controls** | Per-date/total attempt caps, allowed/blackout dates, new-card alignment, planner form (review-time caps stay hidden) | 0182 | `modules/exam_planning/` (schemas, models, api, service); `infrastructure/exam_optimizer/scenario.py`; `apps/workbench/src/panels/examPlanner/examPlannerModel.ts`, `ExamPlannerPanel.tsx`; tests and E2E |
 | **C — comparison** | Read-only four-policy comparison route and pane section | 0183 | New `modules/exam_compare/`; new `infrastructure/exam_optimizer/comparison.py`; new `apps/workbench/src/panels/examPlanner/PolicyComparisonSection.tsx`; new tests |
 | **D — calibration** | Reset-safe observation builder and read-only readiness report | 0184 | New `infrastructure/exam_optimizer/observations.py`; new `apps/api/scripts/calibrate_exam_model.py`; new tests |
 
@@ -60,17 +82,20 @@ own slice.
 
   ```text
   daily_attempt_caps: dict[date, int] | None
-  daily_time_cap_seconds: int | None   # ge 0
-  total_time_cap_seconds: int | None   # ge 0
   ```
 
-  `include_new_cards` defaults to `false`; the adapter keeps
+  `total_attempt_cap`, `allowed_study_dates`, and `blackout_dates` already exist and are
+  exposed through the planner form. `include_new_cards` defaults to `false`; the adapter keeps
   `NewCardPolicy(mode="none")`. The control is documented as "the optimizer does not introduce
   new cards" and does not add a new policy.
-- `ExamPlanRequest` and `build_exam_scenario` pass the map and both time caps into
-  `ExamScenario`. `daily_attempt_caps` wins over `daily_attempt_cap` when present.
-- The plan view maps only fields the optimizer result exposes; time allowed/used is shown in
-  the comparison surface (C).
+- `ExamPlanRequest` and `build_exam_scenario` pass the per-date map into `ExamScenario`.
+  `daily_attempt_caps` wins over `daily_attempt_cap` when present.
+- **Review-time caps are hidden.** Per optimizer ADR-0015/0034, do not add
+  `daily_time_cap_seconds` or `total_time_cap_seconds` to the API, command, request, scenario,
+  planner form, or help. The optimizer's `work_unit_budget`/`deadline_seconds` are evaluation
+  budgets and are not part of this slice.
+- The plan view maps only fields the optimizer result exposes; time allowed/used, when shown in
+  the comparison surface, is labeled optimizer/evaluation time.
 
 ### C — comparison endpoint
 
@@ -128,6 +153,10 @@ Workstreams report the exact integration change instead of editing these files.
 7. Run `pnpm ci:backend` and `pnpm ci:frontend`; run the targeted Playwright specs for Study
    Mode, the exam planner, and the comparison section.
 8. Close the four workstreams, update the roadmap and slice records, commit, merge, and push.
+9. Re-verify the optimizer pin against the integrated app, then move
+   `FSRS_EXAM_OPTIMIZER_REF` to the verified commit and refresh `apps/api/uv.lock` with
+   `uv lock` if the optimizer version changed, together with the SDLC §9.2 update and the
+   app HEAD confirmation to the optimizer session for APP-PIN-01E.
 
 ## Scoped verification per track
 

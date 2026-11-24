@@ -18,7 +18,7 @@ class ExamPlanScopeSchema(BaseModel):
     deck_ids: list[UUID] = Field(default_factory=list)
     card_ids: list[UUID] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
-    include_new_cards: bool = True
+    include_new_cards: bool = False
     exclude_card_ids: list[UUID] = Field(default_factory=list)
 
 
@@ -30,6 +30,7 @@ class CreateExamPlanSchema(BaseModel):
         default=500, ge=0, le=MAX_DAILY_ATTEMPTS
     )
     total_attempt_cap: int | None = Field(default=None, ge=0)
+    daily_attempt_caps: dict[date, int] | None = None
     allowed_study_dates: list[date] | None = None
     blackout_dates: list[date] = Field(default_factory=list)
     optimizer: Literal["greedy", "monte_carlo"] = "greedy"

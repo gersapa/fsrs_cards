@@ -114,7 +114,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
-| Exam planner | Advisory optimizer plan: exam instant, daily attempt cap, optimizer/deck scope, create/replan/rolling replan, stale banner, next recommended card and today's budget, daily actions and attempts, recall predictions, warnings; never changes queues or scheduling state | implemented |
+| Exam planner | Advisory optimizer plan and read-only four-policy comparison: exam instant, daily and total attempt caps (per-date caps are API-only), allowed/blackout dates, optimizer/deck/preset/tag/card scope, create/replan/rolling replan, stale banner, next recommended card and today's budget, daily actions and attempts, recall predictions, warnings, and an on-demand comparison with uncertainty and evaluation time; never changes queues or scheduling state (ADRs 0175–0178, 0182–0183) | implemented |
 | Settings | category navigation, color themes, study days, presets, daily limits, priority labels, randomization defaults, capture shortcuts, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Media Library tag-suggestion controls, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
 | Import / Export | One file-first Import surface for auto-detected Tab/Pipe-delimited text, collection `.fsz`, deck `.fszd`, split sets, and UWorld `.fszc` v2, with preflight, destination, options, shared positional mapping, comma tag lists with quoting, source fill, staged atomic set import, progress/cancel, and a unified New/Updated/Skipped/Failed report with full-log download and Show in Browser; one five-format Export surface (`.fsz`, `.fszd`, notes table, cards table, `.fszc`) with a shared scope, format-specific options, live summary, save/progress/cancel, and a result banner | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
@@ -1268,10 +1268,12 @@ payloads carry IDs; panels fetch through their services.
   (Open Overview panel, New deck, Organize decks, Collapse all sections, Expand all
   sections, New/Learn/Due column toggles) on its right. Its menu is headed
   `STUDY MODE`; selecting a mode stores it under `fsrs-cards.study-mode.v1`. Exam mode is
-  enabled when the latest plan is fresh and has a today action, or when an optimizer session
-  is active; choosing it resumes an active session or starts one from the plan, and falls
-  back to the normal queue with a status hint when the plan is stale, empty, or out of budget
-  (ADR 0179). The action list has
+  enabled when an exam plan exists; choosing it resumes an active session or starts one from
+  the plan. On start it performs at most one rolling replan when the plan is stale, empty for
+  today, or out of budget, then starts; it shows used/allowed attempts and the next planned
+  cards, ends the session with `optimizer_rollover` when the study day changes, and falls
+  back to the normal queue with a status hint when the refresh fails (ADRs 0179, 0181). The
+  action list has
   **All decks** (whole-collection Overview, clears deck/tag selection), **Browser**
   (focus/open the Browser), **Search** (focus/open the Quick Search panel), and a disabled
   placeholder.

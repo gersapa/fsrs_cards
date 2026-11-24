@@ -221,6 +221,7 @@ class ReviewSubmissionService:
                 reviewed_at=review_at,
             ):
                 raise SessionItemNotPlanned(item.id)
+            optimizer_used: int | None = None
             if optimizer is not None and not _retry:
                 settings = uow.settings.get(user_id)
                 if settings is None:
@@ -236,6 +237,7 @@ class ReviewSubmissionService:
                 )
                 if used > optimizer.attempt_cap:
                     raise OptimizerBudgetExhausted()
+                optimizer_used = used
             if command.presentation_id is not None and not (
                 uow.presentation_links.link_review_log(
                     user_id,
@@ -247,16 +249,36 @@ class ReviewSubmissionService:
                 raise PresentationConflict("presentation could not be linked")
             session = uow.sessions.get(user_id, session_id)
             if session is not None and session.status == "active":
-                counts = uow.session_items.counts(user_id, session_id)
-                if counts.planned == 0:
+                settings_json = session.settings_json
+                attempts_updated = False
+                if optimizer_used is not None:
+                    # Keep the typed session budget's used counter current; the
+                    # cap check above remains the only enforcement point.
+                    updated_settings = dict(session.settings_json)
+                    raw = updated_settings.get("optimizer")
+                    if isinstance(raw, dict):
+                        metadata = dict(raw)
+                        metadata["attempts_used"] = optimizer_used
+                        updated_settings["optimizer"] = metadata
+                        settings_json = updated_settings
+                        attempts_updated = True
+                completed = uow.session_items.counts(user_id, session_id).planned == 0
+                if attempts_updated or completed:
                     uow.sessions.save(
                         user_id,
                         replace(
                             session,
-                            status="ended",
-                            ended_reason="completed",
-                            ended_at=review_at,
-                            updated_at=review_at,
+                            settings_json=settings_json,
+                            status="ended" if completed else session.status,
+                            ended_reason=(
+                                "completed" if completed else session.ended_reason
+                            ),
+                            ended_at=review_at if completed else session.ended_at,
+                            updated_at=(
+                                review_at
+                                if completed or attempts_updated
+                                else session.updated_at
+                            ),
                         ),
                     )
 

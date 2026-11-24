@@ -361,6 +361,7 @@ class ExamPlanService:
             exam_at=command.exam_at,
             plan_start_at=plan_start_at,
             daily_attempt_cap=command.daily_attempt_cap,
+            daily_attempt_caps=command.daily_attempt_caps,
             total_attempt_cap=command.total_attempt_cap,
             allowed_study_dates=command.allowed_study_dates,
             blackout_dates=command.blackout_dates,
@@ -558,7 +559,7 @@ def _request_from_payload(
                 UUID(value) for value in scope_payload.get("card_ids", [])
             ),
             tags=tuple(scope_payload.get("tags", [])),
-            include_new_cards=bool(scope_payload.get("include_new_cards", True)),
+            include_new_cards=bool(scope_payload.get("include_new_cards", False)),
             exclude_card_ids=tuple(
                 UUID(value) for value in scope_payload.get("exclude_card_ids", [])
             ),

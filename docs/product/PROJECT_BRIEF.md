@@ -91,8 +91,9 @@ date: "2026-10-31"
 FSRS Cards is a local-first, card-only spaced-repetition application for one learner per
 library. Hosted mode supports multiple accounts over PostgreSQL. It keeps Anki's separation
 between authored notes and scheduled cards and uses `fsrs-full` (import package `fsrs_core`)
-as the authoritative memory scheduler. Exam optimization is future work owned by the new
-`fsrs-exam-optimizer` library.
+as the authoritative memory scheduler. Exam optimization is provided by
+`fsrs-exam-optimizer` through a read-only adapter, an advisory plan store, and an explicit
+optimizer session.
 
 The desktop application is a VS Code-like workbench: activity bar, contextual sidebar,
 a single-pane dock with splits and detached panes, and a command palette. The same React
@@ -404,8 +405,8 @@ interval, fuzz, and daily limits. Presets are owned by `fsrs-full`.
 **Review log** — an append-only record of a real review. Logs are the replay source of
 truth for rescheduling and statistics.
 
-**Plan** — a future forecast produced by the new `fsrs-exam-optimizer`. No plan exists in
-the current product; any future plan never modifies cards or review logs.
+**Plan** — an immutable advisory forecast produced by `fsrs-exam-optimizer` and stored in
+`exam_plans`. A plan never modifies cards, `due`, or review logs.
 
 **Priority** — an app-owned ordering value from 1 (very low) to 5 (very high), default 3.
 It orders cards within a session; it never changes FSRS memory state. Percentiles are
@@ -600,13 +601,17 @@ Multiple Choice rules (ADRs 0046, 0050, and 0128):
   history stays append-only except the one-step undo (REQ-SESS-015) and the user-confirmed
   Recycle Bin purge (REQ-CONTENT-006); v1 uses soft deletion for content.
 
-## 6. Exam optimization (future)
+## 6. Exam optimization (advisory)
 
-Exam planning was retired with the `exam_revision` integration (ADR 0172). The new
-`fsrs-exam-optimizer` library will own deadline planning and work directly with
-`fsrs-full`; its requirements will be re-authored when the read-only planner pane is
-integrated. No plan endpoint, Planner pane, or plan-driven queue exists in the current
-product.
+`fsrs-exam-optimizer` owns deadline planning through a read-only adapter (ADR 0174). The app
+stores immutable advisory `exam_plans` snapshots (`/v1/exam-plans`, ADR 0175), supports
+manual and rolling replan (ADR 0176), staleness re-validation (ADR 0177), advisory fallback
+(ADR 0178), and an explicit optimizer session (ADR 0179). The planner controls cover
+per-date and total attempt caps, allowed and blackout study dates, and a no-new-cards policy
+(ADR 0182); review-time caps remain unsupported (optimizer ADR-0015/0034). A read-only
+four-policy comparison is available (ADR 0183), as is a read-only calibration readiness
+report (ADR 0184). No plan, comparison, or calibration path writes cards, `due`, or review
+logs.
 
 ### Simulation and forecasting
 
@@ -776,10 +781,13 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
   row; Undo restores an accidental unpin and Redo removes it again.
 - **REQ-SHELL-006 — Study Mode selector.** The Decks sidebar header shows the active
   Study Mode and opens a menu headed STUDY MODE with **SRS optimized** (default, always
-  available) and **Exam optimized** (visible but disabled). The selection persists in the
-  browser profile. Exam mode is dormant until the new exam optimizer ships.
-  Acceptance: SRS is the default; Exam is always disabled and explains that it is coming
-  soon; reload shows SRS; the Exam option never queries a plan endpoint.
+  available) and **Exam optimized** (enabled when an exam plan exists). Choosing Exam starts
+  or resumes an optimizer session from today's plan; the first start performs at most one
+  rolling replan when the plan is stale, empty for today, or out of budget, shows
+  used/allowed attempts, and rolls over on a study-day change. A failed refresh falls back to
+  the normal queue. The selection persists in the browser profile.
+  Acceptance: SRS is the default; Exam is enabled with a plan and explains the fallback when
+  refreshed; the header shows the budget; reload restores the selection.
 - **REQ-SHELL-007 — Decks action list and resizable sections.** The Decks sidebar presents
   **All decks**, **Browser**, **Search**, and a disabled placeholder, followed by four
   vertically stacked sections: Pinned and Decks (mandatory), Tags and Today (configurable,
