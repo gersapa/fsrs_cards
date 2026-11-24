@@ -83,8 +83,10 @@ note. Deleting a note moves it to the Recycle Bin. **Reschedule** is disabled fo
 new cards because the new-card limit introduces them.
 
 **Alt+B** buries the current card without opening the menu; it does the same as
-**Bury card** and advances the queue. See
-[Keyboard shortcuts](keyboard-shortcuts.md) for the other keys.
+**Bury card** and advances the queue. **E** opens the current note in the Notes
+editor, like **Edit note**; if a rating key is set to E, that key rates the card
+on the answer side instead. See [Keyboard shortcuts](keyboard-shortcuts.md) for
+the other keys.
 
 The flag button in the card footer sets a flag directly. **Priority** and
 **Retention** open their pickers inside the menu; retention shows **Inherit**

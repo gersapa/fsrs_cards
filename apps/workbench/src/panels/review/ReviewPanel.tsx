@@ -305,6 +305,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const displayKeyRef = useRef<string | null>(null);
   const nextCardRef = useRef<HTMLButtonElement | null>(null);
   const buryShortcutRef = useRef<() => void>(() => {});
+  const editNoteShortcutRef = useRef<() => void>(() => {});
   const typedInputRef = useRef<HTMLInputElement | null>(null);
   const itemRef = useRef<ReviewCardView | null>(null);
   // The pre-flight summary is shown on mount, whenever this pane becomes the
@@ -1311,6 +1312,89 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     cardInfo,
     deckOptionsOpen,
     rescheduleCard,
+    summaryOpen,
+  ]);
+
+  // E opens the current note for editing, matching Edit note in the card menu.
+  // A rating key configured as E keeps the key on the answer side.
+  editNoteShortcutRef.current = () => {
+    if (noteId) {
+      events.emit("note.editRequested", { noteId });
+    }
+  };
+  useEffect(() => {
+    if (!active || summaryOpen) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key.toLowerCase() !== "e" ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.repeat
+      ) {
+        return;
+      }
+      if (revealed && !paused) {
+        const taken = [1, 2, 3, 4].some(
+          (rating) => (ratingKeys[rating] ?? "").toLowerCase() === "e",
+        );
+        if (taken) {
+          return;
+        }
+      }
+      if (
+        busy ||
+        actionBusy ||
+        deckOptionsOpen ||
+        cardInfo ||
+        rescheduleCard ||
+        !noteId
+      ) {
+        return;
+      }
+      const targetNode = event.target instanceof Node ? event.target : null;
+      const root = reviewRootRef.current;
+      if (!root || !targetNode) {
+        return;
+      }
+      const owner = root.ownerDocument;
+      if (
+        !root.contains(targetNode) &&
+        targetNode !== owner.body &&
+        targetNode !== owner.documentElement
+      ) {
+        return;
+      }
+      const target = targetNode instanceof HTMLElement ? targetNode : null;
+      if (
+        target?.closest(
+          "input, textarea, select, audio, video, [contenteditable='true'], [role='dialog'], [role='menu']",
+        )
+      ) {
+        return;
+      }
+      if (owner.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      event.preventDefault();
+      editNoteShortcutRef.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    actionBusy,
+    active,
+    busy,
+    cardInfo,
+    deckOptionsOpen,
+    noteId,
+    paused,
+    ratingKeys,
+    rescheduleCard,
+    revealed,
     summaryOpen,
   ]);
 

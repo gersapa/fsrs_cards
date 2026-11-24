@@ -38,8 +38,9 @@ describe("keyboard shortcuts model", () => {
     expect(card.title).toBe("Card actions");
     expect(card.entries.map((entry) => entry.action)).toContain("Delete card");
     expect(card.entries.every((entry) => entry.keys === null)).toBe(true);
-    // Alt+B buries the card; burying the note stays unassigned.
+    // Editing the note is bound; burying the note stays unassigned.
     const note = sections.find((section) => section.id === "note")!;
+    expect(note.entries.find((entry) => entry.action === "Edit note")?.keys).toBe("E");
     expect(note.entries.find((entry) => entry.action === "Bury note")?.keys).toBeNull();
     const deckMedia = sections.find((section) => section.id === "deck-media")!;
     expect(deckMedia.entries.map((entry) => entry.action)).toContain("Deck options");

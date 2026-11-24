@@ -71,9 +71,10 @@ export function buildKeyboardShortcuts(
     {
       id: "note",
       title: "Note actions",
-      description: "Note menu actions that have no shortcut yet.",
+      description:
+        "Note menu actions. Edit note works during review; the rest are placeholders.",
       entries: [
-        planned("Edit note"),
+        { action: "Edit note", keys: "E", note: "while reviewing" },
         planned("Mark note"),
         planned("Bury note"),
         planned("Suspend note"),

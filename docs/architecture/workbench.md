@@ -984,7 +984,8 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   too. Delete note removes the whole note. Priority (1–5, highest first) and Retention
   (a card override in 80–95% or Inherit) are Card sub-views. The popover floats above the
   trigger and never reflows the card. Actions that remove the current card call the
-  session skip endpoint so the queue advances without a review log. `Edit note` emits
+  session skip endpoint so the queue advances without a review log. `Edit note` (or the
+  **E** key during review) emits
   `note.editRequested`; the shell focuses the Notes panel (opening it with a `noteId`
   config when absent). Card info shows `Due: New` and no Original due for a card that has
   never been studied.
@@ -1010,9 +1011,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   automation, Data & backups, Profile) that highlights the section in view and jumps to it
   on click, and a scrolling content column of card-style sections. **Keyboard shortcuts**
   lists the active bindings (Show answer, the configured rating keys, Next card, Alt+B for
-  Bury card, Escape to cancel a repetition) and groups the card, note, deck/media, and
-  assistant menu actions that have no binding yet as "Not assigned" placeholders; Alt+B is
-  the only new binding. Appearance offers 32 palettes in five picker sections: **Essentials**
+  Bury card, E for Edit note, Escape to cancel a repetition) and groups the card and
+  remaining note, deck/media, and assistant menu actions that have no binding yet as
+  "Not assigned" placeholders. Appearance offers 32 palettes in five picker sections: **Essentials**
   (System, Default Dark, Default Light), **Popular dark** (One Dark, Dracula, Catppuccin
   Mocha, Tokyo Night, Nord, Gruvbox Dark, Rosé Pine), **More dark** (Catppuccin Macchiato,
   Catppuccin Frappé, Rosé Pine Moon, Everforest Dark, Kanagawa, Night Owl, Ayu Mirage,

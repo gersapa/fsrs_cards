@@ -60,7 +60,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 194 accepted records, numbered 0001–0194.
+- [ADR index](decisions/README.md) — 195 accepted records, numbered 0001–0195.
 
 ## Online help
 
@@ -93,10 +93,12 @@ authority.
 
 ## Slice records
 
+- [Live optimizer queue refresh](tasks/slices/2026-11-24-live-optimizer-replan.md) — Refresh an active Exam optimized queue in place from a plan built off the session's budget anchor, with opt-in attempt and age triggers and no budget reset.
 - [Review bury shortcut and the keyboard shortcuts pane](tasks/slices/2026-11-24-keyboard-shortcuts-pane.md) — Bind Alt+B to bury the current review card and add a Settings → Keyboard shortcuts pane grouping active keys and the unassigned menu actions.
 - [Greedy v2 grade model and last_rating snapshot](tasks/slices/2026-11-24-greedy-v2-last-rating-repin.md) — Pass the selected grade model to both engines, populate learning cards' latest rating, remove the greedy-ignores-personalization warning, and pin the optimizer at the greedy_v2 release.
 - [Exam planner revision calendar](tasks/slices/2026-11-24-exam-planner-calendar.md) — Define the planner window with a revision start date and exam date, paint off days on a heatmap, expand weekday and day caps into a complete map, and cap the horizon at twelve months.
 - [Escape cancels an unrated repetition](tasks/slices/2026-11-24-escape-cancels-repetition.md) — Escape on the card cancels the current repetition from the question or answer side, resets the question side without writing a review, and does nothing after a rating or on the summary.
+- [Edit note shortcut during review](tasks/slices/2026-11-24-edit-note-shortcut.md) — Bind E during review to open the current note in the Notes editor, with a rating key set to E taking precedence on the answer side.
 - [Calibration export loading and stored grade models](tasks/slices/2026-11-24-calibration-export-model-store.md) — Load a local calibration observations export, fit the personalized grade model, store only aggregate model data with migration 0054, and let plans and comparisons reuse it by id.
 - [Strategy to active exam plan](tasks/slices/2026-11-23-strategy-active-plan.md) — Let a compared strategy become the active exam plan by re-evaluating it, superseding the previous plan, and keeping the policy through replans.
 - [Sibling pin reconciliation to optimizer SLICE-14 and fsrs-full 0.4.1](tasks/slices/2026-11-23-sibling-pin-0-4-1.md) — Move the app's audited sibling pins to optimizer 4dfc53c and fsrs-full 5e3910e (0.4.1), raise the dependency floor, and refresh the lock and CI variables.

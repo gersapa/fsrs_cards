@@ -31,8 +31,8 @@ guide.
 ## Keyboard shortcuts
 
 - **Active keys** — Show answer (Space/Enter), the rating keys from Study, Next
-  card after a rating (Space/Enter), **Alt+B** to bury the card, and Escape to
-  cancel the repetition.
+  card after a rating (Space/Enter), **Alt+B** to bury the card, **E** to edit
+  the note, and Escape to cancel the repetition.
 - **Placeholders** — the card, note, deck/media, and assistant actions that have
   no binding yet, grouped by title and shown as **Not assigned**. See
   [Keyboard shortcuts](keyboard-shortcuts.md).

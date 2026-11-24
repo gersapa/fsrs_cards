@@ -249,8 +249,10 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   placeholder classification of the card, note, deck/media, and assistant menu actions.
   Playwright `e2e/review-shortcuts.spec.ts` checks the rating-key bindings and
   Space/Enter, **Alt+B** burying the current card and advancing the queue (verified
-  through the card's burial endpoint), and Settings → Keyboard shortcuts listing the
-  active keys and the "Not assigned" placeholders in titled sections.
+  through the card's burial endpoint), **E** opening the current note in the Notes
+  editor with a rating key set to E winning on the answer side, and Settings →
+  Keyboard shortcuts listing the active keys and the "Not assigned" placeholders in
+  titled sections.
 - **Browse editor setting:** the editor-pane tests cover the closed default, the legacy
   stored open flag being ignored, and geometry-only persistence. Backend integration
   covers the `browser_settings` default, the nested `browser` PATCH, omitted fields keeping

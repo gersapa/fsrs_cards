@@ -216,3 +216,84 @@ test("Settings lists the active keys and classified placeholders", async ({
     "Explain this card",
   );
 });
+
+test("E opens the current note for editing during review", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Edit shortcut deck ${stamp}`);
+  const front = `Edit shortcut card ${stamp}`;
+  await createCard(request, deckId, front);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(front)).toBeVisible();
+  await page.keyboard.press("e");
+
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  const field = notes.getByRole("textbox", { name: "front" });
+  await expect(field).toBeVisible();
+  await expect
+    .poll(async () =>
+      field.evaluate(
+        (element) =>
+          (element as HTMLInputElement).value ?? element.textContent ?? "",
+      ),
+    )
+    .toContain(front);
+});
+
+test("a rating key set to E wins on the answer side", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Edit precedence deck ${stamp}`);
+  const front = `Edit precedence card ${stamp}`;
+  const card = await createCard(request, deckId, front);
+  await startSession(request, deckId);
+
+  const initial = (await (await request.get(`/v1/settings`)).json()) as {
+    version: number;
+  };
+  const seeded = await request.patch(`/v1/settings`, {
+    data: {
+      version: initial.version,
+      rating_keys: { "1": "1", "2": "2", "3": "e", "4": "4" },
+    },
+  });
+  expect(seeded.ok()).toBeTruthy();
+
+  try {
+    await page.goto("/");
+    await openActivityPanel(page, "Review", "Review");
+    const review = page.getByTestId("review-panel");
+    await expect(review.getByText(front)).toBeVisible();
+    await review.getByRole("button", { name: "Show answer" }).click();
+    await expect(review.getByRole("button", { name: /Good/ })).toBeVisible();
+    await page.keyboard.press("e");
+
+    await expect
+      .poll(async () => {
+        const response = await request.get(`/v1/cards/${card.cardId}/history`);
+        const logs = (await response.json()) as Array<{ rating: number }>;
+        return logs.length ? logs[logs.length - 1]!.rating : 0;
+      })
+      .toBe(3);
+    await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+  } finally {
+    const current = (await (await request.get(`/v1/settings`)).json()) as {
+      version: number;
+    };
+    await request.patch(`/v1/settings`, {
+      data: {
+        version: current.version,
+        rating_keys: { "1": "1", "2": "2", "3": "3", "4": "4" },
+      },
+    });
+  }
+});

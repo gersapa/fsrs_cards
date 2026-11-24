@@ -21,6 +21,7 @@ can be added to its section without reorganizing the page. Actions listed as
 | Rate Good | Space or Enter on the answer side |
 | Next card after a rating | Space or Enter during the graded-card pause |
 | Bury card | Alt+B |
+| Edit note | E (a rating key set to E wins on the answer side) |
 | Cancel the repetition | Escape |
 
 Rating keys are single characters and are kept with your profile. Change them
@@ -34,8 +35,8 @@ info, Forget card, Priority, Retention, and Delete card.
 
 ## Note actions
 
-Edit note, Mark note, Bury note, Suspend note, Create copy, Change note type, and
-Delete note are placeholders.
+**Edit note** is bound to **E** during review. Mark note, Bury note, Suspend
+note, Create copy, Change note type, and Delete note are placeholders.
 
 ## Deck and media
 
