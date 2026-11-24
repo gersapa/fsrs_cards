@@ -368,7 +368,7 @@ CI uses two sibling repositories. In the `fsrs_cards` GitHub repository set:
 | `FSRS_FULL_REPOSITORY` | variable | `gersapa/fsrs-full` |
 | `FSRS_FULL_REF` | variable | `5e3910e8d16143b6b9ff1358a2f7f4c55102a27b` (2026-11-23) |
 | `FSRS_EXAM_OPTIMIZER_REPOSITORY` | variable | `gersapa/fsrs-exam-optimizer` |
-| `FSRS_EXAM_OPTIMIZER_REF` | variable | `4dfc53c049c2fb877b58e67a4f7a81d9af77aa0e` (2026-11-23) |
+| `FSRS_EXAM_OPTIMIZER_REF` | variable | `7373c404de43b84b60484a94e685bc254c3586be` (2026-11-23) |
 | `SIBLING_REPOS_TOKEN` | secret | fine-grained PAT with **Contents: Read** on both siblings |
 
 The pinned SHAs are the audited commits. Update them deliberately and record the new values
@@ -383,8 +383,9 @@ not in a checked-in file. The frozen desktop backend must be rebuilt so its `_na
 extension includes the current native functions.
 
 The current `fsrs-exam-optimizer` pin is
-`4dfc53c049c2fb877b58e67a4f7a81d9af77aa0e` (SLICE-14 fuzz sensitivity preview; ADR-0031's
-`fsrs-full>=0.4.1,<0.5` floor; `py.typed` since SLICE-10B). Always verify
+`7373c404de43b84b60484a94e685bc254c3586be` (SLICE-15 scenario serialization, SLICE-16
+compute profiles, SLICE-18 budget invariants, and ADR-0034's time-cap boundary;
+`fsrs-full>=0.4.1,<0.5`; `py.typed` since SLICE-10B). Always verify
 `import fsrs_exam_optimizer` against the pinned commit before moving this variable.
 
 The app's own floor in `apps/api/pyproject.toml` matches the optimizer:
