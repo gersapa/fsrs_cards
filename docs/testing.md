@@ -227,17 +227,22 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   their actions; `e2e/review-deck-options-window.spec.ts` checks the Deck → Options
   floating window, drag/resize, ×/Escape close, the timer restart, the answer-side reset,
   and re-serving an answered multiple-choice presentation.
-- **Optional Next card gate:** `tests/reviewPreferences.test.ts` covers the off default,
-  the versioned key round-trip, boolean-only normalization, malformed storage, subscribe/
-  unsubscribe, and a throwing storage that keeps the choice for the mount. Playwright
-  `e2e/review-next-card.spec.ts` checks that the default-off flow is unchanged, a Settings
-  change applies to an already-open Review pane in a split layout (checking hides the
-  current front and unchecking restores it), Study Now streams the deck behind the gate and
-  re-gates after a rating, the gate hides each front until Next card and survives a reload,
-  the Stats pane keeps showing the graded card's refreshed history during the gate and
-  switches to the next card on Next, Space/Enter open, reveal, and rate, the ready wait is
-  excluded from `duration_ms`, no presentation is served while gated, and closing the
-  floating Deck Options window returns to the gate.
+- **Optional Next card pause (ADR 0189):** `tests/reviewPreferences.test.ts` covers the off
+  default, the versioned key round-trip, boolean-only normalization, malformed storage,
+  subscribe/unsubscribe, and a throwing storage that keeps the choice for the mount.
+  `tests/reviewNavigation.test.ts` covers the two-level Escape (card front → summary, with
+  no gate). Playwright `e2e/review-next-card.spec.ts` checks that the default-off flow is
+  unchanged, a Settings change applies to an already-open Review pane without hiding the
+  card on screen, a rating leaves the graded card's back on screen until Next card and Next
+  shows the following front directly (no hidden-front state, no `review-next-gate`), the
+  Stats pane keeps showing the graded card's refreshed history during the pause and
+  switches to the next card on Next, Undo grade is menu-only (no header control) and
+  reachable during the pause, the last card of a set pauses too, Space/Enter reveal, rate,
+  and advance, the pause wait is excluded from `duration_ms`, no presentation is served
+  while the summary is shown, and closing the floating Deck Options window returns to the
+  card. `e2e/review-summary.spec.ts` covers Escape on the front returning to the summary
+  without a log, Escape on the answer side keeping the answer, and overlays consuming
+  Escape first.
 - **Browse editor setting:** the editor-pane tests cover the closed default, the legacy
   stored open flag being ignored, and geometry-only persistence. Backend integration
   covers the `browser_settings` default, the nested `browser` PATCH, omitted fields keeping

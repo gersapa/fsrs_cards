@@ -8,8 +8,9 @@ import {
 import styles from "./SettingsPanel.module.css";
 
 /**
- * Profile-local pacing preference: keep each card's front hidden until the
- * learner presses Next card. The Review panel subscribes to the same module.
+ * Profile-local pacing preference: after a rating, keep the graded card on
+ * screen until the learner presses Next card. The Review panel subscribes to
+ * the same module.
  */
 export function ReviewNextCardSettingsSection() {
   const [enabled, setEnabled] = useState(getReviewNextCard);
@@ -23,10 +24,10 @@ export function ReviewNextCardSettingsSection() {
     <section className={styles.block} data-testid="review-next-card-settings">
       <h2>Next card</h2>
       <p className={styles.blockHint}>
-        Keep the next card&apos;s front hidden after Study Now, after a rating,
-        and after any action that advances the queue. Press{" "}
-        <strong>Next card</strong> (or Space/Enter) to open it. The front,
-        choices, typed answer, and occlusion image are not shown until then.
+        After a rating, keep the card you just graded on screen — its question,
+        answer, and statistics — so you can review it before moving on. Press{" "}
+        <strong>Next card</strong> (or Space/Enter) to show the following card.
+        No transition screen appears between cards.
       </p>
       <div className={styles.checkboxGrid}>
         <label className={styles.checkbox}>
@@ -38,13 +39,13 @@ export function ReviewNextCardSettingsSection() {
               setEnabled(saveReviewNextCard(event.target.checked))
             }
           />
-          <span>Show a Next card button before each card</span>
+          <span>Pause on the graded card after each rating</span>
         </label>
       </div>
       <p className={styles.hint}>
-        The per-card timer and the question-side auto advance start when the card
-        opens. Applies to the stream and to sessions. This choice stays in this
-        browser profile and saves immediately.
+        Applies to the stream and to sessions. The per-card timer stops at the
+        rating. Undo grade stays in the card actions menu. This choice stays in
+        this browser profile and saves immediately.
       </p>
     </section>
   );

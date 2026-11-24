@@ -15,7 +15,6 @@ import {
 import {
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -152,14 +151,16 @@ interface CardInfoData {
 }
 
 /**
- * Preview/history kept on screen while the Next card gate holds the following
- * card. The Stats pane must keep describing the card just graded (or skipped),
- * not the card whose front is still hidden.
+ * The grade that leaves its card on screen until the learner presses Next
+ * card. The queue update the server already applied is held here and lands
+ * only when the learner moves on, so the graded card — question, answer, and
+ * statistics — never disappears behind a transition screen.
  */
-interface PausedStats {
-  cardId: string;
-  preview: PreviewOut | null;
-  history: ReviewLogOut[];
+interface PendingAdvance {
+  /** The queue state to show next; null means reload the stream. */
+  sessionState: SessionStateOut | null;
+  /** The graded review completed the set; announce it when Next is pressed. */
+  ended: boolean;
 }
 
 
@@ -221,8 +222,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [typedInput, setTypedInput] = useState("");
   const [typedInputs, setTypedInputs] = useState<Record<string, string>>({});
   const [history, setHistory] = useState<ReviewLogOut[]>([]);
-  const [pausedStats, setPausedStats] = useState<PausedStats | null>(null);
-  const pausedStatsSeqRef = useRef(0);
+  // The graded card stays on screen until Next card; its queue update waits.
+  const [pendingAdvance, setPendingAdvance] = useState<PendingAdvance | null>(null);
+  const pendingAdvanceRef = useRef<PendingAdvance | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [presetOptions, setPresetOptions] = useState<PresetOptionsOut | null>(null);
   const [timerFrozenMs, setTimerFrozenMs] = useState<number | null>(null);
@@ -295,29 +297,21 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // should show after an undo (the server already made it the next item).
   const [lastGrade, setLastGrade] = useState<LastGrade | null>(null);
   const [forcedCardId, setForcedCardId] = useState<string | null>(null);
-  // The optional Next card gate: when enabled, the front of each newly shown
-  // card stays hidden until the learner opens it. `openedCardKey` is compared
-  // with `displayKey` during render so a new card never flashes its front.
+  // The optional Next card pause: when enabled, a rating leaves the graded
+  // card's back on screen (with its statistics) until the learner presses
+  // Next card. The next card's front is never hidden.
   const [nextCardEnabled, setNextCardEnabled] = useState(getReviewNextCard);
-  const [openedCardKey, setOpenedCardKey] = useState<string | null>(null);
-  const [cardOpenEpoch, setCardOpenEpoch] = useState(0);
   const nextCardEnabledRef = useRef(nextCardEnabled);
-  const openedCardKeyRef = useRef<string | null>(null);
   const displayKeyRef = useRef<string | null>(null);
-  const gateActiveRef = useRef(false);
   const nextCardRef = useRef<HTMLButtonElement | null>(null);
   const typedInputRef = useRef<HTMLInputElement | null>(null);
   const revealedRef = useRef(false);
   const itemRef = useRef<ReviewCardView | null>(null);
-  const nextHintId = useId();
   // The pre-flight summary is shown on mount, whenever this pane becomes the
-  // active one, and when a new session/scope starts. Escape from the card
-  // front arms the gate even when the Settings gate is off (``escapeGate``),
-  // and Escape from the gate returns here.
+  // active one, and when a new session/scope starts. Escape on the card front
+  // returns here; Escape on the answer side does nothing.
   const [summaryOpen, setSummaryOpen] = useState(true);
-  const [escapeGate, setEscapeGate] = useState(false);
   const summaryOpenRef = useRef(true);
-  const escapeGateRef = useRef(false);
   const wasActiveRef = useRef(active === true);
   const summaryNextRef = useRef<HTMLButtonElement | null>(null);
   const [decks, setDecks] = useState<DeckOut[]>([]);
@@ -362,28 +356,48 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   useEffect(() => {
     void load();
+    // A session or scope change outside this pane ends the graded pause: the
+    // queue the pause was holding is no longer the one the server serves.
+    const reload = () => {
+      if (pendingAdvanceRef.current !== null) {
+        pendingAdvanceRef.current = null;
+        setPendingAdvance(null);
+        setRevealed(false);
+      }
+      void load();
+    };
     const offs = [
       events.on("session.started", () => {
         setSummaryOpen(true);
         summaryOpenRef.current = true;
-        void load();
+        reload();
       }),
-      events.on("session.paused", () => void load()),
-      events.on("session.ended", () => void load()),
-      events.on("session.deleted", () => void load()),
-      events.on("session.restored", () => void load()),
+      events.on("session.paused", reload),
+      events.on("session.ended", reload),
+      events.on("session.deleted", reload),
+      events.on("session.restored", reload),
       events.on("review.scopeRequested", () => {
         setSummaryOpen(true);
         summaryOpenRef.current = true;
-        void load();
+        reload();
       }),
       events.on("review.requested", () => {
         setSummaryOpen(true);
         summaryOpenRef.current = true;
-        void load();
+        reload();
       }),
-      events.on("cards.changed", () => void load()),
-      events.on("library.changed", () => void load()),
+      // A card action taken during the graded pause must not pull the queue
+      // out from under the card on screen; the pause owns the transition.
+      events.on("cards.changed", () => {
+        if (pendingAdvanceRef.current === null) {
+          void load();
+        }
+      }),
+      events.on("library.changed", () => {
+        if (pendingAdvanceRef.current === null) {
+          void load();
+        }
+      }),
       events.on("review.repetitionRestartRequested", ({ panelId }) => {
         if (panelId === instance.id) {
           restartRepetitionRef.current();
@@ -404,8 +418,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }, [active]);
 
   // The summary is a pre-flight view: the per-card clock does not run behind it.
+  // A graded pause keeps its frozen time while the summary is shown.
   useEffect(() => {
-    if (!summaryOpen) {
+    if (!summaryOpen || pendingAdvanceRef.current !== null) {
       return;
     }
     shownAtRef.current = 0;
@@ -605,18 +620,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const shownKeyRef = useRef<string | null>(null);
 
   nextCardEnabledRef.current = nextCardEnabled;
-  openedCardKeyRef.current = openedCardKey;
   displayKeyRef.current = displayKey;
   revealedRef.current = revealed;
   itemRef.current = item;
   summaryOpenRef.current = summaryOpen;
-  escapeGateRef.current = escapeGate;
-  const gateActive =
-    item !== null &&
-    (nextCardEnabled || escapeGate) &&
-    displayKey !== null &&
-    openedCardKey !== displayKey;
-  gateActiveRef.current = gateActive;
+  pendingAdvanceRef.current = pendingAdvance;
+  const paused = pendingAdvance !== null;
 
   useEffect(() => {
     if (!summaryOpen) {
@@ -630,96 +639,69 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     }
   }, [item?.cardId, summaryOpen]);
 
-  /** Start (or restart) the per-card clock now that the front is shown. */
-  const startCardClock = useCallback(() => {
-    shownAtRef.current = Date.now();
+  /**
+   * Put the card surface back on a question side with a fresh clock: cleared
+   * typed input, multiple-choice selection and reminder, and a re-served
+   * recognition presentation (its recorded answer cannot be undone).
+   */
+  const resetCardSurface = useCallback(() => {
+    setRevealed(false);
+    setReminder(null);
+    setSelectedOptionIds([]);
+    setTypedInput("");
+    setTypedInputs({});
+    setPresentation(null);
+    servedPresentationRef.current = null;
+    setPresentationEpoch((value) => value + 1);
     frozenMsRef.current = null;
     setTimerFrozenMs(null);
+    shownAtRef.current = Date.now();
     setTimerEpoch((value) => value + 1);
+    setFocusEpoch((value) => value + 1);
   }, []);
 
-  /** Reveal the front of the current card. Idempotent for Space/Enter. */
-  const openCard = useCallback(() => {
-    const key = displayKeyRef.current;
-    if (key === null || openedCardKeyRef.current === key) {
+  /**
+   * Leave the graded card and show the next one. The queue update the server
+   * already wrote is applied now, so the card just graded never gives way to a
+   * transition screen.
+   */
+  async function resumeFromPause() {
+    const pending = pendingAdvanceRef.current;
+    if (pending === null) {
       return;
     }
-    openedCardKeyRef.current = key;
-    escapeGateRef.current = false;
-    setEscapeGate(false);
-    setOpenedCardKey(key);
-    pausedStatsSeqRef.current += 1;
-    setPausedStats(null);
-    startCardClock();
-    setCardOpenEpoch((value) => value + 1);
-  }, [startCardClock]);
-
-  /**
-   * Re-arm the gate when the current card is rated or skipped. This also
-   * covers a repetition that keeps the same display key (a same-day learning
-   * step), where the key comparison alone would leave the card open.
-   */
-  const closeGate = useCallback(() => {
-    escapeGateRef.current = false;
-    setEscapeGate(false);
-    if (!nextCardEnabledRef.current) {
-      setPausedStats(null);
-      return;
+    pendingAdvanceRef.current = null;
+    setPendingAdvance(null);
+    setError(null);
+    resetCardSurface();
+    try {
+      if (pending.sessionState) {
+        setState(pending.sessionState);
+        if (pending.ended) {
+          events.emit("session.ended", {
+            sessionId: pending.sessionState.session.session_id,
+            status: pending.sessionState.session.status,
+          });
+          await load();
+        }
+      } else {
+        await load();
+      }
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not load the next card.",
+      );
     }
-    pausedStatsSeqRef.current += 1;
-    // Keep the leaving card's statistics on screen while the next front waits.
-    setPausedStats({
-      cardId: lastCardRef.current?.cardId ?? "",
-      preview,
-      history,
-    });
-    openedCardKeyRef.current = null;
-    setOpenedCardKey(null);
-    shownAtRef.current = 0;
-    frozenMsRef.current = null;
-    setTimerFrozenMs(null);
-    setTimerEpoch((value) => value + 1);
-    setCardOpenEpoch(0);
-  }, [history, preview]);
+  }
+  const resumeFromPauseRef = useRef(resumeFromPause);
+  resumeFromPauseRef.current = resumeFromPause;
 
-  /**
-   * Follow a Settings or header-toggle change while this panel is open.
-   * Turning the gate on hides the current front immediately (unless the
-   * answer is already showing, so a half-finished answer is not interrupted)
-   * and gates the next card. Turning it off opens the current card.
-   */
+  /** Follow a Settings change while this panel is open. */
   const applyNextCardPreference = useCallback(() => {
-    pausedStatsSeqRef.current += 1;
     const enabled = getReviewNextCard();
-    const wasGated =
-      nextCardEnabledRef.current &&
-      openedCardKeyRef.current !== displayKeyRef.current;
     nextCardEnabledRef.current = enabled;
     setNextCardEnabled(enabled);
-    const key = displayKeyRef.current;
-    if (enabled) {
-      if (!revealedRef.current) {
-        openedCardKeyRef.current = null;
-        setOpenedCardKey(null);
-        shownAtRef.current = 0;
-        frozenMsRef.current = null;
-        setTimerFrozenMs(null);
-        setTimerEpoch((value) => value + 1);
-        setCardOpenEpoch(0);
-      } else {
-        openedCardKeyRef.current = key;
-        setOpenedCardKey(key);
-      }
-      return;
-    }
-    openedCardKeyRef.current = key;
-    setOpenedCardKey(key);
-    setPausedStats(null);
-    if (wasGated) {
-      startCardClock();
-      setCardOpenEpoch((value) => value + 1);
-    }
-  }, [startCardClock]);
+  }, []);
 
   useEffect(
     () => subscribeReviewNextCard(applyNextCardPreference),
@@ -728,112 +710,41 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   /**
    * Return the current card to its question side with a fresh clock after the
-   * floating Deck Options window closes. A multiple-choice presentation records
-   * its answer permanently, so an already-served recognition card is re-served
-   * instead of being left on a question side that can no longer be answered.
+   * floating Deck Options window closes. A grade waiting on Next card counts
+   * as a finished repetition, so the pause ends instead of re-opening a card
+   * that was already rated.
    */
   const restartRepetition = useCallback(() => {
     setDeckOptionsOpen(false);
-    escapeGateRef.current = false;
-    setEscapeGate(false);
-    setRevealed(false);
-    setReminder(null);
-    setSelectedOptionIds([]);
-    setTypedInput("");
-    setTypedInputs({});
+    if (pendingAdvanceRef.current !== null) {
+      void resumeFromPauseRef.current();
+      return;
+    }
     setError(null);
-    frozenMsRef.current = null;
-    if (nextCardEnabledRef.current) {
-      // The repetition restarts behind the gate, with a fresh clock at open.
-      openedCardKeyRef.current = null;
-      setOpenedCardKey(null);
-      shownAtRef.current = 0;
-    } else {
-      shownAtRef.current = Date.now();
-    }
-    setTimerFrozenMs(null);
-    setTimerEpoch((value) => value + 1);
-    if (isMultipleChoice && !mcFreeRecall) {
-      servedPresentationRef.current = null;
-      setPresentation(null);
-    }
-    setPresentationEpoch((value) => value + 1);
+    resetCardSurface();
     setPresetOptionsEpoch((value) => value + 1);
-    setFocusEpoch((value) => value + 1);
-  }, [isMultipleChoice, mcFreeRecall]);
+  }, [resetCardSurface]);
   restartRepetitionRef.current = restartRepetition;
 
-  /**
-   * Escape on the question front abandons the repetition without a rating:
-   * no review log, no scheduling change, no allowance claim. The same card
-   * stays pending behind a one-off Next card gate.
-   */
-  const abandonRepetition = useCallback(() => {
-    setRevealed(false);
-    setReminder(null);
-    setSelectedOptionIds([]);
-    setTypedInput("");
-    setTypedInputs({});
-    setError(null);
-    frozenMsRef.current = null;
-    openedCardKeyRef.current = null;
-    setOpenedCardKey(null);
-    shownAtRef.current = 0;
-    setTimerFrozenMs(null);
-    setTimerEpoch((value) => value + 1);
-    setCardOpenEpoch(0);
-    if (isMultipleChoice && !mcFreeRecall) {
-      servedPresentationRef.current = null;
-      setPresentation(null);
-    }
-    setPresentationEpoch((value) => value + 1);
-    escapeGateRef.current = true;
-    setEscapeGate(true);
-    summaryOpenRef.current = false;
-    setSummaryOpen(false);
-    pausedStatsSeqRef.current += 1;
-    setPausedStats(null);
-    setFocusEpoch((value) => value + 1);
-  }, [isMultipleChoice, mcFreeRecall]);
-  const abandonRepetitionRef = useRef(abandonRepetition);
-  abandonRepetitionRef.current = abandonRepetition;
-
-  /** The summary's Next card opens the first card directly, bypassing the gate. */
+  /** The summary's Next card opens the first card front directly. */
   const startFromSummary = useCallback(() => {
     summaryOpenRef.current = false;
     setSummaryOpen(false);
-    escapeGateRef.current = false;
-    setEscapeGate(false);
-    const key = displayKeyRef.current;
-    if (key !== null && openedCardKeyRef.current === key) {
-      // The card was already open before the summary (panel activation).
-      startCardClock();
-      setCardOpenEpoch((value) => value + 1);
-      return;
+    if (pendingAdvanceRef.current === null) {
+      shownAtRef.current = Date.now();
+      frozenMsRef.current = null;
+      setTimerFrozenMs(null);
+      setTimerEpoch((value) => value + 1);
     }
-    openCard();
-  }, [openCard, startCardClock]);
+    setFocusEpoch((value) => value + 1);
+  }, []);
 
   useEffect(() => {
     if (focusEpoch === 0) {
       return;
     }
-    if (gateActiveRef.current) {
+    if (pendingAdvanceRef.current !== null) {
       nextCardRef.current?.focus({ preventScroll: true });
-      return;
-    }
-    const answer = showAnswerRef.current;
-    if (answer && !answer.disabled) {
-      answer.focus({ preventScroll: true });
-    } else {
-      reviewRootRef.current?.focus({ preventScroll: true });
-    }
-  }, [focusEpoch]);
-
-  // Opening the front unmounts the Next button; move focus into the card so
-  // keyboard rating works without a mouse.
-  useEffect(() => {
-    if (cardOpenEpoch === 0) {
       return;
     }
     if (typedAnswer && typedInputRef.current) {
@@ -846,7 +757,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     } else {
       reviewRootRef.current?.focus({ preventScroll: true });
     }
-  }, [cardOpenEpoch, typedAnswer]);
+  }, [focusEpoch, typedAnswer]);
 
   // The card info dialog owns Escape first; the Review hierarchy must not
   // abandon the card behind it.
@@ -866,9 +777,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     return () => doc.removeEventListener("keydown", onKeyDown);
   }, [cardInfo]);
 
-  // Escape walks card front -> Next card gate -> summary. It is active-pane
-  // only, lets overlays and the answer side keep the key, and never writes a
-  // review log.
+  // Escape walks card front -> summary. It is active-pane only, lets overlays
+  // and the answer side keep the key, and never writes a review log.
   useEffect(() => {
     if (!active) {
       return;
@@ -906,10 +816,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       if (!current) {
         return;
       }
-      const view = reviewViewFor({
-        summaryOpen: summaryOpenRef.current,
-        gateActive: gateActiveRef.current,
-      });
+      const view = reviewViewFor({ summaryOpen: summaryOpenRef.current });
       const next = nextEscapeTarget(view, {
         revealed: revealedRef.current,
         overlayOpen: false,
@@ -918,10 +825,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         return;
       }
       event.preventDefault();
-      if (next === "gate") {
-        abandonRepetitionRef.current();
-        return;
-      }
       summaryOpenRef.current = true;
       setSummaryOpen(true);
     };
@@ -929,11 +832,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [active, cardInfo, deckOptionsOpen, rescheduleCard]);
 
-  // When a card advances behind the gate, give keyboard and screen-reader
-  // users the Next button — but only if focus was released from the card and
-  // not moved to another pane.
+  // While a grade waits on Next card, give keyboard and screen-reader users the
+  // Next button — but only if focus was released from the card and not moved
+  // to another pane.
   useEffect(() => {
-    if (!gateActive) {
+    if (!paused) {
       return;
     }
     const active = document.activeElement;
@@ -947,7 +850,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       return;
     }
     nextCardRef.current?.focus({ preventScroll: true });
-  }, [displayKey, gateActive]);
+  }, [displayKey, paused]);
 
   useEffect(() => {
     if (!cardId) {
@@ -964,7 +867,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       setNote(null);
       setPriority(3);
       setCardRetention(null);
-      setPausedStats(null);
       servedPresentationRef.current = null;
       shownKeyRef.current = null;
       shownAtRef.current = 0;
@@ -987,7 +889,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       setNote(null);
       setPriority(3);
       setCardRetention(null);
-      shownAtRef.current = nextCardEnabledRef.current ? 0 : Date.now();
+      shownAtRef.current = Date.now();
       frozenMsRef.current = null;
       setTimerFrozenMs(null);
       setReminder(null);
@@ -1056,13 +958,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }, [cardId, client, displayKey, noteId]);
 
   // Recognition cards serve their shuffled presentation only once the card is
-  // open, so the gate never requests or reveals options early.
+  // on screen, so the summary never requests or reveals options early.
   useEffect(() => {
     if (!isMultipleChoice || mcFreeRecall) {
       servedPresentationRef.current = null;
       return;
     }
-    if (!cardId || displayKey === null || gateActive || summaryOpen) {
+    if (!cardId || displayKey === null || summaryOpen) {
       return;
     }
     let served = servedPresentationRef.current;
@@ -1111,7 +1013,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     cardId,
     client,
     displayKey,
-    gateActive,
     isMultipleChoice,
     mcFreeRecall,
     presentationEpoch,
@@ -1211,8 +1112,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       !item ||
       !presetOptions ||
       revealed ||
+      paused ||
       deckOptionsOpen ||
-      gateActive ||
       summaryOpen
     ) {
       return;
@@ -1238,7 +1139,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     return () => window.clearTimeout(handle);
   }, [
     deckOptionsOpen,
-    gateActive,
+    paused,
     isMultipleChoice,
     item,
     mcFreeRecall,
@@ -1269,10 +1170,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         return;
       }
       event.preventDefault();
-      if (gateActive) {
-        openCard();
-        return;
-      }
       if (isMultipleChoice && !mcFreeRecall) {
         if (selectedOptionIds.length > 0) {
           void answerWith(selectedOptionIds);
@@ -1285,15 +1182,41 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     deckOptionsOpen,
-    gateActive,
     isMultipleChoice,
     item,
     mcFreeRecall,
-    openCard,
     revealed,
     selectedOptionIds,
     summaryOpen,
   ]);
+
+  // On the graded card's pause, Space or Enter leaves it for the next card,
+  // matching the Next card button. Dialogs, menus, and inputs keep their keys.
+  useEffect(() => {
+    if (!paused || busy || deckOptionsOpen || summaryOpen) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== " " && event.key !== "Enter") {
+        return;
+      }
+      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          "input, textarea, select, audio, video, [contenteditable='true'], [role='dialog'], [role='menu']",
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+      void resumeFromPauseRef.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [busy, deckOptionsOpen, paused, summaryOpen]);
 
   async function answerWith(optionIds: string[]) {
     if (!presentation || presentation.answered_at !== null || optionIds.length === 0) {
@@ -1363,13 +1286,28 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         sessionId: currentSessionId,
       });
       setForcedCardId(null);
-      setRevealed(false);
-      closeGate();
+      events.emit("review.submitted", { cardId: item.cardId, rating });
       if (nextCardEnabledRef.current) {
-        // Refresh the just-graded card's own statistics so the pause shows
-        // its updated retrievability and the review that was just logged.
+        // Leave the graded card on screen with its back showing and hold the
+        // queue update until the learner presses Next card.
+        const pending: PendingAdvance =
+          currentSessionId === null
+            ? { sessionState: null, ended: false }
+            : {
+                sessionState: result.session,
+                ended:
+                  result.session !== null &&
+                  result.session.session.status !== "active",
+              };
+        pendingAdvanceRef.current = pending;
+        setPendingAdvance(pending);
+        frozenMsRef.current = Math.max(0, Math.round(durationMs));
+        setTimerFrozenMs(frozenMsRef.current);
+        setTimerEpoch((value) => value + 1);
+        setFocusEpoch((value) => value + 1);
+        // Refresh the graded card's own statistics so the pause shows its
+        // updated retrievability and the review that was just logged.
         const gradedCardId = item.cardId;
-        const statsSeq = pausedStatsSeqRef.current;
         void Promise.all([
           client.previewReview(gradedCardId).catch(() => null),
           client
@@ -1377,19 +1315,19 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             .catch(() => [] as ReviewLogOut[]),
         ]).then(([nextPreview, nextHistory]) => {
           if (
-            !gateActiveRef.current ||
-            pausedStatsSeqRef.current !== statsSeq
+            pendingAdvanceRef.current === null ||
+            activeCardIdRef.current !== gradedCardId
           ) {
             return;
           }
-          setPausedStats({
-            cardId: gradedCardId,
-            preview: nextPreview ?? preview,
-            history: nextHistory.length > 0 ? nextHistory : history,
-          });
+          if (nextPreview) {
+            setPreview(nextPreview);
+          }
+          setHistory(nextHistory);
         });
+        return;
       }
-      events.emit("review.submitted", { cardId: item.cardId, rating });
+      setRevealed(false);
       if (currentSessionId === null) {
         await load();
       } else {
@@ -1454,6 +1392,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       // A fresh grade needs a fresh idempotency id, never the removed log's.
       streamLogIdRef.current = null;
       setForcedCardId(result.card.card_id);
+      // Undoing a grade ends the pause: the restored card is unrated again.
+      pendingAdvanceRef.current = null;
+      setPendingAdvance(null);
       setRevealed(false);
       setSelectedOptionIds([]);
       setTypedInput("");
@@ -1463,13 +1404,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       setPresentationEpoch((value) => value + 1);
       frozenMsRef.current = null;
       setTimerFrozenMs(null);
+      shownAtRef.current = Date.now();
       setTimerEpoch((value) => value + 1);
-      pausedStatsSeqRef.current += 1;
-      setPausedStats(null);
       summaryOpenRef.current = false;
       setSummaryOpen(false);
-      escapeGateRef.current = false;
-      setEscapeGate(false);
       events.emit("review.undone", {
         cardId: target.cardId,
         rating: target.rating,
@@ -1498,7 +1436,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // Enter or Space submit Good — Anki's convention. Typing targets, focused
   // buttons, and open menus keep their keys so nothing fires twice.
   useEffect(() => {
-    if (!item || !revealed || busy || deckOptionsOpen || summaryOpen) {
+    if (!item || !revealed || paused || busy || deckOptionsOpen || summaryOpen) {
       return;
     }
     const keyToRating = new Map<string, number>();
@@ -1538,10 +1476,17 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [busy, deckOptionsOpen, item, ratingKeys, revealed, summaryOpen]);
+  }, [busy, deckOptionsOpen, item, paused, ratingKeys, revealed, summaryOpen]);
 
   useEffect(() => {
-    if (!item || !presetOptions || !revealed || deckOptionsOpen || summaryOpen) {
+    if (
+      !item ||
+      !presetOptions ||
+      !revealed ||
+      paused ||
+      deckOptionsOpen ||
+      summaryOpen
+    ) {
       return;
     }
     const seconds = presetOptions.auto_advance_answer_seconds;
@@ -1561,9 +1506,19 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }
     }, seconds * 1000);
     return () => window.clearTimeout(handle);
-  }, [deckOptionsOpen, item, presetOptions, revealed, summaryOpen]);
+  }, [deckOptionsOpen, item, paused, presetOptions, revealed, summaryOpen]);
 
   async function skip() {
+    if (pendingAdvanceRef.current !== null) {
+      // The card on screen was graded already; Skip just moves on.
+      setBusy(true);
+      try {
+        await resumeFromPause();
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (!item?.itemId) {
       return;
     }
@@ -1572,7 +1527,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       setState(await client.skipSessionItem(item.itemId));
       setForcedCardId(null);
       setRevealed(false);
-      closeGate();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not skip the card.");
     } finally {
@@ -1584,6 +1538,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     if (!state) {
       return;
     }
+    // Ending or pausing the set leaves the graded pause behind.
+    pendingAdvanceRef.current = null;
+    setPendingAdvance(null);
     setBusy(true);
     try {
       const currentId = state.session.session_id;
@@ -1612,6 +1569,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     if (!state) {
       return;
     }
+    pendingAdvanceRef.current = null;
+    setPendingAdvance(null);
     setAheadBusy(true);
     setAheadError(null);
     try {
@@ -1672,31 +1631,48 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     setError(null);
     try {
       await action();
+      const pending = pendingAdvanceRef.current;
       if (options.skipNote && noteId) {
-        if (state) {
-          const targets = state.items.filter(
+        // While a grade waits on Next card, the note's remaining set members
+        // are skipped from the queue update the pause is holding.
+        if (pending) {
+          pendingAdvanceRef.current = null;
+          setPendingAdvance(null);
+        }
+        const base = pending?.sessionState ?? state;
+        if (base) {
+          const targets = base.items.filter(
             (entry) =>
               entry.status === "planned" &&
               entry.content.note_id === noteId,
           );
-          let next = state;
+          let next = base;
           for (const target of targets) {
             next = await client.skipSessionItem(target.item_id);
           }
           setState(next);
+          if (pending?.ended) {
+            events.emit("session.ended", {
+              sessionId: next.session.session_id,
+              status: next.session.status,
+            });
+            await load();
+          }
         } else {
           await load();
         }
         setRevealed(false);
-        closeGate();
       } else if (options.skipCurrent) {
-        if (item?.itemId) {
+        if (pending) {
+          // The graded card already left the queue; the pause simply ends.
+          await resumeFromPause();
+        } else if (item?.itemId) {
           setState(await client.skipSessionItem(item.itemId));
+          setRevealed(false);
         } else {
           await load();
+          setRevealed(false);
         }
-        setRevealed(false);
-        closeGate();
       } else if (cardId) {
         void refreshCardOptions(cardId);
       }
@@ -1979,21 +1955,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       </section>
     ) : null;
 
-  // The card menu is the primary undo path, but the final grade can leave no
-  // card on screen (an auto-completed set with nothing else due). The header
-  // keeps the same one-step undo reachable there.
-  const undoAction = lastGrade ? (
-    <button
-      className={styles.ghost}
-      type="button"
-      disabled={busy}
-      title={`Undo the last grade (${RATING_LABELS[lastGrade.rating] ?? "grade"})`}
-      onClick={() => void undoGrade()}
-    >
-      Undo grade
-    </button>
-  ) : null;
-
   if (loading) {
     return (
       <section className={styles.panel} data-testid="review-panel">
@@ -2029,7 +1990,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               <h1>Review</h1>
             </div>
             <div className={styles.actions}>
-              {undoAction}
               {mode === "stream" ? scopeControls : null}
             </div>
           </header>
@@ -2066,7 +2026,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             <p className={styles.muted}>{emptyMessage}</p>
           </div>
           <div className={styles.actions}>
-            {undoAction}
             {mode === "stream" ? scopeControls : null}
             <HelpButton
               topic="review"
@@ -2095,18 +2054,23 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }
 
   // Progress is reported as what is still pending, not as the in-session
-  // review count: a member may have been satisfied outside the set.
+  // review count: a member may have been satisfied outside the set. A grade
+  // waiting on Next card already counts, so its queue state supplies these.
+  const progressState = pendingAdvance?.sessionState ?? state;
   const headerCounts =
-    mode === "session" && state
-      ? describeSessionCounts(state.counts)
+    mode === "session" && progressState
+      ? describeSessionCounts(progressState.counts)
       : stream
         ? describeStreamCounts(stream.counts)
         : "";
   const priorityLabel = formatPriorityLabel(priorityLabels, priority);
-  // While the gate holds the next card, the pane keeps describing the card
-  // that just left the screen (graded or skipped) rather than the hidden one.
-  const statsPreview = gateActive && pausedStats ? pausedStats.preview : preview;
-  const statsHistory = gateActive && pausedStats ? pausedStats.history : history;
+  // A paused card shows the state the rating just produced, not the state it
+  // was served in; the held queue update carries the post-review card.
+  const cardState =
+    (paused
+      ? progressState?.items.find((entry) => entry.card_id === item?.cardId)
+          ?.state
+      : undefined) ?? item.state;
 
   return (
     <section
@@ -2121,7 +2085,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         <div className={styles.headerTop}>
           <h1>Review</h1>
           <div className={styles.actions}>
-            {undoAction}
             {mode === "session" ? (
               <>
                 <button className={styles.ghost} type="button" onClick={() => void lifecycle("pause")} disabled={busy}>
@@ -2171,8 +2134,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               <p className={`${styles.muted} ${styles.timer}`}>
                 <ReviewTimer
                   key={timerEpoch}
-                  shownAt={gateActive ? 0 : shownAtRef.current}
-                  frozenMs={gateActive ? null : timerFrozenMs}
+                  shownAt={shownAtRef.current}
+                  frozenMs={timerFrozenMs}
                 />
                 {presetOptions.max_answer_seconds > 0
                   ? ` / ${presetOptions.max_answer_seconds}s`
@@ -2218,23 +2181,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             {cardSuspended ? " · suspended" : ""}
           </p>
           <p className={styles.cardMeta}>
-            <span className={STATE_CLASSES[item.state]}>
-              {STATE_LABELS[item.state] ?? `State ${item.state}`}
+            <span className={STATE_CLASSES[cardState]}>
+              {STATE_LABELS[cardState] ?? `State ${cardState}`}
             </span>
             {" · "}Priority: {priorityLabel}
           </p>
         </div>
-        {gateActive ? (
-          <div
-            className={styles.gateBody}
-            data-testid="review-next-gate"
-          >
-            <p className={styles.muted} id={nextHintId}>
-              The front is hidden until you press <strong>Next card</strong>.
-              Space or Enter works too.
-            </p>
-          </div>
-        ) : isImageOcclusion && occlusion ? (
+        {isImageOcclusion && occlusion ? (
           <OcclusionCard
             content={occlusion}
             revealed={revealed}
@@ -2279,7 +2232,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           </div>
         )}
 
-        {typedAnswer && !revealed && !gateActive ? (
+        {typedAnswer && !revealed ? (
           <input
             ref={typedInputRef}
             className={styles.typedInput}
@@ -2329,9 +2282,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         </div>
 
         {/* The answer buttons sit on the bottom edge of the card: Show answer
-            closes the question side, the four ratings close the answer side. */}
+            closes the question side, the four ratings close the answer side,
+            and Next card closes the pause after a rating. */}
         <div className={styles.cardFooter}>
-        {gateActive ? (
+        {paused ? (
           <>
             <span className={styles.footerSpacer} aria-hidden="true" />
             <button
@@ -2340,10 +2294,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               type="button"
               data-testid="review-next"
               aria-keyshortcuts="Space Enter"
-              aria-describedby={nextHintId}
               title="Next card (Space or Enter)"
               disabled={busy}
-              onClick={openCard}
+              onClick={() => void resumeFromPause()}
             >
               Next card
             </button>
@@ -2400,7 +2353,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         )}
 
         <span
-          className={revealed ? styles.footerMenu : styles.footerMenuWide}
+          className={
+            revealed && !paused ? styles.footerMenu : styles.footerMenuWide
+          }
         >
         <FlagButton
           value={flag}
@@ -2410,7 +2365,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           placement="above"
         />
         <CardActionsMenu
-          cardState={item.state}
+          cardState={cardState}
           flag={flag}
           buried={buriedUntil !== null}
           suspended={cardSuspended}
@@ -2520,24 +2475,24 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
         {statsOpen ? (
           <aside className={styles.sidebar}>
-        {gateActive && pausedStats ? (
+        {paused ? (
           <p className={styles.muted} data-testid="review-paused-stats">
             Statistics for the card you just graded.
           </p>
         ) : null}
         <h2>Preview</h2>
-        {statsPreview ? (
+        {preview ? (
           <p className={styles.muted}>
-            Retrievability {(statsPreview.retrievability * 100).toFixed(1)}% · retention{" "}
-            {(statsPreview.effective_desired_retention * 100).toFixed(0)}% ({statsPreview.retention_source})
+            Retrievability {(preview.retrievability * 100).toFixed(1)}% · retention{" "}
+            {(preview.effective_desired_retention * 100).toFixed(0)}% ({preview.retention_source})
           </p>
         ) : (
           <p className={styles.muted}>Preview unavailable.</p>
         )}
         <h2>Card history</h2>
-        {statsHistory.length ? (
+        {history.length ? (
           <ul className={styles.history}>
-            {statsHistory.map((log) => (
+            {history.map((log) => (
               <li key={log.log_id}>
                 <span>{RATING_LABELS[log.rating] ?? log.rating}</span>
                 <span>{new Date(log.review_time).toLocaleString()}</span>

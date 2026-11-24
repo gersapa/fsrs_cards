@@ -92,7 +92,7 @@ const SETTINGS_CATEGORIES = [
     id: "study",
     title: "Study",
     summary:
-      "Calendar, presets, daily limits, review and capture shortcuts, the Next card gate, and priority labels.",
+      "Calendar, presets, daily limits, review and capture shortcuts, the Next card pause, and priority labels.",
     help: "settings",
     helpHint: "Study calendar, presets, daily limits, review shortcuts, and priority labels.",
   },

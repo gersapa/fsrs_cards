@@ -36,7 +36,9 @@ the counts and a **Next card** button before the first card.
 ## The card
 
 - **Show answer** reveals the answer. If **Settings → Study → Next card** is on,
-  the answer side closes and **Next card** opens the following card.
+  the graded card stays on screen after you rate it — question, answer, and its
+  statistics — until **Next card** (or Space/Enter) shows the following card.
+  There is no blank screen between cards.
 - **Typed-answer** cards show an input and compare what you type.
 - **Multiple Choice** cards show the options; choose them and select **Show
   answer**.
@@ -51,11 +53,16 @@ interval each would produce shown under the button. The default keys are
 **1–4**; change them in **Settings → Study → Review shortcuts**. Enter and Space
 also choose **Good**.
 
-**Undo grade** reverses the latest rating and returns to that card. It is
-available while this Review pane still holds the latest grade, including after
-the next card appears. The rating is removed from history, statistics, session
-counts, and the daily allowance. A session that the undone rating completed is
-reopened; a session you ended by hand refuses the undo.
+**Undo grade** (in the card actions menu) reverses the latest rating and returns
+to that card. It is available while this Review pane still holds the latest
+grade, including after the next card appears. The rating is removed from
+history, statistics, session counts, and the daily allowance. A session that the
+undone rating completed is reopened; a session you ended by hand refuses the
+undo. There is no separate undo button; the menu keeps it out of the way so a
+rating is a deliberate action.
+
+Escape on the card front returns to the review summary without a rating; Escape
+on the answer side keeps the answer.
 
 ## Card actions menu
 

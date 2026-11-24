@@ -60,7 +60,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 187 accepted records, numbered 0001–0187.
+- [ADR index](decisions/README.md) — 189 accepted records, numbered 0001–0189.
 
 ## Online help
 
@@ -98,10 +98,12 @@ authority.
 - [Reset-safe review sequences](tasks/slices/2026-11-23-reset-safe-review-sequences.md) — Allocate review-log sequence past the stored maximum so Reset can be reviewed again, make undo reset-aware, and replay only the current episode when rescheduling.
 - [Planner scenario controls](tasks/slices/2026-11-23-planner-scenario-controls.md) — Expose per-date and total attempt caps, allowed and blackout dates, and new-card alignment; keep review-time caps hidden per optimizer ADR-0034.
 - [Advisory plan staleness](tasks/slices/2026-11-23-plan-staleness.md) — Store a stable content fingerprint with each plan and report stale plans when the current cards, presets, settings, or scope differ; the user replans explicitly.
+- [App-side personalized grade-model opt-in](tasks/slices/2026-11-23-personalized-grade-model-optin.md) — Wire the optimizer's explicit grade-model opt-in through the plan and comparison requests, return the selection disclosure, and show the generic/experimental notice in the Exam planner.
 - [Per-date attempt caps](tasks/slices/2026-11-23-per-date-caps.md) — Expose YYYY-MM-DD=count per-date caps in the planner, validate and forward them, and return 422 for a sparse map instead of 500.
 - [Explicit optimizer session](tasks/slices/2026-11-23-optimizer-session.md) — Add the optimizer session mode: today's plan queue, typed fallback, and an all-attempt daily cap enforced alongside preset claims through ReviewService.
 - [Optimizer cadence, day rollover, and session budget](tasks/slices/2026-11-23-optimizer-cadence.md) — Refresh a stale or empty plan once on start, roll an expired optimizer session into today's plan, and show the attempt budget and next planned cards.
 - [Opt-in automatic mid-review rollover](tasks/slices/2026-11-23-opt-in-auto-rollover.md) — Add a default-off profile setting and a shell controller that ends an expired exam session, refreshes once, and starts today's session during review.
+- [Graded-card pause](tasks/slices/2026-11-23-graded-card-pause.md) — Turn the optional Next card gate into a pause on the graded card: its back and statistics stay on screen until Next card, the hidden-front screen is retired, and Undo grade becomes menu-only.
 - [Read-only four-policy comparison](tasks/slices/2026-11-23-four-policy-comparison.md) — Add a read-only compare endpoint and planner section showing the four policies, the primary E_D − E_B, uncertainty, and allowed-versus-used budgets.
 - [Read-only four-policy shadow comparison](tasks/slices/2026-11-23-exam-optimizer-shadow-comparison.md) — Expose compare_for_user over the app snapshot so the four-policy comparison can run without a route, pane, persistence, or review-path change.
 - [Read-only fsrs-exam-optimizer adapter](tasks/slices/2026-11-23-exam-optimizer-adapter.md) — Add the optimizer as an editable dependency behind one app-owned adapter that builds read-only snapshots and scenarios; Gate 2 proves a valid snapshot and a feasible greedy plan with zero writes.

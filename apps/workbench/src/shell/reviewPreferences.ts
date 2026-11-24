@@ -1,9 +1,9 @@
 /**
- * The optional "Next card" gate in the Review panel.
+ * The optional "Next card" pause in the Review panel.
  *
- * When enabled, the next card's front stays hidden after Study Now, after a
- * rating, and after any action that advances the queue, until the learner
- * presses **Next card** (or Space/Enter). It is a per-profile pacing
+ * When enabled, a rating leaves the graded card on screen — question, answer,
+ * and statistics — until the learner presses **Next card** (or Space/Enter);
+ * the following card then appears directly. It is a per-profile pacing
  * convenience like the live-search toggle; it holds no card content and never
  * reaches the backend. The Review panel subscribes so an open panel follows a
  * Settings change immediately.

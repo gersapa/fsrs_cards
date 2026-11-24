@@ -23,8 +23,9 @@ guide.
 
 ## Study
 
-- **Next card** — whether the answer side closes and **Next card** opens the next
-  card.
+- **Next card** — pause after each rating: the graded card stays on screen with
+  its answer and statistics until **Next card** (or Space/Enter) shows the
+  following card.
 - **Exam session rollover** — opt in to ending an expired exam session, refreshing
   the plan once, and starting today's session while reviewing. See
   [Exam planner](exam-planner.md).

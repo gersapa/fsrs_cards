@@ -1,12 +1,12 @@
 /**
- * Navigation model for the Review panel's summary/gate/card hierarchy.
+ * Navigation model for the Review panel's summary/card hierarchy.
  *
- * The panel shows a summary first, then an optional Next card gate, then the
- * card. Escape walks one level up; it never leaves the card once the answer is
- * showing, and an open menu/dialog fully owns the key.
+ * The panel shows a summary first, then the card. Escape walks one level up;
+ * it never leaves the card once the answer is showing, and an open menu/dialog
+ * fully owns the key.
  */
 
-export type ReviewView = "summary" | "gate" | "card";
+export type ReviewView = "summary" | "card";
 
 export interface EscapeContext {
   /** The answer side is showing; Escape must not discard it. */
@@ -23,21 +23,12 @@ export function nextEscapeTarget(
   if (context.overlayOpen || context.revealed) {
     return view;
   }
-  if (view === "card") {
-    return "gate";
-  }
-  return view === "gate" ? "summary" : "summary";
+  return view === "card" ? "summary" : "summary";
 }
 
-/** The view to render: the summary wins, then the gate, then the card. */
-export function reviewViewFor(options: {
-  summaryOpen: boolean;
-  gateActive: boolean;
-}): ReviewView {
-  if (options.summaryOpen) {
-    return "summary";
-  }
-  return options.gateActive ? "gate" : "card";
+/** The view to render: the summary wins, then the card. */
+export function reviewViewFor(options: { summaryOpen: boolean }): ReviewView {
+  return options.summaryOpen ? "summary" : "card";
 }
 
 /**

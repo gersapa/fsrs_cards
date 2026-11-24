@@ -7,7 +7,7 @@ date: "2026-11-23"
 
 # Delivered Slice Log
 
-- **Status:** 53 delivery records; newest first.
+- **Status:** 55 delivery records; newest first.
 - **Date:** 2026-11-23
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
@@ -20,10 +20,12 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 | 2026-11-23 | [Reset-safe review sequences](slices/2026-11-23-reset-safe-review-sequences.md) | Delivered | 0180 | — |
 | 2026-11-23 | [Planner scenario controls](slices/2026-11-23-planner-scenario-controls.md) | Delivered | 0182 | — |
 | 2026-11-23 | [Advisory plan staleness](slices/2026-11-23-plan-staleness.md) | Delivered | 0177 | 49 |
+| 2026-11-23 | [App-side personalized grade-model opt-in](slices/2026-11-23-personalized-grade-model-optin.md) | Delivered | 0188 | — |
 | 2026-11-23 | [Per-date attempt caps](slices/2026-11-23-per-date-caps.md) | Delivered | 0182 | — |
 | 2026-11-23 | [Explicit optimizer session](slices/2026-11-23-optimizer-session.md) | Delivered | 0179 | 50 |
 | 2026-11-23 | [Optimizer cadence, day rollover, and session budget](slices/2026-11-23-optimizer-cadence.md) | Delivered | 0181 | — |
 | 2026-11-23 | [Opt-in automatic mid-review rollover](slices/2026-11-23-opt-in-auto-rollover.md) | Delivered | 0186 | — |
+| 2026-11-23 | [Graded-card pause](slices/2026-11-23-graded-card-pause.md) | Delivered | 0189 | — |
 | 2026-11-23 | [Read-only four-policy comparison](slices/2026-11-23-four-policy-comparison.md) | Delivered | 0183 | — |
 | 2026-11-23 | [Read-only four-policy shadow comparison](slices/2026-11-23-exam-optimizer-shadow-comparison.md) | Delivered | 0174 | 48 |
 | 2026-11-23 | [Read-only fsrs-exam-optimizer adapter](slices/2026-11-23-exam-optimizer-adapter.md) | Delivered | 0174 | 48 |

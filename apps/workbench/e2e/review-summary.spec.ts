@@ -36,7 +36,7 @@ test("the summary appears first and its Next card opens the first front", async 
   await expect(review.getByText(front)).toBeVisible();
 });
 
-test("Escape stops the front without a log, then walks gate to summary", async ({
+test("Escape on the front returns to the summary without a log", async ({
   page,
   request,
 }) => {
@@ -53,9 +53,9 @@ test("Escape stops the front without a log, then walks gate to summary", async (
   const review = page.getByTestId("review-panel");
   await expect(review.getByText(front)).toBeVisible();
 
-  // Escape on the front arms the one-off gate, even with the setting off.
+  // Escape on the front returns to the summary; the card is not answered.
   await page.keyboard.press("Escape");
-  await expect(review.getByTestId("review-next-gate")).toBeVisible();
+  await expect(review.getByTestId("review-summary")).toBeVisible();
   await expect(review.getByText(front)).toHaveCount(0);
 
   // No review was logged and no scheduling state was written.
@@ -63,20 +63,21 @@ test("Escape stops the front without a log, then walks gate to summary", async (
   expect(history.ok()).toBeTruthy();
   expect(await history.json()).toHaveLength(0);
 
-  // Escape on the gate returns to the summary; the same card stays next.
+  // Escape on the summary does nothing; the hierarchy tops out there.
+  const summary = review.getByTestId("review-summary");
   await page.keyboard.press("Escape");
-  await expect(review.getByTestId("review-summary")).toBeVisible();
+  await expect(summary).toBeVisible();
+
+  // The summary's Next card returns to the same card.
   await review.getByTestId("review-summary-next").click();
   await expect(review.getByText(front)).toBeVisible();
 
-  // Escape on the summary does nothing; the hierarchy tops out there.
-  await page.keyboard.press("Escape"); // front -> gate
-  await expect(review.getByTestId("review-next-gate")).toBeVisible();
-  await page.keyboard.press("Escape"); // gate -> summary
-  const summary = review.getByTestId("review-summary");
-  await expect(summary).toBeVisible();
+  // Escape on the answer side keeps the answer and the card.
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await expect(review.getByRole("button", { name: /Good/ })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(summary).toBeVisible();
+  await expect(review.getByText(front)).toBeVisible();
+  await expect(review.getByTestId("review-summary")).toHaveCount(0);
 });
 
 test("an overlay closes before the review hierarchy advances", async ({
@@ -102,11 +103,11 @@ test("an overlay closes before the review hierarchy advances", async ({
   await expect(actions).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(actions).toHaveCount(0);
-  // The card is still on its front; Escape did not advance to the gate.
+  // The card is still on its front and no summary opened behind the overlay.
   await expect(review.getByText(front)).toBeVisible();
-  await expect(review.getByTestId("review-next-gate")).toHaveCount(0);
+  await expect(review.getByTestId("review-summary")).toHaveCount(0);
 
   await review.getByRole("button", { name: "Show answer" }).focus();
   await page.keyboard.press("Escape");
-  await expect(review.getByTestId("review-next-gate")).toBeVisible();
+  await expect(review.getByTestId("review-summary")).toBeVisible();
 });

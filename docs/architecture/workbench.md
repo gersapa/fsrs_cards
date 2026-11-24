@@ -911,10 +911,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   target/weighted coverage, and the Overview workload estimate when one deck/query scope
   can answer it; card-selection sets read “N cards selected.” The stream summary is
   read-only and creates no session. **Next card** opens the first front directly. Escape
-  walks `card front → Next card gate → summary`; Escape on the summary does nothing, the
-  answer side keeps the key, and Escape on the front abandons the repetition with no review
-  log, scheduling change, or allowance claim, leaving the same card pending behind a
-  one-off gate that works even when the Settings → Next card preference is off. Menus,
+  walks `card front → summary`; Escape on the summary does nothing, the answer side keeps
+  the key, and Escape on the front abandons the repetition with no review log, scheduling
+  change, or allowance claim, leaving the same card pending. Menus,
   dialogs, and the floating windows consume Escape first. The summary reappears whenever
   the pane is opened or becomes active; session completion keeps the stream fallback.
 - **Set progress and reconciliation (Slice 15):** a session header reports **remaining**
@@ -939,25 +938,26 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   `Stats` button next to Skip (`aria-pressed`, active styling); the pane defaults closed
   and the choice is remembered per browser profile. Closing it gives the card the full
   width. Below 800px the side pane stacks under the card.
-- **Optional Next card gate:** Settings → Study → **Next card** keeps the next card's
-  front hidden after Study Now, after a rating, and after any action that advances the
-  queue, until **Next card** (or Space/Enter) opens it. The choice is profile-local under
+- **Optional Next card pause (ADR 0189):** Settings → Study → **Next card** keeps the
+  card you just graded on screen after a rating — its question, answer, and statistics —
+  until **Next card** (or Space/Enter) shows the following card. The queue update the
+  server already wrote is held until then, so there is no blank transition screen and no
+  hidden front at any point. The choice is profile-local under
   `fsrs-cards.review.next-card.v1`, defaults off, applies to the stream and to sessions,
-  and is set only in Settings; the Review header carries no gate control. The Review panel
-  subscribes to the preference, so a change applies without reload: turning it on hides
-  the current front immediately unless the answer is already showing (a half-finished
-  answer is not interrupted) and gates every later card; turning it off opens the current
-  card. While gated, the front, choices, typed-answer input, and occlusion image are absent
-  from the DOM; the flag button and card-actions menu stay available. The Stats/Preview
-  pane also keeps describing the card that just left the screen: after a rating it shows
-  that card's refreshed retrievability and history (including the new review) with a
-  "Statistics for the card you just graded." note, and it switches to the next card's
-  statistics only when **Next card** is pressed. The per-card timer and question-side auto
-  advance start when the card opens, so the ready wait never enters `duration_ms`, and
-  recognition presentations are served only after the card opens. Closing the floating
-  Deck Options window returns to the gate. Escape on the card front arms this gate as a
-  one-off even when the preference is off, and Escape on the gate returns to the summary
-  (ADR 0146).
+  and is set only in Settings; the Review header carries no pause control. The Review panel
+  subscribes to the preference, so a change applies without reload: turning it on affects
+  the next rating only and never hides the card already on screen. While paused, the
+  answer side and the card actions menu stay available, the flag button stays, the rating
+  keys and answer auto advance are suppressed, and **Undo grade** remains in the card menu.
+  The Stats/Preview pane describes the graded card — refreshed retrievability and history
+  including the new review, with a "Statistics for the card you just graded." note — and
+  switches to the next card's statistics only when **Next card** is pressed. The per-card
+  timer freezes at the rating's duration and the next card's clock starts at **Next card**,
+  so the pause never enters `duration_ms`; recognition presentations are served only after
+  the summary closes. Closing the floating Deck Options window during a pause moves on to
+  the next card rather than re-opening a card that was already rated. A card action that
+  removes the card, or a note action on its note, ends the pause and advances. The last
+  card of a set pauses too; its **Next card** falls back to the stream or the ended state.
 - **Card actions:** a three-dot button sits in the card's bottom bar and opens a tabbed
   dialog — **Card**, **Note**, **Deck**, and **Media** — with a fixed tab strip and one
   scrolling panel (ADR 0104). **Card** carries flag, bury, reset, reschedule, suspend,
@@ -986,10 +986,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   `note.editRequested`; the shell focuses the Notes panel (opening it with a `noteId`
   config when absent). Card info shows `Due: New` and no Original due for a card that has
   never been studied.
-- **Undo the last grade (ADR 0164):** the Card tab starts with **Undo grade**, enabled only
-  while this pane holds the latest grade and labelled with its rating. The Review header
-  repeats the same action while it is available, so the final grade remains undoable even
-  when its auto-completed set leaves no card on screen. It works on the current card and
+- **Undo the last grade (ADR 0164, ADR 0189):** the Card tab starts with **Undo grade**,
+  enabled only while this pane holds the latest grade and labelled with its rating. Undo
+  lives only in the card menu; there is no header button or icon, so a rating is a
+  deliberate action. It works on the current card, during the graded pause, and
   after the next card is shown; the server restores the graded card, and
   the pane returns to that card with a fresh question side, cleared typed answer and
   multiple-choice selection, a reset timer, and its Stats pane refreshed. The review leaves
