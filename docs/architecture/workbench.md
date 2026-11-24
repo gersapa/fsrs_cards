@@ -911,11 +911,13 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   target/weighted coverage, and the Overview workload estimate when one deck/query scope
   can answer it; card-selection sets read “N cards selected.” The stream summary is
   read-only and creates no session. **Next card** opens the first front directly. Escape
-  walks `card front → summary`; Escape on the summary does nothing, the answer side keeps
-  the key, and Escape on the front abandons the repetition with no review log, scheduling
-  change, or allowance claim, leaving the same card pending. Menus,
-  dialogs, and the floating windows consume Escape first. The summary reappears whenever
-  the pane is opened or becomes active; session completion keeps the stream fallback.
+  cancels the current, unrated repetition from either side (ADR 0194): no review log,
+  scheduling change, or allowance claim; the typed answer, choices, reminder, and clock
+  reset, an answered multiple-choice presentation is re-served, and the same card returns
+  to its question side. Escape on the summary and Escape after a rating (the pause) do
+  nothing. Menus, dialogs, and the floating windows consume Escape first. The summary
+  reappears whenever the pane is opened or becomes active; session completion keeps the
+  stream fallback.
 - **Set progress and reconciliation (Slice 15):** a session header reports **remaining**
   first (plus reviewed and dropped counts), never an in-session reviewed count as
   completion. On open and resume the server reconciles planned items against current card

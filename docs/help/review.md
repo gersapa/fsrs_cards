@@ -61,8 +61,11 @@ undone rating completed is reopened; a session you ended by hand refuses the
 undo. There is no separate undo button; the menu keeps it out of the way so a
 rating is a deliberate action.
 
-Escape on the card front returns to the review summary without a rating; Escape
-on the answer side keeps the answer.
+Escape cancels the current repetition at any point before you rate — from the
+question side or the answer side. Nothing is logged and the card's scheduling
+does not change; the typed answer, choices, reminder, and timer reset, and the
+same card returns to its question side. An answered multiple-choice card gets
+fresh, shuffled options. After a rating, Escape does nothing (use Undo grade).
 
 ## Card actions menu
 

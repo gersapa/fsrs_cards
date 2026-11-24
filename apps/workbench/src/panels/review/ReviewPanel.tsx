@@ -55,8 +55,8 @@ import { flagLabel, rememberLastFlag } from "../../shell/flags";
 import { CardActionsMenu } from "./CardActionsMenu";
 import { ReviewSummary } from "./ReviewSummaryCard";
 import {
-  nextEscapeTarget,
   reviewViewFor,
+  shouldCancelRepetition,
   shouldShowSummaryOnActivation,
 } from "./reviewNavigation";
 import {
@@ -305,7 +305,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const displayKeyRef = useRef<string | null>(null);
   const nextCardRef = useRef<HTMLButtonElement | null>(null);
   const typedInputRef = useRef<HTMLInputElement | null>(null);
-  const revealedRef = useRef(false);
   const itemRef = useRef<ReviewCardView | null>(null);
   // The pre-flight summary is shown on mount, whenever this pane becomes the
   // active one, and when a new session/scope starts. Escape on the card front
@@ -621,7 +620,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   nextCardEnabledRef.current = nextCardEnabled;
   displayKeyRef.current = displayKey;
-  revealedRef.current = revealed;
   itemRef.current = item;
   summaryOpenRef.current = summaryOpen;
   pendingAdvanceRef.current = pendingAdvance;
@@ -726,6 +724,18 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }, [resetCardSurface]);
   restartRepetitionRef.current = restartRepetition;
 
+  /**
+   * Drop an unrated repetition. Nothing is written; the same card returns to
+   * its question side with a fresh clock, cleared typed answer and selection,
+   * and a re-served recognition presentation.
+   */
+  const cancelRepetition = useCallback(() => {
+    setError(null);
+    resetCardSurface();
+  }, [resetCardSurface]);
+  const cancelRepetitionRef = useRef(cancelRepetition);
+  cancelRepetitionRef.current = cancelRepetition;
+
   /** The summary's Next card opens the first card front directly. */
   const startFromSummary = useCallback(() => {
     summaryOpenRef.current = false;
@@ -777,8 +787,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     return () => doc.removeEventListener("keydown", onKeyDown);
   }, [cardInfo]);
 
-  // Escape walks card front -> summary. It is active-pane only, lets overlays
-  // and the answer side keep the key, and never writes a review log.
+  // Escape cancels the current, unrated repetition from either card side and
+  // restarts its question side; nothing is written. It is active-pane only and
+  // lets overlays, the summary, and a grade waiting on Next card keep the key.
   useEffect(() => {
     if (!active) {
       return;
@@ -798,10 +809,20 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }
       const root = reviewRootRef.current;
       const targetNode = event.target instanceof Node ? event.target : null;
-      if (!root || !targetNode || !root.contains(targetNode)) {
+      if (!root || !targetNode) {
         return;
       }
-      if (root.ownerDocument.querySelector('[role="dialog"][aria-modal="true"]')) {
+      // A click on Show answer unmounts the focused button, so the document
+      // body can be the target while the key still belongs to the card.
+      const owner = root.ownerDocument;
+      if (
+        !root.contains(targetNode) &&
+        targetNode !== owner.body &&
+        targetNode !== owner.documentElement
+      ) {
+        return;
+      }
+      if (owner.querySelector('[role="dialog"][aria-modal="true"]')) {
         return;
       }
       const target = targetNode instanceof HTMLElement ? targetNode : null;
@@ -817,20 +838,22 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         return;
       }
       const view = reviewViewFor({ summaryOpen: summaryOpenRef.current });
-      const next = nextEscapeTarget(view, {
-        revealed: revealedRef.current,
-        overlayOpen: false,
-      });
-      if (next === view) {
+      if (
+        busy ||
+        actionBusy ||
+        !shouldCancelRepetition(view, {
+          overlayOpen: false,
+          paused: pendingAdvanceRef.current !== null,
+        })
+      ) {
         return;
       }
       event.preventDefault();
-      summaryOpenRef.current = true;
-      setSummaryOpen(true);
+      cancelRepetitionRef.current();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active, cardInfo, deckOptionsOpen, rescheduleCard]);
+  }, [actionBusy, active, busy, cardInfo, deckOptionsOpen, rescheduleCard]);
 
   // While a grade waits on Next card, give keyboard and screen-reader users the
   // Next button — but only if focus was released from the card and not moved

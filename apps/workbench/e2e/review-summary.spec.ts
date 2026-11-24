@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures/test";
+import type { APIRequestContext } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
 import {
@@ -8,6 +9,26 @@ import {
   raiseDailyLimits,
   startSession,
 } from "./support/sessions";
+
+async function createMultipleChoiceCard(
+  request: APIRequestContext,
+  deckId: string,
+  front: string,
+): Promise<void> {
+  const created = await request.post(`/v1/notes`, {
+    data: {
+      note_type: "multiple_choice",
+      deck_id: deckId,
+      fields: {
+        front,
+        choice_1: `${front} correct`,
+        choice_2: `${front} wrong`,
+        correct: "a",
+      },
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+}
 
 test.afterEach(async ({ request }) => {
   await endAllSessions(request);
@@ -36,7 +57,7 @@ test("the summary appears first and its Next card opens the first front", async 
   await expect(review.getByText(front)).toBeVisible();
 });
 
-test("Escape on the front returns to the summary without a log", async ({
+test("Escape cancels an unrated repetition from either side", async ({
   page,
   request,
 }) => {
@@ -53,31 +74,67 @@ test("Escape on the front returns to the summary without a log", async ({
   const review = page.getByTestId("review-panel");
   await expect(review.getByText(front)).toBeVisible();
 
-  // Escape on the front returns to the summary; the card is not answered.
+  // Question side: Escape restarts it; it does not open the summary.
   await page.keyboard.press("Escape");
-  await expect(review.getByTestId("review-summary")).toBeVisible();
-  await expect(review.getByText(front)).toHaveCount(0);
+  await expect(review.getByText(front)).toBeVisible();
+  await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
+  await expect(review.getByTestId("review-summary")).toHaveCount(0);
+
+  // Answer side: Escape cancels the repetition and returns to the question side.
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await expect(review.getByRole("button", { name: /Good/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
+  await expect(review.getByRole("button", { name: /Good/ })).toHaveCount(0);
+  await expect(review.getByText("History answer")).toHaveCount(0);
 
   // No review was logged and no scheduling state was written.
   const history = await request.get(`/v1/cards/${cardId}/history`);
   expect(history.ok()).toBeTruthy();
   expect(await history.json()).toHaveLength(0);
 
-  // Escape on the summary does nothing; the hierarchy tops out there.
+  // The summary still opens on activation and ignores Escape.
+  await page.getByRole("button", { name: "Split horizontally" }).click();
+  await page
+    .getByTestId("contextual-sidebar")
+    .getByRole("button", { name: "Settings", exact: true })
+    .click();
+  await review.getByRole("heading", { name: "Review", exact: true }).click();
   const summary = review.getByTestId("review-summary");
+  await expect(summary).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(summary).toBeVisible();
+});
 
-  // The summary's Next card returns to the same card.
-  await review.getByTestId("review-summary-next").click();
-  await expect(review.getByText(front)).toBeVisible();
+test("Escape re-serves an answered multiple-choice repetition", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `Escape MC deck ${suffix}`);
+  const prompt = `Escape MC prompt ${suffix}`;
+  await createMultipleChoiceCard(request, deckId, prompt);
+  await startSession(request, deckId);
 
-  // Escape on the answer side keeps the answer and the card.
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(prompt)).toBeVisible();
+  const optionName = new RegExp(`${prompt} correct`);
+  await review.getByRole("radio", { name: optionName }).check();
   await review.getByRole("button", { name: "Show answer" }).click();
-  await expect(review.getByRole("button", { name: /Good/ })).toBeVisible();
+  await expect(review.getByText("Correct", { exact: true })).toBeVisible();
+
+  // Escape cancels the answered repetition and serves a fresh presentation.
   await page.keyboard.press("Escape");
-  await expect(review.getByText(front)).toBeVisible();
-  await expect(review.getByTestId("review-summary")).toHaveCount(0);
+  await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
+  const reServed = review.getByRole("radio", { name: optionName });
+  await expect(reServed).toBeVisible();
+  await expect(reServed).not.toBeChecked();
+  await expect(review.getByRole("button", { name: "Show answer" })).toBeDisabled();
+  await reServed.check();
+  await expect(review.getByRole("button", { name: "Show answer" })).toBeEnabled();
 });
 
 test("an overlay closes before the review hierarchy advances", async ({
@@ -95,7 +152,10 @@ test("an overlay closes before the review hierarchy advances", async ({
   await openActivityPanel(page, "Review", "Review");
   const review = page.getByTestId("review-panel");
   await expect(review.getByText(front)).toBeVisible();
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await expect(review.getByRole("button", { name: /Good/ })).toBeVisible();
 
+  // The first Escape closes the overlay; the answer side stays.
   await review
     .getByRole("button", { name: "Card actions", exact: true })
     .click();
@@ -103,11 +163,12 @@ test("an overlay closes before the review hierarchy advances", async ({
   await expect(actions).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(actions).toHaveCount(0);
-  // The card is still on its front and no summary opened behind the overlay.
-  await expect(review.getByText(front)).toBeVisible();
+  await expect(review.getByRole("button", { name: /Good/ })).toBeVisible();
   await expect(review.getByTestId("review-summary")).toHaveCount(0);
 
-  await review.getByRole("button", { name: "Show answer" }).focus();
+  // The next Escape cancels the repetition back to the question side.
   await page.keyboard.press("Escape");
-  await expect(review.getByTestId("review-summary")).toBeVisible();
+  await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
+  await expect(review.getByRole("button", { name: /Good/ })).toHaveCount(0);
+  await expect(review.getByTestId("review-summary")).toHaveCount(0);
 });

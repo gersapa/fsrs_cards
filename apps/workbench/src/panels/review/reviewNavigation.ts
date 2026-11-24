@@ -1,29 +1,26 @@
 /**
  * Navigation model for the Review panel's summary/card hierarchy.
  *
- * The panel shows a summary first, then the card. Escape walks one level up;
- * it never leaves the card once the answer is showing, and an open menu/dialog
- * fully owns the key.
+ * The panel shows a summary first, then the card. Escape on an unrated card
+ * cancels the repetition and returns to its question side; Escape on the
+ * summary, over an overlay, or after a grade does nothing.
  */
 
 export type ReviewView = "summary" | "card";
 
 export interface EscapeContext {
-  /** The answer side is showing; Escape must not discard it. */
-  revealed: boolean;
   /** A menu, dialog, or floating window is open and owns Escape. */
   overlayOpen: boolean;
+  /** A grade is written and waiting on Next card; Escape must not restart it. */
+  paused: boolean;
 }
 
-/** Where Escape goes from the current view; the same view means "not handled". */
-export function nextEscapeTarget(
+/** Whether Escape cancels the current, unrated repetition. */
+export function shouldCancelRepetition(
   view: ReviewView,
   context: EscapeContext,
-): ReviewView {
-  if (context.overlayOpen || context.revealed) {
-    return view;
-  }
-  return view === "card" ? "summary" : "summary";
+): boolean {
+  return view === "card" && !context.overlayOpen && !context.paused;
 }
 
 /** The view to render: the summary wins, then the card. */

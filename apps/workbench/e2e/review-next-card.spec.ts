@@ -192,6 +192,12 @@ test("a rating leaves the graded card on screen until Next card", async ({
   await expect(review.getByTestId("review-next")).toBeVisible();
   await expect(review.getByText(shown)).toBeVisible();
 
+  // Escape cannot cancel a grade that is already written.
+  await page.keyboard.press("Escape");
+  await expect(review.getByTestId("review-next")).toBeVisible();
+  await expect(review.getByText(shown)).toBeVisible();
+  await expect(review.getByTestId("review-summary")).toHaveCount(0);
+
   await review.getByTestId("review-next").click();
   await expect(review.getByText(hidden)).toBeVisible();
   await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();

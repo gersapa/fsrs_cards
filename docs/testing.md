@@ -240,9 +240,10 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   reachable during the pause, the last card of a set pauses too, Space/Enter reveal, rate,
   and advance, the pause wait is excluded from `duration_ms`, no presentation is served
   while the summary is shown, and closing the floating Deck Options window returns to the
-  card. `e2e/review-summary.spec.ts` covers Escape on the front returning to the summary
-  without a log, Escape on the answer side keeping the answer, and overlays consuming
-  Escape first.
+  card. `e2e/review-summary.spec.ts` covers Escape cancelling an unrated repetition from
+  either side without a log (question side restarts, answer side returns to the question
+  side, an answered multiple-choice presentation is re-served), Escape doing nothing on
+  the summary and after a rating, and overlays consuming Escape first.
 - **Browse editor setting:** the editor-pane tests cover the closed default, the legacy
   stored open flag being ignored, and geometry-only persistence. Backend integration
   covers the `browser_settings` default, the nested `browser` PATCH, omitted fields keeping

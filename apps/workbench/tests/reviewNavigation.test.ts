@@ -1,31 +1,28 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  nextEscapeTarget,
   reviewViewFor,
+  shouldCancelRepetition,
   shouldShowSummaryOnActivation,
 } from "../src/panels/review/reviewNavigation";
 
 describe("review navigation", () => {
-  it("walks one level up from the card to the summary", () => {
+  it("cancels an unrated repetition from the card, front or answer side", () => {
     expect(
-      nextEscapeTarget("card", { revealed: false, overlayOpen: false }),
-    ).toBe("summary");
-    expect(
-      nextEscapeTarget("summary", { revealed: false, overlayOpen: false }),
-    ).toBe("summary");
+      shouldCancelRepetition("card", { overlayOpen: false, paused: false }),
+    ).toBe(true);
   });
 
-  it("does not leave the card once the answer is showing", () => {
+  it("does nothing on the summary, over an overlay, or after a grade", () => {
     expect(
-      nextEscapeTarget("card", { revealed: true, overlayOpen: false }),
-    ).toBe("card");
-  });
-
-  it("lets an open overlay keep Escape", () => {
+      shouldCancelRepetition("summary", { overlayOpen: false, paused: false }),
+    ).toBe(false);
     expect(
-      nextEscapeTarget("card", { revealed: false, overlayOpen: true }),
-    ).toBe("card");
+      shouldCancelRepetition("card", { overlayOpen: true, paused: false }),
+    ).toBe(false);
+    expect(
+      shouldCancelRepetition("card", { overlayOpen: false, paused: true }),
+    ).toBe(false);
   });
 
   it("renders the summary above the card", () => {
