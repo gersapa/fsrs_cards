@@ -197,4 +197,4 @@ from `apps/api`. Report what was tested and what remains unimplemented.
   `docs/help/<topic>.md`.
 - Runtime artifacts (`__pycache__`, `.venv`, `node_modules`, `dist`, caches, `data/`) are
   not source. Lockfiles are committed and updated only by the package managers.
-- Keep agent context lean: filter large command output with `rg`/`head`/`tail`, use `Read` with offset/limit, and never re-read files already in context.
+- Keep agent context lean: filter large command output with `rg`/`head`/`tail`, use `Read` with offset/limit, never re-read files already in context, and check the exit code when piping so failures stay visible.
