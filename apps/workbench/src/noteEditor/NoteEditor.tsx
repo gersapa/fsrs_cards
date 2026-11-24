@@ -1,6 +1,7 @@
 import type {
   CardOut,
   DeckOut,
+  MediaListItemOut,
   NoteOut,
   NoteTypeOut,
   OptionInput,
@@ -15,9 +16,11 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
+  mdiImagePlus,
   mdiRedo,
   mdiTableRefresh,
   mdiUndo,
@@ -33,6 +36,7 @@ import {
 } from "./noteTypeMapping";
 import { FieldsEditor, type FieldSaveChanges } from "../noteTypes/FieldsEditor";
 import { setEditorDirty } from "../shell/editorDirtyState";
+import { ContextMenu } from "../shell/ContextMenu";
 import { ImageOcclusionEditor } from "./ImageOcclusionEditor";
 import { MdiIcon } from "./MdiIcon";
 import {
@@ -61,9 +65,10 @@ import {
   applyTextInsertion,
   captureTextInsertion,
   joinMediaMarkdown,
-  mediaLinkMarkdown,
-  MEDIA_ACCEPT,
   mediaAltFromName,
+  mediaLinkMarkdown,
+  mediaMarkdown,
+  MEDIA_ACCEPT,
   mediaRejectionHint,
   pickMediaFiles,
   trimSelectionWhitespace,
@@ -396,6 +401,13 @@ export function NoteEditor({
   const [mediaLinkTarget, setMediaLinkTarget] = useState<{
     target: FieldSelection;
     text: string;
+  } | null>(null);
+  const [mediaInsertTarget, setMediaInsertTarget] =
+    useState<FieldSelection | null>(null);
+  const [mediaMenu, setMediaMenu] = useState<{
+    x: number;
+    y: number;
+    target: FieldSelection;
   } | null>(null);
   const [uploadingMedia, setUploadingMedia] = useState(0);
   const media = useMediaContext();
@@ -1521,6 +1533,14 @@ export function NoteEditor({
 
   /** Dismiss the topmost editor overlay; returns whether one was open. */
   function closeTopmostOverlay(): boolean {
+    if (mediaInsertTarget !== null) {
+      closeMediaInsertPicker();
+      return true;
+    }
+    if (mediaMenu !== null) {
+      setMediaMenu(null);
+      return true;
+    }
     if (mediaLinkTarget !== null) {
       closeMediaLinkPicker();
       return true;
@@ -1597,6 +1617,8 @@ export function NoteEditor({
   }, [closeRequestRef]);
 
   const editorOverlayOpen =
+    mediaInsertTarget !== null ||
+    mediaMenu !== null ||
     mediaLinkTarget !== null ||
     fieldsDialog ||
     cardsDialog ||
@@ -1649,6 +1671,8 @@ export function NoteEditor({
     };
   }, [
     editorOverlayOpen,
+    mediaInsertTarget,
+    mediaMenu,
     mediaLinkTarget,
     fieldsDialog,
     cardsDialog,
@@ -2390,12 +2414,54 @@ export function NoteEditor({
     );
   }
 
-  function openMediaPicker() {
+  function openMediaMenu(event: ReactMouseEvent<HTMLButtonElement>) {
     if (!focusedField) {
       return;
     }
-    mediaTargetRef.current = captureFieldSelection(focusedField);
+    const rect = event.currentTarget.getBoundingClientRect();
+    setMediaMenu({
+      x: rect.left,
+      y: rect.bottom + 4,
+      target: captureFieldSelection(focusedField),
+    });
+  }
+
+  function chooseMediaFromLibrary() {
+    const pending = mediaMenu;
+    setMediaMenu(null);
+    if (pending !== null) {
+      setMediaInsertTarget(pending.target);
+    }
+  }
+
+  function chooseMediaUpload() {
+    const pending = mediaMenu;
+    setMediaMenu(null);
+    if (pending === null) {
+      return;
+    }
+    mediaTargetRef.current = pending.target;
     mediaInputRef.current?.click();
+  }
+
+  function closeMediaInsertPicker() {
+    const pending = mediaInsertTarget;
+    setMediaInsertTarget(null);
+    if (pending !== null) {
+      requestFieldFocus(pending.field, pending.start, pending.end);
+    }
+  }
+
+  function insertPickedMedia(item: MediaListItemOut) {
+    const pending = mediaInsertTarget;
+    if (pending === null) {
+      return;
+    }
+    setMediaInsertTarget(null);
+    insertAtCapturedSelection(
+      pending,
+      mediaMarkdown(mediaAltFromName(item.original_name), item.media_id),
+    );
   }
 
   function handleMediaFilesPicked(event: ChangeEvent<HTMLInputElement>) {
@@ -3354,11 +3420,13 @@ export function NoteEditor({
                 className={styles.iconButton}
                 type="button"
                 aria-label="Insert media"
-                title="Upload an image, MP4 video, or audio file"
+                aria-haspopup="menu"
+                aria-expanded={mediaMenu !== null}
+                title="Insert media from the library or upload a file"
                 disabled={!focusedField || uploadingMedia > 0}
-                onClick={openMediaPicker}
+                onClick={openMediaMenu}
               >
-                🖼
+                <MdiIcon path={mdiImagePlus} />
               </button>
               <button
                 className={styles.iconButton}
@@ -3519,10 +3587,10 @@ export function NoteEditor({
             <div className={styles.formatRow}>
               <span className={styles.toolHint}>
                 {uploadingMedia > 0
-                  ? `Uploading ${uploadingMedia} image${uploadingMedia === 1 ? "" : "s"}…`
+                  ? `Uploading ${uploadingMedia} file${uploadingMedia === 1 ? "" : "s"}…`
                   : focusedField
                     ? `${focusedField} · ${(fields[focusedField] ?? "").length} chars`
-                    : "Markdown + safe HTML · images: upload, paste, drop, or https URL"}
+                    : "Markdown + safe HTML · media: library, upload, paste, drop, or https URL"}
               </span>
               <HelpButton
                 topic="capture-shortcuts"
@@ -4455,6 +4523,41 @@ export function NoteEditor({
             </footer>
           </div>
         </div>
+      ) : null}
+
+      {mediaMenu !== null ? (
+        <ContextMenu
+          x={mediaMenu.x}
+          y={mediaMenu.y}
+          label="Insert media"
+          container={bodyRef.current}
+          testId="editor-media-menu"
+          layerZIndex={elevatedOverlays ? 180 : undefined}
+          onClose={() => setMediaMenu(null)}
+          items={[
+            {
+              label: "Choose from media library…",
+              testId: "editor-insert-from-library",
+              onSelect: chooseMediaFromLibrary,
+            },
+            {
+              label: "Upload from this device…",
+              testId: "editor-upload-media",
+              onSelect: chooseMediaUpload,
+            },
+          ]}
+        />
+      ) : null}
+
+      {mediaInsertTarget !== null ? (
+        <MediaPickerDialog
+          client={client}
+          container={bodyRef.current}
+          elevated={elevatedOverlays}
+          mode="insert"
+          onPick={insertPickedMedia}
+          onClose={closeMediaInsertPicker}
+        />
       ) : null}
 
       {mediaLinkTarget !== null ? (

@@ -332,6 +332,13 @@ test("the editor toolbar previews, collapses fields, and formats text", async ({
 
   await expect(notes.getByRole("button", { name: "Bold" })).toBeEnabled();
   await expect(notes.getByRole("button", { name: "Insert media" })).toBeEnabled();
+  await notes.getByRole("button", { name: "Insert media" }).click();
+  const mediaMenu = page.getByTestId("editor-media-menu");
+  await expect(mediaMenu).toBeVisible();
+  await expect(page.getByTestId("editor-insert-from-library")).toBeVisible();
+  await expect(page.getByTestId("editor-upload-media")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(mediaMenu).toHaveCount(0);
   await front.click();
   await front.press("Control+a");
   await notes.getByRole("button", { name: "Bold" }).click();

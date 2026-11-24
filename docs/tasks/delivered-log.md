@@ -7,7 +7,7 @@ date: "2026-11-24"
 
 # Delivered Slice Log
 
-- **Status:** 63 delivery records; newest first.
+- **Status:** 64 delivery records; newest first.
 - **Date:** 2026-11-24
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
@@ -19,6 +19,7 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 | 2026-11-24 | [Greedy v2 grade model and last_rating snapshot](slices/2026-11-24-greedy-v2-last-rating-repin.md) | Delivered | 0193 | — |
 | 2026-11-24 | [Exam planner revision calendar](slices/2026-11-24-exam-planner-calendar.md) | Delivered | 0192 | — |
 | 2026-11-24 | [Escape cancels an unrated repetition](slices/2026-11-24-escape-cancels-repetition.md) | Delivered | 0194 | — |
+| 2026-11-24 | [Insert media from the library in the Note Editor](slices/2026-11-24-editor-insert-media-from-library.md) | Delivered | — | — |
 | 2026-11-24 | [Edit note shortcut during review](slices/2026-11-24-edit-note-shortcut.md) | Delivered | — | — |
 | 2026-11-24 | [Calibration export loading and stored grade models](slices/2026-11-24-calibration-export-model-store.md) | Delivered | 0191 | 52 |
 | 2026-11-23 | [Strategy to active exam plan](slices/2026-11-23-strategy-active-plan.md) | Delivered | 0185 | — |

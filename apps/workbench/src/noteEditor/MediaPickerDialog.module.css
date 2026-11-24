@@ -56,8 +56,15 @@
   background: var(--surface-3);
 }
 
+.filters {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
 .search {
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   padding: 6px 8px;
   font-size: 12px;
   color: var(--text-primary);
@@ -66,7 +73,19 @@
   border-radius: var(--radius-sm);
 }
 
-.search:focus {
+.kindFilter {
+  flex: 0 0 auto;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--text-primary);
+  cursor: pointer;
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.search:focus,
+.kindFilter:focus {
   border-color: var(--accent);
   outline: none;
 }

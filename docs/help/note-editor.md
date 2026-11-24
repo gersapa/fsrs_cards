@@ -124,10 +124,12 @@ or drop one on the canvas, to set or replace the image. Each mask or grouped set
 one card, and the occlusion and image fields cannot be deleted in Fields…. For
 other types, bold, italic, strikethrough, underline, highlight,
 colour, alignment, bullet/numbered lists, links and images insert Markdown or the safe
-tags; indent/outdent, horizontal rule, ™ and Cloze also work. **Insert media** uploads an
-image (PNG, JPEG, or WebP up to 10 MB), an MP4 video up to 250 MB, or supported audio up to
-80 MB from a file picker; files can also be pasted or dropped onto a field. The reference
-renders an inline image, a video player, or an audio player.
+tags; indent/outdent, horizontal rule, ™ and Cloze also work. **Insert media** offers two
+choices: **Choose from media library…** inserts an existing image, video, or audio item
+inline, and **Upload from this device…** adds a new file (an image PNG, JPEG, or WebP up to
+10 MB, an MP4 video up to 250 MB, or supported audio up to 80 MB). Files can also be pasted
+or dropped onto a field. The reference renders an inline image, a video player, or an audio
+player.
 Math and abbreviation remain unavailable. The `<>` button on a field header toggles the
 raw Markdown source for that field. Field headers collapse with their chevron.
 

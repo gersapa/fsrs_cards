@@ -21,9 +21,12 @@ Review, Browse hover previews, Quick Search, and the Preview window.
 ## Adding media
 
 1. Put the cursor in a field.
-2. Click **Insert media** in the editor toolbar, or paste a file from the clipboard, or
-   drop a file onto the field.
-3. The file uploads and a reference is inserted at the cursor:
+2. Click **Insert media** in the editor toolbar and choose **Upload from this device…**, or
+   paste a file from the clipboard, or drop a file onto the field. To reuse an item that is
+   already in the library, choose **Choose from media library…** instead, search or filter
+   by kind, select the item, and click **Insert**.
+3. The file uploads (or the existing item is inserted) and a reference appears at the
+   cursor:
 
    ```markdown
    ![holiday](media:018f0000-0000-7000-8000-000000000001)

@@ -587,18 +587,20 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   italic, strikethrough, underline, highlight, colour, alignment, lists, links, images,
   indent/outdent, rule, ™ and Cloze insert Markdown or the safe tags, while math and
   abbreviation stay disabled; the per-field `<>` button toggles Markdown source (ADR 0035,
-  ADR 0058, ADR 0126). **Insert media**
-  uploads an image (PNG/JPEG/WebP up to 10 MB), MP4 video up to 250 MB, or MP3/WAV/M4A/
-  AAC/OGG/FLAC audio up to 80 MB from a file picker; files can also be pasted or dropped
-  directly onto a field, with at most two uploads in flight. Uploads insert
-  `![name](media:<uuid>)` at the captured selection
+  ADR 0058, ADR 0126). **Insert media** opens a two-item menu: **Choose from media
+  library…** shows the shared searchable picker in insert mode (all kinds, with an
+  All/Images/Audio/Video filter) and embeds the chosen item as `![name](media:<uuid>)`;
+  **Upload from this device…** uploads an image (PNG/JPEG/WebP up to 10 MB), MP4 video up
+  to 250 MB, or MP3/WAV/M4A/AAC/OGG/FLAC audio up to 80 MB from a file picker. Files can
+  also be pasted or dropped directly onto a field, with at most two uploads in flight.
+  Both paths insert `![name](media:<uuid>)` at the captured selection
   (append if the field changed during the upload), cache the local blob for an immediate
   preview, and emit one `media.changed`. The reference renders an `<img>`, a controlled
   `<video>`, or a controlled `<audio>` according to the stored MIME type (ADR 0129). The
   captured-selection insertion is a shared pure
   helper, also used by Fast Add (ADR 0107). **Image from URL** keeps the HTTPS-only path, and
   **Open media library** opens the Media Library. **Link selection to media** captures the
-  selected field text, opens a searchable picker over the media library, and replaces the
+  selected field text, opens the same picker in link mode, and replaces the
   selection with `[text](media:<uuid>)`; the item stays out of the layout until clicked
   (ADR 0121). On every card face, a `media:` link opens the image in a draggable,
   resizable floating window instead of navigating. Undo/redo sit at the left of the first

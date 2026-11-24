@@ -1,4 +1,8 @@
-import type { FsrsCardsClient, MediaListItemOut } from "@fsrs-cards/api-client";
+import type {
+  FsrsCardsClient,
+  MediaKindFilter,
+  MediaListItemOut,
+} from "@fsrs-cards/api-client";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -9,12 +13,21 @@ import styles from "./MediaPickerDialog.module.css";
 
 const PAGE_SIZE = 24;
 
+const KIND_OPTIONS: { value: MediaKindFilter; label: string }[] = [
+  { value: "all", label: "All media" },
+  { value: "image", label: "Images" },
+  { value: "audio", label: "Audio" },
+  { value: "video", label: "Video" },
+];
+
 export interface MediaPickerDialogProps {
   client: FsrsCardsClient;
   /** An element inside the owning window; keeps a detached pane's overlay. */
   container?: Element | null;
   /** The floating browser card window paints above the workbench layer. */
   elevated?: boolean;
+  /** `link` wraps selected text; `insert` embeds the chosen item inline. */
+  mode?: "link" | "insert";
   onPick: (item: MediaListItemOut) => void;
   onClose: () => void;
 }
@@ -30,16 +43,21 @@ function formatSize(bytes: number): string {
 }
 
 /**
- * A focused view of the media library used to link selected field text. The
- * library itself stays a normal panel; this dialog only lists and picks.
+ * A focused view of the media library used to link selected field text or to
+ * insert an existing item inline. The library itself stays a normal panel; this
+ * dialog only lists and picks.
  */
 export function MediaPickerDialog({
   client,
   container,
   elevated = false,
+  mode = "link",
   onPick,
   onClose,
 }: MediaPickerDialogProps) {
+  const linkMode = mode === "link";
+  const dialogLabel = linkMode ? "Link to media" : "Insert media from library";
+  const [kind, setKind] = useState<MediaKindFilter>("all");
   const [query, setQuery] = useState("");
   const [committedQuery, setCommittedQuery] = useState("");
   const [offset, setOffset] = useState(0);
@@ -74,7 +92,7 @@ export function MediaPickerDialog({
     client
       .listMedia(
         {
-          kind: "all",
+          kind,
           q: committedQuery,
           sort: "created",
           direction: "desc",
@@ -112,7 +130,7 @@ export function MediaPickerDialog({
           setLoading(false);
         }
       });
-  }, [client, committedQuery, offset, reload]);
+  }, [client, committedQuery, kind, offset, reload]);
 
   useEffect(() => () => abort.current?.abort(), []);
 
@@ -144,7 +162,7 @@ export function MediaPickerDialog({
         className={styles.dialog}
         role="dialog"
         aria-modal="true"
-        aria-label="Link to media"
+        aria-label={dialogLabel}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             event.preventDefault();
@@ -154,7 +172,7 @@ export function MediaPickerDialog({
         }}
       >
         <header className={styles.header}>
-          <h2>Link to media</h2>
+          <h2>{dialogLabel}</h2>
           <button
             className={styles.close}
             type="button"
@@ -165,14 +183,32 @@ export function MediaPickerDialog({
           </button>
         </header>
 
-        <input
-          className={styles.search}
-          aria-label="Search media"
-          placeholder="Search media…"
-          autoFocus
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
+        <div className={styles.filters}>
+          <input
+            className={styles.search}
+            aria-label="Search media"
+            placeholder="Search media…"
+            autoFocus
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <select
+            className={styles.kindFilter}
+            aria-label="Media kind"
+            value={kind}
+            onChange={(event) => {
+              setKind(event.target.value as MediaKindFilter);
+              setOffset(0);
+              setSelected(null);
+            }}
+          >
+            {KIND_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
 
         {error !== null ? (
           <div className={styles.notice} role="alert">
@@ -191,7 +227,9 @@ export function MediaPickerDialog({
           <p className={styles.notice}>
             {committedQuery
               ? "No media match this search."
-              : "No media yet. Upload one with Insert media first."}
+              : linkMode
+                ? "No media yet. Upload one with Insert media first."
+                : "No media yet. Upload one from the editor toolbar."}
           </p>
         ) : (
           <div
@@ -271,7 +309,7 @@ export function MediaPickerDialog({
             disabled={selected === null}
             onClick={confirmPick}
           >
-            Link
+            {linkMode ? "Link" : "Insert"}
           </button>
         </footer>
       </div>

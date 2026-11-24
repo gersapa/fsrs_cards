@@ -34,6 +34,7 @@ export function ContextMenu({
   onClose,
   container,
   testId,
+  layerZIndex,
 }: {
   x: number;
   y: number;
@@ -43,6 +44,8 @@ export function ContextMenu({
   /** An element inside the owning window; defaults to the main document. */
   container?: Element | null;
   testId?: string;
+  /** Raise the menu above a floating editor or dialog layer. */
+  layerZIndex?: number;
 }) {
   const layerRef = useRef<HTMLDivElement | null>(null);
   const didFocusRef = useRef(false);
@@ -166,8 +169,8 @@ export function ContextMenu({
       data-testid={testId}
       style={
         position
-          ? { top: position.top, left: position.left }
-          : { visibility: "hidden" }
+          ? { top: position.top, left: position.left, zIndex: layerZIndex }
+          : { visibility: "hidden", zIndex: layerZIndex }
       }
     >
       <div

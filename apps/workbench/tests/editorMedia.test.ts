@@ -98,6 +98,16 @@ describe("editorMedia", () => {
     ).toBe("![one](media:id-1)\n\n![two](media:id-2)");
   });
 
+  it("builds one embed for an existing library video or audio item", () => {
+    expect(mediaAltFromName("clip [1].mp4")).toBe("clip 1");
+    expect(mediaMarkdown(mediaAltFromName("clip [1].mp4"), "id")).toBe(
+      "![clip 1](media:id)",
+    );
+    expect(mediaMarkdown(mediaAltFromName("lecture.m4a"), "id-2")).toBe(
+      "![lecture](media:id-2)",
+    );
+  });
+
   it("builds a link whose text stays on the card face", () => {
     expect(mediaLinkMarkdown("see this", "id")).toBe(
       "[see this](media:id)",

@@ -112,6 +112,7 @@ test("the editor uploads an image and renders it in the preview", async ({
 
   const chooserPromise = page.waitForEvent("filechooser");
   await notes.getByRole("button", { name: "Insert media" }).click();
+  await page.getByTestId("editor-upload-media").click();
   const chooser = await chooserPromise;
   await chooser.setFiles(imagePayload("picker.png", "image/png", PNG_1X1));
 
@@ -139,6 +140,7 @@ test("the editor uploads video and audio and renders inline players", async ({
 
   let chooserPromise = page.waitForEvent("filechooser");
   await notes.getByRole("button", { name: "Insert media" }).click();
+  await page.getByTestId("editor-upload-media").click();
   let chooser = await chooserPromise;
   await chooser.setFiles(
     imagePayload("clip.mp4", "video/mp4", mp4WithVideo(320, 240, 1000)),
@@ -151,11 +153,120 @@ test("the editor uploads video and audio and renders inline players", async ({
 
   chooserPromise = page.waitForEvent("filechooser");
   await notes.getByRole("button", { name: "Insert media" }).click();
+  await page.getByTestId("editor-upload-media").click();
   chooser = await chooserPromise;
   await chooser.setFiles(imagePayload("tone.wav", "audio/wav", wavPcm()));
   const audio = preview.locator("audio[data-media-id]").first();
   await expect(audio).toBeVisible();
   await expect(audio).toHaveAttribute("controls", "");
+});
+
+test("the editor inserts existing library media from the picker", async ({
+  page,
+  request,
+}) => {
+  const token = `pick-${Date.now()}`;
+  const imageId = await uploadThroughApi(
+    request,
+    `${token}-diagram.png`,
+    "image/png",
+    PNG_1X1,
+  );
+  const videoId = await uploadThroughApi(
+    request,
+    `${token}-clip.mp4`,
+    "video/mp4",
+    mp4WithVideo(320, 240, 1000),
+  );
+  const audioId = await uploadThroughApi(
+    request,
+    `${token}-tone.wav`,
+    "audio/wav",
+    wavPcm(8820, 44100, 1, 16, token),
+  );
+
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await notes.getByLabel("Note deck").selectOption({ label: "Default" });
+  const front = notes.getByRole("textbox", { name: /front/i });
+  await front.fill(`Library media card ${token}`);
+  await front.click();
+
+  async function insertFromLibrary(
+    kind: "Images" | "Video" | "Audio",
+    mediaId: string,
+  ) {
+    await front.click();
+    await notes.getByRole("button", { name: "Insert media" }).click();
+    await expect(page.getByTestId("editor-media-menu")).toBeVisible();
+    await page.getByTestId("editor-insert-from-library").click();
+    const picker = page.getByRole("dialog", {
+      name: "Insert media from library",
+    });
+    await expect(picker).toBeVisible();
+    const kindValue =
+      kind === "Images" ? "image" : kind === "Video" ? "video" : "audio";
+    const settled = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === "/v1/media" &&
+        url.searchParams.get("q") === token &&
+        url.searchParams.get("kind") === kindValue
+      );
+    });
+    await picker.getByLabel("Search media").fill(token);
+    await picker.getByLabel("Media kind").selectOption({ label: kind });
+    await settled;
+    const tile = picker.getByTestId(`media-picker-item-${mediaId}`);
+    await expect(tile).toBeVisible();
+    const insert = picker.getByRole("button", { name: "Insert", exact: true });
+    // A debounced search refresh can clear the tile selection after the click;
+    // retry until the Insert action enables.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        await tile.click();
+        await expect(insert).toBeEnabled({ timeout: 2_000 });
+        break;
+      } catch (error) {
+        if (attempt === 2) {
+          throw error;
+        }
+      }
+    }
+    await insert.click();
+    await expect(picker).toBeHidden();
+  }
+
+  const preview = notes.getByRole("complementary", { name: "Note preview" });
+
+  await insertFromLibrary("Images", imageId);
+  await expectFieldValue(
+    front,
+    new RegExp(`!\\[[^\\]]*\\]\\(media:${imageId}\\)`),
+  );
+  await expect(preview.locator(`img[data-media-id="${imageId}"]`)).toBeVisible();
+
+  await insertFromLibrary("Video", videoId);
+  await expectFieldValue(
+    front,
+    new RegExp(`!\\[[^\\]]*\\]\\(media:${videoId}\\)`),
+  );
+  await expect(
+    preview.locator(`video[data-media-id="${videoId}"]`),
+  ).toBeVisible();
+
+  await insertFromLibrary("Audio", audioId);
+  await expectFieldValue(
+    front,
+    new RegExp(`!\\[[^\\]]*\\]\\(media:${audioId}\\)`),
+  );
+  await expect(
+    preview.locator(`audio[data-media-id="${audioId}"]`),
+  ).toBeVisible();
+
+  await front.press("Control+z");
+  await expectFieldValue(front, new RegExp(`^(?!.*media:${audioId}).*$`, "s"));
 });
 
 test("the media library lists video and audio with duration", async ({
