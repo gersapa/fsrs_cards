@@ -230,6 +230,66 @@ class SqlSessionItemRepository:
             except IntegrityError as exc:
                 raise SessionConflict(describe(exc)) from exc
 
+    def set_ordinals(
+        self,
+        user_id: UserId,
+        session_id: UUID,
+        assignments: Sequence[tuple[UUID, int]],
+    ) -> None:
+        """Rewrite ordinals in two phases so the unique index never trips.
+
+        Every row that survives a queue refresh must be present in
+        ``assignments``; the caller reconciles first and deletes dropped rows
+        before calling this.
+        """
+        if not assignments:
+            return
+        current = self._session.execute(
+            select(func.max(review_session_items.c.ordinal)).where(
+                review_session_items.c.user_id == user_id,
+                review_session_items.c.session_id == session_id,
+            )
+        ).scalar_one_or_none()
+        offset = int(current or 0) + len(assignments) + 1
+        item_ids = [item_id for item_id, _ in assignments]
+        self._session.execute(
+            update(review_session_items)
+            .where(
+                review_session_items.c.user_id == user_id,
+                review_session_items.c.session_id == session_id,
+                review_session_items.c.item_id.in_(item_ids),
+            )
+            .values(ordinal=review_session_items.c.ordinal + offset)
+        )
+        for item_id, ordinal in assignments:
+            self._session.execute(
+                update(review_session_items)
+                .where(
+                    review_session_items.c.user_id == user_id,
+                    review_session_items.c.session_id == session_id,
+                    review_session_items.c.item_id == item_id,
+                )
+                .values(ordinal=ordinal)
+            )
+
+    def delete_planned(
+        self,
+        user_id: UserId,
+        session_id: UUID,
+        item_ids: Sequence[UUID],
+    ) -> int:
+        if not item_ids:
+            return 0
+        result = self._session.execute(
+            delete(review_session_items).where(
+                review_session_items.c.user_id == user_id,
+                review_session_items.c.session_id == session_id,
+                review_session_items.c.item_id.in_(item_ids),
+                review_session_items.c.status == "planned",
+            )
+        )
+        return int(cast(CursorResult[Any], result).rowcount)
+
     def mark_reviewed(
         self,
         user_id: UserId,

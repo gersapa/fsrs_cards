@@ -225,6 +225,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // The graded card stays on screen until Next card; its queue update waits.
   const [pendingAdvance, setPendingAdvance] = useState<PendingAdvance | null>(null);
   const pendingAdvanceRef = useRef<PendingAdvance | null>(null);
+  // Set when a live queue refresh arrives while the graded pause is showing.
+  const queueRefreshPendingRef = useRef(false);
   const [revealed, setRevealed] = useState(false);
   const [presetOptions, setPresetOptions] = useState<PresetOptionsOut | null>(null);
   const [timerFrozenMs, setTimerFrozenMs] = useState<number | null>(null);
@@ -377,6 +379,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       events.on("session.ended", reload),
       events.on("session.deleted", reload),
       events.on("session.restored", reload),
+      // A live queue refresh keeps the card on screen until Next card.
+      events.on("session.queueReplanned", () => {
+        if (pendingAdvanceRef.current === null) {
+          void load();
+        } else {
+          queueRefreshPendingRef.current = true;
+        }
+      }),
       events.on("review.scopeRequested", () => {
         setSummaryOpen(true);
         summaryOpenRef.current = true;
@@ -675,6 +685,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     setError(null);
     resetCardSurface();
     try {
+      if (queueRefreshPendingRef.current) {
+        // The queue changed while the graded card was paused; the held state
+        // is stale, so read the refreshed queue instead.
+        queueRefreshPendingRef.current = false;
+        await load();
+        return;
+      }
       if (pending.sessionState) {
         setState(pending.sessionState);
         if (pending.ended) {
@@ -1466,7 +1483,16 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         sessionId: currentSessionId,
       });
       setForcedCardId(null);
-      events.emit("review.submitted", { cardId: item.cardId, rating });
+      const optimizerBudget = result.session?.session.optimizer_budget ?? null;
+      events.emit("review.submitted", {
+        cardId: item.cardId,
+        rating,
+        sessionId: currentSessionId,
+        attemptsUsed: optimizerBudget?.attempts_used ?? null,
+        attemptsSinceReplan:
+          optimizerBudget?.attempts_since_replan ?? null,
+        queueRevision: optimizerBudget?.queue_revision ?? null,
+      });
       if (nextCardEnabledRef.current) {
         // Leave the graded card on screen with its back showing and hold the
         // queue update until the learner presses Next card.
@@ -1591,6 +1617,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       events.emit("review.undone", {
         cardId: target.cardId,
         rating: target.rating,
+        sessionId: target.sessionId,
       });
       if (result.session) {
         setState(result.session);

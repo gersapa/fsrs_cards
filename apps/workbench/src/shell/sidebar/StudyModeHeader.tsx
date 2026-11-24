@@ -114,9 +114,22 @@ export function StudyModeHeader({ deckMenu }: { deckMenu?: ReactNode }) {
       setActiveState(null);
       setActiveOptimizer(false);
     });
+    const offReplanned = events.on(
+      "session.queueReplanned",
+      ({ sessionId }) => {
+        void client
+          .getSession(sessionId)
+          .then((state) => {
+            setActiveState(state);
+            setActiveOptimizer(state.session.mode === "optimizer");
+          })
+          .catch(() => {});
+      },
+    );
     return () => {
       offStarted();
       offEnded();
+      offReplanned();
     };
   }, [client, events]);
 

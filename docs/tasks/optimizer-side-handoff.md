@@ -16,6 +16,10 @@ date: "2026-11-24"
   calibration export slice
   ([record](slices/2026-11-23-calibration-export.md)).
 - **Owner:** the `fsrs-exam-optimizer` maintainer; the app side is gated on it.
+- **Live mode:** the app-side SLICE-11 live/plan-aware queue work is implemented
+  ([ADR 0195](../decisions/0195-live-optimizer-replan.md)): an opt-in refresh adopts a fresh
+  plan into a running optimizer session without ending it or resetting the budget window. The
+  optimizer library remains read-only and needs no change.
 
 ## Read-only sibling boundary
 

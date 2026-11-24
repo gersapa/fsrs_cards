@@ -54,5 +54,6 @@ budget window, and cumulative attempt count stay fixed.
   pass.
 - Targeted Vitest for the trigger helpers and preference passes; the
   `optimizer-live-replan` Playwright spec passes.
-- Full `pnpm ci:backend` and `pnpm ci:frontend` are recorded in the slice report.
-- `pnpm docs:generate` and the documentation test pass.
+- Full `pnpm ci:backend` passes: 1350 passed, 7 skipped; `ruff` and `mypy` clean.
+  Full `pnpm ci:frontend` passes.
+- `pnpm docs:generate` and the documentation, ownership, and architecture tests pass.

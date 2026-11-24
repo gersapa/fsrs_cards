@@ -118,15 +118,17 @@ Open **Study Mode** in the Decks sidebar. **Exam optimized** is available when a
 exists. Choosing it starts or resumes a session whose queue is today's plan order.
 
 - On the first start, if the latest plan is stale, has no action for today, or has used its
-  attempt budget, the app performs **one rolling replan** and then starts. This is the only
-  automatic refresh; it never runs in the background while you review. If the refresh fails,
-  the normal due queue starts and the status bar explains why.
+  attempt budget, the app performs **one rolling replan** and then starts. If you enable
+  **Exam queue refresh** in Settings, the app can also refresh the running queue in place; see
+  below. Without that setting, nothing refreshes in the background while you review. If the
+  refresh fails, the normal due queue starts and the status bar explains why.
 - While the session is active, the Study Mode header shows attempts used / allowed, the
   remaining count, and the next planned cards.
 - Every attempt counts toward the plan's daily cap, including learning and relearning. The
   normal preset New/Review limits still apply; the plan does not bypass them.
 - A card reviewed since the plan was made can make the plan stale. Resume the active session
-  rather than starting a new one.
+  rather than starting a new one; if **Exam queue refresh** is enabled, the queue is refreshed
+  from your latest reviews without ending the session.
 - If the study day changes, the active session is ended and a new session starts from the
   refreshed plan. If a review is submitted right at the boundary, the status bar asks you to
   reopen **Exam optimized** to roll over.
@@ -141,3 +143,18 @@ the study-day boundary. The app ends the expired exam session, refreshes the pla
 is stale or empty for today, and starts today's exam session. It never refreshes just because
 the attempt budget is used. The rejected grade is not replayed, so the card stays unreviewed.
 When the setting is off, the status bar asks you to reopen **Exam optimized**.
+
+## Automatic queue refresh (optional)
+
+Settings → Study → **Exam queue refresh** keeps an active **Exam optimized** queue aligned
+with your latest reviews. Every N attempts (10 by default) or after the current plan is 20
+minutes old, the app builds a fresh plan and adopts its card order into the same session.
+
+- The session id, daily attempt cap, and cumulative used count do not change, so the header
+  continues to show the same budget window. The refresh never grants extra attempts.
+- If the budget is used, the study day changes, the new plan has no usable cards, or another
+  plan change wins, the app keeps the current queue and shows a short explanation.
+- A refresh never drops the card on screen. Reviewed cards stay reviewed and skipped cards
+  stay skipped.
+- The setting is profile-local and off by default. Closing the workbench stops refreshes;
+  nothing runs in the background.

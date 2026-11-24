@@ -247,7 +247,11 @@ class ReviewSubmissionService:
                 )
             ):
                 raise PresentationConflict("presentation could not be linked")
-            session = uow.sessions.get(user_id, session_id)
+            session = uow.sessions.get(
+                user_id,
+                session_id,
+                for_update=optimizer is not None,
+            )
             if session is not None and session.status == "active":
                 settings_json = session.settings_json
                 attempts_updated = False

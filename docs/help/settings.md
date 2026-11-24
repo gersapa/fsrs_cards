@@ -27,6 +27,9 @@ guide.
   its answer and statistics until **Next card** (or Space/Enter) shows the
   following card.
 - **Review shortcuts** — the single keys that rate a card during review.
+- **Exam queue refresh** — keep an Exam optimized queue aligned with the latest plan while you
+  review, every N attempts or after the current plan ages out. Off by default; the session's
+  attempt budget and used count never reset. See [Exam planner](exam-planner.md).
 
 ## Keyboard shortcuts
 

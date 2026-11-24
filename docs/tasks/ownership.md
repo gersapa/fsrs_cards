@@ -110,6 +110,24 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-11-25-live-optimizer-replan
+
+- **Slice:** Reactive optimizer replanning in an active session (ADR 0195)
+- **Owner:** fsrs-cards-20
+- **Status:** closed
+- **Integrator:** fsrs-cards-20
+- **Owned paths (write):** `apps/api/src/fsrs_cards_api/modules/{sessions,exam_planning,reviews}/`,
+  `apps/api/src/fsrs_cards_api/infrastructure/{sessions,exam_planning}/`,
+  `apps/api/tests/{unit/sessions,integration/sessions,integration/exam_planning}/`,
+  `apps/workbench/src/shell/optimizerLiveReplan*.ts`,
+  `apps/workbench/src/shell/useOptimizerLiveReplan.ts`,
+  `apps/workbench/src/shell/{events.ts,Workbench.tsx,sidebar/}`,
+  `apps/workbench/src/panels/{review,settings}/`, `apps/workbench/e2e/optimizer-live-replan.spec.ts`,
+  `apps/workbench/tests/optimizerLiveReplan*.test.ts`,
+  `docs/decisions/0195-live-optimizer-replan.md`, `docs/help/{exam-planner,settings}.md`,
+  `docs/architecture/{overview,scheduling,workbench}.md`
+- **Integration request:** single-session slice; no cross-workstream request.
+
 ### WS-2026-11-24-greedy-v2-last-rating
 
 - **Slice:** Greedy v2 grade model and `last_rating` snapshot (ADR 0193)

@@ -19,7 +19,9 @@ saved session.
   empty plan once and then begins; the exam mode builds its queue from today's
   plan and counts every attempt toward the plan's daily cap; the normal preset
   limits still apply. While it is active, the header shows used / allowed
-  attempts and the next planned cards.
+  attempts and the next planned cards. With **Exam queue refresh** enabled in
+  Settings, the queue adopts a fresh plan every N attempts without ending the
+  session or resetting its budget (see [Exam planner](exam-planner.md)).
 - **Overview:** **Study Now** starts the selected deck.
 - **Browse:** select cards and choose **Review set now**. The set can be resumed
   later from Session History.

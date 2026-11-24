@@ -13,9 +13,12 @@ from fsrs_cards_api.modules.sessions.models import (
     SessionSettings,
     StartSessionCommand,
 )
+from fsrs_cards_api.modules.sessions.ports import OptimizerReplanOptions
 from fsrs_cards_api.modules.sessions.schemas import (
     AddAheadSchema,
     EndSessionSchema,
+    OptimizerReplanOut,
+    OptimizerReplanSchema,
     ReviewStreamOut,
     SessionStateOut,
     SessionSummaryOut,
@@ -197,6 +200,34 @@ def resume_session(
     service: ServiceDep,
 ) -> SessionStateOut:
     return session_state_out(service.resume_session(user, session_id))
+
+
+@router.post(
+    "/sessions/{session_id}/optimizer-replan",
+    response_model=OptimizerReplanOut,
+)
+def replan_optimizer_session(
+    session_id: UUID,
+    payload: OptimizerReplanSchema,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> OptimizerReplanOut:
+    result = service.replan_optimizer_session(
+        user,
+        session_id,
+        options=OptimizerReplanOptions(
+            evaluation_rollouts=payload.evaluation_rollouts,
+            search_rollouts=payload.search_rollouts,
+            search_seed=payload.search_seed,
+            evaluation_seed=payload.evaluation_seed,
+        ),
+        expected_queue_revision=payload.expected_queue_revision,
+    )
+    return OptimizerReplanOut(
+        outcome=result.outcome,
+        reason=result.reason,
+        session=session_state_out(result.state),
+    )
 
 
 @router.delete(

@@ -40,6 +40,12 @@ export interface WorkbenchEventMap {
   "session.paused": { sessionId: string };
   // A set ended or completed; it cannot be resumed.
   "session.ended": { sessionId: string; status: string };
+  // A live queue refresh was adopted in place; IDs and counters only.
+  "session.queueReplanned": {
+    sessionId: string;
+    queueRevision: number;
+    queuePlanId: string;
+  };
   // A review hit the study-day boundary; the opt-in controller rolls over.
   "session.rolloverRequested": {
     sessionId: string;
@@ -52,9 +58,20 @@ export interface WorkbenchEventMap {
   "session.restored": { sessionId: string };
   // A recycle-bin set was permanently removed.
   "session.purged": { sessionId: string };
-  "review.submitted": { cardId: string; rating: number };
+  "review.submitted": {
+    cardId: string;
+    rating: number;
+    sessionId?: string | null;
+    attemptsUsed?: number | null;
+    attemptsSinceReplan?: number | null;
+    queueRevision?: number | null;
+  };
   // The latest review was undone; the review no longer counts anywhere.
-  "review.undone": { cardId: string; rating: number };
+  "review.undone": {
+    cardId: string;
+    rating: number;
+    sessionId?: string | null;
+  };
   "library.changed": { imported: number };
   "decks.changed": Record<string, never>;
   "deck.selected": { deckId: string | null };

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from typing import Any, cast
 from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
 from sqlalchemy import insert, select, update
-from sqlalchemy.engine import RowMapping
+from sqlalchemy.engine import CursorResult, RowMapping
 from sqlalchemy.orm import Session, sessionmaker
+
+from fsrs_cards_api.modules.exam_planning.errors import ExamPlanSuperseded
 
 from .models import ExamPlanRecord, exam_plans
 
@@ -86,7 +89,7 @@ class SqlExamPlanRepository:
         record: ExamPlanRecord,
     ) -> None:
         with self._session_factory() as session:
-            session.execute(
+            result = session.execute(
                 update(exam_plans)
                 .where(
                     exam_plans.c.user_id == user_id,
@@ -95,6 +98,11 @@ class SqlExamPlanRepository:
                 )
                 .values(superseded_at=record.created_at)
             )
+            if int(cast(CursorResult[Any], result).rowcount) != 1:
+                session.rollback()
+                raise ExamPlanSuperseded(
+                    "The plan chain changed before this replan could be saved."
+                )
             session.execute(insert(exam_plans).values(**_values(record)))
             session.commit()
 

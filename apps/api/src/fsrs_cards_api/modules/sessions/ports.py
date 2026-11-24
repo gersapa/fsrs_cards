@@ -84,6 +84,20 @@ class SessionItemRepository(Protocol):
 
     def add_many(self, user_id: UserId, items: Sequence[SessionItem]) -> None: ...
 
+    def set_ordinals(
+        self,
+        user_id: UserId,
+        session_id: UUID,
+        assignments: Sequence[tuple[UUID, int]],
+    ) -> None: ...
+
+    def delete_planned(
+        self,
+        user_id: UserId,
+        session_id: UUID,
+        item_ids: Sequence[UUID],
+    ) -> int: ...
+
     def mark_reviewed(
         self,
         user_id: UserId,
@@ -163,6 +177,34 @@ class OptimizerQueue:
     fallback_reason: str | None
 
 
+@dataclass(frozen=True, slots=True)
+class OptimizerReplanOptions:
+    """Bounded rolling-replan compute options chosen by the session caller."""
+
+    evaluation_rollouts: int = 10
+    search_rollouts: int = 1
+    search_seed: int | None = None
+    evaluation_seed: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class OptimizerQueuePlan:
+    """A fresh plan built from a session's budget anchor.
+
+    ``reason`` is set when no usable plan could be produced. ``plan_id`` and
+    ``created_at`` identify the saved row; ``card_ids`` is today's action order
+    before session-level eligibility and budget filtering.
+    """
+
+    plan_id: UUID | None
+    created_at: datetime | None
+    status: str | None
+    snapshot_fingerprint: str | None
+    card_ids: tuple[CardId, ...]
+    attempt_cap: int | None
+    reason: str | None
+
+
 class OptimizerPlanReader(Protocol):
     def today_queue(
         self,
@@ -170,6 +212,14 @@ class OptimizerPlanReader(Protocol):
         *,
         plan_id: UUID | None,
     ) -> OptimizerQueue: ...
+
+    def build_live_replan(
+        self,
+        user_id: UserId,
+        *,
+        anchor_plan_id: UUID,
+        options: OptimizerReplanOptions,
+    ) -> OptimizerQueuePlan: ...
 
 
 class SessionReviewLogRepository(ReviewLogRepository, Protocol):

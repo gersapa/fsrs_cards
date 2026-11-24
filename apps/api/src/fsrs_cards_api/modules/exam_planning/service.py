@@ -35,9 +35,17 @@ from fsrs_cards_api.infrastructure.exam_planning import (
     SqlExamPlanRepository,
     SqlGradeModelRepository,
 )
-from fsrs_cards_api.modules.sessions.ports import OptimizerQueue
+from fsrs_cards_api.modules.sessions.ports import (
+    OptimizerQueue,
+    OptimizerQueuePlan,
+    OptimizerReplanOptions,
+)
 
-from .errors import ExamPlanNotFound, ExamPlanRequestInvalid
+from .errors import (
+    ExamPlanNotFound,
+    ExamPlanRequestInvalid,
+    ExamPlanSuperseded,
+)
 from .models import CreateExamPlanCommand, ExamPlanAdvisory
 
 
@@ -122,25 +130,14 @@ class ExamPlanService:
             scenario_id=str(uuid4()),
             plan_start_at=now,
         )
-        stored = self._stored_grade_model(user_id, request)
-        try:
-            view = rolling_replan_for_user(
-                self._session_factory,
-                user_id,
-                request,
-                now=now,
-                since=previous.created_at,
-                existing_plan_id=previous.plan_id,
-                options=options,
-                policy=request.policy or "FULLY_OPTIMIZED",
-                personalized_model=request.personalized_model,
-                stored_model_json=None if stored is None else stored.model,
-                stored_disclosure=(
-                    None if stored is None else stored.disclosure
-                ),
-            )
-        except (ExamOptimizerError, SnapshotUnavailable, ScenarioInvalid) as exc:
-            raise ExamPlanRequestInvalid(str(exc)) from exc
+        view = self._compute_rolling(
+            user_id,
+            request,
+            now=now,
+            since=previous.created_at,
+            existing_plan_id=previous.plan_id,
+            options=options,
+        )
         settings = read_user_settings(self._session_factory, user_id)
         record = _record(
             user_id,
@@ -157,6 +154,128 @@ class ExamPlanService:
             record,
         )
         return record
+
+    def build_live_replan(
+        self,
+        user_id: UserId,
+        *,
+        anchor_plan_id: UUID,
+        options: OptimizerReplanOptions,
+    ) -> OptimizerQueuePlan:
+        """Build and save one live plan from a session's budget anchor.
+
+        The plan is computed from the anchor, not the latest queue plan: the
+        stored request keeps the original attempt cap, so a chained replan would
+        otherwise under-count usage and over-allocate today. The saved row
+        supersedes the current chain tip with a compare-and-set.
+        """
+        anchor = self._repository.get(user_id, anchor_plan_id)
+        if anchor is None:
+            return _empty_queue_plan("plan_unavailable")
+        now = self._clock.now_utc()
+        request = _request_from_payload(
+            anchor.request,
+            scenario_id=str(uuid4()),
+            plan_start_at=now,
+        )
+        try:
+            view = self._compute_rolling(
+                user_id,
+                request,
+                now=now,
+                since=anchor.created_at,
+                existing_plan_id=anchor.plan_id,
+                options=PolicyComparisonOptions(
+                    evaluation_rollouts=options.evaluation_rollouts,
+                    search_rollouts=options.search_rollouts,
+                    search_seed=options.search_seed,
+                    evaluation_seed=options.evaluation_seed,
+                ),
+            )
+        except ExamPlanRequestInvalid:
+            return _empty_queue_plan("compute_failed")
+        if view.status not in ("feasible", "partial"):
+            return _empty_queue_plan("plan_not_actionable")
+        settings = read_user_settings(self._session_factory, user_id)
+        today = settings.calendar.study_day(now)
+        day = next(
+            (
+                item
+                for item in view.days
+                if item.study_date == today.value.isoformat()
+            ),
+            None,
+        )
+        if day is None:
+            return _empty_queue_plan("no_plan_today")
+        try:
+            card_ids = tuple(
+                CardId(UUID(str(action.card_id))) for action in day.actions
+            )
+        except ValueError:
+            return _empty_queue_plan("compute_failed")
+        if not card_ids:
+            return _empty_queue_plan("today_complete")
+        tip = self._repository.latest(user_id)
+        record = _record(
+            user_id,
+            view,
+            request,
+            time_zone=settings.timezone,
+            now=now,
+            supersedes_plan_id=None if tip is None else tip.plan_id,
+            optimizer_override="rolling",
+        )
+        try:
+            if tip is None:
+                self._repository.save(record)
+            else:
+                self._repository.supersede_and_save(
+                    user_id,
+                    tip.plan_id,
+                    record,
+                )
+        except ExamPlanSuperseded:
+            return _empty_queue_plan("plan_superseded")
+        return OptimizerQueuePlan(
+            plan_id=record.plan_id,
+            created_at=record.created_at,
+            status=view.status,
+            snapshot_fingerprint=record.snapshot_fingerprint,
+            card_ids=card_ids,
+            attempt_cap=day.attempt_cap,
+            reason=None,
+        )
+
+    def _compute_rolling(
+        self,
+        user_id: UserId,
+        request: ExamPlanRequest,
+        *,
+        now: datetime,
+        since: datetime,
+        existing_plan_id: UUID,
+        options: PolicyComparisonOptions | None,
+    ) -> ExamPlanView:
+        stored = self._stored_grade_model(user_id, request)
+        try:
+            return rolling_replan_for_user(
+                self._session_factory,
+                user_id,
+                request,
+                now=now,
+                since=since,
+                existing_plan_id=existing_plan_id,
+                options=options,
+                policy=request.policy or "FULLY_OPTIMIZED",
+                personalized_model=request.personalized_model,
+                stored_model_json=None if stored is None else stored.model,
+                stored_disclosure=(
+                    None if stored is None else stored.disclosure
+                ),
+            )
+        except (ExamOptimizerError, SnapshotUnavailable, ScenarioInvalid) as exc:
+            raise ExamPlanRequestInvalid(str(exc)) from exc
 
     def latest(self, user_id: UserId) -> ExamPlanRecord | None:
         return self._repository.latest(user_id)
@@ -496,6 +615,18 @@ def _record(
 
 def _optional_text(value: object) -> str | None:
     return None if value is None else str(value)
+
+
+def _empty_queue_plan(reason: str) -> OptimizerQueuePlan:
+    return OptimizerQueuePlan(
+        plan_id=None,
+        created_at=None,
+        status=None,
+        snapshot_fingerprint=None,
+        card_ids=(),
+        attempt_cap=None,
+        reason=reason,
+    )
 
 
 @dataclass(frozen=True, slots=True)

@@ -9,6 +9,18 @@ date: "2026-11-23"
 
 ## Current work — Optional optimizer improvements
 
+- **2026-11-24 — Live optimizer queue refresh (ADR 0195).** An opt-in Settings → Study
+  preference refreshes an active **Exam optimized** queue in place every N attempts (default
+  10) or after the queue plan ages out (20 minutes). `POST /v1/sessions/{id}/optimizer-replan`
+  builds a plan from the session's immutable budget anchor, follows the chain tip with a
+  compare-and-set, and reconciles pending items under a session row lock. Reviewed items stay
+  reviewed, skipped items are never resurrected, the first planned card is protected, and the
+  attempt cap and cumulative used count never reset. Expected failures are typed `unchanged`
+  outcomes. The workbench adds `session.queueReplanned`, a live-replan controller, and the
+  Settings section. This completes app-side optimizer SLICE-11 live mode; the optimizer
+  library remains read-only. No migration or API version change. Record:
+  [2026-11-24-live-optimizer-replan](slices/2026-11-24-live-optimizer-replan.md).
+
 - **2026-11-24 — Greedy v2, last_rating, and optimizer re-pin (ADR 0193).** Both optimizer
   engines now receive the selected grade model; the old greedy-ignores-personalization
   warning is removed. The snapshot supplies each LEARNING/RELEARNING card's latest submitted

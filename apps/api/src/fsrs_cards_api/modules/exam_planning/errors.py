@@ -15,3 +15,7 @@ class ExamPlanNotFound(ExamPlanningError):
 
 class ExamPlanRequestInvalid(ExamPlanningError):
     """The requested plan cannot be built."""
+
+
+class ExamPlanSuperseded(ExamPlanningError):
+    """Another replan superseded the plan before this one could be saved."""

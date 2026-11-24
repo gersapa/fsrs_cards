@@ -10730,11 +10730,100 @@
         "title": "OcclusionShapeOut",
         "type": "object"
       },
+      "OptimizerReplanOut": {
+        "properties": {
+          "outcome": {
+            "enum": [
+              "replanned",
+              "unchanged"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionStateOut"
+          }
+        },
+        "required": [
+          "outcome",
+          "reason",
+          "session"
+        ],
+        "title": "OptimizerReplanOut",
+        "type": "object"
+      },
+      "OptimizerReplanSchema": {
+        "description": "Bounded compute options for one in-place queue refresh (ADR 0195).",
+        "properties": {
+          "evaluation_rollouts": {
+            "default": 10,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Evaluation Rollouts",
+            "type": "integer"
+          },
+          "evaluation_seed": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Evaluation Seed",
+            "type": "integer"
+          },
+          "expected_queue_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Queue Revision"
+          },
+          "search_rollouts": {
+            "default": 1,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Search Rollouts",
+            "type": "integer"
+          },
+          "search_seed": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Seed"
+          }
+        },
+        "title": "OptimizerReplanSchema",
+        "type": "object"
+      },
       "OptimizerSessionBudgetOut": {
         "description": "The typed attempt budget an optimizer session enforces.",
         "properties": {
           "attempt_cap": {
             "title": "Attempt Cap",
+            "type": "integer"
+          },
+          "attempts_since_replan": {
+            "default": 0,
+            "title": "Attempts Since Replan",
             "type": "integer"
           },
           "attempts_used": {
@@ -10752,6 +10841,35 @@
               }
             ],
             "title": "Plan Id"
+          },
+          "queue_plan_created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Plan Created At"
+          },
+          "queue_plan_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Plan Id"
+          },
+          "queue_revision": {
+            "default": 0,
+            "title": "Queue Revision",
+            "type": "integer"
           },
           "remaining": {
             "title": "Remaining",
@@ -26874,6 +26992,64 @@
           }
         ],
         "summary": "End Session",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/optimizer-replan": {
+      "post": {
+        "operationId": "replan_optimizer_session_v1_sessions__session_id__optimizer_replan_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptimizerReplanSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptimizerReplanOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Replan Optimizer Session",
         "tags": [
           "sessions"
         ]

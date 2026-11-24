@@ -224,6 +224,13 @@ start uses the refreshed plan.
 - An opt-in profile setting can roll over an expired optimizer session during review: the
   shell ends it with `optimizer_rollover`, refreshes once for stale or empty plans (never an
   exhausted budget), and starts today's session. The backend is unchanged (ADR 0186).
+- An opt-in profile setting can also refresh the running queue in place
+  (`POST /v1/sessions/{id}/optimizer-replan`, ADR 0195). Every N attempts, or after the queue
+  plan is 20 minutes old, the backend builds a plan from the session's immutable budget anchor,
+  follows the current chain tip with a compare-and-set, and reconciles pending items in one
+  locked transaction. Reviewed items are immutable, skipped items are never resurrected, the
+  first planned item is protected, and the budget cap and cumulative used count never reset.
+  Expected failures are typed `unchanged` outcomes; the session id does not change.
 - Plans and comparisons accept `personalized_model` (default `false`). The adapter reads the
   user's reset-safe observations, calls the optimizer's `select_grade_model`, and passes the
   selected model to `optimize_schedule`, `compare_policies`, or the rolling replan. The

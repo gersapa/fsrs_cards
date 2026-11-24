@@ -1141,10 +1141,15 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   unless another is resumed.
 - `session.ended` — a set ended manually, completed, or was abandoned; an ended set cannot
   be resumed.
+- `session.queueReplanned` — an active optimizer session adopted a fresh queue plan without
+  changing its id or budget window; the Review panel reloads (or defers while a graded card is
+  paused) and the Study Mode header refreshes its budget preview (ADR 0195).
 - `session.deleted` — a set moved to the recycle bin (an active set is paused first).
 - `session.restored` — a recycle-bin set returned to history with its previous status.
 - `session.purged` — a recycle-bin set was permanently removed.
-- `review.submitted` — a rating was persisted; statistics and history refresh.
+- `review.submitted` — a rating was persisted; statistics and history refresh. The event also
+  carries the optional session id, cumulative attempts, attempts since the last live replan,
+  and queue revision so the shell can decide whether to refresh an exam queue (ADR 0195).
 - `review.undone` — the latest rating was undone and removed; the same panels refresh
   against the restored card (ADR 0164).
 - `review.scopeRequested` — Study Now asked the Review panel to show a deck-scoped stream;

@@ -149,6 +149,8 @@ export type StartSession = Schemas["StartSessionSchema"];
 export type EndSession = Schemas["EndSessionSchema"];
 export type SessionSummaryOut = Schemas["SessionSummaryOut"];
 export type SessionStateOut = Schemas["SessionStateOut"];
+export type OptimizerReplanOut = Schemas["OptimizerReplanOut"];
+export type OptimizerReplan = Schemas["OptimizerReplanSchema"];
 export type SessionItemOut = Schemas["SessionItemOut"];
 export type SessionCardContentOut = Schemas["SessionCardContentOut"];
 export type ReviewStreamOut = Schemas["ReviewStreamOut"];
@@ -675,6 +677,10 @@ export interface FsrsCardsClient {
   purgeSession(sessionId: string): Promise<void>;
   skipSessionItem(itemId: string): Promise<SessionStateOut>;
   addAhead(sessionId: string, body: AddAhead): Promise<SessionStateOut>;
+  replanOptimizerSession(
+    sessionId: string,
+    body?: Partial<OptimizerReplan>,
+  ): Promise<OptimizerReplanOut>;
 
   getReviewQueue(options?: {
     deckId?: string | null;
@@ -1576,6 +1582,11 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     addAhead: (sessionId, body) =>
       call<SessionStateOut>(
         `/v1/sessions/${sessionId}/ahead`,
+        jsonBody("POST", body),
+      ),
+    replanOptimizerSession: (sessionId, body = {}) =>
+      call<OptimizerReplanOut>(
+        `/v1/sessions/${sessionId}/optimizer-replan`,
         jsonBody("POST", body),
       ),
 

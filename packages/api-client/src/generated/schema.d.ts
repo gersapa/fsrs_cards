@@ -3168,6 +3168,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sessions/{session_id}/optimizer-replan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replan Optimizer Session */
+        post: operations["replan_optimizer_session_v1_sessions__session_id__optimizer_replan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sessions/{session_id}/pause": {
         parameters: {
             query?: never;
@@ -7310,6 +7327,42 @@ export interface components {
             /** Text */
             text?: string | null;
         };
+        /** OptimizerReplanOut */
+        OptimizerReplanOut: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "replanned" | "unchanged";
+            /** Reason */
+            reason: string | null;
+            session: components["schemas"]["SessionStateOut"];
+        };
+        /**
+         * OptimizerReplanSchema
+         * @description Bounded compute options for one in-place queue refresh (ADR 0195).
+         */
+        OptimizerReplanSchema: {
+            /**
+             * Evaluation Rollouts
+             * @default 10
+             */
+            evaluation_rollouts: number;
+            /**
+             * Evaluation Seed
+             * @default 0
+             */
+            evaluation_seed: number;
+            /** Expected Queue Revision */
+            expected_queue_revision?: number | null;
+            /**
+             * Search Rollouts
+             * @default 1
+             */
+            search_rollouts: number;
+            /** Search Seed */
+            search_seed?: number | null;
+        };
         /**
          * OptimizerSessionBudgetOut
          * @description The typed attempt budget an optimizer session enforces.
@@ -7317,10 +7370,24 @@ export interface components {
         OptimizerSessionBudgetOut: {
             /** Attempt Cap */
             attempt_cap: number;
+            /**
+             * Attempts Since Replan
+             * @default 0
+             */
+            attempts_since_replan: number;
             /** Attempts Used */
             attempts_used: number;
             /** Plan Id */
             plan_id: string | null;
+            /** Queue Plan Created At */
+            queue_plan_created_at?: string | null;
+            /** Queue Plan Id */
+            queue_plan_id?: string | null;
+            /**
+             * Queue Revision
+             * @default 0
+             */
+            queue_revision: number;
             /** Remaining */
             remaining: number;
             /** Study Day */
@@ -16150,6 +16217,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionStateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replan_optimizer_session_v1_sessions__session_id__optimizer_replan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptimizerReplanSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OptimizerReplanOut"];
                 };
             };
             /** @description Validation Error */
