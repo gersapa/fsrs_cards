@@ -21,6 +21,11 @@ command palette.
   profile calendar.
 - **Daily attempt cap** — the maximum number of review attempts the plan may use each day.
   Leave it blank for no daily cap.
+- **Per-date attempt caps** — one `YYYY-MM-DD=count` entry per line or comma-separated, for
+  example `2026-12-01=120, 2026-12-02=80`. This **replaces** the daily cap and must include an
+  entry for every effective study day; pair it with **Allowed study dates** to keep the set
+  small. Leave it blank to use the daily cap. The server rejects a missing day with an error
+  naming it.
 - **Total attempt cap** — the maximum number of review attempts across the whole plan. Leave
   it blank for no total cap.
 - **Allowed study dates** — comma-separated dates such as `2026-12-01, 2026-12-02`. Leave it

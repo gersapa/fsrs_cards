@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildCreateExamPlan,
+  MAX_DAILY_ATTEMPTS,
+  parseDailyAttemptCaps,
   parseDateList,
   parseOptionalInt,
   splitCommaList,
@@ -31,10 +33,47 @@ describe("exam planner request model", () => {
     expect(parseDateList("2026-12-01, tomorrow")).toEqual(["2026-12-01"]);
   });
 
+  it("parses per-date caps separated by newlines or commas", () => {
+    expect(parseDailyAttemptCaps("")).toEqual({ ok: true, caps: null });
+    expect(parseDailyAttemptCaps("  \n ")).toEqual({ ok: true, caps: null });
+    expect(
+      parseDailyAttemptCaps("2026-12-01=120\n2026-12-02=80"),
+    ).toEqual({
+      ok: true,
+      caps: { "2026-12-01": 120, "2026-12-02": 80 },
+    });
+    expect(
+      parseDailyAttemptCaps(" 2026-12-01 = 0 , 2026-12-02 =10000 "),
+    ).toEqual({
+      ok: true,
+      caps: { "2026-12-01": 0, "2026-12-02": MAX_DAILY_ATTEMPTS },
+    });
+  });
+
+  it("rejects malformed per-date caps", () => {
+    for (const value of [
+      "2026-12-01",
+      "2026-12-01=abc",
+      "2026-12-01=12.5",
+      "2026-12-01=-1",
+      "2026-12-01=10001",
+      "2026-02-30=10",
+      "2026-13-01=10",
+      "2026-12-01=10\n2026-12-01=20",
+    ]) {
+      const parsed = parseDailyAttemptCaps(value);
+      expect(parsed.ok).toBe(false);
+      if (!parsed.ok) {
+        expect(parsed.error).toMatch(/Per-date caps:/);
+      }
+    }
+  });
+
   it("builds a request with every scenario control", () => {
     const body = buildCreateExamPlan({
       examAt: "2026-12-07T09:00",
       dailyAttemptCap: "250",
+      dailyAttemptCaps: "2026-12-01=120, 2026-12-02=80",
       totalAttemptCap: "1200",
       allowedStudyDates: "2026-12-01, 2026-12-02",
       blackoutDates: "2026-12-03",
@@ -47,7 +86,11 @@ describe("exam planner request model", () => {
     });
 
     expect(body).not.toBeNull();
-    expect(body?.daily_attempt_cap).toBe(250);
+    expect(body?.daily_attempt_cap).toBeNull();
+    expect(body?.daily_attempt_caps).toEqual({
+      "2026-12-01": 120,
+      "2026-12-02": 80,
+    });
     expect(body?.total_attempt_cap).toBe(1200);
     expect(body?.allowed_study_dates).toEqual(["2026-12-01", "2026-12-02"]);
     expect(body?.blackout_dates).toEqual(["2026-12-03"]);
@@ -62,6 +105,19 @@ describe("exam planner request model", () => {
     });
   });
 
+  it("keeps the scalar cap when per-date caps are blank", () => {
+    const body = buildCreateExamPlan({
+      examAt: "2026-12-07T09:00",
+      dailyAttemptCap: "250",
+      dailyAttemptCaps: "",
+      optimizer: "greedy",
+      deckIds: [],
+    });
+
+    expect(body?.daily_attempt_cap).toBe(250);
+    expect(body?.daily_attempt_caps).toBeNull();
+  });
+
   it("defaults to no extra caps, no scope filters, and no new cards", () => {
     const body = buildCreateExamPlan({
       examAt: "2026-12-07T09:00",
@@ -71,6 +127,7 @@ describe("exam planner request model", () => {
     });
 
     expect(body?.daily_attempt_cap).toBeNull();
+    expect(body?.daily_attempt_caps).toBeNull();
     expect(body?.total_attempt_cap).toBeNull();
     expect(body?.allowed_study_dates).toBeNull();
     expect(body?.blackout_dates).toEqual([]);

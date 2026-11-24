@@ -141,6 +141,23 @@ describe("policy comparison model", () => {
     })).toBeNull();
   });
 
+  it("carries per-date caps into the comparison request", () => {
+    const body = buildCompareRequest({
+      examAt: "2026-12-07T09:00",
+      dailyAttemptCap: "250",
+      dailyAttemptCaps: "2026-12-01=120\n2026-12-02=80",
+      optimizer: "greedy",
+      deckIds: [],
+    });
+
+    expect(body).not.toBeNull();
+    expect(body?.daily_attempt_cap).toBeNull();
+    expect(body?.daily_attempt_caps).toEqual({
+      "2026-12-01": 120,
+      "2026-12-02": 80,
+    });
+  });
+
   it("labels every policy identifier", () => {
     for (const policy of DEFAULT_COMPARISON_POLICIES) {
       expect(POLICY_LABELS[policy]).toBeTruthy();
