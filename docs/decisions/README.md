@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0184."
+summary: "Index of every architecture decision record, numbered 0001–0185."
 status: "Active"
 date: "2026-11-23"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 184 accepted records, numbered 0001–0184; this page indexes every ADR.
+- **Status:** 185 accepted records, numbered 0001–0185; this page indexes every ADR.
 - **Date:** 2026-11-23
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -202,6 +202,7 @@ authority for its decision, status, and supersession history.
 | 0182 | [Planner scenario controls and the time-cap boundary](0182-planner-scenario-controls-and-time-cap-boundary.md) |
 | 0183 | [Read-only four-policy comparison surface](0183-four-policy-comparison-surface.md) |
 | 0184 | [Read-only calibration readiness report](0184-read-only-calibration-readiness.md) |
+| 0185 | [Strategy-to-active exam plan](0185-strategy-to-active-exam-plan.md) |
 
 ## Adding a decision
 

@@ -7,6 +7,19 @@ date: "2026-11-23"
 
 # Slice Roadmap and Handoff
 
+## Current work — Optional optimizer improvements
+
+- **2026-11-23 — Strategy to active exam plan (P2, ADR 0185).** The comparison pane can turn
+  a chosen strategy into the active plan. The server re-evaluates that policy from the current
+  library, supersedes the previous plan, stores `policy`/options in the request payload, and
+  keeps the policy through Replan and Rolling replan. `NO_REVIEWS` and non-actionable results
+  are rejected. No migration. Record:
+  [2026-11-23-strategy-active-plan](slices/2026-11-23-strategy-active-plan.md).
+- **2026-11-23 — Per-date attempt caps (P1).** The planner form exposes
+  `YYYY-MM-DD=count` caps, validates them locally, sends the map (nulling the scalar cap), and
+  forwards it to the comparison. A sparse map now returns 422 instead of 500. Record:
+  [2026-11-23-per-date-caps](slices/2026-11-23-per-date-caps.md).
+
 ## Current work — Exam optimizer completion delivered
 
 - **2026-11-23 — Exam optimizer completion (ADRs 0181–0184).** Four tracks delivered:

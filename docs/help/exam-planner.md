@@ -71,6 +71,17 @@ The comparison is simulated and advisory. It is recomputed on demand, is not sav
 and never changes scheduling state. **Evaluation time** is the optimizer's compute time, not a
 study-time budget; the plan's study budget is attempt-based.
 
+## Using a strategy as the active plan
+
+After comparing, choose a strategy and select **Use as active plan**. **No reviews** is not
+offered because it has no study schedule. The app re-evaluates the chosen strategy from the
+current library and makes it the plan Study Mode follows; the previous plan is superseded.
+**Replan** and **Rolling replan** keep the chosen strategy.
+
+For a multi-rollout comparison the daily schedule in the table is the first evaluation
+rollout, while attempts are averaged across rollouts. The activated plan is a fresh
+evaluation, so it can differ from the comparison if the library changed in between.
+
 ## Starting an exam-optimized session
 
 Open **Study Mode** in the Decks sidebar. **Exam optimized** is available when an exam plan

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from typing import Any, cast
 from uuid import UUID, uuid4
@@ -22,6 +22,7 @@ from fsrs_cards_api.infrastructure.exam_optimizer import (
     SnapshotScope,
     SnapshotUnavailable,
     build_memory_snapshot,
+    evaluate_policy_for_user,
     optimize_for_user,
     read_completed_card_ids,
     read_progress_ledger,
@@ -56,6 +57,29 @@ class ExamPlanService:
             plan_start_at=command.plan_start_at or now,
         )
         return self._run_and_save(user_id, request, now=now)
+
+    def create_from_policy(
+        self,
+        user_id: UserId,
+        command: CreateExamPlanCommand,
+        *,
+        options: PolicyComparisonOptions | None = None,
+    ) -> ExamPlanRecord:
+        """Create an active plan from one evaluated strategy result."""
+        now = self._clock.now_utc()
+        request = replace(
+            self._request(command, plan_start_at=command.plan_start_at or now),
+            policy=command.policy,
+            policy_options=options,
+        )
+        previous = self._repository.latest(user_id)
+        return self._run_and_save(
+            user_id,
+            request,
+            now=now,
+            supersedes_plan_id=None if previous is None else previous.plan_id,
+            previous_plan_id=None if previous is None else previous.plan_id,
+        )
 
     def replan(self, user_id: UserId, plan_id: UUID) -> ExamPlanRecord:
         previous = self._repository.get(user_id, plan_id)
@@ -104,6 +128,7 @@ class ExamPlanService:
                 since=previous.created_at,
                 existing_plan_id=previous.plan_id,
                 options=options,
+                policy=request.policy or "FULLY_OPTIMIZED",
             )
         except (ExamOptimizerError, SnapshotUnavailable, ScenarioInvalid) as exc:
             raise ExamPlanRequestInvalid(str(exc)) from exc
@@ -115,7 +140,7 @@ class ExamPlanService:
             time_zone=settings.timezone,
             now=now,
             supersedes_plan_id=previous.plan_id,
-            optimizer_override="rolling",
+            optimizer_override=request.policy or "rolling",
         )
         self._repository.supersede_and_save(
             user_id,
@@ -322,12 +347,22 @@ class ExamPlanService:
         previous_plan_id: UUID | None = None,
     ) -> ExamPlanRecord:
         try:
-            view = optimize_for_user(
-                self._session_factory,
-                user_id,
-                request,
-                now=now,
-            )
+            if request.policy is not None:
+                view = evaluate_policy_for_user(
+                    self._session_factory,
+                    user_id,
+                    request,
+                    now=now,
+                    policy=request.policy,
+                    options=request.policy_options,
+                )
+            else:
+                view = optimize_for_user(
+                    self._session_factory,
+                    user_id,
+                    request,
+                    now=now,
+                )
         except (ExamOptimizerError, SnapshotUnavailable, ScenarioInvalid) as exc:
             raise ExamPlanRequestInvalid(str(exc)) from exc
         settings = read_user_settings(self._session_factory, user_id)
@@ -338,6 +373,7 @@ class ExamPlanService:
             time_zone=settings.timezone,
             now=now,
             supersedes_plan_id=supersedes_plan_id,
+            optimizer_override=request.policy,
         )
         if previous_plan_id is None:
             self._repository.save(record)
@@ -499,6 +535,12 @@ def _request_payload(request: ExamPlanRequest) -> dict[str, Any]:
         ),
         "blackout_dates": [day.isoformat() for day in request.blackout_dates],
         "optimizer": request.optimizer,
+        "policy": request.policy,
+        "policy_options": (
+            None
+            if request.policy_options is None
+            else request.policy_options.to_dict()
+        ),
         "scope": {
             "preset_ids": [str(value) for value in scope.preset_ids],
             "deck_ids": [str(value) for value in scope.deck_ids],
@@ -519,6 +561,7 @@ def _request_from_payload(
     scope_payload = cast(dict[str, Any], payload.get("scope") or {})
     daily_caps = cast(dict[str, int], payload.get("daily_attempt_caps") or {})
     allowed = payload.get("allowed_study_dates")
+    policy_options_payload = payload.get("policy_options")
     return ExamPlanRequest(
         scenario_id=scenario_id,
         exam_at=datetime.fromisoformat(str(payload["exam_at"])),
@@ -548,6 +591,14 @@ def _request_from_payload(
             for day in payload.get("blackout_dates") or []
         ),
         optimizer=cast(str, payload.get("optimizer") or "greedy"),
+        policy=cast(str | None, payload.get("policy")),
+        policy_options=(
+            None
+            if not isinstance(policy_options_payload, dict)
+            else PolicyComparisonOptions(
+                **cast(dict[str, Any], policy_options_payload)
+            )
+        ),
         scope=SnapshotScope(
             preset_ids=tuple(
                 UUID(value) for value in scope_payload.get("preset_ids", [])

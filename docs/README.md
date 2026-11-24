@@ -59,7 +59,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 184 accepted records, numbered 0001–0184.
+- [ADR index](decisions/README.md) — 185 accepted records, numbered 0001–0185.
 
 ## Online help
 
@@ -91,11 +91,13 @@ authority.
 
 ## Slice records
 
+- [Strategy to active exam plan](tasks/slices/2026-11-23-strategy-active-plan.md) — Let a compared strategy become the active exam plan by re-evaluating it, superseding the previous plan, and keeping the policy through replans.
 - [Sibling pin reconciliation to optimizer SLICE-14 and fsrs-full 0.4.1](tasks/slices/2026-11-23-sibling-pin-0-4-1.md) — Move the app's audited sibling pins to optimizer 4dfc53c and fsrs-full 5e3910e (0.4.1), raise the dependency floor, and refresh the lock and CI variables.
 - [Manual rolling replan from real reviews](tasks/slices/2026-11-23-rolling-replan.md) — Build a ProgressLedger from review logs and expose an explicit rolling-replan endpoint and pane action; completed reviews are never replayed, and the plan stays advisory.
 - [Reset-safe review sequences](tasks/slices/2026-11-23-reset-safe-review-sequences.md) — Allocate review-log sequence past the stored maximum so Reset can be reviewed again, make undo reset-aware, and replay only the current episode when rescheduling.
 - [Planner scenario controls](tasks/slices/2026-11-23-planner-scenario-controls.md) — Expose per-date and total attempt caps, allowed and blackout dates, and new-card alignment; keep review-time caps hidden per optimizer ADR-0034.
 - [Advisory plan staleness](tasks/slices/2026-11-23-plan-staleness.md) — Store a stable content fingerprint with each plan and report stale plans when the current cards, presets, settings, or scope differ; the user replans explicitly.
+- [Per-date attempt caps](tasks/slices/2026-11-23-per-date-caps.md) — Expose YYYY-MM-DD=count per-date caps in the planner, validate and forward them, and return 422 for a sparse map instead of 500.
 - [Explicit optimizer session](tasks/slices/2026-11-23-optimizer-session.md) — Add the optimizer session mode: today's plan queue, typed fallback, and an all-attempt daily cap enforced alongside preset claims through ReviewService.
 - [Optimizer cadence, day rollover, and session budget](tasks/slices/2026-11-23-optimizer-cadence.md) — Refresh a stale or empty plan once on start, roll an expired optimizer session into today's plan, and show the attempt budget and next planned cards.
 - [Read-only four-policy comparison](tasks/slices/2026-11-23-four-policy-comparison.md) — Add a read-only compare endpoint and planner section showing the four policies, the primary E_D − E_B, uncertainty, and allowed-versus-used budgets.

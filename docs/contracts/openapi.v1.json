@@ -3182,6 +3182,160 @@
         "title": "CreateDeckProposalSchema",
         "type": "object"
       },
+      "CreateExamPlanFromPolicySchema": {
+        "description": "Plan creation from one evaluated strategy result (ADR 0185).",
+        "properties": {
+          "allowed_study_dates": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "date",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Study Dates"
+          },
+          "blackout_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Blackout Dates",
+            "type": "array"
+          },
+          "daily_attempt_cap": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 500,
+            "title": "Daily Attempt Cap"
+          },
+          "daily_attempt_caps": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "propertyNames": {
+                  "format": "date"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Attempt Caps"
+          },
+          "evaluation_rollouts": {
+            "default": 10,
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Evaluation Rollouts",
+            "type": "integer"
+          },
+          "evaluation_seed": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Evaluation Seed",
+            "type": "integer"
+          },
+          "exam_at": {
+            "format": "date-time",
+            "title": "Exam At",
+            "type": "string"
+          },
+          "optimizer": {
+            "default": "greedy",
+            "enum": [
+              "greedy",
+              "monte_carlo"
+            ],
+            "title": "Optimizer",
+            "type": "string"
+          },
+          "plan_start_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Start At"
+          },
+          "policy": {
+            "minLength": 1,
+            "title": "Policy",
+            "type": "string"
+          },
+          "scenario_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Id"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ExamPlanScopeSchema"
+          },
+          "search_rollouts": {
+            "default": 1,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Search Rollouts",
+            "type": "integer"
+          },
+          "search_seed": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Seed"
+          },
+          "total_attempt_cap": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Attempt Cap"
+          }
+        },
+        "required": [
+          "exam_at",
+          "policy"
+        ],
+        "title": "CreateExamPlanFromPolicySchema",
+        "type": "object"
+      },
       "CreateExamPlanSchema": {
         "properties": {
           "allowed_study_dates": {
@@ -10750,6 +10904,10 @@
             "title": "Snapshot Fingerprint",
             "type": "string"
           },
+          "source_fingerprint": {
+            "title": "Source Fingerprint",
+            "type": "string"
+          },
           "warnings": {
             "items": {
               "type": "string"
@@ -10762,6 +10920,7 @@
           "run_id",
           "scenario_id",
           "snapshot_fingerprint",
+          "source_fingerprint",
           "policies",
           "primary_comparison",
           "warnings",
@@ -19443,6 +19602,52 @@
         "summary": "Compare Exam Policies",
         "tags": [
           "exam-compare"
+        ]
+      }
+    },
+    "/v1/exam-plans/from-policy": {
+      "post": {
+        "operationId": "create_exam_plan_from_policy_v1_exam_plans_from_policy_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateExamPlanFromPolicySchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExamPlanOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create Exam Plan From Policy",
+        "tags": [
+          "exam-planning"
         ]
       }
     },

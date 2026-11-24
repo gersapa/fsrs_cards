@@ -1002,6 +1002,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/exam-plans/from-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Exam Plan From Policy */
+        post: operations["create_exam_plan_from_policy_v1_exam_plans_from_policy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/exam-plans/latest": {
         parameters: {
             query?: never;
@@ -4571,6 +4588,62 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /**
+         * CreateExamPlanFromPolicySchema
+         * @description Plan creation from one evaluated strategy result (ADR 0185).
+         */
+        CreateExamPlanFromPolicySchema: {
+            /** Allowed Study Dates */
+            allowed_study_dates?: string[] | null;
+            /** Blackout Dates */
+            blackout_dates?: string[];
+            /**
+             * Daily Attempt Cap
+             * @default 500
+             */
+            daily_attempt_cap: number | null;
+            /** Daily Attempt Caps */
+            daily_attempt_caps?: {
+                [key: string]: number;
+            } | null;
+            /**
+             * Evaluation Rollouts
+             * @default 10
+             */
+            evaluation_rollouts: number;
+            /**
+             * Evaluation Seed
+             * @default 0
+             */
+            evaluation_seed: number;
+            /**
+             * Exam At
+             * Format: date-time
+             */
+            exam_at: string;
+            /**
+             * Optimizer
+             * @default greedy
+             * @enum {string}
+             */
+            optimizer: "greedy" | "monte_carlo";
+            /** Plan Start At */
+            plan_start_at?: string | null;
+            /** Policy */
+            policy: string;
+            /** Scenario Id */
+            scenario_id?: string | null;
+            scope?: components["schemas"]["ExamPlanScopeSchema"];
+            /**
+             * Search Rollouts
+             * @default 1
+             */
+            search_rollouts: number;
+            /** Search Seed */
+            search_seed?: number | null;
+            /** Total Attempt Cap */
+            total_attempt_cap?: number | null;
+        };
         /** CreateExamPlanSchema */
         CreateExamPlanSchema: {
             /** Allowed Study Dates */
@@ -7265,6 +7338,8 @@ export interface components {
             scenario_id: string;
             /** Snapshot Fingerprint */
             snapshot_fingerprint: string;
+            /** Source Fingerprint */
+            source_fingerprint: string;
             /** Warnings */
             warnings: string[];
         };
@@ -11299,6 +11374,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PolicyComparisonOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_exam_plan_from_policy_v1_exam_plans_from_policy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateExamPlanFromPolicySchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamPlanOut"];
                 };
             };
             /** @description Validation Error */

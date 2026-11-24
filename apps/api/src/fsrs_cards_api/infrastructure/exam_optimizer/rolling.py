@@ -14,11 +14,10 @@ from fsrs_core.kernel.ids import UserId
 from fsrs_exam_optimizer import (
     ALL_POLICIES,
     InvalidScenario,
-    PolicyComparison,
     PolicyComparisonOptions,
     PolicyId,
-    PolicyResult,
     ProgressLedger,
+    normalize_policy_id,
     rolling_replan,
 )
 from sqlalchemy import select
@@ -28,11 +27,7 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.models import review_logs
 from fsrs_cards_api.infrastructure.fsrs_adapter.review_order import review_log_order
 
 from .errors import ExamOptimizerError
-from .result import (
-    ExamPlanActionView,
-    ExamPlanDayView,
-    ExamPlanView,
-)
+from .result import ExamPlanView
 from .scenario import ExamPlanRequest, build_exam_scenario
 from .snapshot import build_memory_snapshot, read_user_settings
 
@@ -113,8 +108,13 @@ def rolling_replan_for_user(
     existing_plan_id: UUID,
     options: PolicyComparisonOptions | None = None,
     policies: tuple[PolicyId, ...] = ALL_POLICIES,
+    policy: str | PolicyId = PolicyId.FULLY_OPTIMIZED,
 ) -> ExamPlanView:
     """Run the library's rolling replan and map the chosen policy result."""
+    try:
+        selected = normalize_policy_id(policy)
+    except InvalidScenario as exc:
+        raise ExamOptimizerError(str(exc)) from exc
     settings = read_user_settings(session_factory, user_id)
     snapshot = build_memory_snapshot(
         session_factory,
@@ -142,83 +142,19 @@ def rolling_replan_for_user(
         )
     except (InvalidScenario, ValueError) as exc:
         raise ExamOptimizerError(str(exc)) from exc
-    result = comparison.result_for(PolicyId.FULLY_OPTIMIZED)
+    result = comparison.result_for(selected)
     if result is None:
-        raise ExamOptimizerError("The library returned no fully optimized result.")
-    return _view(
+        raise ExamOptimizerError(
+            f"The library returned no {selected.value} result."
+        )
+    return ExamPlanView.from_policy_result(
         comparison,
         result,
-        ledger=ledger,
-        snapshot_card_count=len(snapshot.cards),
         source_fingerprint=snapshot.source_fingerprint,
-        request=request,
-    )
-
-
-def _view(
-    comparison: PolicyComparison,
-    result: PolicyResult,
-    *,
-    ledger: ProgressLedger,
-    snapshot_card_count: int,
-    source_fingerprint: str,
-    request: ExamPlanRequest,
-) -> ExamPlanView:
-    comparisons = comparison.comparisons
-    primary = comparisons.get("optimized_vs_regular")
-    no_reviews = comparison.result_for(PolicyId.NO_REVIEWS)
-    days = tuple(
-        ExamPlanDayView(
-            study_date=day.study_date.isoformat(),
-            actions=tuple(
-                ExamPlanActionView(
-                    card_id=action.card_id,
-                    priority=action.priority,
-                    estimated_marginal_gain=action.estimated_marginal_gain,
-                )
-                for action in day.planned_actions
-            ),
-            expected_attempts=day.expected_attempts,
-            attempt_cap=day.attempt_cap,
-            remaining_budget=day.remaining_budget,
-        )
-        for day in result.daily_schedule
-    )
-    predictions = {
-        "estimate_kind": "rolling_policy_comparison",
-        "policy": result.policy.value,
-        "optimized_weighted_recall": result.weighted_recall,
-        "optimized_unweighted_recall": result.unweighted_recall,
-        "mean_terminal_recall": result.mean_terminal_recall,
-        "no_extra_review_weighted_recall": (
-            None if no_reviews is None else no_reviews.weighted_recall
-        ),
-        "delta_weighted_recall": None if primary is None else primary.difference,
-        "delta_fraction_of_baseline": None if primary is None else primary.relative,
-        "attempts_used": result.attempts_used,
-        "attempts_allowed": result.attempts_allowed,
-        "eligible_cards": snapshot_card_count,
-        "request_optimizer": request.optimizer,
-        "completed_reviews": len(ledger.completed_review_ids),
-        "attempts_used_by_study_day": {
-            day.isoformat(): count
-            for day, count in sorted(ledger.attempts_used_by_study_day.items())
-        },
-    }
-    return ExamPlanView(
-        run_id=comparison.run_id,
-        scenario_id=comparison.scenario_id,
-        status=result.status.value,
-        engine_id=result.provenance.engine_id,
-        engine_version=result.provenance.engine_version,
-        memory_model_id=result.provenance.memory_model_id,
-        memory_model_version=result.provenance.memory_model_version,
-        snapshot_fingerprint=comparison.snapshot_fingerprint,
-        source_fingerprint=source_fingerprint,
-        days=days,
-        predictions=predictions,
-        warnings=tuple(result.warnings) + tuple(comparison.warnings),
-        quality={"policy_comparison": comparison.to_dict()},
+        snapshot_card_count=len(snapshot.cards),
+        request_optimizer=request.optimizer,
+        completed_reviews=len(ledger.completed_review_ids),
+        attempts_used_by_study_day=ledger.attempts_used_by_study_day,
     )
 
 

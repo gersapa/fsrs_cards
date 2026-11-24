@@ -40,3 +40,4 @@ class CreateExamPlanCommand:
     blackout_dates: tuple[date, ...] = ()
     optimizer: Literal["greedy", "monte_carlo"] = "greedy"
     scope: ExamPlanScopeCommand = field(default_factory=ExamPlanScopeCommand)
+    policy: str | None = None

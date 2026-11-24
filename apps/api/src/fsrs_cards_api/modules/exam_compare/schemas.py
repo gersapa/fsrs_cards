@@ -49,6 +49,7 @@ class PolicyComparisonOut(BaseModel):
     run_id: str
     scenario_id: str
     snapshot_fingerprint: str
+    source_fingerprint: str
     policies: list[str]
     primary_comparison: str
     warnings: list[str]
@@ -60,6 +61,7 @@ def policy_comparison_out(view: PolicyComparisonView) -> PolicyComparisonOut:
         run_id=view.run_id,
         scenario_id=view.scenario_id,
         snapshot_fingerprint=view.snapshot_fingerprint,
+        source_fingerprint=view.source_fingerprint,
         policies=list(view.policies),
         primary_comparison=view.primary_comparison,
         warnings=list(view.warnings),
