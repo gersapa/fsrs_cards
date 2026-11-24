@@ -7,7 +7,7 @@ date: "2026-11-23"
 
 # Delivered Slice Log
 
-- **Status:** 51 delivery records; newest first.
+- **Status:** 53 delivery records; newest first.
 - **Date:** 2026-11-23
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
@@ -23,10 +23,12 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 | 2026-11-23 | [Per-date attempt caps](slices/2026-11-23-per-date-caps.md) | Delivered | 0182 | — |
 | 2026-11-23 | [Explicit optimizer session](slices/2026-11-23-optimizer-session.md) | Delivered | 0179 | 50 |
 | 2026-11-23 | [Optimizer cadence, day rollover, and session budget](slices/2026-11-23-optimizer-cadence.md) | Delivered | 0181 | — |
+| 2026-11-23 | [Opt-in automatic mid-review rollover](slices/2026-11-23-opt-in-auto-rollover.md) | Delivered | 0186 | — |
 | 2026-11-23 | [Read-only four-policy comparison](slices/2026-11-23-four-policy-comparison.md) | Delivered | 0183 | — |
 | 2026-11-23 | [Read-only four-policy shadow comparison](slices/2026-11-23-exam-optimizer-shadow-comparison.md) | Delivered | 0174 | 48 |
 | 2026-11-23 | [Read-only fsrs-exam-optimizer adapter](slices/2026-11-23-exam-optimizer-adapter.md) | Delivered | 0174 | 48 |
 | 2026-11-23 | [Calibration readiness report](slices/2026-11-23-calibration-readiness.md) | Delivered | 0184 | — |
+| 2026-11-23 | [Calibration observations export](slices/2026-11-23-calibration-export.md) | Delivered | 0187 | — |
 | 2026-11-23 | [Advisory exam-plan mode](slices/2026-11-23-advisory-mode.md) | Delivered | 0178 | 49 |
 | 2026-11-23 | [Advisory exam plan store, API, and pane](slices/2026-11-23-advisory-exam-plan-store.md) | Delivered | 0175 | 49 |
 | 2026-11-22 | [Retire exam_revision and the old exam planner](slices/2026-11-22-retire-exam-revision.md) | Delivered | 0172 | 48 |

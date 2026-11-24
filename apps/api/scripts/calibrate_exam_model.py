@@ -6,11 +6,24 @@ pipeline when an explicit fixture is supplied. It never calls
 ``fit_grade_model``/``calibrate_grade_model`` with ``source="real"``: real
 fitting stays gated on the optimizer's SLICE-07B decision (ADR 0184).
 
+``--observations-output`` additionally writes the portable observations
+artifact (schema ``exam_calibration_observations/1``, ADR 0187): the eligible,
+pre-reset ``ReviewObservation`` rows in canonical order, plus provenance and the
+gate statement. The artifact is **local-only** and contains per-review detail
+for one user; do not upload it, commit it, or include it in a shared backup
+without an explicit request. Enable ``--include-post-reset`` only for
+diagnostics: those rows are excluded from any future fit by design (F-10).
+
+The database is opened read-only (SQLite ``mode=ro``), so neither the report nor
+the export can mutate the library.
+
 Examples:
 
     uv run python scripts/calibrate_exam_model.py --user-id <uuid>
     uv run python scripts/calibrate_exam_model.py --user-id <uuid> \\
         --database-url sqlite+pysqlite:///data/library.sqlite --output report.json
+    uv run python scripts/calibrate_exam_model.py --user-id <uuid> \\
+        --output report.json --observations-output observations.json
     uv run python scripts/calibrate_exam_model.py --user-id <uuid> \\
         --synthetic-fixture synthetic_observations.json
 """
@@ -31,9 +44,11 @@ from sqlalchemy.engine import Engine, make_url
 
 from fsrs_cards_api.infrastructure.database.session import create_session_factory
 from fsrs_cards_api.infrastructure.exam_optimizer.observations import (
+    OBSERVATIONS_EXPORT_SCHEMA,
     REAL_FITTING_GATE,
     ObservationReadiness,
     calibration_pipeline_check,
+    observations_export_payload,
     observations_from_payload,
     read_observations,
 )
@@ -69,6 +84,28 @@ def main(argv: list[str] | None = None) -> int:
             minimum_observations=args.minimum_observations,
         )
 
+    export_metadata = None
+    if args.observations_output is not None:
+        export_payload = observations_export_payload(
+            readiness,
+            user_id=user_id,
+            since=args.since,
+            until=args.until,
+            include_post_reset=args.include_post_reset,
+        )
+        Path(args.observations_output).write_text(
+            json.dumps(export_payload, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+        export_metadata = {
+            "schema": OBSERVATIONS_EXPORT_SCHEMA,
+            "path": str(Path(args.observations_output)),
+            "count": export_payload["count"],
+            "eligible": readiness.eligible_observations,
+            "included": export_payload["count"],
+            "include_post_reset": args.include_post_reset,
+        }
+
     report = build_report(
         readiness,
         database_label=_database_label(args.database_url),
@@ -77,6 +114,7 @@ def main(argv: list[str] | None = None) -> int:
         since=args.since,
         until=args.until,
         synthetic_pipeline=synthetic_pipeline,
+        observations_export=export_metadata,
     )
     rendered = json.dumps(report, indent=2, sort_keys=True)
 
@@ -86,11 +124,17 @@ def main(argv: list[str] | None = None) -> int:
 
     Path(args.output).write_text(rendered + "\n", encoding="utf-8")
     check = readiness.minimum_check(args.minimum_observations)
-    print(
+    message = (
         f"Wrote calibration readiness report to {args.output} "
         f"({readiness.total_observations} observation(s), "
         f"minimum met: {check.meets_minimum})."
     )
+    if export_metadata is not None:
+        message += (
+            f" Wrote {export_metadata['count']} observation(s) to "
+            f"{export_metadata['path']}."
+        )
+    print(message)
     return 0
 
 
@@ -103,6 +147,7 @@ def build_report(
     since: datetime | None,
     until: datetime | None,
     synthetic_pipeline: dict[str, object] | None,
+    observations_export: dict[str, object] | None,
 ) -> dict[str, object]:
     """Build the JSON-ready report without touching the database."""
 
@@ -118,6 +163,7 @@ def build_report(
         },
         "readiness": readiness.to_dict(),
         "minimum_data": readiness.minimum_check(minimum_observations).to_dict(),
+        "observations_export": observations_export,
         "real_fitting": {
             "gated": True,
             "statement": REAL_FITTING_GATE,
@@ -148,6 +194,23 @@ def _build_parser() -> argparse.ArgumentParser:
         "--output",
         default=None,
         help="Write the JSON report to this path instead of stdout",
+    )
+    parser.add_argument(
+        "--observations-output",
+        default=None,
+        help=(
+            "Write the local-only observations artifact "
+            f"({OBSERVATIONS_EXPORT_SCHEMA}) to this path; the database is "
+            "never written"
+        ),
+    )
+    parser.add_argument(
+        "--include-post-reset",
+        action="store_true",
+        help=(
+            "Diagnostics only: include post-reset observations in the export. "
+            "They are excluded from any future fit by design (F-10)."
+        ),
     )
     parser.add_argument(
         "--minimum-observations",

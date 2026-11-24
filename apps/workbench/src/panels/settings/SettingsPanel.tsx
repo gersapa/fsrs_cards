@@ -41,6 +41,7 @@ import { CaptureSettingsSection } from "./CaptureSettingsSection";
 import { QuickSearchSettingsSection } from "./QuickSearchSettingsSection";
 import { ProfileSettingsSection } from "./ProfileSettingsSection";
 import { ReviewNextCardSettingsSection } from "./ReviewNextCardSettingsSection";
+import { OptimizerRolloverSettingsSection } from "./OptimizerRolloverSettingsSection";
 import { SchedulingToolsSettingsSection } from "./SchedulingToolsSettingsSection";
 import { SuggestionSettingsSection } from "./SuggestionSettingsSection";
 import { TagSuggestionSettingsSection } from "./TagSuggestionSettingsSection";
@@ -563,6 +564,7 @@ export function SettingsPanel({ instance }: PanelProps) {
 
             <SettingsCategory category={SETTINGS_CATEGORIES[1]}>
               <ReviewNextCardSettingsSection />
+              <OptimizerRolloverSettingsSection />
 
               <CaptureSettingsSection />
 

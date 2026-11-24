@@ -1272,7 +1272,9 @@ payloads carry IDs; panels fetch through their services.
   the plan. On start it performs at most one rolling replan when the plan is stale, empty for
   today, or out of budget, then starts; it shows used/allowed attempts and the next planned
   cards, ends the session with `optimizer_rollover` when the study day changes, and falls
-  back to the normal queue with a status hint when the refresh fails (ADRs 0179, 0181). The
+  back to the normal queue with a status hint when the refresh fails (ADRs 0179, 0181). An
+  opt-in profile setting adds an always-mounted controller that performs the same rollover
+  for a mid-review expiry without replaying the rejected grade (ADR 0186). The
   action list has
   **All decks** (whole-collection Overview, clears deck/tag selection), **Browser**
   (focus/open the Browser), **Search** (focus/open the Quick Search panel), and a disabled

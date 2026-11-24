@@ -9,6 +9,18 @@ date: "2026-11-23"
 
 ## Current work — Optional optimizer improvements
 
+- **2026-11-23 — Calibration observations export (P4, ADR 0187).** The readiness CLI can write
+  the canonical, reset-safe observations artifact for the optimizer, labeled `source: "real"`,
+  `personalized: false`, with the real-fitting gate stated. Real fitting remains blocked on
+  optimizer SLICE-07B; the `grade_model` seam is deliberately deferred. The optimizer-side
+  license, CI, and real-fit decisions are in the
+  [handoff note](optimizer-side-handoff.md). Record:
+  [2026-11-23-calibration-export](slices/2026-11-23-calibration-export.md).
+- **2026-11-23 — Opt-in automatic mid-review rollover (P3, ADR 0186).** A default-off profile
+  setting lets the shell end an expired exam session, refresh the plan once (never an
+  exhausted budget), and start today's session during review. The rejected grade is not
+  replayed; when off, the status hint remains. Record:
+  [2026-11-23-opt-in-auto-rollover](slices/2026-11-23-opt-in-auto-rollover.md).
 - **2026-11-23 — Strategy to active exam plan (P2, ADR 0185).** The comparison pane can turn
   a chosen strategy into the active plan. The server re-evaluates that policy from the current
   library, supersedes the previous plan, stores `policy`/options in the request payload, and

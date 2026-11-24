@@ -40,6 +40,12 @@ export interface WorkbenchEventMap {
   "session.paused": { sessionId: string };
   // A set ended or completed; it cannot be resumed.
   "session.ended": { sessionId: string; status: string };
+  // A review hit the study-day boundary; the opt-in controller rolls over.
+  "session.rolloverRequested": {
+    sessionId: string;
+    panelId: string;
+    reason: "optimizer_session_expired";
+  };
   // A set moved to the recycle bin (an active set is paused first).
   "session.deleted": { sessionId: string };
   // A recycle-bin set returned to history with its previous status.

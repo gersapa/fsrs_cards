@@ -103,3 +103,11 @@ exists. Choosing it starts or resumes a session whose queue is today's plan orde
 
 Plans do not write scheduling state. Replanning creates a new app-owned plan snapshot; it
 never changes a card's due date, stability, difficulty, or review log.
+
+## Automatic rollover (optional)
+
+Settings → Study → **Exam session rollover** enables automatic handling when a review crosses
+the study-day boundary. The app ends the expired exam session, refreshes the plan once when it
+is stale or empty for today, and starts today's exam session. It never refreshes just because
+the attempt budget is used. The rejected grade is not replayed, so the card stays unreviewed.
+When the setting is off, the status bar asks you to reopen **Exam optimized**.

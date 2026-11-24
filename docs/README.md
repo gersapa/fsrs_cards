@@ -42,6 +42,7 @@ authority.
 - [Delivered Slice Log](tasks/delivered-log.md) — Append-only delivery records for work delivered under the workstream policy.
 - [AI Assistant Capability Plan and Roadmap](tasks/ai-assistant-roadmap.md) — The assistant is a browser-local chat with a bounded tool loop. It is not a backend service, and it has no write path.
 - [Exam optimizer completion — parallel delivery plan](tasks/exam-optimizer-parallel-plan.md) — Phase 0 contracts, four concurrent tracks, owned paths, shared files, and integration order for the optimizer cadence, planner controls, comparison, and calibration work.
+- [Optimizer-side handoff for real fitting](tasks/optimizer-side-handoff.md) — Read-only sibling boundary, the missing license decision, optimizer CI and pin, the real-fitting acceptance checklist, owner decisions, and the app follow-up after SLICE-07B.
 - [Parallel delivery program report](tasks/parallel-delivery-program-report.md) — Status, problems, diagnostics, plan, results, benchmarks, hardware scaling, and a reusable playbook from the parallel-delivery program.
 - [RSD delivery plan](tasks/rsd-delivery-plan.md) — Executable slice plan for the RSD Browser column and derived scope filter, with ordered workstreams, file maps, gates, and handoff instructions.
 
@@ -59,7 +60,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 185 accepted records, numbered 0001–0185.
+- [ADR index](decisions/README.md) — 187 accepted records, numbered 0001–0187.
 
 ## Online help
 
@@ -100,10 +101,12 @@ authority.
 - [Per-date attempt caps](tasks/slices/2026-11-23-per-date-caps.md) — Expose YYYY-MM-DD=count per-date caps in the planner, validate and forward them, and return 422 for a sparse map instead of 500.
 - [Explicit optimizer session](tasks/slices/2026-11-23-optimizer-session.md) — Add the optimizer session mode: today's plan queue, typed fallback, and an all-attempt daily cap enforced alongside preset claims through ReviewService.
 - [Optimizer cadence, day rollover, and session budget](tasks/slices/2026-11-23-optimizer-cadence.md) — Refresh a stale or empty plan once on start, roll an expired optimizer session into today's plan, and show the attempt budget and next planned cards.
+- [Opt-in automatic mid-review rollover](tasks/slices/2026-11-23-opt-in-auto-rollover.md) — Add a default-off profile setting and a shell controller that ends an expired exam session, refreshes once, and starts today's session during review.
 - [Read-only four-policy comparison](tasks/slices/2026-11-23-four-policy-comparison.md) — Add a read-only compare endpoint and planner section showing the four policies, the primary E_D − E_B, uncertainty, and allowed-versus-used budgets.
 - [Read-only four-policy shadow comparison](tasks/slices/2026-11-23-exam-optimizer-shadow-comparison.md) — Expose compare_for_user over the app snapshot so the four-policy comparison can run without a route, pane, persistence, or review-path change.
 - [Read-only fsrs-exam-optimizer adapter](tasks/slices/2026-11-23-exam-optimizer-adapter.md) — Add the optimizer as an editable dependency behind one app-owned adapter that builds read-only snapshots and scenarios; Gate 2 proves a valid snapshot and a feasible greedy plan with zero writes.
 - [Calibration readiness report](tasks/slices/2026-11-23-calibration-readiness.md) — Build reset-safe observations from review logs and write a read-only readiness report; real fitting stays gated on the optimizer's SLICE-07B decision.
+- [Calibration observations export](tasks/slices/2026-11-23-calibration-export.md) — Write a local-only, read-only calibration observations artifact (schema 1), expose it through the readiness CLI, and defer the grade_model seam.
 - [Advisory exam-plan mode](tasks/slices/2026-11-23-advisory-mode.md) — Show a re-validated next card and budget in the plan read; normal queue, submission path, one-active-card rule, and preset limits stay unchanged.
 - [Advisory exam plan store, API, and pane](tasks/slices/2026-11-23-advisory-exam-plan-store.md) — Persist immutable optimizer results in exam_plans, expose /v1/exam-plans, and add an Exam planner pane; plans stay advisory and never change queues or scheduling state.
 - [Retire exam_revision and the old exam planner](tasks/slices/2026-11-22-retire-exam-revision.md) — Remove the exam_revision dependency, planning tables, /v1/plans API, Planner pane, and plan-driven Study Mode state; keep RSD and a dormant Exam option; bump the schema to 48.
