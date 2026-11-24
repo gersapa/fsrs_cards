@@ -13,6 +13,7 @@ from fsrs_cards_api.modules.exam_planning.models import (
     ExamPlanScopeCommand,
 )
 from fsrs_cards_api.modules.exam_planning.schemas import (
+    CreateExamPlanFromPolicySchema,
     CreateExamPlanSchema,
     ExamPlanOut,
     RollingReplanSchema,
@@ -31,13 +32,12 @@ def _service(context: ContextDep) -> ExamPlanService:
 ServiceDep = Annotated[ExamPlanService, Depends(_service)]
 
 
-@router.post("", response_model=ExamPlanOut, status_code=status.HTTP_201_CREATED)
-def create_exam_plan(
+def _command(
     payload: CreateExamPlanSchema,
-    user: LocalUserDep,
-    service: ServiceDep,
-) -> ExamPlanOut:
-    command = CreateExamPlanCommand(
+    *,
+    policy: str | None = None,
+) -> CreateExamPlanCommand:
+    return CreateExamPlanCommand(
         exam_at=payload.exam_at,
         plan_start_at=payload.plan_start_at,
         scenario_id=payload.scenario_id,
@@ -59,8 +59,42 @@ def create_exam_plan(
             include_new_cards=payload.scope.include_new_cards,
             exclude_card_ids=tuple(payload.scope.exclude_card_ids),
         ),
+        policy=policy,
     )
-    return exam_plan_out(service.create(user, command))
+
+
+@router.post("", response_model=ExamPlanOut, status_code=status.HTTP_201_CREATED)
+def create_exam_plan(
+    payload: CreateExamPlanSchema,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> ExamPlanOut:
+    return exam_plan_out(service.create(user, _command(payload)))
+
+
+@router.post(
+    "/from-policy",
+    response_model=ExamPlanOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_exam_plan_from_policy(
+    payload: CreateExamPlanFromPolicySchema,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> ExamPlanOut:
+    options = PolicyComparisonOptions(
+        evaluation_rollouts=payload.evaluation_rollouts,
+        search_rollouts=payload.search_rollouts,
+        search_seed=payload.search_seed,
+        evaluation_seed=payload.evaluation_seed,
+    )
+    return exam_plan_out(
+        service.create_from_policy(
+            user,
+            _command(payload, policy=payload.policy),
+            options=options,
+        )
+    )
 
 
 @router.get("/latest", response_model=ExamPlanOut | None)

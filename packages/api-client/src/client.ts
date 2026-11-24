@@ -171,6 +171,7 @@ export type CreateExamPlan = Schemas["CreateExamPlanSchema"];
 export type RollingReplan = Schemas["RollingReplanSchema"];
 export type ExamPlanOut = Schemas["ExamPlanOut"];
 export type CompareExamPolicies = Schemas["CompareExamPoliciesSchema"];
+export type CreateExamPlanFromPolicy = Schemas["CreateExamPlanFromPolicySchema"];
 export type PolicyComparisonOut = Schemas["PolicyComparisonOut"];
 export type PresentationOut = Schemas["PresentationOut"];
 export type ServePresentation = Schemas["ServePresentationSchema"];
@@ -705,6 +706,9 @@ export interface FsrsCardsClient {
     body?: Partial<RollingReplan>,
   ): Promise<ExamPlanOut>;
   compareExamPolicies(body: CompareExamPolicies): Promise<PolicyComparisonOut>;
+  createExamPlanFromPolicy(
+    body: CreateExamPlanFromPolicy,
+  ): Promise<ExamPlanOut>;
 
   servePresentation(body: ServePresentation): Promise<PresentationOut>;
   getPresentation(presentationId: string): Promise<PresentationOut>;
@@ -1691,6 +1695,11 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     compareExamPolicies: (body) =>
       call<PolicyComparisonOut>(
         "/v1/exam-plans/compare",
+        jsonBody("POST", body),
+      ),
+    createExamPlanFromPolicy: (body) =>
+      call<ExamPlanOut>(
+        "/v1/exam-plans/from-policy",
         jsonBody("POST", body),
       ),
 

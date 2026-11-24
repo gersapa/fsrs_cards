@@ -472,6 +472,10 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
         dailyAttemptCaps={dailyCaps}
         optimizer={optimizer}
         deckIds={deckIds}
+        onPlanActivated={(next) => {
+          setPlan(next);
+          setMessage("Activated the chosen strategy as the active plan.");
+        }}
       />
     </section>
   );

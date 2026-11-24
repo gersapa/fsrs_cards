@@ -130,3 +130,29 @@
   font-size: 11px;
   color: var(--text-muted, #6b7280);
 }
+
+.activate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.activate label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted, #6b7280);
+}
+
+.activate select {
+  padding: 6px 8px;
+  border: 1px solid var(--border, #d8dee4);
+  border-radius: 6px;
+  font: inherit;
+  color: var(--text, #1f2328);
+  background: var(--surface, #fff);
+}

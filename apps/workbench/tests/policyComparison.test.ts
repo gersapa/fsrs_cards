@@ -2,13 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildCompareRequest,
+  buildPolicyPlanRequest,
   DEFAULT_COMPARISON_POLICIES,
   formatAttempts,
   formatSeconds,
   formatSigned,
   formatTimePair,
   formatUncertainty,
+  isActionablePolicyStatus,
   POLICY_LABELS,
+  selectablePolicyRows,
   summarizePolicyComparison,
 } from "../src/panels/examPlanner/PolicyComparisonSection";
 
@@ -38,6 +41,7 @@ function policyResult(policy: string, recall: number) {
 describe("policy comparison model", () => {
   it("maps the four policy results into labelled rows", () => {
     const summary = summarizePolicyComparison({
+      evaluation_rollouts: 10,
       policy_results: DEFAULT_COMPARISON_POLICIES.map((policy, index) =>
         policyResult(policy, 0.7 + index / 100),
       ),
@@ -62,6 +66,7 @@ describe("policy comparison model", () => {
     });
 
     expect(summary.results).toHaveLength(4);
+    expect(summary.evaluationRollouts).toBe(10);
     expect(summary.results.map((row) => row.policy)).toEqual([
       ...DEFAULT_COMPARISON_POLICIES,
     ]);
@@ -83,20 +88,22 @@ describe("policy comparison model", () => {
     expect(summarizePolicyComparison(null)).toEqual({
       results: [],
       primary: null,
+      evaluationRollouts: null,
     });
     expect(summarizePolicyComparison({ policy_results: "nope" })).toEqual({
       results: [],
       primary: null,
+      evaluationRollouts: null,
     });
     expect(
       summarizePolicyComparison({ policy_results: [{ policy: "" }] }),
-    ).toEqual({ results: [], primary: null });
+    ).toEqual({ results: [], primary: null, evaluationRollouts: null });
     expect(
       summarizePolicyComparison({
         policy_results: [],
         comparisons: { optimized_vs_regular: { difference: null } },
       }),
-    ).toEqual({ results: [], primary: null });
+    ).toEqual({ results: [], primary: null, evaluationRollouts: null });
   });
 
   it("formats attempts, time, uncertainty, and signed differences", () => {
@@ -156,6 +163,44 @@ describe("policy comparison model", () => {
       "2026-12-01": 120,
       "2026-12-02": 80,
     });
+  });
+
+  it("selects only actionable, non-baseline policy rows", () => {
+    const summary = summarizePolicyComparison({
+      evaluation_rollouts: 10,
+      policy_results: [
+        policyResult("NO_REVIEWS", 0.1),
+        { ...policyResult("REGULAR_FSRS", 0.7), status: "infeasible" },
+        policyResult("FSRS_PLUS_OPTIMIZED", 0.75),
+        { ...policyResult("FULLY_OPTIMIZED", 0.8), status: "partial" },
+      ],
+    });
+    expect(isActionablePolicyStatus("feasible")).toBe(true);
+    expect(isActionablePolicyStatus("partial")).toBe(true);
+    expect(isActionablePolicyStatus("infeasible")).toBe(false);
+    expect(selectablePolicyRows(summary).map((row) => row.policy)).toEqual([
+      "FSRS_PLUS_OPTIMIZED",
+      "FULLY_OPTIMIZED",
+    ]);
+    expect(selectablePolicyRows(null)).toEqual([]);
+  });
+
+  it("builds a from-policy request without the comparison policy list", () => {
+    const request = buildCompareRequest({
+      examAt: "2026-12-07T09:00",
+      dailyAttemptCap: "250",
+      optimizer: "greedy",
+      deckIds: ["deck-1"],
+    });
+    expect(request).not.toBeNull();
+    if (request === null) {
+      return;
+    }
+    const body = buildPolicyPlanRequest(request, "FULLY_OPTIMIZED");
+    expect(body.policy).toBe("FULLY_OPTIMIZED");
+    expect(body).not.toHaveProperty("policies");
+    expect(body.exam_at).toBe(request.exam_at);
+    expect(body.scope?.deck_ids).toEqual(["deck-1"]);
   });
 
   it("labels every policy identifier", () => {

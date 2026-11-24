@@ -10,7 +10,11 @@ from __future__ import annotations
 from fsrs_exam_optimizer import PolicyComparisonOptions
 
 from .errors import ExamOptimizerError, ScenarioInvalid, SnapshotUnavailable
-from .factory import compare_for_user, optimize_for_user
+from .factory import (
+    compare_for_user,
+    evaluate_policy_for_user,
+    optimize_for_user,
+)
 from .result import (
     ExamPlanActionView,
     ExamPlanDayView,
@@ -39,6 +43,7 @@ __all__ = [
     "build_exam_scenario",
     "build_memory_snapshot",
     "compare_for_user",
+    "evaluate_policy_for_user",
     "optimize_for_user",
     "read_completed_card_ids",
     "read_progress_ledger",

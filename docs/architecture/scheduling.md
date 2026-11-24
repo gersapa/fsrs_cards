@@ -218,6 +218,9 @@ start uses the refreshed plan.
 - The four-policy comparison (`compare_for_user`) is exposed read-only by
   `POST /v1/exam-plans/compare`; it never persists a plan or writes cards, `due`, or review
   logs (ADR 0183).
+- A policy-backed plan stores `policy` and its sampling options in `request_json` and sets
+  `optimizer` to the policy id. Replan and rolling replan re-evaluate the stored policy;
+  `NO_REVIEWS` and non-feasible/partial results are rejected (ADR 0185). No schema change.
 
 ### Weighted review (slice 5)
 

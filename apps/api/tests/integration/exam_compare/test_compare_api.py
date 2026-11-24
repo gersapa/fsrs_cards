@@ -105,6 +105,7 @@ def test_compare_returns_four_policies_and_writes_nothing(
     assert body["run_id"]
     assert body["scenario_id"]
     assert body["snapshot_fingerprint"]
+    assert body["source_fingerprint"]
     assert isinstance(body["warnings"], list)
 
     payload = body["payload"]

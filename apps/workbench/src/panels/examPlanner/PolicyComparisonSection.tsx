@@ -1,6 +1,8 @@
 import {
   FsrsCardsApiError,
   type CompareExamPolicies,
+  type CreateExamPlanFromPolicy,
+  type ExamPlanOut,
   type PolicyComparisonOut,
 } from "@fsrs-cards/api-client";
 import { useCallback, useState } from "react";
@@ -53,6 +55,7 @@ export interface PrimaryComparisonSummary {
 export interface PolicyComparisonSummary {
   results: PolicyResultSummary[];
   primary: PrimaryComparisonSummary | null;
+  evaluationRollouts: number | null;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -120,7 +123,36 @@ export function summarizePolicyComparison(
           ciHigh: asNumber(primaryUncertainty?.ci_high),
         };
 
-  return { results, primary };
+  return {
+    results,
+    primary,
+    evaluationRollouts: asNumber(root?.evaluation_rollouts),
+  };
+}
+
+export function isActionablePolicyStatus(status: string): boolean {
+  return status === "feasible" || status === "partial";
+}
+
+export function selectablePolicyRows(
+  summary: PolicyComparisonSummary | null,
+): PolicyResultSummary[] {
+  if (summary === null) {
+    return [];
+  }
+  return summary.results.filter(
+    (row) =>
+      row.policy !== "NO_REVIEWS" && isActionablePolicyStatus(row.status),
+  );
+}
+
+export function buildPolicyPlanRequest(
+  request: CompareExamPolicies,
+  policy: string,
+): CreateExamPlanFromPolicy {
+  const { policies: _policies, ...rest } = request;
+  void _policies;
+  return { ...rest, policy };
 }
 
 export function formatAttempts(
@@ -220,6 +252,7 @@ export interface PolicyComparisonSectionProps {
   dailyAttemptCaps?: string;
   optimizer?: "greedy" | "monte_carlo";
   deckIds?: string[];
+  onPlanActivated?: (plan: ExamPlanOut) => void;
 }
 
 export function PolicyComparisonSection({
@@ -228,6 +261,7 @@ export function PolicyComparisonSection({
   dailyAttemptCaps,
   optimizer,
   deckIds,
+  onPlanActivated,
 }: PolicyComparisonSectionProps) {
   const { client } = useServices();
   const [busy, setBusy] = useState(false);
@@ -236,6 +270,14 @@ export function PolicyComparisonSection({
     null,
   );
   const [summary, setSummary] = useState<PolicyComparisonSummary | null>(null);
+  const [selectedPolicy, setSelectedPolicy] = useState("FULLY_OPTIMIZED");
+  const [activating, setActivating] = useState(false);
+  const [activationMessage, setActivationMessage] = useState<string | null>(
+    null,
+  );
+  const [lastRequest, setLastRequest] = useState<CompareExamPolicies | null>(
+    null,
+  );
 
   const compare = useCallback(async () => {
     const parsedCaps = parseDailyAttemptCaps(dailyAttemptCaps ?? "");
@@ -259,15 +301,49 @@ export function PolicyComparisonSection({
     try {
       const next = await client.compareExamPolicies(body);
       setComparison(next);
-      setSummary(summarizePolicyComparison(next.payload));
+      const nextSummary = summarizePolicyComparison(next.payload);
+      setSummary(nextSummary);
+      setLastRequest(body);
+      setActivationMessage(null);
+      const selectable = selectablePolicyRows(nextSummary);
+      setSelectedPolicy((current) =>
+        selectable.some((row) => row.policy === current)
+          ? current
+          : selectable[0]?.policy ?? "FULLY_OPTIMIZED",
+      );
     } catch (caught) {
       setComparison(null);
       setSummary(null);
+      setLastRequest(null);
       setError(errorText(caught));
     } finally {
       setBusy(false);
     }
   }, [client, dailyAttemptCap, dailyAttemptCaps, deckIds, examAt, optimizer]);
+
+  const activate = useCallback(async () => {
+    if (lastRequest === null) {
+      return;
+    }
+    setActivating(true);
+    setError(null);
+    setActivationMessage(null);
+    try {
+      const plan = await client.createExamPlanFromPolicy(
+        buildPolicyPlanRequest(lastRequest, selectedPolicy),
+      );
+      setActivationMessage(
+        `Activated ${POLICY_LABELS[selectedPolicy] ?? selectedPolicy} as the active plan.`,
+      );
+      onPlanActivated?.(plan);
+    } catch (caught) {
+      setError(errorText(caught));
+    } finally {
+      setActivating(false);
+    }
+  }, [client, lastRequest, onPlanActivated, selectedPolicy]);
+
+  const selectable = selectablePolicyRows(summary);
 
   return (
     <section
@@ -375,6 +451,14 @@ export function PolicyComparisonSection({
             budget.
           </p>
 
+          {summary.evaluationRollouts !== null &&
+          summary.evaluationRollouts > 1 ? (
+            <p className={styles.meta}>
+              The daily schedule is the first evaluation rollout; attempts are
+              averaged across rollouts.
+            </p>
+          ) : null}
+
           {comparison.warnings.length > 0 ? (
             <ul className={styles.warnings}>
               {comparison.warnings.map((warning) => (
@@ -388,6 +472,37 @@ export function PolicyComparisonSection({
             {comparison.snapshot_fingerprint.slice(0, 8)} ·{" "}
             {comparison.primary_comparison}
           </p>
+
+          {selectable.length > 0 && lastRequest !== null ? (
+            <div className={styles.activate}>
+              <label>
+                <span>Strategy</span>
+                <select
+                  data-testid="policy-plan-select"
+                  value={selectedPolicy}
+                  onChange={(event) => setSelectedPolicy(event.target.value)}
+                >
+                  {selectable.map((row) => (
+                    <option key={row.policy} value={row.policy}>
+                      {row.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className={styles.button}
+                data-testid="use-policy-as-plan"
+                disabled={activating}
+                onClick={() => void activate()}
+              >
+                {activating ? "Activating…" : "Use as active plan"}
+              </button>
+              {activationMessage !== null ? (
+                <p className={styles.meta}>{activationMessage}</p>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       )}
     </section>

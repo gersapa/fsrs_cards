@@ -13,6 +13,7 @@ from fsrs_exam_optimizer import (
     PolicyId,
     UnsupportedCapability,
     compare_policies,
+    normalize_policy_id,
     optimize_schedule,
 )
 from sqlalchemy.orm import Session, sessionmaker
@@ -90,4 +91,66 @@ def compare_for_user(
         )
     except (InvalidScenario, UnsupportedCapability) as exc:
         raise ExamOptimizerError(str(exc)) from exc
-    return PolicyComparisonView.from_result(result)
+    return PolicyComparisonView.from_result(
+        result,
+        source_fingerprint=snapshot.source_fingerprint,
+    )
+
+
+def evaluate_policy_for_user(
+    session_factory: sessionmaker[Session],
+    user_id: UserId,
+    request: ExamPlanRequest,
+    *,
+    now: datetime,
+    policy: str,
+    options: PolicyComparisonOptions | None = None,
+) -> ExamPlanView:
+    """Evaluate one policy and map it into the active-plan shape.
+
+    The comparison is re-evaluated from the current snapshot, so activating a
+    strategy is a fresh advisory plan, not a replay of the comparison payload.
+    """
+    try:
+        normalized = normalize_policy_id(policy)
+    except InvalidScenario as exc:
+        raise ExamOptimizerError(str(exc)) from exc
+    if normalized is PolicyId.NO_REVIEWS:
+        raise ExamOptimizerError(
+            "NO_REVIEWS has no study schedule and cannot become an active plan."
+        )
+    settings = read_user_settings(session_factory, user_id)
+    snapshot = build_memory_snapshot(
+        session_factory,
+        user_id,
+        now=now,
+        scope=request.scope,
+        snapshot_id=request.snapshot_id,
+    )
+    scenario = build_exam_scenario(settings, request)
+    try:
+        comparison = compare_policies(
+            snapshot,
+            scenario,
+            ALL_POLICIES,
+            options=options,
+        )
+    except (InvalidScenario, UnsupportedCapability) as exc:
+        raise ExamOptimizerError(str(exc)) from exc
+    result = comparison.result_for(normalized)
+    if result is None:
+        raise ExamOptimizerError(
+            f"The optimizer returned no {normalized.value} result."
+        )
+    if result.status.value not in ("feasible", "partial"):
+        raise ExamOptimizerError(
+            f"The {normalized.value} result is {result.status.value} and cannot "
+            "become an active plan."
+        )
+    return ExamPlanView.from_policy_result(
+        comparison,
+        result,
+        source_fingerprint=snapshot.source_fingerprint,
+        snapshot_card_count=len(snapshot.cards),
+        request_optimizer=request.optimizer,
+    )

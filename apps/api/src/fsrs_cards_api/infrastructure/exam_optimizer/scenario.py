@@ -10,6 +10,7 @@ from fsrs_exam_optimizer import (
     ExamScenario,
     InvalidScenario,
     NewCardPolicy,
+    PolicyComparisonOptions,
     Scope,
 )
 
@@ -32,6 +33,8 @@ class ExamPlanRequest:
     scope: SnapshotScope = field(default_factory=SnapshotScope)
     snapshot_id: str | None = None
     optimizer: str = "greedy"
+    policy: str | None = None
+    policy_options: PolicyComparisonOptions | None = None
 
 
 def build_exam_scenario(
