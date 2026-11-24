@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from .errors import ExamOptimizerError
 from .result import ExamPlanView, PolicyComparisonView
 from .scenario import ExamPlanRequest, build_exam_scenario
+from .selection import select_grade_model_for_user
 from .snapshot import build_memory_snapshot, read_user_settings
 
 
@@ -30,11 +31,13 @@ def optimize_for_user(
     request: ExamPlanRequest,
     *,
     now: datetime,
+    personalized_model: bool = False,
 ) -> ExamPlanView:
     """Build a snapshot, run the optimizer, and return the app view.
 
     The call is read-only: the snapshot adapter opens the session factory for
-    reads, and the optimizer receives only neutral DTOs.
+    reads, and the optimizer receives only neutral DTOs. The grade model is the
+    generic preset unless ``personalized_model`` explicitly opts in.
     """
     settings = read_user_settings(session_factory, user_id)
     snapshot = build_memory_snapshot(
@@ -44,18 +47,25 @@ def optimize_for_user(
         scope=request.scope,
         snapshot_id=request.snapshot_id,
     )
+    selection = select_grade_model_for_user(
+        session_factory,
+        user_id,
+        personalized_opt_in=personalized_model,
+    )
     scenario = build_exam_scenario(settings, request)
     try:
         result = optimize_schedule(
             snapshot,
             scenario,
             optimizer=request.optimizer,
+            grade_model=selection.model,
         )
     except (InvalidScenario, UnsupportedCapability) as exc:
         raise ExamOptimizerError(str(exc)) from exc
     return ExamPlanView.from_result(
         result,
         source_fingerprint=snapshot.source_fingerprint,
+        grade_model=selection.to_dict(),
     )
 
 
@@ -67,11 +77,13 @@ def compare_for_user(
     now: datetime,
     policies: Sequence[str | PolicyId] = ALL_POLICIES,
     options: PolicyComparisonOptions | None = None,
+    personalized_model: bool = False,
 ) -> PolicyComparisonView:
     """Run the four-policy shadow comparison read-only.
 
     This is the transition plan's shadow step: no route, pane, persistence, or
-    review-path change. The caller owns any diagnostic logging or report.
+    review-path change. The caller owns any diagnostic logging or report. All
+    four policies share the selected grade model.
     """
     settings = read_user_settings(session_factory, user_id)
     snapshot = build_memory_snapshot(
@@ -81,6 +93,11 @@ def compare_for_user(
         scope=request.scope,
         snapshot_id=request.snapshot_id,
     )
+    selection = select_grade_model_for_user(
+        session_factory,
+        user_id,
+        personalized_opt_in=personalized_model,
+    )
     scenario = build_exam_scenario(settings, request)
     try:
         result = compare_policies(
@@ -88,12 +105,14 @@ def compare_for_user(
             scenario,
             policies,
             options=options,
+            grade_model=selection.model,
         )
     except (InvalidScenario, UnsupportedCapability) as exc:
         raise ExamOptimizerError(str(exc)) from exc
     return PolicyComparisonView.from_result(
         result,
         source_fingerprint=snapshot.source_fingerprint,
+        grade_model=selection.to_dict(),
     )
 
 
@@ -105,6 +124,7 @@ def evaluate_policy_for_user(
     now: datetime,
     policy: str,
     options: PolicyComparisonOptions | None = None,
+    personalized_model: bool = False,
 ) -> ExamPlanView:
     """Evaluate one policy and map it into the active-plan shape.
 
@@ -127,6 +147,11 @@ def evaluate_policy_for_user(
         scope=request.scope,
         snapshot_id=request.snapshot_id,
     )
+    selection = select_grade_model_for_user(
+        session_factory,
+        user_id,
+        personalized_opt_in=personalized_model,
+    )
     scenario = build_exam_scenario(settings, request)
     try:
         comparison = compare_policies(
@@ -134,6 +159,7 @@ def evaluate_policy_for_user(
             scenario,
             ALL_POLICIES,
             options=options,
+            grade_model=selection.model,
         )
     except (InvalidScenario, UnsupportedCapability) as exc:
         raise ExamOptimizerError(str(exc)) from exc
@@ -153,4 +179,5 @@ def evaluate_policy_for_user(
         source_fingerprint=snapshot.source_fingerprint,
         snapshot_card_count=len(snapshot.cards),
         request_optimizer=request.optimizer,
+        grade_model=selection.to_dict(),
     )

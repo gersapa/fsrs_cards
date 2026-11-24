@@ -138,6 +138,7 @@ describe("policy comparison model", () => {
     expect(body?.evaluation_rollouts).toBe(10);
     expect(body?.search_rollouts).toBe(1);
     expect(body?.evaluation_seed).toBe(0);
+    expect(body?.personalized_model).toBe(false);
     expect(body).not.toHaveProperty("daily_time_cap_seconds");
     expect(body).not.toHaveProperty("total_time_cap_seconds");
     expect(buildCompareRequest({
@@ -146,6 +147,18 @@ describe("policy comparison model", () => {
       optimizer: "greedy",
       deckIds: [],
     })).toBeNull();
+  });
+
+  it("carries the personalized model opt-in into the comparison request", () => {
+    const body = buildCompareRequest({
+      examAt: "2026-12-07T09:00",
+      dailyAttemptCap: "250",
+      optimizer: "greedy",
+      deckIds: [],
+      personalizedModel: true,
+    });
+
+    expect(body?.personalized_model).toBe(true);
   });
 
   it("carries per-date caps into the comparison request", () => {

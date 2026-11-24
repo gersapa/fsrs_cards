@@ -25,8 +25,9 @@ date: "2026-11-23"
 - The app pin is the audited commit in `FSRS_EXAM_OPTIMIZER_REF`; see
   [SDLC governance](../SDLC-GOVERNANCE.md) §9.2 and the sibling checkout action.
   Move it only deliberately, with the new SHA recorded.
-- The app has no model loader today: the export artifact is written but not
-  consumed, and `fit_grade_model(source="real")` still raises by decision.
+- The app now selects the fallback or a real in-memory fit per request through
+  `select_grade_model` (ADR 0188). The exported observations artifact is still
+  written but not consumed by a loader, and no model artifact is persisted.
 
 ## License file decision
 
@@ -76,15 +77,16 @@ model:
 
 ## App follow-up after the gate
 
-Once SLICE-07B lands and the pin moves:
+SLICE-07B landed and the pin moved to `8fa55f4`. Delivered in ADR 0188: the
+explicit opt-in, the `grade_model` pass-through into planning, and the
+selection disclosure in the planner and comparison (model id/version, mode,
+sufficiency reasons, calibration report, warnings). Still open:
 
 1. Load the export artifact (`exam_calibration_observations/1`) behind an app
    adapter; keep the DB read-only and the fitting call inside
    `infrastructure/exam_optimizer/`.
-2. Add the `grade_model` pass-through: feed the fitted model to planning without
-   changing FSRS scheduling or writing cards.
-3. Add provenance fields and a migration: `model_id`, `model_version`,
+2. Add provenance storage fields and a migration: `model_id`, `model_version`,
    `source`, `artifact_hash`, calibration label, and `personalized`, taken from
    the optimizer's `CalibrationReport`/`FittedGradeModel`.
-4. Surface the model id, version, artifact hash, label, and personalization
-   flag in the readiness/report output and any UI that shows the plan's model.
+3. Surface the artifact hash and stored provenance in the readiness/report
+   output; today the disclosure is per-request, not a persisted model record.

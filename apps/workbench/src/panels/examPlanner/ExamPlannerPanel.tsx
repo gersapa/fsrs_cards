@@ -15,8 +15,10 @@ import {
   defaultExamAt,
   parseDailyAttemptCaps,
   shortCardId,
+  summarizeGradeModel,
   summarizePlan,
 } from "./examPlannerModel";
+import { PersonalizationNotice } from "./PersonalizationNotice";
 import { PolicyComparisonSection } from "./PolicyComparisonSection";
 import styles from "./ExamPlannerPanel.module.css";
 
@@ -44,6 +46,7 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
   const [optimizer, setOptimizer] = useState<"greedy" | "monte_carlo">(
     "greedy",
   );
+  const [personalizedModel, setPersonalizedModel] = useState(false);
   const [deckIds, setDeckIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +61,12 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
         }
         setDecks(nextDecks);
         setPlan(latest);
+        if (
+          latest !== null &&
+          typeof latest.request?.personalized_model === "boolean"
+        ) {
+          setPersonalizedModel(latest.request.personalized_model);
+        }
       })
       .catch((caught: unknown) => {
         if (active) {
@@ -88,6 +97,7 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
       excludeCardIds,
       optimizer,
       deckIds,
+      personalizedModel,
     });
     if (body === null) {
       setError("Choose a valid exam date and time.");
@@ -116,6 +126,7 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
     examAt,
     excludeCardIds,
     optimizer,
+    personalizedModel,
     presetIds,
     tags,
     totalCap,
@@ -240,6 +251,18 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
             <option value="monte_carlo">Monte Carlo (slower)</option>
           </select>
         </label>
+        <label className={styles.personalization}>
+          <input
+            type="checkbox"
+            data-testid="personalized-model-toggle"
+            checked={personalizedModel}
+            onChange={(event) => setPersonalizedModel(event.target.checked)}
+          />
+          <span>
+            Personalize the grade model from my review history (experimental;
+            off uses the generic preset)
+          </span>
+        </label>
         <label className={styles.field}>
           <span>Allowed study dates</span>
           <input
@@ -349,6 +372,11 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
         </p>
       ) : null}
       {message !== null ? <p className={styles.message}>{message}</p> : null}
+      {plan !== null ? (
+        <PersonalizationNotice
+          summary={summarizeGradeModel(plan.grade_model)}
+        />
+      ) : null}
 
       {plan !== null && summary !== null ? (
         <article className={styles.plan} data-testid="exam-plan-result">
@@ -472,8 +500,12 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
         dailyAttemptCaps={dailyCaps}
         optimizer={optimizer}
         deckIds={deckIds}
+        personalizedModel={personalizedModel}
         onPlanActivated={(next) => {
           setPlan(next);
+          if (typeof next.request?.personalized_model === "boolean") {
+            setPersonalizedModel(next.request.personalized_model);
+          }
           setMessage("Activated the chosen strategy as the active plan.");
         }}
       />

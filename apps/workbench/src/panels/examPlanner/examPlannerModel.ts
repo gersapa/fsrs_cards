@@ -148,6 +148,7 @@ export interface CreateExamPlanInput {
   excludeCardIds?: string;
   optimizer: "greedy" | "monte_carlo";
   deckIds: string[];
+  personalizedModel?: boolean;
 }
 
 export function buildCreateExamPlan(
@@ -168,6 +169,7 @@ export function buildCreateExamPlan(
     allowed_study_dates: parseDateList(input.allowedStudyDates ?? ""),
     blackout_dates: parseDateList(input.blackoutDates ?? "") ?? [],
     optimizer: input.optimizer,
+    personalized_model: input.personalizedModel ?? false,
     scope: {
       preset_ids: splitCommaList(input.presetIds ?? ""),
       deck_ids: input.deckIds,
@@ -232,4 +234,117 @@ export function shortCardId(cardId: string): string {
 
 function numberOrNull(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+export interface GradeModelSummary {
+  mode: string;
+  personalized: boolean;
+  sufficient: boolean;
+  modelId: string | null;
+  modelVersion: string | null;
+  totalObservations: number | null;
+  testObservations: number | null;
+  reasons: string[];
+  warnings: string[];
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
+/** Parse the optimizer's grade-model selection disclosure. */
+export function summarizeGradeModel(value: unknown): GradeModelSummary | null {
+  const root = asRecord(value);
+  if (root === null) {
+    return null;
+  }
+  const sufficiency = asRecord(root.sufficiency);
+  return {
+    mode: typeof root.mode === "string" ? root.mode : "fallback",
+    personalized: root.personalized === true,
+    sufficient: root.sufficient === true,
+    modelId: typeof root.model_id === "string" ? root.model_id : null,
+    modelVersion:
+      typeof root.model_version === "string" ? root.model_version : null,
+    totalObservations: numberOrNull(sufficiency?.total_observations),
+    testObservations: numberOrNull(sufficiency?.test_observations),
+    reasons: stringList(sufficiency?.reasons),
+    warnings: stringList(root.warnings),
+  };
+}
+
+export type GradeModelNoticeTone =
+  | "generic"
+  | "experimental"
+  | "personalized"
+  | "unavailable";
+
+export interface GradeModelNotice {
+  tone: GradeModelNoticeTone;
+  headline: string;
+  details: string[];
+}
+
+/** The one-line disclosure the planner shows for the active grade model. */
+export function gradeModelNotice(
+  summary: GradeModelSummary | null,
+): GradeModelNotice | null {
+  if (summary === null) {
+    return null;
+  }
+  const unavailable = summary.warnings.some((warning) =>
+    warning.startsWith("personalized_model_unavailable"),
+  );
+  if (!summary.personalized) {
+    if (unavailable) {
+      return {
+        tone: "unavailable",
+        headline: "Personalized model unavailable; generic preset active.",
+        details: summary.warnings,
+      };
+    }
+    return {
+      tone: "generic",
+      headline: "Generic preset active.",
+      details: [
+        "Personalized fitting is off. The optimizer uses the generic FSRS 6.6.2 profile.",
+      ],
+    };
+  }
+  const model = [summary.modelId, summary.modelVersion]
+    .filter((part): part is string => part !== null && part !== "")
+    .join(" ");
+  const observed =
+    summary.totalObservations === null
+      ? null
+      : `${summary.totalObservations} eligible observations`;
+  if (!summary.sufficient) {
+    return {
+      tone: "experimental",
+      headline: "Experimental, small sample",
+      details: [
+        "Personalized model active by your opt-in, but the sample is below the sufficiency guardrail:",
+        ...summary.reasons,
+      ],
+    };
+  }
+  return {
+    tone: "personalized",
+    headline: "Personalized model active.",
+    details: [
+      model === "" ? "Fitted from your review history." : `Model ${model}.`,
+      observed ?? "Fitted from your reset-safe review history.",
+      summary.testObservations === null
+        ? ""
+        : `${summary.testObservations} observations held out for the test split.`,
+    ].filter((detail) => detail !== ""),
+  };
 }

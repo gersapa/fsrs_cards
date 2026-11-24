@@ -4553,6 +4553,11 @@ export interface components {
              * @enum {string}
              */
             optimizer: "greedy" | "monte_carlo";
+            /**
+             * Personalized Model
+             * @default false
+             */
+            personalized_model: boolean;
             /** Plan Start At */
             plan_start_at?: string | null;
             /** Policies */
@@ -4627,6 +4632,11 @@ export interface components {
              * @enum {string}
              */
             optimizer: "greedy" | "monte_carlo";
+            /**
+             * Personalized Model
+             * @default false
+             */
+            personalized_model: boolean;
             /** Plan Start At */
             plan_start_at?: string | null;
             /** Policy */
@@ -4670,6 +4680,11 @@ export interface components {
              * @enum {string}
              */
             optimizer: "greedy" | "monte_carlo";
+            /**
+             * Personalized Model
+             * @default false
+             */
+            personalized_model: boolean;
             /** Plan Start At */
             plan_start_at?: string | null;
             /** Scenario Id */
@@ -5151,6 +5166,10 @@ export interface components {
              * Format: date-time
              */
             exam_at: string;
+            /** Grade Model */
+            grade_model?: {
+                [key: string]: unknown;
+            } | null;
             /** Memory Model Id */
             memory_model_id: string;
             /** Memory Model Version */
@@ -7324,6 +7343,10 @@ export interface components {
         };
         /** PolicyComparisonOut */
         PolicyComparisonOut: {
+            /** Grade Model */
+            grade_model?: {
+                [key: string]: unknown;
+            } | null;
             /** Payload */
             payload: {
                 [key: string]: unknown;

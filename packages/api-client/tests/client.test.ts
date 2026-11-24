@@ -177,6 +177,7 @@ describe("createFsrsCardsClient", () => {
       exam_at: "2026-12-01T09:00:00Z",
       daily_attempt_cap: 100,
       optimizer: "greedy",
+      personalized_model: false,
     });
     await client.replanExamPlan("plan-1");
     await client.rollingReplanExamPlan("plan-1", {

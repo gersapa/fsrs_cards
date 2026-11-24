@@ -3059,6 +3059,11 @@
             "title": "Optimizer",
             "type": "string"
           },
+          "personalized_model": {
+            "default": false,
+            "title": "Personalized Model",
+            "type": "boolean"
+          },
           "plan_start_at": {
             "anyOf": [
               {
@@ -3266,6 +3271,11 @@
             "title": "Optimizer",
             "type": "string"
           },
+          "personalized_model": {
+            "default": false,
+            "title": "Personalized Model",
+            "type": "boolean"
+          },
           "plan_start_at": {
             "anyOf": [
               {
@@ -3405,6 +3415,11 @@
             ],
             "title": "Optimizer",
             "type": "string"
+          },
+          "personalized_model": {
+            "default": false,
+            "title": "Personalized Model",
+            "type": "boolean"
           },
           "plan_start_at": {
             "anyOf": [
@@ -4958,6 +4973,18 @@
             "format": "date-time",
             "title": "Exam At",
             "type": "string"
+          },
+          "grade_model": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade Model"
           },
           "memory_model_id": {
             "title": "Memory Model Id",
@@ -10876,6 +10903,18 @@
       },
       "PolicyComparisonOut": {
         "properties": {
+          "grade_model": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade Model"
+          },
           "payload": {
             "additionalProperties": true,
             "title": "Payload",

@@ -68,6 +68,7 @@ class ExamPlanView:
     predictions: dict[str, Any]
     warnings: tuple[str, ...]
     quality: dict[str, Any]
+    grade_model: dict[str, Any] | None = None
 
     @classmethod
     def from_result(
@@ -75,6 +76,7 @@ class ExamPlanView:
         result: ScheduleResult,
         *,
         source_fingerprint: str,
+        grade_model: Mapping[str, Any] | None = None,
     ) -> ExamPlanView:
         return cls(
             run_id=result.run_id,
@@ -106,6 +108,7 @@ class ExamPlanView:
             predictions=dict(result.predictions.to_dict()),
             warnings=tuple(result.warnings),
             quality=dict(result.quality),
+            grade_model=None if grade_model is None else dict(grade_model),
         )
 
     @classmethod
@@ -119,6 +122,7 @@ class ExamPlanView:
         request_optimizer: str,
         completed_reviews: int = 0,
         attempts_used_by_study_day: Mapping[date, int] | None = None,
+        grade_model: Mapping[str, Any] | None = None,
     ) -> ExamPlanView:
         """Map one chosen policy result into the plan shape.
 
@@ -200,6 +204,7 @@ class ExamPlanView:
             predictions=predictions,
             warnings=warnings,
             quality={"policy_comparison": comparison.to_dict()},
+            grade_model=None if grade_model is None else dict(grade_model),
         )
 
     def to_dict(self) -> dict[str, object]:
@@ -217,6 +222,7 @@ class ExamPlanView:
             "predictions": self.predictions,
             "warnings": list(self.warnings),
             "quality": self.quality,
+            "grade_model": self.grade_model,
         }
 
 
@@ -236,6 +242,7 @@ class PolicyComparisonView:
     primary_comparison: str
     warnings: tuple[str, ...]
     payload: dict[str, Any]
+    grade_model: dict[str, Any] | None = None
 
     @classmethod
     def from_result(
@@ -243,6 +250,7 @@ class PolicyComparisonView:
         result: PolicyComparison,
         *,
         source_fingerprint: str,
+        grade_model: Mapping[str, Any] | None = None,
     ) -> PolicyComparisonView:
         return cls(
             run_id=result.run_id,
@@ -253,6 +261,7 @@ class PolicyComparisonView:
             primary_comparison=result.primary_comparison,
             warnings=tuple(result.warnings),
             payload=dict(result.to_dict()),
+            grade_model=None if grade_model is None else dict(grade_model),
         )
 
     def to_dict(self) -> dict[str, object]:

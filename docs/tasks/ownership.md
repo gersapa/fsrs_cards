@@ -110,6 +110,37 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-11-23-personalized-grade-model
+
+- **Slice:** App-side personalized grade-model opt-in (ADR 0188)
+- **Owner:** fsrs-cards-personalized-grade-model
+- **Status:** closed
+- **Integrator:** fsrs-cards-personalized-grade-model
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/`
+  - `apps/api/src/fsrs_cards_api/modules/exam_planning/`
+  - `apps/api/src/fsrs_cards_api/modules/exam_compare/`
+  - `apps/api/tests/unit/exam_optimizer/`
+  - `apps/api/tests/integration/exam_planning/`
+  - `apps/api/tests/integration/exam_compare/`
+  - `apps/workbench/src/panels/examPlanner/`
+  - `apps/workbench/tests/`
+  - `packages/api-client/`
+  - `docs/`
+- **Shared files needed (no write):** none (single active workstream; self-integrated)
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/unit/exam_optimizer tests/integration/exam_compare tests/integration/exam_planning tests/architecture -q`
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `pnpm openapi:export && pnpm client:generate && pnpm client:typecheck && pnpm client:test`
+  - `pnpm workbench:typecheck && pnpm workbench:test && pnpm workbench:build`
+  - `pnpm docs:generate && pnpm docs:check`
+- **Integration request:** closed 2026-11-23. New request/response fields only; no schema
+  or migration. Optimizer pin moved to `8fa55f4`, and the GitHub repository variable
+  `FSRS_EXAM_OPTIMIZER_REF` was set to `8fa55f462f08a960812e68a4bc5f93337268c832`.
+  Gates: `ci:backend` 1318 passed / 7 skipped; `ci:frontend` pass; client 55; workbench
+  typecheck/build and full Vitest 1203; targeted planner/comparison Playwright; docs,
+  ownership, and help-coverage gates. Evidence: the slice record.
+
 ### WS-2026-11-23-optional-optimizer
 
 - **Slice:** Optional optimizer improvements — per-date caps, strategy plan, opt-in rollover,

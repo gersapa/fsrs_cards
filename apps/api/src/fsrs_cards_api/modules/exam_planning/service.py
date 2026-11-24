@@ -129,6 +129,7 @@ class ExamPlanService:
                 existing_plan_id=previous.plan_id,
                 options=options,
                 policy=request.policy or "FULLY_OPTIMIZED",
+                personalized_model=request.personalized_model,
             )
         except (ExamOptimizerError, SnapshotUnavailable, ScenarioInvalid) as exc:
             raise ExamPlanRequestInvalid(str(exc)) from exc
@@ -355,6 +356,7 @@ class ExamPlanService:
                     now=now,
                     policy=request.policy,
                     options=request.policy_options,
+                    personalized_model=request.personalized_model,
                 )
             else:
                 view = optimize_for_user(
@@ -362,6 +364,7 @@ class ExamPlanService:
                     user_id,
                     request,
                     now=now,
+                    personalized_model=request.personalized_model,
                 )
         except (ExamOptimizerError, SnapshotUnavailable, ScenarioInvalid) as exc:
             raise ExamPlanRequestInvalid(str(exc)) from exc
@@ -402,6 +405,7 @@ class ExamPlanService:
             allowed_study_dates=command.allowed_study_dates,
             blackout_dates=command.blackout_dates,
             optimizer=command.optimizer,
+            personalized_model=command.personalized_model,
             scope=SnapshotScope(
                 preset_ids=scope.preset_ids,
                 deck_ids=scope.deck_ids,
@@ -535,6 +539,7 @@ def _request_payload(request: ExamPlanRequest) -> dict[str, Any]:
         ),
         "blackout_dates": [day.isoformat() for day in request.blackout_dates],
         "optimizer": request.optimizer,
+        "personalized_model": request.personalized_model,
         "policy": request.policy,
         "policy_options": (
             None
@@ -591,6 +596,7 @@ def _request_from_payload(
             for day in payload.get("blackout_dates") or []
         ),
         optimizer=cast(str, payload.get("optimizer") or "greedy"),
+        personalized_model=bool(payload.get("personalized_model", False)),
         policy=cast(str | None, payload.get("policy")),
         policy_options=(
             None

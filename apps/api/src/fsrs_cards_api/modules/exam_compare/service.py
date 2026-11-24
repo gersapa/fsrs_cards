@@ -54,6 +54,7 @@ class ExamCompareService:
                 now=now,
                 policies=tuple(payload.policies),
                 options=options,
+                personalized_model=payload.personalized_model,
             )
         except ExamOptimizerError as exc:
             raise ApiError(422, "comparison_invalid", str(exc)) from exc

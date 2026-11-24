@@ -35,6 +35,7 @@ class CreateExamPlanSchema(BaseModel):
     blackout_dates: list[date] = Field(default_factory=list)
     optimizer: Literal["greedy", "monte_carlo"] = "greedy"
     scope: ExamPlanScopeSchema = Field(default_factory=ExamPlanScopeSchema)
+    personalized_model: bool = False
 
 
 class CreateExamPlanFromPolicySchema(CreateExamPlanSchema):
@@ -108,6 +109,7 @@ class ExamPlanOut(BaseModel):
     next_action: ExamPlanNextActionOut | None = None
     advisory_reason: str | None = None
     budget: ExamPlanBudgetOut | None = None
+    grade_model: dict[str, Any] | None = None
 
 
 def exam_plan_out(
@@ -161,5 +163,10 @@ def exam_plan_out(
         advisory_reason=advisory_reason,
         budget=(
             None if budget is None else ExamPlanBudgetOut(**budget)
+        ),
+        grade_model=(
+            None
+            if not isinstance(result.get("grade_model"), dict)
+            else dict(result["grade_model"])
         ),
     )

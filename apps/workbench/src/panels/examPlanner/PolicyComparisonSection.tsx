@@ -13,7 +13,9 @@ import {
   DEFAULT_DAILY_ATTEMPTS,
   defaultExamAt,
   parseDailyAttemptCaps,
+  summarizeGradeModel,
 } from "./examPlannerModel";
+import { PersonalizationNotice } from "./PersonalizationNotice";
 import styles from "./PolicyComparisonSection.module.css";
 
 export const DEFAULT_COMPARISON_POLICIES = [
@@ -206,6 +208,7 @@ export interface CompareRequestInput {
   dailyAttemptCaps?: string;
   optimizer: "greedy" | "monte_carlo";
   deckIds: string[];
+  personalizedModel?: boolean;
 }
 
 /** Build the comparison request from the planner's form values.
@@ -230,6 +233,7 @@ export function buildCompareRequest(
     allowed_study_dates: plan.allowed_study_dates ?? null,
     blackout_dates: plan.blackout_dates ?? [],
     optimizer: plan.optimizer,
+    personalized_model: plan.personalized_model ?? false,
     scope: plan.scope,
     policies: [...DEFAULT_COMPARISON_POLICIES],
     evaluation_rollouts: 10,
@@ -252,6 +256,7 @@ export interface PolicyComparisonSectionProps {
   dailyAttemptCaps?: string;
   optimizer?: "greedy" | "monte_carlo";
   deckIds?: string[];
+  personalizedModel?: boolean;
   onPlanActivated?: (plan: ExamPlanOut) => void;
 }
 
@@ -261,6 +266,7 @@ export function PolicyComparisonSection({
   dailyAttemptCaps,
   optimizer,
   deckIds,
+  personalizedModel,
   onPlanActivated,
 }: PolicyComparisonSectionProps) {
   const { client } = useServices();
@@ -291,6 +297,7 @@ export function PolicyComparisonSection({
       dailyAttemptCaps: dailyAttemptCaps ?? "",
       optimizer: optimizer ?? "greedy",
       deckIds: deckIds ?? [],
+      personalizedModel: personalizedModel ?? false,
     });
     if (body === null) {
       setError("Choose a valid exam date and time.");
@@ -319,7 +326,15 @@ export function PolicyComparisonSection({
     } finally {
       setBusy(false);
     }
-  }, [client, dailyAttemptCap, dailyAttemptCaps, deckIds, examAt, optimizer]);
+  }, [
+    client,
+    dailyAttemptCap,
+    dailyAttemptCaps,
+    deckIds,
+    examAt,
+    optimizer,
+    personalizedModel,
+  ]);
 
   const activate = useCallback(async () => {
     if (lastRequest === null) {
@@ -386,6 +401,10 @@ export function PolicyComparisonSection({
         </p>
       ) : (
         <div className={styles.result} data-testid="policy-comparison-result">
+          <PersonalizationNotice
+            summary={summarizeGradeModel(comparison.grade_model)}
+          />
+
           {summary.primary !== null ? (
             <p className={styles.primary}>
               Primary <strong>E_D − E_B</strong> (fully optimized − regular

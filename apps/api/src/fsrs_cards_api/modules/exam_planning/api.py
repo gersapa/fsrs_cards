@@ -60,6 +60,7 @@ def _command(
             exclude_card_ids=tuple(payload.scope.exclude_card_ids),
         ),
         policy=policy,
+        personalized_model=payload.personalized_model,
     )
 
 

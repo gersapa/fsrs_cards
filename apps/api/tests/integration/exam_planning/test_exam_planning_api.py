@@ -116,6 +116,65 @@ def test_create_latest_get_and_replan(
     assert _rows(context) == before
 
 
+def test_plan_uses_the_generic_grade_model_by_default(
+    context: AppContext,
+    client: TestClient,
+) -> None:
+    _reviewed_card(client)
+    exam_at = context.clock.now_utc() + timedelta(days=10)
+
+    created = client.post(
+        "/v1/exam-plans",
+        json={"exam_at": exam_at.isoformat(), "daily_attempt_cap": 100},
+    )
+    assert created.status_code == 201, created.text
+    plan = created.json()
+
+    assert plan["request"]["personalized_model"] is False
+    grade_model = plan["grade_model"]
+    assert grade_model["mode"] == "fallback"
+    assert grade_model["personalized"] is False
+    assert any(
+        warning.startswith("personalized_model_not_opted_in")
+        for warning in grade_model["warnings"]
+    )
+    assert client.get(f"/v1/exam-plans/{plan['plan_id']}").json()["grade_model"] == (
+        grade_model
+    )
+
+
+def test_personalized_opt_in_survives_replan(
+    context: AppContext,
+    client: TestClient,
+) -> None:
+    _reviewed_card(client)
+    exam_at = context.clock.now_utc() + timedelta(days=10)
+
+    created = client.post(
+        "/v1/exam-plans",
+        json={
+            "exam_at": exam_at.isoformat(),
+            "daily_attempt_cap": 100,
+            "personalized_model": True,
+        },
+    )
+    assert created.status_code == 201, created.text
+    plan = created.json()
+
+    assert plan["request"]["personalized_model"] is True
+    grade_model = plan["grade_model"]
+    assert grade_model["mode"] == "fallback"
+    assert grade_model["personalized"] is False
+    assert any(
+        warning.startswith("personalized_model_unavailable")
+        for warning in grade_model["warnings"]
+    )
+
+    replanned = client.post(f"/v1/exam-plans/{plan['plan_id']}/replan")
+    assert replanned.status_code == 201, replanned.text
+    assert replanned.json()["request"]["personalized_model"] is True
+
+
 def test_rolling_replan_uses_real_reviews(
     context: AppContext,
     client: TestClient,

@@ -36,6 +36,7 @@ class CompareExamPoliciesSchema(BaseModel):
     blackout_dates: list[date] = Field(default_factory=list)
     optimizer: Literal["greedy", "monte_carlo"] = "greedy"
     scope: ExamPlanScopeSchema = Field(default_factory=ExamPlanScopeSchema)
+    personalized_model: bool = False
     policies: list[str] = Field(
         default_factory=lambda: list(DEFAULT_COMPARISON_POLICIES)
     )
@@ -54,6 +55,7 @@ class PolicyComparisonOut(BaseModel):
     primary_comparison: str
     warnings: list[str]
     payload: dict[str, Any]
+    grade_model: dict[str, Any] | None = None
 
 
 def policy_comparison_out(view: PolicyComparisonView) -> PolicyComparisonOut:
@@ -66,4 +68,5 @@ def policy_comparison_out(view: PolicyComparisonView) -> PolicyComparisonOut:
         primary_comparison=view.primary_comparison,
         warnings=list(view.warnings),
         payload=dict(view.payload),
+        grade_model=view.grade_model,
     )

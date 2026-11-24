@@ -224,6 +224,13 @@ start uses the refreshed plan.
 - An opt-in profile setting can roll over an expired optimizer session during review: the
   shell ends it with `optimizer_rollover`, refreshes once for stale or empty plans (never an
   exhausted budget), and starts today's session. The backend is unchanged (ADR 0186).
+- Plans and comparisons accept `personalized_model` (default `false`). The adapter reads the
+  user's reset-safe observations, calls the optimizer's `select_grade_model`, and passes the
+  selected model to `optimize_schedule`, `compare_policies`, or the rolling replan. The
+  response carries the full selection disclosure (`mode`, `personalized`, sufficiency
+  reasons, calibration report, warnings); a plan persists it in its result snapshot and
+  stores the flag in its request payload so Replan and Rolling replan reuse it. No schema
+  migration; the generic preset remains the default (ADR 0188).
 
 ### Weighted review (slice 5)
 

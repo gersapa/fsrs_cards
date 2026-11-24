@@ -33,6 +33,7 @@ class ExamPlanRequest:
     scope: SnapshotScope = field(default_factory=SnapshotScope)
     snapshot_id: str | None = None
     optimizer: str = "greedy"
+    personalized_model: bool = False
     policy: str | None = None
     policy_options: PolicyComparisonOptions | None = None
 

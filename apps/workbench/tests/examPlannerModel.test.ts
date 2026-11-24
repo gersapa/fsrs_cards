@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildCreateExamPlan,
+  gradeModelNotice,
   MAX_DAILY_ATTEMPTS,
   parseDailyAttemptCaps,
   parseDateList,
   parseOptionalInt,
   splitCommaList,
+  summarizeGradeModel,
 } from "../src/panels/examPlanner/examPlannerModel";
 
 describe("exam planner request model", () => {
@@ -147,5 +149,107 @@ describe("exam planner request model", () => {
         deckIds: [],
       }),
     ).toBeNull();
+  });
+
+  it("sends the personalized model opt-in, off by default", () => {
+    const generic = buildCreateExamPlan({
+      examAt: "2026-12-07T09:00",
+      dailyAttemptCap: "100",
+      optimizer: "greedy",
+      deckIds: [],
+    });
+    const personalized = buildCreateExamPlan({
+      examAt: "2026-12-07T09:00",
+      dailyAttemptCap: "100",
+      optimizer: "greedy",
+      deckIds: [],
+      personalizedModel: true,
+    });
+
+    expect(generic?.personalized_model).toBe(false);
+    expect(personalized?.personalized_model).toBe(true);
+  });
+
+  it("summarizes the grade-model selection disclosure", () => {
+    const summary = summarizeGradeModel({
+      mode: "personalized",
+      personalized: true,
+      sufficient: false,
+      model_id: "fitted_model",
+      model_version: "1",
+      sufficiency: {
+        sufficient: false,
+        total_observations: 120,
+        test_observations: 24,
+        reasons: ["total observations 120 < 300"],
+      },
+      warnings: ["small_sample_opt_in: ..."],
+    });
+
+    expect(summary).not.toBeNull();
+    expect(summary?.mode).toBe("personalized");
+    expect(summary?.totalObservations).toBe(120);
+    expect(summary?.reasons).toEqual(["total observations 120 < 300"]);
+    expect(summarizeGradeModel(null)).toBeNull();
+  });
+
+  it("chooses the generic, experimental, personalized, or unavailable notice", () => {
+    expect(
+      gradeModelNotice({
+        mode: "fallback",
+        personalized: false,
+        sufficient: false,
+        modelId: "fsrs_profile_defaults",
+        modelVersion: "6.6.2",
+        totalObservations: 10,
+        testObservations: 2,
+        reasons: [],
+        warnings: ["personalized_model_not_opted_in: ..."],
+      }),
+    ).toMatchObject({ tone: "generic", headline: "Generic preset active." });
+
+    const small = gradeModelNotice({
+      mode: "personalized",
+      personalized: true,
+      sufficient: false,
+      modelId: "fitted",
+      modelVersion: "1",
+      totalObservations: 120,
+      testObservations: 24,
+      reasons: ["total observations 120 < 300"],
+      warnings: [],
+    });
+    expect(small?.tone).toBe("experimental");
+    expect(small?.headline).toBe("Experimental, small sample");
+    expect(small?.details).toContain("total observations 120 < 300");
+
+    expect(
+      gradeModelNotice({
+        mode: "personalized",
+        personalized: true,
+        sufficient: true,
+        modelId: "fitted",
+        modelVersion: "1",
+        totalObservations: 400,
+        testObservations: 80,
+        reasons: [],
+        warnings: [],
+      }),
+    ).toMatchObject({ tone: "personalized" });
+
+    expect(
+      gradeModelNotice({
+        mode: "fallback",
+        personalized: false,
+        sufficient: false,
+        modelId: "fsrs_profile_defaults",
+        modelVersion: "6.6.2",
+        totalObservations: 10,
+        testObservations: 0,
+        reasons: [],
+        warnings: ["personalized_model_unavailable: at least 50 observations"],
+      }),
+    ).toMatchObject({ tone: "unavailable" });
+    expect(gradeModelNotice(null)).toBeNull();
   });
 });

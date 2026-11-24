@@ -152,6 +152,49 @@ def test_compare_honours_selected_policies_and_options(
     assert body["payload"]["evaluation_seed"] == 3
 
 
+def test_compare_defaults_to_the_generic_grade_model(
+    context: AppContext,
+    compare_client: TestClient,
+) -> None:
+    _reviewed_card(compare_client, "Generic model")
+
+    response = compare_client.post(
+        "/v1/exam-plans/compare",
+        json=_request_body(context),
+    )
+
+    assert response.status_code == 200, response.text
+    grade_model = response.json()["grade_model"]
+    assert grade_model["mode"] == "fallback"
+    assert grade_model["personalized"] is False
+    assert grade_model["model_id"] == "fsrs_profile_defaults"
+    assert any(
+        warning.startswith("personalized_model_not_opted_in")
+        for warning in grade_model["warnings"]
+    )
+
+
+def test_compare_personalized_opt_in_falls_back_when_the_sample_is_too_small(
+    context: AppContext,
+    compare_client: TestClient,
+) -> None:
+    _reviewed_card(compare_client, "Too little history")
+
+    response = compare_client.post(
+        "/v1/exam-plans/compare",
+        json=_request_body(context, personalized_model=True),
+    )
+
+    assert response.status_code == 200, response.text
+    grade_model = response.json()["grade_model"]
+    assert grade_model["mode"] == "fallback"
+    assert grade_model["personalized"] is False
+    assert any(
+        warning.startswith("personalized_model_unavailable")
+        for warning in grade_model["warnings"]
+    )
+
+
 def test_compare_works_on_an_empty_library(
     context: AppContext,
     compare_client: TestClient,

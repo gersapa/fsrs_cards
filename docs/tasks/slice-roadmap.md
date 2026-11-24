@@ -9,6 +9,14 @@ date: "2026-11-23"
 
 ## Current work — Optional optimizer improvements
 
+- **2026-11-23 — Personalized grade-model opt-in (ADR 0188).** The plan and comparison
+  requests accept `personalized_model` (default off). The adapter calls the optimizer's
+  `select_grade_model`, passes the selected model into `optimize_schedule`,
+  `compare_policies`, and rolling replan, and returns the full selection disclosure. The
+  planner checkbox shows **Generic preset active** or **Experimental, small sample** with
+  the failed guardrail counts; plans persist the flag for Replan and Rolling replan. No
+  migration. Optimizer pin moved to `8fa55f4`. Record:
+  [2026-11-23-personalized-grade-model-optin](slices/2026-11-23-personalized-grade-model-optin.md).
 - **2026-11-23 — Calibration observations export (P4, ADR 0187).** The readiness CLI can write
   the canonical, reset-safe observations artifact for the optimizer, labeled `source: "real"`,
   `personalized: false`, with the real-fitting gate stated. Real fitting remains blocked on

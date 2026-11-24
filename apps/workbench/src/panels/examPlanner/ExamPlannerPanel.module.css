@@ -65,6 +65,21 @@
   grid-column: 1 / -1;
 }
 
+.personalization {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--text, #1f2328);
+}
+
+.personalization input {
+  width: 16px;
+  height: 16px;
+}
+
 .note {
   grid-column: 1 / -1;
   margin: 0;

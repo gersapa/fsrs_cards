@@ -29,6 +29,7 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.review_order import review_log_o
 from .errors import ExamOptimizerError
 from .result import ExamPlanView
 from .scenario import ExamPlanRequest, build_exam_scenario
+from .selection import select_grade_model_for_user
 from .snapshot import build_memory_snapshot, read_user_settings
 
 
@@ -109,6 +110,7 @@ def rolling_replan_for_user(
     options: PolicyComparisonOptions | None = None,
     policies: tuple[PolicyId, ...] = ALL_POLICIES,
     policy: str | PolicyId = PolicyId.FULLY_OPTIMIZED,
+    personalized_model: bool = False,
 ) -> ExamPlanView:
     """Run the library's rolling replan and map the chosen policy result."""
     try:
@@ -122,6 +124,11 @@ def rolling_replan_for_user(
         now=now,
         scope=request.scope,
         snapshot_id=request.snapshot_id,
+    )
+    selection = select_grade_model_for_user(
+        session_factory,
+        user_id,
+        personalized_opt_in=personalized_model,
     )
     scenario = build_exam_scenario(settings, request)
     ledger = read_progress_ledger(
@@ -139,6 +146,7 @@ def rolling_replan_for_user(
             policies=policies,
             options=options,
             replan_at=now,
+            grade_model=selection.model,
         )
     except (InvalidScenario, ValueError) as exc:
         raise ExamOptimizerError(str(exc)) from exc
@@ -155,6 +163,7 @@ def rolling_replan_for_user(
         request_optimizer=request.optimizer,
         completed_reviews=len(ledger.completed_review_ids),
         attempts_used_by_study_day=ledger.attempts_used_by_study_day,
+        grade_model=selection.to_dict(),
     )
 
 

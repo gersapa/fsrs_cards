@@ -139,6 +139,27 @@ def test_regular_fsrs_can_become_the_plan(
     assert body["predictions"]["policy"] == "REGULAR_FSRS"
 
 
+def test_from_policy_keeps_the_personalized_opt_in(
+    context: AppContext,
+    client: TestClient,
+) -> None:
+    _reviewed_card(client, "Personalized policy plan")
+    response = client.post(
+        "/v1/exam-plans/from-policy",
+        json=_body(context, personalized_model=True),
+    )
+    assert response.status_code == 201, response.text
+    plan = response.json()
+
+    assert plan["request"]["personalized_model"] is True
+    grade_model = plan["grade_model"]
+    assert grade_model["personalized"] is False
+    assert any(
+        warning.startswith("personalized_model_unavailable")
+        for warning in grade_model["warnings"]
+    )
+
+
 def test_no_reviews_and_unknown_policies_are_rejected(
     context: AppContext,
     client: TestClient,

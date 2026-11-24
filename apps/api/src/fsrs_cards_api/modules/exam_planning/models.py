@@ -41,3 +41,4 @@ class CreateExamPlanCommand:
     optimizer: Literal["greedy", "monte_carlo"] = "greedy"
     scope: ExamPlanScopeCommand = field(default_factory=ExamPlanScopeCommand)
     policy: str | None = None
+    personalized_model: bool = False

@@ -30,6 +30,8 @@ test("creates and replans an advisory exam plan", async ({ page }) => {
   await expect(panel.getByLabel("Tags")).toBeVisible();
   await expect(panel.getByLabel("Card IDs", { exact: true })).toBeVisible();
   await expect(panel.getByLabel("Exclude card IDs")).toBeVisible();
+  const personalized = panel.getByTestId("personalized-model-toggle");
+  await expect(personalized).not.toBeChecked();
 
   await panel.getByLabel("Total attempt cap").fill("900");
   await panel.getByLabel("Blackout dates").fill("2020-01-01");
@@ -44,8 +46,12 @@ test("creates and replans an advisory exam plan", async ({ page }) => {
     total_attempt_cap: 900,
     blackout_dates: ["2020-01-01"],
     allowed_study_dates: null,
+    personalized_model: false,
     scope: { include_new_cards: false },
   });
+  await expect(page.getByTestId("grade-model-notice").first()).toContainText(
+    "Generic preset active.",
+  );
 
   await panel.getByRole("button", { name: "Replan", exact: true }).click();
   await expect(
