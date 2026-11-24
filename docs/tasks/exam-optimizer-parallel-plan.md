@@ -1,13 +1,14 @@
 ---
 title: "Exam optimizer completion — parallel delivery plan"
 summary: "Phase 0 contracts, four concurrent tracks, owned paths, shared files, and integration order for the optimizer cadence, planner controls, comparison, and calibration work."
-status: "Active"
-date: "2026-11-23"
+status: "Complete"
+date: "2026-11-24"
 ---
 
 # Exam optimizer completion — parallel delivery plan
 
-- **Status:** Active; Phase 0 contracts fixed 2026-11-23.
+- **Status:** Complete; Phase 0 contracts fixed 2026-11-23, integration and pin move finished
+  2026-11-24 (app `915acdb`, optimizer `8ac6ed0`).
 - **Process:** [SDLC governance](../SDLC-GOVERNANCE.md) and
   [Workstream ownership](ownership.md) (ADR 0138).
 - **ADRs:** [0181](../decisions/0181-optimizer-cadence-and-rollover.md),
@@ -31,9 +32,9 @@ date: "2026-11-23"
   client, and `compareExamPolicies` method are integrated.
 - **Track A (cadence):** delivered in the working tree — typed `optimizer_budget`, one-refresh
   start, day rollover, `SessionBudget` in the shell, and passing sessions/Vitest/E2E checks.
-- **Integration:** the contract is regenerated and the client applied; `ci:backend` (1296
-  passed, 7 skipped) and `ci:frontend` pass. Final commit, pin move, and Playwright gate
-  remain.
+- **Integration:** complete. The contract is regenerated and the client applied; later slices
+  report `ci:backend` 1333 passed / 7 skipped and `ci:frontend` 1228 workbench tests, with the
+  Playwright gates green. App `master` is `915acdb`; optimizer pin `8ac6ed0`.
 - **Correction:** app ADR-0182 was corrected for optimizer ADR-0015/0034; review-time caps are
   hidden and Track B was redirected before integration.
 

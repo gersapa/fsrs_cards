@@ -1,14 +1,16 @@
 ---
 title: "Optimizer-side handoff for real fitting"
 summary: "Read-only sibling boundary, the missing license decision, optimizer CI and pin, the real-fitting acceptance checklist, owner decisions, and the app follow-up after SLICE-07B."
-status: "Active"
-date: "2026-11-23"
+status: "Delivered"
+date: "2026-11-24"
 ---
 
 # Optimizer-side handoff for real fitting
 
-- **Status:** Active
-- **Date:** 2026-11-23
+- **Status:** Delivered (2026-11-24); retained as the original checklist.
+- **Date:** 2026-11-24
+- **Current state:** app `master` `915acdb`, optimizer pin `8ac6ed0`, schema 52; the export is
+  consumed through ADR 0191 and stored models are aggregate-only and local-mode.
 - **Related:** [ADR 0184](../decisions/0184-read-only-calibration-readiness.md),
   [ADR 0187](../decisions/0187-calibration-observations-export.md), and the
   calibration export slice
@@ -95,7 +97,8 @@ follow-up (ADR 0190) moved the pin to `c6ada86` and added persisted provenance:
    plans reuse it by id without refitting. Hosted/bearer profiles remain
    refused (`local_only`) per ADR 0187.
 
-The `greedy_v2` amendment (ADR 0193) moved the pin to `cd52c05` (0.2.0). The app
+The `greedy_v2` amendment (ADR 0193) moved the pin to `cd52c05` (0.2.0); the 0.2.0 release
+validation later moved it to `8ac6ed0`. The app
 passes the selected model to both engines, removed the old
 `personalized_model_greedy_no_effect` warning, and fills
 `CardMemoryState.last_rating` from the latest review-log rating for
