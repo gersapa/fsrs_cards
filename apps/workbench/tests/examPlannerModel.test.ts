@@ -201,12 +201,15 @@ describe("exam planner request model", () => {
         sufficient: false,
         modelId: "fsrs_profile_defaults",
         modelVersion: "6.6.2",
+        source: "fallback",
+        label: "fallback",
+        artifactHash: null,
         totalObservations: 10,
         testObservations: 2,
         reasons: [],
         warnings: ["personalized_model_not_opted_in: ..."],
       }),
-    ).toMatchObject({ tone: "generic", headline: "Generic preset active." });
+    ).toMatchObject({ tone: "generic", headline: "Generic preset active" });
 
     const small = gradeModelNotice({
       mode: "personalized",
@@ -214,13 +217,16 @@ describe("exam planner request model", () => {
       sufficient: false,
       modelId: "fitted",
       modelVersion: "1",
+        source: "real",
+        label: "personalized_calibration",
+        artifactHash: "a".repeat(64),
       totalObservations: 120,
       testObservations: 24,
       reasons: ["total observations 120 < 300"],
       warnings: [],
     });
     expect(small?.tone).toBe("experimental");
-    expect(small?.headline).toBe("Experimental, small sample");
+    expect(small?.headline).toBe("Experimental: small sample");
     expect(small?.details).toContain("total observations 120 < 300");
 
     expect(
@@ -230,6 +236,9 @@ describe("exam planner request model", () => {
         sufficient: true,
         modelId: "fitted",
         modelVersion: "1",
+        source: "real",
+        label: "personalized_calibration",
+        artifactHash: "a".repeat(64),
         totalObservations: 400,
         testObservations: 80,
         reasons: [],
@@ -244,6 +253,9 @@ describe("exam planner request model", () => {
         sufficient: false,
         modelId: "fsrs_profile_defaults",
         modelVersion: "6.6.2",
+        source: "fallback",
+        label: "fallback",
+        artifactHash: null,
         totalObservations: 10,
         testObservations: 0,
         reasons: [],

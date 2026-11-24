@@ -228,9 +228,15 @@ start uses the refreshed plan.
   user's reset-safe observations, calls the optimizer's `select_grade_model`, and passes the
   selected model to `optimize_schedule`, `compare_policies`, or the rolling replan. The
   response carries the full selection disclosure (`mode`, `personalized`, sufficiency
-  reasons, calibration report, warnings); a plan persists it in its result snapshot and
-  stores the flag in its request payload so Replan and Rolling replan reuse it. No schema
-  migration; the generic preset remains the default (ADR 0188).
+  reasons, calibration report, warnings). A plan persists it in its result snapshot, stores
+  the flag in its request payload so Replan and Rolling replan reuse it, and stamps the
+  grade model's id, version, source, artifact hash, calibration label, and `personalized`
+  flag in dedicated columns so replaying a plan does not depend on the JSON shape (migration
+  `0053_exam_plan_grade_model_provenance`, ADRs 0188/0190). Personalized fitting is opt-in
+  and sample-gated; the generic preset remains the default. The greedy engine does not
+  consume a grade model, so an opted-in greedy plan carries
+  `personalized_model_greedy_no_effect` and points at Monte Carlo for the personalized fit;
+  the comparison and policy-backed plans use Monte Carlo and do consume it.
 
 ### Weighted review (slice 5)
 

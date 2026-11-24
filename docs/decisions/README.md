@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0189."
+summary: "Index of every architecture decision record, numbered 0001–0190."
 status: "Active"
 date: "2026-11-23"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 189 accepted records, numbered 0001–0189; this page indexes every ADR.
+- **Status:** 190 accepted records, numbered 0001–0190; this page indexes every ADR.
 - **Date:** 2026-11-23
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -207,6 +207,7 @@ authority for its decision, status, and supersession history.
 | 0187 | [Calibration observations export](0187-calibration-observations-export.md) |
 | 0188 | [App-side personalized grade-model opt-in](0188-personalized-grade-model-optin.md) |
 | 0189 | [Graded-card pause instead of a hidden-front gate](0189-graded-card-pause.md) |
+| 0190 | [Persisted grade-model provenance](0190-persisted-grade-model-provenance.md) |
 
 ## Adding a decision
 

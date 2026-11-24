@@ -67,7 +67,19 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "backup_settings",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (50, "0.1.0")
+        assert row == (51, "0.1.0")
+        plan_columns = {
+            column[1]
+            for column in connection.execute("pragma table_info(exam_plans)")
+        }
+        assert {
+            "grade_model_id",
+            "grade_model_version",
+            "grade_model_source",
+            "grade_model_artifact_hash",
+            "grade_model_label",
+            "grade_model_personalized",
+        } <= plan_columns
         tag_columns = {
             row[1]: row[2]
             for row in connection.execute("pragma table_info(tags)")

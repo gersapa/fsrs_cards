@@ -257,6 +257,7 @@ export interface PolicyComparisonSectionProps {
   optimizer?: "greedy" | "monte_carlo";
   deckIds?: string[];
   personalizedModel?: boolean;
+  onPersonalizedModelChange?: (value: boolean) => void;
   onPlanActivated?: (plan: ExamPlanOut) => void;
 }
 
@@ -267,6 +268,7 @@ export function PolicyComparisonSection({
   optimizer,
   deckIds,
   personalizedModel,
+  onPersonalizedModelChange,
   onPlanActivated,
 }: PolicyComparisonSectionProps) {
   const { client } = useServices();
@@ -387,6 +389,18 @@ export function PolicyComparisonSection({
         Simulated and advisory. The comparison is recomputed from the current
         library on demand and never writes cards, due dates, or review logs.
       </p>
+
+      <label className={styles.personalization}>
+        <input
+          type="checkbox"
+          data-testid="comparison-personalized-model-toggle"
+          checked={personalizedModel ?? false}
+          onChange={(event) =>
+            onPersonalizedModelChange?.(event.target.checked)
+          }
+        />
+        <span>Use my review history to personalize this comparison</span>
+      </label>
 
       {error !== null ? (
         <p className={styles.error} role="alert">

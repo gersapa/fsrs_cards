@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from fsrs_cards_api.composition import AppContext
+from fsrs_cards_api.infrastructure.exam_planning import exam_plans
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards, review_logs
 
 
@@ -143,6 +144,43 @@ def test_plan_uses_the_generic_grade_model_by_default(
     )
 
 
+def test_plan_persists_grade_model_provenance(
+    context: AppContext,
+    client: TestClient,
+) -> None:
+    _reviewed_card(client)
+    exam_at = context.clock.now_utc() + timedelta(days=10)
+
+    created = client.post(
+        "/v1/exam-plans",
+        json={"exam_at": exam_at.isoformat(), "daily_attempt_cap": 100},
+    )
+    assert created.status_code == 201, created.text
+    plan = created.json()
+    grade_model = plan["grade_model"]
+
+    assert grade_model["source"] == "fallback"
+    assert grade_model["label"] == "fallback"
+    assert grade_model["artifact_hash"] is None
+
+    with context.session_factory() as session:
+        row = (
+            session.execute(
+                select(exam_plans).where(
+                    exam_plans.c.plan_id == UUID(plan["plan_id"])
+                )
+            )
+            .mappings()
+            .one()
+        )
+    assert row["grade_model_id"] == grade_model["model_id"]
+    assert row["grade_model_version"] == grade_model["model_version"]
+    assert row["grade_model_source"] == "fallback"
+    assert row["grade_model_artifact_hash"] is None
+    assert row["grade_model_label"] == "fallback"
+    assert row["grade_model_personalized"] is False
+
+
 def test_personalized_opt_in_survives_replan(
     context: AppContext,
     client: TestClient,
@@ -168,6 +206,10 @@ def test_personalized_opt_in_survives_replan(
     assert any(
         warning.startswith("personalized_model_unavailable")
         for warning in grade_model["warnings"]
+    )
+    assert any(
+        warning.startswith("personalized_model_greedy_no_effect")
+        for warning in plan["warnings"]
     )
 
     replanned = client.post(f"/v1/exam-plans/{plan['plan_id']}/replan")

@@ -80,13 +80,14 @@ model:
 SLICE-07B landed and the pin moved to `8fa55f4`. Delivered in ADR 0188: the
 explicit opt-in, the `grade_model` pass-through into planning, and the
 selection disclosure in the planner and comparison (model id/version, mode,
-sufficiency reasons, calibration report, warnings). Still open:
+sufficiency reasons, calibration report, warnings). The app-consumption
+follow-up (ADR 0190) moved the pin to `c6ada86` and added persisted provenance:
 
-1. Load the export artifact (`exam_calibration_observations/1`) behind an app
-   adapter; keep the DB read-only and the fitting call inside
-   `infrastructure/exam_optimizer/`.
-2. Add provenance storage fields and a migration: `model_id`, `model_version`,
-   `source`, `artifact_hash`, calibration label, and `personalized`, taken from
-   the optimizer's `CalibrationReport`/`FittedGradeModel`.
-3. Surface the artifact hash and stored provenance in the readiness/report
-   output; today the disclosure is per-request, not a persisted model record.
+1. Done — `apps/api/migrations/versions/0053_exam_plan_grade_model_provenance`
+   stamps `model_id`, `model_version`, `source`, `artifact_hash`, calibration
+   label, and `personalized` on every activated plan.
+2. Done — the adapter flattens those fields into the selection disclosure, so
+   plans, comparisons, and the planner notice show the source and label.
+3. Still open — load the export artifact (`exam_calibration_observations/1`)
+   behind an app adapter, keep the DB read-only, and surface the loaded artifact
+   hash in the readiness/report output.

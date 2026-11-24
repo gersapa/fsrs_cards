@@ -60,7 +60,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 189 accepted records, numbered 0001–0189.
+- [ADR index](decisions/README.md) — 190 accepted records, numbered 0001–0190.
 
 ## Online help
 
@@ -109,6 +109,7 @@ authority.
 - [Read-only fsrs-exam-optimizer adapter](tasks/slices/2026-11-23-exam-optimizer-adapter.md) — Add the optimizer as an editable dependency behind one app-owned adapter that builds read-only snapshots and scenarios; Gate 2 proves a valid snapshot and a feasible greedy plan with zero writes.
 - [Calibration readiness report](tasks/slices/2026-11-23-calibration-readiness.md) — Build reset-safe observations from review logs and write a read-only readiness report; real fitting stays gated on the optimizer's SLICE-07B decision.
 - [Calibration observations export](tasks/slices/2026-11-23-calibration-export.md) — Write a local-only, read-only calibration observations artifact (schema 1), expose it through the readiness CLI, and defer the grade_model seam.
+- [App consumption: persisted grade-model provenance](tasks/slices/2026-11-23-app-consumption-provenance.md) — Stamp model provenance on activated exam plans with migration 0053, add the comparison opt-in checkbox, replace the stale real-fitting refusal copy, and move the optimizer pin to c6ada86.
 - [Advisory exam-plan mode](tasks/slices/2026-11-23-advisory-mode.md) — Show a re-validated next card and budget in the plan read; normal queue, submission path, one-active-card rule, and preset limits stay unchanged.
 - [Advisory exam plan store, API, and pane](tasks/slices/2026-11-23-advisory-exam-plan-store.md) — Persist immutable optimizer results in exam_plans, expose /v1/exam-plans, and add an Exam planner pane; plans stay advisory and never change queues or scheduling state.
 - [Retire exam_revision and the old exam planner](tasks/slices/2026-11-22-retire-exam-revision.md) — Remove the exam_revision dependency, planning tables, /v1/plans API, Planner pane, and plan-driven Study Mode state; keep RSD and a dormant Exam option; bump the schema to 48.

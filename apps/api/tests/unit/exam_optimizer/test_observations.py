@@ -108,7 +108,7 @@ def test_warnings_state_the_real_fitting_gate_and_reset_exclusion() -> None:
     readiness = summarize_observations(_history_with_reset())
 
     assert readiness.warnings[0] == REAL_FITTING_GATE
-    assert "SLICE-07B" in readiness.warnings[0]
+    assert "opt-in and sample-gated" in readiness.warnings[0]
     assert any("reset_boundaries_detected" in warning for warning in readiness.warnings)
     assert any("1 observation(s) after a reset" in warning for warning in readiness.warnings)
 

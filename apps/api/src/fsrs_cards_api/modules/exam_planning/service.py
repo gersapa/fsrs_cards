@@ -427,6 +427,7 @@ def _record(
     supersedes_plan_id: UUID | None,
     optimizer_override: str | None = None,
 ) -> ExamPlanRecord:
+    disclosure = view.grade_model or {}
     return ExamPlanRecord(
         plan_id=uuid4(),
         user_id=UUID(str(user_id)),
@@ -449,9 +450,21 @@ def _record(
         engine_version=view.engine_version,
         memory_model_id=view.memory_model_id,
         memory_model_version=view.memory_model_version,
+        grade_model_id=_optional_text(disclosure.get("model_id")),
+        grade_model_version=_optional_text(disclosure.get("model_version")),
+        grade_model_source=_optional_text(disclosure.get("source")),
+        grade_model_artifact_hash=_optional_text(
+            disclosure.get("artifact_hash")
+        ),
+        grade_model_label=_optional_text(disclosure.get("label")),
+        grade_model_personalized=disclosure.get("personalized") is True,
         created_at=now,
         supersedes_plan_id=supersedes_plan_id,
     )
+
+
+def _optional_text(value: object) -> str | None:
+    return None if value is None else str(value)
 
 
 @dataclass(frozen=True, slots=True)
