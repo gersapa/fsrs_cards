@@ -401,8 +401,9 @@ never log it.
 
 Fork pull requests cannot read repository variables or the sibling token. The pipeline is
 for same-repository branches; fork contributions need an owner-run workflow or a GitHub App.
-The repositories now exist. Until the variables and secret are configured and the workflow
-has its first green run, the local `pnpm ci:*` commands remain the gate and CI is unproven.
+The repositories exist, the repository variables and the `SIBLING_REPOS_TOKEN` secret are
+configured, and the workflow is green on `master` for Backend (SQLite), Backend (PostgreSQL),
+and Frontend (2026-11-24). The local `pnpm ci:*` commands remain the pre-push gate.
 
 ### 9.3 Branch and merge control
 
