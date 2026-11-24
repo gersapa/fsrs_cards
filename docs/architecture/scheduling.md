@@ -233,10 +233,22 @@ start uses the refreshed plan.
   grade model's id, version, source, artifact hash, calibration label, and `personalized`
   flag in dedicated columns so replaying a plan does not depend on the JSON shape (migration
   `0053_exam_plan_grade_model_provenance`, ADRs 0188/0190). Personalized fitting is opt-in
-  and sample-gated; the generic preset remains the default. The greedy engine does not
-  consume a grade model, so an opted-in greedy plan carries
-  `personalized_model_greedy_no_effect` and points at Monte Carlo for the personalized fit;
-  the comparison and policy-backed plans use Monte Carlo and do consume it.
+  and sample-gated; the generic preset remains the default. Both engines consume the selected
+  model: since the optimizer's `greedy_v2` engine (ADR 0193), a greedy plan ranks by expected
+  gain over the same grade model as Monte Carlo, so the old greedy-ignores-personalization
+  warning is gone. The snapshot supplies each LEARNING/RELEARNING card's latest submitted
+  rating as `last_rating` (from the canonical review-log order); without it the library warns
+  and falls back to the model's Again-conditioned row. Greedy results now report
+  `engine_id="greedy_v2"`, `estimate_kind="expected_gain_proxy"`, and changed predicted
+  recall, priorities, and run ids; historical `greedy_v1` results are not reproducible.
+- A local profile can load a previously exported observations artifact at
+  `POST /v1/exam-plans/grade-models`. The adapter validates the export, checks it belongs to
+  the caller, fits `select_grade_model(..., personalized_opt_in=True)`, and discards the
+  review rows. Only the aggregate model (probabilities/counts), disclosure, and content-free
+  export metadata are stored in `exam_grade_models`; plans and comparisons select one with
+  `grade_model_artifact_id` and reuse it without refitting. The endpoint returns 403
+  `local_only` in bearer/hosted mode, and a stored model takes precedence over the live-history
+  checkbox (ADRs 0187/0191).
 
 ### Weighted review (slice 5)
 

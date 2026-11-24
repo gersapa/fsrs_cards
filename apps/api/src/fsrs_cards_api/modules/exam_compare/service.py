@@ -17,6 +17,7 @@ from fsrs_cards_api.infrastructure.exam_optimizer import (
     SnapshotScope,
     compare_for_user,
 )
+from fsrs_cards_api.infrastructure.exam_planning import SqlGradeModelRepository
 from fsrs_cards_api.shared.errors import ApiError
 
 from .schemas import CompareExamPoliciesSchema
@@ -46,6 +47,17 @@ class ExamCompareService:
             search_seed=payload.search_seed,
             evaluation_seed=payload.evaluation_seed,
         )
+        stored = None
+        if payload.grade_model_artifact_id is not None:
+            stored = SqlGradeModelRepository(self._session_factory).get(
+                user_id, payload.grade_model_artifact_id
+            )
+            if stored is None:
+                raise ApiError(
+                    422,
+                    "grade_model_unavailable",
+                    "The selected grade model is not available for this profile.",
+                )
         try:
             return compare_for_user(
                 self._session_factory,
@@ -55,6 +67,10 @@ class ExamCompareService:
                 policies=tuple(payload.policies),
                 options=options,
                 personalized_model=payload.personalized_model,
+                stored_model_json=None if stored is None else stored.model,
+                stored_disclosure=(
+                    None if stored is None else stored.disclosure
+                ),
             )
         except ExamOptimizerError as exc:
             raise ApiError(422, "comparison_invalid", str(exc)) from exc
@@ -80,6 +96,7 @@ def _request(
         ),
         blackout_dates=tuple(payload.blackout_dates),
         optimizer=payload.optimizer,
+        grade_model_artifact_id=payload.grade_model_artifact_id,
         scope=SnapshotScope(
             preset_ids=tuple(scope.preset_ids),
             deck_ids=tuple(scope.deck_ids),

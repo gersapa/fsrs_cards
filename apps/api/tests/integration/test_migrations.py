@@ -45,6 +45,7 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "card_presentations",
             "card_presentation_options",
             "exam_plans",
+            "exam_grade_models",
             "api_tokens",
             "preset_optimizations",
             "preset_options",
@@ -67,7 +68,7 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "backup_settings",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (51, "0.1.0")
+        assert row == (52, "0.1.0")
         plan_columns = {
             column[1]
             for column in connection.execute("pragma table_info(exam_plans)")

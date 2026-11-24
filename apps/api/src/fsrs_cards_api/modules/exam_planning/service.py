@@ -31,7 +31,9 @@ from fsrs_cards_api.infrastructure.exam_optimizer import (
 )
 from fsrs_cards_api.infrastructure.exam_planning import (
     ExamPlanRecord,
+    GradeModelArtifactRecord,
     SqlExamPlanRepository,
+    SqlGradeModelRepository,
 )
 from fsrs_cards_api.modules.sessions.ports import OptimizerQueue
 
@@ -48,6 +50,7 @@ class ExamPlanService:
     ) -> None:
         self._session_factory = session_factory
         self._repository = repository
+        self._grade_models = SqlGradeModelRepository(session_factory)
         self._clock = clock
 
     def create(self, user_id: UserId, command: CreateExamPlanCommand) -> ExamPlanRecord:
@@ -119,6 +122,7 @@ class ExamPlanService:
             scenario_id=str(uuid4()),
             plan_start_at=now,
         )
+        stored = self._stored_grade_model(user_id, request)
         try:
             view = rolling_replan_for_user(
                 self._session_factory,
@@ -130,6 +134,10 @@ class ExamPlanService:
                 options=options,
                 policy=request.policy or "FULLY_OPTIMIZED",
                 personalized_model=request.personalized_model,
+                stored_model_json=None if stored is None else stored.model,
+                stored_disclosure=(
+                    None if stored is None else stored.disclosure
+                ),
             )
         except (ExamOptimizerError, SnapshotUnavailable, ScenarioInvalid) as exc:
             raise ExamPlanRequestInvalid(str(exc)) from exc
@@ -347,6 +355,9 @@ class ExamPlanService:
         supersedes_plan_id: UUID | None = None,
         previous_plan_id: UUID | None = None,
     ) -> ExamPlanRecord:
+        stored = self._stored_grade_model(user_id, request)
+        stored_model = None if stored is None else stored.model
+        stored_disclosure = None if stored is None else stored.disclosure
         try:
             if request.policy is not None:
                 view = evaluate_policy_for_user(
@@ -357,6 +368,8 @@ class ExamPlanService:
                     policy=request.policy,
                     options=request.policy_options,
                     personalized_model=request.personalized_model,
+                    stored_model_json=stored_model,
+                    stored_disclosure=stored_disclosure,
                 )
             else:
                 view = optimize_for_user(
@@ -365,6 +378,8 @@ class ExamPlanService:
                     request,
                     now=now,
                     personalized_model=request.personalized_model,
+                    stored_model_json=stored_model,
+                    stored_disclosure=stored_disclosure,
                 )
         except (ExamOptimizerError, SnapshotUnavailable, ScenarioInvalid) as exc:
             raise ExamPlanRequestInvalid(str(exc)) from exc
@@ -388,6 +403,21 @@ class ExamPlanService:
             )
         return record
 
+    def _stored_grade_model(
+        self,
+        user_id: UserId,
+        request: ExamPlanRequest,
+    ) -> GradeModelArtifactRecord | None:
+        artifact_id = request.grade_model_artifact_id
+        if artifact_id is None:
+            return None
+        record = self._grade_models.get(user_id, artifact_id)
+        if record is None:
+            raise ExamPlanRequestInvalid(
+                "The selected grade model is not available for this profile."
+            )
+        return record
+
     @staticmethod
     def _request(
         command: CreateExamPlanCommand,
@@ -406,6 +436,7 @@ class ExamPlanService:
             blackout_dates=command.blackout_dates,
             optimizer=command.optimizer,
             personalized_model=command.personalized_model,
+            grade_model_artifact_id=command.grade_model_artifact_id,
             scope=SnapshotScope(
                 preset_ids=scope.preset_ids,
                 deck_ids=scope.deck_ids,
@@ -553,6 +584,11 @@ def _request_payload(request: ExamPlanRequest) -> dict[str, Any]:
         "blackout_dates": [day.isoformat() for day in request.blackout_dates],
         "optimizer": request.optimizer,
         "personalized_model": request.personalized_model,
+        "grade_model_artifact_id": (
+            None
+            if request.grade_model_artifact_id is None
+            else str(request.grade_model_artifact_id)
+        ),
         "policy": request.policy,
         "policy_options": (
             None
@@ -610,6 +646,11 @@ def _request_from_payload(
         ),
         optimizer=cast(str, payload.get("optimizer") or "greedy"),
         personalized_model=bool(payload.get("personalized_model", False)),
+        grade_model_artifact_id=(
+            None
+            if payload.get("grade_model_artifact_id") is None
+            else UUID(str(payload["grade_model_artifact_id"]))
+        ),
         policy=cast(str | None, payload.get("policy")),
         policy_options=(
             None

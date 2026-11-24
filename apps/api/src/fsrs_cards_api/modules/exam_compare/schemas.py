@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -37,6 +38,7 @@ class CompareExamPoliciesSchema(BaseModel):
     optimizer: Literal["greedy", "monte_carlo"] = "greedy"
     scope: ExamPlanScopeSchema = Field(default_factory=ExamPlanScopeSchema)
     personalized_model: bool = False
+    grade_model_artifact_id: UUID | None = None
     policies: list[str] = Field(
         default_factory=lambda: list(DEFAULT_COMPARISON_POLICIES)
     )

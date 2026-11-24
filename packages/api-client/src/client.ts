@@ -173,6 +173,7 @@ export type ExamPlanOut = Schemas["ExamPlanOut"];
 export type CompareExamPolicies = Schemas["CompareExamPoliciesSchema"];
 export type CreateExamPlanFromPolicy = Schemas["CreateExamPlanFromPolicySchema"];
 export type PolicyComparisonOut = Schemas["PolicyComparisonOut"];
+export type GradeModelArtifactOut = Schemas["GradeModelArtifactOut"];
 export type PresentationOut = Schemas["PresentationOut"];
 export type ServePresentation = Schemas["ServePresentationSchema"];
 export type AnswerPresentation = Schemas["AnswerPresentationSchema"];
@@ -709,6 +710,9 @@ export interface FsrsCardsClient {
   createExamPlanFromPolicy(
     body: CreateExamPlanFromPolicy,
   ): Promise<ExamPlanOut>;
+  listExamGradeModels(): Promise<GradeModelArtifactOut[]>;
+  getExamGradeModel(artifactId: string): Promise<GradeModelArtifactOut>;
+  createExamGradeModel(file: File): Promise<GradeModelArtifactOut>;
 
   servePresentation(body: ServePresentation): Promise<PresentationOut>;
   getPresentation(presentationId: string): Promise<PresentationOut>;
@@ -1702,6 +1706,20 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         "/v1/exam-plans/from-policy",
         jsonBody("POST", body),
       ),
+    listExamGradeModels: () =>
+      call<GradeModelArtifactOut[]>("/v1/exam-plans/grade-models"),
+    getExamGradeModel: (artifactId) =>
+      call<GradeModelArtifactOut>(
+        `/v1/exam-plans/grade-models/${artifactId}`,
+      ),
+    createExamGradeModel: (file) => {
+      const form = new FormData();
+      form.append("file", file, file.name || "calibration.json");
+      return call<GradeModelArtifactOut>("/v1/exam-plans/grade-models", {
+        method: "POST",
+        body: form,
+      });
+    },
 
     servePresentation: (body) =>
       call<PresentationOut>("/v1/presentations", jsonBody("POST", body)),

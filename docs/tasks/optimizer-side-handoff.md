@@ -88,6 +88,16 @@ follow-up (ADR 0190) moved the pin to `c6ada86` and added persisted provenance:
    label, and `personalized` on every activated plan.
 2. Done — the adapter flattens those fields into the selection disclosure, so
    plans, comparisons, and the planner notice show the source and label.
-3. Still open — load the export artifact (`exam_calibration_observations/1`)
-   behind an app adapter, keep the DB read-only, and surface the loaded artifact
-   hash in the readiness/report output.
+3. Done in local mode (ADR 0191) — `POST /v1/exam-plans/grade-models` loads the
+   export through `load_calibration_observations`, fits the personalized model,
+   and stores only aggregate model data in `exam_grade_models`. The planner
+   shows the stored model's label, sample count, and artifact-hash prefix, and
+   plans reuse it by id without refitting. Hosted/bearer profiles remain
+   refused (`local_only`) per ADR 0187.
+
+The `greedy_v2` amendment (ADR 0193) moved the pin to `cd52c05` (0.2.0). The app
+passes the selected model to both engines, removed the old
+`personalized_model_greedy_no_effect` warning, and fills
+`CardMemoryState.last_rating` from the latest review-log rating for
+LEARNING/RELEARNING cards. Historical `greedy_v1` plans and run ids are not
+reproducible.

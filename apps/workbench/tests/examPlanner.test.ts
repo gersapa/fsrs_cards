@@ -24,15 +24,21 @@ describe("exam planner model", () => {
   });
 
   it("builds a create request with the selected decks", () => {
-    const body = buildCreateExamPlan({
+    const built = buildCreateExamPlan({
       examAt: "2026-12-07T09:00",
+      startDay: "2026-12-01",
       dailyAttemptCap: "250",
       optimizer: "monte_carlo",
       deckIds: ["deck-1"],
+      now: new Date(2026, 10, 24, 10, 0, 0),
     });
-    expect(body?.daily_attempt_cap).toBe(250);
-    expect(body?.optimizer).toBe("monte_carlo");
-    expect(body?.scope?.deck_ids).toEqual(["deck-1"]);
+    expect(built.ok).toBe(true);
+    if (!built.ok) {
+      return;
+    }
+    expect(built.body.daily_attempt_cap).toBe(250);
+    expect(built.body.optimizer).toBe("monte_carlo");
+    expect(built.body.scope?.deck_ids).toEqual(["deck-1"]);
   });
 
   it("explains advisory fallback reasons", () => {

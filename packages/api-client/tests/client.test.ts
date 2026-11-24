@@ -210,6 +210,42 @@ describe("createFsrsCardsClient", () => {
     );
   });
 
+  it("lists, fetches, and uploads stored grade models", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.listExamGradeModels();
+    await client.getExamGradeModel("artifact-1");
+    await client.createExamGradeModel(
+      new File(["{}"], "calibration.json", {
+        type: "application/json",
+      }),
+    );
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/v1/exam-plans/grade-models",
+      expect.objectContaining({}),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/v1/exam-plans/grade-models/artifact-1",
+      expect.objectContaining({}),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      "/api/v1/exam-plans/grade-models",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
   it("fetches deck roll-up ownership counts", async () => {
     const fetchMock = vi.fn(async () =>
       new Response(

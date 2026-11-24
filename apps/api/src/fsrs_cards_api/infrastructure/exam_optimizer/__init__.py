@@ -9,7 +9,18 @@ from __future__ import annotations
 
 from fsrs_exam_optimizer import PolicyComparisonOptions
 
-from .errors import ExamOptimizerError, ScenarioInvalid, SnapshotUnavailable
+from .artifacts import (
+    FittedObservationsModel,
+    fit_observations_artifact,
+    fitted_model_from_artifact,
+)
+from .errors import (
+    ExamOptimizerError,
+    GradeModelArtifactInvalid,
+    GradeModelUnavailable,
+    ScenarioInvalid,
+    SnapshotUnavailable,
+)
 from .factory import (
     compare_for_user,
     evaluate_policy_for_user,
@@ -35,6 +46,9 @@ __all__ = [
     "ExamPlanDayView",
     "ExamPlanRequest",
     "ExamPlanView",
+    "FittedObservationsModel",
+    "GradeModelArtifactInvalid",
+    "GradeModelUnavailable",
     "PolicyComparisonOptions",
     "PolicyComparisonView",
     "ScenarioInvalid",
@@ -44,6 +58,8 @@ __all__ = [
     "build_memory_snapshot",
     "compare_for_user",
     "evaluate_policy_for_user",
+    "fit_observations_artifact",
+    "fitted_model_from_artifact",
     "optimize_for_user",
     "read_completed_card_ids",
     "read_progress_ledger",

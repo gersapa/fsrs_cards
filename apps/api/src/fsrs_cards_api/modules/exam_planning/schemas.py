@@ -8,7 +8,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from fsrs_cards_api.infrastructure.exam_planning import ExamPlanRecord
+from fsrs_cards_api.infrastructure.exam_planning import (
+    ExamPlanRecord,
+    GradeModelArtifactRecord,
+)
 
 MAX_DAILY_ATTEMPTS = 10_000
 
@@ -36,6 +39,7 @@ class CreateExamPlanSchema(BaseModel):
     optimizer: Literal["greedy", "monte_carlo"] = "greedy"
     scope: ExamPlanScopeSchema = Field(default_factory=ExamPlanScopeSchema)
     personalized_model: bool = False
+    grade_model_artifact_id: UUID | None = None
 
 
 class CreateExamPlanFromPolicySchema(CreateExamPlanSchema):
@@ -110,6 +114,44 @@ class ExamPlanOut(BaseModel):
     advisory_reason: str | None = None
     budget: ExamPlanBudgetOut | None = None
     grade_model: dict[str, Any] | None = None
+
+
+class GradeModelArtifactOut(BaseModel):
+    """A stored fitted model; aggregate data only, never review rows."""
+
+    artifact_id: UUID
+    created_at: datetime
+    model_id: str
+    model_version: str
+    source: str
+    label: str
+    artifact_hash: str
+    personalized: bool
+    sufficient: bool
+    total_observations: int
+    test_observations: int
+    export: dict[str, Any]
+    grade_model: dict[str, Any]
+
+
+def grade_model_artifact_out(
+    record: GradeModelArtifactRecord,
+) -> GradeModelArtifactOut:
+    return GradeModelArtifactOut(
+        artifact_id=record.artifact_id,
+        created_at=record.created_at,
+        model_id=record.model_id,
+        model_version=record.model_version,
+        source=record.source,
+        label=record.label,
+        artifact_hash=record.artifact_hash,
+        personalized=record.personalized,
+        sufficient=record.sufficient,
+        total_observations=record.total_observations,
+        test_observations=record.test_observations,
+        export=dict(record.export),
+        grade_model=dict(record.disclosure),
+    )
 
 
 def exam_plan_out(

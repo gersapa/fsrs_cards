@@ -934,6 +934,21 @@
         "title": "Body_commit_set_import_v1_import_set__set_id__commit_post",
         "type": "object"
       },
+      "Body_create_grade_model_v1_exam_plans_grade_models_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "Calibration observations export",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_create_grade_model_v1_exam_plans_grade_models_post",
+        "type": "object"
+      },
       "Body_import_fsz_v1_import_fsz_post": {
         "properties": {
           "file": {
@@ -3050,6 +3065,18 @@
             "title": "Exam At",
             "type": "string"
           },
+          "grade_model_artifact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade Model Artifact Id"
+          },
           "optimizer": {
             "default": "greedy",
             "enum": [
@@ -3262,6 +3289,18 @@
             "title": "Exam At",
             "type": "string"
           },
+          "grade_model_artifact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade Model Artifact Id"
+          },
           "optimizer": {
             "default": "greedy",
             "enum": [
@@ -3406,6 +3445,18 @@
             "format": "date-time",
             "title": "Exam At",
             "type": "string"
+          },
+          "grade_model_artifact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade Model Artifact Id"
           },
           "optimizer": {
             "default": "greedy",
@@ -6300,6 +6351,84 @@
           "window_end"
         ],
         "title": "FutureDueOut",
+        "type": "object"
+      },
+      "GradeModelArtifactOut": {
+        "description": "A stored fitted model; aggregate data only, never review rows.",
+        "properties": {
+          "artifact_hash": {
+            "title": "Artifact Hash",
+            "type": "string"
+          },
+          "artifact_id": {
+            "format": "uuid",
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "export": {
+            "additionalProperties": true,
+            "title": "Export",
+            "type": "object"
+          },
+          "grade_model": {
+            "additionalProperties": true,
+            "title": "Grade Model",
+            "type": "object"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "personalized": {
+            "title": "Personalized",
+            "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "sufficient": {
+            "title": "Sufficient",
+            "type": "boolean"
+          },
+          "test_observations": {
+            "title": "Test Observations",
+            "type": "integer"
+          },
+          "total_observations": {
+            "title": "Total Observations",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "created_at",
+          "model_id",
+          "model_version",
+          "source",
+          "label",
+          "artifact_hash",
+          "personalized",
+          "sufficient",
+          "total_observations",
+          "test_observations",
+          "export",
+          "grade_model"
+        ],
+        "title": "GradeModelArtifactOut",
         "type": "object"
       },
       "GraphicsStatsOut": {
@@ -19685,6 +19814,128 @@
           }
         ],
         "summary": "Create Exam Plan From Policy",
+        "tags": [
+          "exam-planning"
+        ]
+      }
+    },
+    "/v1/exam-plans/grade-models": {
+      "get": {
+        "operationId": "list_grade_models_v1_exam_plans_grade_models_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GradeModelArtifactOut"
+                  },
+                  "title": "Response List Grade Models V1 Exam Plans Grade Models Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List Grade Models",
+        "tags": [
+          "exam-planning"
+        ]
+      },
+      "post": {
+        "operationId": "create_grade_model_v1_exam_plans_grade_models_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_grade_model_v1_exam_plans_grade_models_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GradeModelArtifactOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create Grade Model",
+        "tags": [
+          "exam-planning"
+        ]
+      }
+    },
+    "/v1/exam-plans/grade-models/{artifact_id}": {
+      "get": {
+        "operationId": "get_grade_model_v1_exam_plans_grade_models__artifact_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Artifact Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GradeModelArtifactOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get Grade Model",
         "tags": [
           "exam-planning"
         ]
