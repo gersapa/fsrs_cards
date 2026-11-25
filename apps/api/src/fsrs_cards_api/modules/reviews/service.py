@@ -201,9 +201,10 @@ class ReviewSubmissionService:
         )
         self._validate_presentation(user_id, command, log_id)
         review_at = command.at or self._clock.now_utc()
-        deck_override = self._content.deck_retention_override(
+        deck_override, daily_claim = self._content.card_deck_options(
             user_id,
             command.card_id,
+            at=review_at,
         )
 
         def hook(uow: SessionUnitOfWork) -> None:
@@ -289,6 +290,7 @@ class ReviewSubmissionService:
         factory = self._session_review_factory.with_hook(
             hook,
             bypass_claims=source_kind in ("ahead", "filtered"),
+            daily_claim=daily_claim,
         )
         # Captured before the commit: the post-review state can be patched only
         # when the cached state came from this exact generation.
@@ -344,9 +346,10 @@ class ReviewSubmissionService:
                 raise CardSuspended(command.card_id)
         self._validate_presentation(user_id, command, log_id)
         review_at = command.at or self._clock.now_utc()
-        deck_override = self._content.deck_retention_override(
+        deck_override, daily_claim = self._content.card_deck_options(
             user_id,
             command.card_id,
+            at=review_at,
         )
 
         def hook(uow: SessionUnitOfWork) -> None:
@@ -360,7 +363,10 @@ class ReviewSubmissionService:
             ):
                 raise PresentationConflict("presentation could not be linked")
 
-        factory = self._session_review_factory.with_hook(hook)
+        factory = self._session_review_factory.with_hook(
+            hook,
+            daily_claim=daily_claim,
+        )
         result = self._submit_with_factory(
             user_id,
             command,

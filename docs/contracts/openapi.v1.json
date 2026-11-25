@@ -4446,6 +4446,38 @@
         "title": "CsvOptionColumnSchema",
         "type": "object"
       },
+      "DailyLimitScopeOut": {
+        "properties": {
+          "new_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Per Day"
+          },
+          "reviews_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviews Per Day"
+          }
+        },
+        "required": [
+          "new_per_day",
+          "reviews_per_day"
+        ],
+        "title": "DailyLimitScopeOut",
+        "type": "object"
+      },
       "DeckCountsOut": {
         "properties": {
           "deck_id": {
@@ -4498,6 +4530,18 @@
             "title": "Name",
             "type": "string"
           },
+          "new_per_day": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Per Day"
+          },
           "parent_id": {
             "anyOf": [
               {
@@ -4546,6 +4590,18 @@
               }
             ],
             "title": "Retention Override"
+          },
+          "reviews_per_day": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviews Per Day"
           }
         },
         "required": [
@@ -4553,6 +4609,68 @@
           "preset_id"
         ],
         "title": "DeckCreateSchema",
+        "type": "object"
+      },
+      "DeckDailyLimitsOut": {
+        "properties": {
+          "deck": {
+            "$ref": "#/components/schemas/DailyLimitScopeOut"
+          },
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "new_per_day": {
+            "title": "New Per Day",
+            "type": "integer"
+          },
+          "new_source": {
+            "enum": [
+              "today",
+              "deck",
+              "preset"
+            ],
+            "title": "New Source",
+            "type": "string"
+          },
+          "preset": {
+            "$ref": "#/components/schemas/DailyLimitScopeOut"
+          },
+          "reviews_per_day": {
+            "title": "Reviews Per Day",
+            "type": "integer"
+          },
+          "reviews_source": {
+            "enum": [
+              "today",
+              "deck",
+              "preset"
+            ],
+            "title": "Reviews Source",
+            "type": "string"
+          },
+          "study_day": {
+            "format": "date",
+            "title": "Study Day",
+            "type": "string"
+          },
+          "today": {
+            "$ref": "#/components/schemas/DailyLimitScopeOut"
+          }
+        },
+        "required": [
+          "deck_id",
+          "study_day",
+          "new_per_day",
+          "reviews_per_day",
+          "new_source",
+          "reviews_source",
+          "today",
+          "deck",
+          "preset"
+        ],
+        "title": "DeckDailyLimitsOut",
         "type": "object"
       },
       "DeckMoveSchema": {
@@ -4595,6 +4713,17 @@
             "title": "Name",
             "type": "string"
           },
+          "new_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Per Day"
+          },
           "parent_id": {
             "anyOf": [
               {
@@ -4631,6 +4760,17 @@
             ],
             "title": "Retention Override"
           },
+          "reviews_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviews Per Day"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -4644,6 +4784,8 @@
           "preset_id",
           "retention_override",
           "priority_weight",
+          "new_per_day",
+          "reviews_per_day",
           "position",
           "created_at",
           "updated_at"
@@ -4676,6 +4818,36 @@
         "title": "DeckScope",
         "type": "object"
       },
+      "DeckTodayLimitsUpdateSchema": {
+        "properties": {
+          "new_per_day": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Per Day"
+          },
+          "reviews_per_day": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviews Per Day"
+          }
+        },
+        "title": "DeckTodayLimitsUpdateSchema",
+        "type": "object"
+      },
       "DeckUpdateSchema": {
         "properties": {
           "name": {
@@ -4690,6 +4862,18 @@
               }
             ],
             "title": "Name"
+          },
+          "new_per_day": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Per Day"
           },
           "parent_id": {
             "anyOf": [
@@ -4752,6 +4936,18 @@
               }
             ],
             "title": "Retention Override"
+          },
+          "reviews_per_day": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviews Per Day"
           }
         },
         "title": "DeckUpdateSchema",
@@ -19736,6 +19932,149 @@
           }
         ],
         "summary": "Update Deck",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/decks/{deck_id}/daily-limits/today": {
+      "delete": {
+        "operationId": "clear_deck_today_limits_v1_decks__deck_id__daily_limits_today_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deck_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Deck Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Clear Deck Today Limits",
+        "tags": [
+          "content"
+        ]
+      },
+      "get": {
+        "operationId": "get_deck_today_limits_v1_decks__deck_id__daily_limits_today_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deck_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Deck Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckDailyLimitsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get Deck Today Limits",
+        "tags": [
+          "content"
+        ]
+      },
+      "put": {
+        "operationId": "set_deck_today_limits_v1_decks__deck_id__daily_limits_today_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deck_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Deck Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeckTodayLimitsUpdateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckDailyLimitsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Set Deck Today Limits",
         "tags": [
           "content"
         ]

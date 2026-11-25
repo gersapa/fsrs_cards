@@ -145,6 +145,48 @@ def test_overview_counts_review_cards_due_later_today(
     assert (due_scope["due"], due_scope["total"]) == (1, 1)
 
 
+def test_overview_done_estimate_counts_each_deck_with_a_shared_preset(
+    client: TestClient,
+) -> None:
+    decks = client.get("/v1/decks").json()
+    default_deck = decks[0]
+    second = client.post(
+        "/v1/decks",
+        json={
+            "name": "Second",
+            "preset_id": default_deck["preset_id"],
+        },
+    )
+    assert second.status_code == 201, second.text
+    preset = client.get("/v1/presets").json()[0]
+    updated = client.patch(
+        f"/v1/presets/{preset['preset_id']}",
+        json={"version": preset["version"], "new_per_day": 2},
+    )
+    assert updated.status_code == 200, updated.text
+
+    for deck in (default_deck, second.json()):
+        for index in range(3):
+            created = client.post(
+                "/v1/notes",
+                json={
+                    "note_type": "basic",
+                    "deck_id": deck["deck_id"],
+                    "fields": {
+                        "front": f"{deck['name']} {index}",
+                        "back": "Answer",
+                    },
+                    "priority": 3,
+                },
+            )
+            assert created.status_code == 201, created.text
+
+    report = client.get("/v1/stats/overview").json()
+    assert report["counts"]["new"] == 6
+    # Two decks sharing the preset each contribute two new cards per day.
+    assert report["done_in_days"] == 2
+
+
 def test_overview_handles_an_empty_library(client: TestClient) -> None:
     report = client.get("/v1/stats/overview").json()
 

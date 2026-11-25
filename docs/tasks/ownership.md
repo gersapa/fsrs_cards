@@ -56,7 +56,46 @@ name a different integrator for that file.
 
 ## Active workstreams
 
-None.
+### WS-2026-11-24-deck-daily-limits
+
+- **Slice:** Per-deck daily limits and today-only overrides (ADR 0196)
+- **Owner:** fsrs-cards-session
+- **Status:** active
+- **Integrator:** fsrs-cards-session
+- **Owned paths (write):**
+  - `apps/api/migrations/versions/0055_deck_daily_limits.py`
+  - `apps/api/src/fsrs_cards_api/modules/content/`
+  - `apps/api/src/fsrs_cards_api/modules/sessions/`
+  - `apps/api/src/fsrs_cards_api/modules/reviews/`
+  - `apps/api/src/fsrs_cards_api/modules/statistics/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/content/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/fsrs_adapter/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/sessions/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/import_export/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/database/schema.py`
+  - `apps/api/tests/`
+  - `apps/workbench/src/panels/deckOptions/`
+  - `apps/workbench/tests/`
+  - `apps/workbench/e2e/`
+  - `docs/decisions/0196-deck-daily-limits.md`
+  - `docs/tasks/slices/2026-11-24-deck-daily-limits.md`
+  - `docs/architecture/scheduling.md`
+  - `docs/architecture/database.md`
+  - `docs/architecture/workbench.md`
+  - `docs/help/decks.md`
+- **Shared files needed (no write):**
+  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-session
+  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-session
+  - `packages/api-client/src/client.ts` — integrator: fsrs-cards-session
+  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-session
+  - `docs/tasks/ownership.md` — integrator: fsrs-cards-session
+  - `CLAUDE.md` — integrator: fsrs-cards-session
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/unit/content tests/integration/content tests/unit/sessions tests/integration/sessions tests/integration/statistics tests/integration/transfer tests/unit/import_export -q`
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `pnpm client:typecheck && pnpm client:test && pnpm workbench:typecheck && pnpm workbench:test && pnpm workbench:build`
+- **Integration request:** Owner-integrated; run the scoped verification and close after commit.
+
 
 ## Shared files and the integrator
 

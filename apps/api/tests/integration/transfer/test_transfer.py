@@ -778,6 +778,19 @@ def test_library_json_export_round_trip(
     reviews: object,
 ) -> None:
     deck = _deck(content, user, "Export round trip")
+    content.update_deck(
+        user,  # type: ignore[arg-type]
+        deck.id,
+        new_per_day=7,
+        change_new_per_day=True,
+        priority_weight=80,
+    )
+    content.set_deck_today_limits(
+        user,  # type: ignore[arg-type]
+        deck.id,
+        new_per_day=1,
+        reviews_per_day=None,
+    )
     note = content.create_note(
         user,  # type: ignore[arg-type]
         CreateNoteCommand(
@@ -810,7 +823,13 @@ def test_library_json_export_round_trip(
     payload = transfer.export_json(user)  # type: ignore[arg-type]
     assert payload["format"] == "fsrs-cards"
     assert payload["format_version"] == 2
-    assert payload["schema_version"] == 52
+    assert payload["schema_version"] == 53
+    exported_deck = next(
+        item for item in payload["decks"] if item["deck_id"] == str(deck.id)
+    )
+    assert exported_deck["new_per_day"] == 7
+    assert exported_deck["priority_weight"] == 80
+    assert "deck_daily_limits_today" not in payload
     exported_session = payload["sessions"][0]
     assert exported_session["deleted_at"] is not None
     exported = payload["notes"][0]
@@ -847,6 +866,18 @@ def test_library_json_export_round_trip(
         assert target.review_service.history(
             target_user, restored[0].cards[0].card.id
         )
+        restored_deck = next(
+            item
+            for item in target.content_service.list_decks(target_user)
+            if item.id == deck.id
+        )
+        assert restored_deck.new_per_day == 7
+        assert restored_deck.priority_weight == 80
+        restored_today = target.content_service.get_deck_today_limits(
+            target_user,
+            deck.id,
+        )
+        assert restored_today.today_new_per_day is None
         # The recycle-bin state survives the round trip: the restored session
         # is absent from history but present in the bin.
         assert all(

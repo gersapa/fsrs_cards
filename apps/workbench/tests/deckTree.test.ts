@@ -23,6 +23,8 @@ function deck(
     preset_id: "preset-1",
     retention_override: null,
     priority_weight: 50,
+    new_per_day: null,
+    reviews_per_day: null,
     position,
     created_at: "2026-11-01T00:00:00Z",
     updated_at: "2026-11-01T00:00:00Z",

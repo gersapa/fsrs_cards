@@ -94,6 +94,8 @@ export type DeckCounts = Schemas["DeckCountsOut"];
 export type DeckCreate = Schemas["DeckCreateSchema"];
 export type DeckMove = Schemas["DeckMoveSchema"];
 export type DeckOut = Schemas["DeckOut"];
+export type DeckDailyLimitsOut = Schemas["DeckDailyLimitsOut"];
+export type DeckTodayLimitsUpdate = Schemas["DeckTodayLimitsUpdateSchema"];
 export type DeckUpdate = Schemas["DeckUpdateSchema"];
 export type GroupCreate = Schemas["GroupCreateSchema"];
 export type GroupMembersUpdate = Schemas["GroupMembersUpdateSchema"];
@@ -540,6 +542,12 @@ export interface FsrsCardsClient {
   getDeckCounts(): Promise<DeckCounts[]>;
   createDeck(body: DeckCreate): Promise<DeckOut>;
   updateDeck(deckId: string, body: DeckUpdate): Promise<DeckOut>;
+  getDeckTodayLimits(deckId: string): Promise<DeckDailyLimitsOut>;
+  setDeckTodayLimits(
+    deckId: string,
+    body: DeckTodayLimitsUpdate,
+  ): Promise<DeckDailyLimitsOut>;
+  clearDeckTodayLimits(deckId: string): Promise<void>;
   moveDeck(deckId: string, body: DeckMove): Promise<DeckOut>;
   deleteDeck(deckId: string): Promise<void>;
 
@@ -1257,6 +1265,17 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     createDeck: (body) => call<DeckOut>("/v1/decks", jsonBody("POST", body)),
     updateDeck: (deckId, body) =>
       call<DeckOut>(`/v1/decks/${deckId}`, jsonBody("PATCH", body)),
+    getDeckTodayLimits: (deckId) =>
+      call<DeckDailyLimitsOut>(`/v1/decks/${deckId}/daily-limits/today`),
+    setDeckTodayLimits: (deckId, body) =>
+      call<DeckDailyLimitsOut>(
+        `/v1/decks/${deckId}/daily-limits/today`,
+        jsonBody("PUT", body),
+      ),
+    clearDeckTodayLimits: (deckId) =>
+      call<void>(`/v1/decks/${deckId}/daily-limits/today`, {
+        method: "DELETE",
+      }),
     moveDeck: (deckId, body) =>
       call<DeckOut>(`/v1/decks/${deckId}/move`, jsonBody("POST", body)),
     deleteDeck: (deckId) =>

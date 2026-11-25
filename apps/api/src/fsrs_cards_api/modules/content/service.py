@@ -73,6 +73,12 @@ from .browser_settings import (
     merge_browser_settings,
 )
 from .browser_sort import RSD_SORTS, sort_browser_rows
+from .daily_limits import (
+    DailyLimitClaim,
+    DeckDailyLimits,
+    DeckTodayLimits,
+    resolve_deck_limits,
+)
 from .deletion import SYSTEM, USER, new_deletion_batch
 from .errors import (
     CardDefinitionNotFound,
@@ -1973,6 +1979,8 @@ class ContentService:
         parent_id: UUID | None = None,
         retention_override: float | None = None,
         priority_weight: int = 50,
+        new_per_day: int | None = None,
+        reviews_per_day: int | None = None,
         position: int | None = None,
     ) -> Deck:
         now = self._clock.now_utc()
@@ -1993,6 +2001,8 @@ class ContentService:
                 preset_id=preset_id,
                 retention_override=retention_override,
                 priority_weight=priority_weight,
+                new_per_day=new_per_day,
+                reviews_per_day=reviews_per_day,
                 position=resolved_position,
                 created_at=now,
                 updated_at=now,
@@ -2013,6 +2023,10 @@ class ContentService:
         retention_override: float | None = None,
         change_retention: bool = False,
         priority_weight: int | None = None,
+        new_per_day: int | None = None,
+        change_new_per_day: bool = False,
+        reviews_per_day: int | None = None,
+        change_reviews_per_day: bool = False,
         position: int | None = None,
     ) -> Deck:
         now = self._clock.now_utc()
@@ -2042,6 +2056,12 @@ class ContentService:
                     priority_weight
                     if priority_weight is not None
                     else deck.priority_weight
+                ),
+                new_per_day=(
+                    new_per_day if change_new_per_day else deck.new_per_day
+                ),
+                reviews_per_day=(
+                    reviews_per_day if change_reviews_per_day else deck.reviews_per_day
                 ),
                 position=position if position is not None else deck.position,
                 updated_at=now,
@@ -4501,6 +4521,154 @@ class ContentService:
     def deck_retention_override(self, user_id: UserId, card_id: UUID) -> float | None:
         context = self.card_contexts(user_id, (CardId(card_id),)).get(CardId(card_id))
         return context.deck_retention_override if context is not None else None
+
+    def deck_daily_limits(
+        self,
+        user_id: UserId,
+        deck_ids: Sequence[UUID],
+        study_day: StudyDay,
+    ) -> Mapping[UUID, DeckDailyLimits]:
+        with self._uow() as uow:
+            return self.deck_daily_limits_in(uow, user_id, deck_ids, study_day)
+
+    def deck_daily_limits_in(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        deck_ids: Sequence[UUID],
+        study_day: StudyDay,
+    ) -> Mapping[UUID, DeckDailyLimits]:
+        """Resolve effective limits for the requested decks, without ancestors."""
+        wanted = tuple(dict.fromkeys(deck_ids))
+        if not wanted:
+            return {}
+        decks = [
+            deck
+            for deck in uow.decks.list_for_user(user_id)
+            if deck.id in wanted
+        ]
+        presets = {
+            UUID(str(preset.id)): preset
+            for preset in uow.presets.list_for_user(user_id)
+        }
+        today = uow.decks.today_limits(user_id, wanted, study_day)
+        return resolve_deck_limits(decks, presets, today, study_day)
+
+    def card_deck_map(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[CardId],
+    ) -> Mapping[CardId, UUID]:
+        with self._uow() as uow:
+            return uow.card_definitions.card_deck_map(user_id, card_ids)
+
+    def card_deck_options(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        at: datetime,
+    ) -> tuple[float | None, DailyLimitClaim | None]:
+        """The deck retention override and daily-limit claim for one card."""
+        with self._uow() as uow:
+            settings = uow.settings.get(user_id)
+            if settings is None:
+                raise SettingsNotFound(user_id)
+            study_day = settings.calendar.study_day(at)
+            context = self.card_contexts_in(
+                uow,
+                user_id,
+                (CardId(card_id),),
+            ).get(CardId(card_id))
+            if context is None:
+                return None, None
+            limits = self.deck_daily_limits_in(
+                uow,
+                user_id,
+                (context.deck_id,),
+                study_day,
+            ).get(context.deck_id)
+            if limits is None:
+                return context.deck_retention_override, None
+            return context.deck_retention_override, DailyLimitClaim(
+                deck_id=context.deck_id,
+                study_day=study_day,
+                new_per_day=limits.new_per_day,
+                reviews_per_day=limits.reviews_per_day,
+            )
+
+    def get_deck_today_limits(
+        self,
+        user_id: UserId,
+        deck_id: UUID,
+        *,
+        at: datetime | None = None,
+    ) -> DeckDailyLimits:
+        with self._uow() as uow:
+            self._require_deck(uow, user_id, deck_id)
+            now, calendar = self._study_clock(uow, user_id)
+            study_day = calendar.study_day(at or now)
+            limits = self.deck_daily_limits_in(
+                uow,
+                user_id,
+                (deck_id,),
+                study_day,
+            ).get(deck_id)
+            if limits is None:
+                raise DeckNotFound(deck_id)
+            return limits
+
+    def set_deck_today_limits(
+        self,
+        user_id: UserId,
+        deck_id: UUID,
+        *,
+        new_per_day: int | None,
+        reviews_per_day: int | None,
+        at: datetime | None = None,
+    ) -> DeckDailyLimits:
+        if (new_per_day is not None and new_per_day < 0) or (
+            reviews_per_day is not None and reviews_per_day < 0
+        ):
+            raise InvalidDeck("daily limits must be non-negative")
+        with self._uow() as uow:
+            self._require_deck(uow, user_id, deck_id)
+            now, calendar = self._study_clock(uow, user_id)
+            study_day = calendar.study_day(at or now)
+            uow.decks.set_today_limits(
+                user_id,
+                DeckTodayLimits(
+                    deck_id=deck_id,
+                    study_day=study_day,
+                    new_per_day=new_per_day,
+                    reviews_per_day=reviews_per_day,
+                    updated_at=now,
+                ),
+            )
+            limits = self.deck_daily_limits_in(
+                uow,
+                user_id,
+                (deck_id,),
+                study_day,
+            ).get(deck_id)
+            uow.commit()
+            if limits is None:
+                raise DeckNotFound(deck_id)
+            return limits
+
+    def clear_deck_today_limits(
+        self,
+        user_id: UserId,
+        deck_id: UUID,
+        *,
+        at: datetime | None = None,
+    ) -> None:
+        with self._uow() as uow:
+            self._require_deck(uow, user_id, deck_id)
+            now, calendar = self._study_clock(uow, user_id)
+            study_day = calendar.study_day(at or now)
+            uow.decks.delete_today_limits(user_id, deck_id, study_day)
+            uow.commit()
 
     # -- scope and presentation -------------------------------------------
 

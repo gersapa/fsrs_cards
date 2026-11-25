@@ -29,6 +29,7 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.models import (  # noqa: F401
     cards,
     presets,
 )
+from fsrs_cards_api.infrastructure.fsrs_adapter.types import StudyDayInt
 
 note_types = Table(
     "note_types",
@@ -156,6 +157,8 @@ decks = Table(
     Column("preset_id", Uuid(as_uuid=True), nullable=False),
     Column("retention_override", Float, nullable=True),
     Column("priority_weight", Integer, nullable=False, server_default="50"),
+    Column("new_per_day", Integer, nullable=True),
+    Column("reviews_per_day", Integer, nullable=True),
     Column("position", Integer, nullable=False),
     Column("deleted_at", UtcDateTime(), nullable=True),
     Column("created_at", UtcDateTime(), nullable=False),
@@ -182,6 +185,49 @@ decks = Table(
 )
 
 Index("ix_decks_user_id_parent_deck_id", decks.c.user_id, decks.c.parent_deck_id)
+
+# Ephemeral per-deck caps for one stored study day. Rows are ignored once the
+# study day advances and are intentionally excluded from library archives.
+deck_daily_limits_today = Table(
+    "deck_daily_limits_today",
+    metadata,
+    Column("user_id", Uuid(as_uuid=True), primary_key=True),
+    Column("deck_id", Uuid(as_uuid=True), primary_key=True),
+    Column("study_day", StudyDayInt(), primary_key=True),
+    Column("new_per_day", Integer, nullable=True),
+    Column("reviews_per_day", Integer, nullable=True),
+    Column("updated_at", UtcDateTime(), nullable=False),
+    ForeignKeyConstraint(
+        ["user_id"],
+        ["users.user_id"],
+        name="fk_deck_daily_limits_today_user_id_users",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["user_id", "deck_id"],
+        ["decks.user_id", "decks.deck_id"],
+        name="fk_deck_daily_limits_today_user_id_deck_id_decks",
+        ondelete="CASCADE",
+    ),
+    CheckConstraint(
+        "new_per_day IS NULL OR new_per_day >= 0",
+        name="ck_deck_daily_limits_today_new_per_day",
+    ),
+    CheckConstraint(
+        "reviews_per_day IS NULL OR reviews_per_day >= 0",
+        name="ck_deck_daily_limits_today_reviews_per_day",
+    ),
+    CheckConstraint(
+        "new_per_day IS NOT NULL OR reviews_per_day IS NOT NULL",
+        name="ck_deck_daily_limits_today_not_empty",
+    ),
+)
+
+Index(
+    "ix_deck_daily_limits_today_user_id_study_day",
+    deck_daily_limits_today.c.user_id,
+    deck_daily_limits_today.c.study_day,
+)
 
 notes = Table(
     "notes",

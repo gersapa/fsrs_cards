@@ -9,6 +9,15 @@ date: "2026-11-23"
 
 ## Current work — Optional optimizer improvements
 
+- **2026-11-24 — Per-deck daily limits (ADR 0196).** Deck Options activates **This deck** and
+  **Today only** in Daily Limits. Limits resolve per immediate deck with today-only →
+  persistent deck override → the deck's preset precedence; the deck's preset (`decks.preset_id`)
+  is the fallback, not the card's preset. Normal, stream, and weighted planning cap each
+  deck's pool, session overrides are one total, and filtered/ahead keep the ADR 0018 bypass.
+  Claims carry the card's deck scope and raise the effective limit. The panel splits **Save
+  preset**, **Save deck settings**, and **Save today's limits**. Migration `0055`, schema 53,
+  library schema 10. Record: [2026-11-24-deck-daily-limits](slices/2026-11-24-deck-daily-limits.md).
+
 - **2026-11-24 — Live optimizer queue refresh (ADR 0195).** An opt-in Settings → Study
   preference refreshes an active **Exam optimized** queue in place every N attempts (default
   10) or after the queue plan ages out (20 minutes). `POST /v1/sessions/{id}/optimizer-replan`

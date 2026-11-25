@@ -52,6 +52,8 @@ class DeckCreateSchema(BaseModel):
     parent_id: UUID | None = None
     retention_override: float | None = Field(default=None, gt=0, lt=1)
     priority_weight: int = Field(default=50, ge=0, le=100)
+    new_per_day: int | None = Field(default=None, ge=0)
+    reviews_per_day: int | None = Field(default=None, ge=0)
     position: int | None = Field(default=None, ge=0)
 
 
@@ -61,6 +63,8 @@ class DeckUpdateSchema(BaseModel):
     parent_id: UUID | None = None
     retention_override: float | None = Field(default=None, gt=0, lt=1)
     priority_weight: int | None = Field(default=None, ge=0, le=100)
+    new_per_day: int | None = Field(default=None, ge=0)
+    reviews_per_day: int | None = Field(default=None, ge=0)
     position: int | None = Field(default=None, ge=0)
 
 
@@ -283,9 +287,33 @@ class DeckOut(BaseModel):
     preset_id: UUID
     retention_override: float | None
     priority_weight: int
+    new_per_day: int | None
+    reviews_per_day: int | None
     position: int
     created_at: datetime
     updated_at: datetime
+
+
+class DailyLimitScopeOut(BaseModel):
+    new_per_day: int | None
+    reviews_per_day: int | None
+
+
+class DeckDailyLimitsOut(BaseModel):
+    deck_id: UUID
+    study_day: date
+    new_per_day: int
+    reviews_per_day: int
+    new_source: Literal["today", "deck", "preset"]
+    reviews_source: Literal["today", "deck", "preset"]
+    today: DailyLimitScopeOut
+    deck: DailyLimitScopeOut
+    preset: DailyLimitScopeOut
+
+
+class DeckTodayLimitsUpdateSchema(BaseModel):
+    new_per_day: int | None = Field(default=None, ge=0)
+    reviews_per_day: int | None = Field(default=None, ge=0)
 
 
 class DeckCountsOut(BaseModel):

@@ -66,9 +66,15 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "browser_settings",
             "card_schedule_changes",
             "backup_settings",
+            "deck_daily_limits_today",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (52, "0.1.0")
+        assert row == (53, "0.1.0")
+        deck_columns = {
+            column[1]
+            for column in connection.execute("pragma table_info(decks)")
+        }
+        assert {"new_per_day", "reviews_per_day"} <= deck_columns
         plan_columns = {
             column[1]
             for column in connection.execute("pragma table_info(exam_plans)")

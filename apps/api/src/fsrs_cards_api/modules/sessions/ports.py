@@ -19,7 +19,12 @@ from fsrs_core.ports.repositories import (
 )
 from fsrs_core.ports.unit_of_work import UnitOfWorkFactory
 
-from fsrs_cards_api.modules.content.ports import PriorityRepository
+from fsrs_cards_api.modules.content.daily_limits import DailyLimitClaim
+from fsrs_cards_api.modules.content.ports import (
+    CardDefinitionRepository,
+    DeckRepository,
+    PriorityRepository,
+)
 from fsrs_cards_api.modules.reviews.ports import ReviewUndoRepository
 
 from .models import ReviewSession, SessionCounts, SessionItem
@@ -235,6 +240,14 @@ class SessionReviewLogRepository(ReviewLogRepository, Protocol):
 
     def latest_sequence(self, user_id: UserId, card_id: CardId) -> int | None: ...
 
+    def count_daily_slots_by_deck(
+        self,
+        user_id: UserId,
+        *,
+        study_day: StudyDay,
+        deck_ids: Collection[UUID],
+    ) -> Mapping[UUID, tuple[int, int]]: ...
+
 
 class SessionUnitOfWork(Protocol):
     sessions: SessionRepository
@@ -247,6 +260,8 @@ class SessionUnitOfWork(Protocol):
     review_logs: ReviewLogRepository
     priorities: PriorityRepository
     undo: ReviewUndoRepository
+    decks: DeckRepository
+    card_definitions: CardDefinitionRepository
 
     def __enter__(self) -> Self: ...
 
@@ -272,4 +287,5 @@ class SessionReviewFactory(Protocol):
         hook: SessionCommitHook,
         *,
         bypass_claims: bool = False,
+        daily_claim: DailyLimitClaim | None = None,
     ) -> UnitOfWorkFactory: ...

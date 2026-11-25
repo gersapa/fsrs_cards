@@ -240,7 +240,7 @@ Migration `0002_fsrs_store` adds the fsrs-full persistence contract
 |---|---|
 | `presets` | FSRS parameters as a 21-element JSON array, retention, step lists as JSON arrays of whole seconds, max interval, fuzzing, daily limits, `version`. Unique `(user_id, preset_id)` supports the composite card FK. |
 | `cards` | One row per scheduling unit: state/step/memory values, `due`, `last_review`, `reps`, `lapses`, optional `retention_override`, `version`. Composite FK `(user_id, preset_id)` prevents cross-user preset references. |
-| `review_logs` | Append-only; every `fsrs_core.domain.ReviewLog` field. Stored `study_day` is a plain date, never recomputed in SQL. Schema 43 stores `review_time`/`created_at` as SQLite epoch microseconds, `study_day` as epoch days, and `retention_source` as a one-byte code; `parameters_hash` stays text and floats stay 64-bit. Unique `log_id` and `(user_id, card_id, sequence)`; `sequence` is the app-allocated per-card append order and stays unique across a reset (ADR 0180). Indexes: history `(user_id, card_id, review_time)` and the merged daily-statistics `(user_id, preset_id, study_day, state_before, rating)`. `preset_id` is indexed but not a foreign key so history survives preset deletion; the composite `(user_id, card_id)` FK protects card ownership. |
+| `review_logs` | Append-only; every `fsrs_core.domain.ReviewLog` field. Stored `study_day` is a plain date, never recomputed in SQL. Schema 43 stores `review_time`/`created_at` as SQLite epoch microseconds, `study_day` as epoch days, and `retention_source` as a one-byte code; `parameters_hash` stays text and floats stay 64-bit. Unique `log_id` and `(user_id, card_id, sequence)`; `sequence` is the app-allocated per-card append order and stays unique across a reset (ADR 0180). Indexes: history `(user_id, card_id, review_time)`, the merged daily-statistics `(user_id, preset_id, study_day, state_before, rating)`, and `(user_id, study_day, state_before)` for per-deck daily-limit counts. `preset_id` is indexed but not a foreign key so history survives preset deletion; the composite `(user_id, card_id)` FK protects card ownership. |
 | `user_settings` | `timezone`, `day_start_hour`, optional `default_preset_id`, `version`; PK is `user_id`. |
 
 Daily-slot accounting deliberately has **no counter table**. `claim_daily_slot` counts
@@ -328,7 +328,8 @@ custom note types are `note_types` rows owned by one profile (ADR 0030).
 | Browser panel | `browser_settings` (one row per user; `editor_open` default false). Missing rows use the service default; not exported. Dock and size stay browser-local. |
 | Note types | `note_types` (`user_id` NULL for built-ins, `sort_field_ordinal`, `allows_multiple_correct`, `quick_add`), `note_type_fields` (name, type, required, description, font, size, and the five field flags), `card_templates` (render spec JSON, soft-deletable templates), `note_type_user_prefs` (per-user name/LaTeX overrides, hidden flag, multi-answer and quick-add overrides). |
 | Authoring | `notes` (versioned `fields` JSON; a stable `guid` unique per user — UUID v7 for new notes; a canonical SHA-256 `content_hash` and master `revision`; Multiple Choice uses `front`, `choice_1…choice_12`, `correct`), `note_options` (a synchronized mirror for Multiple Choice, one row per non-empty choice field with an immutable number-based position), `card_definitions` (the card's content binding: note + template + ordinal, linked to its FSRS card; `notes` and `card_definitions` carry nullable `deleted_reason` and `deletion_batch_id` for the content Recycle Bin, and both have a `(user_id, deleted_at)` index), `tags` (normalized full names; `::` encodes tag hierarchy; `name` is `String(512)` and `name_fold` is `Text`; a tag is at most 512 characters, a note at most 1,000 tags and 64 KiB of tags), `note_tags`. Migration `0044_long_note_tags` (schema 42) widened both tag columns. |
-| Taxonomy | `decks` (self-referencing hierarchy via `parent_id`, single-segment `name`, `position` for sibling order, preset, nullable retention override, deck priority weight 0–100 default 50, soft delete). Notes always point at a real deck; the tree root is grouping only. The UI resolves `Parent::Child` input paths into parent rows. |
+| Taxonomy | `decks` (self-referencing hierarchy via `parent_id`, single-segment `name`, `position` for sibling order, preset, nullable retention override, deck priority weight 0–100 default 50, nullable `new_per_day`/`reviews_per_day` overrides, soft delete). Notes always point at a real deck; the tree root is grouping only. The UI resolves `Parent::Child` input paths into parent rows. |
+| Deck daily limits | `decks.new_per_day` / `decks.reviews_per_day` are persistent overrides (NULL = inherit the deck's preset). `deck_daily_limits_today` stores ephemeral per-deck caps keyed by `(user_id, deck_id, study_day)` with nullable new/review values; rows are ignored after the day advances and are not exported. The deck's preset is `decks.preset_id`, which may differ from an individual card's preset. |
 | Priority | `card_priorities` (1–5, default 3), `priority_labels`. |
 | Retention scopes | `groups` (versioned filter JSON, kind `dynamic`/`snapshot`, retention override), `group_members`. |
 | Weighted review | `weight_profiles`, `weight_profile_decks` (integer tenths 0–1000). |
@@ -852,11 +853,13 @@ identifiers as 16-byte SQLite BLOBs and bumps to **44** (ADR 0144). `0047_conten
 (ADR 0175). `0052_optimizer_session_mode` widens the session mode/item-kind checks and bumps
 to **50** (ADR 0179). `0053_exam_plan_grade_model_provenance` adds the exam-plan grade-model
 provenance columns and bumps to **51** (ADR 0190). `0054_exam_grade_models` adds the stored
-aggregate grade-model table and bumps to **52** (ADR 0191). Each downgrade reverses its
-changes and restores the previous version. All
+aggregate grade-model table and bumps to **52** (ADR 0191). `0055_deck_daily_limits` adds
+nullable per-deck new/review limits, the `deck_daily_limits_today` table, and the
+`review_logs (user_id, study_day, state_before)` index, and bumps to **53** (ADR 0196).
+Each downgrade reverses its changes and restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 52);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 53);
 that constant must be bumped with each schema version. The desktop fast path additionally
 compares `alembic_version.version_num` with `EXPECTED_ALEMBIC_REVISION`, so that constant
 must be bumped with **every** revision, including data-only ones that do not change the

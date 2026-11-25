@@ -951,6 +951,25 @@ export interface paths {
         patch: operations["update_deck_v1_decks__deck_id__patch"];
         trace?: never;
     };
+    "/v1/decks/{deck_id}/daily-limits/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Deck Today Limits */
+        get: operations["get_deck_today_limits_v1_decks__deck_id__daily_limits_today_get"];
+        /** Set Deck Today Limits */
+        put: operations["set_deck_today_limits_v1_decks__deck_id__daily_limits_today_put"];
+        post?: never;
+        /** Clear Deck Today Limits */
+        delete: operations["clear_deck_today_limits_v1_decks__deck_id__daily_limits_today_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/decks/{deck_id}/move": {
         parameters: {
             query?: never;
@@ -5029,6 +5048,13 @@ export interface components {
              */
             is_correct: boolean;
         };
+        /** DailyLimitScopeOut */
+        DailyLimitScopeOut: {
+            /** New Per Day */
+            new_per_day: number | null;
+            /** Reviews Per Day */
+            reviews_per_day: number | null;
+        };
         /** DeckCountsOut */
         DeckCountsOut: {
             /**
@@ -5053,6 +5079,8 @@ export interface components {
         DeckCreateSchema: {
             /** Name */
             name: string;
+            /** New Per Day */
+            new_per_day?: number | null;
             /** Parent Id */
             parent_id?: string | null;
             /** Position */
@@ -5069,6 +5097,38 @@ export interface components {
             priority_weight: number;
             /** Retention Override */
             retention_override?: number | null;
+            /** Reviews Per Day */
+            reviews_per_day?: number | null;
+        };
+        /** DeckDailyLimitsOut */
+        DeckDailyLimitsOut: {
+            deck: components["schemas"]["DailyLimitScopeOut"];
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /** New Per Day */
+            new_per_day: number;
+            /**
+             * New Source
+             * @enum {string}
+             */
+            new_source: "today" | "deck" | "preset";
+            preset: components["schemas"]["DailyLimitScopeOut"];
+            /** Reviews Per Day */
+            reviews_per_day: number;
+            /**
+             * Reviews Source
+             * @enum {string}
+             */
+            reviews_source: "today" | "deck" | "preset";
+            /**
+             * Study Day
+             * Format: date
+             */
+            study_day: string;
+            today: components["schemas"]["DailyLimitScopeOut"];
         };
         /** DeckMoveSchema */
         DeckMoveSchema: {
@@ -5094,6 +5154,8 @@ export interface components {
             deck_id: string;
             /** Name */
             name: string;
+            /** New Per Day */
+            new_per_day: number | null;
             /** Parent Id */
             parent_id: string | null;
             /** Position */
@@ -5107,6 +5169,8 @@ export interface components {
             priority_weight: number;
             /** Retention Override */
             retention_override: number | null;
+            /** Reviews Per Day */
+            reviews_per_day: number | null;
             /**
              * Updated At
              * Format: date-time
@@ -5131,10 +5195,19 @@ export interface components {
              */
             kind: "deck";
         };
+        /** DeckTodayLimitsUpdateSchema */
+        DeckTodayLimitsUpdateSchema: {
+            /** New Per Day */
+            new_per_day?: number | null;
+            /** Reviews Per Day */
+            reviews_per_day?: number | null;
+        };
         /** DeckUpdateSchema */
         DeckUpdateSchema: {
             /** Name */
             name?: string | null;
+            /** New Per Day */
+            new_per_day?: number | null;
             /** Parent Id */
             parent_id?: string | null;
             /** Position */
@@ -5145,6 +5218,8 @@ export interface components {
             priority_weight?: number | null;
             /** Retention Override */
             retention_override?: number | null;
+            /** Reviews Per Day */
+            reviews_per_day?: number | null;
         };
         /** DifficultyDistributionOut */
         DifficultyDistributionOut: {
@@ -11455,6 +11530,101 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DeckOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_deck_today_limits_v1_decks__deck_id__daily_limits_today_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deck_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckDailyLimitsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_deck_today_limits_v1_decks__deck_id__daily_limits_today_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deck_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeckTodayLimitsUpdateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckDailyLimitsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_deck_today_limits_v1_decks__deck_id__daily_limits_today_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deck_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

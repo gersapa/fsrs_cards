@@ -24,6 +24,7 @@ from fsrs_core.kernel.enums import Rating, State
 from fsrs_core.kernel.errors import (
     CardNotFound,
     ConcurrencyConflict,
+    DailyLimitExceeded,
     DuplicateReview,
     PresetInUse,
     PresetNotFound,
@@ -32,7 +33,18 @@ from fsrs_core.kernel.errors import (
 from fsrs_core.kernel.ids import CardId, PresetId, ReviewLogId, UserId
 from fsrs_core.kernel.study_day import StudyDay
 from fsrs_core.ports.repositories import DailySlotKind
-from sqlalchemy import ColumnElement, and_, delete, func, insert, or_, select, update
+from sqlalchemy import (
+    ColumnElement,
+    and_,
+    case,
+    delete,
+    exists,
+    func,
+    insert,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -41,6 +53,7 @@ from fsrs_cards_api.infrastructure.content.browser_index import (
     SqlBrowserIndexRepository,
     mark_card_dirty,
 )
+from fsrs_cards_api.modules.content.daily_limits import DailyLimitClaim
 from fsrs_cards_api.modules.content.rsd import RsdInput
 
 from .errors import (
@@ -66,7 +79,7 @@ if TYPE_CHECKING:
 
 _MAX_INTERVAL_BIN = 2**31 - 1
 
-SlotKey = tuple[UserId, PresetId, DailySlotKind, StudyDay]
+SlotKey = tuple[UserId, UUID, DailySlotKind, StudyDay]
 
 IdT = TypeVar("IdT", bound=UUID)
 
@@ -481,6 +494,7 @@ class SqlReviewLogRepository:
         bypass_claims: bool = False,
         undo_writer: ReviewUndoSnapshotWriter | None = None,
         current_episode_only: bool = False,
+        daily_claim: DailyLimitClaim | None = None,
     ) -> None:
         self._session = session
         self._bypass_claims = bypass_claims
@@ -488,6 +502,7 @@ class SqlReviewLogRepository:
         self._browser_index = SqlBrowserIndexRepository(session)
         self._undo_writer = undo_writer
         self._current_episode_only = current_episode_only
+        self._daily_claim = daily_claim
 
     def add(self, user_id: UserId, log: ReviewLog) -> None:
         if log.user_id != user_id:
@@ -768,6 +783,19 @@ class SqlReviewLogRepository:
             ).scalar_one()
         )
 
+    def _tagged_session_log(self) -> Any:
+        # Session slice extension point (ADR 0018): normal/weighted claims exclude
+        # logs tagged ``ahead``/``filtered`` through ``review_session_items``.
+        # The import is local so the fsrs adapter's model module does not depend on
+        # the session module at import time.
+        from fsrs_cards_api.infrastructure.sessions.models import review_session_items
+
+        return exists().where(
+            review_session_items.c.user_id == review_logs.c.user_id,
+            review_session_items.c.log_id == review_logs.c.log_id,
+            review_session_items.c.source_kind.in_(("ahead", "filtered")),
+        )
+
     def _count_slot_logs(
         self,
         user_id: UserId,
@@ -776,19 +804,6 @@ class SqlReviewLogRepository:
         state: State,
         study_day: StudyDay,
     ) -> int:
-        # Session slice extension point (ADR 0018): normal/weighted claims exclude
-        # logs tagged ``ahead``/``filtered`` through ``review_session_items``.
-        # The import is local so the fsrs adapter's model module does not depend on
-        # the session module at import time.
-        from sqlalchemy import exists
-
-        from fsrs_cards_api.infrastructure.sessions.models import review_session_items
-
-        tagged = exists().where(
-            review_session_items.c.user_id == review_logs.c.user_id,
-            review_session_items.c.log_id == review_logs.c.log_id,
-            review_session_items.c.source_kind.in_(("ahead", "filtered")),
-        )
         return int(
             self._session.execute(
                 select(func.count())
@@ -798,10 +813,110 @@ class SqlReviewLogRepository:
                     review_logs.c.preset_id == preset_id,
                     review_logs.c.state_before == int(state),
                     review_logs.c.study_day == study_day.value,
-                    ~tagged,
+                    ~self._tagged_session_log(),
                 )
             ).scalar_one()
         )
+
+    def _deck_log_join(self) -> tuple[Any, Any]:
+        """The current card -> note -> deck mapping used for per-deck counts."""
+        from fsrs_cards_api.infrastructure.content.models import (
+            card_definitions,
+            notes,
+        )
+
+        return card_definitions, notes
+
+    def _count_slot_logs_by_deck(
+        self,
+        user_id: UserId,
+        *,
+        deck_id: UUID,
+        state: State,
+        study_day: StudyDay,
+    ) -> int:
+        card_definitions, notes = self._deck_log_join()
+        return int(
+            self._session.execute(
+                select(func.count())
+                .select_from(review_logs)
+                .join(
+                    card_definitions,
+                    and_(
+                        card_definitions.c.user_id == review_logs.c.user_id,
+                        card_definitions.c.fsrs_card_id
+                        == review_logs.c.card_id,
+                    ),
+                )
+                .join(
+                    notes,
+                    and_(
+                        notes.c.user_id == card_definitions.c.user_id,
+                        notes.c.note_id == card_definitions.c.note_id,
+                    ),
+                )
+                .where(
+                    review_logs.c.user_id == user_id,
+                    review_logs.c.state_before == int(state),
+                    review_logs.c.study_day == study_day.value,
+                    notes.c.deck_id == deck_id,
+                    ~self._tagged_session_log(),
+                )
+            ).scalar_one()
+        )
+
+    def count_daily_slots_by_deck(
+        self,
+        user_id: UserId,
+        *,
+        study_day: StudyDay,
+        deck_ids: Collection[UUID],
+    ) -> Mapping[UUID, tuple[int, int]]:
+        """Today's NEW/REVIEW log counts per deck, excluding ahead/filtered."""
+        wanted = tuple(dict.fromkeys(deck_ids))
+        if not wanted:
+            return {}
+        card_definitions, notes = self._deck_log_join()
+        new_state = int(State.NEW)
+        review_state = int(State.REVIEW)
+        rows = self._session.execute(
+            select(
+                notes.c.deck_id,
+                func.sum(
+                    case((review_logs.c.state_before == new_state, 1), else_=0)
+                ),
+                func.sum(
+                    case((review_logs.c.state_before == review_state, 1), else_=0)
+                ),
+            )
+            .select_from(review_logs)
+            .join(
+                card_definitions,
+                and_(
+                    card_definitions.c.user_id == review_logs.c.user_id,
+                    card_definitions.c.fsrs_card_id == review_logs.c.card_id,
+                ),
+            )
+            .join(
+                notes,
+                and_(
+                    notes.c.user_id == card_definitions.c.user_id,
+                    notes.c.note_id == card_definitions.c.note_id,
+                ),
+            )
+            .where(
+                review_logs.c.user_id == user_id,
+                review_logs.c.study_day == study_day.value,
+                review_logs.c.state_before.in_((new_state, review_state)),
+                notes.c.deck_id.in_(wanted),
+                ~self._tagged_session_log(),
+            )
+            .group_by(notes.c.deck_id)
+        ).all()
+        return {
+            deck_id: (int(new_used), int(review_used))
+            for deck_id, new_used, review_used in rows
+        }
 
     def claim_daily_slot(
         self,
@@ -824,7 +939,34 @@ class SqlReviewLogRepository:
                 .with_for_update()
             )
         state = State.NEW if kind is DailySlotKind.NEW else State.REVIEW
-        key: SlotKey = (user_id, preset_id, kind, study_day)
+        claim = self._daily_claim
+        if claim is not None and claim.study_day == study_day:
+            # The deck's own limit supersedes the preset limit the core passed.
+            key: SlotKey = (user_id, claim.deck_id, kind, study_day)
+            used = self._count_slot_logs_by_deck(
+                user_id,
+                deck_id=claim.deck_id,
+                state=state,
+                study_day=study_day,
+            )
+            reserved = self._reservations.get(key, 0)
+            effective_limit = (
+                claim.new_per_day
+                if kind is DailySlotKind.NEW
+                else claim.reviews_per_day
+            )
+            effective_limit = max(0, effective_limit)
+            if used + reserved >= effective_limit:
+                # Raise from the adapter so the error reports the deck/today
+                # limit rather than the preset limit supplied by the core.
+                raise DailyLimitExceeded(
+                    kind.value,
+                    effective_limit,
+                    used + reserved,
+                )
+            self._reservations[key] = reserved + 1
+            return True
+        key = (user_id, preset_id, kind, study_day)
         used = self._count_slot_logs(
             user_id,
             preset_id=preset_id,

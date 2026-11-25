@@ -17,7 +17,11 @@ from fsrs_cards_api.infrastructure.content.browser_index import (
     discard_browser_index_changes,
     flush_browser_index,
 )
-from fsrs_cards_api.infrastructure.content.repositories import SqlPriorityRepository
+from fsrs_cards_api.infrastructure.content.repositories import (
+    SqlCardDefinitionRepository,
+    SqlDeckRepository,
+    SqlPriorityRepository,
+)
 from fsrs_cards_api.infrastructure.fsrs_adapter.repositories import (
     SqlCardRepository,
     SqlPresetRepository,
@@ -29,7 +33,12 @@ from fsrs_cards_api.infrastructure.reviews.repositories import (
     SqlReviewUndoRepository,
 )
 from fsrs_cards_api.infrastructure.reviews.undo import ReviewUndoSnapshotWriter
-from fsrs_cards_api.modules.content.ports import PriorityRepository
+from fsrs_cards_api.modules.content.daily_limits import DailyLimitClaim
+from fsrs_cards_api.modules.content.ports import (
+    CardDefinitionRepository,
+    DeckRepository,
+    PriorityRepository,
+)
 from fsrs_cards_api.modules.reviews.ports import ReviewUndoRepository
 from fsrs_cards_api.modules.sessions.ports import (
     PresentationLinkRepository,
@@ -49,6 +58,7 @@ class SqlSessionUnitOfWork:
         *,
         before_commit: SessionCommitHook | None = None,
         bypass_claims: bool = False,
+        daily_claim: DailyLimitClaim | None = None,
     ) -> None:
         self._session = session_factory()
         self._finished = False
@@ -75,9 +85,14 @@ class SqlSessionUnitOfWork:
             self._session,
             bypass_claims=bypass_claims,
             undo_writer=self._undo_writer,
+            daily_claim=daily_claim,
         )
         self.priorities: PriorityRepository = SqlPriorityRepository(self._session)
         self.undo: ReviewUndoRepository = SqlReviewUndoRepository(self._session)
+        self.decks: DeckRepository = SqlDeckRepository(self._session)
+        self.card_definitions: CardDefinitionRepository = (
+            SqlCardDefinitionRepository(self._session)
+        )
 
     def __enter__(self) -> Self:
         return self
@@ -123,16 +138,19 @@ class HookedSessionUnitOfWorkFactory:
         hook: SessionCommitHook,
         *,
         bypass_claims: bool = False,
+        daily_claim: DailyLimitClaim | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._hook = hook
         self._bypass_claims = bypass_claims
+        self._daily_claim = daily_claim
 
     def __call__(self) -> UnitOfWork:
         return SqlSessionUnitOfWork(
             self._session_factory,
             before_commit=self._hook,
             bypass_claims=self._bypass_claims,
+            daily_claim=self._daily_claim,
         )
 
 
@@ -147,9 +165,11 @@ class SqlSessionReviewFactory:
         hook: SessionCommitHook,
         *,
         bypass_claims: bool = False,
+        daily_claim: DailyLimitClaim | None = None,
     ) -> UnitOfWorkFactory:
         return HookedSessionUnitOfWorkFactory(
             self._session_factory,
             hook,
             bypass_claims=bypass_claims,
+            daily_claim=daily_claim,
         )

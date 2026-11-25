@@ -120,7 +120,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
 | Deck Summary | per-deck counts, maturity, learned/unseen, done estimate, Study Now | implemented |
 | Overview | Decks activity companion: header row aligned with the summary border, a 420px-content **All Decks** summary card spanning the calendar-width column, and study-speed and review-heatmap widgets in the same column | implemented |
-| Deck Options | preset selection and management, daily limits, steps, retention, FSRS parameters, optimization, leeches/suspension, timers/auto advance, display-order defaults, deck priority | implemented (burying, audio, and easy days remain inactive) |
+| Deck Options | preset selection and management, Daily Limits with Preset / This deck / Today only tabs, separate **Save preset**, **Save deck settings**, and **Save today's limits** actions, steps, retention, FSRS parameters, optimization, leeches/suspension, timers/auto advance, display-order defaults, deck priority | implemented (burying, audio, and easy days remain inactive) |
 
 ## Panel contracts
 

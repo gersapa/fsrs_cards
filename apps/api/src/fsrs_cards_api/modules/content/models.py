@@ -48,6 +48,11 @@ def _validate_retention(value: float | None) -> None:
         raise InvalidDeck("retention override must be between 0 and 1")
 
 
+def _validate_daily_limit(value: int | None, *, field: str) -> None:
+    if value is not None and value < 0:
+        raise InvalidDeck(f"{field} must be non-negative")
+
+
 @dataclass(frozen=True, slots=True)
 class NoteTypeField:
     name: str
@@ -174,6 +179,8 @@ class Deck:
     created_at: datetime
     updated_at: datetime
     priority_weight: int = 50
+    new_per_day: int | None = None
+    reviews_per_day: int | None = None
     deleted_at: datetime | None = None
 
     def __post_init__(self) -> None:
@@ -187,6 +194,8 @@ class Deck:
             raise InvalidDeck("deck position must be non-negative")
         if not 0 <= self.priority_weight <= 100:
             raise InvalidDeck("deck priority weight must be between 0 and 100")
+        _validate_daily_limit(self.new_per_day, field="new_per_day")
+        _validate_daily_limit(self.reviews_per_day, field="reviews_per_day")
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0195."
+summary: "Index of every architecture decision record, numbered 0001–0196."
 status: "Active"
 date: "2026-11-24"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 195 accepted records, numbered 0001–0195; this page indexes every ADR.
+- **Status:** 196 accepted records, numbered 0001–0196; this page indexes every ADR.
 - **Date:** 2026-11-24
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -213,6 +213,7 @@ authority for its decision, status, and supersession history.
 | 0193 | [Greedy v2, last_rating, and the optimizer re-pin](0193-greedy-v2-last-rating-repin.md) |
 | 0194 | [Escape cancels an unrated repetition](0194-escape-cancels-unrated-repetition.md) |
 | 0195 | [Reactive optimizer replanning in an active session](0195-live-optimizer-replan.md) |
+| 0196 | [Per-deck daily limits and today-only overrides](0196-deck-daily-limits.md) |
 
 ## Adding a decision
 

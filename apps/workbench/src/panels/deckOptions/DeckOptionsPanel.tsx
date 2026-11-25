@@ -1,15 +1,26 @@
 import type {
+  DeckDailyLimitsOut,
   DeckOut,
   PresetOptimizationStatusOut,
   PresetOptionsOut,
   PresetOut,
 } from "@fsrs-cards/api-client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { deckPathLabel } from "../../shell/deckPath";
 import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
+import {
+  deckDraftFrom,
+  deckInheritedLimit,
+  limitText,
+  parseOptionalLimit,
+  todayDraftFrom,
+  todayInheritedLimit,
+  type LimitDraft,
+  type LimitScope,
+} from "./dailyLimits";
 import styles from "./DeckOptionsPanel.module.css";
 
 interface PresetDraft {
@@ -122,6 +133,23 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
   > | null>(null);
   const [deckRetention, setDeckRetention] = useState("");
   const [deckPriority, setDeckPriority] = useState("50");
+  const [limitScope, setLimitScope] = useState<LimitScope>("preset");
+  const [deckLimits, setDeckLimits] = useState<LimitDraft>({
+    new_per_day: "",
+    reviews_per_day: "",
+  });
+  const [todayLimits, setTodayLimits] = useState<LimitDraft>({
+    new_per_day: "",
+    reviews_per_day: "",
+  });
+  const [todayState, setTodayState] = useState<DeckDailyLimitsOut | null>(null);
+  const [deckSettingsDirty, setDeckSettingsDirty] = useState(false);
+  const [todayLimitsDirty, setTodayLimitsDirty] = useState(false);
+  const todayDirtyRef = useRef(false);
+
+  useEffect(() => {
+    todayDirtyRef.current = todayLimitsDirty;
+  }, [todayLimitsDirty]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading",
   );
@@ -169,6 +197,10 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
   );
   const deck = deckById.get(deckId);
   const preset = presets.find((item) => item.preset_id === selectedPresetId);
+  const deckPreset = useMemo(
+    () => presets.find((item) => item.preset_id === deck?.preset_id),
+    [presets, deck?.preset_id],
+  );
 
   useEffect(() => {
     if (!deck) {
@@ -181,7 +213,15 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
         : String(Math.round(deck.retention_override * 100)),
     );
     setDeckPriority(String(deck.priority_weight));
-  }, [deck]);
+    setDeckLimits(deckDraftFrom(deck));
+    setDeckSettingsDirty(false);
+    setTodayLimitsDirty(false);
+    setTodayState(null);
+    setTodayLimits({ new_per_day: "", reviews_per_day: "" });
+    // Reset only when the selected deck changes; background reloads must not
+    // overwrite unsaved edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deck?.deck_id]);
 
   useEffect(() => {
     if (preset) {
@@ -217,6 +257,36 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
       active = false;
     };
   }, [client, selectedPresetId]);
+
+  useEffect(() => {
+    if (!deck) {
+      return;
+    }
+    let active = true;
+    void client
+      .getDeckTodayLimits(deck.deck_id)
+      .then((limits) => {
+        if (!active) {
+          return;
+        }
+        setTodayState(limits);
+        if (!todayDirtyRef.current) {
+          setTodayLimits(todayDraftFrom(limits));
+        }
+      })
+      .catch((caught: unknown) =>
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "Could not load today's limits.",
+        ),
+      );
+    return () => {
+      active = false;
+    };
+    // Fetch after the deck-priming effect, so its reset cannot clobber the row.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, deck?.deck_id]);
 
   const usedBy = useMemo(() => {
     const counts = new Map<string, number>();
@@ -272,10 +342,26 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
     await client.updateDeck(deck.deck_id, { preset_id: presetId });
     events.emit("decks.changed", {});
     await load();
+    void refreshTodayLimits();
   }
 
-  async function save() {
-    if (!preset || !draft || !deck) {
+  async function refreshTodayLimits() {
+    if (!deck) {
+      return;
+    }
+    try {
+      const limits = await client.getDeckTodayLimits(deck.deck_id);
+      setTodayState(limits);
+      if (!todayDirtyRef.current) {
+        setTodayLimits(todayDraftFrom(limits));
+      }
+    } catch {
+      // The panel still works from the deck/preset scopes if this read fails.
+    }
+  }
+
+  async function savePreset() {
+    if (!preset || !draft) {
       return;
     }
     const learning = parseSteps(draft.learning_steps);
@@ -285,7 +371,6 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
       return;
     }
     const retention = Number(draft.desired_retention);
-    const deckValue = deckRetention.trim();
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -300,24 +385,6 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
         maximum_interval: Number(draft.maximum_interval),
         enable_fuzzing: draft.enable_fuzzing,
       });
-      const nextOverride =
-        deckValue === ""
-          ? null
-          : Math.max(0.01, Math.min(0.99, Number(deckValue) / 100));
-      if (nextOverride !== deck.retention_override) {
-        await client.updateDeck(deck.deck_id, {
-          retention_override: nextOverride,
-        });
-      }
-      const nextPriority = Number(deckPriority);
-      if (
-        Number.isFinite(nextPriority) &&
-        nextPriority !== deck.priority_weight
-      ) {
-        await client.updateDeck(deck.deck_id, {
-          priority_weight: Math.max(0, Math.min(100, nextPriority)),
-        });
-      }
       if (presetOptions && optionDraft) {
         const nextOptions = await client.updatePresetOptions(
           preset.preset_id,
@@ -349,8 +416,108 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
       );
       setMessage(`Saved ${updated.name}.`);
       await load();
+      void refreshTodayLimits();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveDeckSettings() {
+    if (!deck) {
+      return;
+    }
+    const parsedNew = parseOptionalLimit(deckLimits.new_per_day);
+    if (!parsedNew.ok) {
+      setError(parsedNew.error);
+      return;
+    }
+    const parsedReviews = parseOptionalLimit(deckLimits.reviews_per_day);
+    if (!parsedReviews.ok) {
+      setError(parsedReviews.error);
+      return;
+    }
+    const retentionText = deckRetention.trim();
+    const retention =
+      retentionText === ""
+        ? null
+        : Math.max(0.01, Math.min(0.99, Number(retentionText) / 100));
+    if (retention !== null && !Number.isFinite(retention)) {
+      setError("Retention override must be a number between 1 and 99.");
+      return;
+    }
+    const priority = Number(deckPriority);
+    if (!Number.isFinite(priority)) {
+      setError("Priority weight must be a number between 0 and 100.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const updated = await client.updateDeck(deck.deck_id, {
+        new_per_day: parsedNew.value,
+        reviews_per_day: parsedReviews.value,
+        retention_override: retention,
+        priority_weight: Math.max(0, Math.min(100, priority)),
+      });
+      setDeckLimits(deckDraftFrom(updated));
+      setDeckRetention(
+        updated.retention_override === null
+          ? ""
+          : String(Math.round(updated.retention_override * 100)),
+      );
+      setDeckPriority(String(updated.priority_weight));
+      setDeckSettingsDirty(false);
+      setMessage("Saved deck settings.");
+      events.emit("decks.changed", {});
+      await load();
+      void refreshTodayLimits();
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not save deck settings.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveTodayLimits() {
+    if (!deck) {
+      return;
+    }
+    const parsedNew = parseOptionalLimit(todayLimits.new_per_day);
+    if (!parsedNew.ok) {
+      setError(parsedNew.error);
+      return;
+    }
+    const parsedReviews = parseOptionalLimit(todayLimits.reviews_per_day);
+    if (!parsedReviews.ok) {
+      setError(parsedReviews.error);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const limits = await client.setDeckTodayLimits(deck.deck_id, {
+        new_per_day: parsedNew.value,
+        reviews_per_day: parsedReviews.value,
+      });
+      setTodayState(limits);
+      setTodayLimits(todayDraftFrom(limits));
+      setTodayLimitsDirty(false);
+      setMessage(
+        parsedNew.value === null && parsedReviews.value === null
+          ? "Cleared today's limits."
+          : "Saved today's limits.",
+      );
+      events.emit("decks.changed", {});
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not save today's limits.",
+      );
     } finally {
       setBusy(false);
     }
@@ -459,7 +626,7 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
     }
     setBusy(true);
     try {
-      await save();
+      await savePreset();
       for (const id of descendants) {
         await client.updateDeck(id, { preset_id: preset.preset_id });
       }
@@ -563,8 +730,12 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
               </option>
             ))}
           </select>
-          <button type="button" onClick={() => void save()} disabled={busy || !draft}>
-            Save
+          <button
+            type="button"
+            onClick={() => void savePreset()}
+            disabled={busy || !draft}
+          >
+            Save preset
           </button>
           <HelpButton
             topic="decks"
@@ -605,42 +776,185 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
         <section className={styles.card}>
           <h2>Daily Limits</h2>
           <div className={styles.scopeTabs} role="tablist" aria-label="Daily limit scope">
-            <button type="button" role="tab" aria-selected="true" className={styles.scopeActive}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={limitScope === "preset"}
+              className={limitScope === "preset" ? styles.scopeActive : undefined}
+              onClick={() => setLimitScope("preset")}
+            >
               Preset
             </button>
-            <button type="button" role="tab" aria-selected="false" disabled title="Per-deck limits are planned">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={limitScope === "deck"}
+              className={limitScope === "deck" ? styles.scopeActive : undefined}
+              onClick={() => setLimitScope("deck")}
+            >
               This deck
             </button>
-            <button type="button" role="tab" aria-selected="false" disabled title="Today-only limits are planned">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={limitScope === "today"}
+              className={limitScope === "today" ? styles.scopeActive : undefined}
+              onClick={() => setLimitScope("today")}
+            >
               Today only
             </button>
           </div>
-          <label className={styles.row}>
-            <span>New cards/day</span>
-            <input
-              type="number"
-              min={0}
-              value={draft?.new_per_day ?? ""}
-              onChange={(event) => update("new_per_day", event.target.value)}
-            />
-          </label>
-          <label className={styles.row}>
-            <span>Maximum reviews/day</span>
-            <input
-              type="number"
-              min={0}
-              value={draft?.reviews_per_day ?? ""}
-              onChange={(event) => update("reviews_per_day", event.target.value)}
-            />
-          </label>
-          <label className={styles.checkRow}>
-            <input type="checkbox" disabled />
-            <span>New cards ignore review limit (planned)</span>
-          </label>
-          <label className={styles.checkRow}>
-            <input type="checkbox" disabled />
-            <span>Limits start from top (planned with per-deck limits)</span>
-          </label>
+
+          {limitScope === "preset" ? (
+            <>
+              <label className={styles.row}>
+                <span>New cards/day</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={draft?.new_per_day ?? ""}
+                  onChange={(event) => update("new_per_day", event.target.value)}
+                />
+              </label>
+              <label className={styles.row}>
+                <span>Maximum reviews/day</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={draft?.reviews_per_day ?? ""}
+                  onChange={(event) =>
+                    update("reviews_per_day", event.target.value)
+                  }
+                />
+              </label>
+              <p className={styles.note}>
+                Saving the preset updates every deck that uses it.
+              </p>
+            </>
+          ) : null}
+
+          {limitScope === "deck" ? (
+            <>
+              <label className={styles.row}>
+                <span>New cards/day</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={deckLimits.new_per_day}
+                  placeholder={limitText(deckInheritedLimit("new", deckPreset))}
+                  onChange={(event) => {
+                    setDeckLimits((current) => ({
+                      ...current,
+                      new_per_day: event.target.value,
+                    }));
+                    setDeckSettingsDirty(true);
+                  }}
+                />
+              </label>
+              <label className={styles.row}>
+                <span>Maximum reviews/day</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={deckLimits.reviews_per_day}
+                  placeholder={limitText(
+                    deckInheritedLimit("reviews", deckPreset),
+                  )}
+                  onChange={(event) => {
+                    setDeckLimits((current) => ({
+                      ...current,
+                      reviews_per_day: event.target.value,
+                    }));
+                    setDeckSettingsDirty(true);
+                  }}
+                />
+              </label>
+              <label className={styles.checkRow}>
+                <input type="checkbox" disabled />
+                <span>New cards ignore review limit (planned)</span>
+              </label>
+              <label className={styles.checkRow}>
+                <input type="checkbox" disabled />
+                <span>Limits start from top (planned)</span>
+              </label>
+              <p className={styles.note}>
+                Blank inherits the preset. Applies only to cards directly in
+                this deck.
+              </p>
+              <div className={styles.actions}>
+                <button
+                  type="button"
+                  onClick={() => void saveDeckSettings()}
+                  disabled={busy || !deckSettingsDirty}
+                >
+                  Save deck settings
+                </button>
+              </div>
+            </>
+          ) : null}
+
+          {limitScope === "today" ? (
+            <>
+              <label className={styles.row}>
+                <span>New cards/day</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={todayLimits.new_per_day}
+                  placeholder={limitText(
+                    todayInheritedLimit(todayState, "new") ??
+                      deckInheritedLimit("new", deckPreset),
+                  )}
+                  onChange={(event) => {
+                    setTodayLimits((current) => ({
+                      ...current,
+                      new_per_day: event.target.value,
+                    }));
+                    setTodayLimitsDirty(true);
+                  }}
+                />
+              </label>
+              <label className={styles.row}>
+                <span>Maximum reviews/day</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={todayLimits.reviews_per_day}
+                  placeholder={limitText(
+                    todayInheritedLimit(todayState, "reviews") ??
+                      deckInheritedLimit("reviews", deckPreset),
+                  )}
+                  onChange={(event) => {
+                    setTodayLimits((current) => ({
+                      ...current,
+                      reviews_per_day: event.target.value,
+                    }));
+                    setTodayLimitsDirty(true);
+                  }}
+                />
+              </label>
+              {todayState ? (
+                <p className={styles.note}>
+                  Effective today: {todayState.new_per_day} new/day and{" "}
+                  {todayState.reviews_per_day} reviews/day (
+                  {todayState.new_source} / {todayState.reviews_source}).
+                </p>
+              ) : null}
+              <p className={styles.note}>
+                The day's total cap. It is ignored when the study day advances.
+                Blank means no override.
+              </p>
+              <div className={styles.actions}>
+                <button
+                  type="button"
+                  onClick={() => void saveTodayLimits()}
+                  disabled={busy || !todayLimitsDirty}
+                >
+                  Save today's limits
+                </button>
+              </div>
+            </>
+          ) : null}
         </section>
 
         <section className={styles.card}>
@@ -837,11 +1151,18 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
                 max={99}
                 value={deckRetention}
                 placeholder={draft?.desired_retention ?? "90"}
-                onChange={(event) => setDeckRetention(event.target.value)}
+                onChange={(event) => {
+                  setDeckRetention(event.target.value);
+                  setDeckSettingsDirty(true);
+                }}
               />
               %
             </span>
           </label>
+          <p className={styles.note}>
+            This deck's retention override is saved by Save deck settings in the
+            Daily Limits card.
+          </p>
           <div className={styles.parameters}>
             <span>FSRS parameters</span>
             <code>
@@ -881,11 +1202,15 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
               min={0}
               max={100}
               value={deckPriority}
-              onChange={(event) => setDeckPriority(event.target.value)}
+              onChange={(event) => {
+                setDeckPriority(event.target.value);
+                setDeckSettingsDirty(true);
+              }}
             />
           </label>
           <p className={styles.note}>
-            A session scoped to one deck multiplies every card’s 1–5 priority by
+            Saved by Save deck settings in the Daily Limits card. A session
+            scoped to one deck multiplies every card’s 1–5 priority by
             the first-level subdeck weight containing it (50 is neutral). The
             selected deck’s own weight is not used. Filtered sets that span
             decks order by explicit card priority only.

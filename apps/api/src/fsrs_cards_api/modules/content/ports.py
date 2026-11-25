@@ -15,6 +15,7 @@ from typing import Any, Protocol, Self
 from uuid import UUID
 
 from fsrs_core.kernel.ids import CardId, UserId
+from fsrs_core.kernel.study_day import StudyDay
 from fsrs_core.ports.repositories import (
     CardRepository,
     PresetRepository,
@@ -23,6 +24,7 @@ from fsrs_core.ports.repositories import (
 )
 
 from .browser_settings import BrowserSettings
+from .daily_limits import DeckTodayLimits
 from .models import (
     BrowserAggregateCounts,
     BrowserRecord,
@@ -168,6 +170,22 @@ class DeckRepository(Protocol):
     def count_active_children(self, user_id: UserId, deck_id: UUID) -> int: ...
 
     def max_position(self, user_id: UserId, parent_id: UUID | None) -> int: ...
+
+    def today_limits(
+        self,
+        user_id: UserId,
+        deck_ids: Collection[UUID],
+        study_day: StudyDay,
+    ) -> Mapping[UUID, DeckTodayLimits]: ...
+
+    def set_today_limits(self, user_id: UserId, limits: DeckTodayLimits) -> None: ...
+
+    def delete_today_limits(
+        self,
+        user_id: UserId,
+        deck_id: UUID,
+        study_day: StudyDay,
+    ) -> bool: ...
 
 
 class NoteRepository(Protocol):

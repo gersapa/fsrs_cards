@@ -32,6 +32,7 @@ from fsrs_cards_api.infrastructure.content.models import (
     card_definitions,
     card_priorities,
     card_templates,
+    deck_daily_limits_today,
     decks,
     group_members,
     groups,
@@ -91,7 +92,7 @@ from fsrs_cards_api.modules.import_export.errors import (
 )
 
 FORMAT_VERSION = 1
-LIBRARY_SCHEMA_VERSION = 9
+LIBRARY_SCHEMA_VERSION = 10
 
 
 def _instant(value: datetime | None) -> str | None:
@@ -310,6 +311,9 @@ def _deck_dict(deck: Deck) -> dict[str, Any]:
         "name": deck.name,
         "preset_id": str(deck.preset_id),
         "retention_override": deck.retention_override,
+        "priority_weight": deck.priority_weight,
+        "new_per_day": deck.new_per_day,
+        "reviews_per_day": deck.reviews_per_day,
         "position": deck.position,
         "deleted_at": _instant(deck.deleted_at),
         "created_at": _instant(deck.created_at),
@@ -828,6 +832,11 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
         raise LibraryNotEmpty()
 
     # Only bootstrap defaults remain; replace them with the imported library.
+    session.execute(
+        delete(deck_daily_limits_today).where(
+            deck_daily_limits_today.c.user_id == user_id
+        )
+    )
     session.execute(delete(decks).where(decks.c.user_id == user_id))
     session.execute(delete(user_settings).where(user_settings.c.user_id == user_id))
     session.execute(delete(presets).where(presets.c.user_id == user_id))
@@ -961,6 +970,9 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
                     name=data["name"],
                     preset_id=_uuid(data["preset_id"]),
                     retention_override=data.get("retention_override"),
+                    priority_weight=int(data.get("priority_weight", 50)),
+                    new_per_day=data.get("new_per_day"),
+                    reviews_per_day=data.get("reviews_per_day"),
                     position=int(data["position"]),
                     deleted_at=_parse_instant(data.get("deleted_at")),
                     created_at=_parse_instant(data["created_at"]),

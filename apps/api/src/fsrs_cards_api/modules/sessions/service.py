@@ -16,6 +16,7 @@ from fsrs_core.kernel.ids import CardId, UserId
 from fsrs_core.kernel.study_calendar import StudyCalendar
 from fsrs_core.kernel.study_day import StudyDay
 
+from fsrs_cards_api.modules.content.daily_limits import resolve_deck_limits
 from fsrs_cards_api.modules.content.errors import DeckNotFound
 from fsrs_cards_api.modules.content.models import CardFilter, Deck
 from fsrs_cards_api.modules.content.service import ContentService
@@ -75,6 +76,12 @@ class _PlanInputs:
     card_ids: frozenset[CardId]
     excluded_ids: frozenset[UUID]
     branch_weights: Mapping[UUID, int]
+
+
+@dataclass(slots=True)
+class _DeckBudget:
+    new_remaining: int
+    review_remaining: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,6 +231,41 @@ class SessionService:
             branch_weights=branch_weights,
         )
 
+    def _deck_budgets(
+        self,
+        uow: SessionUnitOfWork,
+        user_id: UserId,
+        day: StudyDay,
+    ) -> dict[UUID, _DeckBudget]:
+        """Remaining new/review slots per immediate deck for the study day."""
+        decks = list(uow.decks.list_for_user(user_id))
+        presets = {
+            UUID(str(preset.id)): preset
+            for preset in uow.presets.list_for_user(user_id)
+        }
+        today = uow.decks.today_limits(
+            user_id,
+            tuple(deck.id for deck in decks),
+            day,
+        )
+        limits = resolve_deck_limits(decks, presets, today, day)
+        used = cast(
+            SessionReviewLogRepository,
+            uow.review_logs,
+        ).count_daily_slots_by_deck(
+            user_id,
+            study_day=day,
+            deck_ids=tuple(limits),
+        )
+        budgets: dict[UUID, _DeckBudget] = {}
+        for deck_id, limit in limits.items():
+            new_used, review_used = used.get(deck_id, (0, 0))
+            budgets[deck_id] = _DeckBudget(
+                new_remaining=max(0, limit.new_per_day - new_used),
+                review_remaining=max(0, limit.reviews_per_day - review_used),
+            )
+        return budgets
+
     def _due_candidates(
         self,
         uow: SessionUnitOfWork,
@@ -236,31 +278,14 @@ class SessionService:
         review_due_before: datetime,
         inputs: _PlanInputs,
     ) -> list[QueueCandidate]:
-        picked: list[
-            tuple[Card, Literal["learning", "review", "new"]]
-        ] = []
         if not inputs.card_ids:
             return []
         scope_ids = inputs.card_ids
         excluded_ids = inputs.excluded_ids
+        fetched: list[
+            tuple[Card, Literal["learning", "review", "new"]]
+        ] = []
         for preset in uow.presets.list_for_user(user_id):
-            new_used = uow.review_logs.count_new_introduced(
-                user_id,
-                preset_id=preset.id,
-                study_day=day,
-            )
-            review_used = uow.review_logs.count_reviews(
-                user_id,
-                preset_id=preset.id,
-                study_day=day,
-            )
-            new_cap = max(0, preset.limits.new_per_day - new_used)
-            review_cap = max(0, preset.limits.reviews_per_day - review_used)
-            if settings.new_limit is not None:
-                new_cap = min(new_cap, settings.new_limit)
-            if settings.review_limit is not None:
-                review_cap = min(review_cap, settings.review_limit)
-
             learning = uow.cards.list_due_cards(
                 user_id,
                 now_utc=now,
@@ -268,46 +293,83 @@ class SessionService:
                 preset_id=preset.id,
                 limit=_QUEUE_FETCH_LIMIT,
             )
-            picked.extend(
+            fetched.extend(
                 (card, "learning")
                 for card in learning
                 if card.id in scope_ids and card.id not in excluded_ids
             )
 
-            if review_cap > 0:
-                # REVIEW cards are due for their whole study day: fsrs_core
-                # keeps the review's original time of day, but the scheduler's
-                # unit is the study day (apply_due_policy clamps to it) and a
-                # same-day review uses the same elapsed study days. LEARNING
-                # and RELEARNING steps stay minute-level and use ``now``.
-                reviews = uow.cards.list_due_cards(
-                    user_id,
-                    now_utc=review_due_before,
-                    states=(State.REVIEW,),
-                    preset_id=preset.id,
-                    limit=_QUEUE_FETCH_LIMIT,
-                )
-                selected = [
-                    card
-                    for card in reviews
-                    if card.id in scope_ids
-                    and card.id not in excluded_ids
-                ][:review_cap]
-                picked.extend((card, "review") for card in selected)
+            # REVIEW cards are due for their whole study day: fsrs_core keeps
+            # the review's original time of day, but the scheduler's unit is
+            # the study day (apply_due_policy clamps to it) and a same-day
+            # review uses the same elapsed study days. LEARNING and RELEARNING
+            # steps stay minute-level and use ``now``.
+            reviews = uow.cards.list_due_cards(
+                user_id,
+                now_utc=review_due_before,
+                states=(State.REVIEW,),
+                preset_id=preset.id,
+                limit=_QUEUE_FETCH_LIMIT,
+            )
+            fetched.extend(
+                (card, "review")
+                for card in reviews
+                if card.id in scope_ids and card.id not in excluded_ids
+            )
 
-            if scope.include_new and new_cap > 0:
+            if scope.include_new:
                 new_cards = uow.cards.list_new_cards(
                     user_id,
                     preset_id=preset.id,
                     limit=_QUEUE_FETCH_LIMIT,
                 )
-                selected_new = [
-                    card
+                fetched.extend(
+                    (card, "new")
                     for card in new_cards
-                    if card.id in scope_ids
-                    and card.id not in excluded_ids
-                ][:new_cap]
-                picked.extend((card, "new") for card in selected_new)
+                    if card.id in scope_ids and card.id not in excluded_ids
+                )
+
+        budgets = self._deck_budgets(uow, user_id, day)
+        deck_map = (
+            uow.card_definitions.card_deck_map(
+                user_id,
+                tuple(card.id for card, _category in fetched),
+            )
+            if fetched
+            else {}
+        )
+        review_left = settings.review_limit
+        new_left = settings.new_limit
+        picked: list[
+            tuple[Card, Literal["learning", "review", "new"]]
+        ] = []
+        for card, category in fetched:
+            if category == "learning":
+                # Learning and relearning reviews bypass daily limits.
+                picked.append((card, category))
+                continue
+            deck_id = deck_map.get(card.id)
+            budget = budgets.get(deck_id) if deck_id is not None else None
+            if category == "review":
+                if review_left is not None and review_left <= 0:
+                    continue
+                if budget is not None:
+                    if budget.review_remaining <= 0:
+                        continue
+                    budget.review_remaining -= 1
+                picked.append((card, category))
+                if review_left is not None:
+                    review_left -= 1
+            else:
+                if new_left is not None and new_left <= 0:
+                    continue
+                if budget is not None:
+                    if budget.new_remaining <= 0:
+                        continue
+                    budget.new_remaining -= 1
+                picked.append((card, category))
+                if new_left is not None:
+                    new_left -= 1
         priorities = uow.priorities.get_many(
             user_id,
             [card.id for card, _category in picked],
@@ -1331,15 +1393,9 @@ class SessionService:
                 return None
 
             for preset in presets:
-                review_used = uow.review_logs.count_reviews(
-                    user_id,
-                    preset_id=preset.id,
-                    study_day=day,
-                )
-                allowances[preset.id] = max(
-                    0,
-                    preset.limits.reviews_per_day - review_used,
-                )
+                # Per-deck limits are applied to the candidate pool below, so
+                # the allocator itself sees no preset budget.
+                allowances[preset.id] = 1_000_000
                 reviews = uow.cards.list_due_cards(
                     user_id,
                     now_utc=review_due_before,
@@ -1366,6 +1422,38 @@ class SessionService:
                     bucket_id = bucket_for(card)
                     if bucket_id is not None:
                         learning_by_bucket[bucket_id].append(card)
+
+            budgets = self._deck_budgets(uow, user_id, day)
+            review_cards = [
+                card
+                for bucket_cards in due_by_bucket.values()
+                for cards in bucket_cards.values()
+                for card in cards
+            ]
+            deck_map = (
+                uow.card_definitions.card_deck_map(
+                    user_id,
+                    tuple(card.id for card in review_cards),
+                )
+                if review_cards
+                else {}
+            )
+            for bucket_cards in due_by_bucket.values():
+                for preset_id, cards in bucket_cards.items():
+                    kept: list[Card] = []
+                    for card in cards:
+                        card_deck_id = deck_map.get(card.id)
+                        budget = (
+                            budgets.get(card_deck_id)
+                            if card_deck_id is not None
+                            else None
+                        )
+                        if budget is not None:
+                            if budget.review_remaining <= 0:
+                                continue
+                            budget.review_remaining -= 1
+                        kept.append(card)
+                    bucket_cards[preset_id] = kept
 
             buckets = [
                 WeightedBucket(
@@ -1520,6 +1608,18 @@ class SessionService:
 
         candidates = learning_candidates + review_candidates
         ordered_all = order_candidates(candidates, command.settings, seed)
+        review_limit = command.settings.review_limit
+        if review_limit is not None:
+            kept_candidates: list[QueueCandidate] = []
+            reviews_kept = 0
+            for candidate in ordered_all:
+                if candidate.category == "review":
+                    if reviews_kept >= review_limit:
+                        continue
+                    reviews_kept += 1
+                kept_candidates.append(candidate)
+            ordered_all = kept_candidates
+            coverage["weighted"] = reviews_kept
         ordered = ordered_all + ahead_candidates
         if not ordered:
             raise EmptySessionScope()

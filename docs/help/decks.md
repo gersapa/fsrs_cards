@@ -74,11 +74,19 @@ cards.
 ## Deck options
 
 **Options** opens the deck's preset and limit panel. The top bar selects the
-preset, saves changes, and offers **Add preset**, **Clone preset**, **Rename
+preset, saves the preset, and offers **Add preset**, **Clone preset**, **Rename
 preset**, **Remove preset**, and **Save to all subdecks**. Presets are shared:
 saving a preset updates every deck that uses it. The sections are Daily Limits,
 New Cards, Lapses, Display Order, FSRS, Priority, Burying, Timers and Auto
 Advance, Advanced, Audio, and Easy Days. The panel's **?** opens this page.
+
+**Daily Limits** has three scopes. **Preset** edits the shared preset limits and
+is saved by **Save preset**. **This deck** sets persistent overrides for just
+this deck (blank inherits the preset) and saves this deck's limits together with
+its retention override and priority through **Save deck settings**. **Today
+only** sets a total cap for the current study day only; it is ignored when the
+study day advances, and **Save today's limits** saves or clears it. Limits apply
+to each card's own deck; a parent deck's limit does not cap its subdecks.
 
 ## Deck summary
 

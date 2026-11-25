@@ -219,7 +219,7 @@ def test_weighted_includes_learning_outside_the_allocation(
     assert state.items[0].card.id == learning_id
 
 
-def test_shared_preset_allowance_caps_weighted_selection(
+def test_shared_preset_allowance_applies_per_deck_to_weighted_selection(
     context: AppContext,
     content: ContentService,
     user: object,
@@ -246,11 +246,12 @@ def test_shared_preset_allowance_caps_weighted_selection(
         weights={deck_a.id: 500, deck_b.id: 500},
     )
     coverage = state.session.coverage_json
-    assert coverage["effective_target"] == 3
-    assert coverage["allocated"] == 3
-    assert coverage["unallocated"] == 7
-    assert state.counts.planned == 3
-    assert sum(item["allocated"] for item in coverage["decks"]) == 3
+    # Each deck gets its own three-review allowance, so six are available.
+    assert coverage["effective_target"] == 6
+    assert coverage["allocated"] == 6
+    assert coverage["unallocated"] == 4
+    assert state.counts.planned == 6
+    assert sum(item["allocated"] for item in coverage["decks"]) == 6
 
 
 def test_weighted_validation(

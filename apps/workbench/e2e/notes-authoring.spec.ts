@@ -190,11 +190,11 @@ test("a deck row highlights without opening notes and its menu opens deck option
   await expect(options.getByLabel("Preset", { exact: true })).toBeVisible();
   const newPerDay = options.getByLabel("New cards/day");
   await newPerDay.fill("25");
-  await options.getByRole("button", { name: "Save", exact: true }).click();
+  await options.getByRole("button", { name: "Save preset", exact: true }).click();
   await expect(options.getByText(/Saved/)).toBeVisible();
   await expect(newPerDay).toHaveValue("25");
   await newPerDay.fill("20");
-  await options.getByRole("button", { name: "Save", exact: true }).click();
+  await options.getByRole("button", { name: "Save preset", exact: true }).click();
   await expect(newPerDay).toHaveValue("20");
 
   await page.reload();

@@ -45,7 +45,7 @@ Review submission (`ReviewService.submit`) runs in one UnitOfWork:
 4. optional optimistic-version check;
 5. resolve effective retention (card → deck → preset);
 6. compute study/engine elapsed days;
-7. claim a NEW/REVIEW daily slot keyed by the stored study day;
+7. claim the card’s deck NEW/REVIEW daily slot keyed by the stored study day;
 8. call the FSRS engine;
 9. apply the due policy;
 10. save the card with compare-and-set and append the log;
@@ -71,6 +71,21 @@ Rules the app must not break:
   `Scheduler.reschedule_card`. `PyFsrsEngine` (now the Rust engine) and `RustOptimizer`
   live inside `fsrs-full`; the app receives them through ports.
 - Do not increment versions by hand; `save(expected_version=...)` owns that.
+
+### Daily limits (ADR 0196)
+
+- Limits apply to each card’s **immediate deck**. Precedence is today-only override → deck
+  override → the deck’s preset limit, resolved per field. There is no limit inheritance down
+  the deck tree.
+- `deck_daily_limits_today` stores today-only caps with the stored `study_day`; rows are
+  ignored once the day advances and are never part of a library archive.
+- Normal, stream, and weighted planning caps each deck’s candidate pool by its remaining
+  budget; learning and relearning cards stay uncapped. The session `new_limit`/`review_limit`
+  overrides are one total across the plan, not once per deck.
+- Filtered and ahead reviews stay outside new/review allowances (ADR 0018).
+- The submit claim receives the card’s deck scope and effective limits, counts that deck’s
+  stored-day logs (excluding ahead/filtered), and raises `DailyLimitExceeded` with the
+  deck/today limit. The sibling scheduler is unchanged.
 
 ### Preset optimization
 
@@ -159,7 +174,7 @@ Ordinary review is sessionless:
   card selection, combined by intersection over active content definitions.
 - The app’s `SessionQueueService` builds candidates from
   `CardRepository.list_due_cards`/`list_new_cards`, filters them through the content scope,
-  applies per-preset new/review allowances and session overrides (unless filtered), then
+  applies per-deck new/review allowances and session overrides (unless filtered), then
   orders them with pure functions. `QueueService.get_counts`/`get_queue` are not used.
 - Category order A (learning → review → new) or B (learning → merged review/new);
   priority-first (priority 5 first) or due-first; learning always stays ordered first.

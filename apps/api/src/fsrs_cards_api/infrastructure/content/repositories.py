@@ -5,11 +5,12 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import date, datetime
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 from fsrs_core.kernel.enums import State
 from fsrs_core.kernel.ids import CardId, UserId
+from fsrs_core.kernel.study_day import StudyDay
 from sqlalchemy import and_, case, delete, false, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -20,6 +21,7 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.errors import (
 )
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards, review_logs
 from fsrs_cards_api.modules.content.browser_settings import BrowserSettings
+from fsrs_cards_api.modules.content.daily_limits import DeckTodayLimits
 from fsrs_cards_api.modules.content.deletion import TEMPLATE
 from fsrs_cards_api.modules.content.errors import (
     ContentError,
@@ -96,6 +98,7 @@ from .models import (
     card_schedule_changes,
     card_suspensions,
     card_templates,
+    deck_daily_limits_today,
     decks,
     group_members,
     groups,
@@ -752,6 +755,68 @@ class SqlDeckRepository:
             )
         ).scalar_one_or_none()
         return -1 if value is None else int(value)
+
+    def today_limits(
+        self,
+        user_id: UserId,
+        deck_ids: Collection[UUID],
+        study_day: StudyDay,
+    ) -> Mapping[UUID, DeckTodayLimits]:
+        if not deck_ids:
+            return {}
+        rows = self._session.execute(
+            select(deck_daily_limits_today).where(
+                deck_daily_limits_today.c.user_id == user_id,
+                deck_daily_limits_today.c.deck_id.in_(tuple(deck_ids)),
+                deck_daily_limits_today.c.study_day == study_day.value,
+            )
+        ).mappings()
+        return {
+            row["deck_id"]: DeckTodayLimits(
+                deck_id=row["deck_id"],
+                study_day=study_day,
+                new_per_day=row["new_per_day"],
+                reviews_per_day=row["reviews_per_day"],
+                updated_at=row["updated_at"],
+            )
+            for row in rows
+        }
+
+    def set_today_limits(self, user_id: UserId, limits: DeckTodayLimits) -> None:
+        self._session.execute(
+            delete(deck_daily_limits_today).where(
+                deck_daily_limits_today.c.user_id == user_id,
+                deck_daily_limits_today.c.deck_id == limits.deck_id,
+                deck_daily_limits_today.c.study_day == limits.study_day.value,
+            )
+        )
+        if limits.new_per_day is None and limits.reviews_per_day is None:
+            return
+        self._session.execute(
+            insert(deck_daily_limits_today).values(
+                user_id=user_id,
+                deck_id=limits.deck_id,
+                study_day=limits.study_day.value,
+                new_per_day=limits.new_per_day,
+                reviews_per_day=limits.reviews_per_day,
+                updated_at=limits.updated_at,
+            )
+        )
+
+    def delete_today_limits(
+        self,
+        user_id: UserId,
+        deck_id: UUID,
+        study_day: StudyDay,
+    ) -> bool:
+        result = self._session.execute(
+            delete(deck_daily_limits_today).where(
+                deck_daily_limits_today.c.user_id == user_id,
+                deck_daily_limits_today.c.deck_id == deck_id,
+                deck_daily_limits_today.c.study_day == study_day.value,
+            )
+        )
+        return int(cast(Any, result).rowcount) > 0
 
 
 class SqlNoteRepository:

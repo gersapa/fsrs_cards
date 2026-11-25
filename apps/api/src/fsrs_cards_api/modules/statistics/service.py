@@ -341,17 +341,27 @@ def _collection_done(
 ) -> tuple[int | None, date | None]:
     """Estimate finishing every due card using the collection's daily limits.
 
-    Decks that share a preset contribute that preset's limits once. A zero
-    limit with cards waiting is treated as unknown, matching Deck Summary.
+    Daily limits are per deck: every deck contributes its own persistent
+    override or its preset's limits, even when several decks share a preset. A
+    zero limit with cards waiting is treated as unknown, matching Deck Summary.
     """
-    used = {UUID(str(deck.preset_id)) for deck in decks}
-    capacities = [
-        preset for preset in presets if UUID(str(preset.id)) in used
-    ]
-    new_per_day = sum(preset.limits.new_per_day for preset in capacities)
-    review_per_day = sum(
-        preset.limits.reviews_per_day for preset in capacities
-    )
+    preset_by_id = {UUID(str(preset.id)): preset for preset in presets}
+    new_per_day = 0
+    review_per_day = 0
+    for deck in decks:
+        preset = preset_by_id.get(UUID(str(deck.preset_id)))
+        if preset is None:
+            continue
+        new_per_day += (
+            deck.new_per_day
+            if deck.new_per_day is not None
+            else preset.limits.new_per_day
+        )
+        review_per_day += (
+            deck.reviews_per_day
+            if deck.reviews_per_day is not None
+            else preset.limits.reviews_per_day
+        )
     if (counts.new > 0 and new_per_day <= 0) or (
         counts.review > 0 and review_per_day <= 0
     ):

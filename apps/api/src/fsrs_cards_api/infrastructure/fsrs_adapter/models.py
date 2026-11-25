@@ -239,6 +239,12 @@ Index(
     review_logs.c.state_before,
     review_logs.c.rating,
 )
+Index(
+    "ix_review_logs_user_id_study_day_state_before",
+    review_logs.c.user_id,
+    review_logs.c.study_day,
+    review_logs.c.state_before,
+)
 
 user_settings = Table(
     "user_settings",

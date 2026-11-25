@@ -14,6 +14,7 @@ from fsrs_core.kernel.ids import UserId
 from fsrs_cards_api.modules.content.browser_settings import (
     BrowserSettingsPatch,
 )
+from fsrs_cards_api.modules.content.daily_limits import DeckDailyLimits
 from fsrs_cards_api.modules.content.errors import InvalidSearch
 from fsrs_cards_api.modules.content.models import (
     BrowserPage,
@@ -57,10 +58,13 @@ from fsrs_cards_api.modules.content.schemas import (
     CardRetentionOut,
     CardRetentionUpdateSchema,
     CardSuspensionOut,
+    DailyLimitScopeOut,
     DeckCountsOut,
     DeckCreateSchema,
+    DeckDailyLimitsOut,
     DeckMoveSchema,
     DeckOut,
+    DeckTodayLimitsUpdateSchema,
     DeckUpdateSchema,
     GroupCreateSchema,
     GroupMembersUpdateSchema,
@@ -133,9 +137,34 @@ def _deck_out(deck: Deck) -> DeckOut:
         preset_id=deck.preset_id,
         retention_override=deck.retention_override,
         priority_weight=deck.priority_weight,
+        new_per_day=deck.new_per_day,
+        reviews_per_day=deck.reviews_per_day,
         position=deck.position,
         created_at=deck.created_at,
         updated_at=deck.updated_at,
+    )
+
+
+def _daily_limits_out(limits: DeckDailyLimits) -> DeckDailyLimitsOut:
+    return DeckDailyLimitsOut(
+        deck_id=limits.deck_id,
+        study_day=limits.study_day.value,
+        new_per_day=limits.new_per_day,
+        reviews_per_day=limits.reviews_per_day,
+        new_source=limits.new_source,
+        reviews_source=limits.reviews_source,
+        today=DailyLimitScopeOut(
+            new_per_day=limits.today_new_per_day,
+            reviews_per_day=limits.today_reviews_per_day,
+        ),
+        deck=DailyLimitScopeOut(
+            new_per_day=limits.deck_new_per_day,
+            reviews_per_day=limits.deck_reviews_per_day,
+        ),
+        preset=DailyLimitScopeOut(
+            new_per_day=limits.preset_new_per_day,
+            reviews_per_day=limits.preset_reviews_per_day,
+        ),
     )
 
 
@@ -601,6 +630,8 @@ def create_deck(
         parent_id=payload.parent_id,
         retention_override=payload.retention_override,
         priority_weight=payload.priority_weight,
+        new_per_day=payload.new_per_day,
+        reviews_per_day=payload.reviews_per_day,
         position=payload.position,
     )
     return _deck_out(deck)
@@ -623,9 +654,52 @@ def update_deck(
         retention_override=payload.retention_override,
         change_retention="retention_override" in payload.model_fields_set,
         priority_weight=payload.priority_weight,
+        new_per_day=payload.new_per_day,
+        change_new_per_day="new_per_day" in payload.model_fields_set,
+        reviews_per_day=payload.reviews_per_day,
+        change_reviews_per_day="reviews_per_day" in payload.model_fields_set,
         position=payload.position,
     )
     return _deck_out(deck)
+
+
+@router.get("/decks/{deck_id}/daily-limits/today", response_model=DeckDailyLimitsOut)
+def get_deck_today_limits(
+    deck_id: UUID,
+    user: UserDep,
+    service: ServiceDep,
+) -> DeckDailyLimitsOut:
+    return _daily_limits_out(service.get_deck_today_limits(user, deck_id))
+
+
+@router.put("/decks/{deck_id}/daily-limits/today", response_model=DeckDailyLimitsOut)
+def set_deck_today_limits(
+    deck_id: UUID,
+    payload: DeckTodayLimitsUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> DeckDailyLimitsOut:
+    return _daily_limits_out(
+        service.set_deck_today_limits(
+            user,
+            deck_id,
+            new_per_day=payload.new_per_day,
+            reviews_per_day=payload.reviews_per_day,
+        )
+    )
+
+
+@router.delete(
+    "/decks/{deck_id}/daily-limits/today",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def clear_deck_today_limits(
+    deck_id: UUID,
+    user: UserDep,
+    service: ServiceDep,
+) -> Response:
+    service.clear_deck_today_limits(user, deck_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/decks/{deck_id}/move", response_model=DeckOut)
