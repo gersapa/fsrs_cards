@@ -145,9 +145,25 @@ test("the back repeats the front only when the template uses FrontSide", async (
   await openDeckReview(page, deckName);
   const review = page.getByTestId("review-panel");
   await expect(review.getByText(front)).toBeVisible();
+  const frontStyle = await review
+    .getByText(front)
+    .first()
+    .evaluate((element) => ({
+      size: getComputedStyle(element).fontSize,
+      align: getComputedStyle(element).textAlign,
+    }));
   await review.getByRole("button", { name: "Show answer" }).click();
   await expect(review.getByText(front)).toBeVisible();
   await expect(review.getByText(`Repeated back ${suffix}`)).toBeVisible();
+  const backStyle = await review
+    .getByText(`Repeated back ${suffix}`)
+    .first()
+    .evaluate((element) => ({
+      size: getComputedStyle(element).fontSize,
+      align: getComputedStyle(element).textAlign,
+    }));
+  expect(backStyle).toEqual(frontStyle);
+  expect(backStyle.align).toBe("left");
 });
 
 test("the cloze back reveals the text once without repeating the question", async ({

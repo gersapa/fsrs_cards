@@ -57,7 +57,7 @@ test("the summary appears first and its Next card opens the first front", async 
   await expect(review.getByText(front)).toBeVisible();
 });
 
-test("Escape cancels an unrated repetition from either side", async ({
+test("Escape opens the summary from the front and cancels the answer side", async ({
   page,
   request,
 }) => {
@@ -74,19 +74,32 @@ test("Escape cancels an unrated repetition from either side", async ({
   const review = page.getByTestId("review-panel");
   await expect(review.getByText(front)).toBeVisible();
 
-  // Question side: Escape restarts it; it does not open the summary.
+  // Question side: Escape returns to the pre-flight summary.
   await page.keyboard.press("Escape");
+  const summary = review.getByTestId("review-summary");
+  await expect(summary).toBeVisible();
+  await expect(
+    review.getByRole("button", { name: "Show answer" }),
+  ).toHaveCount(0);
+  // Next card opens a fresh front for the same card.
+  await summary.getByTestId("review-summary-next").click();
   await expect(review.getByText(front)).toBeVisible();
-  await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
-  await expect(review.getByTestId("review-summary")).toHaveCount(0);
+  await expect(
+    review.getByRole("button", { name: "Show answer" }),
+  ).toBeVisible();
+  await expect(summary).toHaveCount(0);
 
-  // Answer side: Escape cancels the repetition and returns to the question side.
+  // Answer side: Escape cancels the repetition back to the question side
+  // without opening the summary.
   await review.getByRole("button", { name: "Show answer" }).click();
   await expect(review.getByRole("button", { name: /Good/ })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
+  await expect(
+    review.getByRole("button", { name: "Show answer" }),
+  ).toBeVisible();
   await expect(review.getByRole("button", { name: /Good/ })).toHaveCount(0);
   await expect(review.getByText("History answer")).toHaveCount(0);
+  await expect(review.getByTestId("review-summary")).toHaveCount(0);
 
   // No review was logged and no scheduling state was written.
   const history = await request.get(`/v1/cards/${cardId}/history`);
@@ -100,7 +113,6 @@ test("Escape cancels an unrated repetition from either side", async ({
     .getByRole("button", { name: "Settings", exact: true })
     .click();
   await review.getByRole("heading", { name: "Review", exact: true }).click();
-  const summary = review.getByTestId("review-summary");
   await expect(summary).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(summary).toBeVisible();

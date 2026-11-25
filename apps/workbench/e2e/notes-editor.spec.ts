@@ -249,14 +249,22 @@ test("the preview window opens at 80% and scrolls a real-size long card", async 
   expect(Math.abs(box.width - viewport.width * 0.8)).toBeLessThanOrEqual(2);
   expect(Math.abs(box.height - viewport.height * 0.8)).toBeLessThanOrEqual(2);
 
-  // No scaling stage: the card keeps the real review font and scrolls.
+  // No scaling stage: the front and back share the real review face styling.
   await expect(preview.getByTestId("preview-scale-stage")).toHaveCount(0);
+  const questionText = preview.getByText("Long preview question").first();
+  const questionStyle = await questionText.evaluate((element) => ({
+    size: getComputedStyle(element).fontSize,
+    align: getComputedStyle(element).textAlign,
+  }));
   await preview.getByRole("button", { name: "Show answer" }).click();
   await expect(preview).toContainText("Long answer text.");
   const answerText = preview.getByText(/Long answer text\./).first();
-  await expect
-    .poll(async () => answerText.evaluate((element) => getComputedStyle(element).fontSize))
-    .toBe("18px");
+  const answerStyle = await answerText.evaluate((element) => ({
+    size: getComputedStyle(element).fontSize,
+    align: getComputedStyle(element).textAlign,
+  }));
+  expect(answerStyle).toEqual(questionStyle);
+  expect(answerStyle.align).toBe("left");
   await expect
     .poll(async () =>
       preview.locator("article").first().evaluate((element) =>

@@ -55,8 +55,8 @@ import { flagLabel, rememberLastFlag } from "../../shell/flags";
 import { CardActionsMenu } from "./CardActionsMenu";
 import { ReviewSummary } from "./ReviewSummaryCard";
 import {
+  escapeActionFor,
   reviewViewFor,
-  shouldCancelRepetition,
   shouldShowSummaryOnActivation,
 } from "./reviewNavigation";
 import {
@@ -228,6 +228,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // Set when a live queue refresh arrives while the graded pause is showing.
   const queueRefreshPendingRef = useRef(false);
   const [revealed, setRevealed] = useState(false);
+  const revealedRef = useRef(false);
   const [presetOptions, setPresetOptions] = useState<PresetOptionsOut | null>(null);
   const [timerFrozenMs, setTimerFrozenMs] = useState<number | null>(null);
   const [reminder, setReminder] = useState<string | null>(null);
@@ -311,8 +312,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const typedInputRef = useRef<HTMLInputElement | null>(null);
   const itemRef = useRef<ReviewCardView | null>(null);
   // The pre-flight summary is shown on mount, whenever this pane becomes the
-  // active one, and when a new session/scope starts. Escape on the card front
-  // returns here; Escape on the answer side does nothing.
+  // active one, and when a new session/scope starts. Escape on the question
+  // side returns here; Escape on the answer side cancels back to the question
+  // side.
   const [summaryOpen, setSummaryOpen] = useState(true);
   const summaryOpenRef = useRef(true);
   const wasActiveRef = useRef(active === true);
@@ -637,6 +639,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   displayKeyRef.current = displayKey;
   itemRef.current = item;
   summaryOpenRef.current = summaryOpen;
+  revealedRef.current = revealed;
   pendingAdvanceRef.current = pendingAdvance;
   const paused = pendingAdvance !== null;
 
@@ -809,9 +812,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     return () => doc.removeEventListener("keydown", onKeyDown);
   }, [cardInfo]);
 
-  // Escape cancels the current, unrated repetition from either card side and
-  // restarts its question side; nothing is written. It is active-pane only and
-  // lets overlays, the summary, and a grade waiting on Next card keep the key.
+  // Escape on the question side returns to the pre-flight summary; on the
+  // answer side it cancels the repetition back to the question side. Nothing is
+  // written. It is active-pane only and lets overlays, the summary, and a grade
+  // waiting on Next card keep the key.
   useEffect(() => {
     if (!active) {
       return;
@@ -850,7 +854,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       const target = targetNode instanceof HTMLElement ? targetNode : null;
       if (
         target?.closest(
-          "input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu']",
+          "[contenteditable='true'], [role='dialog'], [role='menu']",
         )
       ) {
         return;
@@ -860,18 +864,23 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         return;
       }
       const view = reviewViewFor({ summaryOpen: summaryOpenRef.current });
-      if (
-        busy ||
-        actionBusy ||
-        !shouldCancelRepetition(view, {
-          overlayOpen: false,
-          paused: pendingAdvanceRef.current !== null,
-        })
-      ) {
+      if (busy || actionBusy) {
+        return;
+      }
+      const action = escapeActionFor(view, {
+        overlayOpen: false,
+        paused: pendingAdvanceRef.current !== null,
+        revealed: revealedRef.current,
+      });
+      if (action === "none") {
         return;
       }
       event.preventDefault();
       cancelRepetitionRef.current();
+      if (action === "summary") {
+        summaryOpenRef.current = true;
+        setSummaryOpen(true);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

@@ -7,9 +7,15 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./app/App";
+import {
+  initCardFontScale,
+  installCardFontScaleShortcuts,
+} from "./theme/cardFontScale";
 import { initTheme } from "./theme/theme";
 
 initTheme();
+initCardFontScale();
+installCardFontScaleShortcuts();
 
 const root = document.getElementById("root");
 if (!root) {

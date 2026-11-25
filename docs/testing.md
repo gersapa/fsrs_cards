@@ -230,8 +230,9 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
 - **Optional Next card pause (ADR 0189):** `tests/reviewPreferences.test.ts` covers the off
   default, the versioned key round-trip, boolean-only normalization, malformed storage,
   subscribe/unsubscribe, and a throwing storage that keeps the choice for the mount.
-  `tests/reviewNavigation.test.ts` covers the two-level Escape (card front → summary, with
-  no gate). Playwright `e2e/review-next-card.spec.ts` checks that the default-off flow is
+  `tests/reviewNavigation.test.ts` covers the Escape hierarchy (question side → summary,
+  answer side → question side, summary/overlay/pause → none). Playwright
+  `e2e/review-next-card.spec.ts` checks that the default-off flow is
   unchanged, a Settings change applies to an already-open Review pane without hiding the
   card on screen, a rating leaves the graded card's back on screen until Next card and Next
   shows the following front directly (no hidden-front state, no `review-next-gate`), the
@@ -240,10 +241,11 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   reachable during the pause, the last card of a set pauses too, Space/Enter reveal, rate,
   and advance, the pause wait is excluded from `duration_ms`, no presentation is served
   while the summary is shown, and closing the floating Deck Options window returns to the
-  card. `e2e/review-summary.spec.ts` covers Escape cancelling an unrated repetition from
-  either side without a log (question side restarts, answer side returns to the question
-  side, an answered multiple-choice presentation is re-served), Escape doing nothing on
-  the summary and after a rating, and overlays consuming Escape first.
+  card. `e2e/review-summary.spec.ts` covers Escape opening the pre-flight summary from
+  the question side (Next card returns to a fresh front), cancelling the answer side
+  back to the question side without a log, an answered multiple-choice presentation
+  being re-served, Escape doing nothing on the summary and after a rating, and overlays
+  consuming Escape first.
 - **Keyboard shortcuts:** `tests/keyboardShortcuts.test.ts` covers the grouped active
   bindings (including Alt+B for Bury card), the configured rating keys, and the
   placeholder classification of the card, note, deck/media, and assistant menu actions.
@@ -569,10 +571,15 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   covers the profile-scoped geometry key, profile A/B isolation, malformed values, and the
   unscoped fallback; `tests/floatingWindowStack.test.ts` keeps the topmost-only Escape rule
   (ADR 0127). Playwright `notes-editor.spec.ts` asserts the Preview opens at 80% of the
-  viewport, has no scale stage, keeps the real 18px answer and no transform, scrolls a long
+  viewport, has no scale stage, keeps the front and back at the same 1em base with left
+  alignment, scrolls a long
   card while the card tabs/review bar/Close stay fixed, drags and resizes without exceeding
   80%, restores its position and size on reopen (profile-prefixed key), re-clamps after a
-  viewport shrink, and closes with Escape while returning focus. `browse.spec.ts` checks
+  viewport shrink, and closes with Escape while returning focus. Card text size:
+  `tests/cardFontScale.test.ts` covers the 25%–400% clamp, profile round-trip,
+  detached-root application, 5% steps, and Ctrl/Cmd +/-/0;
+  `e2e/card-font-scale.spec.ts` covers the Appearance slider, live preview scaling,
+  Ctrl/Cmd +/- and wheel, and reload persistence. `browse.spec.ts` checks
   the embedded-editor Preview uses the same 80% floating window and closes with Escape;
   `shell.spec.ts` checks the detached Notes pane opens the Preview inside the popup at 80%
   of the popup viewport and closes only it. `review-deck-options-window.spec.ts` and

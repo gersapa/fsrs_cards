@@ -87,6 +87,10 @@ import {
 import { TemplateSegments } from "../noteTypes/TemplateSegments";
 import { createPlatformAdapter } from "../platform";
 import { registerThemeRoot } from "../theme/theme";
+import {
+  installCardFontScaleShortcuts,
+  registerCardFontRoot,
+} from "../theme/cardFontScale";
 import { ExportMenu, type ExportFormat } from "../shell/ExportMenu";
 import { FlagButton } from "../shell/FlagButton";
 import { rememberLastFlag } from "../shell/flags";
@@ -2066,6 +2070,8 @@ export function NoteEditor({
     const doc = popup.document;
     doc.title = `Fields for ${selectedType.name}`;
     const unregisterTheme = registerThemeRoot(doc.documentElement);
+    const unregisterFont = registerCardFontRoot(doc.documentElement);
+    const uninstallFontShortcuts = installCardFontScaleShortcuts(popup);
     doc.documentElement.classList.add("popout-window");
     for (const node of Array.from(
       document.querySelectorAll('style, link[rel="stylesheet"]'),
@@ -2112,6 +2118,8 @@ export function NoteEditor({
     fieldsPopupRef.current = { window: popup, root };
     popup.addEventListener("beforeunload", () => {
       unregisterTheme();
+      unregisterFont();
+      uninstallFontShortcuts();
       fieldsPopupRef.current = null;
       try {
         root.unmount();
@@ -2141,6 +2149,8 @@ export function NoteEditor({
     const doc = popup.document;
     doc.title = `Card types for ${selectedType.name}`;
     const unregisterTheme = registerThemeRoot(doc.documentElement);
+    const unregisterFont = registerCardFontRoot(doc.documentElement);
+    const uninstallFontShortcuts = installCardFontScaleShortcuts(popup);
     doc.documentElement.classList.add("popout-window");
     for (const node of Array.from(
       document.querySelectorAll('style, link[rel="stylesheet"]'),
@@ -2188,6 +2198,8 @@ export function NoteEditor({
     cardsPopupRef.current = { window: popup, root };
     popup.addEventListener("beforeunload", () => {
       unregisterTheme();
+      unregisterFont();
+      uninstallFontShortcuts();
       cardsPopupRef.current = null;
       try {
         root.unmount();

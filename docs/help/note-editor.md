@@ -49,7 +49,9 @@ The Notes panel is a create/edit window, not a library list.
   rating buttons (or **Show answer**) and the window's **Close** stay fixed at the bottom
   while the card scrolls. It looks exactly like the card during review: the question
   side, the template's answer block, and ratings that only reset the preview (nothing is
-  recorded). **Esc**, ×, and Close dismiss it.
+  recorded). **Esc**, ×, and Close dismiss it. The card text starts at the size set in
+  **Settings → Appearance → Card text size**; **Ctrl/Cmd + +**, **Ctrl/Cmd + -**, and
+  **Ctrl/Cmd + wheel** adjust it, and **Ctrl/Cmd + 0** resets it.
 - **Bottom actions:** Open…, New, Save, Cancel (plus Delete note when
   editing) sit at the right edge of the editor's bottom bar. Save always responds: if the
   note cannot be saved it reports what is missing (for example choose a deck, or mark a

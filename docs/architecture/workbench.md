@@ -915,11 +915,12 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   target/weighted coverage, and the Overview workload estimate when one deck/query scope
   can answer it; card-selection sets read “N cards selected.” The stream summary is
   read-only and creates no session. **Next card** opens the first front directly. Escape
-  cancels the current, unrated repetition from either side (ADR 0194): no review log,
-  scheduling change, or allowance claim; the typed answer, choices, reminder, and clock
-  reset, an answered multiple-choice presentation is re-served, and the same card returns
-  to its question side. Escape on the summary and Escape after a rating (the pause) do
-  nothing. Menus, dialogs, and the floating windows consume Escape first. The summary
+  navigates the hierarchy (ADR 0199): on the question side it returns to the pre-flight
+  summary and abandons the attempt (no review log, scheduling change, or allowance
+  claim; the typed answer, choices, reminder, and clock reset, and the summary's Next
+  card starts a fresh front); on the answer side it cancels the repetition back to the
+  question side (ADR 0194). Escape on the summary and Escape after a rating (the pause)
+  do nothing. Menus, dialogs, and the floating windows consume Escape first. The summary
   reappears whenever the pane is opened or becomes active; session completion keeps the
   stream fallback.
 - **Set progress and reconciliation (Slice 15):** a session header reports **remaining**
@@ -1029,7 +1030,13 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   `src/styles/tokens.css` under `[data-theme]`; the choice is
   profile-local under `fsrs-cards.theme.v1`, applies immediately to the document and every
   registered detached window, follows the operating system for System, and never reaches
-  the backend or the library. Each palette tunes `text-primary`, `text-secondary`, and
+  the backend or the library. Appearance also offers a profile-local **Card text size**
+  from 25% to 400% (default 100%), stored under `fsrs-cards.card-font-scale.v1`. The
+  card faces start at `1em`; `--card-font-scale` multiplies that base, so template CSS
+  can still override it. Ctrl/Cmd + `+`/`-` step the scale by 5%, Ctrl/Cmd + 0 resets it,
+  and Ctrl/Cmd + wheel steps it; a card surface that consumes the wheel or key first
+  (the Media Library grid, an image viewer) wins. The scale reaches Review, both editor
+  previews, the template preview, and detached windows. Each palette tunes `text-primary`, `text-secondary`, and
   `text-muted` to at least WCAG AA (4.5:1) on every surface it is used on, keeps the three
   levels ordered, and provides `--accent-text` for accent-colored text and icons so the
   button accent (`--accent`) can stay a solid background color. Input placeholders follow

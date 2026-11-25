@@ -18,6 +18,11 @@ guide.
 - **Theme** — the color theme. Thirty-two palettes are grouped as Essentials,
   Popular dark, More dark, Popular light, and More light, adapted from popular
   editor and Obsidian themes; each is previewed with its real colors.
+- **Card text size** — the starting size for card text on the front and back,
+  from 25% to 400% (100% is normal). A note type's own CSS still overrides it.
+  The same scale changes with **Ctrl/Cmd + +**, **Ctrl/Cmd + -**, and
+  **Ctrl/Cmd + wheel**; **Ctrl/Cmd + 0** resets it. The choice is stored in the
+  active profile.
 - **Media Library thumbnails** — the thumbnail size used by the Media Library
   browser.
 

@@ -34,6 +34,7 @@ import {
 import type { PanelProps } from "../../shell/types";
 import { AutomationTokensSection } from "./AutomationTokensSection";
 import { BackupsSection } from "./BackupsSection";
+import { CardTypographySettingsSection } from "./CardTypographySettingsSection";
 import { TransferSettingsSection } from "./TransferSettingsSection";
 import { BrowserEditorSettingsSection } from "./BrowserEditorSettingsSection";
 import { BrowserSearchSettingsSection } from "./BrowserSearchSettingsSection";
@@ -86,9 +87,9 @@ const SETTINGS_CATEGORIES = [
   {
     id: "appearance",
     title: "Appearance",
-    summary: "Color theme and visual presentation.",
+    summary: "Color theme, card text size, and visual presentation.",
     help: "settings",
-    helpHint: "Theme and visual presentation settings.",
+    helpHint: "Theme, card text size, and visual presentation settings.",
   },
   {
     id: "study",
@@ -569,6 +570,7 @@ export function SettingsPanel({ instance }: PanelProps) {
 
             <SettingsCategory category={SETTINGS_CATEGORIES[0]}>
               <ThemeSettingsSection />
+              <CardTypographySettingsSection />
               <MediaThumbnailSettingsSection />
             </SettingsCategory>
 

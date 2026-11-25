@@ -74,6 +74,12 @@ import {
 } from "./transferExport";
 import type { PanelInstance, PanelServices, PanelType } from "./types";
 import { registerThemeRoot } from "../theme/theme";
+import {
+  applyCardFontScale,
+  installCardFontScaleShortcuts,
+  loadCardFontScale,
+  registerCardFontRoot,
+} from "../theme/cardFontScale";
 import styles from "./Workbench.module.css";
 
 type DockviewPanelParams = { instance: PanelInstance };
@@ -267,6 +273,9 @@ export function Workbench({
   useEffect(() => {
     setProfileDisplayName(user?.display_name ?? "");
   }, [user?.display_name]);
+  useEffect(() => {
+    applyCardFontScale(loadCardFontScale());
+  }, [user?.user_id]);
   useEffect(() => {
     return services.events.on("profile.renamed", ({ name }) =>
       setProfileDisplayName(name),
@@ -649,9 +658,19 @@ export function Workbench({
         onDidOpen: (event) => {
           const root = event.window.document.documentElement;
           const unregister = registerThemeRoot(root);
-          event.window.addEventListener("beforeunload", unregister, {
-            once: true,
-          });
+          const unregisterFont = registerCardFontRoot(root);
+          const uninstallShortcuts = installCardFontScaleShortcuts(
+            event.window,
+          );
+          event.window.addEventListener(
+            "beforeunload",
+            () => {
+              unregister();
+              unregisterFont();
+              uninstallShortcuts();
+            },
+            { once: true },
+          );
           root.classList.add("popout-window");
         },
       })

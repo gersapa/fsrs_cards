@@ -43,6 +43,9 @@ the counts and a **Next card** button before the first card.
   There is no blank screen between cards. The answer side shows only what the note
   type's back template renders. The stock Basic back templates repeat the question
   through `{{FrontSide}}`; remove it from the template to show only the answer.
+  **Ctrl/Cmd + +**, **Ctrl/Cmd + -**, or **Ctrl/Cmd + wheel** scales the card text
+  (25%–400%); **Ctrl/Cmd + 0** resets it. The starting size is also in
+  **Settings → Appearance → Card text size** and is remembered per profile.
 - **Typed-answer** cards show an input and compare what you type.
 - **Multiple Choice** cards show the options; choose them and select **Show
   answer**.
@@ -65,11 +68,14 @@ undone rating completed is reopened; a session you ended by hand refuses the
 undo. There is no separate undo button; the menu keeps it out of the way so a
 rating is a deliberate action.
 
-Escape cancels the current repetition at any point before you rate — from the
-question side or the answer side. Nothing is logged and the card's scheduling
-does not change; the typed answer, choices, reminder, and timer reset, and the
-same card returns to its question side. An answered multiple-choice card gets
-fresh, shuffled options. After a rating, Escape does nothing (use Undo grade).
+Escape navigates the Review hierarchy. On the question side it returns to the
+pre-flight summary; the attempt is abandoned and nothing is logged. **Next card**
+on that summary opens a fresh front for the same card. On the answer side,
+Escape cancels the repetition and returns to the question side; nothing is
+logged and the card's scheduling does not change; the typed answer, choices,
+reminder, and timer reset, and an answered multiple-choice card gets fresh,
+shuffled options. Escape on the summary and after a rating (the graded pause)
+does nothing. Menus, dialogs, and floating windows consume Escape first.
 
 ## Card actions menu
 

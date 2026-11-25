@@ -1,28 +1,41 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  escapeActionFor,
   reviewViewFor,
-  shouldCancelRepetition,
   shouldShowSummaryOnActivation,
 } from "../src/panels/review/reviewNavigation";
 
+const card = {
+  overlayOpen: false,
+  paused: false,
+  revealed: false,
+};
+
 describe("review navigation", () => {
-  it("cancels an unrated repetition from the card, front or answer side", () => {
-    expect(
-      shouldCancelRepetition("card", { overlayOpen: false, paused: false }),
-    ).toBe(true);
+  it("returns to the summary from the question side", () => {
+    expect(escapeActionFor("card", card)).toBe("summary");
+  });
+
+  it("cancels the answer side back to the question side", () => {
+    expect(escapeActionFor("card", { ...card, revealed: true })).toBe(
+      "cancel",
+    );
   });
 
   it("does nothing on the summary, over an overlay, or after a grade", () => {
+    expect(escapeActionFor("summary", card)).toBe("none");
+    expect(escapeActionFor("card", { ...card, overlayOpen: true })).toBe(
+      "none",
+    );
+    expect(escapeActionFor("card", { ...card, paused: true })).toBe("none");
     expect(
-      shouldCancelRepetition("summary", { overlayOpen: false, paused: false }),
-    ).toBe(false);
-    expect(
-      shouldCancelRepetition("card", { overlayOpen: true, paused: false }),
-    ).toBe(false);
-    expect(
-      shouldCancelRepetition("card", { overlayOpen: false, paused: true }),
-    ).toBe(false);
+      escapeActionFor("card", {
+        ...card,
+        revealed: true,
+        paused: true,
+      }),
+    ).toBe("none");
   });
 
   it("renders the summary above the card", () => {

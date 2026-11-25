@@ -468,7 +468,9 @@
 .previewQuestion {
   max-width: 80ch;
   margin: 0 auto;
-  font-size: 14pt;
+  font-size: calc(1em * var(--card-font-scale, 1));
+  line-height: 1.5;
+  text-align: left;
 }
 
 .previewAnswer {
@@ -477,7 +479,9 @@
   gap: 4px;
   max-width: 80ch;
   margin-inline: auto;
-  font-size: 13px;
+  font-size: calc(1em * var(--card-font-scale, 1));
+  line-height: 1.5;
+  text-align: left;
 }
 
 .answerLabel {
