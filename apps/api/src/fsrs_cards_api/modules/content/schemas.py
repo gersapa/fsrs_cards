@@ -407,6 +407,8 @@ class BrowserRowOut(BaseModel):
     marked: bool
     created_at: datetime
     updated_at: datetime
+    created_day: date
+    updated_day: date
     last_review: datetime | None
     retention: float
     interval_days: float | None

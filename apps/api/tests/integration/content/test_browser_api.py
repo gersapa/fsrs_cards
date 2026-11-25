@@ -161,6 +161,8 @@ def test_browser_lists_one_row_per_card(client: TestClient) -> None:
     assert basic["priority_breakdown"][0]["priority"] == 4
     assert basic["time_average_seconds"] is None
     assert basic["retrievability"] is None
+    assert basic["created_day"] == basic["created_at"][:10]
+    assert basic["updated_day"] == basic["updated_at"][:10]
     cloze = by_note[seeded["cloze"]["note_id"]]
     assert cloze["sort_field_name"] == "text"
     # Cloze's sort field is the cloze text, so the Answer column is Back Extra.

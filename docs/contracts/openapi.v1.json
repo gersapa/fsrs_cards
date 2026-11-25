@@ -1947,6 +1947,11 @@
             "title": "Created At",
             "type": "string"
           },
+          "created_day": {
+            "format": "date",
+            "title": "Created Day",
+            "type": "string"
+          },
           "days_until_due": {
             "title": "Days Until Due",
             "type": "integer"
@@ -2197,6 +2202,11 @@
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "updated_day": {
+            "format": "date",
+            "title": "Updated Day",
+            "type": "string"
           }
         },
         "required": [
@@ -2230,6 +2240,8 @@
           "marked",
           "created_at",
           "updated_at",
+          "created_day",
+          "updated_day",
           "last_review",
           "retention",
           "interval_days",

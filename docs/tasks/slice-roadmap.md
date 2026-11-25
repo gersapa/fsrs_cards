@@ -468,6 +468,12 @@ Historical delivery entries follow. New records are in
   `infrastructure/content/search_sql.py`, `panels/browse/{elementFilter.ts,
   BrowseFilterStrip.tsx}`, `tests/{elementFilter.test.ts,browse-element-filter.spec.ts}`,
   and the backend unit/parity/corpus suites.
+- **Delivered — fix (2026-11-25, Added and Edited study-day columns — ADR 0202, no schema
+  change):** `BrowserRowOut` now exposes `created_day`/`updated_day`, and the Browse Added
+  and Edited cells and card facts render those study days instead of the viewer-local
+  timestamp. A card created at 04:55 UTC now shows Nov 24 under a UTC study calendar, so
+  the `22–23` / `23–24` filters agree with the cell. The OpenAPI snapshot and generated
+  client gain the additive fields; the UI keeps a timestamp fallback for older responses.
 - **Delivered — refinement (2026-11-14, FSZC per-record import progress and cancel —
   ADR 0148, no schema change):** the Specialized import now shows a progress box beside the
   Import button: a dotted bar, `n / N` records, the percentage at the bar's end, the current

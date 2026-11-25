@@ -178,7 +178,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   `retention`, `interval`, `last_review`, `postpones`, `last_day`, `due_day`, and
   `added_day`),
   `-` negation, `or`, parentheses, and `*`/`_` wildcards. N-day windows count today as
-  day one, so `added:1` is today and `added:7` is today plus the previous six days.
+  day one, so `added:1` is today and `added:7` is today plus the previous six days. The
+  Added and Edited columns render `created_day`/`updated_day`, so the cell matches the
+  date filters even when the viewer's local timezone differs from the study calendar.
   The search form has a **Live** toggle (off by default, persisted under
   `fsrs-cards.browse.live-search.v1`) that commits the draft query after 200 ms of typing
   inactivity; Enter and **Search** still commit immediately, and turning Live off returns
@@ -1392,7 +1394,7 @@ focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-cli
   Now starts a filtered session over the same query. All due is exactly Due today plus
   Overdue; the three due buckets count active cards (non-new, non-suspended, non-buried)
   by whole study day, so a card scheduled later today is already Due today. Added, Edited,
-  and Studied cover today and the previous study day. The All due row carries the
+  and Studied cover today. The All due row carries the
   "Due today + overdue" tooltip. All due, Due today, and Overdue carry the light-red Due
   dot; the Card State rows use the same legend (New blue, Learning yellow, Review green),
   and the Due column shows due-today and overdue values in light red and `New` values in

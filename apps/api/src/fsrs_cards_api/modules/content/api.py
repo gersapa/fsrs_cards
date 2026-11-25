@@ -245,6 +245,8 @@ def _browser_row_out(row: BrowserRow) -> BrowserRowOut:
         marked=row.marked,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        created_day=row.created_day,
+        updated_day=row.updated_day,
         last_review=row.last_review,
         retention=row.retention,
         interval_days=row.interval_days,

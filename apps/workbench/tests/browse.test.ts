@@ -25,6 +25,7 @@ import {
   quoteValue,
   priorityTitle,
   rowAccent,
+  rowStudyDay,
   rsdCell,
   rsdCellTitle,
   stateLabel,
@@ -472,6 +473,14 @@ describe("browse search helpers", () => {
     expect(cellText(row({ interval_days: null }), "easyness")).toBe("—");
     expect(cellText(row({ stability: 0 }), "easyness")).toBe("—");
     expect(cellText(card, "time_average")).toBe("4.2 s");
+    const studyDays = {
+      ...card,
+      created_day: "2026-11-23",
+      updated_day: "2026-11-24",
+    } as BrowserRowOut;
+    expect(cellText(studyDays, "added")).toBe("Nov 23, 2026");
+    expect(cellText(studyDays, "edited")).toBe("Nov 24, 2026");
+    expect(rowStudyDay(card, "created")).toBe(formatTimestamp(card.created_at));
     expect(cellText(card, "card_type")).toBe("Forward");
     expect(cellText(card, "note_type")).toBe("Basic");
     expect(

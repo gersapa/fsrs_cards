@@ -8,6 +8,7 @@ import {
   flagColor,
   formatDueFact,
   formatTimestamp,
+  rowStudyDay,
   stateLabel,
 } from "./browseUtils";
 import styles from "./BrowsePanel.module.css";
@@ -65,8 +66,8 @@ export function BrowseCardInfoDialog({
     ["Buried", row.buried ? "Yes" : "No"],
     ["Marked", row.marked ? "Yes" : "No"],
     ["Last review", formatTimestamp(row.last_review)],
-    ["Added", formatTimestamp(row.created_at)],
-    ["Edited", formatTimestamp(row.updated_at)],
+    ["Added", rowStudyDay(row, "created")],
+    ["Edited", rowStudyDay(row, "edited")],
     [
       "Note GUID",
       <IdentifierFact

@@ -4192,6 +4192,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Created Day
+             * Format: date
+             */
+            created_day: string;
             /** Days Until Due */
             days_until_due: number;
             /**
@@ -4289,6 +4294,11 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /**
+             * Updated Day
+             * Format: date
+             */
+            updated_day: string;
         };
         /** BrowserSettingsOut */
         BrowserSettingsOut: {

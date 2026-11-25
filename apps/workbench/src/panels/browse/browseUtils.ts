@@ -84,6 +84,44 @@ export function formatTimestamp(value: string | null): string {
   });
 }
 
+/** Row day fields the Browser filter uses; optional for older API responses. */
+type BrowserRowWithStudyDays = BrowserRowOut & {
+  created_day?: string;
+  updated_day?: string;
+};
+
+/** Format an ISO study day without shifting it through the viewer's timezone. */
+export function formatStudyDay(value: string | null | undefined): string {
+  if (!value) {
+    return "—";
+  }
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
+  return date.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/**
+ * The Added/Edited cells show the same study day the filter uses, so a
+ * selected date always matches what the column displays.
+ */
+export function rowStudyDay(
+  row: BrowserRowOut,
+  kind: "created" | "edited",
+): string {
+  const days = row as BrowserRowWithStudyDays;
+  const day = kind === "created" ? days.created_day : days.updated_day;
+  return day === undefined || day === null
+    ? formatTimestamp(kind === "created" ? row.created_at : row.updated_at)
+    : formatStudyDay(day);
+}
+
 export type BrowseColumnId =
   | "sort_field"
   | "deck"
@@ -842,9 +880,9 @@ export function cellText(
     case "flag":
       return row.flag === 0 ? "—" : FLAG_LABELS[row.flag] ?? String(row.flag);
     case "added":
-      return formatTimestamp(row.created_at);
+      return rowStudyDay(row, "created");
     case "edited":
-      return formatTimestamp(row.updated_at);
+      return rowStudyDay(row, "edited");
     case "time_average":
       return formatTimeAverage(row.time_average_seconds);
     default:

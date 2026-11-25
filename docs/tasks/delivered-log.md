@@ -2,18 +2,19 @@
 title: "Delivered Slice Log"
 summary: "Append-only delivery records for work delivered under the workstream policy."
 status: "Active"
-date: "2026-11-24"
+date: "2026-11-25"
 ---
 
 # Delivered Slice Log
 
-- **Status:** 69 delivery records; newest first.
-- **Date:** 2026-11-24
+- **Status:** 70 delivery records; newest first.
+- **Date:** 2026-11-25
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
 
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
+| 2026-11-25 | [Added study-day columns](slices/2026-11-25-added-study-day-columns.md) | Delivered | 0202 | — |
 | 2026-11-24 | [Template-driven back face](slices/2026-11-24-template-driven-back-face.md) | Delivered | — | — |
 | 2026-11-24 | [Live optimizer queue refresh](slices/2026-11-24-live-optimizer-replan.md) | Delivered | 0195 | — |
 | 2026-11-24 | [Review bury shortcut and the keyboard shortcuts pane](slices/2026-11-24-keyboard-shortcuts-pane.md) | Delivered | — | — |

@@ -367,6 +367,8 @@ have one, in both directions. No value means a dash/NULL metric, a blank text ce
 Rep/Rev/Lap/Pos, Flag 0, or no Easyness ratio. Real zeros keep their place: Priority,
 Interval below 0.1 d, and 0% retrievability are values. A new card has no scheduled due,
 so its Due cell reads — and the Due sort always puts new cards last in both directions.
+The **Added** and **Edited** columns show the study day the date filters use, so a
+selected date always matches the date in the cell; set the study calendar in Settings.
 **RSD (Recall at date)** is available from the column chooser and starts hidden. With no
 applied RSD date every cell reads — and the header carries a hint; with a date it shows two
 decimal percentage places and an exact tooltip with the target date and the no-reviews
