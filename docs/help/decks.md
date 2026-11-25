@@ -88,6 +88,13 @@ only** sets a total cap for the current study day only; it is ignored when the
 study day advances, and **Save today's limits** saves or clears it. Limits apply
 to each card's own deck; a parent deck's limit does not cap its subdecks.
 
+**FSRS** shows desired retention with **Preset** and **This deck** tabs.
+**Preset** edits the shared value and is saved by **Save preset**. **This deck**
+sets a deck-only override; blank inherits the saved preset, and the override is
+saved with the deck's daily limits and priority by **Save deck settings** in
+Daily Limits. FSRS parameters, optimization, and the reschedule option remain
+visible in both scopes.
+
 ## Deck summary
 
 **Open deck summary** opens a compact panel with the deck's New, Learn, Due, and

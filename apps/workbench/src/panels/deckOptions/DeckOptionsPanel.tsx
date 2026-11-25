@@ -33,6 +33,8 @@ interface PresetDraft {
   enable_fuzzing: boolean;
 }
 
+type RetentionScope = "preset" | "deck";
+
 function optionDraftFrom(options: PresetOptionsOut) {
   return {
     leechThreshold: String(options.leech_threshold),
@@ -133,6 +135,8 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
   > | null>(null);
   const [deckRetention, setDeckRetention] = useState("");
   const [deckPriority, setDeckPriority] = useState("50");
+  const [retentionScope, setRetentionScope] =
+    useState<RetentionScope>("preset");
   const [limitScope, setLimitScope] = useState<LimitScope>("preset");
   const [deckLimits, setDeckLimits] = useState<LimitDraft>({
     new_per_day: "",
@@ -1127,42 +1131,85 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
 
         <section className={styles.card}>
           <h2>FSRS</h2>
-          <label className={styles.row}>
-            <span>Desired retention (preset)</span>
-            <span className={styles.percentInput}>
-              <input
-                type="number"
-                min={1}
-                max={99}
-                value={draft?.desired_retention ?? ""}
-                onChange={(event) =>
-                  update("desired_retention", event.target.value)
-                }
-              />
-              %
-            </span>
-          </label>
-          <label className={styles.row}>
-            <span>This deck (override)</span>
-            <span className={styles.percentInput}>
-              <input
-                type="number"
-                min={1}
-                max={99}
-                value={deckRetention}
-                placeholder={draft?.desired_retention ?? "90"}
-                onChange={(event) => {
-                  setDeckRetention(event.target.value);
-                  setDeckSettingsDirty(true);
-                }}
-              />
-              %
-            </span>
-          </label>
-          <p className={styles.note}>
-            This deck's retention override is saved by Save deck settings in the
-            Daily Limits card.
-          </p>
+          <div
+            className={styles.scopeTabs}
+            role="tablist"
+            aria-label="Retention scope"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={retentionScope === "preset"}
+              className={
+                retentionScope === "preset" ? styles.scopeActive : undefined
+              }
+              onClick={() => setRetentionScope("preset")}
+            >
+              Preset
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={retentionScope === "deck"}
+              className={
+                retentionScope === "deck" ? styles.scopeActive : undefined
+              }
+              onClick={() => setRetentionScope("deck")}
+            >
+              This deck
+            </button>
+          </div>
+          {retentionScope === "preset" ? (
+            <>
+              <label className={styles.row}>
+                <span>Desired retention</span>
+                <span className={styles.percentInput}>
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    value={draft?.desired_retention ?? ""}
+                    onChange={(event) =>
+                      update("desired_retention", event.target.value)
+                    }
+                  />
+                  %
+                </span>
+              </label>
+              <p className={styles.note}>
+                Saving the preset updates every deck that uses it.
+              </p>
+            </>
+          ) : (
+            <>
+              <label className={styles.row}>
+                <span>Desired retention</span>
+                <span className={styles.percentInput}>
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    value={deckRetention}
+                    placeholder={
+                      deckPreset
+                        ? String(Math.round(deckPreset.desired_retention * 100))
+                        : "90"
+                    }
+                    onChange={(event) => {
+                      setDeckRetention(event.target.value);
+                      setDeckSettingsDirty(true);
+                    }}
+                  />
+                  %
+                </span>
+              </label>
+              <p className={styles.note}>
+                Blank inherits the preset. Saved with this deck’s daily limits
+                and priority by <strong>Save deck settings</strong> in the
+                Daily Limits card.
+              </p>
+            </>
+          )}
           <div className={styles.parameters}>
             <span>FSRS parameters</span>
             <code>

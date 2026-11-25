@@ -120,7 +120,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
 | Deck Summary | per-deck counts, maturity, learned/unseen, done estimate, Study Now | implemented |
 | Overview | Decks activity companion: header row aligned with the summary border, a 420px-content **All Decks** summary card spanning the calendar-width column, and study-speed and review-heatmap widgets in the same column | implemented |
-| Deck Options | preset selection and management, Daily Limits with Preset / This deck / Today only tabs, separate **Save preset**, **Save deck settings**, and **Save today's limits** actions, steps, retention, FSRS parameters, optimization, leeches/suspension, timers/auto advance, display-order defaults, deck priority | implemented (burying, audio, and easy days remain inactive) |
+| Deck Options | preset selection and management, Daily Limits with Preset / This deck / Today only tabs, separate **Save preset**, **Save deck settings**, and **Save today's limits** actions, steps, desired retention with Preset / This deck tabs, FSRS parameters, optimization, leeches/suspension, timers/auto advance, display-order defaults, deck priority | implemented (burying, audio, and easy days remain inactive) |
 
 ## Panel contracts
 
@@ -1433,7 +1433,8 @@ focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-cli
   (with a used-by count), saves it, and offers Add/Clone/Rename/Remove preset and Save to
   all subdecks. Saving writes the shared preset, so every deck using it changes. The
   single-plane page currently edits daily limits, learning/relearning steps, desired
-  retention (preset value plus a this-deck override), maximum interval, fuzzing, leech
+  retention with Preset / This deck tabs (the deck tab is an override saved with the deck
+  settings; blank inherits the preset), maximum interval, fuzzing, leech
   threshold/action, timers/auto advance, deck priority, and the five display-order
   values. Burying and audio stay laid out but inactive; Easy Days is deferred until
   `fsrs_core` owns weekday load reduction. Suspend removes a card from every queue;
