@@ -7,13 +7,14 @@ date: "2026-11-24"
 
 # Delivered Slice Log
 
-- **Status:** 65 delivery records; newest first.
+- **Status:** 66 delivery records; newest first.
 - **Date:** 2026-11-24
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
 
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
+| 2026-11-24 | [Template-driven back face](slices/2026-11-24-template-driven-back-face.md) | Delivered | — | — |
 | 2026-11-24 | [Live optimizer queue refresh](slices/2026-11-24-live-optimizer-replan.md) | Delivered | 0195 | — |
 | 2026-11-24 | [Review bury shortcut and the keyboard shortcuts pane](slices/2026-11-24-keyboard-shortcuts-pane.md) | Delivered | — | — |
 | 2026-11-24 | [Greedy v2 grade model and last_rating snapshot](slices/2026-11-24-greedy-v2-last-rating-repin.md) | Delivered | 0193 | — |

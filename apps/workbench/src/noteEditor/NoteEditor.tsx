@@ -3134,32 +3134,18 @@ export function NoteEditor({
                       />
                     </div>
                   ) : (
-                    <>
-                      {selectedType?.kind === "multiple_choice" ? null : preview
-                          .front.length ? (
-                        <div className={styles.previewReviewQuestion}>
-                          <TemplateSegments
-                            segments={preview.front}
-                            choices={previewFrontChoices}
-                            mode="static"
-                          />
-                        </div>
+                    <div className={styles.previewReviewAnswer}>
+                      {preview.back.length ? (
+                        <TemplateSegments
+                          segments={preview.back}
+                          choices={preview.choices}
+                          mode="result"
+                          correctAnswers={preview.correctAnswersText}
+                        />
                       ) : (
-                        <span className={styles.placeholder}>Empty front</span>
+                        <span className={styles.placeholder}>Empty back</span>
                       )}
-                      <div className={styles.previewReviewAnswer}>
-                        {preview.back.length ? (
-                          <TemplateSegments
-                            segments={preview.back}
-                            choices={preview.choices}
-                            mode="result"
-                            correctAnswers={preview.correctAnswersText}
-                          />
-                        ) : (
-                          <span className={styles.placeholder}>Empty back</span>
-                        )}
-                      </div>
-                    </>
+                    </div>
                   )}
                 </div>
               </div>
@@ -4329,8 +4315,7 @@ export function NoteEditor({
                       </div>
                     ) : (
                       <>
-                        {!previewRevealed ||
-                        selectedType?.kind !== "multiple_choice" ? (
+                        {!previewRevealed ? (
                           <div className={styles.previewReviewQuestion}>
                             {preview.front.length ? (
                               <TemplateSegments

@@ -34,10 +34,11 @@ The Notes panel is a create/edit window, not a library list.
 - **Preview (left):** the selected generated card with **Front** and **Back** tabs. Front
   is selected whenever a card is opened; the face you choose stays while you edit and
   save, and opening another card (New, a different note, Card type, or Note type) starts
-  on Front again. The Back tab shows the card as it appears after Show answer: the
-  question and answer for Basic and Cloze, the revealed result for Multiple Choice, and
-  the unmasked image for Image Occlusion. The pane applies the card type's template CSS.
-  An empty front or back says so in place of its content.
+  on Front again. The Back tab shows only what the note type's back template renders.
+  The stock Basic back templates start with `{{FrontSide}}`, which repeats the question,
+  then the answer; remove `{{FrontSide}}` to show only the answer. Multiple Choice shows
+  the revealed result, and Image Occlusion shows the unmasked image. The pane applies the
+  card type's template CSS. An empty front or back says so in place of its content.
   The **Card type** selector in the top bar switches between the cards the note generates.
   The **Preview** button opens a non-modal floating window over the workbench. The card is
   shown at its real review size — it is never scaled down; text wraps to the window and
@@ -46,9 +47,9 @@ The Notes panel is a create/edit window, not a library list.
   grows past 80% of the current window. It remembers its position and size per profile, so
   it can stay beside the editor on a large screen. The card tabs stay at the top; the four
   rating buttons (or **Show answer**) and the window's **Close** stay fixed at the bottom
-  while the card scrolls. It looks exactly like the card during review: question, options,
-  the answer block, and ratings that only reset the preview (nothing is recorded). **Esc**,
-  ×, and Close dismiss it.
+  while the card scrolls. It looks exactly like the card during review: the question
+  side, the template's answer block, and ratings that only reset the preview (nothing is
+  recorded). **Esc**, ×, and Close dismiss it.
 - **Bottom actions:** Open…, New, Save, Cancel (plus Delete note when
   editing) sit at the right edge of the editor's bottom bar. Save always responds: if the
   note cannot be saved it reports what is missing (for example choose a deck, or mark a

@@ -856,6 +856,8 @@ provenance columns and bumps to **51** (ADR 0190). `0054_exam_grade_models` adds
 aggregate grade-model table and bumps to **52** (ADR 0191). `0055_deck_daily_limits` adds
 nullable per-deck new/review limits, the `deck_daily_limits_today` table, and the
 `review_logs (user_id, study_day, state_before)` index, and bumps to **53** (ADR 0196).
+`0056_basic_back_front_side` rewrites the shared built-in basic back templates to start
+with `{{FrontSide}}` and bumps to **54** (ADR 0197).
 Each downgrade reverses its changes and restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on

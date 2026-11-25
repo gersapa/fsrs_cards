@@ -189,6 +189,7 @@ class SessionCardContentOut(BaseModel):
     template_name: str
     kind: str = "basic"
     answer_mode: str | None = None
+    typed_answer: str | None = None
     allows_multiple_correct: bool = False
     multiple_correct_answers: bool = False
     question: str
@@ -281,6 +282,7 @@ def card_content_out(content: CardContent) -> SessionCardContentOut:
         template_name=content.template_name,
         kind=content.kind,
         answer_mode=content.answer_mode,
+        typed_answer=content.typed_answer,
         allows_multiple_correct=content.allows_multiple_correct,
         multiple_correct_answers=content.multiple_correct_answers,
         question=content.question,

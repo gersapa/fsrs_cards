@@ -16,6 +16,27 @@ async function createCustomBasicType(
     data: { name, clone_from: "basic" },
   });
   expect(created.ok()).toBeTruthy();
+  const type = (await created.json()) as {
+    note_type_id: string;
+    templates: Array<{ key: string; name: string }>;
+  };
+  // Keep this type's preview independent of the stock Basic back template.
+  const saved = await request.put(
+    `/v1/note-types/${type.note_type_id}/templates`,
+    {
+      data: {
+        templates: [
+          {
+            name: type.templates[0]!.name,
+            original_key: type.templates[0]!.key,
+            question: "{{front}}",
+            answer: "{{back}}",
+          },
+        ],
+      },
+    },
+  );
+  expect(saved.ok()).toBeTruthy();
   return name;
 }
 

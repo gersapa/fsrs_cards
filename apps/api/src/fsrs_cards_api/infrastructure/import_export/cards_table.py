@@ -90,7 +90,12 @@ def export_cards_table(
             writer.writerow(
                 [
                     _text(content.question, html),
-                    _text(content.answer, html),
+                    _text(
+                        content.answer_only
+                        if content.answer_only is not None
+                        else content.answer,
+                        html,
+                    ),
                 ]
             )
             rows += 1

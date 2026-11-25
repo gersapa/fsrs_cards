@@ -14646,6 +14646,17 @@
           "template_name": {
             "title": "Template Name",
             "type": "string"
+          },
+          "typed_answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Typed Answer"
           }
         },
         "required": [

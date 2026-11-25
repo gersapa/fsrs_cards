@@ -8789,6 +8789,8 @@ export interface components {
             template: string;
             /** Template Name */
             template_name: string;
+            /** Typed Answer */
+            typed_answer?: string | null;
         };
         /** SessionCountsOut */
         SessionCountsOut: {

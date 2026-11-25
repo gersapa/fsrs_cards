@@ -41,6 +41,11 @@ BASIC_TYPE_IN_ANSWER_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001601")
 IMAGE_OCCLUSION_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001701")
 UWORLD_QBANK_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001801")
 
+# The stock Basic back repeats the question side and then the answer. The UI
+# never adds the front itself: templates that want it opt in with FrontSide.
+BASIC_BACK_TEMPLATE = "{{FrontSide}}\n\n<hr id=answer>\n\n{{back}}"
+BASIC_REVERSE_BACK_TEMPLATE = "{{FrontSide}}\n\n<hr id=answer>\n\n{{front}}"
+
 CLOZE_PATTERN = re.compile(
     r"\{\{c(\d+)::(.+?)(?:::(.+?))?\}\}",
     re.DOTALL,
@@ -301,7 +306,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
                 key="basic_forward",
                 name="Forward",
                 ordinal=0,
-                render={"kind": "basic", "question": "{{front}}", "answer": "{{back}}"},
+                render={"kind": "basic", "question": "{{front}}", "answer": BASIC_BACK_TEMPLATE},
             ),
         ),
     ),
@@ -319,14 +324,14 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
                 key="basic_forward",
                 name="Forward",
                 ordinal=0,
-                render={"kind": "basic", "question": "{{front}}", "answer": "{{back}}"},
+                render={"kind": "basic", "question": "{{front}}", "answer": BASIC_BACK_TEMPLATE},
             ),
             BuiltinTemplate(
                 id=BASIC_REVERSED_REVERSE_TEMPLATE_ID,
                 key="basic_reverse",
                 name="Reverse",
                 ordinal=1,
-                render={"kind": "basic", "question": "{{back}}", "answer": "{{front}}"},
+                render={"kind": "basic", "question": "{{back}}", "answer": BASIC_REVERSE_BACK_TEMPLATE},
             ),
         ),
     ),
@@ -345,7 +350,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
                 key="basic_forward",
                 name="Forward",
                 ordinal=0,
-                render={"kind": "basic", "question": "{{front}}", "answer": "{{back}}"},
+                render={"kind": "basic", "question": "{{front}}", "answer": BASIC_BACK_TEMPLATE},
             ),
             BuiltinTemplate(
                 id=BASIC_OPTIONAL_REVERSED_REVERSE_TEMPLATE_ID,
@@ -355,7 +360,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
                 render={
                     "kind": "basic",
                     "question": "{{back}}",
-                    "answer": "{{front}}",
+                    "answer": BASIC_REVERSE_BACK_TEMPLATE,
                     "requires_field": OPTIONAL_REVERSE_FIELD,
                 },
             ),
@@ -378,7 +383,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
                 render={
                     "kind": "basic",
                     "question": "{{front}}",
-                    "answer": "{{back}}",
+                    "answer": BASIC_BACK_TEMPLATE,
                     "answer_mode": "typed",
                 },
             ),

@@ -599,7 +599,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     !hasInlineType &&
     item?.content.answer_mode === "typed";
   const typedCorrect = typedAnswer
-    ? typedAnswerMatches(typedInput, item?.content.answer ?? "")
+    ? typedAnswerMatches(
+        typedInput,
+        item?.content.typed_answer ?? item?.content.answer ?? "",
+      )
     : null;
   const inlineTypedCorrect = useCallback(
     (key: string): boolean | null => {
@@ -2423,21 +2426,23 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               className={styles.question}
             />
           )
-        ) : frontSegments.length > 0 ? (
-          <div className={styles.question}>
-            <TemplateSegments
-              segments={frontSegments}
-              mode="static"
-              typedValues={typedInputs}
-              onTypedChange={changeTypedInput}
-              onTypedEnter={() => setRevealed(true)}
-            />
-          </div>
-        ) : (
-          <div className={styles.question}>
-            <CardMarkdown content={item.content.question} />
-          </div>
-        )}
+        ) : !revealed ? (
+          frontSegments.length > 0 ? (
+            <div className={styles.question}>
+              <TemplateSegments
+                segments={frontSegments}
+                mode="static"
+                typedValues={typedInputs}
+                onTypedChange={changeTypedInput}
+                onTypedEnter={() => setRevealed(true)}
+              />
+            </div>
+          ) : (
+            <div className={styles.question}>
+              <CardMarkdown content={item.content.question} />
+            </div>
+          )
+        ) : null}
 
         {typedAnswer && !revealed ? (
           <input

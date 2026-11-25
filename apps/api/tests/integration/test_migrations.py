@@ -69,7 +69,7 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "deck_daily_limits_today",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (53, "0.1.0")
+        assert row == (54, "0.1.0")
         deck_columns = {
             column[1]
             for column in connection.execute("pragma table_info(decks)")

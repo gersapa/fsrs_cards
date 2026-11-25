@@ -628,7 +628,14 @@ test("the editor links selected field text to a library image", async ({
   await notes.getByRole("button", { name: "Link selection to media" }).click();
   const picker = page.getByRole("dialog", { name: "Link to media" });
   await expect(picker).toBeVisible();
+  const settled = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === "/v1/media" && url.searchParams.get("q") === token
+    );
+  });
   await picker.getByLabel("Search media").fill(token);
+  await settled;
   const tile = picker.getByTestId(`media-picker-item-${mediaId}`);
   await expect(tile).toBeVisible();
   const linkButton = picker.getByRole("button", {

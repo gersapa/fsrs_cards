@@ -41,6 +41,12 @@ from .template_language import (
     runs_text as language_runs_text,
 )
 
+# Anki's answer separator. The answer-only render drops it so the typed
+# comparison and the cards-table export see just the answer content.
+ANSWER_SEPARATOR = re.compile(
+    r"<hr\b[^>]*\bid\s*=\s*[\"']?answer[\"']?[^>]*>", re.IGNORECASE
+)
+
 _FIELD_TOKEN = re.compile(r"\{\{([^{}]+?)\}\}")
 _IMAGE_ALT = re.compile(r"!\[([^\]]*)\]\(\s*media:")
 
@@ -304,6 +310,8 @@ def build_card_content(
     option_content: tuple[CardOptionContent, ...] = ()
     front_segments: tuple[TemplateSegment, ...] = ()
     answer_segments: tuple[TemplateSegment, ...] = ()
+    typed_answer: str | None = None
+    answer_only: str | None = None
     if kind == "multiple_choice":
         option_content = tuple(
             CardOptionContent(
@@ -374,6 +382,16 @@ def build_card_content(
         answer_segments = _first_choices(_segments_from_runs(answer_runs))
         question = language_runs_text(front_runs)
         answer = language_runs_text(answer_runs)
+        # The answer without FrontSide is the answer a learner types or an
+        # export shows; the rendered answer may repeat the question.
+        answer_only = ANSWER_SEPARATOR.sub(
+            "",
+            language_runs_text(
+                _render_runs(answer_template, fields, specials=specials)
+            ),
+        ).strip()
+        if answer_mode == "typed":
+            typed_answer = answer_only
         if kind == "multiple_choice":
             # Legacy option-row types keep the joined correct-option answer.
             correct = [option.text for option in options if option.is_correct]
@@ -409,6 +427,8 @@ def build_card_content(
         options=option_content,
         kind=kind,
         answer_mode=str(answer_mode) if answer_mode else None,
+        typed_answer=typed_answer,
+        answer_only=answer_only,
         allows_multiple_correct=note_type.allows_multiple_correct,
         multiple_correct_answers=multiple_correct_answers,
         css=str(template.render.get("css", "")),

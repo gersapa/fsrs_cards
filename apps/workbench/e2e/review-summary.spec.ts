@@ -120,7 +120,7 @@ test("Escape re-serves an answered multiple-choice repetition", async ({
   await page.goto("/");
   await openActivityPanel(page, "Review", "Review");
   const review = page.getByTestId("review-panel");
-  await expect(review.getByText(prompt)).toBeVisible();
+  await expect(review.getByText(prompt, { exact: true })).toBeVisible();
   const optionName = new RegExp(`${prompt} correct`);
   await review.getByRole("radio", { name: optionName }).check();
   await review.getByRole("button", { name: "Show answer" }).click();

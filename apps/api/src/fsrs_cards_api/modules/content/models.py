@@ -663,6 +663,8 @@ class CardContent:
     options: tuple[CardOptionContent, ...] = ()
     kind: str = "basic"
     answer_mode: str | None = None
+    typed_answer: str | None = None
+    answer_only: str | None = None
     allows_multiple_correct: bool = False
     multiple_correct_answers: bool = False
     css: str = ""

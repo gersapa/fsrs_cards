@@ -60,7 +60,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 196 accepted records, numbered 0001–0196.
+- [ADR index](decisions/README.md) — 197 accepted records, numbered 0001–0197.
 
 ## Online help
 
@@ -93,6 +93,7 @@ authority.
 
 ## Slice records
 
+- [Template-driven back face](tasks/slices/2026-11-24-template-driven-back-face.md) — Review and both editor previews now show only the note type's answer template on the back; the front repeats only through {{FrontSide}}, with no typed-answer exception.
 - [Live optimizer queue refresh](tasks/slices/2026-11-24-live-optimizer-replan.md) — Refresh an active Exam optimized queue in place from a plan built off the session's budget anchor, with opt-in attempt and age triggers and no budget reset.
 - [Review bury shortcut and the keyboard shortcuts pane](tasks/slices/2026-11-24-keyboard-shortcuts-pane.md) — Bind Alt+B to bury the current review card and add a Settings → Keyboard shortcuts pane grouping active keys and the unassigned menu actions.
 - [Greedy v2 grade model and last_rating snapshot](tasks/slices/2026-11-24-greedy-v2-last-rating-repin.md) — Pass the selected grade model to both engines, populate learning cards' latest rating, remove the greedy-ignores-personalization warning, and pin the optimizer at the greedy_v2 release.

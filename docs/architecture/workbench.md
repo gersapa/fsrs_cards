@@ -635,7 +635,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   fields, conditionals, and filters (ADR 0135); the insert menu groups the special fields
   and a filter selector wraps the chosen field, and previews evaluate them with the
   editor's actual tags, deck path, flag, and card id (sample values elsewhere).
-  `{{FrontSide}}` renders the evaluated front on the back, and `{{hint:…}}`/`{{type:…}}`
+  The stock Basic back templates include `{{FrontSide}}` at the top; the back face
+  itself renders only the answer template, so removing that token shows only the
+  answer. `{{hint:…}}`/`{{type:…}}`
   render collapsed hints and inline typed boxes in both preview and Review. The top bar orders Note type, Card type (a compact card
   selector that drives the preview), Deck | the pane-layout icon; ⋯ menus beside those
   three controls open Fields…, Card types…, and a New deck window.

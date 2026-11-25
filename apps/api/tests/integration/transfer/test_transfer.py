@@ -823,7 +823,7 @@ def test_library_json_export_round_trip(
     payload = transfer.export_json(user)  # type: ignore[arg-type]
     assert payload["format"] == "fsrs-cards"
     assert payload["format_version"] == 2
-    assert payload["schema_version"] == 53
+    assert payload["schema_version"] == 54
     exported_deck = next(
         item for item in payload["decks"] if item["deck_id"] == str(deck.id)
     )

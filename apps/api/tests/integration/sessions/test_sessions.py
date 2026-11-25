@@ -496,7 +496,10 @@ def test_rendering_for_each_note_type(
         )
         for card in reversed_note.cards
     }
-    assert pairs == {("Front", "Back"), ("Back", "Front")}
+    assert pairs == {
+        ("Front", "Front\n\n<hr id=answer>\n\nBack"),
+        ("Back", "Back\n\n<hr id=answer>\n\nFront"),
+    }
 
     multiple_choice = content.create_note(
         user,  # type: ignore[arg-type]

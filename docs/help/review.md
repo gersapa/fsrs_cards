@@ -38,9 +38,11 @@ the counts and a **Next card** button before the first card.
 ## The card
 
 - **Show answer** reveals the answer. If **Settings → Study → Next card** is on,
-  the graded card stays on screen after you rate it — question, answer, and its
+  the graded card stays on screen after you rate it — the answer side and its
   statistics — until **Next card** (or Space/Enter) shows the following card.
-  There is no blank screen between cards.
+  There is no blank screen between cards. The answer side shows only what the note
+  type's back template renders. The stock Basic back templates repeat the question
+  through `{{FrontSide}}`; remove it from the template to show only the answer.
 - **Typed-answer** cards show an input and compare what you type.
 - **Multiple Choice** cards show the options; choose them and select **Show
   answer**.

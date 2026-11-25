@@ -36,6 +36,8 @@ test("the notes editor previews fields and edits card options", async ({ page })
   await expect(preview.getByText("Preview answer")).toHaveCount(0);
   await preview.getByRole("tab", { name: "Back" }).click();
   await expect(preview.getByText("Preview answer")).toBeVisible();
+  // The stock Basic back repeats the question through {{FrontSide}}.
+  await expect(preview.getByText(front)).toBeVisible();
   await preview.getByRole("tab", { name: "Front" }).click();
 
   const resize = notes.getByRole("separator", { name: "Resize preview" });
@@ -102,7 +104,7 @@ test("the notes editor previews fields and edits card options", async ({ page })
     .getByRole("tab", { name: "Back" })
     .click();
   await expect(cardsDialog.getByRole("textbox", { name: "Back template" })).toHaveValue(
-    "{{back}}",
+    "{{FrontSide}}\n\n<hr id=answer>\n\n{{back}}",
   );
   await cardsDialog.getByRole("button", { name: "Close card types dialog" }).click();
 
@@ -324,6 +326,7 @@ test("the editor toolbar previews, collapses fields, and formats text", async ({
   await expect(preview.getByText("toolbar answer")).toHaveCount(0);
   await preview.getByRole("button", { name: "Show answer" }).click();
   await expect(preview.getByText("toolbar answer")).toBeVisible();
+  await expect(preview.getByText("toolbar question")).toBeVisible();
   for (const label of ["Again", "Hard", "Good", "Easy"]) {
     await expect(preview.getByRole("button", { name: label })).toBeVisible();
   }
@@ -556,11 +559,13 @@ test("the preview tabs default to the front and keep the chosen face", async ({
   await backTab.click();
   await expect(backTab).toHaveAttribute("aria-selected", "true");
   await expect(preview.getByText("tab back")).toBeVisible();
+  await expect(preview.getByText("tab front")).toBeVisible();
 
   // Editing and saving keep the chosen face.
   await notes.getByRole("textbox", { name: /front/i }).fill("tab front edited");
   await notes.getByRole("button", { name: "Save" }).click();
   await expect(backTab).toHaveAttribute("aria-selected", "true");
+  await expect(preview.getByText("tab front edited")).toBeVisible();
 
   // Opening another card starts on the front again.
   await notes.getByRole("button", { name: "New", exact: true }).click();
@@ -569,6 +574,65 @@ test("the preview tabs default to the front and keep the chosen face", async ({
   await expect(
     preview.getByRole("separator", { name: "Resize front and back preview" }),
   ).toHaveCount(0);
+});
+
+test("the editor back tab and preview follow the note type's back template", async ({
+  page,
+  request,
+}) => {
+  const suffix = Date.now();
+  const typeName = `Editor back type ${suffix}`;
+  const cloned = await request.post("/v1/note-types", {
+    data: { name: typeName, clone_from: "basic" },
+  });
+  expect(cloned.ok()).toBeTruthy();
+  const type = (await cloned.json()) as {
+    note_type_id: string;
+    key: string;
+    templates: Array<{ key: string; name: string }>;
+  };
+  const saved = await request.put(
+    `/v1/note-types/${type.note_type_id}/templates`,
+    {
+      data: {
+        templates: [
+          {
+            name: type.templates[0]!.name,
+            original_key: type.templates[0]!.key,
+            question: "{{front}}",
+            answer: "{{FrontSide}}<br>{{back}}",
+          },
+        ],
+      },
+    },
+  );
+  expect(saved.ok()).toBeTruthy();
+
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await notes.getByLabel("Note deck").selectOption({ label: "Default" });
+  await notes.getByRole("button", { name: "Note type" }).click();
+  const picker = notes.getByRole("dialog", { name: "Choose Note Type" });
+  await picker.getByRole("option", { name: typeName }).click();
+  await picker.getByRole("button", { name: "Choose", exact: true }).click();
+
+  const frontText = `Editor front ${suffix}`;
+  const backText = `Editor back ${suffix}`;
+  await notes.getByRole("textbox", { name: /front/i }).fill(frontText);
+  await notes.getByRole("textbox", { name: /back/i }).fill(backText);
+
+  const preview = notes.getByRole("complementary", { name: "Note preview" });
+  await preview.getByRole("tab", { name: "Back" }).click();
+  await expect(preview.getByText(frontText)).toBeVisible();
+  await expect(preview.getByText(backText)).toBeVisible();
+
+  await notes.getByRole("button", { name: "Preview", exact: true }).click();
+  const window = page.getByRole("dialog", { name: "Preview" });
+  await expect(window.getByText(frontText)).toBeVisible();
+  await window.getByRole("button", { name: "Show answer" }).click();
+  await expect(window.getByText(frontText)).toBeVisible();
+  await expect(window.getByText(backText)).toBeVisible();
 });
 
 test("fields grow with content and tags stay above the actions", async ({ page }) => {

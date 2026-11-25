@@ -315,7 +315,9 @@ def test_optional_reverse_and_typed_answer_note_types(
     card_id = typed.json()["cards"][0]["card_id"]
     rendered = content.card_contents(user, (UUID(card_id),))[UUID(card_id)]
     assert rendered.question == "Capital of France?"
-    assert rendered.answer == "Paris"
+    assert rendered.answer == "Capital of France?\n\n<hr id=answer>\n\nParis"
+    assert rendered.typed_answer == "Paris"
+    assert rendered.answer_only == "Paris"
     assert rendered.answer_mode == "typed"
     assert rendered.kind == "basic"
 
