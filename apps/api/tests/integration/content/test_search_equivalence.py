@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 
 from fsrs_cards_api.composition import AppContext
+from fsrs_cards_api.infrastructure.content.models import browser_cards
 from fsrs_cards_api.infrastructure.content.unit_of_work import (
     SqlContentUnitOfWorkFactory,
 )
@@ -204,6 +206,10 @@ def test_extended_properties_and_absolute_dates_agree(
         f"prop:last_day={reviewed_c_day}",
         f"prop:last_day>={reviewed_a_day}",
         f"prop:due_day={reviewed_c_due}",
+        f"prop:added_day={today}",
+        f"prop:added_day!={today}",
+        f"prop:added_day<{today}",
+        f"prop:added_day>={today - timedelta(days=1)}",
         "noteexact:Cloze",
         "deckexact:Default",
     ]
@@ -417,3 +423,75 @@ def test_search_consumers_agree(
         assert set(sql_service.scope_card_ids(user, card_filter)) == set(
             python_service.scope_card_ids(user, card_filter)
         )
+
+
+def test_added_day_uses_the_study_calendar(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    seeded = seed_mixed_browser_corpus(client, context)
+    user = context.local_profile_id()
+    card_ids = seeded["card_ids"]
+    before_day = card_ids["reviewed_a"]
+    at_day_start = card_ids["reviewed_c"]
+
+    settings = client.get("/v1/settings").json()
+    changed = client.patch(
+        "/v1/settings",
+        json={
+            "version": settings["version"],
+            "timezone": "Europe/Berlin",
+            "day_start_hour": 3,
+        },
+    )
+    assert changed.status_code == 200, changed.text
+
+    # Europe/Berlin is UTC+2 on 2026-10-15, so the study day starts at 01:00
+    # UTC. One card is one minute before it and one is exactly at it.
+    with context.session_factory() as session:
+        session.execute(
+            update(browser_cards)
+            .where(
+                browser_cards.c.user_id == user,
+                browser_cards.c.card_id == before_day,
+            )
+            .values(created_at=datetime(2026, 10, 15, 0, 59, tzinfo=UTC))
+        )
+        session.execute(
+            update(browser_cards)
+            .where(
+                browser_cards.c.user_id == user,
+                browser_cards.c.card_id == at_day_start,
+            )
+            .values(created_at=datetime(2026, 10, 15, 1, 0, tzinfo=UTC))
+        )
+        session.commit()
+
+    python_service = ContentService(
+        SqlContentUnitOfWorkFactory(context.session_factory),
+        context.clock,
+        browser_search_backend="python",
+    )
+    sql_service = context.content_service
+    query = "prop:added_day=2026-10-15"
+    expected = _page(
+        python_service,
+        user,
+        query=query,
+        sort="sort_field",
+        direction="asc",
+        limit=500,
+        offset=0,
+    )[1]
+    actual = _page(
+        sql_service,
+        user,
+        query=query,
+        sort="sort_field",
+        direction="asc",
+        limit=500,
+        offset=0,
+    )[1]
+    assert actual == expected
+    assert at_day_start in actual
+    assert before_day not in actual

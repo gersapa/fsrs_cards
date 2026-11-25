@@ -124,17 +124,22 @@ def test_flag_term() -> None:
 
 
 def test_day_terms() -> None:
-    assert matches("added:1")
-    assert matches("added:2")
+    yesterday = TODAY - timedelta(days=1)
+    today_card = row(created_day=TODAY, updated_day=TODAY)
+    yesterday_card = row(created_day=yesterday, updated_day=yesterday)
+    assert matches("added:1", today_card)
+    assert not matches("added:1", yesterday_card)
+    assert matches("added:2", yesterday_card)
     assert not matches("added:0")
-    assert matches("edited:1")
-    assert matches(
-        "rated:3",
-        row(
-            last_review=NOW - timedelta(days=2),
-            last_review_day=(NOW - timedelta(days=2)).date(),
-        ),
+    assert matches("edited:1", today_card)
+    assert not matches("edited:1", yesterday_card)
+    assert matches("edited:2", yesterday_card)
+    reviewed_two_days_ago = row(
+        last_review=NOW - timedelta(days=2),
+        last_review_day=TODAY - timedelta(days=2),
     )
+    assert matches("rated:3", reviewed_two_days_ago)
+    assert not matches("rated:2", reviewed_two_days_ago)
     assert not matches("rated:3", row(last_review=None))
     assert matches(
         "due:0",
@@ -199,6 +204,21 @@ def test_absolute_day_properties() -> None:
     assert matches("prop:due_day>2026-11-01", card)
     assert not matches("prop:due_day<2026-11-10", card)
     assert not matches("prop:last_day>=2026-01-01", row(last_review_day=None))
+
+
+def test_added_day_property() -> None:
+    card = row(created_day=date(2026, 10, 15))
+    assert matches("prop:added_day=2026-10-15", card)
+    assert matches('prop:added_day="2026-10-15"', card)
+    assert not matches("prop:added_day=2026-10-14", card)
+    assert matches("prop:added_day!=2026-10-14", card)
+    assert not matches("prop:added_day!=2026-10-15", card)
+    assert matches("prop:added_day>2026-10-14", card)
+    assert matches("prop:added_day>=2026-10-15", card)
+    assert not matches("prop:added_day>2026-10-15", card)
+    assert matches("prop:added_day<2026-10-16", card)
+    assert matches("prop:added_day<=2026-10-15", card)
+    assert not matches("prop:added_day<2026-10-15", card)
 
 
 def test_exact_tag_terms() -> None:
@@ -306,6 +326,8 @@ def test_boolean_syntax() -> None:
         "prop:reps>=abc",
         "prop:last_day>=not-a-date",
         "prop:due_day>=2026-13-01",
+        "prop:added_day>=not-a-date",
+        "prop:added_day>=2026-13-01",
         "(tag:geo",
         '"unterminated',
         "tag:geo or",

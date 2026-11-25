@@ -51,6 +51,10 @@ describe("filter rows", () => {
         dateMin: "2026-01-01",
         dateMax: "2026-06-30",
       }),
+      row("added", {
+        dateMin: "2025-01-01",
+        dateMax: "2025-12-31",
+      }),
     ];
     const fragment = buildFilterFragment(rows);
     expect(fragment).toBe(
@@ -59,9 +63,64 @@ describe("filter rows", () => {
         "(prop:stability>=14 prop:stability<=21) " +
         "(prop:retention>=0.85 prop:retention<=0.95) " +
         "(prop:last_review>=7 prop:last_review<=30) " +
-        "(prop:due_day>=2026-01-01 prop:due_day<=2026-06-30))",
+        "(prop:due_day>=2026-01-01 prop:due_day<=2026-06-30) " +
+        "(prop:added_day>=2025-01-01 prop:added_day<=2025-12-31))",
     );
     expect(stripIds(parseFilterFragment(fragment)!)).toEqual(stripIds(rows));
+  });
+
+  it("filters added cards by date or last-N days", () => {
+    expect(newFilterRow("added").dateMode).toBe("absolute");
+
+    const both = row("added", {
+      dateMin: "2026-01-01",
+      dateMax: "2026-06-30",
+    });
+    const fragment = buildFilterFragment([both]);
+    expect(fragment).toBe(
+      "((prop:added_day>=2026-01-01 prop:added_day<=2026-06-30))",
+    );
+    expect(stripIds(parseFilterFragment(fragment)!)).toEqual(stripIds([both]));
+    expect(describeFilterRows([both])).toEqual([
+      "Added: 2026-01-01 – 2026-06-30",
+    ]);
+    expect(findFilterFragment(`${fragment} tag:geo`)?.fragment).toBe(fragment);
+    expect(composeFilterFragment(fragment, "tag:geo")).toBe(
+      `${fragment} (tag:geo)`,
+    );
+
+    const oneSided = row("added", { dateMin: "2026-01-01" });
+    expect(buildFilterFragment([oneSided])).toBe(
+      "((prop:added_day>=2026-01-01))",
+    );
+    const parsedOneSided = parseFilterFragment(
+      "((prop:added_day<=2026-06-30))",
+    )!;
+    expect(parsedOneSided[0]!.term).toBe("added");
+    expect(parsedOneSided[0]!.dateMode).toBe("absolute");
+    expect(parsedOneSided[0]!.dateMax).toBe("2026-06-30");
+
+    const relative = row("added", { dateMode: "relative", min: "7" });
+    const relativeFragment = buildFilterFragment([relative]);
+    expect(relativeFragment).toBe("((added:7))");
+    const parsedRelative = parseFilterFragment(relativeFragment)![0]!;
+    expect(parsedRelative.term).toBe("added");
+    expect(parsedRelative.dateMode).toBe("relative");
+    expect(parsedRelative.min).toBe("7");
+    expect(describeFilterRows([relative])).toEqual(["Added: last 7 days"]);
+
+    const restored = normalizeFilterRows([
+      { ...newFilterRow("added"), dateMode: "relative", min: "1" },
+    ])!;
+    expect(restored[0]!.dateMode).toBe("relative");
+    expect(restored[0]!.min).toBe("1");
+
+    expect(changeRowTerm(row("lastReview"), "added", null).dateMode).toBe(
+      "absolute",
+    );
+    expect(changeRowTerm(row("added"), "nextReview", null).dateMode).toBe(
+      "relative",
+    );
   });
 
   it("skips blank and empty rows", () => {
@@ -186,6 +245,32 @@ describe("filter rows", () => {
     expect(validateFilterRows([date]).errors[date.id]).toBe(
       "Start must be a date.",
     );
+
+    const addedDate = row("added", { dateMax: "not-a-date" });
+    expect(validateFilterRows([addedDate]).errors[addedDate.id]).toBe(
+      "End must be a date.",
+    );
+
+    const addedReversed = row("added", {
+      dateMin: "2026-06-30",
+      dateMax: "2026-01-01",
+    });
+    expect(validateFilterRows([addedReversed]).errors[addedReversed.id]).toBe(
+      "Start must be on or before the end.",
+    );
+
+    const addedOneSided = row("added", { dateMin: "2026-01-01" });
+    expect(validateFilterRows([addedOneSided]).valid).toBe(true);
+    expect(rowIsEffective(addedOneSided)).toBe(true);
+
+    const addedDays = row("added", { dateMode: "relative", min: "0" });
+    expect(validateFilterRows([addedDays]).errors[addedDays.id]).toBe(
+      "Use a whole number of days, at least 1.",
+    );
+
+    const addedDaysValid = row("added", { dateMode: "relative", min: "7" });
+    expect(validateFilterRows([addedDaysValid]).valid).toBe(true);
+    expect(rowIsEffective(addedDaysValid)).toBe(true);
 
     const overdue = row("nextReview", { min: "-5" });
     expect(validateFilterRows([overdue]).valid).toBe(true);

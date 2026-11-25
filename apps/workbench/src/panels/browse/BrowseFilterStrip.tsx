@@ -14,6 +14,7 @@ import {
   FILTER_STATES,
   FILTER_TERMS,
   filterTermLabel,
+  isAddedDateTerm,
   isBooleanTerm,
   isCategoricalTerm,
   isDateTerm,
@@ -923,6 +924,8 @@ export function BrowseFilterStrip({
       row.term === "lastReview"
         ? "days ago"
         : "days from today";
+    const addedRelative =
+      isAddedDateTerm(row.term) && row.dateMode === "relative";
     return (
       <span className={styles.dateValues}>
         <select
@@ -939,7 +942,18 @@ export function BrowseFilterStrip({
           <option value="relative">Relative</option>
           <option value="absolute">Dates</option>
         </select>
-        {row.dateMode === "relative" ? (
+        {addedRelative ? (
+          <span className={styles.rangeLine}>
+            <input
+              className={styles.rangeInput}
+              value={row.min}
+              placeholder="Any"
+              aria-label={`${filterTermLabel(row.term)} days`}
+              onChange={(event) => updateRow(row.id, { min: event.target.value })}
+            />
+            <span className={styles.unit}>days</span>
+          </span>
+        ) : row.dateMode === "relative" ? (
           <span className={styles.rangeLine}>
             <input
               className={styles.rangeInput}
@@ -981,6 +995,11 @@ export function BrowseFilterStrip({
             />
           </span>
         )}
+        {addedRelative ? (
+          <span className={styles.unitHint}>
+            1 = today; 7 = the last 7 days
+          </span>
+        ) : null}
         {row.term === "nextReview" && row.dateMode === "relative" ? (
           <span className={styles.unitHint}>Negative means overdue</span>
         ) : null}

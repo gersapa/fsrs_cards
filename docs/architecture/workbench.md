@@ -175,8 +175,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   accepts the Anki-style subset parsed by `modules/content/search.py`: bare terms,
   `deck:`, `deckexact:`, `note:`, `noteexact:`, `tag:`, `tagexact:`, `field:`, `is:`, `flag:`,
   `added:`, `edited:`, `rated:`, `due:`, `prop:` comparisons (including
-  `retention`, `interval`, `last_review`, `postpones`, `last_day`, and `due_day`),
-  `-` negation, `or`, parentheses, and `*`/`_` wildcards.
+  `retention`, `interval`, `last_review`, `postpones`, `last_day`, `due_day`, and
+  `added_day`),
+  `-` negation, `or`, parentheses, and `*`/`_` wildcards. N-day windows count today as
+  day one, so `added:1` is today and `added:7` is today plus the previous six days.
   The search form has a **Live** toggle (off by default, persisted under
   `fsrs-cards.browse.live-search.v1`) that commits the draft query after 200 ms of typing
   inactivity; Enter and **Search** still commit immediately, and turning Live off returns
@@ -316,7 +318,8 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   row or keyboard focus leaving the row collapses it to chips. Suspended and Buried
   are separate boolean rows. Ranges cover priority, retention, stability, difficulty,
   interval, reps, lapses, and postpones; dates cover relative or absolute last review and
-  due date. Any row can be removed with its ×, including the last one: an empty builder is
+  due date, plus a relative last-N-days or absolute added study-day range. Any row can be
+  removed with its ×, including the last one: an empty builder is
   valid, keeps the **＋ Add row** action and a zero-row hint, and **Apply** then removes only
   the row-generated group while leaving typed text alone. The stored draft may be an empty
   list, and loading regenerates a row id when a stored id is missing or duplicated.

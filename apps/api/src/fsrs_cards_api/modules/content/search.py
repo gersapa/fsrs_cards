@@ -17,14 +17,15 @@ Supported terms:
 * ``field:value``: one field, when ``field`` is a real field name
 * ``is:new|learn|review|due|suspended|buried|flagged|marked|young|mature``
 * ``flag:0``–``flag:7``
-* ``added:N`` / ``edited:N`` / ``rated:N``: within the last N study days
+* ``added:N`` / ``edited:N`` / ``rated:N``: within the last N study days,
+  counting today (``N=1`` is today, ``N=7`` is today plus the previous six)
 * ``due:N``: due within N study days (0 means today)
 * ``prop:reps>=2``, ``prop:lapses>3``, ``prop:difficulty<5``,
   ``prop:stability>=21``, ``prop:priority>=4``, ``prop:flag=1``,
   ``prop:due<=0``, ``prop:interval>=10``, ``prop:retention>=0.85``,
   ``prop:last_review<=30`` (days ago), ``prop:postpones>=1``
-* ``prop:last_day>=2026-01-01`` and ``prop:due_day<=2026-06-30``: absolute
-  study-day date ranges
+* ``prop:added_day>=2026-01-01``, ``prop:last_day>=2026-01-01``, and
+  ``prop:due_day<=2026-06-30``: absolute study-day date ranges
 
 ``*`` matches any run of characters and ``_`` matches one character inside a
 value. Bare terms and field values are case-insensitive.
@@ -83,9 +84,10 @@ PROPERTY_NAMES = frozenset(
         "postpones",
         "last_day",
         "due_day",
+        "added_day",
     }
 )
-DATE_PROPERTIES = frozenset({"last_day", "due_day"})
+DATE_PROPERTIES = frozenset({"last_day", "due_day", "added_day"})
 
 
 class SearchNode(Protocol):
@@ -435,7 +437,7 @@ class DaysCondition:
         today: date,
         case_sensitive: bool = False,
     ) -> bool:
-        earliest = today - timedelta(days=self.days)
+        earliest = today - timedelta(days=self.days - 1)
         match self.field:
             case "added":
                 return row.created_day >= earliest
@@ -484,6 +486,8 @@ def _property_value(
             return row.last_review_day
         case "due_day":
             return row.due_day
+        case "added_day":
+            return row.created_day
         case _:  # pragma: no cover - validated while parsing
             return None
 
@@ -602,7 +606,7 @@ def _parse_atom(token: str) -> SearchNode:
                 "prop: takes a property comparison such as prop:lapses>=2. "
                 "Available properties: due, flag, reps, lapses, difficulty, "
                 "stability, priority, retention, interval, last_review, "
-                "postpones, last_day, due_day."
+                "postpones, last_day, due_day, added_day."
             )
         op = parsed.group("op")
         raw = _unquote(parsed.group("value").strip())

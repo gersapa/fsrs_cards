@@ -262,6 +262,8 @@ The terms are:
 - **Reps**, **Lapses**, and **Postpones** — integer ranges.
 - **Last review** — relative days ago or an absolute study-day range.
 - **Due date** — relative days from today (negative means overdue) or an absolute date range.
+- **Added** — a relative day count (`1` is today, `7` is the last 7 days) or an absolute
+  start and end study-day range for when the card's note was added.
 - **RSD (Recall at date)** — a target study day, then minimum and maximum recall with a
   `%` / `0.x` toggle. It estimates each card's recall on that date assuming no reviews
   between now and then. The date defaults to the active exam plan's date, or today + 30.

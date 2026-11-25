@@ -7,7 +7,7 @@ date: "2026-11-24"
 
 # Delivered Slice Log
 
-- **Status:** 68 delivery records; newest first.
+- **Status:** 69 delivery records; newest first.
 - **Date:** 2026-11-24
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
@@ -26,6 +26,7 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 | 2026-11-24 | [Per-deck daily limits](slices/2026-11-24-deck-daily-limits.md) | Delivered | 0196 | — |
 | 2026-11-24 | [Card text size preference](slices/2026-11-24-card-text-size-preference.md) | Delivered | — | — |
 | 2026-11-24 | [Calibration export loading and stored grade models](slices/2026-11-24-calibration-export-model-store.md) | Delivered | 0191 | 52 |
+| 2026-11-24 | [Added date filter row](slices/2026-11-24-added-date-filter-row.md) | Delivered | 0201 | — |
 | 2026-11-23 | [Strategy to active exam plan](slices/2026-11-23-strategy-active-plan.md) | Delivered | 0185 | — |
 | 2026-11-23 | [Sibling pin reconciliation to optimizer SLICE-14 and fsrs-full 0.4.1](slices/2026-11-23-sibling-pin-0-4-1.md) | Delivered | — | — |
 | 2026-11-23 | [Manual rolling replan from real reviews](slices/2026-11-23-rolling-replan.md) | Delivered | 0176 | 49 |

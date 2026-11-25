@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0199."
+summary: "Index of every architecture decision record, numbered 0001–0201."
 status: "Active"
 date: "2026-11-24"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 199 accepted records, numbered 0001–0199; this page indexes every ADR.
+- **Status:** 200 accepted records, numbered 0001–0201; this page indexes every ADR.
 - **Date:** 2026-11-24
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -217,6 +217,7 @@ authority for its decision, status, and supersession history.
 | 0197 | [The back face is template-driven](0197-template-driven-back-face.md) |
 | 0198 | [Card text size preference](0198-card-text-size-preference.md) |
 | 0199 | [Escape on the question side returns to the Review summary](0199-escape-front-to-summary.md) |
+| 0201 | [Added date filter row](0201-added-date-filter-row.md) |
 
 ## Adding a decision
 

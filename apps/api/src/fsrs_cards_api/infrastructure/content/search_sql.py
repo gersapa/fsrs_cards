@@ -373,17 +373,17 @@ def _compile_days(
     match condition.field:
         case "added":
             return browser_cards.c.created_at >= _day_start(
-                context, -condition.days
+                context, -(condition.days - 1)
             )
         case "edited":
             return browser_cards.c.updated_at >= _day_start(
-                context, -condition.days
+                context, -(condition.days - 1)
             )
         case "rated":
             return and_(
                 browser_cards.c.last_review.is_not(None),
                 browser_cards.c.last_review
-                >= _day_start(context, -condition.days),
+                >= _day_start(context, -(condition.days - 1)),
             )
         case "due":
             return browser_cards.c.due < _day_start(
@@ -486,12 +486,38 @@ def _due_day_condition(
     return browser_cards.c.due >= start
 
 
+def _added_day_condition(
+    condition: PropertyCondition,
+    context: BrowserSearchContext,
+) -> ColumnElement[bool]:
+    day = condition.value
+    if not isinstance(day, date):  # pragma: no cover - parser guarantees date
+        return false()
+    start = _day_start_on(context, day)
+    next_start = _day_start_on(context, day + timedelta(days=1))
+    column = browser_cards.c.created_at
+    op = condition.op
+    if op == "=":
+        return and_(column >= start, column < next_start)
+    if op == "!=":
+        return or_(column < start, column >= next_start)
+    if op == "<":
+        return column < start
+    if op == "<=":
+        return column < next_start
+    if op == ">":
+        return column >= next_start
+    return column >= start
+
+
 def _compile_property(
     condition: PropertyCondition,
     context: BrowserSearchContext,
 ) -> Any:
     if condition.prop == "due":
         return _due_range(condition, context)
+    if condition.prop == "added_day":
+        return _added_day_condition(condition, context)
     value = cast(float, condition.value)
     if condition.prop == "reps":
         return _compare(browser_cards.c.reps, condition.op, value)

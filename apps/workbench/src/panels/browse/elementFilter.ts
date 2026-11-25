@@ -44,6 +44,7 @@ export const FILTER_TERM_KEYS = [
   "postpones",
   "lastReview",
   "nextReview",
+  "added",
   "rsd",
 ] as const;
 
@@ -78,6 +79,7 @@ export const FILTER_TERMS: readonly FilterTermSpec[] = [
   { key: "postpones", label: "Postpones", group: "Ranges" },
   { key: "lastReview", label: "Last review", group: "Dates" },
   { key: "nextReview", label: "Due date", group: "Dates" },
+  { key: "added", label: "Added", group: "Dates" },
   { key: "rsd", label: "RSD (Recall at date)", group: "Dates" },
 ];
 
@@ -116,7 +118,12 @@ export function isRangeTerm(term: FilterTerm | null): boolean {
 }
 
 export function isDateTerm(term: FilterTerm | null): boolean {
-  return term === "lastReview" || term === "nextReview";
+  return term === "lastReview" || term === "nextReview" || term === "added";
+}
+
+/** Added's relative mode is a single "last N days" value, not a range. */
+export function isAddedDateTerm(term: FilterTerm | null): boolean {
+  return term === "added";
 }
 
 export function isRsdTerm(term: FilterTerm | null): boolean {
@@ -169,7 +176,7 @@ export function newFilterRow(
     max: "",
     includeSubdecks: true,
     includeChildren: true,
-    dateMode: "relative",
+    dateMode: isAddedDateTerm(term) ? "absolute" : "relative",
     dateMin: "",
     dateMax: "",
     unit: "percent",
@@ -213,9 +220,12 @@ export function rowIsEffective(row: FilterRow): boolean {
     return row.min.trim() !== "" || row.max.trim() !== "";
   }
   if (isDateTerm(row.term)) {
-    return row.dateMode === "relative"
-      ? row.min.trim() !== "" || row.max.trim() !== ""
-      : row.dateMin.trim() !== "" || row.dateMax.trim() !== "";
+    if (isAddedDateTerm(row.term) && row.dateMode === "relative") {
+      return row.min.trim() !== "";
+    }
+    return row.dateMode === "absolute"
+      ? row.dateMin.trim() !== "" || row.dateMax.trim() !== ""
+      : row.min.trim() !== "" || row.max.trim() !== "";
   }
   if (isRsdTerm(row.term)) {
     return (
@@ -367,6 +377,16 @@ function validateRangeRow(row: FilterRow): string | null {
 
 function validateDateRow(row: FilterRow): string | null {
   if (row.term === null || !isDateTerm(row.term)) {
+    return null;
+  }
+  if (isAddedDateTerm(row.term) && row.dateMode === "relative") {
+    if (row.min.trim() === "") {
+      return null;
+    }
+    const days = parseNumber(row.min);
+    if (days === null || !Number.isInteger(days) || days < 1) {
+      return "Use a whole number of days, at least 1.";
+    }
     return null;
   }
   if (row.dateMode === "absolute") {
@@ -626,8 +646,17 @@ function dateRowPart(row: FilterRow): string | null {
   if (row.term === null || !isDateTerm(row.term)) {
     return null;
   }
+  if (isAddedDateTerm(row.term) && row.dateMode === "relative") {
+    const days = row.min.trim();
+    return days === "" ? null : `(added:${days})`;
+  }
   if (row.dateMode === "absolute") {
-    const prop = row.term === "lastReview" ? "last_day" : "due_day";
+    const prop =
+      row.term === "lastReview"
+        ? "last_day"
+        : row.term === "added"
+          ? "added_day"
+          : "due_day";
     const clauses: string[] = [];
     if (row.dateMin.trim() !== "") {
       clauses.push(`prop:${prop}>=${row.dateMin.trim()}`);
@@ -852,6 +881,16 @@ function parseRow(inner: string[], negated: boolean): FilterRow | null {
     return null;
   }
   const mode: FilterMode = negated ? "exclude" : "include";
+  if (inner.length === 1) {
+    const added = /^added:(\d+)$/i.exec(inner[0]!);
+    if (added !== null) {
+      const row = newFilterRow("added");
+      row.mode = mode;
+      row.dateMode = "relative";
+      row.min = added[1]!;
+      return row;
+    }
+  }
   const propTokens = inner.map(parseProp);
   if (propTokens.every((prop) => prop !== null)) {
     const props = propTokens as ParsedProp[];
@@ -875,8 +914,12 @@ function parseRow(inner: string[], negated: boolean): FilterRow | null {
     }
     const row = newFilterRow(term);
     row.mode = mode;
-    if (term === "lastReview" || term === "nextReview") {
-      if (name === "last_day" || name === "due_day") {
+    if (isDateTerm(term)) {
+      if (
+        name === "last_day" ||
+        name === "due_day" ||
+        name === "added_day"
+      ) {
         row.dateMode = "absolute";
         row.dateMin = min;
         row.dateMax = max;
@@ -993,6 +1036,8 @@ function termForProperty(name: string): FilterTerm | null {
     case "due":
     case "due_day":
       return "nextReview";
+    case "added_day":
+      return "added";
     default:
       return null;
   }
@@ -1224,7 +1269,12 @@ export function describeFilterRows(rows: FilterRow[]): string[] {
       chips.push(`${prefix}${describeBounds(label, value, suffix)}`);
     } else if (isDateTerm(row.term)) {
       const label = filterTermLabel(row.term);
-      if (row.dateMode === "absolute") {
+      if (isAddedDateTerm(row.term) && row.dateMode === "relative") {
+        const days = row.min.trim();
+        chips.push(
+          `${prefix}${label}: last ${days} day${days === "1" ? "" : "s"}`,
+        );
+      } else if (row.dateMode === "absolute") {
         const min = row.dateMin.trim();
         const max = row.dateMax.trim();
         chips.push(

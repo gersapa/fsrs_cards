@@ -153,6 +153,45 @@ test("row builder applies ranges, chips, and composes with the search", async ({
   ).toHaveValue("5");
 });
 
+test("Added row writes date and last-N-days terms", async ({ page }) => {
+  const browse = await openBrowse(page);
+  const search = browse.getByLabel("Search cards");
+  const strip = await openStrip(browse);
+  const rows = strip.getByTestId("browse-filter-row");
+
+  await strip.getByTestId("browse-filter-add-row").click();
+  const row = rows.last();
+  await row.getByTestId("browse-filter-term").selectOption("added");
+  await expect(row.getByLabel("Added input mode")).toHaveValue("absolute");
+
+  await row.getByLabel("Added start date").fill("2000-01-01");
+  await row.getByLabel("Added end date").fill("2099-12-31");
+  await expect(strip.getByTestId("browse-filter-query")).toContainText(
+    "prop:added_day>=2000-01-01",
+  );
+  await expect(strip.getByTestId("browse-filter-query")).toContainText(
+    "prop:added_day<=2099-12-31",
+  );
+  await strip.getByTestId("browse-filter-apply").click();
+  await expect(search).toHaveValue(/prop:added_day>=2000-01-01/);
+  await expect(search).toHaveValue(/prop:added_day<=2099-12-31/);
+
+  await row.getByLabel("Added input mode").selectOption("relative");
+  await expect(row.getByLabel("Added start date")).toHaveCount(0);
+  await row.getByLabel("Added days").fill("7");
+  await expect(strip.getByTestId("browse-filter-query")).toContainText(
+    "(added:7)",
+  );
+  await strip.getByTestId("browse-filter-apply").click();
+  await expect(search).toHaveValue(/added:7/);
+
+  await page.reload();
+  const reloaded = page.getByTestId("browse-panel");
+  await expect(reloaded).toBeVisible();
+  const reloadedStrip = await openStrip(reloaded);
+  await expect(reloadedStrip.getByLabel("Added days").last()).toHaveValue("7");
+});
+
 test("boolean rows and the saved-filter manager round-trip", async ({
   page,
   request,

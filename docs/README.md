@@ -60,7 +60,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 199 accepted records, numbered 0001–0199.
+- [ADR index](decisions/README.md) — 200 accepted records, numbered 0001–0201.
 
 ## Online help
 
@@ -105,6 +105,7 @@ authority.
 - [Per-deck daily limits](tasks/slices/2026-11-24-deck-daily-limits.md) — Activate the Deck Options This deck and Today only daily-limit tabs, resolve limits per immediate deck with today/deck/preset precedence, split the save actions, and enforce the deck limit at submit.
 - [Card text size preference](tasks/slices/2026-11-24-card-text-size-preference.md) — Front and back faces start at 1em, left aligned; a profile-local 25%–400% scale is adjustable in Appearance and with Ctrl/Cmd +/- or Ctrl/Cmd+wheel.
 - [Calibration export loading and stored grade models](tasks/slices/2026-11-24-calibration-export-model-store.md) — Load a local calibration observations export, fit the personalized grade model, store only aggregate model data with migration 0054, and let plans and comparisons reuse it by id.
+- [Added date filter row](tasks/slices/2026-11-24-added-date-filter-row.md) — Add an absolute Added study-day range to the Browse filter rows and the search grammar as prop:added_day.
 - [Strategy to active exam plan](tasks/slices/2026-11-23-strategy-active-plan.md) — Let a compared strategy become the active exam plan by re-evaluating it, superseding the previous plan, and keeping the policy through replans.
 - [Sibling pin reconciliation to optimizer SLICE-14 and fsrs-full 0.4.1](tasks/slices/2026-11-23-sibling-pin-0-4-1.md) — Move the app's audited sibling pins to optimizer 4dfc53c and fsrs-full 5e3910e (0.4.1), raise the dependency floor, and refresh the lock and CI variables.
 - [Manual rolling replan from real reviews](tasks/slices/2026-11-23-rolling-replan.md) — Build a ProgressLedger from review logs and expose an explicit rolling-replan endpoint and pane action; completed reviews are never replayed, and the plan stays advisory.

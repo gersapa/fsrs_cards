@@ -457,6 +457,17 @@ Historical delivery entries follow. New records are in
   importer (16), note identity/versioning (17), the export layer (18), and scoped export
   levels (19). PostgreSQL, email/password accounts with expiring tokens, an unsigned Windows
   installer, automatic local backups, and the gated PostgreSQL suite are implemented.
+- **Delivered — refinement (2026-11-24, Added date filter row — ADR 0201, no schema
+  change):** the Browse filter strip gains an **Added** row with a relative last-N-days
+  mode (`1` = today) and an absolute start/end study-date mode, serialized as `added:N` or
+  `prop:added_day>=…` / `<=…`; the Python evaluator and SQL compiler compare the note's
+  added study day and share the existing `created_at` index. `added:N`, `edited:N`, and
+  `rated:N` now count today as day one. Saved filters, pins, and export scopes keep
+  working. Traceability:
+  `decisions/0201-*`, `modules/content/search.py`,
+  `infrastructure/content/search_sql.py`, `panels/browse/{elementFilter.ts,
+  BrowseFilterStrip.tsx}`, `tests/{elementFilter.test.ts,browse-element-filter.spec.ts}`,
+  and the backend unit/parity/corpus suites.
 - **Delivered — refinement (2026-11-14, FSZC per-record import progress and cancel —
   ADR 0148, no schema change):** the Specialized import now shows a progress box beside the
   Import button: a dotted bar, `n / N` records, the percentage at the bar's end, the current
