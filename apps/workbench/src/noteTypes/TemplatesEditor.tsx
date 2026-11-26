@@ -931,7 +931,6 @@ export function TemplatesEditor({
               )
             ) : (
               <div className={styles.previewAnswer}>
-                <span className={styles.answerLabel}>Back</span>
                 {preview.back.length ? (
                   <TemplateSegments
                     segments={preview.back}

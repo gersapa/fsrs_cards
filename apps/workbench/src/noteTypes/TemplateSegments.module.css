@@ -3,7 +3,7 @@
   min-width: 0;
   /* Cap the reading measure for every card type. */
   max-width: 80ch;
-  margin-inline: auto;
+  margin-inline: 0;
   /* Markdown turns newlines into breaks; do not double-space paragraphs. */
   white-space: normal;
 }

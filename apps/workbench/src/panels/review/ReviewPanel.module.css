@@ -311,19 +311,17 @@
 
 .question {
   max-width: 80ch;
-  margin: 0 auto 18px;
+  margin: 0 0 18px;
   font-size: calc(1em * var(--card-font-scale, 1));
   line-height: 1.5;
-  text-align: left;
 }
 
 .answer {
   max-width: 80ch;
-  margin: 0 auto 18px;
+  margin: 0 0 18px;
   font-size: calc(1em * var(--card-font-scale, 1));
   line-height: 1.5;
   color: var(--text-primary);
-  text-align: left;
 }
 
 .options {
@@ -611,9 +609,8 @@
 
 .templateBack {
   max-width: 80ch;
-  margin: 0 auto 18px;
+  margin: 0 0 18px;
   font-size: calc(1em * var(--card-font-scale, 1));
   line-height: 1.5;
-  text-align: left;
   color: var(--text-primary);
 }

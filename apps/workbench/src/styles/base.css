@@ -20,6 +20,12 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* A template card starts left aligned. The note type's scoped CSS adds a
+   second class and therefore still overrides this default. */
+.card {
+  text-align: left;
+}
+
 button,
 input,
 textarea,

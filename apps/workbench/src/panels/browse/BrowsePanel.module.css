@@ -1643,6 +1643,7 @@
   gap: 10px;
   font-size: 14pt;
   line-height: 1.4;
+  text-align: left;
 }
 
 .hoverPreviewRule {
