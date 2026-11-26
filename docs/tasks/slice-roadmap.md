@@ -27,11 +27,12 @@ date: "2026-11-23"
   `tests/{adHocReview.test.ts,browseInteraction.test.ts,reviewSummary.test.ts}`,
   `e2e/ad-hoc-review.spec.ts`; docs `decisions/0204-*`,
   `architecture/{scheduling,workbench}.md`, `testing.md`,
-  `help/{browse,review,decks}.md`. Evidence (2026-11-26): backend ad-hoc queue and Cram
-  suites pass with ruff and mypy; client typecheck/tests pass; affected workbench Vitest
-  and the four affected Playwright specs pass; full `ci:backend`/`ci:frontend` were not run
-  because unrelated uncommitted importance-tier work currently breaks the workbench
-  typecheck in `deckOptions`.
+  `help/{browse,review,decks}.md`. Record:
+  [2026-11-26-ad-hoc-review](slices/2026-11-26-ad-hoc-review.md). Evidence (2026-11-26):
+  the scoped backend gate passes (ruff, mypy, sessions/reviews/architecture/OpenAPI
+  suites); `pnpm ci:frontend` passes (client 59 tests, workbench 1274 tests, both
+  typechecks, Vite build); the four affected Playwright specs pass 44/44. The full
+  `ci:backend` suite passes (1,444 passed, 7 skipped).
 
 - **2026-11-26 — Escape after a grade returns to the summary (ADR 0207).** During the
   graded pause, Escape applies the held queue exactly as **Next card** does and opens

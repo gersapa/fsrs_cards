@@ -56,50 +56,7 @@ name a different integrator for that file.
 
 ## Active workstreams
 
-### WS-2026-11-26-ad-hoc-review
-
-- **Slice:** Ad-hoc Standard/Forced/Cram review without automatic sessions (ADR 0204)
-- **Owner:** fsrs-cards-ad-hoc-review
-- **Status:** active
-- **Integrator:** fsrs-cards-ad-hoc-review
-- **Owned paths (write):**
-  - `apps/api/src/fsrs_cards_api/modules/sessions/`
-  - `apps/api/src/fsrs_cards_api/modules/reviews/`
-  - `apps/api/src/fsrs_cards_api/infrastructure/fsrs_adapter/`
-  - `apps/api/tests/integration/sessions/`
-  - `apps/api/tests/integration/reviews/`
-  - `apps/workbench/src/shell/adHocReview.ts`
-  - `apps/workbench/src/panels/browse/`
-  - `apps/workbench/src/panels/quickSearch/`
-  - `apps/workbench/src/panels/overview/`
-  - `apps/workbench/src/panels/review/`
-  - `apps/workbench/tests/`
-  - `apps/workbench/e2e/`
-  - `docs/decisions/0204-ad-hoc-sessionless-review.md`
-  - `docs/architecture/scheduling.md`
-  - `docs/architecture/workbench.md`
-  - `docs/help/browse.md`
-  - `docs/help/review.md`
-  - `docs/help/quick-search.md`
-  - `docs/help/decks.md`
-- **Shared files needed (no write):**
-  - `apps/workbench/src/shell/events.ts` — integrator: fsrs-cards-ad-hoc-review
-  - `apps/workbench/src/shell/Workbench.tsx` — integrator: fsrs-cards-ad-hoc-review
-  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-ad-hoc-review
-  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-ad-hoc-review
-  - `packages/api-client/src/client.ts` — integrator: fsrs-cards-ad-hoc-review
-  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-ad-hoc-review
-  - `docs/tasks/ownership.md` — integrator: fsrs-cards-ad-hoc-review
-  - `docs/tasks/slices/` — integrator: fsrs-cards-ad-hoc-review
-  - `docs/testing.md` — integrator: fsrs-cards-ad-hoc-review
-  - `docs/README.md` — integrator: fsrs-cards-ad-hoc-review
-  - `docs/decisions/README.md` — integrator: fsrs-cards-ad-hoc-review
-  - `CLAUDE.md` — integrator: fsrs-cards-ad-hoc-review
-- **Scoped verification:**
-  - `cd apps/api && uv run pytest tests/integration/sessions tests/integration/reviews tests/architecture/test_ownership.py -q`
-  - `cd apps/api && uv run ruff check . && uv run mypy src`
-  - `pnpm client:typecheck && pnpm client:test && pnpm workbench:typecheck && pnpm workbench:test && pnpm workbench:build`
-- **Integration request:** Single-session slice; no cross-workstream request.
+None.
 
 
 ## Shared files and the integrator
@@ -153,6 +110,51 @@ release gate, not a per-session requirement.
 release sequence remain the integration baseline.
 
 ## Closed workstreams
+
+### WS-2026-11-26-ad-hoc-review
+
+- **Slice:** Ad-hoc Standard/Forced/Cram review without automatic sessions (ADR 0204)
+- **Owner:** fsrs-cards-ad-hoc-review
+- **Status:** closed
+- **Integrator:** fsrs-cards-ad-hoc-review
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/modules/sessions/`
+  - `apps/api/src/fsrs_cards_api/modules/reviews/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/fsrs_adapter/`
+  - `apps/api/tests/integration/sessions/`
+  - `apps/api/tests/integration/reviews/`
+  - `apps/workbench/src/shell/adHocReview.ts`
+  - `apps/workbench/src/panels/browse/`
+  - `apps/workbench/src/panels/quickSearch/`
+  - `apps/workbench/src/panels/overview/`
+  - `apps/workbench/src/panels/review/`
+  - `apps/workbench/tests/`
+  - `apps/workbench/e2e/`
+  - `docs/decisions/0204-ad-hoc-sessionless-review.md`
+  - `docs/architecture/scheduling.md`
+  - `docs/architecture/workbench.md`
+  - `docs/help/browse.md`
+  - `docs/help/review.md`
+  - `docs/help/decks.md`
+- **Shared files needed (no write):**
+  - `apps/workbench/src/shell/events.ts` — integrator: fsrs-cards-ad-hoc-review
+  - `apps/workbench/src/shell/Workbench.tsx` — integrator: fsrs-cards-ad-hoc-review
+  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-ad-hoc-review
+  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-ad-hoc-review
+  - `packages/api-client/src/client.ts` — integrator: fsrs-cards-ad-hoc-review
+  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-ad-hoc-review
+  - `docs/tasks/ownership.md` — integrator: fsrs-cards-ad-hoc-review
+  - `docs/tasks/slices/` — integrator: fsrs-cards-ad-hoc-review
+  - `docs/testing.md` — integrator: fsrs-cards-ad-hoc-review
+  - `docs/README.md` — integrator: fsrs-cards-ad-hoc-review
+  - `docs/decisions/README.md` — integrator: fsrs-cards-ad-hoc-review
+  - `CLAUDE.md` — integrator: fsrs-cards-ad-hoc-review
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/integration/sessions tests/integration/reviews tests/architecture/test_ownership.py -q`
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `pnpm client:typecheck && pnpm client:test && pnpm workbench:typecheck && pnpm workbench:test && pnpm workbench:build`
+- **Integration request:** Delivered in commit f3ac92c; ad-hoc queue and Cram suites,
+  affected Vitest/Playwright, and `pnpm ci:frontend` pass. Closed 2026-11-26.
 
 ### WS-2026-11-24-deck-daily-limits
 
