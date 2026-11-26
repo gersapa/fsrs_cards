@@ -315,6 +315,32 @@
   font-variant-numeric: tabular-nums;
 }
 
+.rangeButton {
+  min-width: 0;
+  padding: 2px 8px;
+  margin-top: 2px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--accent);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.rangeButton:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.rangeButton:focus-visible {
+  outline: 1px solid var(--focus);
+}
+
+.rangeButton:disabled {
+  color: var(--text-muted);
+  cursor: progress;
+}
+
 .heatmapCard {
   display: flex;
   flex-direction: column;

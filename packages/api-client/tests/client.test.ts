@@ -2635,3 +2635,27 @@ describe("profile methods", () => {
       existing_notes: "update",
     });
   });
+
+it("requests a bounded overview unless all time is selected", async () => {
+  const fetchMock = vi.fn(async () =>
+    new Response(JSON.stringify({ today: "2026-11-26" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    }),
+  );
+  const client = createFsrsCardsClient({
+    fetch: fetchMock as unknown as typeof fetch,
+  });
+
+  await client.getOverviewStats("deck-1", "tag:geo");
+  expect(fetchMock).toHaveBeenLastCalledWith(
+    "/api/v1/stats/overview?deck_id=deck-1&query=tag%3Ageo",
+    expect.anything(),
+  );
+
+  await client.getOverviewStats("deck-1", "tag:geo", true);
+  expect(fetchMock).toHaveBeenLastCalledWith(
+    "/api/v1/stats/overview?deck_id=deck-1&query=tag%3Ageo&all_time=true",
+    expect.anything(),
+  );
+});

@@ -13,7 +13,10 @@ from fsrs_cards_api.composition import AppContext
 from fsrs_cards_api.infrastructure.content.browser_index import (
     SqlBrowserIndexRepository,
 )
-from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards
+from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards, review_logs
+from fsrs_cards_api.infrastructure.statistics.projections import (
+    rebuild_user as rebuild_statistics_projections,
+)
 
 
 def _create_basic(client: TestClient, front: str) -> dict:
@@ -346,3 +349,67 @@ def test_overview_scopes_to_a_browser_query(client: TestClient) -> None:
     )
     assert invalid.status_code == 422
     assert invalid.json()["error"]["code"] == "content_error"
+
+
+def test_overview_defaults_to_the_last_year_and_loads_all_time_on_request(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    note = _create_basic(client, "Historic review")
+    _review(client, note["cards"][0]["card_id"], duration_ms=9000)
+
+    user = context.local_profile_id()
+    settings = context.content_service.get_settings(user)
+    today = settings.calendar.study_day(context.clock.now_utc()).value
+    old_day = today - timedelta(days=400)
+    with context.session_factory() as session:
+        session.execute(
+            update(review_logs)
+            .where(review_logs.c.user_id == user)
+            .values(study_day=old_day)
+        )
+        rebuild_statistics_projections(session, user)
+        session.commit()
+
+    bounded = client.get("/v1/stats/overview").json()
+    # The default window excludes history older than 12 months.
+    assert bounded["total_time_ms"] == 0
+    assert bounded["heatmap"]["days"] == []
+
+    all_time = client.get(
+        "/v1/stats/overview",
+        params={"all_time": "true"},
+    ).json()
+    assert all_time["total_time_ms"] == 9000
+    # The heatmap stays a rolling 12 months even in all-time mode.
+    assert all_time["heatmap"]["days"] == []
+
+
+def test_overview_cache_hits_until_a_committed_write(
+    client: TestClient,
+    context: AppContext,
+    monkeypatch,
+) -> None:
+    note = _create_basic(client, "Cached review")
+    _review(client, note["cards"][0]["card_id"], duration_ms=1000)
+
+    service = context.statistics_service
+    original = service._repository.list_review_buckets
+    calls: list[tuple] = []
+
+    def counting(*args, **kwargs):
+        calls.append((args, kwargs))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(service._repository, "list_review_buckets", counting)
+
+    first = client.get("/v1/stats/overview").json()
+    second = client.get("/v1/stats/overview").json()
+    assert first["total_time_ms"] == second["total_time_ms"] == 1000
+    # The second read is served from the generation-keyed cache.
+    assert len(calls) == 1
+
+    # Any committed write bumps the library generation and invalidates it.
+    _create_basic(client, "Cache trigger")
+    client.get("/v1/stats/overview")
+    assert len(calls) == 2

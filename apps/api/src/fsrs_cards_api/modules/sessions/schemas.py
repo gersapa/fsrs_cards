@@ -19,6 +19,7 @@ from .errors import InvalidSessionSettings
 from .models import (
     ReviewSession,
     ReviewStream,
+    SessionQueueItem,
     SessionState,
     optimizer_budget,
     optimizer_queue_metadata,
@@ -414,6 +415,27 @@ def session_summary_out(state: SessionState) -> SessionSummaryOut:
     return session_to_summary(state.session)
 
 
+def session_item_out(item: SessionQueueItem) -> SessionItemOut:
+    return SessionItemOut(
+        item_id=item.item.id,
+        card_id=item.card.id,
+        preset_id=item.card.preset_id,
+        ordinal=item.item.ordinal,
+        source_kind=item.item.source_kind,
+        status=item.item.status,
+        importance_tier=INT_TO_TIER[item.importance_tier],
+        importance_value=item.importance_value / 10.0,
+        state=int(item.card.state),
+        due=item.card.due,
+        reps=item.card.reps,
+        lapses=item.card.lapses,
+        stability=item.card.stability,
+        difficulty=item.card.difficulty,
+        original_due=item.item.original_due,
+        content=card_content_out(item.content),
+    )
+
+
 def session_state_out(state: SessionState) -> SessionStateOut:
     return SessionStateOut(
         session=session_summary_out(state),
@@ -423,27 +445,7 @@ def session_state_out(state: SessionState) -> SessionStateOut:
             skipped=state.counts.skipped,
             remaining=state.counts.remaining,
         ),
-        items=[
-            SessionItemOut(
-                item_id=item.item.id,
-                card_id=item.card.id,
-                preset_id=item.card.preset_id,
-                ordinal=item.item.ordinal,
-                source_kind=item.item.source_kind,
-                status=item.item.status,
-                importance_tier=INT_TO_TIER[item.importance_tier],
-                importance_value=item.importance_value / 10.0,
-                state=int(item.card.state),
-                due=item.card.due,
-                reps=item.card.reps,
-                lapses=item.card.lapses,
-                stability=item.card.stability,
-                difficulty=item.card.difficulty,
-                original_due=item.item.original_due,
-                content=card_content_out(item.content),
-            )
-            for item in state.items
-        ],
+        items=[session_item_out(item) for item in state.items],
         next_item_id=state.next_item.item.id if state.next_item is not None else None,
     )
 

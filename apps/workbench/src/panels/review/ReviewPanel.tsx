@@ -106,6 +106,7 @@ import {
   describeStreamCounts,
   fromSessionItem,
   fromStreamItem,
+  patchSessionState,
   selectionModeFor,
   sessionDisplayKey,
   streamCountSegments,
@@ -2078,18 +2079,26 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         resetCardSurface();
         return;
       }
-      const result = await client.submitReview({
-        session_id: currentSessionId,
-        card_id: item.cardId,
-        rating,
-        expected_version: undefined,
-        duration_ms: Math.max(0, Math.round(durationMs)),
-        ...(logId ? { review_log_id: logId } : {}),
-        ...(isMultipleChoice && presentation !== null
-          ? { presentation_id: presentation.presentation_id }
-          : {}),
-        ...(adHocRequest?.mode === "forced" ? { bypass_limits: true } : {}),
-      });
+      const result = await client.submitReview(
+        {
+          session_id: currentSessionId,
+          card_id: item.cardId,
+          rating,
+          expected_version: undefined,
+          duration_ms: Math.max(0, Math.round(durationMs)),
+          ...(logId ? { review_log_id: logId } : {}),
+          ...(isMultipleChoice && presentation !== null
+            ? { presentation_id: presentation.presentation_id }
+            : {}),
+          ...(adHocRequest?.mode === "forced" ? { bypass_limits: true } : {}),
+        },
+        "delta",
+      );
+      const nextState =
+        result.session ??
+        (result.delta && state && item.itemId
+          ? patchSessionState(state, result.delta, item.itemId)
+          : null);
       setLastGrade({
         logId: result.review.log_id,
         cardId: item.cardId,
@@ -2097,7 +2106,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         sessionId: currentSessionId,
       });
       setForcedCardId(null);
-      const optimizerBudget = result.session?.session.optimizer_budget ?? null;
+      const optimizerBudget = nextState?.session.optimizer_budget ?? null;
       events.emit("review.submitted", {
         cardId: item.cardId,
         rating,
@@ -2114,10 +2123,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           currentSessionId === null
             ? { sessionState: null, ended: false }
             : {
-                sessionState: result.session,
+                sessionState: nextState,
                 ended:
-                  result.session !== null &&
-                  result.session.session.status !== "active",
+                  nextState !== null &&
+                  nextState.session.status !== "active",
               };
         pendingAdvanceRef.current = pending;
         setPendingAdvance(pending);
@@ -2153,11 +2162,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           finishAdHocQueue(queue);
         }
       } else {
-        setState(result.session);
-        if (result.session && result.session.session.status !== "active") {
+        setState(nextState);
+        if (nextState && nextState.session.status !== "active") {
           events.emit("session.ended", {
-            sessionId: result.session.session.session_id,
-            status: result.session.session.status,
+            sessionId: nextState.session.session_id,
+            status: nextState.session.status,
           });
           await load();
         }

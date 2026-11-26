@@ -9068,6 +9068,15 @@ export interface components {
             /** Skipped */
             skipped: number;
         };
+        /**
+         * SessionDeltaOut
+         * @description The post-grade queue delta: session header, counts, next item.
+         */
+        SessionDeltaOut: {
+            counts: components["schemas"]["SessionCountsOut"];
+            next_item: components["schemas"]["SessionItemOut"] | null;
+            session: components["schemas"]["SessionSummaryOut"];
+        };
         /** SessionItemOut */
         SessionItemOut: {
             /**
@@ -9637,6 +9646,7 @@ export interface components {
         /** SubmitReviewOut */
         SubmitReviewOut: {
             card: components["schemas"]["ReviewCardOut"];
+            delta?: components["schemas"]["SessionDeltaOut"] | null;
             review: components["schemas"]["ReviewLogOut"];
             session: components["schemas"]["SessionStateOut"] | null;
         };
@@ -16533,7 +16543,9 @@ export interface operations {
     };
     submit_review_v1_reviews_post: {
         parameters: {
-            query?: never;
+            query?: {
+                include?: "full" | "delta";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -17228,6 +17240,7 @@ export interface operations {
             query?: {
                 deck_id?: string | null;
                 query?: string;
+                all_time?: boolean;
             };
             header?: never;
             path?: never;

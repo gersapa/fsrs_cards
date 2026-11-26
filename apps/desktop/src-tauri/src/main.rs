@@ -97,10 +97,9 @@ async fn save_text_file(
 }
 
 #[tauri::command]
-async fn save_binary_file(
+async fn save_binary_begin(
     app: tauri::AppHandle,
     suggested_name: String,
-    contents: Vec<u8>,
     filter_name: String,
     extension: String,
 ) -> Result<Option<String>, String> {
@@ -113,26 +112,69 @@ async fn save_binary_file(
             .add_filter(filter_name, &[extension.as_str()])
             .blocking_save_file()
             .and_then(|file| file.into_path().ok());
-        let Some(path) = path else {
-            return Ok(None);
-        };
-        let file_name = path
-            .file_name()
-            .map(|name| name.to_string_lossy().to_string())
-            .unwrap_or_default();
-        let part = path.with_file_name(format!("{file_name}.part"));
-        if let Err(error) = std::fs::write(&part, &contents) {
-            let _ = std::fs::remove_file(&part);
-            return Err(format!("could not save the file: {error}"));
-        }
-        if let Err(error) = std::fs::rename(&part, &path) {
-            let _ = std::fs::remove_file(&part);
-            return Err(format!("could not finish the save: {error}"));
-        }
-        Ok(Some(path.display().to_string()))
+        Ok(path.map(|path| path.display().to_string()))
     })
     .await
     .map_err(|error| format!("save dialog failed: {error}"))?
+}
+
+fn part_path(path: &std::path::Path) -> std::path::PathBuf {
+    let file_name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_default();
+    path.with_file_name(format!("{file_name}.part"))
+}
+
+#[tauri::command]
+async fn save_binary_chunk(path: String, chunk: Vec<u8>, append: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::Write;
+        let part = part_path(std::path::Path::new(&path));
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true);
+        if append {
+            options.append(true);
+        } else {
+            options.truncate(true);
+        }
+        let file = options
+            .open(&part)
+            .map_err(|error| format!("could not save the file: {error}"))?;
+        let mut writer = std::io::BufWriter::new(file);
+        writer
+            .write_all(&chunk)
+            .map_err(|error| format!("could not save the file: {error}"))?;
+        writer
+            .flush()
+            .map_err(|error| format!("could not save the file: {error}"))?;
+        Ok(())
+    })
+    .await
+    .map_err(|error| format!("save task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn save_binary_end(path: String, commit: bool) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = std::path::PathBuf::from(path);
+        let part = part_path(&path);
+        if !commit {
+            let _ = std::fs::remove_file(&part);
+            return Ok(None);
+        }
+        // Windows rename does not replace an existing target. The save dialog
+        // already confirmed the overwrite, so remove the old file first.
+        if path.exists() {
+            std::fs::remove_file(&path)
+                .map_err(|error| format!("could not replace the existing file: {error}"))?;
+        }
+        std::fs::rename(&part, &path)
+            .map_err(|error| format!("could not finish the save: {error}"))?;
+        Ok(Some(path.display().to_string()))
+    })
+    .await
+    .map_err(|error| format!("save task failed: {error}"))?
 }
 
 #[tauri::command]
@@ -216,7 +258,9 @@ fn main() {
             choose_backup_folder,
             choose_backup_file,
             save_text_file,
-            save_binary_file,
+            save_binary_begin,
+            save_binary_chunk,
+            save_binary_end,
             profiles_list,
             profile_create,
             profile_switch,

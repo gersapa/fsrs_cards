@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import replace
 from datetime import date, datetime
 from typing import Any, cast
@@ -11,7 +11,18 @@ from uuid import UUID, uuid4
 from fsrs_core.kernel.enums import State
 from fsrs_core.kernel.ids import CardId, UserId
 from fsrs_core.kernel.study_day import StudyDay
-from sqlalchemy import and_, case, delete, false, func, insert, or_, select, update
+from sqlalchemy import (
+    and_,
+    bindparam,
+    case,
+    delete,
+    false,
+    func,
+    insert,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -131,6 +142,79 @@ from .search_sql import compile_order, compile_search
 
 def _raise_storage_error(exc: IntegrityError) -> None:
     raise InvalidNote(describe(exc)) from exc
+
+
+_BULK_CHUNK_SIZE = 500
+"""Rows per statement in note-type bulk edits and search rebuilds."""
+
+
+_NOTE_SAVE_COLUMNS = (
+    "note_type_id",
+    "deck_id",
+    "guid",
+    "content_hash",
+    "revision",
+    "fields",
+    "importance",
+    "deleted_at",
+    "deleted_reason",
+    "deletion_batch_id",
+    "created_at",
+    "updated_at",
+    "search_text_raw",
+    "search_text_fold",
+    "has_searchable_fields",
+    "sort_text",
+    "answer_text",
+)
+
+_NOTE_SEARCH_COLUMNS = (
+    "search_text_raw",
+    "search_text_fold",
+    "has_searchable_fields",
+    "sort_text",
+    "tags_text",
+    "answer_text",
+)
+
+_CARD_DEFINITION_SAVE_COLUMNS = (
+    "note_id",
+    "template_id",
+    "fsrs_card_id",
+    "ordinal",
+    "deleted_at",
+    "deleted_reason",
+    "deletion_batch_id",
+    "created_at",
+    "updated_at",
+)
+
+
+def _bulk_update(
+    table: Any,
+    key_column: Any,
+    columns: Sequence[str],
+) -> Any:
+    """An UPDATE bound by (user_id, primary key) for ``executemany`` use."""
+    return (
+        update(table)
+        .where(
+            table.c.user_id == bindparam("b_user_id"),
+            key_column == bindparam("b_pk"),
+        )
+        .values({name: bindparam(f"v_{name}") for name in columns})
+    )
+
+
+def _bulk_row(
+    user_id: UserId,
+    primary_key: Any,
+    values: Mapping[str, Any],
+) -> dict[str, Any]:
+    row = {f"v_{name}": value for name, value in values.items()}
+    row["b_user_id"] = user_id
+    row["b_pk"] = primary_key
+    return row
 
 
 class SqlNoteTypeRepository:
@@ -943,33 +1027,61 @@ class SqlNoteRepository:
         tags_by_note: dict[UUID, list[str]] = {}
         for note_id, name in tag_rows:
             tags_by_note.setdefault(note_id, []).append(str(name))
-        for row in rows:
-            specs, sort_ordinal = self._projection_for(row.note_type_id)
-            projection = project_note(
-                fields_values(row.fields),
-                specs,
-                sort_ordinal,
+        for start in range(0, len(rows), _BULK_CHUNK_SIZE):
+            batch = rows[start : start + _BULK_CHUNK_SIZE]
+            note_ids = [row.note_id for row in batch]
+            note_rows: list[dict[str, Any]] = []
+            search_rows: list[dict[str, Any]] = []
+            for row in batch:
+                specs, sort_ordinal = self._projection_for(row.note_type_id)
+                projection = project_note(
+                    fields_values(row.fields),
+                    specs,
+                    sort_ordinal,
+                )
+                note_rows.append(
+                    _bulk_row(
+                        user_id,
+                        row.note_id,
+                        {
+                            "search_text_raw": projection.search_text_raw,
+                            "search_text_fold": projection.search_text_fold,
+                            "has_searchable_fields": (
+                                projection.has_searchable_fields
+                            ),
+                            "sort_text": projection.sort_text,
+                            "tags_text": project_tags(
+                                tags_by_note.get(row.note_id, [])
+                            ),
+                            "answer_text": projection.answer_text,
+                        },
+                    )
+                )
+                search_rows.extend(
+                    {
+                        "user_id": user_id,
+                        "note_id": row.note_id,
+                        "ordinal": field.ordinal,
+                        "field_name": field.field_name,
+                        "field_name_fold": field.field_name_fold,
+                        "field_text": field.field_text,
+                        "field_fold": field.field_fold,
+                        "searchable": field.searchable,
+                    }
+                    for field in projection.fields
+                )
+            self._session.execute(
+                _bulk_update(notes, notes.c.note_id, _NOTE_SEARCH_COLUMNS),
+                note_rows,
             )
             self._session.execute(
-                update(notes)
-                .where(
-                    notes.c.user_id == user_id,
-                    notes.c.note_id == row.note_id,
-                )
-                .values(
-                    search_text_raw=projection.search_text_raw,
-                    search_text_fold=projection.search_text_fold,
-                    has_searchable_fields=projection.has_searchable_fields,
-                    sort_text=projection.sort_text,
-                    tags_text=project_tags(tags_by_note.get(row.note_id, [])),
-                    answer_text=projection.answer_text,
+                delete(note_search_fields).where(
+                    note_search_fields.c.user_id == user_id,
+                    note_search_fields.c.note_id.in_(note_ids),
                 )
             )
-            self._replace_search_fields(
-                user_id,
-                row.note_id,
-                projection.fields,
-            )
+            if search_rows:
+                self._session.execute(insert(note_search_fields), search_rows)
         if note_type_id is None:
             self._browser_index.rebuild_user(user_id)
         else:
@@ -1142,6 +1254,69 @@ class SqlNoteRepository:
         mark_note_dirty(self._session, user_id, note.id)
         bump_retrieval_generation()
 
+    def save_many(self, user_id: UserId, notes: Sequence[Note]) -> None:
+        """Persist several notes with one ``executemany`` per projection.
+
+        Equivalent to calling :meth:`save` for each note: the same row values,
+        search-field replacement, dirty markers, and one retrieval bump.
+        """
+        if not notes:
+            return
+        for start in range(0, len(notes), _BULK_CHUNK_SIZE):
+            self._save_many_chunk(
+                user_id, notes[start : start + _BULK_CHUNK_SIZE]
+            )
+        bump_retrieval_generation()
+
+    def _save_many_chunk(
+        self,
+        user_id: UserId,
+        note_updates: Sequence[Note],
+    ) -> None:
+        rows: list[dict[str, Any]] = []
+        search_rows: list[dict[str, Any]] = []
+        for note in note_updates:
+            if note.user_id != user_id:
+                raise InvalidNote("note does not belong to this user")
+            derived, fields = self._derived_values(note)
+            values = note_to_values(note)
+            values.update(derived)
+            rows.append(
+                _bulk_row(
+                    user_id,
+                    note.id,
+                    {name: values[name] for name in _NOTE_SAVE_COLUMNS},
+                )
+            )
+            if note.deleted_at is None:
+                search_rows.extend(
+                    {
+                        "user_id": user_id,
+                        "note_id": note.id,
+                        "ordinal": field.ordinal,
+                        "field_name": field.field_name,
+                        "field_name_fold": field.field_name_fold,
+                        "field_text": field.field_text,
+                        "field_fold": field.field_fold,
+                        "searchable": field.searchable,
+                    }
+                    for field in fields
+                )
+            mark_note_dirty(self._session, user_id, note.id)
+        self._session.execute(
+            _bulk_update(notes, notes.c.note_id, _NOTE_SAVE_COLUMNS),
+            rows,
+        )
+        note_ids = [note.id for note in note_updates]
+        self._session.execute(
+            delete(note_search_fields).where(
+                note_search_fields.c.user_id == user_id,
+                note_search_fields.c.note_id.in_(note_ids),
+            )
+        )
+        if search_rows:
+            self._session.execute(insert(note_search_fields), search_rows)
+
     def save_if_hash(
         self,
         user_id: UserId,
@@ -1187,6 +1362,41 @@ class SqlNoteRepository:
             .order_by(notes.c.note_id)
         ).mappings()
         return tuple(note_from_row(row, str(row["key"])) for row in rows)
+
+    def iter_for_note_type(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        *,
+        chunk_size: int = 500,
+    ) -> Iterator[Sequence[Note]]:
+        """Yield the type's notes in note-id order, one bounded chunk at a time.
+
+        The keyset cursor is the note id, which no bulk edit changes, so chunks
+        stay stable while earlier chunks are rewritten.
+        """
+        last: UUID | None = None
+        while True:
+            conditions = [
+                notes.c.user_id == user_id,
+                notes.c.note_type_id == note_type_id,
+            ]
+            if last is not None:
+                conditions.append(notes.c.note_id > last)
+            rows = self._session.execute(
+                select(notes, note_types.c.key)
+                .join(note_types, note_types.c.note_type_id == notes.c.note_type_id)
+                .where(*conditions)
+                .order_by(notes.c.note_id)
+                .limit(chunk_size)
+            ).mappings()
+            chunk = tuple(
+                note_from_row(row, str(row["key"])) for row in rows
+            )
+            if not chunk:
+                return
+            yield chunk
+            last = chunk[-1].id
 
     def list_import_candidates(
         self,
@@ -1800,6 +2010,36 @@ class SqlCardDefinitionRepository:
             card_definition_from_row(row, str(row["key"])) for row in rows
         )
 
+    def list_active_for_notes(
+        self,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+    ) -> dict[UUID, tuple[CardDefinition, ...]]:
+        ids = list(note_ids)
+        if not ids:
+            return {}
+        rows = self._session.execute(
+            self._select()
+            .where(
+                card_definitions.c.user_id == user_id,
+                card_definitions.c.note_id.in_(ids),
+                card_definitions.c.deleted_at.is_(None),
+            )
+            .order_by(
+                card_definitions.c.note_id,
+                card_definitions.c.ordinal,
+                card_definitions.c.template_id,
+            )
+        ).mappings()
+        grouped: dict[UUID, list[CardDefinition]] = {}
+        for row in rows:
+            definition = card_definition_from_row(row, str(row["key"]))
+            grouped.setdefault(definition.note_id, []).append(definition)
+        return {
+            note_id: tuple(definitions)
+            for note_id, definitions in grouped.items()
+        }
+
     def list_active_for_card_ids(
         self,
         user_id: UserId,
@@ -2094,6 +2334,44 @@ class SqlCardDefinitionRepository:
             .values(**card_definition_to_values(definition))
         )
         mark_note_dirty(self._session, user_id, definition.note_id)
+        bump_retrieval_generation()
+
+    def save_many(
+        self,
+        user_id: UserId,
+        definitions: Sequence[CardDefinition],
+    ) -> None:
+        """Persist several definitions with the same effects as ``save``."""
+        if not definitions:
+            return
+        for start in range(0, len(definitions), _BULK_CHUNK_SIZE):
+            chunk = definitions[start : start + _BULK_CHUNK_SIZE]
+            rows: list[dict[str, Any]] = []
+            for definition in chunk:
+                if definition.user_id != user_id:
+                    raise InvalidNote(
+                        "card definition does not belong to this user"
+                    )
+                values = card_definition_to_values(definition)
+                rows.append(
+                    _bulk_row(
+                        user_id,
+                        definition.id,
+                        {
+                            name: values[name]
+                            for name in _CARD_DEFINITION_SAVE_COLUMNS
+                        },
+                    )
+                )
+                mark_note_dirty(self._session, user_id, definition.note_id)
+            self._session.execute(
+                _bulk_update(
+                    card_definitions,
+                    card_definitions.c.card_definition_id,
+                    _CARD_DEFINITION_SAVE_COLUMNS,
+                ),
+                rows,
+            )
         bump_retrieval_generation()
 
 

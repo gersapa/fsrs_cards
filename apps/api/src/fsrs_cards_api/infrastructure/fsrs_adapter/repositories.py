@@ -53,6 +53,9 @@ from fsrs_cards_api.infrastructure.content.browser_index import (
     SqlBrowserIndexRepository,
     mark_card_dirty,
 )
+from fsrs_cards_api.infrastructure.statistics.projections import (
+    record_review_log as record_statistics_log,
+)
 from fsrs_cards_api.modules.content.daily_limits import DailyLimitClaim
 from fsrs_cards_api.modules.content.rsd import RsdInput
 from fsrs_cards_api.shared.errors import ApiError
@@ -534,6 +537,8 @@ class SqlReviewLogRepository:
         # the card-row sync cannot see this review yet. Refresh the derived
         # review columns after the log insert, inside the same transaction.
         self._browser_index.sync_review_stats(user_id, log.card_id)
+        # Keep the exact statistics projection in the same transaction.
+        record_statistics_log(self._session, user_id, log)
         if self._undo_writer is not None:
             self._undo_writer.record(user_id, log)
 

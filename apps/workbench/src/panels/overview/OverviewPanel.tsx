@@ -21,6 +21,14 @@ import { pauseRunningSet } from "../../shell/runningSession";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import { buildHeatmapWeeks } from "./heatmap";
+import {
+  defaultOverviewTimeRange,
+  overviewAllTimeParam,
+  overviewTimeRangeLabel,
+  overviewTotalLabel,
+  toggleOverviewTimeRange,
+  type OverviewTimeRange,
+} from "./overviewRange";
 import styles from "./OverviewPanel.module.css";
 
 const COUNT_ITEMS = [
@@ -67,10 +75,16 @@ export function OverviewPanel({ instance }: PanelProps) {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [scope, setScope] = useState<OverviewScope>(() => getOverviewScope());
+  const [timeRange, setTimeRange] = useState<OverviewTimeRange>(() =>
+    defaultOverviewTimeRange(),
+  );
+  const [rangePending, setRangePending] = useState(false);
 
   useEffect(() => {
     return subscribeOverviewScope(() => {
       setScope(getOverviewScope());
+      setTimeRange(defaultOverviewTimeRange());
+      setRangePending(false);
       setStatus("loading");
     });
   }, []);
@@ -78,7 +92,11 @@ export function OverviewPanel({ instance }: PanelProps) {
   const load = useCallback(async () => {
     try {
       setReport(
-        await client.getOverviewStats(scope.deckId, scope.query),
+        await client.getOverviewStats(
+          scope.deckId,
+          scope.query,
+          overviewAllTimeParam(timeRange),
+        ),
       );
       setStatus("ready");
       setError(null);
@@ -89,8 +107,10 @@ export function OverviewPanel({ instance }: PanelProps) {
           ? caught.message
           : "Could not load the overview.",
       );
+    } finally {
+      setRangePending(false);
     }
-  }, [client, scope.deckId, scope.query]);
+  }, [client, scope.deckId, scope.query, timeRange]);
 
   useEffect(() => {
     void load();
@@ -114,6 +134,13 @@ export function OverviewPanel({ instance }: PanelProps) {
       label: null,
     });
   }, [events]);
+
+  function toggleTimeRange() {
+    // Changing the range re-runs the load effect; the pending flag keeps the
+    // action's loading state visible until the refetch settles.
+    setRangePending(true);
+    setTimeRange((current) => toggleOverviewTimeRange(current));
+  }
 
   async function studyNow(mode: AdHocReviewMode) {
     setBusy(true);
@@ -413,10 +440,21 @@ export function OverviewPanel({ instance }: PanelProps) {
 
         <div className={styles.timeRow}>
           <div className={styles.timeItem}>
-            <span className={styles.timeLabel}>Total</span>
+            <span className={styles.timeLabel}>
+              {overviewTotalLabel(timeRange)}
+            </span>
             <strong className={styles.timeValue}>
               {formatDuration(report.total_time_ms)}
             </strong>
+            <button
+              type="button"
+              className={styles.rangeButton}
+              onClick={toggleTimeRange}
+              disabled={rangePending}
+              data-testid="overview-all-time"
+            >
+              {overviewTimeRangeLabel(timeRange, rangePending)}
+            </button>
           </div>
           <div className={styles.timeItem}>
             <span className={styles.timeLabel}>Past Week</span>

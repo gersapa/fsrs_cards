@@ -171,6 +171,7 @@ export type StartSession = Schemas["StartSessionSchema"];
 export type EndSession = Schemas["EndSessionSchema"];
 export type SessionSummaryOut = Schemas["SessionSummaryOut"];
 export type SessionStateOut = Schemas["SessionStateOut"];
+export type SessionDeltaOut = Schemas["SessionDeltaOut"];
 export type OptimizerReplanOut = Schemas["OptimizerReplanOut"];
 export type OptimizerReplan = Schemas["OptimizerReplanSchema"];
 export type SessionItemOut = Schemas["SessionItemOut"];
@@ -741,7 +742,10 @@ export interface FsrsCardsClient {
   }): Promise<ReviewStreamOut>;
   getAdHocReviewQueue(body: ReviewQueueRequest): Promise<ReviewStreamOut>;
   gradeCram(body: CramGrade): Promise<CramGradeOut>;
-  submitReview(body: SubmitReview): Promise<SubmitReviewOut>;
+  submitReview(
+    body: SubmitReview,
+    include?: "full" | "delta",
+  ): Promise<SubmitReviewOut>;
   undoReview(logId: string): Promise<UndoReviewOut>;
   previewReview(cardId: string): Promise<PreviewOut>;
   getCardHistory(cardId: string, limit?: number): Promise<ReviewLogOut[]>;
@@ -751,6 +755,7 @@ export interface FsrsCardsClient {
   getOverviewStats(
     deckId?: string | null,
     query?: string | null,
+    allTime?: boolean,
   ): Promise<OverviewStatsOut>;
 
   simulationForecast(
@@ -1699,8 +1704,11 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<ReviewStreamOut>("/v1/review/queue", jsonBody("POST", body)),
     gradeCram: (body) =>
       call<CramGradeOut>("/v1/reviews/cram", jsonBody("POST", body)),
-    submitReview: (body) =>
-      call<SubmitReviewOut>("/v1/reviews", jsonBody("POST", body)),
+    submitReview: (body, include = "full") =>
+      call<SubmitReviewOut>(
+        `/v1/reviews${include === "delta" ? "?include=delta" : ""}`,
+        jsonBody("POST", body),
+      ),
     undoReview: (logId) =>
       call<UndoReviewOut>(`/v1/reviews/${logId}/undo`, {
         method: "POST",
@@ -1764,13 +1772,16 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         `/v1/stats/graphics${params.toString() ? `?${params.toString()}` : ""}`,
       );
     },
-    getOverviewStats: (deckId, query) => {
+    getOverviewStats: (deckId, query, allTime) => {
       const params = new URLSearchParams();
       if (deckId) {
         params.set("deck_id", deckId);
       }
       if (query) {
         params.set("query", query);
+      }
+      if (allTime) {
+        params.set("all_time", "true");
       }
       const search = params.toString();
       return call<OverviewStatsOut>(

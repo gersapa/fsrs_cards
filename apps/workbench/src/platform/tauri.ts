@@ -12,6 +12,19 @@ import { pickArchiveSetFiles } from "./saveStream";
 const POLL_INTERVAL_MS = 75;
 const STARTUP_TIMEOUT_MS = 900_000;
 
+/** Fixed IPC chunk size for desktop binary export (6 MiB). */
+export const EXPORT_CHUNK_BYTES = 6 * 1024 * 1024;
+
+function abortError(): Error {
+  const error = new Error("Export cancelled.");
+  error.name = "AbortError";
+  return error;
+}
+
+function fileNameOf(path: string, fallback: string): string {
+  return path.split(/[\\/]/).pop() || fallback;
+}
+
 function startupTimeout(): BackendInfo {
   return {
     status: "error",
@@ -92,13 +105,13 @@ export const tauriPlatform: PlatformAdapter = {
       path,
     };
   },
-  async saveBinaryResponse(response, suggestedName, options, onProgress) {
-    const buffer = await response.arrayBuffer();
-    onProgress?.(buffer.byteLength);
+  async saveBinaryResponse(response, suggestedName, options, onProgress, signal) {
     const { invoke } = await import("@tauri-apps/api/core");
-    const path = await invoke<string | null>("save_binary_file", {
+    if (signal?.aborted) {
+      throw abortError();
+    }
+    const path = await invoke<string | null>("save_binary_begin", {
       suggestedName,
-      contents: Array.from(new Uint8Array(buffer)),
       filterName: options.description,
       extension: options.extension,
     });
@@ -109,12 +122,91 @@ export const tauriPlatform: PlatformAdapter = {
         usedPicker: true,
       };
     }
-    return {
-      saved: true,
-      fileName: path.split(/[\\/]/).pop() || suggestedName,
-      path,
-      usedPicker: true,
+
+    let written = 0;
+    let append = false;
+    const sendChunk = async (chunk: Uint8Array): Promise<void> => {
+      if (signal?.aborted) {
+        throw abortError();
+      }
+      // Awaited sequentially: at most one chunk is in flight at a time.
+      await invoke("save_binary_chunk", {
+        path,
+        chunk: Array.from(chunk),
+        append,
+      });
+      append = true;
+      written += chunk.byteLength;
+      onProgress?.(written);
     };
+
+    try {
+      const body = response.body;
+      if (body === null) {
+        const buffer = new Uint8Array(await response.arrayBuffer());
+        for (let offset = 0; offset < buffer.byteLength; offset += EXPORT_CHUNK_BYTES) {
+          await sendChunk(
+            buffer.subarray(offset, offset + EXPORT_CHUNK_BYTES),
+          );
+        }
+      } else {
+        const reader = body.getReader();
+        let buffer = new Uint8Array(EXPORT_CHUNK_BYTES);
+        let buffered = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) {
+            break;
+          }
+          if (value === undefined) {
+            continue;
+          }
+          let offset = 0;
+          while (offset < value.byteLength) {
+            const take = Math.min(
+              EXPORT_CHUNK_BYTES - buffered,
+              value.byteLength - offset,
+            );
+            buffer.set(value.subarray(offset, offset + take), buffered);
+            buffered += take;
+            offset += take;
+            if (buffered === EXPORT_CHUNK_BYTES) {
+              await sendChunk(buffer);
+              buffer = new Uint8Array(EXPORT_CHUNK_BYTES);
+              buffered = 0;
+            }
+          }
+        }
+        if (buffered > 0) {
+          await sendChunk(buffer.subarray(0, buffered));
+        }
+      }
+      if (written === 0) {
+        // Create an empty destination so the commit rename has a source.
+        await sendChunk(new Uint8Array(0));
+      }
+      if (signal?.aborted) {
+        throw abortError();
+      }
+      const finalPath =
+        (await invoke<string | null>("save_binary_end", {
+          path,
+          commit: true,
+        })) ?? path;
+      return {
+        saved: true,
+        fileName: fileNameOf(finalPath, suggestedName),
+        path: finalPath,
+        usedPicker: true,
+      };
+    } catch (error) {
+      try {
+        await invoke("save_binary_end", { path, commit: false });
+      } catch {
+        // Best-effort cleanup of the partial file.
+      }
+      throw error;
+    }
   },
   async resolveArchiveSet(parent, expectedNames) {
     const parts = await pickArchiveSetFiles(expectedNames);

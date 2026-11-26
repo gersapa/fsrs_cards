@@ -78,7 +78,7 @@ optional password hash. Nothing is shared between profiles at the data level.
   refused by `library_meta.library_id`, and a backup whose library identity cannot be
   proven is not accepted. Copying a profile folder duplicates its library identity and is
   unsupported.
-- **Schema:** profiles add no tables and no migration; the main schema is **58** and the
+- **Schema:** profiles add no tables and no migration; the main schema is **59** and the
   media companion schema is **6**.
 
 ## Companion media store
@@ -559,7 +559,7 @@ and 0053 define identity; 0048, 0054, 0055, 0151, 0153, 0154, and 0155 define th
 delimited, archive, and deck semantics. ADR 0170 adds an optional `rsd` condition to a
 search scope so an export can follow the Browser's derived RSD filter; it is stored in the
 request body only, never in a table. No schema change is required: the main schema stays
-58 and the media companion stays 6.
+59 and the media companion stays 6.
 
 - **Mixed positional delimited text** (ADRs 0156, 0160): one row per note. Fields use Tab or
   Pipe; a comma is always a tag-list boundary, never a field boundary. `field_columns` holds 0-based
@@ -735,7 +735,7 @@ request body only, never in a table. No schema change is required: the main sche
   `note_type_fields` and active `card_templates` in one unit of work. It always creates a
   custom type, never changes an existing row, and resolves a taken name with an
   `(imported)` suffix. Soft-deleted templates are not exported. No notes, cards, media,
-  decks, or review history travel, and there is no schema change (main schema 58).
+  decks, or review history travel, and there is no schema change (main schema 59).
   The schema itself stays directly readable by other applications.
 
 ## Derived browser read model
@@ -781,6 +781,32 @@ export; restore rebuilds them.
 
 Text sort keys are not indexed in full (PostgreSQL btree entries are size-capped);
 fixed prefixes provide indexed order while the full key preserves exact order.
+
+## Statistics projections
+
+Schema 59 (`0061_statistics_projections`, ADR 0209) adds
+`statistics_review_buckets`, a derived table that lets the Overview and graphics
+screens read exact aggregates instead of rescanning `review_logs`.
+
+- **Key:** `(user_id, study_day, local_hour, rating, state_before,
+  elapsed_bucket)`; **values:** `review_count` and `duration_ms_sum`.
+  `elapsed_bucket` is 0 (same-day), 1 (young, 1–20 days), or 2 (mature, 21+
+  days, `MATURE_THRESHOLD_DAYS`), the only elapsed distinctions the report
+  makes.
+- **Provenance:** `study_day` and `utc_offset_minutes` are reused exactly as the
+  log wrote them, so timezone or day-start changes never rewrite history.
+  `local_hour` is derived once from those stored values.
+- **Maintenance:** `SqlReviewLogRepository.add` increments the bucket in the
+  same unit of work as the log insert; undo decrements it and deletes an empty
+  bucket; import/restore and permanent history purge rebuild the affected user
+  from `review_logs` in bounded batches, in the same transaction.
+- **Reads:** the unscoped Overview and the graphics daily, calendar, reviews,
+  retention, hourly, and answer-button sections read buckets. Deck- and
+  query-scoped requests need per-card filtering and keep the raw-log path. While
+  the user has content in the Recycle Bin, reads fall back to the raw path so
+  soft-deleted history stays excluded; restoring it needs no rebuild.
+- **Not source data:** the table is excluded from JSON/CSV export and rebuilt on
+  migration or by a user rebuild after any suspected drift.
 
 ## Migrations
 
@@ -886,11 +912,13 @@ rebuilds each user's browser projection before narrowing `ck_browser_cards_impor
 to `card`/`note`/`default`, and bumps to **57** (ADR 0206). Deck defaults are lost on
 upgrade; the downgrade restores only the empty nullable column.
 `0060_local_profile_unique` adds a partial unique index on `users.is_local`, enforcing the
-single local profile, and bumps to **58**.
+single local profile, and bumps to **58**. `0061_statistics_projections` adds the derived
+`statistics_review_buckets` table, backfills it from `review_logs` in bounded batches, and
+bumps to **59** (ADR 0209); the downgrade drops the table and restores **58**.
 Each downgrade reverses its changes and restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 58);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 59);
 that constant must be bumped with each schema version. The desktop fast path additionally
 compares `alembic_version.version_num` with `EXPECTED_ALEMBIC_REVISION`, so that constant
 must be bumped with **every** revision, including data-only ones that do not change the

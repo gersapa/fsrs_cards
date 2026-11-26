@@ -30,8 +30,13 @@ from fsrs_cards_api.modules.reviews.models import (
 )
 from fsrs_cards_api.modules.sessions.models import SessionState
 from fsrs_cards_api.modules.sessions.schemas import (
+    SessionCountsOut,
+    SessionItemOut,
     SessionStateOut,
+    SessionSummaryOut,
+    session_item_out,
     session_state_out,
+    session_summary_out,
 )
 
 
@@ -116,10 +121,19 @@ class ReviewCardOut(BaseModel):
     difficulty: float | None
 
 
+class SessionDeltaOut(BaseModel):
+    """The post-grade queue delta: session header, counts, next item."""
+
+    session: SessionSummaryOut
+    counts: SessionCountsOut
+    next_item: SessionItemOut | None
+
+
 class SubmitReviewOut(BaseModel):
     review: ReviewLogOut
     card: ReviewCardOut
     session: SessionStateOut | None
+    delta: SessionDeltaOut | None = None
 
 
 class UndoReviewOut(BaseModel):
@@ -294,7 +308,24 @@ def history_reschedule_out(
 def submit_review_out(
     result: ReviewResult,
     session_state: SessionState | None,
+    *,
+    include: str = "full",
 ) -> SubmitReviewOut:
+    delta = None
+    if include == "delta" and session_state is not None:
+        next_item = session_state.next_item
+        delta = SessionDeltaOut(
+            session=session_summary_out(session_state),
+            counts=SessionCountsOut(
+                planned=session_state.counts.planned,
+                reviewed=session_state.counts.reviewed,
+                skipped=session_state.counts.skipped,
+                remaining=session_state.counts.remaining,
+            ),
+            next_item=(
+                session_item_out(next_item) if next_item is not None else None
+            ),
+        )
     return SubmitReviewOut(
         review=review_log_out(result.log),
         card=ReviewCardOut(
@@ -308,8 +339,11 @@ def submit_review_out(
             difficulty=result.card.difficulty,
         ),
         session=(
-            session_state_out(session_state) if session_state is not None else None
+            session_state_out(session_state)
+            if include != "delta" and session_state is not None
+            else None
         ),
+        delta=delta,
     )
 
 

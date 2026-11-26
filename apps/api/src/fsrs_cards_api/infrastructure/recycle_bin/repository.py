@@ -40,6 +40,9 @@ from fsrs_cards_api.infrastructure.reviews.models import (
     card_presentations,
 )
 from fsrs_cards_api.infrastructure.sessions.models import review_session_items
+from fsrs_cards_api.infrastructure.statistics.projections import (
+    rebuild_user as rebuild_statistics_projections,
+)
 from fsrs_cards_api.modules.content.deletion import USER
 from fsrs_cards_api.modules.content.models import CardDefinition
 from fsrs_cards_api.modules.content.search_projection import deck_paths
@@ -536,6 +539,8 @@ class SqlRecycleBinRepository:
                 notes.c.note_id == note_id,
             )
         )
+        if log_count:
+            rebuild_statistics_projections(self._session, user_id)
         return PurgeCounts(card_ids=card_ids, review_logs_deleted=log_count)
 
     def purge_card(
@@ -593,6 +598,8 @@ class SqlRecycleBinRepository:
             card_ids,
             user_id=user_id,
         )
+        if log_count:
+            rebuild_statistics_projections(self._session, user_id)
         return PurgeCounts(card_ids=card_ids, review_logs_deleted=log_count)
 
     def delete_orphaned_hidden_note_types(self, user_id: UserId) -> int:

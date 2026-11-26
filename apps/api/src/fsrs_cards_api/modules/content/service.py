@@ -178,7 +178,7 @@ from .note_types import (
     NOTE_TYPE_SCHEMA_VERSION,
     custom_note_type_key,
 )
-from .ports import ContentUnitOfWork, ContentUnitOfWorkFactory
+from .ports import BatchCardRepository, ContentUnitOfWork, ContentUnitOfWorkFactory
 from .rendering import (
     CHOICES_TOKEN,
     CORRECT_ANSWERS_TOKEN,
@@ -1335,36 +1335,46 @@ class ContentService:
         now: datetime,
     ) -> None:
         removed = set(deleted)
-        for note in uow.notes.list_for_note_type(user_id, note_type_id):
-            # Rename in one pass over the original names: renaming field by
-            # field mutates the mapping being walked, so a swap (Front -> Back
-            # with Back -> Front in the same save) would overwrite a value.
-            values = {
-                rename_map.get(name, name): value
-                for name, value in note.fields.items()
-                if name not in removed
-            }
-            for name in added:
-                values.setdefault(name, "")
-            # Recompute even when the values are unchanged: materializing a
-            # built-in changes the note type key, which is part of the hash.
-            tags = uow.tags.list_for_note(user_id, note.id)
-            content_hash = note_content_hash(note_type_key, values, tags)
-            revision = note.revision + (
-                1 if content_hash != note.content_hash else 0
+        for chunk in uow.notes.iter_for_note_type(user_id, note_type_id):
+            tags_by_note = uow.tags.list_for_notes(
+                user_id, [note.id for note in chunk]
             )
-            if values == dict(note.fields) and content_hash == note.content_hash:
-                continue
-            uow.notes.save(
-                user_id,
-                replace(
-                    note,
-                    fields=values,
-                    content_hash=content_hash,
-                    revision=revision,
-                    updated_at=now,
-                ),
-            )
+            updates: list[Note] = []
+            for note in chunk:
+                # Rename in one pass over the original names: renaming field by
+                # field mutates the mapping being walked, so a swap (Front ->
+                # Back with Back -> Front in the same save) would overwrite a
+                # value.
+                values = {
+                    rename_map.get(name, name): value
+                    for name, value in note.fields.items()
+                    if name not in removed
+                }
+                for name in added:
+                    values.setdefault(name, "")
+                # Recompute even when the values are unchanged: materializing
+                # a built-in changes the note type key, which is part of the
+                # hash.
+                tags = tags_by_note.get(note.id, ())
+                content_hash = note_content_hash(note_type_key, values, tags)
+                revision = note.revision + (
+                    1 if content_hash != note.content_hash else 0
+                )
+                if (
+                    values == dict(note.fields)
+                    and content_hash == note.content_hash
+                ):
+                    continue
+                updates.append(
+                    replace(
+                        note,
+                        fields=values,
+                        content_hash=content_hash,
+                        revision=revision,
+                        updated_at=now,
+                    )
+                )
+            uow.notes.save_many(user_id, updates)
 
     def update_note_type_templates(
         self,
@@ -1471,47 +1481,61 @@ class ContentService:
         if note_type.kind in ("cloze", "image_occlusion"):
             return
         decks: dict[UUID, Any] = {}
-        notes = [
-            note
-            for note in uow.notes.list_for_note_type(user_id, note_type.id)
-            if note.deleted_at is None
-        ]
-        tags_by_note = uow.tags.list_for_notes(
-            user_id, [note.id for note in notes]
-        )
-        for note in notes:
-            specs = self._generation_specs(
-                note_type,
-                note.fields,
-                tags=tags_by_note.get(note.id, ()),
-                allow_empty=True,
+        for chunk in uow.notes.iter_for_note_type(user_id, note_type.id):
+            notes = [note for note in chunk if note.deleted_at is None]
+            if not notes:
+                continue
+            note_ids = [note.id for note in notes]
+            tags_by_note = uow.tags.list_for_notes(user_id, note_ids)
+            active_by_note = uow.card_definitions.list_active_for_notes(
+                user_id, note_ids
             )
-            deck = decks.get(note.deck_id)
-            if deck is None:
-                deck = uow.decks.get(user_id, note.deck_id)
+            card_ids = [
+                definition.fsrs_card_id
+                for definitions in active_by_note.values()
+                for definition in definitions
+            ]
+            cards = cast(BatchCardRepository, uow.cards).get_many(
+                user_id, card_ids
+            )
+            cards_by_id = {card.id: card for card in cards}
+            removed: list[CardDefinition] = []
+            for note in notes:
+                specs = self._generation_specs(
+                    note_type,
+                    note.fields,
+                    tags=tags_by_note.get(note.id, ()),
+                    allow_empty=True,
+                )
+                deck = decks.get(note.deck_id)
                 if deck is None:
-                    continue
-                decks[note.deck_id] = deck
-            # New cards inherit the note's importance by having no override;
-            # only retention is copied so a note never reports mixed values.
-            active = uow.card_definitions.list_active_for_note(user_id, note.id)
-            retention: float | None = None
-            if active:
-                sibling = active[0].fsrs_card_id
-                card = uow.cards.get(user_id, sibling)
-                if card is not None:
-                    retention = card.retention_override
-            self._sync_cards(
-                uow,
-                user_id,
-                note,
-                note_type,
-                specs,
-                preset_id=deck.preset_id,
-                now=now,
-                retention_override=retention,
-                existing=active,
-            )
+                    deck = uow.decks.get(user_id, note.deck_id)
+                    if deck is None:
+                        continue
+                    decks[note.deck_id] = deck
+                # New cards inherit the note's importance by having no
+                # override; only retention is copied so a note never reports
+                # mixed values.
+                active = active_by_note.get(note.id, ())
+                retention: float | None = None
+                if active:
+                    sibling = cards_by_id.get(active[0].fsrs_card_id)
+                    if sibling is not None:
+                        retention = sibling.retention_override
+                self._sync_cards(
+                    uow,
+                    user_id,
+                    note,
+                    note_type,
+                    specs,
+                    preset_id=deck.preset_id,
+                    now=now,
+                    retention_override=retention,
+                    existing=active,
+                    cards_by_id=cards_by_id,
+                    pending_deletes=removed,
+                )
+            uow.card_definitions.save_many(user_id, removed)
 
     _TEMPLATE_NAME_STRIP = str.maketrans({'"': None})
 
@@ -1744,26 +1768,32 @@ class ContentService:
         now: datetime,
     ) -> None:
         """Refresh hashes when a built-in materializes under a new key."""
-        for note in uow.notes.list_for_note_type(user_id, note_type_id):
-            if note.deleted_at is not None:
+        for chunk in uow.notes.iter_for_note_type(user_id, note_type_id):
+            live = [note for note in chunk if note.deleted_at is None]
+            if not live:
                 continue
-            values = dict(note.fields)
-            tags = uow.tags.list_for_note(user_id, note.id)
-            content_hash = note_content_hash(note_type_key, values, tags)
-            revision = note.revision + (
-                1 if content_hash != note.content_hash else 0
+            tags_by_note = uow.tags.list_for_notes(
+                user_id, [note.id for note in live]
             )
-            if content_hash == note.content_hash:
-                continue
-            uow.notes.save(
-                user_id,
-                replace(
-                    note,
-                    content_hash=content_hash,
-                    revision=revision,
-                    updated_at=now,
-                ),
-            )
+            updates: list[Note] = []
+            for note in live:
+                values = dict(note.fields)
+                tags = tags_by_note.get(note.id, ())
+                content_hash = note_content_hash(note_type_key, values, tags)
+                revision = note.revision + (
+                    1 if content_hash != note.content_hash else 0
+                )
+                if content_hash == note.content_hash:
+                    continue
+                updates.append(
+                    replace(
+                        note,
+                        content_hash=content_hash,
+                        revision=revision,
+                        updated_at=now,
+                    )
+                )
+            uow.notes.save_many(user_id, updates)
 
     def _materialize_note_type(
         self,
@@ -2739,6 +2769,8 @@ class ContentService:
         retention_override: float | None = None,
         apply_retention: bool = False,
         existing: Sequence[CardDefinition] | None = None,
+        cards_by_id: Mapping[CardId, Card] | None = None,
+        pending_deletes: list[CardDefinition] | None = None,
     ) -> None:
         active = (
             list(existing)
@@ -2766,7 +2798,11 @@ class ContentService:
                 )
             else:
                 kept.add(current.id)
-                card = uow.cards.get(user_id, current.fsrs_card_id)
+                card = (
+                    cards_by_id.get(current.fsrs_card_id)
+                    if cards_by_id is not None
+                    else uow.cards.get(user_id, current.fsrs_card_id)
+                )
                 if card is not None:
                     updated_card = card
                     if card.preset_id != preset_id:
@@ -2788,18 +2824,21 @@ class ContentService:
                             replace(updated_card, updated_at=now),
                             expected_version=card.version,
                         )
-        for definition in active:
-            if definition.id not in kept:
-                uow.card_definitions.save(
-                    user_id,
-                    replace(
-                        definition,
-                        deleted_at=now,
-                        deleted_reason=SYSTEM,
-                        deletion_batch_id=None,
-                        updated_at=now,
-                    ),
-                )
+        removed = [
+            replace(
+                definition,
+                deleted_at=now,
+                deleted_reason=SYSTEM,
+                deletion_batch_id=None,
+                updated_at=now,
+            )
+            for definition in active
+            if definition.id not in kept
+        ]
+        if pending_deletes is not None:
+            pending_deletes.extend(removed)
+        else:
+            uow.card_definitions.save_many(user_id, removed)
 
     def _validate_type_change(self, source: NoteType, target: NoteType) -> None:
         """Apply the directional note-type rules for a saved note.

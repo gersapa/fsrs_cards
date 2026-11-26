@@ -1,5 +1,6 @@
 import type {
   ReviewStreamItemOut,
+  SessionDeltaOut,
   SessionItemOut,
   SessionStateOut,
 } from "@fsrs-cards/api-client";
@@ -11,6 +12,7 @@ import {
   describeStreamCounts,
   fromSessionItem,
   fromStreamItem,
+  patchSessionState,
   selectionModeFor,
   sessionDisplayKey,
   streamCountSegments,
@@ -109,6 +111,52 @@ describe("review stream view models", () => {
       "card-1",
     );
     expect(streamFirstItem(null)).toBeNull();
+  });
+
+  it("applies a post-grade delta to the local session queue", () => {
+    const state = {
+      session: { session_id: "session-1", status: "active" },
+      counts: { planned: 2, reviewed: 0, skipped: 0, remaining: 2 },
+      items: [
+        sessionItem({ item_id: "item-1" }),
+        sessionItem({ item_id: "item-2", card_id: "card-2" }),
+        sessionItem({ item_id: "item-3", card_id: "card-3" }),
+      ],
+      next_item_id: "item-1",
+    } as unknown as SessionStateOut;
+    const delta = {
+      session: { session_id: "session-1", status: "active" },
+      counts: { planned: 1, reviewed: 1, skipped: 0, remaining: 1 },
+      next_item: sessionItem({ item_id: "item-3", card_id: "card-3" }),
+    } as unknown as SessionDeltaOut;
+
+    const patched = patchSessionState(state, delta, "item-1");
+
+    expect(patched.items.map((entry) => entry.item_id)).toEqual([
+      "item-3",
+      "item-2",
+    ]);
+    expect(patched.next_item_id).toBe("item-3");
+    expect(patched.counts.remaining).toBe(1);
+  });
+
+  it("clears the next item when a delta has no remaining card", () => {
+    const state = {
+      session: { session_id: "session-1", status: "active" },
+      counts: { planned: 1, reviewed: 0, skipped: 0, remaining: 1 },
+      items: [sessionItem()],
+      next_item_id: "item-1",
+    } as unknown as SessionStateOut;
+    const delta = {
+      session: { session_id: "session-1", status: "active" },
+      counts: { planned: 0, reviewed: 1, skipped: 0, remaining: 0 },
+      next_item: null,
+    } as unknown as SessionDeltaOut;
+
+    const patched = patchSessionState(state, delta, "item-1");
+
+    expect(patched.items).toEqual([]);
+    expect(patched.next_item_id).toBeNull();
   });
 
   it("changes the stream display key when a repetition reschedules the card", () => {

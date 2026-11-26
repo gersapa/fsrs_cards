@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import threading
 from bisect import bisect_right
-from collections import Counter
+from collections import Counter, OrderedDict
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from math import ceil, fsum
@@ -17,15 +18,18 @@ from fsrs_cards_api.modules.content.errors import DeckNotFound
 from fsrs_cards_api.modules.content.models import Deck, StatisticsCard
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.statistics.models import (
+    ELAPSED_MATURE,
+    ELAPSED_YOUNG,
     MATURE_THRESHOLD_DAYS,
     GraphicsStatsOptions,
     HistogramRange,
     HistoryWindow,
-    ReviewLogRecord,
+    ReviewBucket,
     ReviewsMeasure,
     ShortWindow,
     StatisticsRepository,
     TimedWindow,
+    group_logs_into_buckets,
 )
 from fsrs_cards_api.modules.statistics.schemas import (
     AddedBucketOut,
@@ -56,6 +60,7 @@ from fsrs_cards_api.modules.statistics.schemas import (
     ReviewsOut,
     TodayStatsOut,
 )
+from fsrs_cards_api.shared.generation import library_generation
 
 MONTHS = (
     "Jan",
@@ -74,6 +79,10 @@ MONTHS = (
 PERIODS = ("Today", "Yesterday", "Last week", "Last month", "Last year")
 HISTORY_DAYS = {"1m": 30, "3m": 90, "1y": 365}
 OVERVIEW_HEATMAP_DAYS = 365
+# The Overview reads the last 12 months unless the caller explicitly asks for
+# the full review history. The heatmap stays a rolling 12 months either way.
+OVERVIEW_WINDOW_DAYS = 365
+OVERVIEW_CACHE_SIZE = 16
 
 # FSRS-6's default decay term if a stored parameter list is unexpectedly short.
 DEFAULT_DECAY = 0.1542
@@ -89,6 +98,13 @@ class GraphicsStatisticsService:
         self._content = content
         self._repository = repository
         self._clock = clock
+        # Built overviews keyed by scope, window, and library generation. Every
+        # commit bumps the generation, so a write invalidates the entry without
+        # the service tracking tables. Read-only requests never commit.
+        self._overview_cache: OrderedDict[
+            tuple[UserId, UUID | None, str, bool, date, int], OverviewStatsOut
+        ] = OrderedDict()
+        self._overview_lock = threading.Lock()
 
     def report(
         self,
@@ -111,14 +127,11 @@ class GraphicsStatisticsService:
         card_ids = {row.card_id for row in rows}
         filtered_scope = options.deck_id is not None or options.search != ""
         since_day = _graphics_since_day(options, today)
-        logs = tuple(
-            log
-            for log in self._repository.list_review_logs(
-                user_id,
-                card_ids if filtered_scope else None,
-                since_day=since_day,
-            )
-            if log.card_id in card_ids
+        buckets = self._graphics_buckets(
+            user_id,
+            card_ids=card_ids,
+            filtered_scope=filtered_scope,
+            since_day=since_day,
         )
         presets = self._content.list_presets(user_id)
         deck_by_id = {deck.id: deck for deck in decks}
@@ -131,10 +144,12 @@ class GraphicsStatisticsService:
             today=today,
             deck_id=options.deck_id,
             search=options.search,
-            today_stats=_today(logs, today),
+            today_stats=_today(buckets, today),
             future_due=_future_due(rows, today, options.future_window),
-            calendar=_calendar(logs, today, options.history),
-            reviews=_reviews(logs, today, options.reviews_window, options.reviews_measure),
+            calendar=_calendar(buckets, today, options.history),
+            reviews=_reviews(
+                buckets, today, options.reviews_window, options.reviews_measure
+            ),
             card_counts=_card_counts(rows),
             review_intervals=_intervals(rows, options.intervals_range),
             card_stability=_stability(rows, options.stability_range),
@@ -145,11 +160,46 @@ class GraphicsStatisticsService:
                 deck_by_id,
                 preset_by_id,
             ),
-            retention=_retention(logs, today),
-            hourly_breakdown=_hourly(logs, today, options.hourly_window),
-            answer_buttons=_answer_buttons(logs, today, options.buttons_window),
+            retention=_retention(buckets, today),
+            hourly_breakdown=_hourly(buckets, today, options.hourly_window),
+            answer_buttons=_answer_buttons(
+                buckets, today, options.buttons_window
+            ),
             added=_added(rows, today, options.added_window),
         )
+
+    def _graphics_buckets(
+        self,
+        user_id: UserId,
+        *,
+        card_ids: set[UUID],
+        filtered_scope: bool,
+        since_day: date | None,
+    ) -> Sequence[ReviewBucket]:
+        """Exact review aggregates for the graphics report.
+
+        Deck and query scopes, and a library with content in the Recycle Bin,
+        need per-card filtering and use the raw log. The unscoped case reads
+        the precomputed projection.
+        """
+        if (
+            not filtered_scope
+            and not self._repository.has_deleted_review_history(user_id)
+        ):
+            return self._repository.list_review_buckets(
+                user_id,
+                since_day=since_day,
+            )
+        logs = tuple(
+            log
+            for log in self._repository.list_review_logs(
+                user_id,
+                card_ids if filtered_scope else None,
+                since_day=since_day,
+            )
+            if log.card_id in card_ids
+        )
+        return group_logs_into_buckets(logs)
 
     def overview(
         self,
@@ -157,6 +207,7 @@ class GraphicsStatisticsService:
         *,
         deck_id: UUID | None = None,
         query: str = "",
+        all_time: bool = False,
     ) -> OverviewStatsOut:
         """Build the overview used by the Overview panel widgets.
 
@@ -165,12 +216,24 @@ class GraphicsStatisticsService:
         card. The figures mirror Anki's main window: today's reviews and time,
         the New/Learn/Review/Due/Total counters, study time totals, and a
         one-year review heatmap with streak and consistency summaries.
+
+        Review history is bounded to the last 12 months by default. Passing
+        ``all_time=True`` loads the full history; the heatmap itself stays a
+        rolling 12 months. Results are cached per scope and library generation.
         """
         query = query.strip()
         now = self._clock.now_utc()
         settings = self._content.get_settings(user_id)
         study_day = settings.calendar.study_day(now)
         today = study_day.value
+        generation = library_generation()
+        cache_key = (user_id, deck_id, query, all_time, today, generation)
+        with self._overview_lock:
+            cached = self._overview_cache.get(cache_key)
+            if cached is not None:
+                self._overview_cache.move_to_end(cache_key)
+                return cached
+
         due_before = settings.calendar.day_start(study_day.add_days(1))
         decks = tuple(self._content.list_decks(user_id))
         deck_by_id = {deck.id: deck for deck in decks}
@@ -188,14 +251,37 @@ class GraphicsStatisticsService:
             deck_id=deck_id,
             search=query,
         )
+        since_day = (
+            None if all_time else today - timedelta(days=OVERVIEW_WINDOW_DAYS)
+        )
+        buckets: Sequence[ReviewBucket]
         if deck_id is None and not query:
-            logs = tuple(self._repository.list_review_logs(user_id))
+            if self._repository.has_deleted_review_history(user_id):
+                buckets = group_logs_into_buckets(
+                    tuple(
+                        self._repository.list_review_logs(
+                            user_id,
+                            since_day=since_day,
+                        )
+                    )
+                )
+            else:
+                buckets = self._repository.list_review_buckets(
+                    user_id,
+                    since_day=since_day,
+                )
         else:
             card_ids = {row.card_id for row in rows}
-            logs = tuple(
-                log
-                for log in self._repository.list_review_logs(user_id, card_ids)
-                if log.card_id in card_ids
+            buckets = group_logs_into_buckets(
+                tuple(
+                    log
+                    for log in self._repository.list_review_logs(
+                        user_id,
+                        card_ids,
+                        since_day=since_day,
+                    )
+                    if log.card_id in card_ids
+                )
             )
         if deck_id is None and query:
             matched_deck_ids = {row.deck_id for row in rows}
@@ -203,9 +289,11 @@ class GraphicsStatisticsService:
                 deck for deck in decks if deck.id in matched_deck_ids
             )
 
-        today_logs = [log for log in logs if log.study_day == today]
-        studied_cards = len(today_logs)
-        studied_time_ms = sum(log.duration_ms or 0 for log in today_logs)
+        today_buckets = [
+            bucket for bucket in buckets if bucket.study_day == today
+        ]
+        studied_cards = sum(bucket.count for bucket in today_buckets)
+        studied_time_ms = sum(bucket.duration_ms for bucket in today_buckets)
         studied_seconds = studied_time_ms / 1000
         cards_per_minute = (
             studied_cards / studied_seconds * 60 if studied_seconds > 0 else 0.0
@@ -223,7 +311,7 @@ class GraphicsStatisticsService:
             else 0
         )
         week_start = today - timedelta(days=6)
-        return OverviewStatsOut(
+        result = OverviewStatsOut(
             generated_at=now,
             today=today,
             deck_id=deck_id,
@@ -239,14 +327,23 @@ class GraphicsStatisticsService:
             counts=counts,
             done_in_days=done_in_days,
             done_on=done_on,
-            total_time_ms=sum(log.duration_ms or 0 for log in logs),
+            total_time_ms=sum(bucket.duration_ms for bucket in buckets),
             past_week_time_ms=sum(
-                log.duration_ms or 0
-                for log in logs
-                if log.study_day >= week_start
+                bucket.duration_ms
+                for bucket in buckets
+                if bucket.study_day >= week_start
             ),
-            heatmap=_overview_heatmap(logs, today),
+            heatmap=_overview_heatmap(buckets, today),
         )
+        # A commit during the build makes this entry unreachable under the
+        # captured generation; skip caching it rather than pinning stale data.
+        if library_generation() == generation:
+            with self._overview_lock:
+                self._overview_cache[cache_key] = result
+                self._overview_cache.move_to_end(cache_key)
+                while len(self._overview_cache) > OVERVIEW_CACHE_SIZE:
+                    self._overview_cache.popitem(last=False)
+        return result
 
 
 # -- Overview --------------------------------------------------------------
@@ -381,15 +478,14 @@ def _collection_done(
 
 
 def _overview_heatmap(
-    logs: Sequence[ReviewLogRecord],
+    buckets: Sequence[ReviewBucket],
     today: date,
 ) -> OverviewHeatmapOut:
     start = today - timedelta(days=OVERVIEW_HEATMAP_DAYS - 1)
-    counts = Counter(
-        log.study_day
-        for log in logs
-        if start <= log.study_day <= today
-    )
+    counts: Counter[date] = Counter()
+    for bucket in buckets:
+        if start <= bucket.study_day <= today:
+            counts[bucket.study_day] += bucket.count
     active_days = sorted(counts)
     total_reviews = sum(counts.values())
     longest, current = _streaks(active_days, today)
@@ -430,12 +526,12 @@ def _streaks(days: Sequence[date], today: date) -> tuple[int, int]:
 # -- Today -----------------------------------------------------------------
 
 
-def _review_category(log: ReviewLogRecord) -> str:
-    if log.state_before in (0, 1):
+def _review_category(bucket: ReviewBucket) -> str:
+    if bucket.state_before in (0, 1):
         return "learning"
-    if log.state_before == 3:
+    if bucket.state_before == 3:
         return "relearning"
-    return "young" if log.elapsed_study_days < MATURE_THRESHOLD_DAYS else "mature"
+    return "young" if bucket.elapsed_bucket < ELAPSED_MATURE else "mature"
 
 
 def _graphics_since_day(
@@ -448,15 +544,17 @@ def _graphics_since_day(
     return today - timedelta(days=days)
 
 
-def _today(logs: Sequence[ReviewLogRecord], today: date) -> TodayStatsOut:
+def _today(
+    buckets: Sequence[ReviewBucket], today: date
+) -> TodayStatsOut:
     counts: Counter[str] = Counter()
     time_ms: Counter[str] = Counter()
-    for log in logs:
-        if log.study_day != today:
+    for bucket in buckets:
+        if bucket.study_day != today:
             continue
-        key = _review_category(log)
-        counts[key] += 1
-        time_ms[key] += log.duration_ms or 0
+        key = _review_category(bucket)
+        counts[key] += bucket.count
+        time_ms[key] += bucket.duration_ms
     total = sum(counts.values())
     labels = {
         "learning": "Learning",
@@ -533,19 +631,21 @@ def _future_due(
 
 
 def _calendar(
-    logs: Sequence[ReviewLogRecord],
+    buckets: Sequence[ReviewBucket],
     today: date,
     history: HistoryWindow,
 ) -> CalendarOut:
     if history == "12m":
         start = today - timedelta(days=364)
     else:
-        start = min((log.study_day for log in logs), default=today)
-    counts = Counter(
-        log.study_day
-        for log in logs
-        if start <= log.study_day <= today
-    )
+        start = min(
+            (bucket.study_day for bucket in buckets),
+            default=today,
+        )
+    counts: Counter[date] = Counter()
+    for bucket in buckets:
+        if start <= bucket.study_day <= today:
+            counts[bucket.study_day] += bucket.count
     days = [
         CalendarDayOut(day=day, count=count)
         for day, count in sorted(counts.items())
@@ -561,10 +661,13 @@ def _calendar(
 def _window_start(
     window: TimedWindow,
     today: date,
-    logs: Sequence[ReviewLogRecord],
+    buckets: Sequence[ReviewBucket],
 ) -> date:
     if window == "all":
-        return min((log.study_day for log in logs), default=today)
+        return min(
+            (bucket.study_day for bucket in buckets),
+            default=today,
+        )
     return today - timedelta(days=HISTORY_DAYS[window] - 1)
 
 
@@ -605,31 +708,33 @@ def _bucket_ranges(
 
 
 def _reviews(
-    logs: Sequence[ReviewLogRecord],
+    buckets: Sequence[ReviewBucket],
     today: date,
     window: TimedWindow,
     measure: ReviewsMeasure,
 ) -> ReviewsOut:
-    start = _window_start(window, today, logs)
-    selected = [log for log in logs if start <= log.study_day <= today]
+    start = _window_start(window, today, buckets)
+    selected = [
+        bucket for bucket in buckets if start <= bucket.study_day <= today
+    ]
     ranges = _bucket_ranges(
         start,
         today,
         window,
         all_history=window == "all",
     )
-    # Buckets are contiguous and sorted, so one pass over the logs assigns each
-    # to its bucket instead of rescanning the whole list per bucket.
+    # Buckets are contiguous and sorted, so one pass over the aggregates
+    # assigns each to its bucket instead of rescanning per bucket.
     starts = [bucket_start for bucket_start, _ in ranges]
     reviews = [0] * len(ranges)
     time_ms = [0] * len(ranges)
-    for log in selected:
-        index = bisect_right(starts, log.study_day) - 1
+    for bucket in selected:
+        index = bisect_right(starts, bucket.study_day) - 1
         if index < 0:
             continue
-        reviews[index] += 1
-        time_ms[index] += log.duration_ms or 0
-    buckets: list[ReviewsBucketOut] = [
+        reviews[index] += bucket.count
+        time_ms[index] += bucket.duration_ms
+    buckets_out: list[ReviewsBucketOut] = [
         ReviewsBucketOut(
             label=label,
             start_day=bucket_start,
@@ -639,9 +744,9 @@ def _reviews(
         for index, (bucket_start, label) in enumerate(ranges)
     ]
     return ReviewsOut(
-        buckets=buckets,
-        total_reviews=len(selected),
-        total_time_ms=sum(log.duration_ms or 0 for log in selected),
+        buckets=buckets_out,
+        total_reviews=sum(bucket.count for bucket in selected),
+        total_time_ms=sum(bucket.duration_ms for bucket in selected),
         measure=measure,
     )
 
@@ -858,14 +963,9 @@ def _retrievability(
 
 
 def _retention(
-    logs: Sequence[ReviewLogRecord],
+    buckets: Sequence[ReviewBucket],
     today: date,
 ) -> RetentionOut:
-    reviews = [
-        log
-        for log in logs
-        if log.state_before == 2 and log.elapsed_study_days >= 1
-    ]
     starts = {
         "Today": today,
         "Yesterday": today - timedelta(days=1),
@@ -881,55 +981,60 @@ def _retention(
             if period == "Yesterday"
             else today
         )
-        subset = [
-            log for log in reviews if start <= log.study_day <= end
-        ]
-        young = [
-            log
-            for log in subset
-            if log.elapsed_study_days < MATURE_THRESHOLD_DAYS
-        ]
-        mature = [
-            log
-            for log in subset
-            if log.elapsed_study_days >= MATURE_THRESHOLD_DAYS
-        ]
+        young_count = 0
+        young_passed = 0
+        mature_count = 0
+        mature_passed = 0
+        total_count = 0
+        total_passed = 0
+        for bucket in buckets:
+            if bucket.state_before != 2:
+                continue
+            if bucket.elapsed_bucket < ELAPSED_YOUNG:
+                continue
+            if not (start <= bucket.study_day <= end):
+                continue
+            passed = bucket.count if bucket.rating != 1 else 0
+            total_count += bucket.count
+            total_passed += passed
+            if bucket.elapsed_bucket == ELAPSED_MATURE:
+                mature_count += bucket.count
+                mature_passed += passed
+            else:
+                young_count += bucket.count
+                young_passed += passed
         rows.append(
             RetentionRowOut(
                 period=period,
-                young=_pass_rate(young),
-                mature=_pass_rate(mature),
-                total=_pass_rate(subset),
-                young_count=len(young),
-                mature_count=len(mature),
-                count=len(subset),
+                young=(young_passed / young_count if young_count else None),
+                mature=(
+                    mature_passed / mature_count if mature_count else None
+                ),
+                total=(total_passed / total_count if total_count else None),
+                young_count=young_count,
+                mature_count=mature_count,
+                count=total_count,
             )
         )
     return RetentionOut(rows=rows, threshold_days=MATURE_THRESHOLD_DAYS)
 
 
-def _pass_rate(logs: Sequence[ReviewLogRecord]) -> float | None:
-    if not logs:
-        return None
-    passed = sum(1 for log in logs if log.rating != 1)
-    return passed / len(logs)
-
-
 def _hourly(
-    logs: Sequence[ReviewLogRecord],
+    buckets: Sequence[ReviewBucket],
     today: date,
     window: ShortWindow,
 ) -> HourlyBreakdownOut:
-    start = _window_start(window, today, logs)
-    selected = [log for log in logs if start <= log.study_day <= today]
+    start = _window_start(window, today, buckets)
     counts = [0] * 24
     passed = [0] * 24
-    for log in selected:
-        local = log.review_time + timedelta(minutes=log.utc_offset_minutes)
-        hour = local.hour
-        counts[hour] += 1
-        if log.rating != 1:
-            passed[hour] += 1
+    total = 0
+    for bucket in buckets:
+        if not (start <= bucket.study_day <= today):
+            continue
+        counts[bucket.hour] += bucket.count
+        total += bucket.count
+        if bucket.rating != 1:
+            passed[bucket.hour] += bucket.count
     points = [
         HourlyPointOut(
             hour=hour,
@@ -939,7 +1044,6 @@ def _hourly(
         )
         for hour in range(24)
     ]
-    total = len(selected)
     total_passed = sum(passed)
     return HourlyBreakdownOut(
         points=points,
@@ -949,27 +1053,30 @@ def _hourly(
     )
 
 
-def _button_category(log: ReviewLogRecord) -> str:
-    if log.state_before in (0, 1, 3):
+def _button_category(bucket: ReviewBucket) -> str:
+    if bucket.state_before in (0, 1, 3):
         return "learning"
-    return "young" if log.elapsed_study_days < MATURE_THRESHOLD_DAYS else "mature"
+    return "young" if bucket.elapsed_bucket < ELAPSED_MATURE else "mature"
 
 
 def _answer_buttons(
-    logs: Sequence[ReviewLogRecord],
+    buckets: Sequence[ReviewBucket],
     today: date,
     window: ShortWindow,
 ) -> AnswerButtonsOut:
-    start = _window_start(window, today, logs)
+    start = _window_start(window, today, buckets)
     categories = {
         "learning": Counter[int](),
         "young": Counter[int](),
         "mature": Counter[int](),
     }
     labels = {"learning": "Learning", "young": "Young", "mature": "Mature"}
-    selected = [log for log in logs if start <= log.study_day <= today]
-    for log in selected:
-        categories[_button_category(log)][log.rating] += 1
+    total = 0
+    for bucket in buckets:
+        if not (start <= bucket.study_day <= today):
+            continue
+        categories[_button_category(bucket)][bucket.rating] += bucket.count
+        total += bucket.count
     output = [
         AnswerButtonCategoryOut(
             key=key,
@@ -982,7 +1089,7 @@ def _answer_buttons(
         )
         for key in ("learning", "young", "mature")
     ]
-    return AnswerButtonsOut(categories=output, total=len(selected))
+    return AnswerButtonsOut(categories=output, total=total)
 
 
 def _added(

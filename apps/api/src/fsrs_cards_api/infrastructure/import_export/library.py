@@ -78,6 +78,9 @@ from fsrs_cards_api.infrastructure.sessions.models import (
     review_session_items,
     review_sessions,
 )
+from fsrs_cards_api.infrastructure.statistics.projections import (
+    rebuild_user as rebuild_statistics_projections,
+)
 from fsrs_cards_api.modules.content.importance import DEFAULT_IMPORTANCE_LABELS
 from fsrs_cards_api.modules.content.models import (
     Deck,
@@ -1351,6 +1354,8 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
     SqlDeckRepository(session).rebuild_paths(user_id)
     SqlTagRepository(session).rebuild_name_folds(user_id)
     SqlNoteTypeRepository(session).rebuild_template_name_folds(user_id)
+    if counts.get("review_logs"):
+        rebuild_statistics_projections(session, user_id)
     return counts
 
 

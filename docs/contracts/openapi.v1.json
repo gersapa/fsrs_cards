@@ -15154,6 +15154,34 @@
         "title": "SessionCountsOut",
         "type": "object"
       },
+      "SessionDeltaOut": {
+        "description": "The post-grade queue delta: session header, counts, next item.",
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/SessionCountsOut"
+          },
+          "next_item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionItemOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionSummaryOut"
+          }
+        },
+        "required": [
+          "session",
+          "counts",
+          "next_item"
+        ],
+        "title": "SessionDeltaOut",
+        "type": "object"
+      },
       "SessionItemOut": {
         "properties": {
           "card_id": {
@@ -16618,6 +16646,16 @@
         "properties": {
           "card": {
             "$ref": "#/components/schemas/ReviewCardOut"
+          },
+          "delta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionDeltaOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "review": {
             "$ref": "#/components/schemas/ReviewLogOut"
@@ -27581,6 +27619,22 @@
     "/v1/reviews": {
       "post": {
         "operationId": "submit_review_v1_reviews_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include",
+            "required": false,
+            "schema": {
+              "default": "full",
+              "enum": [
+                "full",
+                "delta"
+              ],
+              "title": "Include",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -28810,6 +28864,16 @@
               "default": "",
               "title": "Query",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "all_time",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "All Time",
+              "type": "boolean"
             }
           }
         ],

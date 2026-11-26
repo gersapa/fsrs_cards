@@ -43,6 +43,7 @@ authority.
 - [AI Assistant Capability Plan and Roadmap](tasks/ai-assistant-roadmap.md) — The assistant is a browser-local chat with a bounded tool loop. It is not a backend service, and it has no write path.
 - [Audit Decided Work Plan](tasks/2026-11-26-audit-decided-work-plan.md) — Ordered delivery plan for the 29 recorded audit decisions: documentation, data-loss security, review and session correctness, performance, tooling, and exam accuracy.
 - [Audit Decision Register](tasks/2026-11-26-audit-decision-register.md) — One decision per audit follow-up: plain-language question, options, recommendation, and the user's recorded choice. Implementation starts only after the register is complete or paused.
+- [Post-Audit Performance Plan](tasks/2026-11-26-post-audit-performance-plan.md) — Plan for the two remaining decisions: a next-card delta after grading and exact precomputed statistics projections with a reversible migration.
 - [Whole-Repository Audit Ledger](tasks/2026-11-26-whole-repo-audit-ledger.md) — Documentation, code review, and performance audit of fsrs_cards: verified drift fixed, findings with suggested fixes, sibling handouts, and a done/pending/future-attention ledger.
 - [Exam optimizer completion — parallel delivery plan](tasks/exam-optimizer-parallel-plan.md) — Phase 0 contracts, four concurrent tracks, owned paths, shared files, and integration order for the optimizer cadence, planner controls, comparison, and calibration work.
 - [WebScrapBook UWorld export: .fszc v3 importance handoff](tasks/handoffs/2026-11-24-fszc-v3-webscrapbook.md) — The app's .fszc container moves to v3: records carry an importance tier (a/b/c) instead of the retired 1–5 priority. The external WebScrapBook package must emit the new field and accept v2 on read.
@@ -66,7 +67,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 208 accepted records, numbered 0001–0208.
+- [ADR index](decisions/README.md) — 209 accepted records, numbered 0001–0209.
 
 ## Online help
 

@@ -2,6 +2,7 @@ import type {
   ReviewStreamItemOut,
   ReviewStreamOut,
   SessionCardContentOut,
+  SessionDeltaOut,
   SessionItemOut,
   SessionStateOut,
 } from "@fsrs-cards/api-client";
@@ -74,6 +75,24 @@ export function currentSessionItem(
   return (
     state.items.find((item) => item.item_id === state.next_item_id) ?? null
   );
+}
+
+/** Apply a post-grade delta to the locally held queue. */
+export function patchSessionState(
+  state: SessionStateOut,
+  delta: SessionDeltaOut,
+  gradedItemId: string | null,
+): SessionStateOut {
+  const nextId = delta.next_item?.item_id ?? null;
+  const remaining = state.items.filter(
+    (item) => item.item_id !== gradedItemId && item.item_id !== nextId,
+  );
+  return {
+    session: delta.session,
+    counts: delta.counts,
+    items: delta.next_item ? [delta.next_item, ...remaining] : remaining,
+    next_item_id: nextId,
+  };
 }
 
 export function streamFirstItem(

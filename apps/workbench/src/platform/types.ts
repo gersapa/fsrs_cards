@@ -96,12 +96,16 @@ export interface PlatformAdapter {
     text: string,
     options: SaveTextFileOptions,
   ): Promise<SaveTextFileResult>;
-  /** Save a response body as a binary file, cleaning up a partial write. */
+  /**
+   * Save a response body as a binary file, cleaning up a partial write.
+   * Desktop platforms stream the body in chunks and stop when `signal` aborts.
+   */
   saveBinaryResponse(
     response: Response,
     suggestedName: string,
     options: SaveBinaryOptions,
     onProgress?: (bytes: number) => void,
+    signal?: AbortSignal,
   ): Promise<SaveBinaryResult>;
   /**
    * Resolve sibling split-set files. The caller supplies the expected part

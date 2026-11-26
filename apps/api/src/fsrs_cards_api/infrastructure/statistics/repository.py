@@ -11,13 +11,18 @@ from sqlalchemy import and_, select
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.orm import Session, sessionmaker
 
-from fsrs_cards_api.infrastructure.content.models import card_definitions, notes
+from fsrs_cards_api.infrastructure.content.models import (
+    card_definitions,
+    notes,
+)
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards, review_logs
 from fsrs_cards_api.infrastructure.fsrs_adapter.review_order import (
     review_log_order,
     review_log_sort_key,
 )
-from fsrs_cards_api.modules.statistics.models import ReviewLogRecord
+from fsrs_cards_api.modules.statistics.models import ReviewBucket, ReviewLogRecord
+
+from .models import statistics_review_buckets
 
 _CHUNK_SIZE = 500
 
@@ -114,6 +119,90 @@ class SqlStatisticsRepository:
             )
         )
         return tuple(records)
+
+    def list_review_buckets(
+        self,
+        user_id: UserId,
+        *,
+        since_day: date | None = None,
+        until_day: date | None = None,
+    ) -> Sequence[ReviewBucket]:
+        statement = select(
+            statistics_review_buckets.c.study_day,
+            statistics_review_buckets.c.local_hour,
+            statistics_review_buckets.c.rating,
+            statistics_review_buckets.c.state_before,
+            statistics_review_buckets.c.elapsed_bucket,
+            statistics_review_buckets.c.review_count,
+            statistics_review_buckets.c.duration_ms_sum,
+        ).where(statistics_review_buckets.c.user_id == user_id)
+        if since_day is not None:
+            statement = statement.where(
+                statistics_review_buckets.c.study_day >= since_day
+            )
+        if until_day is not None:
+            statement = statement.where(
+                statistics_review_buckets.c.study_day <= until_day
+            )
+        statement = statement.order_by(
+            statistics_review_buckets.c.study_day,
+            statistics_review_buckets.c.local_hour,
+            statistics_review_buckets.c.rating,
+            statistics_review_buckets.c.state_before,
+            statistics_review_buckets.c.elapsed_bucket,
+        )
+        with self._session_factory() as session:
+            return tuple(
+                ReviewBucket(
+                    study_day=row["study_day"],
+                    hour=int(row["local_hour"]),
+                    rating=int(row["rating"]),
+                    state_before=int(row["state_before"]),
+                    elapsed_bucket=int(row["elapsed_bucket"]),
+                    count=int(row["review_count"]),
+                    duration_ms=int(row["duration_ms_sum"]),
+                )
+                for row in session.execute(statement).mappings()
+            )
+
+    def has_deleted_review_history(self, user_id: UserId) -> bool:
+        """Whether a stored log belongs to content now in the Recycle Bin.
+
+        The projection counts every stored log. Only logs without an active
+        note/definition pair need the raw path; deleted content that was never
+        reviewed must not disable the projection.
+        """
+        active = (
+            select(1)
+            .select_from(
+                card_definitions.join(
+                    notes,
+                    and_(
+                        notes.c.user_id == card_definitions.c.user_id,
+                        notes.c.note_id == card_definitions.c.note_id,
+                    ),
+                )
+            )
+            .where(
+                card_definitions.c.user_id == review_logs.c.user_id,
+                card_definitions.c.fsrs_card_id == review_logs.c.card_id,
+                card_definitions.c.deleted_at.is_(None),
+                notes.c.deleted_at.is_(None),
+            )
+            .correlate(review_logs)
+            .exists()
+        )
+        statement = (
+            select(1)
+            .select_from(review_logs)
+            .where(
+                review_logs.c.user_id == user_id,
+                ~active,
+            )
+            .limit(1)
+        )
+        with self._session_factory() as session:
+            return session.execute(statement).first() is not None
 
 
 def _record(row: RowMapping) -> ReviewLogRecord:

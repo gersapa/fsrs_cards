@@ -17,6 +17,9 @@ from fsrs_cards_api.infrastructure.content.browser_index import (
     SqlBrowserIndexRepository,
 )
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import review_logs
+from fsrs_cards_api.infrastructure.statistics.projections import (
+    remove_review_log as remove_statistics_log,
+)
 from fsrs_cards_api.modules.reviews.errors import PresentationConflict
 from fsrs_cards_api.modules.reviews.models import (
     PresentationOptionRecord,
@@ -291,14 +294,24 @@ class SqlReviewUndoRepository:
         user_id: UserId,
         log_id: UUID,
     ) -> bool:
-        card_id = self._session.execute(
-            select(review_logs.c.card_id).where(
+        row = self._session.execute(
+            select(
+                review_logs.c.card_id,
+                review_logs.c.study_day,
+                review_logs.c.review_time,
+                review_logs.c.utc_offset_minutes,
+                review_logs.c.rating,
+                review_logs.c.state_before,
+                review_logs.c.elapsed_study_days,
+                review_logs.c.duration_ms,
+            ).where(
                 review_logs.c.user_id == user_id,
                 review_logs.c.log_id == log_id,
             )
-        ).scalar_one_or_none()
-        if card_id is None:
+        ).mappings().first()
+        if row is None:
             return False
+        card_id = row["card_id"]
         self._session.execute(
             delete(review_undo_snapshots).where(
                 review_undo_snapshots.c.user_id == user_id,
@@ -314,5 +327,6 @@ class SqlReviewUndoRepository:
         )
         if removed != 1:
             return False
+        remove_statistics_log(self._session, user_id, row)
         self._browser_index.sync_review_stats(user_id, card_id)
         return True

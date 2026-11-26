@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0208."
+summary: "Index of every architecture decision record, numbered 0001–0209."
 status: "Active"
 date: "2026-11-26"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 208 accepted records, numbered 0001–0208; this page indexes every ADR.
+- **Status:** 209 accepted records, numbered 0001–0209; this page indexes every ADR.
 - **Date:** 2026-11-26
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -226,6 +226,7 @@ authority for its decision, status, and supersession history.
 | 0206 | [Remove the deck/subtree default importance tier](0206-remove-deck-default-importance.md) |
 | 0207 | [Escape after a grade returns to the Review summary](0207-escape-after-grade-summary.md) |
 | 0208 | [Promote the current note types to built-in formats](0208-promote-builtin-note-types.md) |
+| 0209 | [Exact precomputed statistics projections](0209-statistics-projections.md) |
 
 ## Adding a decision
 

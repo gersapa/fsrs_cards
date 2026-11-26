@@ -173,9 +173,10 @@ round-trip, and the Tauri check. Schema version is now 58
 
 Remaining after this pass:
 
-- **BUG-11:** note-type edits still do per-note work; full chunked batching remains.
-- **STAT-01:** graphics history is bounded, but the overview still reads the full log
-  history; SQL aggregation remains the next scale step.
-- **PERF-03:** desktop export still buffers the whole file before the Tauri IPC call.
-- Next-card delta and statistics projections from D-20.
 - **D-22:** PostgreSQL gate at release time.
+
+Completed after the first pass: D-30 desktop export streaming, D-31 chunked note-type
+edits, D-32 Overview 12-month default with an explicit all-time action and cache, D-33
+next-card delta, and D-34 exact statistics projections. All five passed the
+backend/frontend gates, docs checks, review/Overview E2E, the Alembic round-trip, and the
+Tauri check.

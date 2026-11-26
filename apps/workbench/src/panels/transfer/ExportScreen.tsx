@@ -663,6 +663,7 @@ export function ExportScreen({
                 },
           );
         },
+        controller.signal,
       );
       stopProgress();
       if (!saved.saved) {

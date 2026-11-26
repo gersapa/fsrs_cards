@@ -8,12 +8,13 @@ atomically.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager
 from datetime import date, datetime
 from typing import Any, Protocol, Self
 from uuid import UUID
 
+from fsrs_core.domain.card import Card
 from fsrs_core.kernel.ids import CardId, UserId
 from fsrs_core.kernel.study_day import StudyDay
 from fsrs_core.ports.repositories import (
@@ -242,6 +243,24 @@ class NoteRepository(Protocol):
         note_type_id: UUID,
     ) -> Sequence[Note]: ...
 
+    def iter_for_note_type(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        *,
+        chunk_size: int = 500,
+    ) -> Iterator[Sequence[Note]]:
+        """Yield the type's notes in note-id order, one bounded chunk at a time."""
+        ...
+
+    def save_many(
+        self,
+        user_id: UserId,
+        notes: Sequence[Note],
+    ) -> None:
+        """Persist several notes with the same per-note projections as ``save``."""
+        ...
+
     def list_import_candidates(
         self,
         user_id: UserId,
@@ -402,6 +421,22 @@ class CardDefinitionRepository(Protocol):
         user_id: UserId,
         note_id: UUID,
     ) -> Sequence[CardDefinition]: ...
+
+    def list_active_for_notes(
+        self,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+    ) -> dict[UUID, tuple[CardDefinition, ...]]:
+        """Active card definitions for several notes in one statement."""
+        ...
+
+    def save_many(
+        self,
+        user_id: UserId,
+        definitions: Sequence[CardDefinition],
+    ) -> None:
+        """Persist several definitions with the same effects as ``save``."""
+        ...
 
     def list_active_for_card_ids(
         self,
@@ -772,6 +807,16 @@ class ScheduleChangeRepository(Protocol):
         *,
         kind: str | None = None,
     ) -> int: ...
+
+
+class BatchCardRepository(CardRepository, Protocol):
+    """The card store widened with the batch read the content module needs."""
+
+    def get_many(
+        self,
+        user_id: UserId,
+        card_ids: Collection[CardId],
+    ) -> Sequence[Card]: ...
 
 
 class ContentUnitOfWork(Protocol):

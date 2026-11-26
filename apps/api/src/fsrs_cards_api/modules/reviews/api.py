@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
@@ -111,6 +111,7 @@ def submit_review(
     payload: SubmitReviewSchema,
     user: LocalUserDep,
     service: ServiceDep,
+    include: Annotated[Literal["full", "delta"], Query()] = "full",
 ) -> SubmitReviewOut:
     submission = service.submit(
         user,
@@ -125,7 +126,9 @@ def submit_review(
             bypass_limits=payload.bypass_limits,
         ),
     )
-    return submit_review_out(submission.result, submission.state)
+    return submit_review_out(
+        submission.result, submission.state, include=include
+    )
 
 
 @router.post("/reviews/cram", response_model=CramGradeOut)

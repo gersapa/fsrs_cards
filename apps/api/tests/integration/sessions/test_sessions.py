@@ -21,6 +21,7 @@ from fsrs_cards_api.modules.content.models import (
 )
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.reviews.models import SubmitReviewCommand
+from fsrs_cards_api.modules.reviews.schemas import submit_review_out
 from fsrs_cards_api.modules.reviews.service import ReviewSubmissionService
 from fsrs_cards_api.modules.sessions.errors import (
     EmptySessionScope,
@@ -308,6 +309,31 @@ def test_reusing_an_existing_log_id_for_a_planned_item_is_rejected(
         _submit(reviews, user, next_state, review_log_id=log_id)
 
     assert first.result.log.id == log_id
+
+
+def test_review_delta_matches_the_full_state(
+    content: ContentService,
+    user: object,
+    sessions: SessionService,
+    reviews: ReviewSubmissionService,
+) -> None:
+    _basic(content, user, front="First")
+    _basic(content, user, front="Second")
+    state = _start(sessions, user)
+    submission = _submit(reviews, user, state)
+
+    full = submit_review_out(submission.result, submission.state)
+    delta = submit_review_out(
+        submission.result, submission.state, include="delta"
+    )
+
+    assert full.session is not None
+    assert delta.session is None
+    assert delta.delta is not None
+    assert delta.delta.session.session_id == full.session.session.session_id
+    assert delta.delta.counts == full.session.counts
+    assert delta.delta.next_item is not None
+    assert delta.delta.next_item.item_id == full.session.next_item_id
 
 
 def test_review_validation_errors(
