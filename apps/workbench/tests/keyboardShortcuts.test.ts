@@ -8,6 +8,7 @@ describe("keyboard shortcuts model", () => {
   it("lists the active review bindings with the configured rating keys", () => {
     const review = sections.find((section) => section.id === "review")!;
     expect(review.entries.map((entry) => entry.action)).toEqual([
+      "Start from the summary",
       "Show answer",
       "Rate Again",
       "Rate Hard",
@@ -15,11 +16,31 @@ describe("keyboard shortcuts model", () => {
       "Rate Easy",
       "Next card after a rating",
       "Bury card",
-      "Cancel the repetition",
+      "Copy clicked card side",
+      "Focus mode",
+      "Theater mode",
+      "Review navigation",
     ]);
     expect(review.entries.find((entry) => entry.action === "Bury card")?.keys).toBe(
       "Alt+B",
     );
+    expect(
+      review.entries.find((entry) => entry.action === "Copy clicked card side")
+        ?.keys,
+    ).toBe("Ctrl+Alt+C");
+    expect(
+      review.entries.find((entry) => entry.action === "Start from the summary")
+        ?.keys,
+    ).toBe("Space / Enter");
+    expect(review.entries.find((entry) => entry.action === "Focus mode")?.keys).toBe(
+      "F",
+    );
+    expect(
+      review.entries.find((entry) => entry.action === "Theater mode")?.keys,
+    ).toBe("T");
+    expect(
+      review.entries.find((entry) => entry.action === "Review navigation")?.keys,
+    ).toBe("Escape");
     expect(review.entries.find((entry) => entry.action === "Rate Again")?.keys).toBe(
       "a",
     );

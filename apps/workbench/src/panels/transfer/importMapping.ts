@@ -10,7 +10,7 @@ export interface ColumnMapping {
   deckColumn: number | null;
   guidColumn: number | null;
   tagsColumn: number | null;
-  priorityColumn: number | null;
+  importanceColumn: number | null;
   retentionColumn: number | null;
 }
 
@@ -20,7 +20,7 @@ export const EMPTY_COLUMN_MAPPING: ColumnMapping = {
   deckColumn: null,
   guidColumn: null,
   tagsColumn: null,
-  priorityColumn: null,
+  importanceColumn: null,
   retentionColumn: null,
 };
 
@@ -33,7 +33,7 @@ const NOTETYPE_LABELS = [
 const DECK_LABELS = ["deck", "deck path", "deck_name", "deck_path"];
 const GUID_LABELS = ["guid", "note_guid", "note guid"];
 const TAGS_LABELS = ["tags", "tag"];
-const PRIORITY_LABELS = ["priority"];
+const IMPORTANCE_LABELS = ["importance"];
 const RETENTION_LABELS = ["retention"];
 const RESERVED_LABELS = new Set([
   "note_id",
@@ -63,7 +63,7 @@ export type MappingTarget =
         | "deck"
         | "guid"
         | "tags"
-        | "priority"
+        | "importance"
         | "retention";
     };
 
@@ -143,8 +143,8 @@ export function suggestedMapping(
     takeHeader(header?.guid_column) ?? takeNamed(GUID_LABELS);
   const tagsColumn =
     takeHeader(header?.tags_column) ?? takeNamed(TAGS_LABELS);
-  const priorityColumn =
-    takeHeader(header?.priority_column) ?? takeNamed(PRIORITY_LABELS);
+  const importanceColumn =
+    takeHeader(header?.importance_column) ?? takeNamed(IMPORTANCE_LABELS);
   const retentionColumn =
     takeHeader(header?.retention_column) ?? takeNamed(RETENTION_LABELS);
   for (const index of [
@@ -152,7 +152,7 @@ export function suggestedMapping(
     deckColumn,
     guidColumn,
     tagsColumn,
-    priorityColumn,
+    importanceColumn,
     retentionColumn,
   ]) {
     if (index !== null) {
@@ -188,7 +188,7 @@ export function suggestedMapping(
     deckColumn,
     guidColumn,
     tagsColumn,
-    priorityColumn,
+    importanceColumn,
     retentionColumn,
   };
 }
@@ -204,7 +204,7 @@ export interface PositionalMappingOptions {
 /**
  * Shared positional mapping for every note type in the file.
  *
- * Special columns (note type, deck, tags, GUID, priority, retention) are
+ * Special columns (note type, deck, tags, GUID, importance, retention) are
  * excluded from the regular field slots. A single note type may auto-map by
  * header name; mixed types fall back to sequential regular columns.
  */
@@ -249,8 +249,8 @@ export function suggestedPositionalMapping(
     takeHeader(header?.guid_column) ?? takeNamed(GUID_LABELS);
   const tagsColumn =
     takeHeader(header?.tags_column) ?? takeNamed(TAGS_LABELS);
-  const priorityColumn =
-    takeHeader(header?.priority_column) ?? takeNamed(PRIORITY_LABELS);
+  const importanceColumn =
+    takeHeader(header?.importance_column) ?? takeNamed(IMPORTANCE_LABELS);
   const retentionColumn =
     takeHeader(header?.retention_column) ?? takeNamed(RETENTION_LABELS);
 
@@ -290,7 +290,7 @@ export function suggestedPositionalMapping(
     deckColumn,
     guidColumn,
     tagsColumn,
-    priorityColumn,
+    importanceColumn,
     retentionColumn,
   };
 }
@@ -307,8 +307,8 @@ function clearColumn(mapping: ColumnMapping, column: number): ColumnMapping {
     deckColumn: mapping.deckColumn === column ? null : mapping.deckColumn,
     guidColumn: mapping.guidColumn === column ? null : mapping.guidColumn,
     tagsColumn: mapping.tagsColumn === column ? null : mapping.tagsColumn,
-    priorityColumn:
-      mapping.priorityColumn === column ? null : mapping.priorityColumn,
+    importanceColumn:
+      mapping.importanceColumn === column ? null : mapping.importanceColumn,
     retentionColumn:
       mapping.retentionColumn === column ? null : mapping.retentionColumn,
   };
@@ -342,8 +342,8 @@ export function assignMappingColumn(
       return { ...next, guidColumn: column };
     case "tags":
       return { ...next, tagsColumn: column };
-    case "priority":
-      return { ...next, priorityColumn: column };
+    case "importance":
+      return { ...next, importanceColumn: column };
     case "retention":
       return { ...next, retentionColumn: column };
   }
@@ -362,7 +362,7 @@ export function assignedColumns(mapping: ColumnMapping): Set<number> {
     mapping.deckColumn,
     mapping.guidColumn,
     mapping.tagsColumn,
-    mapping.priorityColumn,
+    mapping.importanceColumn,
     mapping.retentionColumn,
   ]) {
     if (value !== null) {
@@ -404,7 +404,7 @@ export function mappingIsReady(
     inRange(mapping.deckColumn) &&
     inRange(mapping.guidColumn) &&
     inRange(mapping.tagsColumn) &&
-    inRange(mapping.priorityColumn) &&
+    inRange(mapping.importanceColumn) &&
     inRange(mapping.retentionColumn)
   );
 }

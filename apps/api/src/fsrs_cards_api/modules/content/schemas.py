@@ -6,7 +6,7 @@ from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .models import NoteType
 from .rsd import RsdCondition
@@ -18,6 +18,15 @@ from .suggestion_settings import (
     MIN_MAX_TAGS,
     MIN_SIMILARITY,
 )
+
+ImportanceTier = Literal["a", "b", "c"]
+ImportanceSource = Literal["card", "note", "deck", "default"]
+
+
+def _validate_one_decimal(value: float) -> float:
+    if abs(value * 10 - round(value * 10)) > 1e-6:
+        raise ValueError("importance value must have at most one decimal place")
+    return value
 
 
 class OptionInputSchema(BaseModel):
@@ -32,7 +41,7 @@ class NoteCreateSchema(BaseModel):
     fields: dict[str, str]
     options: list[OptionInputSchema] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
-    priority: int = Field(default=3, ge=1, le=5)
+    importance_tier: ImportanceTier | None = None
     retention_override: float | None = Field(default=None, ge=0.80, le=0.97)
 
 
@@ -42,7 +51,10 @@ class NoteUpdateSchema(BaseModel):
     options: list[OptionInputSchema] | None = None
     tags: list[str] | None = None
     deck_id: UUID | None = None
-    priority: int | None = Field(default=None, ge=1, le=5)
+    importance_tier: ImportanceTier | None = None
+    # True applies ``importance_tier`` (including null, which clears it);
+    # false leaves the note's tier unchanged.
+    change_importance: bool = False
     retention_override: float | None = Field(default=None, ge=0.80, le=0.97)
 
 
@@ -51,10 +63,16 @@ class DeckCreateSchema(BaseModel):
     preset_id: UUID
     parent_id: UUID | None = None
     retention_override: float | None = Field(default=None, gt=0, lt=1)
-    priority_weight: int = Field(default=50, ge=0, le=100)
+    branch_importance: float = Field(default=5.0, ge=1.0, le=9.9)
+    default_importance_tier: ImportanceTier | None = None
     new_per_day: int | None = Field(default=None, ge=0)
     reviews_per_day: int | None = Field(default=None, ge=0)
     position: int | None = Field(default=None, ge=0)
+
+    @field_validator("branch_importance")
+    @classmethod
+    def _branch_importance_has_one_decimal(cls, value: float) -> float:
+        return _validate_one_decimal(value)
 
 
 class DeckUpdateSchema(BaseModel):
@@ -62,10 +80,19 @@ class DeckUpdateSchema(BaseModel):
     preset_id: UUID | None = None
     parent_id: UUID | None = None
     retention_override: float | None = Field(default=None, gt=0, lt=1)
-    priority_weight: int | None = Field(default=None, ge=0, le=100)
+    branch_importance: float | None = Field(default=None, ge=1.0, le=9.9)
+    default_importance_tier: ImportanceTier | None = None
     new_per_day: int | None = Field(default=None, ge=0)
     reviews_per_day: int | None = Field(default=None, ge=0)
     position: int | None = Field(default=None, ge=0)
+
+    @field_validator("branch_importance")
+    @classmethod
+    def _branch_importance_has_one_decimal(
+        cls,
+        value: float | None,
+    ) -> float | None:
+        return None if value is None else _validate_one_decimal(value)
 
 
 class DeckMoveSchema(BaseModel):
@@ -139,17 +166,32 @@ class SettingsUpdateSchema(BaseModel):
     browser: BrowserSettingsUpdateSchema | None = None
 
 
-class PriorityLabelSchema(BaseModel):
-    priority: int = Field(ge=1, le=5)
+class ImportanceLabelSchema(BaseModel):
+    tier: ImportanceTier
     label: str = Field(min_length=1, max_length=40)
+    value: float = Field(ge=1.0, le=9.9)
+
+    @field_validator("value")
+    @classmethod
+    def _value_has_one_decimal(cls, value: float) -> float:
+        return _validate_one_decimal(value)
+
+    @field_validator("label")
+    @classmethod
+    def _label_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("importance label must not be blank")
+        return value
 
 
-class PriorityLabelsUpdateSchema(BaseModel):
-    labels: list[PriorityLabelSchema]
+class ImportanceLabelsUpdateSchema(BaseModel):
+    labels: list[ImportanceLabelSchema]
 
 
-class CardPriorityUpdateSchema(BaseModel):
-    priority: int = Field(ge=1, le=5)
+class ImportanceUpdateSchema(BaseModel):
+    """Set an explicit tier, or send ``null`` to clear the override."""
+
+    tier: ImportanceTier | None
 
 
 class GroupCreateSchema(BaseModel):
@@ -286,7 +328,8 @@ class DeckOut(BaseModel):
     name: str
     preset_id: UUID
     retention_override: float | None
-    priority_weight: int
+    branch_importance: float
+    default_importance_tier: ImportanceTier | None
     new_per_day: int | None
     reviews_per_day: int | None
     position: int
@@ -338,7 +381,8 @@ class CardOut(BaseModel):
     card_id: UUID
     template: str
     ordinal: int
-    priority: int
+    importance_tier: ImportanceTier
+    importance_source: ImportanceSource
     state: int
     due: datetime
     reps: int
@@ -359,6 +403,7 @@ class NoteOut(BaseModel):
     options: list[NoteOptionOut]
     tags: list[str]
     cards: list[CardOut]
+    importance_tier: ImportanceTier | None
     retention_override: float | None
     retention_mixed: bool
     created_at: datetime
@@ -370,10 +415,12 @@ class NotePageOut(BaseModel):
     next_cursor: UUID | None
 
 
-class BrowserPriorityOut(BaseModel):
+class BrowserImportanceOut(BaseModel):
     template_name: str
     ordinal: int
-    priority: int
+    importance_tier: ImportanceTier
+    importance_value: float
+    importance_label: str
 
 
 class BrowserRowOut(BaseModel):
@@ -400,7 +447,10 @@ class BrowserRowOut(BaseModel):
     lapses: int
     stability: float | None
     difficulty: float | None
-    priority: int
+    importance_tier: ImportanceTier
+    importance_source: ImportanceSource
+    importance_value: float
+    importance_label: str
     flag: int
     suspended: bool
     buried: bool
@@ -417,8 +467,8 @@ class BrowserRowOut(BaseModel):
     last_review_day: date | None
     review_count: int
     postponed_count: int
-    priority_average: float
-    priority_breakdown: list[BrowserPriorityOut]
+    importance_average: float
+    importance_breakdown: list[BrowserImportanceOut]
     time_average_seconds: float | None
     retrievability: float | None
     rsd: float | None = None
@@ -466,9 +516,19 @@ class BrowserCountsOut(BaseModel):
     note_types: dict[str, int]
 
 
-class CardPriorityOut(BaseModel):
+class ImportanceOut(BaseModel):
+    tier: ImportanceTier
+    source: ImportanceSource
+    value: float
+    label: str
+
+
+class CardImportanceOut(ImportanceOut):
     card_id: UUID
-    priority: int
+
+
+class NoteImportanceOut(ImportanceOut):
+    note_id: UUID
 
 
 class CardSuspensionOut(BaseModel):
@@ -597,7 +657,7 @@ class CardRescheduleContextOut(BaseModel):
     due_day: date
     days_until_due: int
     state: int
-    priority: int
+    importance_tier: ImportanceTier
 
 
 class NoteMarkedUpdateSchema(BaseModel):
@@ -609,9 +669,10 @@ class NoteTagsOut(BaseModel):
     tags: list[str]
 
 
-class PriorityLabelOut(BaseModel):
-    priority: int
+class ImportanceLabelOut(BaseModel):
+    tier: ImportanceTier
     label: str
+    value: float
 
 
 class PresetOut(BaseModel):

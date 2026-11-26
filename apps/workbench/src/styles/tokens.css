@@ -97,7 +97,11 @@
   --radius-lg: 10px;
   --shadow-overlay: 0 12px 40px rgb(0 0 0 / 45%);
   --scrim: rgb(0 0 0 / 45%);
+  --scrim-strong: rgb(0 0 0 / 72%);
   --z-command-palette: 100;
+  /* Review Focus/Theater sit above the shell but below the palette and dialogs. */
+  --z-review-scrim: 90;
+  --z-review-surface: 95;
   /* The floating browser card editor and dialogs opened from it. */
   --z-floating-window: 160;
   --z-floating-dialog: 170;

@@ -29,11 +29,11 @@ test("imported CSV questions refresh the library and can be reviewed", async ({
     name: "sample-cards.tsv",
     mimeType: "text/tab-separated-values",
     buffer: Buffer.from(
-      "front\tback\ttags\tpriority\n" +
-        "What is the capital of France?\tParis\tgeography,europe\t3\n" +
-        "What is 7 x 8?\t56\tmath\t2\n" +
-        "Which organ pumps blood?\tThe heart\tbiology\t4\n" +
-        "What does HTTP stand for?\tHyperText Transfer Protocol\tcomputing\t3\n",
+      "front\tback\ttags\timportance\n" +
+        "What is the capital of France?\tParis\tgeography,europe\tc\n" +
+        "What is 7 x 8?\t56\tmath\tb\n" +
+        "Which organ pumps blood?\tThe heart\tbiology\ta\n" +
+        "What does HTTP stand for?\tHyperText Transfer Protocol\tcomputing\tc\n",
     ),
   });
   await expect(transfer.getByTestId("mapping-preview")).toContainText(

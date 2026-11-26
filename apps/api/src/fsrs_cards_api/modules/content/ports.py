@@ -35,6 +35,7 @@ from .models import (
     CardTemplate,
     Deck,
     Group,
+    ImportanceLabel,
     Note,
     NoteGuidEntry,
     NoteImportCandidate,
@@ -44,7 +45,6 @@ from .models import (
     NoteTypeField,
     PresetOptimization,
     PresetOptions,
-    PriorityLabel,
     StatisticsCardSource,
     TagSummary,
     WeightProfile,
@@ -442,43 +442,44 @@ class CardDefinitionRepository(Protocol):
     def save(self, user_id: UserId, definition: CardDefinition) -> None: ...
 
 
-class PriorityRepository(Protocol):
-    def get(self, user_id: UserId, card_id: CardId) -> int: ...
+class ImportanceRepository(Protocol):
+    """Explicit importance overrides and the global tier labels."""
+
+    def get_card(self, user_id: UserId, card_id: CardId) -> int | None:
+        """The explicit card tier, or ``None`` when the card inherits."""
+        ...
 
     def get_many(
         self,
         user_id: UserId,
         card_ids: Sequence[CardId],
     ) -> dict[CardId, int]:
-        """Return the priority for each card, defaulting when unset."""
+        """Explicit card tiers only; absent cards inherit."""
         ...
 
-    def set(
+    def set_card(
         self,
         user_id: UserId,
         card_id: CardId,
-        priority: int,
+        tier: int,
         *,
         now: datetime,
     ) -> None: ...
 
-    def set_new(
-        self,
-        user_id: UserId,
-        card_id: CardId,
-        priority: int,
-        *,
-        now: datetime,
-    ) -> None:
-        """Set the priority of a card created in this unit of work."""
-        ...
+    def clear_card(self, user_id: UserId, card_id: CardId) -> None: ...
 
-    def labels(self, user_id: UserId) -> Sequence[PriorityLabel]: ...
+    def get_note(self, user_id: UserId, note_id: UUID) -> int | None: ...
+
+    def set_note(self, user_id: UserId, note_id: UUID, tier: int) -> None: ...
+
+    def clear_note(self, user_id: UserId, note_id: UUID) -> None: ...
+
+    def labels(self, user_id: UserId) -> Sequence[ImportanceLabel]: ...
 
     def save_labels(
         self,
         user_id: UserId,
-        labels: Sequence[PriorityLabel],
+        labels: Sequence[ImportanceLabel],
         *,
         now: datetime,
     ) -> None: ...
@@ -770,7 +771,7 @@ class ContentUnitOfWork(Protocol):
     options: NoteOptionRepository
     tags: TagRepository
     card_definitions: CardDefinitionRepository
-    priorities: PriorityRepository
+    importances: ImportanceRepository
     groups: GroupRepository
     weight_profiles: WeightProfileRepository
     optimizations: PresetOptimizationRepository

@@ -21,7 +21,7 @@ Supported terms:
   counting today (``N=1`` is today, ``N=7`` is today plus the previous six)
 * ``due:N``: due within N study days (0 means today)
 * ``prop:reps>=2``, ``prop:lapses>3``, ``prop:difficulty<5``,
-  ``prop:stability>=21``, ``prop:priority>=4``, ``prop:flag=1``,
+  ``prop:stability>=21``, ``prop:importance>=b``, ``prop:flag=1``,
   ``prop:due<=0``, ``prop:interval>=10``, ``prop:retention>=0.85``,
   ``prop:last_review<=30`` (days ago), ``prop:postpones>=1``
 * ``prop:added_day>=2026-01-01``, ``prop:last_day>=2026-01-01``, and
@@ -37,11 +37,12 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from typing import Protocol
+from typing import Protocol, cast
 
 from fsrs_core.kernel.enums import State
 
 from .errors import InvalidSearch
+from .importance import TIER_TO_INT, Tier
 from .models import BrowserRow
 
 _IDENTIFIER = re.compile(r"^(?P<key>[A-Za-z_][A-Za-z0-9_]*):(?P<value>.*)$", re.DOTALL)
@@ -75,6 +76,8 @@ PROPERTY_NAMES = frozenset(
         "lapses",
         "difficulty",
         "stability",
+        "importance",
+        # One-release alias for saved searches written before the rename.
         "priority",
         "flag",
         "due",
@@ -466,8 +469,8 @@ def _property_value(
             return row.difficulty
         case "stability":
             return row.stability
-        case "priority":
-            return float(row.priority)
+        case "importance":
+            return row.importance_value_tenths / 10.0
         case "flag":
             return float(row.flag)
         case "due":
@@ -500,6 +503,46 @@ _OPS = {
     ">": lambda left, right: left > right,
     ">=": lambda left, right: left >= right,
 }
+
+# Higher importance value means a lower (better) tier number, so a value
+# comparison against a tier letter inverts.
+_TIER_OPS = {
+    "=": "=",
+    "!=": "!=",
+    "<": ">",
+    "<=": ">=",
+    ">": "<",
+    ">=": "<=",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class ImportanceCondition:
+    """``prop:importance``: compare a tier letter or the global label value.
+
+    A letter such as ``>=b`` compares tiers (value order inverted, because tier
+    numbers run a=1 > b=2 > c=3). A number compares the card's resolved value
+    in decimal units (the same values the labels expose).
+    """
+
+    op: str
+    tier: int | None = None
+    value: float | None = None
+
+    def matches(
+        self,
+        row: BrowserRow,
+        *,
+        now: datetime,
+        today: date,
+        case_sensitive: bool = False,
+    ) -> bool:
+        if self.tier is not None:
+            actual: float = float(row.importance)
+            expected = float(self.tier)
+            return bool(_OPS[_TIER_OPS[self.op]](actual, expected))
+        assert self.value is not None
+        return bool(_OPS[self.op](row.importance_value_tenths / 10.0, self.value))
 
 
 @dataclass(frozen=True, slots=True)
@@ -605,11 +648,23 @@ def _parse_atom(token: str) -> SearchNode:
             raise InvalidSearch(
                 "prop: takes a property comparison such as prop:lapses>=2. "
                 "Available properties: due, flag, reps, lapses, difficulty, "
-                "stability, priority, retention, interval, last_review, "
+                "stability, importance, retention, interval, last_review, "
                 "postpones, last_day, due_day, added_day."
             )
         op = parsed.group("op")
         raw = _unquote(parsed.group("value").strip())
+        if name in ("importance", "priority"):
+            tier = TIER_TO_INT.get(cast(Tier, raw.strip().casefold()))
+            if tier is not None:
+                return ImportanceCondition(op, tier=tier)
+            try:
+                number = float(raw)
+            except ValueError as error:
+                raise InvalidSearch(
+                    f"{name} takes a tier letter (a, b, c) or a number, as in "
+                    f"prop:{name}>=b."
+                ) from error
+            return ImportanceCondition(op, value=number)
         if name in DATE_PROPERTIES:
             try:
                 parsed_date = date.fromisoformat(raw)

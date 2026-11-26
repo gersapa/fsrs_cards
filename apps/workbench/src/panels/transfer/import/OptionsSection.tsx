@@ -13,6 +13,7 @@ import {
   type ArchiveMode,
   type ExistingNotes,
   type HtmlMode,
+  type ImportanceTier,
   type MatchScope,
   type UpdateCondition,
   type UworldTypeMode,
@@ -28,7 +29,7 @@ export interface ImportOptionsState {
   matchScope: MatchScope;
   tagAll: string;
   tagUpdated: string;
-  defaultPriority: number;
+  defaultImportance: ImportanceTier;
   defaultRetention: string;
   archiveMode: ArchiveMode;
   includeLearningProgress: boolean;
@@ -87,19 +88,19 @@ function noteOptions(
         </select>
       </label>
       <label className={styles.field}>
-        <span>Default priority</span>
+        <span>Default importance</span>
         <select
-          data-testid="import-default-priority"
-          value={options.defaultPriority}
+          data-testid="import-default-importance"
+          value={options.defaultImportance}
           onChange={(event) =>
-            onChange({ defaultPriority: Number(event.target.value) })
+            onChange({
+              defaultImportance: event.target.value as ImportanceTier,
+            })
           }
         >
-          {[1, 2, 3, 4, 5].map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
+          <option value="a">A — Vital</option>
+          <option value="b">B — High-Yield</option>
+          <option value="c">C — Testable</option>
         </select>
       </label>
       <label className={styles.field}>
@@ -514,8 +515,9 @@ export function OptionsSection({
         ) : null}
         {kind === "csv" ? (
           <p className={styles.hint}>
-            An empty first field is a row error. Priority accepts 1–5;
-            retention accepts 90, 90%, or 0.90.
+            An empty first field is a row error. Importance accepts a, b, c
+            (or 1–3), a label, or blank to inherit; retention accepts 90, 90%,
+            or 0.90.
           </p>
         ) : null}
       </div>

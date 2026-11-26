@@ -139,7 +139,8 @@ def test_fresh_export_strips_history_and_resets_state(
         assert "sections/notes.json" in names
         assert "sections/review_logs.json" not in names
         assert "sections/card_flags.json" not in names
-        assert "sections/priority_labels.json" not in names
+        assert "sections/importance_labels.json" not in names
+        assert "sections/card_importance.json" not in names
 
     url = sqlite_url(tmp_path / "fresh.sqlite")
     upgrade(url)

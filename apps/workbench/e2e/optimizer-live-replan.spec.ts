@@ -14,7 +14,7 @@ function plan() {
     plan_id: PLAN_ID,
     status: "feasible",
     stale: false,
-    next_action: { card_id: FIRST_CARD, priority: 1, estimated_marginal_gain: 0.1 },
+    next_action: { card_id: FIRST_CARD, plan_order: 1, estimated_marginal_gain: 0.1 },
     budget: {
       study_date: "2026-11-24",
       attempts_used: 0,
@@ -80,7 +80,8 @@ function sessionState({
         ordinal: 0,
         source_kind: "optimizer",
         status: "planned",
-        priority: 1,
+        importance_tier: "c",
+        importance_value: 2.0,
         state: 2,
         due: now,
         reps: 1,

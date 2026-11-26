@@ -1,11 +1,12 @@
 import type {
   CardOut,
   DeckOut,
+  ImportanceLabelOut,
   MediaListItemOut,
+  NoteImportanceOut,
   NoteOut,
   NoteTypeOut,
   OptionInput,
-  PriorityLabelOut,
   TagOut,
 } from "@fsrs-cards/api-client";
 import {
@@ -144,7 +145,7 @@ import {
 import styles from "./NoteEditor.module.css";
 
 type Mode = "new" | "edit";
-type MenuId = "fields" | "cards" | "priority" | "retention" | "notes" | null;
+type MenuId = "fields" | "cards" | "importance" | "retention" | "notes" | null;
 
 interface FieldSelection {
   field: string;
@@ -162,12 +163,12 @@ const STATE_CLASSES: readonly (string | undefined)[] = [
 ];
 const CLOZE_PATTERN = /\{\{c(\d+)::([\s\S]+?)\}\}/g;
 const FIELD_TOKEN = /\{\{(\w+)\}\}/g;
-const DEFAULT_PRIORITY_LABELS: PriorityLabelOut[] = [
-  { priority: 1, label: "Very low" },
-  { priority: 2, label: "Low" },
-  { priority: 3, label: "Normal" },
-  { priority: 4, label: "High" },
-  { priority: 5, label: "Very high" },
+type ImportanceTier = "a" | "b" | "c";
+
+const DEFAULT_IMPORTANCE_LABELS: ImportanceLabelOut[] = [
+  { tier: "a", label: "Vital", value: 9 },
+  { tier: "b", label: "High-Yield", value: 5 },
+  { tier: "c", label: "Testable", value: 2 },
 ];
 const DEFAULT_RETENTION_OPTIONS = [0.8, 0.85, 0.9, 0.95, 0.97];
 
@@ -317,7 +318,9 @@ export function NoteEditor({
 
   const [noteTypes, setNoteTypes] = useState<NoteTypeOut[]>([]);
   const [decks, setDecks] = useState<DeckOut[]>([]);
-  const [labels, setLabels] = useState<PriorityLabelOut[]>(DEFAULT_PRIORITY_LABELS);
+  const [labels, setLabels] = useState<ImportanceLabelOut[]>(
+    DEFAULT_IMPORTANCE_LABELS,
+  );
   const [tags, setTags] = useState<TagOut[]>([]);
   const [retentionOptions, setRetentionOptions] = useState<number[]>(DEFAULT_RETENTION_OPTIONS);
   const [mode, setMode] = useState<Mode>("new");
@@ -331,7 +334,10 @@ export function NoteEditor({
   const [tagsText, setTagsText] = useState("");
   const [tagSuggestionPrefs, setTagSuggestionPrefs] =
     useState<TagSuggestionPrefs>(getTagSuggestionPrefs);
-  const [priority, setPriority] = useState(3);
+  const [importance, setImportance] = useState<ImportanceTier | null>(null);
+  const [noteImportance, setNoteImportance] = useState<NoteImportanceOut | null>(
+    null,
+  );
   const [retention, setRetention] = useState<number | null>(null);
   const [retentionMixed, setRetentionMixed] = useState(false);
   const [retentionTouched, setRetentionTouched] = useState(false);
@@ -701,7 +707,7 @@ export function NoteEditor({
       ) {
         return true;
       }
-      if (priority !== (selectedNote.cards[0]?.priority ?? 3)) {
+      if (importance !== selectedNote.importance_tier) {
         return true;
       }
       if ((retention ?? null) !== (selectedNote.retention_override ?? null)) {
@@ -719,7 +725,7 @@ export function NoteEditor({
     fields,
     mode,
     options,
-    priority,
+    importance,
     retention,
     selectedNote,
     supportsOptions,
@@ -736,20 +742,32 @@ export function NoteEditor({
   );
   const selectedFont = focusedFieldDef?.font_name ?? "Segoe UI";
   const selectedFontSize = focusedFieldDef?.font_size ?? 13;
-  const priorityLabel =
-    labels.find((label) => label.priority === priority)?.label ?? String(priority);
+  const importanceLabel = (() => {
+    if (importance === null) {
+      return noteImportance
+        ? `${noteImportance.label} (${noteImportance.value.toFixed(1)}, ${noteImportance.source})`
+        : "Inherit";
+    }
+    const entry = labels.find((label) => label.tier === importance);
+    return entry ? `${entry.label} (${entry.value.toFixed(1)})` : importance;
+  })();
+  const overridingCards = selectedNote
+    ? selectedNote.cards.filter((card) => card.importance_source === "card")
+        .length
+    : 0;
+  const totalCards = selectedNote?.cards.length ?? 0;
 
   const refreshReferenceData = useCallback(async () => {
     const [types, deckList, labelList, tagList, settings] = await Promise.all([
       client.listNoteTypes(),
       client.listDecks(),
-      client.listPriorityLabels(),
+      client.listImportanceLabels(),
       client.listTags(),
       client.getSettings(),
     ]);
     setNoteTypes(types);
     setDecks(deckList);
-    setLabels(labelList.length ? labelList : DEFAULT_PRIORITY_LABELS);
+    setLabels(labelList.length ? labelList : DEFAULT_IMPORTANCE_LABELS);
     setTags(tagList);
     setRetentionOptions(
       settings.retention_options.length
@@ -787,7 +805,8 @@ export function NoteEditor({
       replaceFields(empty);
       setOptions(type?.kind === "multiple_choice" ? defaultOptions() : []);
       setTagsText("");
-      setPriority(3);
+      setImportance(null);
+      setNoteImportance(null);
       setRetention(null);
       setRetentionMixed(false);
       setRetentionTouched(false);
@@ -855,7 +874,7 @@ export function NoteEditor({
       })),
     );
     setTagsText(formatTagList(note.tags));
-    setPriority(note.cards[0]?.priority ?? 3);
+    setImportance(note.importance_tier);
     setRetention(note.retention_override);
     setRetentionMixed(note.retention_mixed);
     setRetentionTouched(false);
@@ -869,6 +888,29 @@ export function NoteEditor({
     setCaptureNotice(null);
     setTypeManuallyChosen(false);
   }, [replaceFields, resetFieldHistory]);
+
+  useEffect(() => {
+    if (!selectedNote) {
+      setNoteImportance(null);
+      return;
+    }
+    let active = true;
+    client
+      .getNoteImportance(selectedNote.note_id)
+      .then((result) => {
+        if (active) {
+          setNoteImportance(result);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setNoteImportance(null);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [client, selectedNote]);
 
   const loadNote = useCallback(
     (noteId: string) => {
@@ -1469,7 +1511,7 @@ export function NoteEditor({
           fields: submittedFields,
           options: supportsOptions ? payloadOptions : [],
           tags: cleanTags,
-          priority,
+          importance_tier: importance,
           retention_override: retention,
         });
         typeDraftsRef.current = {};
@@ -1492,7 +1534,9 @@ export function NoteEditor({
           fields: submittedFields,
           ...(supportsOptions ? { options: payloadOptions } : {}),
           tags: cleanTags,
-          priority,
+          importance_tier: importance,
+          // An edit always applies the selector, including Inherit (null).
+          change_importance: true,
           ...(retentionTouched ? { retention_override: retention } : {}),
         });
         typeDraftsRef.current = {};
@@ -3947,7 +3991,7 @@ export function NoteEditor({
                   : retention === null
                     ? "Inherit"
                     : `${Math.round(retention * 100)}%`}
-                {" · "}Priority: {priorityLabel}
+                {" · "}Importance: {importanceLabel}
               </span>
               {choiceError ? (
                 <span className={styles.choiceError} role="alert">
@@ -3958,7 +4002,7 @@ export function NoteEditor({
                 <button
                   className={styles.moreButton}
                   type="button"
-                  aria-label="Retention and priority"
+                  aria-label="Retention and importance"
                   aria-haspopup="menu"
                   aria-expanded={openMenu === "retention"}
                   onClick={() =>
@@ -3973,7 +4017,7 @@ export function NoteEditor({
                   <div
                     className={`${styles.popover} ${styles.popoverUp}`}
                     role="menu"
-                    aria-label="Retention and priority"
+                    aria-label="Retention and importance"
                   >
                     <p className={styles.menuHeading}>Retention</p>
                     <button
@@ -4012,25 +4056,59 @@ export function NoteEditor({
                         ))}
                     </div>
                     <div className={styles.divider} />
-                    <p className={styles.menuHeading}>Priority</p>
+                    <p className={styles.menuHeading}>Importance</p>
+                    <button
+                      className={styles.menuItem}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={importance === null}
+                      onClick={() => {
+                        setImportance(null);
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>Inherit</span>
+                      <span className={styles.menuHint}>
+                        {noteImportance
+                          ? `${noteImportance.label} (${noteImportance.value.toFixed(1)})`
+                          : "deck default"}
+                      </span>
+                    </button>
                     {[...labels]
-                      .sort((left, right) => right.priority - left.priority)
+                      .sort((left, right) =>
+                        left.tier < right.tier ? -1 : left.tier > right.tier ? 1 : 0,
+                      )
                       .map((label) => (
                         <button
-                          key={label.priority}
+                          key={label.tier}
                           className={styles.menuItem}
                           type="button"
                           role="menuitemradio"
-                          aria-checked={priority === label.priority}
+                          aria-checked={importance === label.tier}
                           onClick={() => {
-                            setPriority(label.priority);
+                            setImportance(label.tier);
                             setOpenMenu(null);
                           }}
                         >
-                          <span>{label.label}</span>
-                          <span className={styles.menuHint}>{label.priority}</span>
+                          <span>
+                            {label.tier.toUpperCase()} — {label.label}
+                          </span>
+                          <span className={styles.menuHint}>
+                            {label.value.toFixed(1)}
+                          </span>
                         </button>
                       ))}
+                    {importance === null && noteImportance ? (
+                      <p className={styles.menuHint}>
+                        Inherited from {noteImportance.source}.
+                      </p>
+                    ) : null}
+                    {overridingCards > 0 ? (
+                      <p className={styles.menuHint}>
+                        {overridingCards} of {totalCards} cards override this
+                        note.
+                      </p>
+                    ) : null}
                   </div>
                 ) : null}
               </div>

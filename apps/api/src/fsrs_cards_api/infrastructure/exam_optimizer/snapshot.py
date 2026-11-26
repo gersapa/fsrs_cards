@@ -133,7 +133,7 @@ def build_memory_snapshot(
                 browser_cards.c.deck_id,
                 browser_cards.c.tags,
                 browser_cards.c.retention,
-                browser_cards.c.priority,
+                browser_cards.c.importance_tier,
                 browser_cards.c.suspended,
                 browser_cards.c.burial_until,
             )
@@ -302,7 +302,7 @@ def _card_state(
         retention_override=(
             None if row["retention"] is None else float(row["retention"])
         ),
-        user_priority=int(row["priority"]),
+        user_priority=int(row["importance_tier"]),
         suspended=bool(row["suspended"]),
         buried=buried,
     )
@@ -360,7 +360,7 @@ def _fingerprint(
                 str(row["deck_id"]),
                 sorted(str(tag) for tag in row["tags"]),
                 None if row["retention"] is None else float(row["retention"]),
-                int(row["priority"]),
+                int(row["importance_tier"]),
                 bool(row["suspended"]),
                 (
                     row["burial_until"] is not None

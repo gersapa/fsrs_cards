@@ -141,6 +141,17 @@ export function ImportResult({ report, onReview }: ImportResultProps) {
       ? [`${formatCount(counts.source_missing)} missing`]
       : []),
   ];
+  const importanceBits = [
+    ...(counts.importance_reset !== undefined && counts.importance_reset > 0
+      ? [`${formatCount(counts.importance_reset)} old priorities reset to c`]
+      : []),
+    ...(counts.card_importance_ignored !== undefined &&
+    counts.card_importance_ignored > 0
+      ? [
+          `${formatCount(counts.card_importance_ignored)} card importance overrides ignored`,
+        ]
+      : []),
+  ];
 
   function showGroupInBrowser(group: ImportGroup | undefined) {
     const noteIds = group?.note_ids ?? [];
@@ -205,6 +216,11 @@ export function ImportResult({ report, onReview }: ImportResultProps) {
         {sourceBits.length > 0 ? (
           <p className={styles.hint} data-testid="import-source-summary">
             Source: {sourceBits.join(", ")}
+          </p>
+        ) : null}
+        {importanceBits.length > 0 ? (
+          <p className={styles.hint} data-testid="import-importance-summary">
+            Importance: {importanceBits.join(", ")}
           </p>
         ) : null}
         {groups ? (

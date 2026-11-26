@@ -35,6 +35,7 @@ from fsrs_cards_api.modules.assistant.schemas import (
     SelectionRequestSchema,
 )
 from fsrs_cards_api.modules.assistant.service import ProposalService
+from fsrs_cards_api.modules.content.importance import validate_tier
 from fsrs_cards_api.shared.dependencies import ContextDep, LocalUserDep
 
 router = APIRouter(prefix="/v1/assistant", tags=["assistant"])
@@ -115,7 +116,7 @@ def create_proposal(
                 note_type_key=item.note_type,
                 fields=dict(item.fields),
                 tags=tuple(item.tags),
-                priority=item.priority,
+                importance_tier=validate_tier(item.importance_tier),
                 retention_override=item.retention_override,
                 label=item.label,
             )

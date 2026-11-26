@@ -33,7 +33,7 @@ const SPECIAL_TARGETS: MappingTargetView[] = [
   { key: "deck", target: { kind: "deck" }, label: "Deck", special: true },
   { key: "guid", target: { kind: "guid" }, label: "GUID", special: true },
   { key: "tags", target: { kind: "tags" }, label: "Tags", special: true },
-  { key: "priority", target: { kind: "priority" }, label: "Priority", special: true },
+  { key: "importance", target: { kind: "importance" }, label: "Importance", special: true },
   { key: "retention", target: { kind: "retention" }, label: "Retention", special: true },
 ];
 
@@ -53,8 +53,8 @@ function columnFor(
       return mapping.guidColumn;
     case "tags":
       return mapping.tagsColumn;
-    case "priority":
-      return mapping.priorityColumn;
+    case "importance":
+      return mapping.importanceColumn;
     case "retention":
       return mapping.retentionColumn;
   }

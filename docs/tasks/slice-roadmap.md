@@ -7,7 +7,45 @@ date: "2026-11-23"
 
 # Slice Roadmap and Handoff
 
-## Current work — Optional optimizer improvements
+## Current work — Importance tiers and optional optimizer improvements
+
+- **2026-11-25 — Review action bar and card-copy shortcut.** One fixed Review action slot
+  holds **Next card** on the summary and graded pause, **Show answer** on the front, or the
+  four ratings on the answer side. The rating row is centered and capped at four 100px
+  buttons; the single button matches the row's width and 56px height, and the flag/menu
+  controls sit beside it. Summary **Space/Enter** starts the queue, leaving Focus/Theater
+  restores Escape, and **Ctrl+Alt+C** selects and copies the clicked card side. Record:
+  [2026-11-25-review-action-bar](slices/2026-11-25-review-action-bar.md).
+
+- **2026-11-24 — Importance tiers replacing card priority (ADR 0202, schema 55).** Card
+  priority 1–5 is replaced by three global, editable importance tiers — **a** Vital (9.0),
+  **b** High-Yield (5.0), **c** Testable (2.0) — resolved as explicit card tier > explicit
+  note tier > nearest deck/subdeck default tier > c. `decks.priority_weight` is renamed
+  `branch_importance_tenths` (1–99, default 50), composing with the card value as
+  `value × branch / 50` only in single-deck scopes. Ordering/allocation only: due,
+  stability, difficulty, retention, intervals, daily limits, review logs, and FSRS
+  parameters are untouched. The API exchanges tier letters while storage uses 1–3;
+  migration `0057_importance_tiers` resets old card priorities to c and maps branch
+  importance 0→1/100→99. Formats move to v3 (`.fsz`/`.fszd`, library JSON, `.fszc`) with
+  v1/v2 read-reset and a reported count. The app-facing exam-plan action field becomes
+  `plan_order`; the read-only optimizer keeps `priority`/`user_priority` and receives the
+  resolved tier as scope metadata. No sibling repository change. Record:
+  [2026-11-24-importance-tiers](slices/2026-11-24-importance-tiers.md). Sibling handoffs:
+  [fsrs-full](handoffs/2026-11-24-importance-tiers-fsrs-full.md) and
+  [fsrs-exam-optimizer](handoffs/2026-11-24-importance-tiers-fsrs-exam-optimizer.md).
+
+- **2026-11-24 — Review Focus and Theater modes (ADR 0200).** Review gains two
+  session-only presentation modes. **Focus** makes the mounted Review panel a fixed
+  full-window surface while keeping its own header. **Theater** renders the same Review
+  surface inside a borderless in-app floating window over a dark scrim: centered at the
+  configured maximum width (60% of the screen by default) and 80% height, movable by its
+  grip, resizable from its corner, with backdrop transparency (default 30%) and maximum
+  width (default 60%) stored profile-locally
+  in Settings → Appearance → Review theater. F/T toggle them, the Review header and command
+  palette expose them, and Escape backs out one step (answer → question → summary → leave
+  the mode). The mode never writes the Dockview layout, card, queue, or session, so exiting
+  restores the same card, answer side, typed text, timer, and session. Record:
+  [2026-11-24-review-presentation-modes](slices/2026-11-24-review-presentation-modes.md).
 
 - **2026-11-24 — Per-deck daily limits (ADR 0196).** Deck Options activates **This deck** and
   **Today only** in Daily Limits. Limits resolve per immediate deck with today-only →
@@ -467,7 +505,10 @@ Historical delivery entries follow. New records are in
   `decisions/0201-*`, `modules/content/search.py`,
   `infrastructure/content/search_sql.py`, `panels/browse/{elementFilter.ts,
   BrowseFilterStrip.tsx}`, `tests/{elementFilter.test.ts,browse-element-filter.spec.ts}`,
-  and the backend unit/parity/corpus suites.
+  and the backend unit/parity/corpus suites. Evidence: focused backend suites pass (39);
+  workbench 1259 tests, typecheck, build, and the Added-date E2E pass. The OpenAPI snapshot
+  test remains red from the in-progress importance-tier migration (0057) in the working
+  tree, not from this slice.
 - **Delivered — fix (2026-11-25, Added and Edited study-day columns — ADR 0202, no schema
   change):** `BrowserRowOut` now exposes `created_day`/`updated_day`, and the Browse Added
   and Edited cells and card facts render those study days instead of the viewer-local

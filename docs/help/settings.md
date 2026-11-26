@@ -25,6 +25,9 @@ guide.
   active profile.
 - **Media Library thumbnails** — the thumbnail size used by the Media Library
   browser.
+- **Review theater** — the scrim transparency (default 30%) and maximum width
+  (default 60% of the screen) of Review's floating Theater window. The choice is
+  stored in the active profile.
 
 ## Study
 
@@ -54,7 +57,10 @@ guide.
 - **Presets** — FSRS parameters, desired retention, new/review daily limits,
   maximum interval, and fuzzing.
 - **Review shortcuts** — the four rating keys. See [Review](review.md).
-- **Priority labels** — the five priority names.
+- **Importance labels** — the three tiers and their values. Each row has a label and a
+  value from 1.0 to 9.9; the defaults are **a — Vital 9.0**, **b — High-Yield 5.0**, and
+  **c — Testable 2.0**. Values must stay ordered a > b > c, and a save that breaks the
+  order is refused. The labels are global for the collection.
 
 ## Scheduling tools
 

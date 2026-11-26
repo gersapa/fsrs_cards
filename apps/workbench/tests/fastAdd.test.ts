@@ -73,7 +73,8 @@ function deck(
     position: 0,
     preset_id: "preset",
     retention_override: null,
-    priority_weight: 1,
+    branch_importance: 5,
+    default_importance_tier: null,
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-01T00:00:00Z",
   } as unknown as DeckOut;
@@ -237,14 +238,14 @@ describe("Fast Add validation and payload", () => {
     ).toMatchObject({ field: "tags" });
   });
 
-  it("builds the minimal create payload with priority 3", () => {
+  it("builds the minimal create payload with tier c", () => {
     expect(buildFastAddPayload(basic, draft, ["geography"])).toEqual({
       note_type: "basic",
       deck_id: "deck-1",
       fields: { front: "Capital of France?", back: "Paris" },
       options: [],
       tags: ["geography"],
-      priority: 3,
+      importance_tier: "c",
     });
     expect(
       buildFastAddPayload(

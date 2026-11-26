@@ -7,7 +7,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from fsrs_cards_api.modules.content.schemas import RsdScopeSchema
+from fsrs_cards_api.modules.content.schemas import (
+    ImportanceTier,
+    RsdScopeSchema,
+)
 
 ExistingNotes = Literal["update", "ignore", "preserve", "duplicate"]
 MatchScope = Literal["notetype", "notetype_and_deck"]
@@ -101,7 +104,7 @@ class NotesTableRequest(BaseModel):
     include_deck: bool = False
     include_tags: bool = True
     include_guid: bool = True
-    include_priority: bool = True
+    include_importance: bool = True
     include_retention: bool = True
 
 
@@ -141,7 +144,7 @@ class CsvHeaderOut(BaseModel):
     columns: list[str] | None = None
     guid_column: int | None = None
     tags_column: int | None = None
-    priority_column: int | None = None
+    importance_column: int | None = None
     retention_column: int | None = None
     notetype_column: int | None = None
     deck_column: int | None = None
@@ -229,7 +232,7 @@ class CsvImportSchema(BaseModel):
     first_row_header: bool | None = None
     guid_column: int | None = Field(default=None, ge=0)
     tags_column: int | None = Field(default=None, ge=0)
-    priority_column: int | None = Field(default=None, ge=0)
+    importance_column: int | None = Field(default=None, ge=0)
     retention_column: int | None = Field(default=None, ge=0)
     notetype_column: int | None = Field(default=None, ge=0)
     deck_column: int | None = Field(default=None, ge=0)
@@ -239,7 +242,7 @@ class CsvImportSchema(BaseModel):
     match_scope: MatchScope = "notetype"
     tag_all: list[str] = Field(default_factory=list)
     tag_updated: list[str] = Field(default_factory=list)
-    default_priority: int = Field(default=3, ge=1, le=5)
+    default_importance: ImportanceTier = "c"
     default_retention: float | None = Field(default=None, ge=0.80, le=0.97)
     single_transaction: bool = True
     progress_id: str | None = Field(default=None, max_length=64)
@@ -309,7 +312,7 @@ class FszcImportOptionsSchema(BaseModel):
     match_scope: MatchScope = "notetype"
     tag_all: list[str] = Field(default_factory=list)
     tag_updated: list[str] = Field(default_factory=list)
-    default_priority: int = Field(default=3, ge=1, le=5)
+    default_importance: ImportanceTier = "c"
     default_retention: float | None = Field(default=None, ge=0.80, le=0.97)
     source: str | None = Field(default=None, max_length=200)
     replace_existing_source: bool = False

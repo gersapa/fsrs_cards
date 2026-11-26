@@ -580,7 +580,7 @@ export function ExamPlannerPanel({ instance }: PanelProps) {
               <h3>Next recommended</h3>
               <p>
                 <strong>{shortCardId(plan.next_action.card_id)}</strong> ·
-                priority {plan.next_action.priority}
+                plan order {plan.next_action.plan_order}
                 {plan.next_action.due_at
                   ? ` · due ${new Date(plan.next_action.due_at).toLocaleString()}`
                   : ""}

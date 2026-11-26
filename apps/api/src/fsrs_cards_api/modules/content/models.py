@@ -20,7 +20,6 @@ from .errors import (
     InvalidDeck,
     InvalidGroup,
     InvalidNote,
-    InvalidPriority,
     InvalidWeightProfile,
 )
 from .rsd import RsdCondition
@@ -178,9 +177,10 @@ class Deck:
     position: int
     created_at: datetime
     updated_at: datetime
-    priority_weight: int = 50
+    branch_importance_tenths: int = 50
     new_per_day: int | None = None
     reviews_per_day: int | None = None
+    default_importance_tier: int | None = None
     deleted_at: datetime | None = None
 
     def __post_init__(self) -> None:
@@ -192,8 +192,14 @@ class Deck:
         _validate_retention(self.retention_override)
         if self.position < 0:
             raise InvalidDeck("deck position must be non-negative")
-        if not 0 <= self.priority_weight <= 100:
-            raise InvalidDeck("deck priority weight must be between 0 and 100")
+        if not 10 <= self.branch_importance_tenths <= 99:
+            raise InvalidDeck(
+                "branch importance must be between 10 and 99 tenths"
+            )
+        if self.default_importance_tier is not None and not (
+            1 <= self.default_importance_tier <= 3
+        ):
+            raise InvalidDeck("default importance tier must be between 1 and 3")
         _validate_daily_limit(self.new_per_day, field="new_per_day")
         _validate_daily_limit(self.reviews_per_day, field="reviews_per_day")
 
@@ -245,6 +251,8 @@ class Note:
     deleted_reason: str | None = None
     deletion_batch_id: UUID | None = None
     tags: tuple[str, ...] = ()
+    # Explicit note importance tier (1-3); None inherits from the deck chain.
+    importance: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,7 +279,8 @@ class CardDefinition:
 class CardView:
     definition: CardDefinition
     card: Card
-    priority: int
+    importance: int = 3
+    importance_source: str = "default"
 
 
 @dataclass(frozen=True, slots=True)
@@ -311,11 +320,12 @@ class NoteImportCandidate:
     deck_id: UUID
     fields: Mapping[str, str]
     tags: tuple[str, ...]
-    priorities: tuple[int, ...]
+    importance_tiers: tuple[int | None, ...]
     retentions: tuple[float | None, ...]
     content_hash: str
     revision: int
     created_at: datetime
+    note_importance: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -358,15 +368,31 @@ class NoteTagsBulkResult:
 
 
 @dataclass(frozen=True, slots=True)
-class PriorityLabel:
-    priority: int
+class ImportanceLabel:
+    """One global importance tier label and its ordering value.
+
+    ``tier`` is the stored integer 1-3 (a/b/c); ``value_tenths`` is the global
+    ordering value in tenths (1-99, displayed as 0.1-9.9).
+    """
+
+    tier: int
     label: str
+    value_tenths: int
 
     def __post_init__(self) -> None:
-        if not 1 <= self.priority <= 5:
-            raise InvalidPriority(self.priority)
+        if not 1 <= self.tier <= 3:
+            raise ValueError(
+                f"importance tier must be between 1 and 3, got {self.tier}"
+            )
         if not self.label.strip():
-            raise ValueError("priority label must not be empty")
+            raise ValueError("importance label must not be empty")
+        if len(self.label) > 40:
+            raise ValueError("importance label must be at most 40 characters")
+        if not 1 <= self.value_tenths <= 99:
+            raise ValueError(
+                "importance value must be between 1 and 99 tenths, "
+                f"got {self.value_tenths}"
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -687,7 +713,7 @@ class CreateNoteCommand:
     fields: Mapping[str, str]
     options: tuple[NoteOptionInput, ...] = ()
     tags: tuple[str, ...] = ()
-    priority: int = 3
+    importance_tier: int | None = None
     retention_override: float | None = None
     # CSV imports require the a./b. choice prefix and the (c) correct format;
     # the editor sends already-normalized fields.
@@ -733,18 +759,23 @@ class UpdateNoteCommand:
     options: tuple[NoteOptionInput, ...] | None = None
     tags: tuple[str, ...] | None = None
     deck_id: UUID | None = None
-    priority: int | None = None
+    importance_tier: int | None = None
+    # Distinguishes "leave the note tier unchanged" from "clear it to Inherit":
+    # the API cannot tell an absent field from an explicit null by value alone.
+    change_importance: bool = False
     retention_override: float | None = None
     change_retention: bool = False
 
 
 @dataclass(frozen=True, slots=True)
-class BrowserPriority:
-    """One card type's priority in a note-level priority tooltip."""
+class BrowserImportance:
+    """One card type's importance in a note-level importance tooltip."""
 
     template_name: str
     ordinal: int
-    priority: int
+    tier: int
+    value_tenths: int
+    label: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -768,7 +799,8 @@ class BrowserRecord:
     stability: float | None
     difficulty: float | None
     last_review: datetime | None
-    priority: int
+    importance: int
+    importance_source: str
     flag: int
     suspended: bool
     burial_until: str | None
@@ -784,8 +816,10 @@ class BrowserRecord:
     review_count: int = 0
     duration_total_ms: int = 0
     duration_count: int = 0
-    priority_avg: float = 3.0
-    priority_breakdown: tuple[BrowserPriority, ...] = ()
+    importance_avg: float = 3.0
+    importance_breakdown: tuple[BrowserImportance, ...] = ()
+    importance_value_tenths: int = 20
+    importance_label: str = "Testable"
     postponed_count: int = 0
 
 
@@ -817,7 +851,7 @@ class BrowserRow:
     lapses: int
     stability: float | None
     difficulty: float | None
-    priority: int
+    importance: int
     flag: int
     suspended: bool
     buried: bool
@@ -835,8 +869,11 @@ class BrowserRow:
     first_review_day: date | None = None
     review_count: int = 0
     postponed_count: int = 0
-    priority_average: float = 3.0
-    priority_breakdown: tuple[BrowserPriority, ...] = ()
+    importance_source: str = "default"
+    importance_average: float = 3.0
+    importance_breakdown: tuple[BrowserImportance, ...] = ()
+    importance_value_tenths: int = 20
+    importance_label: str = "Testable"
     time_average_seconds: float | None = None
     retrievability: float | None = None
     rsd: float | None = None
@@ -846,7 +883,7 @@ class BrowserRow:
 class StatisticsCardSource(NamedTuple):
     """Narrow projection of a card for statistics reads.
 
-    Statistics never needs note text, tags, note-type metadata, or priorities;
+    Statistics never needs note text, tags, note-type metadata, or importance;
     selecting only these columns avoids decoding them for every card. A tuple
     type is used because a cold build constructs one per card in the library.
     """

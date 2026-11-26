@@ -46,7 +46,7 @@ BROWSER_SORTS = frozenset(
         "lapses",
         "difficulty",
         "stability",
-        "priority",
+        "importance",
         "flag",
         "added",
         "edited",
@@ -132,7 +132,7 @@ def browser_row(
         lapses=record.lapses,
         stability=record.stability,
         difficulty=record.difficulty,
-        priority=record.priority,
+        importance=record.importance,
         flag=record.flag,
         suspended=record.suspended,
         buried=(
@@ -161,8 +161,11 @@ def browser_row(
         first_review_day=record.first_review_day,
         review_count=record.review_count,
         postponed_count=record.postponed_count,
-        priority_average=record.priority_avg,
-        priority_breakdown=record.priority_breakdown,
+        importance_source=record.importance_source,
+        importance_average=record.importance_avg,
+        importance_breakdown=record.importance_breakdown,
+        importance_value_tenths=record.importance_value_tenths,
+        importance_label=record.importance_label,
         time_average_seconds=(
             None
             if record.duration_count <= 0

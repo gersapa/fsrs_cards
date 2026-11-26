@@ -84,21 +84,23 @@ function flattenTagOptions(
   return options;
 }
 
-function priorityOptions(
-  labels: Array<{ priority: number; label: string }>,
+const DEFAULT_IMPORTANCE_FILTER_LABELS = [
+  { tier: "a" as const, label: "Vital", value: 9 },
+  { tier: "b" as const, label: "High-Yield", value: 5 },
+  { tier: "c" as const, label: "Testable", value: 2 },
+];
+
+function importanceOptions(
+  labels: Array<{ tier: "a" | "b" | "c"; label: string; value: number }>,
 ): Array<{ value: string; label: string }> {
-  const source =
-    labels.length > 0
-      ? labels
-      : [1, 2, 3, 4, 5].map((priority) => ({
-          priority,
-          label: String(priority),
-        }));
+  const source = labels.length > 0 ? labels : DEFAULT_IMPORTANCE_FILTER_LABELS;
   return [...source]
-    .sort((left, right) => left.priority - right.priority)
+    .sort((left, right) => right.value - left.value)
     .map((item) => ({
-      value: String(item.priority),
-      label: `${item.priority} — ${item.label}`,
+      value: item.tier,
+      label: `${item.tier.toUpperCase()} — ${item.label} (${item.value.toFixed(
+        1,
+      )})`,
     }));
 }
 
@@ -136,7 +138,11 @@ export interface BrowseFilterStripProps {
   tags: TagOut[];
   currentDeckPath: string | null;
   noteTypes: Array<{ key: string; name: string }>;
-  priorityLabels: Array<{ priority: number; label: string }>;
+  importanceLabels: Array<{
+    tier: "a" | "b" | "c";
+    label: string;
+    value: number;
+  }>;
   /** Default target day when an RSD row is added. */
   rsdDefaultDate: string;
 }
@@ -153,7 +159,7 @@ export function BrowseFilterStrip({
   tags,
   currentDeckPath,
   noteTypes,
-  priorityLabels,
+  importanceLabels,
   rsdDefaultDate,
 }: BrowseFilterStripProps) {
   const [collapsed, setCollapsed] = useState(false);
@@ -171,7 +177,10 @@ export function BrowseFilterStrip({
   const rsd = useMemo(() => rsdFromRows(rows), [rows]);
   const duplicate = useMemo(() => duplicateRowWarning(rows), [rows]);
   const activeCount = useMemo(() => countFilterRows(rows), [rows]);
-  const priorities = useMemo(() => priorityOptions(priorityLabels), [priorityLabels]);
+  const importances = useMemo(
+    () => importanceOptions(importanceLabels),
+    [importanceLabels],
+  );
   const sortedNoteTypes = useMemo(
     () => [...noteTypes].sort((left, right) => left.name.localeCompare(right.name)),
     [noteTypes],
@@ -797,36 +806,73 @@ export function BrowseFilterStrip({
   }
 
   function renderRange(row: FilterRow) {
-    if (row.term === "priority") {
+    if (row.term === "importance") {
+      const tierMode = row.unit === "tier";
       return (
         <span className={styles.rangeLine}>
           <select
-            className={styles.rangeSelect}
-            aria-label="Minimum priority"
-            value={row.min}
-            onChange={(event) => updateRow(row.id, { min: event.target.value })}
+            className={styles.unitSelect}
+            aria-label="Importance comparison"
+            data-testid="browse-filter-importance-mode"
+            value={tierMode ? "tier" : "value"}
+            onChange={(event) =>
+              updateRow(row.id, {
+                unit: event.target.value === "value" ? "value" : "tier",
+                min: "",
+                max: "",
+              })
+            }
           >
-            <option value="">Any</option>
-            {priorities.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
+            <option value="tier">Tier</option>
+            <option value="value">Value</option>
           </select>
-          <span>to</span>
-          <select
-            className={styles.rangeSelect}
-            aria-label="Maximum priority"
-            value={row.max}
-            onChange={(event) => updateRow(row.id, { max: event.target.value })}
-          >
-            <option value="">Any</option>
-            {priorities.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          {tierMode ? (
+            <select
+              className={styles.rangeSelect}
+              aria-label="Importance tier"
+              data-testid="browse-filter-importance-min"
+              value={row.min}
+              onChange={(event) =>
+                updateRow(row.id, {
+                  min: event.target.value,
+                  max: event.target.value,
+                })
+              }
+            >
+              <option value="">Any</option>
+              {importances.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <>
+              <input
+                className={styles.rangeInput}
+                inputMode="decimal"
+                placeholder="Any"
+                aria-label="Minimum importance"
+                data-testid="browse-filter-importance-min"
+                value={row.min}
+                onChange={(event) =>
+                  updateRow(row.id, { min: event.target.value })
+                }
+              />
+              <span>to</span>
+              <input
+                className={styles.rangeInput}
+                inputMode="decimal"
+                placeholder="Any"
+                aria-label="Maximum importance"
+                data-testid="browse-filter-importance-max"
+                value={row.max}
+                onChange={(event) =>
+                  updateRow(row.id, { max: event.target.value })
+                }
+              />
+            </>
+          )}
         </span>
       );
     }

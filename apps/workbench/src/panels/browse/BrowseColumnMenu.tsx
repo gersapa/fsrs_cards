@@ -9,7 +9,7 @@ import {
   type BrowseColumnKey,
 } from "./browseUtils";
 import type { DueDisplay } from "./dueDisplay";
-import type { PriorityDisplay } from "./priorityDisplay";
+import type { ImportanceDisplay } from "./importanceDisplay";
 import type { BrowseCellKey } from "./pinnedColumn";
 import { ownerDocumentOf, ownerWindowOf, portalTargetOf } from "../../shell/portalTarget";
 import styles from "./BrowsePanel.module.css";
@@ -31,11 +31,11 @@ export function BrowseColumnMenu({
   activeColumn,
   pinnedColumn,
   dueDisplay,
-  priorityDisplay,
+  importanceDisplay,
   onPin,
   onUnpin,
   onDueDisplay,
-  onPriorityDisplay,
+  onImportanceDisplay,
   onToggle,
   onToggleField,
   onReset,
@@ -48,11 +48,11 @@ export function BrowseColumnMenu({
   activeColumn: BrowseCellKey;
   pinnedColumn: BrowseCellKey | null;
   dueDisplay: DueDisplay;
-  priorityDisplay: PriorityDisplay;
+  importanceDisplay: ImportanceDisplay;
   onPin: (column: BrowseCellKey) => void;
   onUnpin: () => void;
   onDueDisplay: (value: DueDisplay) => void;
-  onPriorityDisplay: (value: PriorityDisplay) => void;
+  onImportanceDisplay: (value: ImportanceDisplay) => void;
   onToggle: (id: BrowseColumnKey) => void;
   onToggleField: (name: string) => void;
   onReset: () => void;
@@ -226,24 +226,24 @@ export function BrowseColumnMenu({
             </button>
           ))}
           <div className={styles.columnMenuSeparator} role="separator" />
-          <p className={styles.columnMenuTitle}>Priority display</p>
-          {(["labels", "numbers"] as const).map((value) => (
+          <p className={styles.columnMenuTitle}>Importance display</p>
+          {(["labels", "values"] as const).map((value) => (
             <button
               key={value}
               type="button"
               className={styles.columnMenuItem}
               role="menuitemradio"
-              aria-checked={priorityDisplay === value}
+              aria-checked={importanceDisplay === value}
               aria-label={
-                value === "labels" ? "Priority.labels" : "Priority.numbers"
+                value === "labels" ? "Importance.labels" : "Importance.values"
               }
-              onClick={() => onPriorityDisplay(value)}
+              onClick={() => onImportanceDisplay(value)}
             >
               <span className={styles.columnMenuCheck} aria-hidden="true">
-                {priorityDisplay === value ? "✓" : ""}
+                {importanceDisplay === value ? "✓" : ""}
               </span>
               <span>
-                {value === "labels" ? "Priority.labels" : "Priority.numbers"}
+                {value === "labels" ? "Importance.labels" : "Importance.values"}
               </span>
             </button>
           ))}

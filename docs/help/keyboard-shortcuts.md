@@ -16,22 +16,27 @@ can be added to its section without reorganizing the page. Actions listed as
 
 | Action | Keys |
 |---|---|
+| Start from the summary | Space or Enter |
 | Show answer | Space or Enter |
 | Rate Again / Hard / Good / Easy | The rating keys from **Settings → Study → Review shortcuts** (defaults 1, 2, 3, 4) |
 | Rate Good | Space or Enter on the answer side |
 | Next card after a rating | Space or Enter during the graded-card pause |
 | Bury card | Alt+B |
+| Copy clicked card side | Ctrl+Alt+C (selects and copies the whole front or back) |
 | Edit note | E (a rating key set to E wins on the answer side) |
-| Cancel the repetition | Escape |
+| Focus mode | F |
+| Theater mode | T |
+| Review navigation | Escape: answer → question → summary; on a summary inside Focus or Theater, leaves the mode |
 
 Rating keys are single characters and are kept with your profile. Change them
 under **Study → Review shortcuts**; the shortcuts pane shows the configured keys.
+A rating key set to F or T keeps that rating on the answer side.
 
 ## Card actions
 
 These menu actions have no shortcut yet and are listed as placeholders: Flag
 card, Reset card to new, Set due date, Suspend card, Card info, Previous card
-info, Forget card, Priority, Retention, and Delete card.
+info, Forget card, Importance, Retention, and Delete card.
 
 ## Note actions
 

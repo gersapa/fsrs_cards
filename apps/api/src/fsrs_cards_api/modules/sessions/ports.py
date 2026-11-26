@@ -23,7 +23,8 @@ from fsrs_cards_api.modules.content.daily_limits import DailyLimitClaim
 from fsrs_cards_api.modules.content.ports import (
     CardDefinitionRepository,
     DeckRepository,
-    PriorityRepository,
+    ImportanceRepository,
+    NoteRepository,
 )
 from fsrs_cards_api.modules.reviews.ports import ReviewUndoRepository
 
@@ -258,7 +259,8 @@ class SessionUnitOfWork(Protocol):
     presets: PresetRepository
     settings: UserSettingsRepository
     review_logs: ReviewLogRepository
-    priorities: PriorityRepository
+    importances: ImportanceRepository
+    notes: NoteRepository
     undo: ReviewUndoRepository
     decks: DeckRepository
     card_definitions: CardDefinitionRepository

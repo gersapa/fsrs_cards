@@ -29,7 +29,7 @@ METADATA_LABELS = {
     "note_guid",
     "note guid",
     "tags",
-    "priority",
+    "importance",
     "retention",
     "deck",
     "deck_path",
@@ -63,7 +63,7 @@ class CsvHeaderBlock:
     columns_raw: str | None = None
     guid_column: int | None = None
     tags_column: int | None = None
-    priority_column: int | None = None
+    importance_column: int | None = None
     retention_column: int | None = None
     notetype_column: int | None = None
     deck_column: int | None = None
@@ -115,7 +115,7 @@ _HEADER_SEPARATOR_NAMES = {"tab": "\t", "pipe": "|"}
 _SPECIAL_COLUMN_KEYS = (
     "guid column",
     "tags column",
-    "priority column",
+    "importance column",
     "retention column",
 )
 
@@ -238,7 +238,7 @@ def parse_header_block(content: str) -> tuple[CsvHeaderBlock | None, str]:
     for key in (
         "guid column",
         "tags column",
-        "priority column",
+        "importance column",
         "retention column",
         "notetype column",
         "deck column",
@@ -262,7 +262,7 @@ def parse_header_block(content: str) -> tuple[CsvHeaderBlock | None, str]:
             columns_raw=columns_raw,
             guid_column=special.get("guid column"),
             tags_column=special.get("tags column"),
-            priority_column=special.get("priority column"),
+            importance_column=special.get("importance column"),
             retention_column=special.get("retention column"),
             notetype_column=special.get("notetype column"),
             deck_column=special.get("deck column"),

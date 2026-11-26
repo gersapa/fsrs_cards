@@ -429,7 +429,7 @@ describe("assistant read tools", () => {
             note_type: "basic",
             fields: { front: "Q", back: "A" },
             tags: ["ai"],
-            priority: 9,
+            importance_tier: "A",
           },
         ],
       }),
@@ -442,10 +442,38 @@ describe("assistant read tools", () => {
             note_type: "basic",
             fields: { front: "Q", back: "A" },
             tags: ["ai"],
-            priority: 5,
+            importance_tier: "a",
           },
         ],
       },
+    });
+    // A legacy numeric tier maps onto a/b/c; an omitted tier defaults to c.
+    expect(
+      normalizeReadToolInput("propose_notes", {
+        items: [
+          {
+            deck_id: "deck-1",
+            note_type: "basic",
+            fields: { front: "Q" },
+            priority: 2,
+          },
+        ],
+      }),
+    ).toMatchObject({
+      proposal: { items: [{ importance_tier: "b" }] },
+    });
+    expect(
+      normalizeReadToolInput("propose_notes", {
+        items: [
+          {
+            deck_id: "deck-1",
+            note_type: "basic",
+            fields: { front: "Q" },
+          },
+        ],
+      }),
+    ).toMatchObject({
+      proposal: { items: [{ importance_tier: "c" }] },
     });
     expect(
       normalizeReadToolInput("propose_notes", {
@@ -905,7 +933,7 @@ describe("assistant read tools", () => {
           fields: { front: "Question" },
           due: "2026-01-01T00:00:00Z",
           state: 2,
-          priority: 4,
+          importance_tier: "b",
           flag: 1,
           stability: 3.5,
           suspended: false,
@@ -920,7 +948,7 @@ describe("assistant read tools", () => {
           card_id: "c1",
           due: "2026-01-01T00:00:00Z",
           state: 2,
-          priority: 4,
+          importance_tier: "b",
           template: "Card 1",
         },
       ],
@@ -933,7 +961,7 @@ describe("assistant read tools", () => {
       items: Array<Record<string, unknown> & { fields: { front: string } }>;
     };
     expect(search.items[0]!.due).toBeUndefined();
-    expect(search.items[0]!.priority).toBeUndefined();
+    expect(search.items[0]!.importance_tier).toBeUndefined();
     expect(search.items[0]!.state).toBeUndefined();
     expect(search.items[0]!.fields.front).toBe("Question");
 
@@ -941,7 +969,7 @@ describe("assistant read tools", () => {
       (await executeReadTool(library, "get_note", { note_id: "n1" })).content,
     ) as { cards: Array<Record<string, unknown>> };
     expect(note.cards[0]!.due).toBeUndefined();
-    expect(note.cards[0]!.priority).toBeUndefined();
+    expect(note.cards[0]!.importance_tier).toBeUndefined();
     expect(note.cards[0]!.template).toBe("Card 1");
   });
 

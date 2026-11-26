@@ -24,7 +24,7 @@ def _create_basic(
             "note_type": "basic",
             "deck_id": deck_id or deck["deck_id"],
             "fields": {"front": front, "back": "Answer"},
-            "priority": 3,
+            "importance_tier": "c",
         },
     )
     assert created.status_code == 201, created.text
@@ -43,6 +43,8 @@ def test_review_queue_and_sessionless_submit(client: TestClient) -> None:
     assert body["items"][0]["category"] == "new"
     assert body["items"][0]["content"]["question"] == "Stream question"
     assert body["items"][0]["content"]["note_type"] == "basic"
+    assert body["items"][0]["importance_tier"] == "c"
+    assert body["items"][0]["importance_value"] == 2.0
     assert "as_of" in body
 
     log_id = str(uuid4())

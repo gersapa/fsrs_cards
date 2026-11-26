@@ -43,14 +43,14 @@ async function createCard(
   deckId: string,
   front: string,
   back = "Stream answer",
-  priority = 3,
+  importanceTier: "a" | "b" | "c" = "c",
 ): Promise<string> {
   const created = await request.post(`/v1/notes`, {
     data: {
       note_type: "basic",
       deck_id: deckId,
       fields: { front, back },
-      priority,
+      importance_tier: importanceTier,
     },
   });
   expect(created.ok()).toBeTruthy();
@@ -369,8 +369,8 @@ test("card actions refetch the stream after removing the current card", async ({
   const firstFront = `Bury stream question ${suffix}`;
   const secondFront = `Next stream question ${suffix}`;
   const deckId = await createDeck(request, deckName);
-  await createCard(request, deckId, firstFront, "Stream answer", 5);
-  await createCard(request, deckId, secondFront, "Stream answer", 1);
+  await createCard(request, deckId, firstFront, "Stream answer", "a");
+  await createCard(request, deckId, secondFront, "Stream answer", "c");
 
   await page.goto("/");
   await openDeckReview(page, deckName);

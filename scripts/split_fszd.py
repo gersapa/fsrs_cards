@@ -29,7 +29,8 @@ from pathlib import Path
 from typing import Any
 
 FSZD_FORMAT = "fsrs-cards-archive"
-FSZD_FORMAT_VERSION = 1
+FSZD_FORMAT_VERSION = 3
+MIN_FSZD_FORMAT_VERSION = 1
 FSZD_KINDS = {"deck", "notes"}
 SET_FORMAT = "fsrs-cards-split-set"
 SET_FORMAT_VERSION = 1
@@ -61,7 +62,7 @@ SHARED_SECTIONS = (
     "user_settings",
     "decks",
     "tags",
-    "priority_labels",
+    "importance_labels",
     "retention_options",
     "review_rating_keys",
     "browser_settings",
@@ -73,7 +74,7 @@ SHARED_SECTIONS = (
 NOTE_SECTIONS = ("notes", "note_options", "card_definitions")
 CARD_SECTIONS = (
     "cards",
-    "card_priorities",
+    "card_importance",
     "review_logs",
     "card_flags",
     "card_suspensions",
@@ -269,7 +270,12 @@ def parse_source(path: Path) -> Source:
             raise SplitError("manifest.json must be a JSON object.")
         if manifest.get("format") != FSZD_FORMAT:
             raise SplitError("The source is not a fsrs-cards archive.")
-        if manifest.get("format_version") != FSZD_FORMAT_VERSION:
+        version = manifest.get("format_version")
+        if (
+            not isinstance(version, int)
+            or isinstance(version, bool)
+            or not MIN_FSZD_FORMAT_VERSION <= version <= FSZD_FORMAT_VERSION
+        ):
             raise SplitError("Unsupported archive format version.")
         if manifest.get("kind") not in FSZD_KINDS:
             raise SplitError("The source is not a deck/notes archive.")

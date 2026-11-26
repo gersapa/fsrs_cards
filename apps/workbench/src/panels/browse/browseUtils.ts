@@ -3,7 +3,7 @@ import type { BrowserRowOut, BrowserSort } from "@fsrs-cards/api-client";
 import { fieldDisplayText } from "../../noteTypes/fieldText";
 import { displayDeckPath } from "../../shell/deckPath";
 import type { DueDisplay } from "./dueDisplay";
-import type { PriorityDisplay } from "./priorityDisplay";
+import type { ImportanceDisplay } from "./importanceDisplay";
 import { FLAG_LABELS, flagColor, flagLabel } from "../../shell/flags";
 
 export {
@@ -125,7 +125,7 @@ export function rowStudyDay(
 export type BrowseColumnId =
   | "sort_field"
   | "deck"
-  | "priority"
+  | "importance"
   | "retention"
   | "due"
   | "interval"
@@ -191,14 +191,14 @@ export const BROWSE_COLUMNS: readonly BrowseColumn[] = [
     minChars: 6,
   },
   {
-    id: "priority",
-    heading: "p",
-    label: "Priority",
+    id: "importance",
+    heading: "Imp",
+    label: "Importance",
     description:
-      "The card's priority label, or the nearest label for a note average. Numbers are available from the column menu.",
+      "The card's importance tier and label, or the nearest label for a note average. Values are available from the column menu.",
     defaultVisible: true,
     numeric: true,
-    sort: "priority",
+    sort: "importance",
     minChars: 3,
   },
   {
@@ -733,25 +733,33 @@ export function formatTimeAverage(seconds: number | null): string {
   return seconds === null ? "—" : `${seconds.toFixed(1)} s`;
 }
 
-export interface PriorityLabelLike {
-  priority: number;
+export interface ImportanceLabelLike {
+  tier: "a" | "b" | "c";
   label: string;
+  value: number;
 }
 
-/** The configured label closest to a priority value; ties prefer the higher priority. */
-export function nearestPriorityLabel(
+export const IMPORTANCE_SOURCE_LABELS: Record<string, string> = {
+  card: "card override",
+  note: "note",
+  deck: "deck default",
+  default: "default",
+};
+
+/** The configured label closest to an importance value; ties prefer the higher value. */
+export function nearestImportanceLabel(
   value: number,
-  labels: readonly PriorityLabelLike[],
+  labels: readonly ImportanceLabelLike[],
 ): string | null {
-  let best: PriorityLabelLike | null = null;
+  let best: ImportanceLabelLike | null = null;
   let bestDistance = Number.POSITIVE_INFINITY;
   for (const label of labels) {
-    const distance = Math.abs(label.priority - value);
+    const distance = Math.abs(label.value - value);
     if (
       distance < bestDistance ||
       (distance === bestDistance &&
         best !== null &&
-        label.priority > best.priority)
+        label.value > best.value)
     ) {
       best = label;
       bestDistance = distance;
@@ -760,49 +768,66 @@ export function nearestPriorityLabel(
   return best?.label ?? null;
 }
 
-/** The numeric cell: the card's own priority, or the note average. */
-function priorityNumber(row: BrowserRowOut): string {
-  return row.priority_breakdown.length <= 1
-    ? String(row.priority)
-    : oneDecimal(row.priority_average);
+/** The numeric cell: the card's own value, or the note average. */
+function importanceNumber(row: BrowserRowOut): string {
+  return row.importance_breakdown.length <= 1
+    ? oneDecimal(row.importance_value)
+    : oneDecimal(row.importance_average);
 }
 
-export function priorityCell(
+export function importanceCell(
   row: BrowserRowOut,
-  display: PriorityDisplay = "numbers",
-  labels: readonly PriorityLabelLike[] = [],
+  display: ImportanceDisplay = "values",
+  labels: readonly ImportanceLabelLike[] = [],
 ): string {
   if (display !== "labels") {
-    return priorityNumber(row);
+    return importanceNumber(row);
   }
-  const value =
-    row.priority_breakdown.length <= 1
-      ? row.priority
-      : row.priority_average;
-  return nearestPriorityLabel(value, labels) ?? priorityNumber(row);
+  if (row.importance_breakdown.length <= 1) {
+    return (
+      row.importance_label ||
+      nearestImportanceLabel(row.importance_value, labels) ||
+      importanceNumber(row)
+    );
+  }
+  return (
+    nearestImportanceLabel(row.importance_average, labels) ??
+    importanceNumber(row)
+  );
 }
 
-export function priorityTitle(
+export function importanceTitle(
   row: BrowserRowOut,
-  labels: readonly PriorityLabelLike[] = [],
+  labels: readonly ImportanceLabelLike[] = [],
 ): string {
-  if (row.priority_breakdown.length <= 1) {
-    const label = nearestPriorityLabel(row.priority, labels);
-    return label === null
-      ? `Priority ${row.priority}`
-      : `Priority ${label} (${row.priority})`;
+  if (row.importance_breakdown.length <= 1) {
+    const label =
+      row.importance_label ||
+      nearestImportanceLabel(row.importance_value, labels) ||
+      oneDecimal(row.importance_value);
+    const source =
+      IMPORTANCE_SOURCE_LABELS[row.importance_source] ??
+      row.importance_source;
+    return `Importance ${label} (${oneDecimal(
+      row.importance_value,
+    )}, ${source})`;
   }
-  const lines = row.priority_breakdown.map((item) => {
+  const lines = row.importance_breakdown.map((item) => {
     const ordinal = item.ordinal > 0 ? ` ${item.ordinal + 1}` : "";
-    const label = nearestPriorityLabel(item.priority, labels);
-    return `${item.template_name}${ordinal}: ${
-      label === null ? item.priority : `${label} (${item.priority})`
-    }`;
+    const label =
+      item.importance_label ||
+      nearestImportanceLabel(item.importance_value, labels) ||
+      oneDecimal(item.importance_value);
+    return `${item.template_name}${ordinal}: ${label} (${oneDecimal(
+      item.importance_value,
+    )})`;
   });
-  const averageLabel = nearestPriorityLabel(row.priority_average, labels);
-  const average = oneDecimal(row.priority_average);
+  const averageLabel = nearestImportanceLabel(row.importance_average, labels);
+  const average = oneDecimal(row.importance_average);
   return [
-    `Priority ${averageLabel === null ? average : `${averageLabel} ${average}`} (note average)`,
+    `Importance ${
+      averageLabel === null ? average : `${averageLabel} ${average}`
+    } (note average)`,
     ...lines,
   ].join("\n");
 }
@@ -843,8 +868,8 @@ export function cellText(
       return row.card_id;
     case "deck":
       return displayDeckPath(row.deck_path);
-    case "priority":
-      return priorityCell(row);
+    case "importance":
+      return importanceCell(row);
     case "retention":
       return formatPercent(row.retention);
     case "due":

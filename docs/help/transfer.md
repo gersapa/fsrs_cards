@@ -20,16 +20,17 @@ anything is written.
 
 | Format | Direction | What it carries |
 |---|---|---|
-| Tab/Pipe-delimited text | import and export | One row per note, mixed note types and decks, optional GUID, tags, priority, retention, note type, and deck columns. Fields use Tab or Pipe; tags always use commas |
+| Tab/Pipe-delimited text | import and export | One row per note, mixed note types and decks, optional GUID, tags, importance, retention, note type, and deck columns. Fields use Tab or Pipe; tags always use commas |
 | Collection archive (`.fsz`) | import and export | Every non-secret table plus referenced media bytes, tags, and descriptions |
 | Deck archive (`.fszd`) | import and export | The same sections scoped to one deck subtree or note set, plus referenced media |
-| UWorld container (`.fszc`) | import and export | A version 2 container with an embedded note type, records, tags, priority/retention, and referenced media |
-| Library JSON (`fsrs-cards` v2) | API only | A restorable document for automation and the assistant record workflow; there is no UI |
+| UWorld container (`.fszc`) | import and export | A version 3 container with an embedded note type, records, tags, importance/retention, and referenced media |
+| Library JSON (`fsrs-cards` v3) | API only | A restorable document for automation and the assistant record workflow; there is no UI |
 
 Notes JSON (`fsrs-cards-notes`) is retired. A legacy payload returns a clear error. The
 notes table is the UI text path; the legacy `/v1/export/csv` Q&A route remains for
 automation and uses Tab by default (Pipe is the alternative). Library JSON remains available
-to automation clients.
+to automation clients: it accepts format v2 and v3, and a v1 payload is rejected. A v2
+priority resets to tier **c**; a v3 record with no importance field inherits.
 
 ## Import
 
@@ -44,7 +45,7 @@ works. The panel detects whether the first non-blank row looks like column names
 first row is treated as data. The toggle remains visible so you can override the detection.
 
 Behavior settings are remembered for this profile: the first-row header toggle, HTML mode,
-existing-note mode, create-missing-decks, match scope, default priority and retention,
+existing-note mode, create-missing-decks, match scope, default importance and retention,
 archive mode, learning-progress choice, update conditions, and UWorld note-type mode. The
 destination, tag text, and field mapping are per run.
 
@@ -53,7 +54,7 @@ destination, tag text, and field mapping are per run.
 - **First row contains column names** is on by default.
 - One shared **positional** mapping applies to every note type: regular column N feeds field
   N of the row’s note type. Special columns are excluded from field numbering.
-- Six special columns: **note type**, **deck**, **tags**, **GUID**, **priority**, and
+- Six special columns: **note type**, **deck**, **tags**, **GUID**, **importance**, and
   **retention**. The note-type cell carries the display name; import also accepts a note-type
   key. An old generated key such as `basic_7c4b5651` is resolved by its base key or display
   name when the exact key is absent, including an `(imported)` copy. An unknown note type is
@@ -73,7 +74,9 @@ destination, tag text, and field mapping are per run.
   type; if it exists under a definition-compatible note type (same field names and card
   templates), the row updates that note under its own type. An incompatible type is a GUID
   conflict. Otherwise the note type’s first field is matched within the scope.
-- Priority is 1–5. Retention accepts `90`, `90%`, or `0.90`; the export writes `90%`.
+- Importance accepts a tier letter (`a`, `b`, or `c`), a configured label, or `1`–`3`;
+  leave the cell blank to inherit the note or deck tier. Retention accepts `90`, `90%`, or
+  `0.90`; the export writes `90%`.
 - Files are UTF-8/BOM tolerant, with comments, RFC-style quoting, Tab/Pipe detection,
   short rows padded, extra cells ignored, and blank lines skipped. A comma-, semicolon-,
   colon-, or space-delimited file previews as one column with a conversion warning; export
@@ -100,7 +103,9 @@ destination, tag text, and field mapping are per run.
 
 The panel detects `.fsz` and `.fszd` archives and shows the archive summary plus note
 samples. Import mode is **Auto** (restore an empty library, otherwise merge), **Restore**
-(empty library only), or **Merge**.
+(empty library only), or **Merge**. Archives use format 3; a v1 or v2 archive is still
+readable, but its old priorities are discarded and those cards reset to importance tier
+**c**, which the import report counts. A v3 note with no importance field inherits.
 
 - **Restore** preserves scheduling, history, identities, and (when chosen) learning
   progress. It requires an empty library.
@@ -120,8 +125,10 @@ samples. Import mode is **Auto** (restore an empty library, otherwise merge), **
 
 ### UWorld containers
 
-A `.fszc` version 2 container is a ZIP with `manifest.json`, `note_type.json`, records, and
-media. Version 1 containers are rejected.
+A `.fszc` version 3 container is a ZIP with `manifest.json`, `note_type.json`, records, and
+media. Version 2 containers stay readable: their old `priority` is discarded and the record
+resets to importance tier **c**, which the import report counts. Version 1 containers are
+rejected. A v3 record with no `importance` field inherits.
 
 - The manifest requires `qbank_id` and `year`. `year` is a four-digit string or integer and
   is normalized to a string.
@@ -132,7 +139,9 @@ media. Version 1 containers are rejected.
   overwrite a local definition. Matching compares fields, templates, and options, not the
   display name, so an earlier `Name (imported)` copy is reused. You may instead choose an
   existing Multiple Choice type.
-- Every record requires a normal UUID `guid` and a non-empty `question_id` field.
+- Every record requires a normal UUID `guid` and a non-empty `question_id` field. An
+  optional `importance` is `a`, `b`, or `c`; when it is absent the record inherits (tier c
+  for a new note), and a v2 `priority` is never converted.
 - Import adds `qbank::<id>` and `year::<year>` tags. GUID is the only identity; there is no
   automatic qbank duplicate matching.
 - Shared note options and source fill/replace-source apply. Source fills only empty `source`
@@ -194,7 +203,7 @@ def build_fszc(rows, note_type_document, output, qbank_id, year, deck_path=None)
             raise ValueError(f"missing question_id for {row.get('guid')}")
     manifest = {
         "format": "fsrs-cards-container",
-        "format_version": 2,
+        "format_version": 3,
         "qbank_id": qbank_id,
         "year": str(year),
         "note_type": "note_type.json",
@@ -212,6 +221,7 @@ def build_fszc(rows, note_type_document, output, qbank_id, year, deck_path=None)
                 "guid": row["guid"],
                 "fields": row["fields"],
                 "tags": row.get("tags", []),
+                "importance": row.get("importance", "c"),
             }
             archive.writestr(f"records/{index:04}.json", json.dumps(record))
 ```
@@ -273,7 +283,8 @@ for new imports.
 The result is a unified **New / Updated / Skipped / Failed** report:
 
 - Exact counts per group, plus a summary for archive and container imports (mode, records,
-  notes/cards, media, and source fills).
+  notes/cards, media, source fills, and any cards whose old priority was reset to importance
+  tier c).
 - Up to 200 detail rows per group in the response; each row shows the row number, note type,
   deck, code, and message. When a group has more rows, the panel says so.
 - **Download full log** writes the complete CSV log with columns
@@ -312,8 +323,10 @@ the platform provides a path, and **Export again**. There is no inline text prev
 
 - **Full fidelity** keeps scheduling, history, presets, and settings.
 - **Fresh copy** strips review history, FSRS state, due dates, flags, suspensions, burials,
-  sessions, presentations, assistant proposals, groups, priorities, and weight profiles;
-  presets, FSRS parameters, and settings return to defaults, and cards become new.
+  sessions, presentations, assistant proposals, groups, card-level importance overrides,
+  and weight profiles. Note-level importance is kept; deck branch importance resets to
+  5.0 and the deck default tier to Inherit; presets, FSRS parameters, and settings return
+  to defaults, and cards become new.
 - **Include referenced media** is on by default.
 - **Include deck presets** is on by default.
 
@@ -324,11 +337,11 @@ the folder.
 ### Notes table
 
 The notes table supports every scope. It writes a visible header plus `#separator`, `#html`,
-`#tags column`, `#guid column`, `#priority column`, `#retention column`, `#note-type`, and
+`#tags column`, `#guid column`, `#importance column`, `#retention column`, `#note-type`, and
 `#deck` directives.
 
-- Six optional special columns: note type, deck, tags, GUID, priority, and retention. Defaults
-  are tags, GUID, priority, and retention on; note type and deck off.
+- Six optional special columns: note type, deck, tags, GUID, importance, and retention. Defaults
+  are tags, GUID, importance, and retention on; note type and deck off.
 - A single note type uses its real field names. Mixed note types use `Field 1`…`Field N`,
   where N is the widest type in the scope, and force the note type column. The column writes
   the display name; import accepts a name or key. Rows of a shorter note type leave the
@@ -350,7 +363,7 @@ metadata columns. It is presentation-only.
 UWorld export requires a scope that resolves to exactly one Multiple Choice note type. It
 asks for a **qbank id**, a four-digit **year**, an optional **deck path hint**, and whether
 to include referenced media. The container carries GUID, `question_id`, fields, tags,
-priority/retention, the embedded note type, qbank/year, the deck hint, and referenced media
+importance/retention, the embedded note type, qbank/year, the deck hint, and referenced media
 bytes. `media:<uuid>` references are rewritten to `asset:media/<sha>.<ext>`. The filename is
 `<qbank>_<year>_<YYYYMMDD>.fszc`.
 

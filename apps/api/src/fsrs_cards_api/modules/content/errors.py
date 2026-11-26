@@ -130,17 +130,30 @@ class DuplicateName(ContentError, ValueError):
         super().__init__(f"A {kind} named {name!r} already exists")
 
 
-class InvalidPriority(ContentError, ValueError):
-    def __init__(self, priority: int) -> None:
-        super().__init__(f"Priority must be between 1 and 5, got {priority}")
-        self.priority = priority
+class InvalidImportance(ContentError, ValueError):
+    """An importance tier or ordering value is outside its supported range."""
+
+    def __init__(self, detail: object = "importance tier must be between 1 and 3") -> None:
+        super().__init__(str(detail))
 
 
-class InvalidPriorityLabels(ContentError, ValueError):
-    """Priority labels must cover exactly the five priority values."""
+class InvalidImportanceLabels(ContentError, ValueError):
+    """Importance labels must cover a/b/c and keep values ordered a > b > c."""
 
-    def __init__(self) -> None:
-        super().__init__("Priority labels must provide exactly one label for each of 1..5")
+    def __init__(
+        self,
+        detail: str = (
+            "Importance labels must provide exactly one label for each of "
+            "tiers a, b, and c with values ordered a > b > c"
+        ),
+    ) -> None:
+        super().__init__(detail)
+
+
+# Deprecated aliases kept so the shared error mapping and the not-yet-migrated
+# import/export modules keep importing while the priority contract is retired.
+InvalidPriority = InvalidImportance
+InvalidPriorityLabels = InvalidImportanceLabels
 
 
 class InvalidGroup(ContentError, ValueError):

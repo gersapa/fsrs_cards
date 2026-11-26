@@ -22,13 +22,13 @@ from fsrs_cards_api.infrastructure.content.models import (
     browser_settings,
     card_burials,
     card_flags,
-    card_priorities,
+    card_importance,
     card_schedule_changes,
     card_suspensions,
+    importance_labels,
     note_options,
     preset_optimizations,
     preset_options,
-    priority_labels,
     retention_options,
     review_rating_keys,
     suggestion_settings,
@@ -109,8 +109,8 @@ _SECTION_TABLES = {
     "cards": cards,
     "review_logs": review_logs,
     "note_options": note_options,
-    "card_priorities": card_priorities,
-    "priority_labels": priority_labels,
+    "card_importance": card_importance,
+    "importance_labels": importance_labels,
     "card_flags": card_flags,
     "card_suspensions": card_suspensions,
     "card_burials": card_burials,
@@ -427,7 +427,7 @@ def restore_archive(
             "The archive has no scheduling preset; decks use the target "
             "default preset."
         )
-    v1, warnings = _convert_library_to_v1(
+    v1, warnings, importance_reset = _convert_library_to_v1(
         payload,
         current_types=current_types,
         default_preset_id=str(default_preset),
@@ -454,12 +454,14 @@ def restore_archive(
             ImportIssue(code="note_type_drift", message=message)
             for message in (*warnings, *extra_warnings)
         ),
+        importance_reset=importance_reset,
     )
     counts = {
         **counts,
         "media_created": media_map.counts.get("created", 0),
         "media_reused": media_map.counts.get("reused", 0),
         "media_remapped": media_map.counts.get("remapped", 0),
+        "importance_reset": importance_reset,
     }
     return report, counts
 
@@ -628,10 +630,27 @@ def _build_payload(
     ]
     logs = [_decode("review_logs", row) for row in sections.get("review_logs", [])]
     options = [_decode("note_options", row) for row in sections.get("note_options", [])]
-    priorities = {
-        str(row["card_id"]): int(row.get("priority", 3))
-        for row in (_decode("card_priorities", item) for item in sections.get("card_priorities", []))
-    }
+    legacy = manifest.format_version < 3
+    if legacy:
+        # Only used to count the discarded v1/v2 priorities; the values never
+        # become importance tiers.
+        priorities = {
+            str(row.get("card_id")): int(row.get("priority", 3))
+            for row in (
+                _decode("card_priorities", item)
+                for item in sections.get("card_priorities", [])
+            )
+        }
+    else:
+        priorities = {}
+    card_importance_rows = [
+        _decode("card_importance", row)
+        for row in sections.get("card_importance", [])
+    ]
+    importance_label_rows = [
+        _decode("importance_labels", row)
+        for row in sections.get("importance_labels", [])
+    ]
     logs_by_card: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for log in logs:
         logs_by_card[str(log["card_id"])].append(log)
@@ -674,7 +693,11 @@ def _build_payload(
                     "deletion_batch_id": definition.get(
                         "deletion_batch_id"
                     ),
-                    "priority": priorities.get(card_id, 3),
+                    **(
+                        {"priority": priorities[card_id]}
+                        if legacy and card_id in priorities
+                        else {}
+                    ),
                     "fsrs": fsrs,
                     "review_logs": logs_by_card.get(card_id, []),
                 }
@@ -687,6 +710,7 @@ def _build_payload(
                 "deck": note.get("deck_path") or "",
                 "fields": fields,
                 "tags": note.get("tags") or [],
+                "importance": None if legacy else note.get("importance"),
                 "options": [
                     {
                         "option_id": option["option_id"],
@@ -725,7 +749,7 @@ def _build_payload(
 
     payload: dict[str, Any] = {
         "format": "fsrs-cards",
-        "format_version": 2,
+        "format_version": 3 if not legacy else 2,
         "schema_version": manifest.schema_version,
         "exported_at": manifest.exported_at,
         "note_types": [
@@ -754,9 +778,22 @@ def _build_payload(
             _decode("weight_profiles", row)
             for row in sections.get("weight_profiles", [])
         ],
-        "priority_labels": [
-            _decode("priority_labels", row)
-            for row in sections.get("priority_labels", [])
+        "card_importance": [
+            {
+                "card_id": str(row.get("card_id")),
+                "tier": int(row.get("tier", 3)),
+                "updated_at": row.get("updated_at"),
+            }
+            for row in card_importance_rows
+        ],
+        "importance_labels": [
+            {
+                "tier": int(row.get("tier", 3)),
+                "label": row.get("label"),
+                "value_tenths": int(row.get("value_tenths", 20)),
+                "updated_at": row.get("updated_at"),
+            }
+            for row in importance_label_rows
         ],
         "sessions": sessions,
     }

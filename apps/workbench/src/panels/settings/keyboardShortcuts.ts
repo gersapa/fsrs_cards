@@ -37,6 +37,7 @@ export function buildKeyboardShortcuts(
       description:
         "Bindings that work on the Review card. Rating keys are edited under Study → Review shortcuts.",
       entries: [
+        { action: "Start from the summary", keys: "Space / Enter" },
         { action: "Show answer", keys: "Space / Enter" },
         { action: "Rate Again", keys: ratingKeys[1] },
         { action: "Rate Hard", keys: ratingKeys[2] },
@@ -48,7 +49,14 @@ export function buildKeyboardShortcuts(
         { action: "Rate Easy", keys: ratingKeys[4] },
         { action: "Next card after a rating", keys: "Space / Enter" },
         { action: "Bury card", keys: "Alt+B" },
-        { action: "Cancel the repetition", keys: "Escape" },
+        { action: "Copy clicked card side", keys: "Ctrl+Alt+C" },
+        { action: "Focus mode", keys: "F" },
+        { action: "Theater mode", keys: "T" },
+        {
+          action: "Review navigation",
+          keys: "Escape",
+          note: "answer → question → summary; leaves Focus/Theater from the summary",
+        },
       ],
     },
     {

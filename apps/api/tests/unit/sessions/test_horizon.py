@@ -102,15 +102,15 @@ def test_ahead_eligibility() -> None:
     )
 
 
-def test_ahead_order_is_earliest_day_then_priority() -> None:
+def test_ahead_order_is_earliest_day_then_effective_importance() -> None:
     now = datetime(2026, 10, 30, 9, 0, tzinfo=UTC)
     day_one_low = _review_card(1, now + timedelta(hours=2))
     day_one_high = _review_card(2, now + timedelta(hours=3))
     day_two = _review_card(3, now + timedelta(days=1, hours=1))
     candidates = [
-        QueueCandidate(day_two, "review", 5),
-        QueueCandidate(day_one_low, "review", 1),
-        QueueCandidate(day_one_high, "review", 5),
+        QueueCandidate(day_two, "review", 2),
+        QueueCandidate(day_one_low, "review", 3),
+        QueueCandidate(day_one_high, "review", 1),
     ]
     ordered = order_ahead(
         candidates,
@@ -127,7 +127,7 @@ def test_ahead_randomization_stays_within_due_days() -> None:
         QueueCandidate(
             _review_card(index, now + timedelta(hours=index % 3)),
             "review",
-            (index % 5) + 1,
+            (index % 3) + 1,
         )
         for index in range(1, 10)
     ]

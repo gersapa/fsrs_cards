@@ -686,7 +686,7 @@ def test_changing_a_note_type_maps_fields_and_rebuilds_cards(client: TestClient)
             "note_type": "basic",
             "deck_id": deck["deck_id"],
             "fields": {"front": "hola", "back": "hello"},
-            "priority": 4,
+            "importance_tier": "a",
         },
     ).json()
     url = f"/v1/notes/{note['note_id']}"
@@ -697,7 +697,8 @@ def test_changing_a_note_type_maps_fields_and_rebuilds_cards(client: TestClient)
     assert updated["note_type"] == "basic_reversed"
     assert updated["fields"] == {"front": "hola", "back": "hello"}
     assert len(updated["cards"]) == 2
-    assert {card["priority"] for card in updated["cards"]} == {4}
+    assert {card["importance_tier"] for card in updated["cards"]} == {"a"}
+    assert {card["importance_source"] for card in updated["cards"]} == {"note"}
 
     # Changing to Cloze without a deletion is refused and changes nothing.
     refused = client.patch(url, json={"note_type": "cloze"})
@@ -883,7 +884,7 @@ def test_long_note_type_names_still_produce_usable_keys(client: TestClient) -> N
     assert note.status_code == 201, note.text
 
 
-def test_added_card_type_inherits_the_notes_priority_and_retention(
+def test_added_card_type_inherits_the_notes_importance_and_retention(
     client: TestClient,
 ) -> None:
     deck = client.get("/v1/decks").json()[0]
@@ -893,7 +894,7 @@ def test_added_card_type_inherits_the_notes_priority_and_retention(
             "note_type": "basic",
             "deck_id": deck["deck_id"],
             "fields": {"front": "hola", "back": "hello"},
-            "priority": 5,
+            "importance_tier": "b",
             "retention_override": 0.85,
         },
     ).json()
@@ -921,7 +922,7 @@ def test_added_card_type_inherits_the_notes_priority_and_retention(
 
     cards = client.get(f"/v1/notes/{note['note_id']}").json()["cards"]
     assert len(cards) == 2
-    assert {card["priority"] for card in cards} == {5}
+    assert {card["importance_tier"] for card in cards} == {"b"}
     assert {card["retention_override"] for card in cards} == {0.85}
 
 

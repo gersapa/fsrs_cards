@@ -285,7 +285,7 @@ Multiple Choice…). A card type is a definition, not a reviewable instance.
 
 **Card** — one repetition unit produced from a note and a card type. It owns its
 repetition data: `state`, `stability`, `difficulty`, `due`, `reps`, and `lapses` (owned by
-`fsrs-full`), plus priority, retention override, flags, burial, and suspension. It renders
+`fsrs-full`), plus importance, retention override, flags, burial, and suspension. It renders
 its content from the note's current field values through the template; content is not
 copied into the card.
 
@@ -408,9 +408,13 @@ truth for rescheduling and statistics.
 **Plan** — an immutable advisory forecast produced by `fsrs-exam-optimizer` and stored in
 `exam_plans`. A plan never modifies cards, `due`, or review logs.
 
-**Priority** — an app-owned ordering value from 1 (very low) to 5 (very high), default 3.
-It orders cards within a session; it never changes FSRS memory state. Percentiles are
-computed per active scope and are a view only.
+**Importance** — an app-owned ordering value expressed as three tiers: **a** (Vital, 9.0),
+**b** (High-Yield, 5.0), and **c** (Testable, 2.0, the default). Labels and values are global
+and editable, must stay ordered a > b > c, and are stored as integer tenths. Resolution is
+explicit card tier > explicit note tier > the nearest deck/subdeck default tier > c. It
+orders and allocates cards within a session; it never changes FSRS memory state, due dates,
+retention, intervals, daily limits, or review logs. A deck's branch importance (1–9.9,
+default 5.0) composes with the card value only in a single-deck scope.
 
 **Desired retention** — the FSRS target recall probability. It is the only retention term
 stored or exposed; “forgetting index” is a legacy term. Precedence is card > temporary
@@ -551,8 +555,8 @@ Multiple Choice rules (ADRs 0046, 0050, and 0128):
   revealed text on the answer (ADR 0106).
 - A session is built by the app’s session queue from an arbitrary scope, not by
   `QueueService` alone. The actual review still flows through `ReviewService`.
-- Ordering defaults to learning/relearning → review → new, with priority inside review and
-  new; the category order and priority-first/due-first choice are configurable.
+- Ordering defaults to learning/relearning → review → new, with importance inside review and
+  new; the category order and importance-first/due-first choice are configurable.
 - **Composable sets (REQ-SESS-012, ADR 0045).** A bounded block is composed from
   independent axes: `scope`, optional deck `weights`, an optional `ahead` horizon/target,
   and an optional `target` count. The former `mode` enum is no longer an input. A set is
@@ -565,7 +569,7 @@ Multiple Choice rules (ADRs 0046, 0050, and 0128):
     branches present in the filtered universe, and the allocation reports its unallocated
     remainder.
   - **Ahead** is an axis on any due-driven set: future-due REVIEW cards within a
-    calendar-day horizon, earliest due first, priority within the day.
+    calendar-day horizon, earliest due first, importance within the day.
 - **Pause and resume (REQ-SESS-013, ADR 0045).** Starting a set pauses the running one
   instead of abandoning it; resuming pauses whichever set is running. Several sets may be
   paused with exactly one running. A filtered set no longer destroys the current set.
@@ -576,8 +580,8 @@ Multiple Choice rules (ADRs 0046, 0050, and 0128):
   — including a same-day learning repetition — stays pending, so a review performed outside
   the set is never repeated. A set with no pending item completes, and progress is shown as
   remaining rather than as an in-session reviewed count.
-- Priority and randomization are session settings. Randomization modes are off,
-  within-band shuffle, priority-weighted random, and an exploration quota; the default is
+- Importance and randomization are session settings. Randomization modes are off,
+  within-band shuffle, and an exploration quota; the default is
   within-band shuffle plus 10% exploration.
 - Ahead and filtered reviews are real reviews and real logs. They are excluded from the
   normal daily allowances at the claim level and included in statistics and capacity with
@@ -652,11 +656,12 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
 - **Tab/Pipe-delimited text** is the interchange (ADRs 0156 and 0160): one row per note, with
   an optional header row and one shared positional mapping. Regular column N feeds field N of
   the row's note type; six special columns are excluded from numbering: note type, deck, tags,
-  GUID, priority, and retention. `#key:value` headers are hints. Fields use Tab or Pipe; tag
+  GUID, importance, and retention. `#key:value` headers are hints. Fields use Tab or Pipe; tag
   lists always use commas, with quoting for a tag that contains a comma or quote. HTML is
   auto-detected with a toggle. Existing notes are Update, Preserve, or
   Duplicate; a supplied GUID is authoritative, and a duplicate-mode existing GUID is skipped.
-  Priority is 1–5 and retention accepts `90`, `90%`, or `0.90`. Missing decks are created;
+  Importance accepts a tier letter, a configured label, or 1–3 (blank inherits), and retention
+  accepts `90`, `90%`, or `0.90`. Missing decks are created;
   unknown note types and an empty first field are row errors. Import is one transaction with
   per-row savepoints; cancel or a fatal error rolls back every row.
 - **Import reports** are one unified New / Updated / Skipped / Failed log with exact counts,
@@ -667,7 +672,7 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
 - **Collection archive (`.fsz`, ADR 0151).** One ZIP carries a manifest, one JSON table per
   user-owned section, and content-addressed media bytes. **Full collection** preserves notes,
   cards, FSRS state and due dates, review logs, note types, decks, tags, presets, settings,
-  groups, sessions, priorities, card actions, presentations, revision plans, assistant
+  groups, sessions, importances, card actions, presentations, revision plans, assistant
   proposal history, referenced media, media tags, and media descriptions, including
   soft-deleted notes and cards. **Fresh copy** strips repetition data and resets presets,
   FSRS parameters, and settings to defaults while keeping notes, note types, decks, tags,
@@ -682,16 +687,17 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
   and empty subdecks, and includes only active notes/cards/decks. Full mode keeps scheduling
   and review history; fresh mode strips repetition data and resets cards and presets.
   Auto/restore/merge import, media inclusion, progress/cancel, and media dedupe match `.fsz`.
-- **UWorld container (`.fszc` v2, ADR 0157).** The manifest requires `qbank_id` and `year`,
-  forbids `source_id`, and carries an embedded `note_type.json`; version 1 is rejected. Import
+- **UWorld container (`.fszc` v3, ADR 0157).** The manifest requires `qbank_id` and `year`,
+  forbids `source_id`, and carries an embedded `note_type.json`; version 2 stays readable
+  (its old priority resets to tier c) and version 1 is rejected. Import
   uses the embedded type by default with safe match-or-copy, or an existing Multiple Choice
   type. Every record requires a UUID `guid` and a non-empty `question_id`; import adds
   `qbank::<id>` and `year::<year>` tags. `deck_path` is an optional hint. The app exports
-  version 2 from exactly one Multiple Choice type, including the embedded type, GUID,
-  `question_id`, fields, tags, priority/retention, qbank/year, deck hint, and referenced
+  version 3 from exactly one Multiple Choice type, including the embedded type, GUID,
+  `question_id`, fields, tags, importance/retention, qbank/year, deck hint, and referenced
   media. Source fill and replace-source apply as before.
 - **Notes table export.** Supports every scope and writes a visible header plus `#separator`,
-  `#html`, `#tags`, `#guid`, `#priority`, `#retention`, `#note-type`, and `#deck` directives.
+  `#html`, `#tags`, `#guid`, `#importance`, `#retention`, `#note-type`, and `#deck` directives.
   Six optional special columns; a single note type uses real field names, mixed types use
   `Field 1`…`Field N` and force the note-type column. Tab is the default delimiter and Pipe
   is the alternative; tags use the comma codec. The table round-trips into the delimited
@@ -861,7 +867,7 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
 ## 9. Storage and portability
 
 - One library is a portable set: `library.sqlite` contains all content, scheduling,
-  session, priority, group, weight, and planning data; `library.media.sqlite` contains
+  session, importance, group, weight, and planning data; `library.media.sqlite` contains
   image metadata, and `library.media/` contains the content-addressed image files. Copy
   all three together for a complete library; the main file alone still opens and shows
   image alt text.

@@ -110,7 +110,7 @@ def _csv_header(parsed: ParsedCsv) -> CsvHeaderOut | None:
         columns=list(header.columns) if header.columns is not None else None,
         guid_column=header.guid_column,
         tags_column=header.tags_column,
-        priority_column=header.priority_column,
+        importance_column=header.importance_column,
         retention_column=header.retention_column,
         notetype_column=header.notetype_column,
         deck_column=header.deck_column,

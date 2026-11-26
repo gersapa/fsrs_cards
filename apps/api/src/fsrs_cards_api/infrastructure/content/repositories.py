@@ -26,12 +26,17 @@ from fsrs_cards_api.modules.content.deletion import TEMPLATE
 from fsrs_cards_api.modules.content.errors import (
     ContentError,
     DuplicateName,
+    InvalidImportance,
     InvalidNote,
-    InvalidPriority,
+)
+from fsrs_cards_api.modules.content.importance import (
+    DEFAULT_IMPORTANCE_LABELS,
+    validate_tenths,
+    validate_tier,
 )
 from fsrs_cards_api.modules.content.models import (
     BrowserAggregateCounts,
-    BrowserPriority,
+    BrowserImportance,
     BrowserRecord,
     BrowserSearchContext,
     BrowserSearchPage,
@@ -40,6 +45,7 @@ from fsrs_cards_api.modules.content.models import (
     CardTemplate,
     Deck,
     Group,
+    ImportanceLabel,
     Note,
     NoteGuidEntry,
     NoteImportCandidate,
@@ -48,7 +54,6 @@ from fsrs_cards_api.modules.content.models import (
     NoteType,
     PresetOptimization,
     PresetOptions,
-    PriorityLabel,
     StatisticsCardSource,
     TagSummary,
     WeightProfile,
@@ -69,6 +74,7 @@ from fsrs_cards_api.shared.generation import bump_retrieval_generation
 from .browser_index import (
     SqlBrowserIndexRepository,
     mark_card_dirty,
+    mark_importance_dirty,
     mark_note_dirty,
 )
 from .mappers import (
@@ -79,12 +85,12 @@ from .mappers import (
     fields_values,
     group_from_row,
     group_to_values,
+    importance_label_from_row,
     note_from_row,
     note_to_values,
     note_type_from_rows,
     option_from_row,
     option_to_values,
-    priority_label_from_row,
     weight_profile_from_row,
     weight_profile_to_values,
 )
@@ -94,7 +100,7 @@ from .models import (
     card_burials,
     card_definitions,
     card_flags,
-    card_priorities,
+    card_importance,
     card_schedule_changes,
     card_suspensions,
     card_templates,
@@ -102,6 +108,7 @@ from .models import (
     decks,
     group_members,
     groups,
+    importance_labels,
     note_options,
     note_search_fields,
     note_tags,
@@ -111,7 +118,6 @@ from .models import (
     notes,
     preset_optimizations,
     preset_options,
-    priority_labels,
     retention_options,
     review_rating_keys,
     suggestion_settings,
@@ -120,8 +126,6 @@ from .models import (
     weight_profiles,
 )
 from .search_sql import compile_order, compile_search
-
-PRIORITY_DEFAULT = 3
 
 
 def _raise_storage_error(exc: IntegrityError) -> None:
@@ -689,12 +693,28 @@ class SqlDeckRepository:
     def save(self, user_id: UserId, deck: Deck) -> None:
         if deck.user_id != user_id:
             raise InvalidNote("deck does not belong to this user")
+        previous = self._session.execute(
+            select(decks.c.parent_deck_id, decks.c.default_importance_tier).where(
+                decks.c.user_id == user_id,
+                decks.c.deck_id == deck.id,
+            )
+        ).first()
         self._session.execute(
             update(decks)
             .where(decks.c.user_id == user_id, decks.c.deck_id == deck.id)
             .values(**deck_to_values(deck))
         )
         self._sync_paths(user_id)
+        if previous is not None and (
+            previous[0] != deck.parent_id
+            or previous[1] != deck.default_importance_tier
+        ):
+            # The resolved tier of every note in the subtree can change when its
+            # nearest default or ancestor chain changes.
+            SqlBrowserIndexRepository(self._session).sync_deck_defaults(
+                user_id,
+                deck.id,
+            )
 
     def rebuild_paths(self, user_id: UserId) -> None:
         self._sync_paths(user_id)
@@ -1207,11 +1227,11 @@ class SqlNoteRepository:
         ).all():
             tags_map.setdefault(note_id, []).append(name)
 
-        cards_map: dict[UUID, list[tuple[int, float | None]]] = {}
-        for note_id, priority, retention in self._session.execute(
+        cards_map: dict[UUID, list[tuple[int | None, float | None]]] = {}
+        for note_id, tier, retention in self._session.execute(
             select(
                 card_definitions.c.note_id,
-                func.coalesce(card_priorities.c.priority, 3),
+                card_importance.c.tier,
                 cards.c.retention_override,
             )
             .select_from(
@@ -1222,10 +1242,10 @@ class SqlNoteRepository:
                         cards.c.card_id == card_definitions.c.fsrs_card_id,
                     ),
                 ).outerjoin(
-                    card_priorities,
+                    card_importance,
                     and_(
-                        card_priorities.c.user_id == card_definitions.c.user_id,
-                        card_priorities.c.card_id == card_definitions.c.fsrs_card_id,
+                        card_importance.c.user_id == card_definitions.c.user_id,
+                        card_importance.c.card_id == card_definitions.c.fsrs_card_id,
                     ),
                 )
             )
@@ -1237,7 +1257,7 @@ class SqlNoteRepository:
             .order_by(card_definitions.c.note_id, card_definitions.c.ordinal)
         ).all():
             cards_map.setdefault(note_id, []).append(
-                (int(priority), retention)
+                (None if tier is None else int(tier), retention)
             )
 
         return tuple(
@@ -1248,15 +1268,17 @@ class SqlNoteRepository:
                 deck_id=row["deck_id"],
                 fields=fields_values(row["fields"]),
                 tags=tuple(tags_map.get(row["note_id"], ())),
-                priorities=tuple(
-                    priority for priority, _retention in cards_map.get(row["note_id"], ())
+                importance_tiers=tuple(
+                    tier for tier, _retention in cards_map.get(row["note_id"], ())
                 ),
                 retentions=tuple(
-                    retention for _priority, retention in cards_map.get(row["note_id"], ())
+                    retention
+                    for _tier, retention in cards_map.get(row["note_id"], ())
                 ),
                 content_hash=str(row["content_hash"]),
                 revision=int(row["revision"]),
                 created_at=row["created_at"],
+                note_importance=row["importance"],
             )
             for row in rows
         )
@@ -2054,140 +2076,166 @@ class SqlCardDefinitionRepository:
         bump_retrieval_generation()
 
 
-class SqlPriorityRepository:
+class SqlImportanceRepository:
+    """Explicit card/note importance overrides and the global tier labels."""
+
     def __init__(self, session: Session) -> None:
         self._session = session
-        self._browser_index = SqlBrowserIndexRepository(session)
 
-    def get(self, user_id: UserId, card_id: CardId) -> int:
+    def get_card(self, user_id: UserId, card_id: CardId) -> int | None:
         value = self._session.execute(
-            select(card_priorities.c.priority).where(
-                card_priorities.c.user_id == user_id,
-                card_priorities.c.card_id == card_id,
+            select(card_importance.c.tier).where(
+                card_importance.c.user_id == user_id,
+                card_importance.c.card_id == card_id,
             )
         ).scalar_one_or_none()
-        return PRIORITY_DEFAULT if value is None else int(value)
+        return None if value is None else int(value)
 
     def get_many(
         self,
         user_id: UserId,
         card_ids: Sequence[CardId],
     ) -> dict[CardId, int]:
-        """Read many priorities in one statement, defaulting unset cards."""
+        """Read explicit card overrides only; absent cards inherit."""
         ids = [CardId(card_id) for card_id in card_ids]
         if not ids:
             return {}
         rows = self._session.execute(
-            select(card_priorities.c.card_id, card_priorities.c.priority).where(
-                card_priorities.c.user_id == user_id,
-                card_priorities.c.card_id.in_(ids),
+            select(card_importance.c.card_id, card_importance.c.tier).where(
+                card_importance.c.user_id == user_id,
+                card_importance.c.card_id.in_(ids),
             )
         )
-        stored = {CardId(row[0]): int(row[1]) for row in rows}
-        return {card_id: stored.get(card_id, PRIORITY_DEFAULT) for card_id in ids}
+        return {CardId(row[0]): int(row[1]) for row in rows}
 
-    def set(
+    def set_card(
         self,
         user_id: UserId,
         card_id: CardId,
-        priority: int,
+        tier: int,
         *,
         now: datetime,
     ) -> None:
-        if not 1 <= priority <= 5:
-            raise InvalidPriority(priority)
+        try:
+            value = validate_tier(tier)
+        except ValueError as error:
+            raise InvalidImportance(error) from error
         existing = self._session.execute(
-            select(card_priorities.c.card_id).where(
-                card_priorities.c.user_id == user_id,
-                card_priorities.c.card_id == card_id,
+            select(card_importance.c.card_id).where(
+                card_importance.c.user_id == user_id,
+                card_importance.c.card_id == card_id,
             )
         ).scalar_one_or_none()
         if existing is None:
             self._session.execute(
-                insert(card_priorities).values(
+                insert(card_importance).values(
                     user_id=user_id,
                     card_id=card_id,
-                    priority=priority,
-                    created_at=now,
+                    tier=value,
                     updated_at=now,
                 )
             )
         else:
             self._session.execute(
-                update(card_priorities)
+                update(card_importance)
                 .where(
-                    card_priorities.c.user_id == user_id,
-                    card_priorities.c.card_id == card_id,
+                    card_importance.c.user_id == user_id,
+                    card_importance.c.card_id == card_id,
                 )
-                .values(priority=priority, updated_at=now)
+                .values(tier=value, updated_at=now)
             )
-        mark_card_dirty(self._session, user_id, card_id)
+        mark_importance_dirty(self._session, user_id, card_id=card_id)
 
-    def set_new(
-        self,
-        user_id: UserId,
-        card_id: CardId,
-        priority: int,
-        *,
-        now: datetime,
-    ) -> None:
-        """Set the priority of a card created in this unit of work.
-
-        The card is new, so no row can exist and the existence check is skipped.
-        """
-        if not 1 <= priority <= 5:
-            raise InvalidPriority(priority)
+    def clear_card(self, user_id: UserId, card_id: CardId) -> None:
         self._session.execute(
-            insert(card_priorities).values(
-                user_id=user_id,
-                card_id=card_id,
-                priority=priority,
-                created_at=now,
-                updated_at=now,
+            delete(card_importance).where(
+                card_importance.c.user_id == user_id,
+                card_importance.c.card_id == card_id,
             )
         )
-        mark_card_dirty(self._session, user_id, card_id)
+        mark_importance_dirty(self._session, user_id, card_id=card_id)
 
-    def labels(self, user_id: UserId) -> Sequence[PriorityLabel]:
+    def get_note(self, user_id: UserId, note_id: UUID) -> int | None:
+        value = self._session.execute(
+            select(notes.c.importance).where(
+                notes.c.user_id == user_id,
+                notes.c.note_id == note_id,
+            )
+        ).scalar_one_or_none()
+        return None if value is None else int(value)
+
+    def set_note(self, user_id: UserId, note_id: UUID, tier: int) -> None:
+        try:
+            value = validate_tier(tier)
+        except ValueError as error:
+            raise InvalidImportance(error) from error
+        self._session.execute(
+            update(notes)
+            .where(notes.c.user_id == user_id, notes.c.note_id == note_id)
+            .values(importance=value)
+        )
+        mark_importance_dirty(self._session, user_id, note_id=note_id)
+
+    def clear_note(self, user_id: UserId, note_id: UUID) -> None:
+        self._session.execute(
+            update(notes)
+            .where(notes.c.user_id == user_id, notes.c.note_id == note_id)
+            .values(importance=None)
+        )
+        mark_importance_dirty(self._session, user_id, note_id=note_id)
+
+    def labels(self, user_id: UserId) -> Sequence[ImportanceLabel]:
         rows = self._session.execute(
-            select(priority_labels)
-            .where(priority_labels.c.user_id == user_id)
-            .order_by(priority_labels.c.priority)
+            select(importance_labels)
+            .where(importance_labels.c.user_id == user_id)
+            .order_by(importance_labels.c.tier)
         ).mappings()
-        return tuple(priority_label_from_row(row) for row in rows)
+        return tuple(importance_label_from_row(row) for row in rows)
 
     def save_labels(
         self,
         user_id: UserId,
-        labels: Sequence[PriorityLabel],
+        labels: Sequence[ImportanceLabel],
         *,
         now: datetime,
     ) -> None:
         for label in labels:
+            try:
+                value = validate_tenths(label.value_tenths)
+            except ValueError as error:
+                raise InvalidImportance(error) from error
             existing = self._session.execute(
-                select(priority_labels.c.priority).where(
-                    priority_labels.c.user_id == user_id,
-                    priority_labels.c.priority == label.priority,
+                select(importance_labels.c.tier).where(
+                    importance_labels.c.user_id == user_id,
+                    importance_labels.c.tier == label.tier,
                 )
             ).scalar_one_or_none()
             if existing is None:
                 self._session.execute(
-                    insert(priority_labels).values(
+                    insert(importance_labels).values(
                         user_id=user_id,
-                        priority=label.priority,
+                        tier=label.tier,
                         label=label.label,
+                        value_tenths=value,
                         updated_at=now,
                     )
                 )
             else:
                 self._session.execute(
-                    update(priority_labels)
+                    update(importance_labels)
                     .where(
-                        priority_labels.c.user_id == user_id,
-                        priority_labels.c.priority == label.priority,
+                        importance_labels.c.user_id == user_id,
+                        importance_labels.c.tier == label.tier,
                     )
-                    .values(label=label.label, updated_at=now)
+                    .values(
+                        label=label.label,
+                        value_tenths=value,
+                        updated_at=now,
+                    )
                 )
+        # The projection stores the per-note value average and sorts on it, so
+        # a label edit must refresh the derived rows for this user.
+        SqlBrowserIndexRepository(self._session).rebuild_user(user_id)
 
 
 class SqlGroupRepository:
@@ -2813,10 +2861,11 @@ _BROWSER_RECORD_COLUMNS = (
     browser_cards.c.review_count,
     browser_cards.c.duration_total_ms,
     browser_cards.c.duration_count,
-    browser_cards.c.priority_avg,
-    browser_cards.c.priority_breakdown,
+    browser_cards.c.importance_avg,
+    browser_cards.c.importance_breakdown,
     browser_cards.c.postponed_count,
-    browser_cards.c.priority,
+    browser_cards.c.importance_tier,
+    browser_cards.c.importance_source,
     browser_cards.c.flag,
     browser_cards.c.suspended,
     browser_cards.c.burial_until,
@@ -2836,57 +2885,6 @@ class SqlBrowserRepository:
         self._session = session
 
     @staticmethod
-    def _from_clause() -> Any:
-        return (
-            cards.join(
-                card_definitions,
-                and_(
-                    card_definitions.c.user_id == cards.c.user_id,
-                    card_definitions.c.fsrs_card_id == cards.c.card_id,
-                ),
-            )
-            .join(
-                notes,
-                and_(
-                    notes.c.user_id == card_definitions.c.user_id,
-                    notes.c.note_id == card_definitions.c.note_id,
-                ),
-            )
-            .join(
-                card_templates,
-                card_templates.c.template_id == card_definitions.c.template_id,
-            )
-            .outerjoin(
-                card_priorities,
-                and_(
-                    card_priorities.c.user_id == cards.c.user_id,
-                    card_priorities.c.card_id == cards.c.card_id,
-                ),
-            )
-            .outerjoin(
-                card_flags,
-                and_(
-                    card_flags.c.user_id == cards.c.user_id,
-                    card_flags.c.card_id == cards.c.card_id,
-                ),
-            )
-            .outerjoin(
-                card_suspensions,
-                and_(
-                    card_suspensions.c.user_id == cards.c.user_id,
-                    card_suspensions.c.card_id == cards.c.card_id,
-                ),
-            )
-            .outerjoin(
-                card_burials,
-                and_(
-                    card_burials.c.user_id == cards.c.user_id,
-                    card_burials.c.card_id == cards.c.card_id,
-                ),
-            )
-        )
-
-    @staticmethod
     def _projection_from() -> Any:
         """The browser projection joined to the note it belongs to."""
         return browser_cards.join(
@@ -2897,118 +2895,14 @@ class SqlBrowserRepository:
             ),
         )
 
-    @staticmethod
-    def _where_clause(user_id: UserId) -> tuple[Any, ...]:
-        return (
-            cards.c.user_id == user_id,
-            card_definitions.c.deleted_at.is_(None),
-            notes.c.deleted_at.is_(None),
-            card_templates.c.deleted_at.is_(None),
-        )
-
-    @staticmethod
-    def _record_select() -> Any:
-        return select(
-            cards.c.card_id,
-            cards.c.state,
-            cards.c.due,
-            cards.c.reps,
-            cards.c.lapses,
-            cards.c.stability,
-            cards.c.difficulty,
-            cards.c.last_review,
-            card_definitions.c.card_definition_id,
-            card_definitions.c.note_id,
-            card_definitions.c.ordinal.label("definition_ordinal"),
-            card_templates.c.key.label("template_key"),
-            card_templates.c.name.label("template_name"),
-            card_templates.c.ordinal.label("template_ordinal"),
-            notes.c.guid.label("note_guid"),
-            notes.c.note_type_id,
-            notes.c.deck_id,
-            notes.c.fields,
-            notes.c.created_at,
-            notes.c.updated_at,
-            card_priorities.c.priority,
-            card_flags.c.flag,
-            card_suspensions.c.card_id.label("suspended_card_id"),
-            card_burials.c.until_day,
-        )
-
-    @staticmethod
-    def _record_from_row(
-        row: Any,
-        tags_by_note: Mapping[UUID, list[str]],
-    ) -> BrowserRecord:
-        return BrowserRecord(
-            card_id=row["card_id"],
-            card_definition_id=row["card_definition_id"],
-            note_id=row["note_id"],
-            guid=str(row["note_guid"]),
-            note_type_id=row["note_type_id"],
-            deck_id=row["deck_id"],
-            template_key=str(row["template_key"]),
-            template_name=str(row["template_name"]),
-            template_ordinal=int(row["definition_ordinal"]),
-            fields=fields_values(row["fields"]),
-            state=int(row["state"]),
-            due=row["due"],
-            reps=int(row["reps"]),
-            lapses=int(row["lapses"]),
-            stability=row["stability"],
-            difficulty=row["difficulty"],
-            last_review=row["last_review"],
-            priority=(
-                PRIORITY_DEFAULT
-                if row["priority"] is None
-                else int(row["priority"])
-            ),
-            flag=0 if row["flag"] is None else int(row["flag"]),
-            suspended=row["suspended_card_id"] is not None,
-            burial_until=(
-                None if row["until_day"] is None else str(row["until_day"])
-            ),
-            created_at=row["created_at"],
-            updated_at=row["updated_at"],
-            tags=tuple(tags_by_note.get(row["note_id"], ())),
-        )
-
-    def _tags_by_note(
-        self,
-        user_id: UserId,
-        note_ids: Collection[UUID] | None = None,
-    ) -> dict[UUID, list[str]]:
-        conditions = [note_tags.c.user_id == user_id]
-        if note_ids is not None:
-            if not note_ids:
-                return {}
-            conditions.append(note_tags.c.note_id.in_(list(note_ids)))
-        tag_rows = self._session.execute(
-            select(note_tags.c.note_id, tags.c.name)
-            .select_from(
-                note_tags.join(
-                    tags,
-                    and_(
-                        tags.c.user_id == note_tags.c.user_id,
-                        tags.c.tag_id == note_tags.c.tag_id,
-                    ),
-                )
-            )
-            .where(*conditions)
-            .order_by(tags.c.name)
-        ).all()
-        tags_by_note: dict[UUID, list[str]] = {}
-        for note_id, name in tag_rows:
-            tags_by_note.setdefault(note_id, []).append(str(name))
-        return tags_by_note
-
     def list_for_user(self, user_id: UserId) -> Sequence[BrowserRecord]:
+        labels = self._importance_labels(user_id)
         rows = self._session.execute(
             select(*_BROWSER_RECORD_COLUMNS)
             .select_from(self._projection_from())
             .where(browser_cards.c.user_id == user_id)
         ).mappings()
-        return [self._browser_record(row) for row in rows]
+        return [self._browser_record(row, labels) for row in rows]
 
     def list_statistics_for_user(
         self,
@@ -3036,29 +2930,7 @@ class SqlBrowserRepository:
         user_id: UserId,
         card_ids: Sequence[UUID],
     ) -> tuple[BrowserRecord, ...]:
-        if not card_ids:
-            return ()
-        query = (
-            self._record_select()
-            .select_from(self._from_clause())
-            .where(
-                *self._where_clause(user_id),
-                cards.c.card_id.in_(list(card_ids)),
-            )
-        )
-        rows = {
-            row["card_id"]: row
-            for row in self._session.execute(query).mappings()
-        }
-        tags_by_note = self._tags_by_note(
-            user_id,
-            {row["note_id"] for row in rows.values()},
-        )
-        return tuple(
-            self._record_from_row(rows[card_id], tags_by_note)
-            for card_id in card_ids
-            if card_id in rows
-        )
+        return self._browser_records_for_ids(user_id, card_ids)
 
     def _search_from(self, sort: str) -> Any:
         base: Any = browser_cards
@@ -3111,24 +2983,54 @@ class SqlBrowserRepository:
                 )
         return conditions
 
+    def _importance_labels(
+        self,
+        user_id: UserId,
+    ) -> dict[int, ImportanceLabel]:
+        """The user's tier labels, falling back to the seeded defaults.
+
+        The projection stores tiers only, so label edits need no reindex; the
+        value and label are joined here when a row is read.
+        """
+        rows = self._session.execute(
+            select(importance_labels).where(
+                importance_labels.c.user_id == user_id
+            )
+        ).mappings()
+        labels = {int(row["tier"]): importance_label_from_row(row) for row in rows}
+        for default in DEFAULT_IMPORTANCE_LABELS:
+            labels.setdefault(default.tier, default)
+        return labels
+
     @staticmethod
-    def _browser_record(row: Any) -> BrowserRecord:
+    def _browser_record(
+        row: Any,
+        labels: Mapping[int, ImportanceLabel],
+    ) -> BrowserRecord:
         fields = row.fields if isinstance(row.fields, Mapping) else {}
         tags = row.tags if isinstance(row.tags, list) else []
+        tier = int(row.importance_tier)
+        own_label = labels[tier]
         raw_breakdown = (
-            row.priority_breakdown
-            if isinstance(row.priority_breakdown, list)
+            row.importance_breakdown
+            if isinstance(row.importance_breakdown, list)
             else []
         )
-        breakdown = tuple(
-            BrowserPriority(
-                template_name=str(item.get("template_name", "")),
-                ordinal=int(item.get("ordinal", 0)),
-                priority=int(item.get("priority", 3)),
+        breakdown: list[BrowserImportance] = []
+        for item in raw_breakdown:
+            if not isinstance(item, Mapping):
+                continue
+            item_tier = int(item.get("tier", tier))
+            item_label = labels[item_tier]
+            breakdown.append(
+                BrowserImportance(
+                    template_name=str(item.get("template_name", "")),
+                    ordinal=int(item.get("ordinal", 0)),
+                    tier=item_tier,
+                    value_tenths=item_label.value_tenths,
+                    label=item_label.label,
+                )
             )
-            for item in raw_breakdown
-            if isinstance(item, Mapping)
-        )
         return BrowserRecord(
             card_id=row.card_id,
             card_definition_id=row.card_definition_id,
@@ -3147,7 +3049,8 @@ class SqlBrowserRepository:
             stability=row.stability,
             difficulty=row.difficulty,
             last_review=row.last_review,
-            priority=int(row.priority),
+            importance=tier,
+            importance_source=str(row.importance_source),
             flag=int(row.flag),
             suspended=bool(row.suspended),
             burial_until=(
@@ -3165,8 +3068,10 @@ class SqlBrowserRepository:
             review_count=int(row.review_count),
             duration_total_ms=int(row.duration_total_ms),
             duration_count=int(row.duration_count),
-            priority_avg=float(row.priority_avg),
-            priority_breakdown=breakdown,
+            importance_avg=float(row.importance_avg),
+            importance_breakdown=tuple(breakdown),
+            importance_value_tenths=own_label.value_tenths,
+            importance_label=own_label.label,
             postponed_count=int(row.postponed_count),
         )
 
@@ -3177,6 +3082,7 @@ class SqlBrowserRepository:
     ) -> tuple[BrowserRecord, ...]:
         if not card_ids:
             return ()
+        labels = self._importance_labels(user_id)
         rows = {
             row["card_id"]: row
             for row in self._session.execute(
@@ -3189,7 +3095,7 @@ class SqlBrowserRepository:
             ).mappings()
         }
         return tuple(
-            self._browser_record(rows[card_id])
+            self._browser_record(rows[card_id], labels)
             for card_id in card_ids
             if card_id in rows
         )

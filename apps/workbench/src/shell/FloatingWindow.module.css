@@ -23,6 +23,53 @@
   outline: none;
 }
 
+/* Borderless theater surface: no frame, a subtle grip strip, and a close
+   control that floats above the body's top padding. */
+.bare {
+  border: none;
+}
+
+.grip {
+  flex: 0 0 16px;
+  cursor: move;
+  background: transparent;
+}
+
+.grip:hover {
+  background: var(--surface-1);
+}
+
+.grip::after {
+  display: block;
+  width: 40px;
+  height: 3px;
+  margin: 6px auto 0;
+  content: "";
+  background: var(--border-strong);
+  border-radius: 2px;
+  opacity: 0.75;
+}
+
+.bareClose {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  font-size: 16px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+}
+
+.bareClose:hover {
+  color: var(--text-primary);
+  background: var(--surface-3);
+}
+
 .header {
   display: flex;
   flex: 0 0 auto;

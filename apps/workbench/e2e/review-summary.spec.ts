@@ -82,7 +82,7 @@ test("Escape opens the summary from the front and cancels the answer side", asyn
     review.getByRole("button", { name: "Show answer" }),
   ).toHaveCount(0);
   // Next card opens a fresh front for the same card.
-  await summary.getByTestId("review-summary-next").click();
+  await review.getByTestId("review-summary-next").click();
   await expect(review.getByText(front)).toBeVisible();
   await expect(
     review.getByRole("button", { name: "Show answer" }),

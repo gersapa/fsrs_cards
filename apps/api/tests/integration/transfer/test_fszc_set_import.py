@@ -75,7 +75,7 @@ def _source(
 ) -> Path:
     manifest = {
         "format": "fsrs-cards-container",
-        "format_version": 2,
+        "format_version": 3,
         "qbank_id": "uworld_step1",
         "year": "2026",
         "note_type": "note_type.json",
@@ -108,7 +108,7 @@ def _options(client: TestClient) -> dict[str, Any]:
         "match_scope": "notetype",
         "tag_all": [],
         "tag_updated": [],
-        "default_priority": 3,
+        "default_importance": "c",
         "default_retention": None,
     }
 

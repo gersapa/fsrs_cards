@@ -30,7 +30,10 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.models import (
     presets,
     review_logs,
 )
-from fsrs_cards_api.modules.content.models import BrowserPriority
+from fsrs_cards_api.modules.content.importance import (
+    DEFAULT_TIER,
+    resolve_importance,
+)
 from fsrs_cards_api.modules.content.search_projection import (
     FieldSpec,
     project_tags,
@@ -42,11 +45,13 @@ from .models import (
     card_burials,
     card_definitions,
     card_flags,
+    card_importance,
     card_priorities,
     card_schedule_changes,
     card_suspensions,
     card_templates,
     decks,
+    importance_labels,
     note_tags,
     note_type_fields,
     note_types,
@@ -54,7 +59,8 @@ from .models import (
     tags,
 )
 
-PRIORITY_DEFAULT = 3
+IMPORTANCE_DEFAULT_TIER = DEFAULT_TIER
+IMPORTANCE_DEFAULT_AVG = 2.0
 _CHUNK = 500
 
 
@@ -64,6 +70,7 @@ class SqlBrowserIndexRepository:
         self._specs: dict[UUID, tuple[tuple[FieldSpec, ...], int]] = {}
         self._columns: set[str] | None = None
         self._has_schedule_changes: bool | None = None
+        self._capabilities: dict[str, Any] | None = None
 
     # -- derivation -------------------------------------------------------
 
@@ -142,6 +149,11 @@ class SqlBrowserIndexRepository:
                 notes.c.sort_text,
                 notes.c.answer_text,
                 notes.c.tags_text,
+                *(
+                    (notes.c.importance,)
+                    if self._caps()["notes_importance"]
+                    else ()
+                ),
                 note_types.c.name.label("note_type_name"),
                 decks.c.retention_override.label("deck_retention_override"),
             )
@@ -172,80 +184,92 @@ class SqlBrowserIndexRepository:
     ) -> Sequence[Any]:
         if not note_ids:
             return ()
-        return self._session.execute(
-            select(
-                cards.c.card_id,
-                cards.c.state,
-                cards.c.due,
-                cards.c.reps,
-                cards.c.lapses,
-                cards.c.stability,
-                cards.c.difficulty,
-                cards.c.last_review,
-                cards.c.preset_id,
-                cards.c.retention_override,
-                presets.c.desired_retention,
-                card_definitions.c.card_definition_id,
-                card_definitions.c.note_id,
-                card_definitions.c.ordinal.label("definition_ordinal"),
-                card_templates.c.key.label("template_key"),
-                card_templates.c.name.label("template_name"),
-                func.coalesce(card_priorities.c.priority, PRIORITY_DEFAULT).label(
-                    "priority"
+        caps = self._caps()
+        columns: list[Any] = [
+            cards.c.card_id,
+            cards.c.state,
+            cards.c.due,
+            cards.c.reps,
+            cards.c.lapses,
+            cards.c.stability,
+            cards.c.difficulty,
+            cards.c.last_review,
+            cards.c.preset_id,
+            cards.c.retention_override,
+            presets.c.desired_retention,
+            card_definitions.c.card_definition_id,
+            card_definitions.c.note_id,
+            card_definitions.c.ordinal.label("definition_ordinal"),
+            card_templates.c.key.label("template_key"),
+            card_templates.c.name.label("template_name"),
+            func.coalesce(card_flags.c.flag, 0).label("flag"),
+            card_suspensions.c.card_id.label("suspended_card_id"),
+            card_burials.c.until_day.label("burial_until"),
+        ]
+        from_clause: Any = (
+            cards.join(
+                card_definitions,
+                and_(
+                    card_definitions.c.user_id == cards.c.user_id,
+                    card_definitions.c.fsrs_card_id == cards.c.card_id,
                 ),
-                func.coalesce(card_flags.c.flag, 0).label("flag"),
-                card_suspensions.c.card_id.label("suspended_card_id"),
-                card_burials.c.until_day.label("burial_until"),
             )
-            .select_from(
-                cards.join(
-                    card_definitions,
-                    and_(
-                        card_definitions.c.user_id == cards.c.user_id,
-                        card_definitions.c.fsrs_card_id == cards.c.card_id,
-                    ),
-                )
-                .join(
-                    card_templates,
-                    card_templates.c.template_id
-                    == card_definitions.c.template_id,
-                )
-                .join(
-                    presets,
-                    and_(
-                        presets.c.user_id == cards.c.user_id,
-                        presets.c.preset_id == cards.c.preset_id,
-                    ),
-                )
-                .outerjoin(
-                    card_priorities,
-                    and_(
-                        card_priorities.c.user_id == cards.c.user_id,
-                        card_priorities.c.card_id == cards.c.card_id,
-                    ),
-                )
-                .outerjoin(
-                    card_flags,
-                    and_(
-                        card_flags.c.user_id == cards.c.user_id,
-                        card_flags.c.card_id == cards.c.card_id,
-                    ),
-                )
-                .outerjoin(
-                    card_suspensions,
-                    and_(
-                        card_suspensions.c.user_id == cards.c.user_id,
-                        card_suspensions.c.card_id == cards.c.card_id,
-                    ),
-                )
-                .outerjoin(
-                    card_burials,
-                    and_(
-                        card_burials.c.user_id == cards.c.user_id,
-                        card_burials.c.card_id == cards.c.card_id,
-                    ),
-                )
+            .join(
+                card_templates,
+                card_templates.c.template_id == card_definitions.c.template_id,
             )
+            .join(
+                presets,
+                and_(
+                    presets.c.user_id == cards.c.user_id,
+                    presets.c.preset_id == cards.c.preset_id,
+                ),
+            )
+        )
+        if caps["card_importance"]:
+            from_clause = from_clause.outerjoin(
+                card_importance,
+                and_(
+                    card_importance.c.user_id == cards.c.user_id,
+                    card_importance.c.card_id == cards.c.card_id,
+                ),
+            )
+            columns.append(card_importance.c.tier.label("card_tier"))
+        if caps["card_priorities"]:
+            from_clause = from_clause.outerjoin(
+                card_priorities,
+                and_(
+                    card_priorities.c.user_id == cards.c.user_id,
+                    card_priorities.c.card_id == cards.c.card_id,
+                ),
+            )
+            columns.append(card_priorities.c.priority.label("legacy_priority"))
+        from_clause = (
+            from_clause.outerjoin(
+                card_flags,
+                and_(
+                    card_flags.c.user_id == cards.c.user_id,
+                    card_flags.c.card_id == cards.c.card_id,
+                ),
+            )
+            .outerjoin(
+                card_suspensions,
+                and_(
+                    card_suspensions.c.user_id == cards.c.user_id,
+                    card_suspensions.c.card_id == cards.c.card_id,
+                ),
+            )
+            .outerjoin(
+                card_burials,
+                and_(
+                    card_burials.c.user_id == cards.c.user_id,
+                    card_burials.c.card_id == cards.c.card_id,
+                ),
+            )
+        )
+        return self._session.execute(
+            select(*columns)
+            .select_from(from_clause)
             .where(
                 cards.c.user_id == user_id,
                 card_definitions.c.note_id.in_(list(note_ids)),
@@ -327,26 +351,68 @@ class SqlBrowserIndexRepository:
         note_rows = self._notes(user_id, note_ids)
         if not note_rows:
             return []
+        caps = self._caps()
         tag_map = self._tags(user_id, list(note_rows))
         card_rows = self._card_rows(user_id, list(note_rows))
-        priorities: dict[UUID, list[BrowserPriority]] = {}
+        deck_map = self._deck_map(user_id)
+        importance_values = self._importance_values(user_id)
+
+        resolved: dict[UUID, list[tuple[str, int, int, str, int]]] = {}
+        own: dict[UUID, tuple[int, str]] = {}
+        legacy: dict[UUID, list[tuple[str, int, int]]] = {}
         for card in card_rows:
-            priorities.setdefault(card.note_id, []).append(
-                BrowserPriority(
-                    template_name=str(card.template_name),
-                    ordinal=int(card.definition_ordinal),
-                    priority=int(card.priority),
+            note = note_rows.get(card.note_id)
+            if note is None:
+                continue
+            note_tier = (
+                note._mapping.get("importance")
+                if caps["notes_importance"]
+                else None
+            )
+            card_tier = card._mapping.get("card_tier")
+            defaults = self._deck_default_chain(note.deck_id, deck_map)
+            resolution = resolve_importance(card_tier, note_tier, defaults)
+            own[card.card_id] = (resolution.tier, resolution.source)
+            resolved.setdefault(card.note_id, []).append(
+                (
+                    str(card.template_name),
+                    int(card.definition_ordinal),
+                    resolution.tier,
+                    resolution.source,
+                    importance_values.get(
+                        resolution.tier, resolution.value_tenths
+                    ),
                 )
             )
-        priority_summary: dict[
-            UUID, tuple[float, tuple[BrowserPriority, ...]]
-        ] = {}
-        for note_id, items in priorities.items():
-            items.sort(key=lambda item: (item.ordinal, item.template_name))
-            priority_summary[note_id] = (
-                sum(item.priority for item in items) / len(items),
-                tuple(items),
+            legacy_priority = card._mapping.get("legacy_priority")
+            legacy.setdefault(card.note_id, []).append(
+                (
+                    str(card.template_name),
+                    int(card.definition_ordinal),
+                    3 if legacy_priority is None else int(legacy_priority),
+                )
             )
+
+        summary: dict[
+            UUID, tuple[float, tuple[tuple[str, int, int, str, int], ...]]
+        ] = {}
+        legacy_summary: dict[UUID, tuple[float, tuple[tuple[str, int, int], ...]]] = {}
+        for note_id, resolved_items in resolved.items():
+            resolved_items.sort(key=lambda item: (item[1], item[0]))
+            # The browser compares this average to label values (9.0/5.0/2.0),
+            # so average the ordering value, not the 1-3 tier.
+            summary[note_id] = (
+                sum(item[4] for item in resolved_items)
+                / (10.0 * len(resolved_items)),
+                tuple(resolved_items),
+            )
+        for note_id, legacy_group in legacy.items():
+            legacy_group.sort(key=lambda item: (item[1], item[0]))
+            legacy_summary[note_id] = (
+                sum(item[2] for item in legacy_group) / len(legacy_group),
+                tuple(legacy_group),
+            )
+
         review_stats = self._review_stats(
             user_id,
             [card.card_id for card in card_rows],
@@ -362,9 +428,17 @@ class SqlBrowserIndexRepository:
                 continue
             tag_names = tag_map.get(card.note_id, [])
             stats = review_stats.get(card.card_id)
-            priority_avg, priority_items = priority_summary.get(
+            importance_avg, importance_items = summary.get(
                 card.note_id,
-                (float(card.priority), ()),
+                (IMPORTANCE_DEFAULT_AVG, ()),
+            )
+            legacy_priority_avg, legacy_items = legacy_summary.get(
+                card.note_id,
+                (3.0, ()),
+            )
+            own_tier, own_source = own.get(
+                card.card_id,
+                (IMPORTANCE_DEFAULT_TIER, "default"),
             )
             retention = (
                 card.retention_override
@@ -439,17 +513,34 @@ class SqlBrowserIndexRepository:
                     "duration_count": (
                         0 if stats is None else int(stats.duration_count)
                     ),
-                    "priority_avg": float(priority_avg),
+                    # New projection columns.
+                    "importance_avg": float(importance_avg),
+                    "importance_breakdown": [
+                        {
+                            "template_name": item[0],
+                            "ordinal": item[1],
+                            "tier": item[2],
+                        }
+                        for item in importance_items
+                    ],
+                    "importance_tier": int(own_tier),
+                    "importance_source": own_source,
+                    # Legacy columns, filtered out by ``_replace`` at head.
+                    "priority_avg": float(legacy_priority_avg),
                     "priority_breakdown": [
                         {
-                            "template_name": item.template_name,
-                            "ordinal": item.ordinal,
-                            "priority": item.priority,
+                            "template_name": item[0],
+                            "ordinal": item[1],
+                            "priority": item[2],
                         }
-                        for item in priority_items
+                        for item in legacy_items
                     ],
+                    "priority": (
+                        3
+                        if card._mapping.get("legacy_priority") is None
+                        else int(card._mapping.get("legacy_priority"))
+                    ),
                     "postponed_count": postponed_counts.get(card.card_id, 0),
-                    "priority": int(card.priority),
                     "flag": int(card.flag),
                     "suspended": card.suspended_card_id is not None,
                     "burial_until": (
@@ -462,6 +553,90 @@ class SqlBrowserIndexRepository:
                 }
             )
         return rows
+
+    def _caps(self) -> dict[str, Any]:
+        """Columns/tables that exist in the schema being written.
+
+        Old migrations rebuild the projection while the database still has the
+        legacy priority schema, so the shared rebuild path must not reference
+        columns or tables added later.
+        """
+        if self._capabilities is None:
+            inspector = self._inspector()
+            tables = set(inspector.get_table_names())
+            note_columns = {
+                column["name"] for column in inspector.get_columns("notes")
+            }
+            deck_columns = {
+                column["name"] for column in inspector.get_columns("decks")
+            }
+            self._capabilities = {
+                "notes_importance": "importance" in note_columns,
+                "decks_default_importance": (
+                    "default_importance_tier" in deck_columns
+                ),
+                "card_importance": "card_importance" in tables,
+                "card_priorities": "card_priorities" in tables,
+            }
+        return self._capabilities
+
+    def _importance_values(self, user_id: UUID) -> dict[int, int]:
+        """The user's tier values in tenths, keyed by stored tier.
+
+        The projection stores tiers; the average column stores the ordering
+        *value* the UI displays. Guarded because old migrations rebuild the
+        index before ``importance_labels`` exists.
+        """
+        if not self._has_table("importance_labels"):
+            return {}
+        rows = self._session.execute(
+            select(
+                importance_labels.c.tier,
+                importance_labels.c.value_tenths,
+            ).where(importance_labels.c.user_id == user_id)
+        ).all()
+        return {int(tier): int(value) for tier, value in rows}
+
+    def _deck_map(self, user_id: UUID) -> dict[UUID, tuple[UUID | None, int | None]]:
+        result: dict[UUID, tuple[UUID | None, int | None]] = {}
+        if self._caps()["decks_default_importance"]:
+            rows = self._session.execute(
+                select(
+                    decks.c.deck_id,
+                    decks.c.parent_deck_id,
+                    decks.c.default_importance_tier,
+                ).where(decks.c.user_id == user_id)
+            ).all()
+            for row in rows:
+                result[row[0]] = (
+                    row[1],
+                    None if row[2] is None else int(row[2]),
+                )
+            return result
+        legacy_rows = self._session.execute(
+            select(
+                decks.c.deck_id,
+                decks.c.parent_deck_id,
+            ).where(decks.c.user_id == user_id)
+        ).all()
+        for legacy_row in legacy_rows:
+            result[legacy_row[0]] = (legacy_row[1], None)
+        return result
+
+    @staticmethod
+    def _deck_default_chain(
+        deck_id: UUID,
+        deck_map: Mapping[UUID, tuple[UUID | None, int | None]],
+    ) -> tuple[int | None, ...]:
+        chain: list[int | None] = []
+        current: UUID | None = deck_id
+        seen: set[UUID] = set()
+        while current is not None and current not in seen and len(chain) < 100:
+            seen.add(current)
+            parent, default = deck_map.get(current, (None, None))
+            chain.append(default)
+            current = parent
+        return tuple(chain)
 
     # -- maintenance ------------------------------------------------------
 
@@ -490,6 +665,18 @@ class SqlBrowserIndexRepository:
             }
         return self._columns
 
+    def _filtered_rows(
+        self,
+        rows: Sequence[Mapping[str, Any]],
+    ) -> list[dict[str, Any]]:
+        # Migrations rebuild the index against older schema revisions; only
+        # write columns that exist in that revision.
+        columns = self._browser_columns()
+        return [
+            {key: value for key, value in row.items() if key in columns}
+            for row in rows
+        ]
+
     def _replace(
         self,
         user_id: UUID,
@@ -504,18 +691,7 @@ class SqlBrowserIndexRepository:
                 )
             )
         if rows:
-            # Migrations rebuild the index against older schema revisions;
-            # only write columns that exist in that revision.
-            columns = self._browser_columns()
-            filtered = [
-                {
-                    key: value
-                    for key, value in row.items()
-                    if key in columns
-                }
-                for row in rows
-            ]
-            self._session.execute(insert(browser_cards), filtered)
+            self._session.execute(insert(browser_cards), self._filtered_rows(rows))
 
     def sync_note(self, user_id: UUID, note_id: UUID) -> None:
         self._replace(user_id, (note_id,), self._rows(user_id, (note_id,)))
@@ -534,6 +710,69 @@ class SqlBrowserIndexRepository:
         for start in range(0, len(ids), _CHUNK):
             chunk = ids[start : start + _CHUNK]
             self._replace(user_id, chunk, self._rows(user_id, chunk))
+
+    def sync_importance(
+        self,
+        user_id: UUID,
+        *,
+        card_id: UUID | None = None,
+        note_id: UUID | None = None,
+    ) -> None:
+        """Refresh the projection after an explicit card or note tier change."""
+        if card_id is not None:
+            self.sync_card(user_id, card_id)
+        elif note_id is not None:
+            self.sync_note(user_id, note_id)
+
+    def sync_deck_defaults(self, user_id: UUID, deck_id: UUID) -> None:
+        """Refresh every note in a deck subtree after its default tier changes.
+
+        A deck default only affects notes that fall through to it, but a move
+        can change the nearest ancestor for the whole subtree. Rebuilding the
+        subtree is targeted and safe; descendants with their own default are
+        unaffected by the resolution but simply rebuilt.
+        """
+        deck_ids = self._deck_subtree(user_id, deck_id)
+        if not deck_ids:
+            return
+        last: UUID | None = None
+        while True:
+            query = select(notes.c.note_id).where(
+                notes.c.user_id == user_id,
+                notes.c.deck_id.in_(list(deck_ids)),
+                notes.c.deleted_at.is_(None),
+            )
+            if last is not None:
+                query = query.where(notes.c.note_id > last)
+            note_ids = list(
+                self._session.execute(
+                    query.order_by(notes.c.note_id).limit(_CHUNK)
+                ).scalars()
+            )
+            if not note_ids:
+                return
+            self._replace(user_id, note_ids, self._rows(user_id, note_ids))
+            last = note_ids[-1]
+
+    def _deck_subtree(self, user_id: UUID, deck_id: UUID) -> set[UUID]:
+        rows = self._session.execute(
+            select(decks.c.deck_id, decks.c.parent_deck_id).where(
+                decks.c.user_id == user_id,
+                decks.c.deleted_at.is_(None),
+            )
+        ).all()
+        children: dict[UUID | None, list[UUID]] = {}
+        for child_id, parent_id in rows:
+            children.setdefault(parent_id, []).append(child_id)
+        found: set[UUID] = set()
+        pending = [deck_id]
+        while pending:
+            current = pending.pop()
+            if current in found:
+                continue
+            found.add(current)
+            pending.extend(children.get(current, ()))
+        return found
 
     def sync_card(self, user_id: UUID, card_id: UUID) -> None:
         note_id = self._session.execute(
@@ -672,7 +911,10 @@ class SqlBrowserIndexRepository:
                 return
             rows = self._rows(user_id, note_ids)
             if rows:
-                self._session.execute(insert(browser_cards), rows)
+                self._session.execute(
+                    insert(browser_cards),
+                    self._filtered_rows(rows),
+                )
             last = note_ids[-1]
 
     def rebuild_note_type(self, user_id: UUID, note_type_id: UUID) -> None:
@@ -716,6 +958,20 @@ def mark_note_dirty(session: Session, user_id: UUID, note_id: UUID) -> None:
 def mark_card_dirty(session: Session, user_id: UUID, card_id: UUID) -> None:
     """Queue a card change; its note is resolved once at commit."""
     _dirty_state(session)["cards"].setdefault(user_id, set()).add(card_id)
+
+
+def mark_importance_dirty(
+    session: Session,
+    user_id: UUID,
+    *,
+    card_id: UUID | None = None,
+    note_id: UUID | None = None,
+) -> None:
+    """Queue the projection refresh for a card or note importance change."""
+    if card_id is not None:
+        mark_card_dirty(session, user_id, card_id)
+    if note_id is not None:
+        mark_note_dirty(session, user_id, note_id)
 
 
 def discard_browser_index_changes(session: Session) -> None:

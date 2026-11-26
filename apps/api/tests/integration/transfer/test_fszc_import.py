@@ -60,7 +60,7 @@ def _container(
     media = media or []
     manifest: dict[str, Any] = {
         "format": "fsrs-cards-container",
-        "format_version": 2,
+        "format_version": 3,
         "qbank_id": "uworld_step1",
         "year": "2026",
         "note_type": "note_type.json",
@@ -121,7 +121,7 @@ def _options(client: TestClient, note_type_key: str | None) -> dict[str, Any]:
         "match_scope": "notetype",
         "tag_all": [],
         "tag_updated": [],
-        "default_priority": 3,
+        "default_importance": "c",
         "default_retention": None,
     }
     if note_type_key:
@@ -355,7 +355,7 @@ def test_malformed_and_newer_containers_are_refused(client: TestClient) -> None:
             content = original.read(item)
             if item.filename == "manifest.json":
                 manifest = json.loads(content)
-                manifest["format_version"] = 3
+                manifest["format_version"] = 4
                 content = json.dumps(manifest).encode()
             target.writestr(item, content)
     newer = client.post(

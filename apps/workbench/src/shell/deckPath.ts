@@ -88,7 +88,7 @@ export async function createDeckPath(
         name,
         preset_id: presetId,
         parent_id: parentId,
-        priority_weight: 50,
+        branch_importance: 5,
       });
       knownDecks = [...knownDecks, deck];
     }

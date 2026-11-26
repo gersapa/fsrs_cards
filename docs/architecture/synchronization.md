@@ -44,7 +44,7 @@ enforced at the data layer when a real master/student split exists.
 | Note tags | Master (single tag set) | Split into master tags and personal tags |
 | Note type and templates | Library schema | Master schema, versioned separately |
 | Deck membership and ordering | Relationship | Master subscription/deck assignment; moves do not change identity |
-| Card priority, retention override | Student/app state | Student |
+| Card importance, retention override | Student/app state | Student |
 | FSRS state, due dates, flags, suspensions, burials | Student state | Student |
 | Review logs | Student state (append-only) | Student |
 | Personal notes, highlights, personal tags, field overrides | Not implemented | Student-owned tables keyed by note GUID |
@@ -73,7 +73,7 @@ log described below.
 - Note fields change → hash changes → revision +1.
 - Note tags change → hash changes → revision +1.
 - Note type changes → the note type key is in the hash → revision +1.
-- Deck move, priority, retention, flags, suspension, burial, or review submission → hash unchanged
+- Deck move, importance, retention, flags, suspension, burial, or review submission → hash unchanged
   → revision unchanged.
 - A no-op update (same fields, same tags) → hash unchanged → revision unchanged.
 
@@ -98,7 +98,7 @@ Rules:
 - Values are normalized to Unicode NFC; whitespace and case inside values are preserved.
 - Tags are normalized to NFC `trim().lower()`, deduplicated, and sorted.
 - The note type key is included so a type change is a content revision.
-- Deck, priority, retention, card definitions, FSRS state, and review logs are excluded.
+- Deck, importance, retention, card definitions, FSRS state, and review logs are excluded.
 - A `media:<uuid>` reference is ordinary field text, so it participates in the canonical
   hash. Media bytes are library-local and are not hashed; a future synchronization channel
   must transfer the companion store separately and map library-local media IDs.
@@ -118,7 +118,7 @@ Rules:
 | Revision increments only on master content changes | Implemented |
 | Import decides unchanged/updated by canonical hash | Implemented |
 | Notes JSON base `revision` with stale-edit error | Removed (ADR 0154) |
-| Notes table carries `note_guid`, tags, priority, retention (no revision/hash) | Implemented (ADR 0156) |
+| Notes table carries `note_guid`, tags, importance, retention (no revision/hash) | Implemented (ADR 0156) |
 | Library JSON carries `revision`/`content_hash` | Implemented |
 | Soft-delete tombstones | Implemented (existing `deleted_at`) |
 | Library JSON v2 export plus notes/cards table export | Implemented (ADRs 0054, 0153, and 0156) |
@@ -147,7 +147,7 @@ The immediate use case is a curated edit of a few records without exposing the c
    - different hash and the base revision equals the stored revision → update, revision +1;
    - different hash and the base revision is older → `stale_revision`; ask the editor to re-export;
    - no matching GUID → a new record (revision 1).
-4. Student-owned state (scheduling, review history, priority, retention) is never touched.
+4. Student-owned state (scheduling, review history, importance, retention) is never touched.
 
 The identifier and hash foundation and the scoped export are implemented (ADR 0055): a user can
 export a single note, a filtered set, a deck/subtree, or the collection through the scoped
@@ -246,7 +246,7 @@ edits are serialized by the master and appear as ordered change-log entries.
 - UUID v7 layout, monotonic generation, and uniqueness under concurrency.
 - Hash determinism across field order, tag order/duplication, Unicode normalization, and
   SQLite/PostgreSQL storage.
-- Revision increments for field/tag/type changes and no increment for scheduling/deck/priority
+- Revision increments for field/tag/type changes and no increment for scheduling/deck/importance
   changes.
 - Import unchanged/updated/stale-revision decisions.
 - Sync new records, revisions, unchanged records, tombstones, duplicate pages, interrupted pages,

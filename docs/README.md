@@ -42,6 +42,9 @@ authority.
 - [Delivered Slice Log](tasks/delivered-log.md) — Append-only delivery records for work delivered under the workstream policy.
 - [AI Assistant Capability Plan and Roadmap](tasks/ai-assistant-roadmap.md) — The assistant is a browser-local chat with a bounded tool loop. It is not a backend service, and it has no write path.
 - [Exam optimizer completion — parallel delivery plan](tasks/exam-optimizer-parallel-plan.md) — Phase 0 contracts, four concurrent tracks, owned paths, shared files, and integration order for the optimizer cadence, planner controls, comparison, and calibration work.
+- [WebScrapBook UWorld export: .fszc v3 importance handoff](tasks/handoffs/2026-11-24-fszc-v3-webscrapbook.md) — The app's .fszc container moves to v3: records carry an importance tier (a/b/c) instead of the retired 1–5 priority. The external WebScrapBook package must emit the new field and accept v2 on read.
+- [Importance tiers: fsrs-exam-optimizer boundary handoff](tasks/handoffs/2026-11-24-importance-tiers-fsrs-exam-optimizer.md) — The app passes importance tiers 1–3 as user_priority scope metadata and renames app-facing plan actions to plan_order. No optimizer contract change is requested.
+- [Importance tiers: fsrs-full boundary handoff](tasks/handoffs/2026-11-24-importance-tiers-fsrs-full.md) — The app replaces card priority with importance tiers a/b/c. Scheduling is unchanged and user_priority stays scope metadata. Confirm the queue policy is app-owned and no fsrs_core API change is needed.
 - [Optimizer-side handoff for real fitting](tasks/optimizer-side-handoff.md) — Read-only sibling boundary, the missing license decision, optimizer CI and pin, the real-fitting acceptance checklist, owner decisions, and the app follow-up after SLICE-07B.
 - [Parallel delivery program report](tasks/parallel-delivery-program-report.md) — Status, problems, diagnostics, plan, results, benchmarks, hardware scaling, and a reusable playbook from the parallel-delivery program.
 - [RSD delivery plan](tasks/rsd-delivery-plan.md) — Executable slice plan for the RSD Browser column and derived scope filter, with ordered workstreams, file maps, gates, and handoff instructions.
@@ -60,7 +63,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 201 accepted records, numbered 0001–0202.
+- [ADR index](decisions/README.md) — 204 accepted records, numbered 0001–0203.
 
 ## Online help
 
@@ -80,7 +83,7 @@ authority.
 - [Note types](help/note-types.md) — A note is the content you author: one value per field. Its note type is the schema — the fields and one or more templates. Each template creates one card type…
 - [Profiles](help/profiles.md) — A profile is a separate learner's library on this computer. Each profile has its own cards, notes, decks, review history, statistics, settings, media, and…
 - [Recycle Bin](help/recycle-bin.md) — Deleted notes and cards wait in a separate Recycle Bin panel, where they can be restored or permanently erased with their review history.
-- [Review](help/review.md) — Review is the card-by-card study screen: show the answer, rate with 1–4, undo a grade, and use the card actions menu for flags, bury, suspend, reschedule, priority, and retention.
+- [Review](help/review.md) — Review is the card-by-card study screen: show the answer, rate with 1–4, undo a grade, and use the card actions menu for flags, bury, suspend, reschedule, importance, and retention.
 - [Settings](help/settings.md) — Settings is the program's configuration index: theme, study calendar, presets, review shortcuts, search, automation, backups, and the desktop profile.
 - [Simulation](help/simulation.md) — The Simulation panel forecasts how much reviewing your current cards will cost and compares retention choices. It is read-only: it never schedules a card,…
 - [Statistics](help/statistics.md) — Statistics is the library summary: retention, again and lapse rates, reviews logged, the next seven days, recent workload, and the interval distribution.
@@ -93,10 +96,14 @@ authority.
 
 ## Slice records
 
+- [Review action bar and card-copy shortcut](tasks/slices/2026-11-25-review-action-bar.md) — One fixed Review action slot holds Next card, Show answer, or the four ratings; summary Enter/Space starts, and Ctrl+Alt+C copies the clicked card side.
+- [Default card face alignment](tasks/slices/2026-11-25-card-face-alignment.md) — No-CSS card faces start left aligned with a shared front/back first-line origin across the template editor, Review, and the editor previews; template CSS still overrides.
 - [Added study-day columns](tasks/slices/2026-11-25-added-study-day-columns.md) — Show created_day/updated_day in the Added and Edited Browse columns and card facts so the displayed date matches the date filter.
 - [Template-driven back face](tasks/slices/2026-11-24-template-driven-back-face.md) — Review and both editor previews now show only the note type's answer template on the back; the front repeats only through {{FrontSide}}, with no typed-answer exception.
+- [Review Focus and Theater modes](tasks/slices/2026-11-24-review-presentation-modes.md) — Add session-only Focus and Theater modes to Review: a fixed full-window surface or a centered, movable, resizable borderless window over a configurable scrim, with F/T and palette activation.
 - [Live optimizer queue refresh](tasks/slices/2026-11-24-live-optimizer-replan.md) — Refresh an active Exam optimized queue in place from a plan built off the session's budget anchor, with opt-in attempt and age triggers and no budget reset.
 - [Review bury shortcut and the keyboard shortcuts pane](tasks/slices/2026-11-24-keyboard-shortcuts-pane.md) — Bind Alt+B to bury the current review card and add a Settings → Keyboard shortcuts pane grouping active keys and the unassigned menu actions.
+- [Importance tiers](tasks/slices/2026-11-24-importance-tiers.md) — Replace card priority 1–5 with global importance tiers a/b/c, note and deck defaults, per-card overrides, a renamed branch importance, and format v3, without changing scheduling.
 - [Greedy v2 grade model and last_rating snapshot](tasks/slices/2026-11-24-greedy-v2-last-rating-repin.md) — Pass the selected grade model to both engines, populate learning cards' latest rating, remove the greedy-ignores-personalization warning, and pin the optimizer at the greedy_v2 release.
 - [Exam planner revision calendar](tasks/slices/2026-11-24-exam-planner-calendar.md) — Define the planner window with a revision start date and exam date, paint off days on a heatmap, expand weekday and day caps into a complete map, and cap the horizon at twelve months.
 - [Escape on the question side returns to the Review summary](tasks/slices/2026-11-24-escape-front-to-summary.md) — Review Escape now follows the summary/card hierarchy: the question side returns to the pre-flight summary, the answer side cancels to the question side, and the summary/graded pause ignore it.

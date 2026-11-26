@@ -12,6 +12,7 @@ from fsrs_core.kernel.enums import State
 
 from .errors import InvalidScope
 from .models import QueueCandidate, SessionSettings
+from .queue import _effective_importance
 
 
 def local_day_end(now: datetime, days: int, tz: ZoneInfo) -> datetime:
@@ -45,7 +46,7 @@ def order_ahead(
     seed: int,
     tz: ZoneInfo,
 ) -> list[QueueCandidate]:
-    """Earliest due day first, priority within the day, seeded band shuffle."""
+    """Earliest due day first, effective importance within the day."""
     def band(candidate: QueueCandidate) -> date:
         return candidate.card.due.astimezone(tz).date()
 
@@ -53,7 +54,7 @@ def order_ahead(
         candidates,
         key=lambda candidate: (
             band(candidate),
-            -candidate.priority,
+            -_effective_importance(candidate),
             candidate.card.due,
             candidate.card.id,
         ),

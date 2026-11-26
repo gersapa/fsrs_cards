@@ -1,0 +1,28 @@
+{
+	"folders": [
+		{
+			"name": "step1_vignetes",
+			"path": "../../claude_GermanSP/step1_vignetes"
+		},
+		{
+			"name": "sm-references-analysis",
+			"path": "../sm-references-analysis"
+		},
+		{
+			"name": "fsrs-exam-optimizer",
+			"path": "../fsrs-exam-optimizer"
+		},
+		{
+			"name": "fsrs-full",
+			"path": "../Kuremo/fsrs-full"
+		},
+		{
+			"name": "fsrs_cards",
+			"path": "."
+		}
+	],
+	"settings": {
+		"editor.fontSize": 12,
+		"editor.mouseWheelZoom": true
+	}
+}

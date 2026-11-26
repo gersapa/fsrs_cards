@@ -30,7 +30,8 @@ from pathlib import Path
 from typing import Any
 
 FSZC_FORMAT = "fsrs-cards-container"
-FSZC_FORMAT_VERSION = 2
+FSZC_FORMAT_VERSION = 3
+MIN_FSZC_FORMAT_VERSION = 2
 MAX_CONTAINER_BYTES = 4_000_000_000
 MAX_UNCOMPRESSED_BYTES = 6 * 1024 * 1024 * 1024
 MAX_ENTRIES = 20_000
@@ -100,6 +101,7 @@ class SourceRecord:
 class Source:
     path: Path
     base: str
+    format_version: int
     note_type: str
     qbank_id: str
     year: str
@@ -262,9 +264,9 @@ def _manifest(
     version = payload.get("format_version")
     if not isinstance(version, int) or isinstance(version, bool):
         raise SplitError("manifest.json has no numeric format_version.")
-    if version > FSZC_FORMAT_VERSION:
+    if version < MIN_FSZC_FORMAT_VERSION:
         raise SplitError(f"Unsupported container version {version}.")
-    if version != FSZC_FORMAT_VERSION:
+    if version > FSZC_FORMAT_VERSION:
         raise SplitError(f"Unsupported container version {version}.")
 
     qbank_id = payload.get("qbank_id")
@@ -345,6 +347,7 @@ def _manifest(
     if created_at is not None and not isinstance(created_at, str):
         raise SplitError("created_at must be a string.")
     header = {
+        "format_version": version,
         "qbank_id": qbank_id.strip(),
         "year": year,
         "note_type": "note_type.json",
@@ -518,6 +521,7 @@ def parse_source(path: Path, archive: zipfile.ZipFile) -> Source:
     return Source(
         path=path,
         base=_base_name(path),
+        format_version=int(hint["format_version"]),
         note_type=str(hint["note_type"]),
         qbank_id=str(hint["qbank_id"]),
         year=str(hint["year"]),
@@ -558,7 +562,7 @@ def _manifest_bytes(
     ]
     payload: dict[str, Any] = {
         "format": FSZC_FORMAT,
-        "format_version": FSZC_FORMAT_VERSION,
+        "format_version": source.format_version,
         "qbank_id": source.qbank_id,
         "year": source.year,
         "note_type": "note_type.json",

@@ -18,6 +18,7 @@ from fsrs_cards_api.modules.sessions.models import (
     SessionSettings,
 )
 from fsrs_cards_api.modules.sessions.queue import (
+    _effective_importance,
     _exploration_split,
     order_candidates,
     stream_seed,
@@ -52,36 +53,40 @@ def _candidate(
     index: int,
     *,
     category: Literal["learning", "review", "new"],
-    priority: int,
+    tier: int = 2,
+    value: int | None = None,
+    weight: float | None = None,
     due: datetime = NOW,
 ) -> QueueCandidate:
     state = State.NEW if category == "new" else State.REVIEW
     return QueueCandidate(
         card=_card(index, state=state, due=due),
         category=category,
-        priority=priority,
+        importance_tier=tier,
+        importance_value=value,
+        weight=weight,
     )
 
 
-def test_off_uses_strict_priority_order() -> None:
+def test_off_uses_strict_importance_order() -> None:
     candidates = [
-        _candidate(1, category="review", priority=1),
-        _candidate(2, category="review", priority=5),
-        _candidate(3, category="review", priority=3),
+        _candidate(1, category="review", tier=3),
+        _candidate(2, category="review", tier=1),
+        _candidate(3, category="review", tier=2),
     ]
     ordered = order_candidates(
         candidates,
         SessionSettings(randomization_mode="off"),
         seed=7,
     )
-    assert [candidate.priority for candidate in ordered] == [5, 3, 1]
+    assert [candidate.importance_tier for candidate in ordered] == [1, 2, 3]
 
 
-def test_due_first_orders_by_due_then_priority() -> None:
+def test_due_first_orders_by_due_then_importance() -> None:
     candidates = [
-        _candidate(1, category="review", priority=5, due=NOW + timedelta(hours=1)),
-        _candidate(2, category="review", priority=1, due=NOW),
-        _candidate(3, category="review", priority=3, due=NOW),
+        _candidate(1, category="review", tier=1, due=NOW + timedelta(hours=1)),
+        _candidate(2, category="review", tier=3, due=NOW),
+        _candidate(3, category="review", tier=2, due=NOW),
     ]
     ordered = order_candidates(
         candidates,
@@ -97,8 +102,8 @@ def test_due_first_orders_by_due_then_priority() -> None:
 
 def test_within_band_shuffle_preserves_bands_and_set() -> None:
     candidates = [
-        _candidate(index, category="new", priority=priority)
-        for index, priority in enumerate([1, 5, 2, 5, 3, 4, 5, 2], start=1)
+        _candidate(index, category="new", tier=tier)
+        for index, tier in enumerate([3, 1, 3, 1, 2, 2, 1, 3], start=1)
     ]
     settings = SessionSettings(
         randomization_mode="within_band",
@@ -113,13 +118,13 @@ def test_within_band_shuffle_preserves_bands_and_set() -> None:
     assert {candidate.card.id for candidate in first} == {
         candidate.card.id for candidate in candidates
     }
-    priorities = [candidate.priority for candidate in first]
-    assert priorities == sorted(priorities, reverse=True)
+    values = [_effective_importance(candidate) for candidate in first]
+    assert values == sorted(values, reverse=True)
 
 
 def test_exploration_quota_and_seed_replay() -> None:
     candidates = [
-        _candidate(index, category="review", priority=3)
+        _candidate(index, category="review", tier=2)
         for index in range(1, 11)
     ]
     rng_a = random.Random(21)
@@ -138,10 +143,10 @@ def test_exploration_quota_and_seed_replay() -> None:
 
 
 def test_learning_is_always_first() -> None:
-    learning = _candidate(1, category="learning", priority=1, due=NOW + timedelta(hours=2))
+    learning = _candidate(1, category="learning", tier=3, due=NOW + timedelta(hours=2))
     reviews = [
-        _candidate(2, category="review", priority=5, due=NOW),
-        _candidate(3, category="new", priority=5, due=NOW),
+        _candidate(2, category="review", tier=1, due=NOW),
+        _candidate(3, category="new", tier=1, due=NOW),
     ]
     ordered = order_candidates(
         [reviews[0], learning, reviews[1]],
@@ -153,9 +158,9 @@ def test_learning_is_always_first() -> None:
 
 def test_category_order_b_merges_review_and_new() -> None:
     candidates = [
-        _candidate(1, category="review", priority=1, due=NOW + timedelta(hours=2)),
-        _candidate(2, category="new", priority=5, due=NOW),
-        _candidate(3, category="review", priority=3, due=NOW + timedelta(hours=1)),
+        _candidate(1, category="review", tier=3, due=NOW + timedelta(hours=2)),
+        _candidate(2, category="new", tier=1, due=NOW),
+        _candidate(3, category="review", tier=2, due=NOW + timedelta(hours=1)),
     ]
     ordered = order_candidates(
         candidates,
@@ -165,7 +170,35 @@ def test_category_order_b_merges_review_and_new() -> None:
         ),
         seed=3,
     )
-    assert [candidate.priority for candidate in ordered] == [5, 3, 1]
+    assert [candidate.importance_tier for candidate in ordered] == [1, 2, 3]
+
+
+def test_weight_precedes_resolved_value() -> None:
+    candidates = [
+        _candidate(1, category="review", tier=1, value=90, weight=1.0),
+        _candidate(2, category="review", tier=3, value=20, weight=50.0),
+    ]
+    ordered = order_candidates(
+        candidates,
+        SessionSettings(randomization_mode="off"),
+        seed=1,
+    )
+    assert [candidate.card.id.int for candidate in ordered] == [102, 101]
+
+
+def test_value_and_tier_fallback_drive_ordering() -> None:
+    candidates = [
+        _candidate(1, category="review", tier=1, value=30),
+        _candidate(2, category="review", tier=3, value=40),
+        _candidate(3, category="review", tier=1),
+    ]
+    ordered = order_candidates(
+        candidates,
+        SessionSettings(randomization_mode="off"),
+        seed=1,
+    )
+    # Explicit values win; a tier-only candidate falls back to a=90 tenths.
+    assert [candidate.card.id.int for candidate in ordered] == [103, 102, 101]
 
 
 @pytest.mark.parametrize(
@@ -180,7 +213,7 @@ def test_randomization_never_changes_the_selected_set(
     settings: SessionSettings,
 ) -> None:
     candidates = [
-        _candidate(index, category="review", priority=(index % 5) + 1)
+        _candidate(index, category="review", tier=(index % 3) + 1)
         for index in range(1, 26)
     ]
     ordered = order_candidates(candidates, settings, seed=1234)

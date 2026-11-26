@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { DeckPathBreadcrumb } from "../../shell/DeckPathBreadcrumb";
 import {
   FLAG_LABELS,
+  IMPORTANCE_SOURCE_LABELS,
   cardLabel,
   flagColor,
   formatDueFact,
@@ -60,7 +61,13 @@ export function BrowseCardInfoDialog({
     ["Lapses", String(row.lapses)],
     ["Stability", row.stability === null ? "—" : `${row.stability.toFixed(2)} days`],
     ["Difficulty", row.difficulty === null ? "—" : row.difficulty.toFixed(2)],
-    ["Priority", String(row.priority)],
+    [
+      "Importance",
+      `${row.importance_label} (${row.importance_value.toFixed(1)}, ${
+        IMPORTANCE_SOURCE_LABELS[row.importance_source] ??
+        row.importance_source
+      })`,
+    ],
     ["Flag", row.flag === 0 ? "None" : FLAG_LABELS[row.flag] ?? String(row.flag)],
     ["Suspended", row.suspended ? "Yes" : "No"],
     ["Buried", row.buried ? "Yes" : "No"],

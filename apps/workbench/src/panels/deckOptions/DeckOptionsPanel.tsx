@@ -134,7 +134,10 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
     typeof optionDraftFrom
   > | null>(null);
   const [deckRetention, setDeckRetention] = useState("");
-  const [deckPriority, setDeckPriority] = useState("50");
+  const [branchImportance, setBranchImportance] = useState("5.0");
+  const [defaultImportance, setDefaultImportance] = useState<
+    "" | "a" | "b" | "c"
+  >("");
   const [retentionScope, setRetentionScope] =
     useState<RetentionScope>("preset");
   const [limitScope, setLimitScope] = useState<LimitScope>("preset");
@@ -216,7 +219,8 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
         ? ""
         : String(Math.round(deck.retention_override * 100)),
     );
-    setDeckPriority(String(deck.priority_weight));
+    setBranchImportance(deck.branch_importance.toFixed(1));
+    setDefaultImportance(deck.default_importance_tier ?? "");
     setDeckLimits(deckDraftFrom(deck));
     setDeckSettingsDirty(false);
     setTodayLimitsDirty(false);
@@ -451,9 +455,9 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
       setError("Retention override must be a number between 1 and 99.");
       return;
     }
-    const priority = Number(deckPriority);
-    if (!Number.isFinite(priority)) {
-      setError("Priority weight must be a number between 0 and 100.");
+    const importance = Number(branchImportance);
+    if (!Number.isFinite(importance) || importance < 1 || importance > 9.9) {
+      setError("Branch importance must be a number between 1.0 and 9.9.");
       return;
     }
     setBusy(true);
@@ -464,7 +468,8 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
         new_per_day: parsedNew.value,
         reviews_per_day: parsedReviews.value,
         retention_override: retention,
-        priority_weight: Math.max(0, Math.min(100, priority)),
+        branch_importance: Math.max(1, Math.min(9.9, importance)),
+        default_importance_tier: defaultImportance === "" ? null : defaultImportance,
       });
       setDeckLimits(deckDraftFrom(updated));
       setDeckRetention(
@@ -472,7 +477,8 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
           ? ""
           : String(Math.round(updated.retention_override * 100)),
       );
-      setDeckPriority(String(updated.priority_weight));
+      setBranchImportance(updated.branch_importance.toFixed(1));
+      setDefaultImportance(updated.default_importance_tier ?? "");
       setDeckSettingsDirty(false);
       setMessage("Saved deck settings.");
       events.emit("decks.changed", {});
@@ -1125,7 +1131,7 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
           </label>
           <p className={styles.note}>
             These are preset defaults. A session can still override the existing
-            category/priority settings until the queue wave lands.
+            category and importance ordering until the queue wave lands.
           </p>
         </section>
 
@@ -1205,7 +1211,7 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
               </label>
               <p className={styles.note}>
                 Blank inherits the preset. Saved with this deck’s daily limits
-                and priority by <strong>Save deck settings</strong> in the
+                and importance by <strong>Save deck settings</strong> in the
                 Daily Limits card.
               </p>
             </>
@@ -1241,26 +1247,45 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
         </section>
 
         <section className={styles.card}>
-          <h2>Priority</h2>
+          <h2>Importance</h2>
           <label className={styles.row}>
-            <span>Deck priority multiplier</span>
+            <span>Branch importance</span>
             <input
               type="number"
-              min={0}
-              max={100}
-              value={deckPriority}
+              min={1}
+              max={9.9}
+              step={0.1}
+              value={branchImportance}
               onChange={(event) => {
-                setDeckPriority(event.target.value);
+                setBranchImportance(event.target.value);
                 setDeckSettingsDirty(true);
               }}
             />
           </label>
+          <label className={styles.row}>
+            <span>Default importance tier</span>
+            <select
+              value={defaultImportance}
+              onChange={(event) => {
+                setDefaultImportance(
+                  event.target.value as "" | "a" | "b" | "c",
+                );
+                setDeckSettingsDirty(true);
+              }}
+            >
+              <option value="">Inherit</option>
+              <option value="a">a — Vital</option>
+              <option value="b">b — High-Yield</option>
+              <option value="c">c — Testable</option>
+            </select>
+          </label>
           <p className={styles.note}>
-            Saved by Save deck settings in the Daily Limits card. A session
-            scoped to one deck multiplies every card’s 1–5 priority by
-            the first-level subdeck weight containing it (50 is neutral). The
-            selected deck’s own weight is not used. Filtered sets that span
-            decks order by explicit card priority only.
+            Saved by Save deck settings in the Daily Limits card. Branch
+            importance is relative to sibling branches (5.0 is neutral) and
+            only composes in single-deck sessions; filtered or multi-deck
+            sessions order by card importance alone. The default tier applies
+            to notes and cards without their own tier and inherits from the
+            nearest ancestor.
           </p>
         </section>
 

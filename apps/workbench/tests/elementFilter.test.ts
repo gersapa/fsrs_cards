@@ -42,7 +42,7 @@ describe("filter rows", () => {
       row("deck", { values: ["Default", "Anatomy"], includeSubdecks: true }),
       row("state", { values: ["new", "learn"] }),
       row("suspended", { mode: "exclude" }),
-      row("priority", { min: "3", max: "5" }),
+      row("importance", { min: "3", max: "5", unit: "value" }),
       row("stability", { min: "14", max: "21" }),
       row("retention", { min: "85", max: "95" }),
       row("lastReview", { min: "7", max: "30" }),
@@ -59,7 +59,7 @@ describe("filter rows", () => {
     const fragment = buildFilterFragment(rows);
     expect(fragment).toBe(
       "((deck:Default or deck:Anatomy) (is:new or is:learn) " +
-        "-(is:suspended) (prop:priority>=3 prop:priority<=5) " +
+        "-(is:suspended) (prop:importance>=3 prop:importance<=5) " +
         "(prop:stability>=14 prop:stability<=21) " +
         "(prop:retention>=0.85 prop:retention<=0.95) " +
         "(prop:last_review>=7 prop:last_review<=30) " +
@@ -128,7 +128,7 @@ describe("filter rows", () => {
       newFilterRow(null),
       row("deck"),
       row("state"),
-      row("priority"),
+      row("importance"),
     ];
     expect(buildFilterFragment(rows)).toBe("");
     expect(countFilterRows(rows)).toBe(0);
@@ -181,12 +181,13 @@ describe("filter rows", () => {
     );
     expect(rows).not.toBeNull();
     expect(rows!.map((item) => item.term)).toEqual([
-      "priority",
+      "importance",
       "state",
       "suspended",
     ]);
     expect(rows![0]!.min).toBe("5");
     expect(rows![0]!.max).toBe("5");
+    expect(rows![0]!.unit).toBe("value");
     expect(rows![1]!.values).toEqual(["new", "learn"]);
   });
 
@@ -213,9 +214,21 @@ describe("filter rows", () => {
   it("validates ranges, durations, retention, and dates", () => {
     expect(validateFilterRows(defaultFilterRows(null)).valid).toBe(true);
 
-    const priority = row("priority", { min: "6" });
-    expect(validateFilterRows([priority]).errors[priority.id]).toBe(
-      "Maximum is 5.",
+    const importance = row("importance", { min: "10", unit: "value" });
+    expect(validateFilterRows([importance]).errors[importance.id]).toBe(
+      "Maximum is 9.9.",
+    );
+
+    const tier = row("importance", { min: "b", max: "b", unit: "tier" });
+    expect(validateFilterRows([tier]).valid).toBe(true);
+    expect(buildFilterFragment([tier])).toBe("((prop:importance=b))");
+    expect(
+      stripIds(parseFilterFragment(buildFilterFragment([tier]))!),
+    ).toEqual(stripIds([tier]));
+    expect(describeFilterRows([tier])).toEqual(["Importance = B"]);
+    const badTier = row("importance", { min: "d", max: "d", unit: "tier" });
+    expect(validateFilterRows([badTier]).errors[badTier.id]).toBe(
+      "Use a, b, or c.",
     );
 
     const reversed = row("lapses", { min: "5", max: "1" });
@@ -309,14 +322,14 @@ describe("filter rows", () => {
     ).toBeNull();
     expect(
       duplicateRowWarning([
-        row("priority", { min: "1" }),
-        row("priority", { min: "2" }),
+        row("importance", { min: "1", unit: "value" }),
+        row("importance", { min: "2", unit: "value" }),
       ])?.message,
     ).toContain("one interval is enough");
     expect(
       duplicateRowWarning([
-        row("priority", { min: "1" }),
-        row("priority", { min: "2", mode: "exclude" }),
+        row("importance", { min: "1", unit: "value" }),
+        row("importance", { min: "2", unit: "value", mode: "exclude" }),
       ]),
     ).toBeNull();
     expect(
@@ -339,9 +352,13 @@ describe("filter rows", () => {
       false,
     );
     expect(termOptionDisabled([excludedDeck], blank, "deck")).toBe(false);
-    expect(termOptionDisabled([row("priority", { min: "1" })], blank, "priority")).toBe(
-      true,
-    );
+    expect(
+      termOptionDisabled(
+        [row("importance", { min: "1", unit: "value" })],
+        blank,
+        "importance",
+      ),
+    ).toBe(true);
     expect(termOptionDisabled([row("suspended")], blank, "suspended")).toBe(
       true,
     );
@@ -350,8 +367,8 @@ describe("filter rows", () => {
       false,
     );
 
-    const first = row("priority", { min: "3" });
-    const second = row("priority", { min: "4" });
+    const first = row("importance", { min: "3", unit: "value" });
+    const second = row("importance", { min: "4", unit: "value" });
     expect(duplicateIncludeRow([first, second], second)?.id).toBe(first.id);
     const excludedOnly = { ...second, mode: "exclude" as const };
     expect(duplicateIncludeRow([excludedOnly], excludedOnly)).toBeNull();
@@ -364,12 +381,12 @@ describe("filter rows", () => {
     const rows = [
       row("deck", { values: ["A", "B"] }),
       row("suspended", { mode: "exclude" }),
-      row("priority", { min: "3", max: "5" }),
+      row("importance", { min: "3", max: "5", unit: "value" }),
     ];
     expect(describeFilterRows(rows)).toEqual([
       "Deck: A, B (subdecks)",
       "Not Suspended",
-      "Card priority 3–5",
+      "Importance 3–5",
     ]);
     expect(countFilterRows(rows)).toBe(3);
     expect(

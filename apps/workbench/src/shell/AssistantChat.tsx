@@ -776,7 +776,7 @@ export function AssistantChat() {
                 provenance_tag: loadAssistantProvenance(provider),
                 items: body.items.map((item) => ({
                   ...item,
-                  priority: item.priority ?? 3,
+                  importance_tier: item.importance_tier ?? "c",
                 })),
               }),
             getInboxSummary: () => client.getAssistantInboxSummary(),

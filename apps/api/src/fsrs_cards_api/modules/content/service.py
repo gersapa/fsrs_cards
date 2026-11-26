@@ -1,4 +1,4 @@
-"""Content application service: authoring, taxonomy, priorities, and retention.
+"""Content application service: authoring, taxonomy, importance, and retention.
 
 All writes run in one content unit of work. Content edits never touch FSRS
 memory state; creating and deleting notes does create/soft-delete the FSRS cards
@@ -92,10 +92,10 @@ from .errors import (
     InvalidCardAction,
     InvalidDeck,
     InvalidGroup,
+    InvalidImportance,
+    InvalidImportanceLabels,
     InvalidNote,
     InvalidNoteType,
-    InvalidPriority,
-    InvalidPriorityLabels,
     InvalidSearch,
     InvalidSettings,
     InvalidWeightProfile,
@@ -109,6 +109,13 @@ from .errors import (
 )
 from .hashing import canonical_tag, note_content_hash
 from .identifiers import new_note_guid
+from .importance import (
+    DEFAULT_IMPORTANCE_LABELS,
+    ImportanceResolution,
+    resolve_importance,
+    validate_tenths,
+    validate_tier,
+)
 from .models import (
     BrowserCounts,
     BrowserPage,
@@ -129,6 +136,7 @@ from .models import (
     DeckCounts,
     Group,
     GroupKind,
+    ImportanceLabel,
     Note,
     NoteDeckBulkResult,
     NoteGuidEntry,
@@ -148,7 +156,6 @@ from .models import (
     PresetOptimizationOutcome,
     PresetOptimizationStatus,
     PresetOptions,
-    PriorityLabel,
     StatisticsCard,
     TagSummary,
     UpdateNoteCommand,
@@ -203,14 +210,6 @@ from .template_language import (
     walk_nodes,
 )
 from .validation import generation_specs, validate_note_fields
-
-DEFAULT_PRIORITY_LABELS: tuple[PriorityLabel, ...] = (
-    PriorityLabel(1, "Very low"),
-    PriorityLabel(2, "Low"),
-    PriorityLabel(3, "Normal"),
-    PriorityLabel(4, "High"),
-    PriorityLabel(5, "Very high"),
-)
 
 DEFAULT_RETENTION_OPTIONS: tuple[float, ...] = (0.80, 0.85, 0.90, 0.95, 0.97)
 MIN_RETENTION = 0.80
@@ -281,9 +280,34 @@ def _index_document(
     )
 
 
-def _validate_priority(priority: int) -> None:
-    if not 1 <= priority <= 5:
-        raise InvalidPriority(priority)
+def _validate_importance_tier(tier: int | None) -> int | None:
+    if tier is None:
+        return None
+    try:
+        return validate_tier(tier)
+    except ValueError as error:
+        raise InvalidImportance(error) from error
+
+
+def _validate_branch_importance(tenths: int) -> int:
+    try:
+        value = validate_tenths(tenths)
+    except ValueError as error:
+        raise InvalidDeck(str(error)) from error
+    if value < 10:
+        raise InvalidDeck(
+            "branch importance must be between 10 and 99 tenths"
+        )
+    return value
+
+
+def _validate_default_importance_tier(tier: int | None) -> int | None:
+    if tier is None:
+        return None
+    try:
+        return validate_tier(tier)
+    except ValueError as error:
+        raise InvalidDeck(str(error)) from error
 
 
 def _validate_retention_override(retention: float | None) -> None:
@@ -327,7 +351,7 @@ class CreatedNote:
     deck_id: UUID
     fields: dict[str, str]
     tags: tuple[str, ...]
-    priorities: tuple[int, ...]
+    importance_tiers: tuple[int | None, ...]
     retentions: tuple[float | None, ...]
     content_hash: str
     revision: int
@@ -335,7 +359,7 @@ class CreatedNote:
 
     @property
     def card_count(self) -> int:
-        return len(self.priorities)
+        return len(self.importance_tiers)
 
 
 class ContentService:
@@ -417,10 +441,10 @@ class ContentService:
                     expected_version=0,
                 )
 
-            if not uow.priorities.labels(user_id):
-                uow.priorities.save_labels(
+            if not uow.importances.labels(user_id):
+                uow.importances.save_labels(
                     user_id,
-                    DEFAULT_PRIORITY_LABELS,
+                    DEFAULT_IMPORTANCE_LABELS,
                     now=now,
                 )
             uow.commit()
@@ -1465,14 +1489,12 @@ class ContentService:
                 if deck is None:
                     continue
                 decks[note.deck_id] = deck
-            # New cards share the note's existing priority and retention so a
-            # note never reports mixed values.
+            # New cards inherit the note's importance by having no override;
+            # only retention is copied so a note never reports mixed values.
             active = uow.card_definitions.list_active_for_note(user_id, note.id)
-            priority = 3
             retention: float | None = None
             if active:
                 sibling = active[0].fsrs_card_id
-                priority = uow.priorities.get(user_id, sibling)
                 card = uow.cards.get(user_id, sibling)
                 if card is not None:
                     retention = card.retention_override
@@ -1484,7 +1506,6 @@ class ContentService:
                 specs,
                 preset_id=deck.preset_id,
                 now=now,
-                priority=priority,
                 retention_override=retention,
             )
 
@@ -1978,12 +1999,19 @@ class ContentService:
         preset_id: UUID,
         parent_id: UUID | None = None,
         retention_override: float | None = None,
-        priority_weight: int = 50,
+        branch_importance_tenths: int = 50,
+        default_importance_tier: int | None = None,
         new_per_day: int | None = None,
         reviews_per_day: int | None = None,
         position: int | None = None,
     ) -> Deck:
         now = self._clock.now_utc()
+        branch_importance_tenths = _validate_branch_importance(
+            branch_importance_tenths
+        )
+        default_importance_tier = _validate_default_importance_tier(
+            default_importance_tier
+        )
         with self._uow() as uow:
             self._require_preset(uow, user_id, preset_id)
             if parent_id is not None:
@@ -2000,7 +2028,8 @@ class ContentService:
                 name=name,
                 preset_id=preset_id,
                 retention_override=retention_override,
-                priority_weight=priority_weight,
+                branch_importance_tenths=branch_importance_tenths,
+                default_importance_tier=default_importance_tier,
                 new_per_day=new_per_day,
                 reviews_per_day=reviews_per_day,
                 position=resolved_position,
@@ -2022,7 +2051,9 @@ class ContentService:
         change_parent: bool = False,
         retention_override: float | None = None,
         change_retention: bool = False,
-        priority_weight: int | None = None,
+        branch_importance_tenths: int | None = None,
+        default_importance_tier: int | None = None,
+        change_default_importance_tier: bool = False,
         new_per_day: int | None = None,
         change_new_per_day: bool = False,
         reviews_per_day: int | None = None,
@@ -2044,6 +2075,14 @@ class ContentService:
                         raise InvalidDeck("a deck cannot move under its own descendant")
             if position is not None and position < 0:
                 raise InvalidDeck("deck position must be non-negative")
+            if branch_importance_tenths is not None:
+                branch_importance_tenths = _validate_branch_importance(
+                    branch_importance_tenths
+                )
+            if change_default_importance_tier:
+                default_importance_tier = _validate_default_importance_tier(
+                    default_importance_tier
+                )
             updated = replace(
                 deck,
                 name=name if name is not None else deck.name,
@@ -2052,10 +2091,15 @@ class ContentService:
                 retention_override=(
                     retention_override if change_retention else deck.retention_override
                 ),
-                priority_weight=(
-                    priority_weight
-                    if priority_weight is not None
-                    else deck.priority_weight
+                branch_importance_tenths=(
+                    branch_importance_tenths
+                    if branch_importance_tenths is not None
+                    else deck.branch_importance_tenths
+                ),
+                default_importance_tier=(
+                    default_importance_tier
+                    if change_default_importance_tier
+                    else deck.default_importance_tier
                 ),
                 new_per_day=(
                     new_per_day if change_new_per_day else deck.new_per_day
@@ -2201,7 +2245,6 @@ class ContentService:
         ordinal: int,
         preset_id: UUID,
         now: datetime,
-        priority: int,
         retention_override: float | None = None,
     ) -> CardDefinition:
         card = Card.new(user_id, PresetId(preset_id), now)
@@ -2220,7 +2263,6 @@ class ContentService:
             updated_at=now,
         )
         uow.card_definitions.add(user_id, definition)
-        uow.priorities.set_new(user_id, CardId(card.id), priority, now=now)
         return definition
 
     def unit_of_work(self) -> ContentUnitOfWork:
@@ -2232,7 +2274,7 @@ class ContentService:
         user_id: UserId,
         command: CreateNoteCommand,
     ) -> NoteView:
-        _validate_priority(command.priority)
+        _validate_importance_tier(command.importance_tier)
         _validate_retention_override(command.retention_override)
         now = self._clock.now_utc()
         with self._uow() as uow:
@@ -2270,7 +2312,7 @@ class ContentService:
         now: datetime | None = None,
     ) -> CreatedNote:
         """Create one note and report what was written without re-reading it."""
-        _validate_priority(command.priority)
+        _validate_importance_tier(command.importance_tier)
         _validate_retention_override(command.retention_override)
         prepared = self._prepare_note(uow, user_id, command)
         return self._create_prepared_note(
@@ -2296,7 +2338,7 @@ class ContentService:
         user_id: UserId,
         command: CreateNoteCommand,
     ) -> NoteProposalPreview:
-        _validate_priority(command.priority)
+        _validate_importance_tier(command.importance_tier)
         _validate_retention_override(command.retention_override)
         prepared = self._prepare_note(uow, user_id, command)
         duplicate = uow.notes.find_by_content_hash(
@@ -2322,7 +2364,7 @@ class ContentService:
     ) -> tuple[NoteView, ...]:
         """Create a set of notes atomically and return their views."""
         for command in commands:
-            _validate_priority(command.priority)
+            _validate_importance_tier(command.importance_tier)
             _validate_retention_override(command.retention_override)
         with self._uow() as uow:
             note_ids = self.create_notes_in_uow(uow, user_id, commands)
@@ -2341,7 +2383,7 @@ class ContentService:
         change commit or roll back together.
         """
         for command in commands:
-            _validate_priority(command.priority)
+            _validate_importance_tier(command.importance_tier)
             _validate_retention_override(command.retention_override)
         prepared = [self._prepare_note(uow, user_id, command) for command in commands]
         now = self._clock.now_utc()
@@ -2418,6 +2460,7 @@ class ContentService:
             revision=1,
             created_at=now,
             updated_at=now,
+            importance=command.importance_tier,
         )
         uow.notes.add(user_id, note)
         uow.tags.set_for_note(
@@ -2454,7 +2497,6 @@ class ContentService:
                 ordinal,
                 prepared.deck.preset_id,
                 now,
-                command.priority,
                 command.retention_override,
             )
         return CreatedNote(
@@ -2464,7 +2506,7 @@ class ContentService:
             deck_id=prepared.deck.id,
             fields=dict(prepared.values),
             tags=prepared.tag_names,
-            priorities=(command.priority,) * len(prepared.specs),
+            importance_tiers=(command.importance_tier,) * len(prepared.specs),
             retentions=(command.retention_override,) * len(prepared.specs),
             content_hash=prepared.content_hash,
             revision=1,
@@ -2668,7 +2710,6 @@ class ContentService:
         *,
         preset_id: UUID,
         now: datetime,
-        priority: int | None,
         retention_override: float | None = None,
         apply_retention: bool = False,
     ) -> None:
@@ -2690,7 +2731,6 @@ class ContentService:
                     ordinal,
                     preset_id,
                     now,
-                    priority if priority is not None else 3,
                     retention_override,
                 )
             else:
@@ -2801,7 +2841,7 @@ class ContentService:
     ) -> tuple[bool, str]:
         """Rewrite a note's fields atomically with a content-hash CAS.
 
-        Only field values change: note type, deck, tags, priority, and
+        Only field values change: note type, deck, tags, importance, and
         retention are untouched. Card generation and MC option rows are
         reconciled from the new fields. The caller owns the transaction.
         """
@@ -2838,7 +2878,6 @@ class ContentService:
             specs,
             preset_id=deck.preset_id,
             now=now,
-            priority=None,
             retention_override=None,
             apply_retention=False,
         )
@@ -2872,12 +2911,6 @@ class ContentService:
         also creates new cards).
         """
         definitions = list(uow.card_definitions.list_active_for_note(user_id, note.id))
-        priority = command.priority
-        if priority is None:
-            first = definitions[0] if definitions else None
-            priority = (
-                uow.priorities.get(user_id, first.fsrs_card_id) if first else 3
-            )
         retention = command.retention_override if command.change_retention else None
         if not command.change_retention:
             overrides = {
@@ -2912,7 +2945,6 @@ class ContentService:
                 ordinal,
                 preset_id,
                 now,
-                priority,
                 retention,
             )
 
@@ -3053,8 +3085,7 @@ class ContentService:
             1 if content_hash != note.content_hash else 0
         )
 
-        if command.priority is not None:
-            _validate_priority(command.priority)
+        importance_tier = _validate_importance_tier(command.importance_tier)
         if command.change_retention:
             _validate_retention_override(command.retention_override)
 
@@ -3081,22 +3112,9 @@ class ContentService:
                 specs,
                 preset_id=target_preset_id,
                 now=now,
-                priority=command.priority,
                 retention_override=command.retention_override,
                 apply_retention=command.change_retention,
             )
-
-        if command.priority is not None:
-            for definition in uow.card_definitions.list_active_for_note(
-                user_id,
-                note_id,
-            ):
-                uow.priorities.set(
-                    user_id,
-                    definition.fsrs_card_id,
-                    command.priority,
-                    now=now,
-                )
 
         updated = replace(
             note,
@@ -3107,6 +3125,9 @@ class ContentService:
             content_hash=content_hash,
             revision=revision,
             updated_at=now,
+            importance=(
+                importance_tier if command.change_importance else note.importance
+            ),
         )
         uow.notes.save(user_id, updated)
         return updated
@@ -3119,16 +3140,30 @@ class ContentService:
     ) -> NoteView:
         options = tuple(uow.options.list_for_note(user_id, note.id))
         definitions = uow.card_definitions.list_active_for_note(user_id, note.id)
+        overrides = uow.importances.get_many(
+            user_id,
+            [definition.fsrs_card_id for definition in definitions],
+        )
+        deck_defaults = tuple(
+            deck.default_importance_tier
+            for deck in uow.decks.list_ancestors(user_id, note.deck_id)
+        )
         cards: list[CardView] = []
         for definition in definitions:
             card = uow.cards.get(user_id, definition.fsrs_card_id)
             if card is None:
                 continue
+            resolution = resolve_importance(
+                overrides.get(definition.fsrs_card_id),
+                note.importance,
+                deck_defaults,
+            )
             cards.append(
                 CardView(
                     definition=definition,
                     card=card,
-                    priority=uow.priorities.get(user_id, definition.fsrs_card_id),
+                    importance=resolution.tier,
+                    importance_source=resolution.source,
                 )
             )
         tags = uow.tags.list_for_note(user_id, note.id)
@@ -3238,7 +3273,7 @@ class ContentService:
         """Batch form of :meth:`get_index_document`.
 
         Retrieval ranks many neighbours and only needs the note, its tags, and
-        its note type. Building a full ``NoteView`` (cards, priorities, options)
+        its note type. Building a full ``NoteView`` (cards, importance, options)
         for each one costs several queries per hit; this reads each family in a
         single statement. Missing notes are omitted, matching the per-note
         ``NoteNotFound`` that callers treat as "skip".
@@ -4373,52 +4408,189 @@ class ContentService:
         with self._uow() as uow:
             return tuple(uow.tags.list_for_user(user_id))
 
-    # -- priorities --------------------------------------------------------
+    # -- importance --------------------------------------------------------
 
-    def get_card_priority(self, user_id: UserId, card_id: UUID) -> int:
-        with self._uow() as uow:
-            card = uow.cards.get(user_id, CardId(card_id))
-            if card is None:
-                raise CardNotFound(card_id)
-            return uow.priorities.get(user_id, CardId(card_id))
+    def _deck_chain_defaults(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        deck_id: UUID,
+    ) -> tuple[int | None, ...]:
+        return tuple(
+            deck.default_importance_tier
+            for deck in uow.decks.list_ancestors(user_id, deck_id)
+        )
 
-    def set_card_priority(
+    def _importance_label_map(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+    ) -> dict[int, ImportanceLabel]:
+        labels = {label.tier: label for label in uow.importances.labels(user_id)}
+        for default in DEFAULT_IMPORTANCE_LABELS:
+            labels.setdefault(default.tier, default)
+        return labels
+
+    def _resolve_card_importance_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        card_id: UUID,
+    ) -> ImportanceResolution:
+        card = uow.cards.get(user_id, CardId(card_id))
+        if card is None:
+            raise CardNotFound(card_id)
+        definition = uow.card_definitions.find_active_by_fsrs_card(
+            user_id,
+            CardId(card_id),
+        )
+        if definition is None:
+            raise CardDefinitionNotFound(card_id)
+        note = uow.notes.get(user_id, definition.note_id)
+        if note is None:
+            raise NoteNotFound(definition.note_id)
+        return resolve_importance(
+            uow.importances.get_card(user_id, CardId(card_id)),
+            note.importance,
+            self._deck_chain_defaults(uow, user_id, note.deck_id),
+            labels=self._importance_label_map(uow, user_id),
+        )
+
+    def _resolve_note_importance_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note: Note,
+    ) -> ImportanceResolution:
+        return resolve_importance(
+            None,
+            note.importance,
+            self._deck_chain_defaults(uow, user_id, note.deck_id),
+            labels=self._importance_label_map(uow, user_id),
+        )
+
+    def resolve_card_importance(
         self,
         user_id: UserId,
         card_id: UUID,
-        priority: int,
-    ) -> int:
-        _validate_priority(priority)
+    ) -> ImportanceResolution:
+        with self._uow() as uow:
+            return self._resolve_card_importance_in_uow(uow, user_id, card_id)
+
+    def get_card_importance(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+    ) -> ImportanceResolution:
+        return self.resolve_card_importance(user_id, card_id)
+
+    def set_card_importance(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        tier: int | None,
+    ) -> ImportanceResolution:
+        value = _validate_importance_tier(tier)
         now = self._clock.now_utc()
         with self._uow() as uow:
+            self._require_card(uow, user_id, card_id)
             definition = uow.card_definitions.find_active_by_fsrs_card(
                 user_id,
                 CardId(card_id),
             )
             if definition is None:
                 raise CardDefinitionNotFound(card_id)
-            uow.priorities.set(user_id, CardId(card_id), priority, now=now)
+            if value is None:
+                uow.importances.clear_card(user_id, CardId(card_id))
+            else:
+                uow.importances.set_card(
+                    user_id,
+                    CardId(card_id),
+                    value,
+                    now=now,
+                )
+            resolution = self._resolve_card_importance_in_uow(
+                uow,
+                user_id,
+                card_id,
+            )
             uow.commit()
-            return priority
+            return resolution
 
-    def get_priority_labels(self, user_id: UserId) -> Sequence[PriorityLabel]:
-        with self._uow() as uow:
-            labels = tuple(uow.priorities.labels(user_id))
-            return labels or DEFAULT_PRIORITY_LABELS
-
-    def save_priority_labels(
+    def resolve_note_importance(
         self,
         user_id: UserId,
-        labels: Sequence[PriorityLabel],
-    ) -> Sequence[PriorityLabel]:
-        priorities = {label.priority for label in labels}
-        if priorities != {1, 2, 3, 4, 5} or len(labels) != 5:
-            raise InvalidPriorityLabels()
+        note_id: UUID,
+    ) -> ImportanceResolution:
+        with self._uow() as uow:
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                raise NoteNotFound(note_id)
+            return self._resolve_note_importance_in_uow(uow, user_id, note)
+
+    def get_note_importance(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+    ) -> ImportanceResolution:
+        return self.resolve_note_importance(user_id, note_id)
+
+    def set_note_importance(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+        tier: int | None,
+    ) -> ImportanceResolution:
+        value = _validate_importance_tier(tier)
+        with self._uow() as uow:
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                raise NoteNotFound(note_id)
+            if value is None:
+                uow.importances.clear_note(user_id, note_id)
+                note = replace(note, importance=None)
+            else:
+                uow.importances.set_note(user_id, note_id, value)
+                note = replace(note, importance=value)
+            resolution = self._resolve_note_importance_in_uow(
+                uow,
+                user_id,
+                note,
+            )
+            uow.commit()
+            return resolution
+
+    def get_importance_labels(self, user_id: UserId) -> Sequence[ImportanceLabel]:
+        with self._uow() as uow:
+            labels = tuple(uow.importances.labels(user_id))
+            return labels or DEFAULT_IMPORTANCE_LABELS
+
+    def save_importance_labels(
+        self,
+        user_id: UserId,
+        labels: Sequence[ImportanceLabel],
+    ) -> Sequence[ImportanceLabel]:
+        by_tier = {label.tier: label for label in labels}
+        if set(by_tier) != {1, 2, 3} or len(labels) != 3:
+            raise InvalidImportanceLabels()
+        try:
+            for label in labels:
+                validate_tenths(label.value_tenths)
+        except ValueError as error:
+            raise InvalidImportanceLabels(str(error)) from error
+        if not (
+            by_tier[1].value_tenths
+            > by_tier[2].value_tenths
+            > by_tier[3].value_tenths
+        ):
+            raise InvalidImportanceLabels(
+                "Importance values must satisfy a > b > c"
+            )
         now = self._clock.now_utc()
         with self._uow() as uow:
-            uow.priorities.save_labels(user_id, labels, now=now)
+            uow.importances.save_labels(user_id, labels, now=now)
             uow.commit()
-        return tuple(sorted(labels, key=lambda label: label.priority))
+        return tuple(sorted(labels, key=lambda label: label.tier))
 
     # -- retention ---------------------------------------------------------
 
@@ -4480,16 +4652,17 @@ class ContentService:
             uow.commit()
         return self.resolve_card_retention(user_id, card_id)
 
-    def card_branch_weights(
+    def card_branch_importance(
         self,
         user_id: UserId,
         root_deck_id: UUID,
         card_ids: Sequence[UUID],
     ) -> dict[UUID, int]:
-        """Return the first-level branch weight under ``root_deck_id`` per card.
+        """Return the first-level branch importance under ``root_deck_id``.
 
-        Cards directly in the root, or outside its subtree, get the neutral 50.
-        The selected deck's own weight is deliberately not used.
+        Values are in tenths (1-99). Cards directly in the root, or outside its
+        subtree, get the neutral 50. The selected deck's own value is
+        deliberately not used.
         """
 
         with self._uow() as uow:
@@ -4509,7 +4682,7 @@ class ContentService:
                     if deck is None:
                         break
                     if deck.parent_id == root_deck_id:
-                        weight = deck.priority_weight
+                        weight = deck.branch_importance_tenths
                         break
                     if deck.id == root_deck_id:
                         weight = 50
@@ -5981,7 +6154,7 @@ class ContentService:
                 due_day.value,
                 (due_day.value - today.value).days,
                 int(card.state),
-                uow.priorities.get(user_id, card.id),
+                self._resolve_card_importance_in_uow(uow, user_id, card_id).tier,
             )
 
     def set_note_marked(

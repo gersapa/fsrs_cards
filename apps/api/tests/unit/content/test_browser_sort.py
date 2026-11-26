@@ -46,7 +46,7 @@ def row(index: int, **overrides: object) -> BrowserRow:
         lapses=1,
         stability=10.0,
         difficulty=5.0,
-        priority=3,
+        importance=3,
         flag=2,
         suspended=False,
         buried=False,
@@ -64,7 +64,7 @@ def row(index: int, **overrides: object) -> BrowserRow:
         first_review_day=NOW.date(),
         review_count=3,
         postponed_count=1,
-        priority_average=3.0,
+        importance_average=3.0,
         time_average_seconds=1.5,
         retrievability=0.8,
         days_until_due=0,
@@ -158,7 +158,7 @@ def test_due_keeps_the_timestamp_but_puts_new_cards_last() -> None:
 
 @pytest.mark.parametrize(
     "sort",
-    ["retention", "priority", "state", "added", "edited", "none"],
+    ["retention", "importance", "state", "added", "edited", "none"],
 )
 def test_real_zeros_and_always_present_sorts_are_not_missing(sort: str) -> None:
     assert not is_missing(
@@ -167,7 +167,7 @@ def test_real_zeros_and_always_present_sorts_are_not_missing(sort: str) -> None:
             interval_days=0.0,
             stability=0.0,
             state=0,
-            priority=0,
+            importance=3,
             retention=0.0,
             days_until_due=0,
             time_average_seconds=0.0,
@@ -217,6 +217,16 @@ def test_relevance_keeps_rank_primary_and_blank_last_within_rank() -> None:
             assert rows == [first_present, first_blank, second_present]
         else:
             assert rows == [second_present, first_present, first_blank]
+
+
+def test_importance_sorts_by_the_note_average() -> None:
+    low = row(1, importance_average=3.0)
+    high = row(2, importance_average=1.0)
+    rows = [low, high]
+    sort_browser_rows(rows, "importance", "asc")
+    assert rows == [high, low]
+    sort_browser_rows(rows, "importance", "desc")
+    assert rows == [low, high]
 
 
 def test_missing_block_is_last_across_several_rows() -> None:

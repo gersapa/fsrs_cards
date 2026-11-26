@@ -317,7 +317,7 @@ test("the browser starts with the metric columns and a header chooser", async ({
   for (const name of [
     "Sort Field",
     "Decks",
-    "Priority",
+    "Importance",
     "Desired Retention",
     "Next Repetition (Due)",
     "Interval",
@@ -472,45 +472,45 @@ test("the Due column switches between date and days without changing width", asy
   }
 });
 
-test("the Priority column switches between labels and numbers without changing width", async ({
+test("the Importance column switches between labels and values without changing width", async ({
   page,
   request,
 }) => {
   const { deckName } = await seed(request);
   const browse = await openBrowse(page, deckName);
-  const priorityHeader = browse.getByRole("columnheader", {
-    name: "Priority",
+  const importanceHeader = browse.getByRole("columnheader", {
+    name: "Importance",
     exact: true,
   });
-  const widthBefore = (await priorityHeader.boundingBox())!.width;
-  const priorityIndex = await browse
+  const widthBefore = (await importanceHeader.boundingBox())!.width;
+  const importanceIndex = await browse
     .getByRole("columnheader")
     .evaluateAll((nodes) =>
       nodes.findIndex(
-        (node) => node.getAttribute("aria-label") === "Priority",
+        (node) => node.getAttribute("aria-label") === "Importance",
       ),
     );
-  expect(priorityIndex).toBeGreaterThanOrEqual(0);
+  expect(importanceIndex).toBeGreaterThanOrEqual(0);
   const firstCell = browse
     .locator("tbody tr")
     .first()
     .locator("td")
-    .nth(priorityIndex);
-  await expect(firstCell).toHaveText("Normal");
+    .nth(importanceIndex);
+  await expect(firstCell).toHaveText("Testable");
 
-  await priorityHeader.click({ button: "right" });
+  await importanceHeader.click({ button: "right" });
   const chooser = page.getByTestId("browse-column-menu");
   await expect(
-    chooser.getByRole("menuitemradio", { name: "Priority.labels" }),
+    chooser.getByRole("menuitemradio", { name: "Importance.labels" }),
   ).toHaveAttribute("aria-checked", "true");
   await chooser
-    .getByRole("menuitemradio", { name: "Priority.numbers" })
+    .getByRole("menuitemradio", { name: "Importance.values" })
     .click();
   await page.keyboard.press("Escape");
-  await expect(firstCell).toHaveText("3");
-  // Numbers reuse the label-mode measurement, so the width does not move.
+  await expect(firstCell).toHaveText("2");
+  // Values reuse the label-mode measurement, so the width does not move.
   expect(
-    Math.abs((await priorityHeader.boundingBox())!.width - widthBefore),
+    Math.abs((await importanceHeader.boundingBox())!.width - widthBefore),
   ).toBeLessThanOrEqual(1);
 
   // The choice survives a reload.
@@ -519,21 +519,21 @@ test("the Priority column switches between labels and numbers without changing w
     .locator("tbody tr")
     .first()
     .locator("td")
-    .nth(priorityIndex);
-  await expect(reloadedCell).toHaveText("3");
+    .nth(importanceIndex);
+  await expect(reloadedCell).toHaveText("2");
   await reloaded
-    .getByRole("columnheader", { name: "Priority", exact: true })
+    .getByRole("columnheader", { name: "Importance", exact: true })
     .click({ button: "right" });
   const reloadedChooser = page.getByTestId("browse-column-menu");
   await expect(
-    reloadedChooser.getByRole("menuitemradio", { name: "Priority.numbers" }),
+    reloadedChooser.getByRole("menuitemradio", { name: "Importance.values" }),
   ).toHaveAttribute("aria-checked", "true");
 
   await reloadedChooser
-    .getByRole("menuitemradio", { name: "Priority.labels" })
+    .getByRole("menuitemradio", { name: "Importance.labels" })
     .click();
   await page.keyboard.press("Escape");
-  await expect(reloadedCell).toHaveText("Normal");
+  await expect(reloadedCell).toHaveText("Testable");
 });
 
 test("column widths drag, persist, and reset", async ({ page, request }) => {

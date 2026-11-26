@@ -10,7 +10,7 @@ date: "2026-11-13"
 A **note type** presents a note's content through one or more **templates**. Each
 template creates one **card type** — the presentation shape you review, such as Forward,
 Reverse, Cloze, or Multiple Choice. A **card** is one repetition unit of a card type, and
-it owns its repetition data: memory state, review history, priority, retention, flags,
+it owns its repetition data: memory state, review history, importance, retention, flags,
 burial, and suspension.
 
 Content is rendered from the note's current field values through the template; it is not

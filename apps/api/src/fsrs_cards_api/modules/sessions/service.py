@@ -18,6 +18,11 @@ from fsrs_core.kernel.study_day import StudyDay
 
 from fsrs_cards_api.modules.content.daily_limits import resolve_deck_limits
 from fsrs_cards_api.modules.content.errors import DeckNotFound
+from fsrs_cards_api.modules.content.importance import (
+    DEFAULT_IMPORTANCE_LABELS,
+    ImportanceResolution,
+    resolve_importance,
+)
 from fsrs_cards_api.modules.content.models import CardFilter, Deck
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.shared.generation import library_generation
@@ -75,7 +80,7 @@ _QUEUE_FETCH_LIMIT = 10_000
 class _PlanInputs:
     card_ids: frozenset[CardId]
     excluded_ids: frozenset[UUID]
-    branch_weights: Mapping[UUID, int]
+    branch_importance: Mapping[UUID, int]
 
 
 @dataclass(slots=True)
@@ -101,19 +106,34 @@ class _ReplanNoOp(Exception):
         self.reason = reason
 
 
-def _with_branch_weights(
+_TIER_DEFAULT_VALUES: dict[int, float] = {
+    label.tier: float(label.value_tenths) for label in DEFAULT_IMPORTANCE_LABELS
+}
+
+
+def _with_importance_values(
     candidates: Sequence[QueueCandidate],
-    branch_weights: Mapping[UUID, int],
+    branch_importance: Mapping[UUID, int],
 ) -> list[QueueCandidate]:
-    return [
-        replace(
-            candidate,
-            weight=float(
-                candidate.priority * branch_weights.get(candidate.card.id, 50)
-            ),
+    """Set each candidate's ordering weight from its resolved value.
+
+    A single-deck scope composes the card value with the first-level branch
+    importance (``value × branch / 50``); every other scope uses the card value
+    alone. The root deck's own branch importance is never used: cards directly
+    in it resolve to the neutral 50 in ``card_branch_importance``.
+    """
+    weighted: list[QueueCandidate] = []
+    for candidate in candidates:
+        value = candidate.importance_value
+        base = (
+            float(value)
+            if value is not None
+            else _TIER_DEFAULT_VALUES.get(candidate.importance_tier, 20.0)
         )
-        for candidate in candidates
-    ]
+        branch = branch_importance.get(candidate.card.id)
+        weight = base if branch is None else base * branch / 50.0
+        weighted.append(replace(candidate, weight=weight))
+    return weighted
 
 
 def _review_due_before(calendar: StudyCalendar, day: StudyDay) -> datetime:
@@ -212,15 +232,16 @@ class SessionService:
         excluded_ids = suspended_ids | self._content.buried_card_ids(
             user_id, tuple(scope_ids)
         )
-        branch_weights: dict[UUID, int] = {}
+        branch_importance: dict[UUID, int] = {}
         if (
             len(scope.deck_ids) == 1
             and scope.tag is None
             and scope.group_id is None
+            and scope.rsd is None
             and not scope.card_ids
             and not scope.query
         ):
-            branch_weights = self._content.card_branch_weights(
+            branch_importance = self._content.card_branch_importance(
                 user_id,
                 scope.deck_ids[0],
                 tuple(scope_ids),
@@ -228,8 +249,67 @@ class SessionService:
         return _PlanInputs(
             card_ids=frozenset(scope_ids),
             excluded_ids=frozenset(excluded_ids),
-            branch_weights=branch_weights,
+            branch_importance=branch_importance,
         )
+
+    @staticmethod
+    def _resolve_importances(
+        uow: SessionUnitOfWork,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+    ) -> dict[UUID, ImportanceResolution]:
+        """Resolve each card's tier and ordering value in one open unit of work.
+
+        The three label values are loaded once; resolution then follows the
+        content precedence: explicit card tier > note tier > nearest deck
+        default > c.
+        """
+        wanted = tuple(dict.fromkeys(CardId(card_id) for card_id in card_ids))
+        if not wanted:
+            return {}
+        labels = {label.tier: label for label in uow.importances.labels(user_id)}
+        for default in DEFAULT_IMPORTANCE_LABELS:
+            labels.setdefault(default.tier, default)
+        definitions = uow.card_definitions.list_active_for_card_ids(
+            user_id,
+            wanted,
+        )
+        notes = {
+            note.id: note
+            for note in uow.notes.get_many(
+                user_id,
+                tuple({definition.note_id for definition in definitions}),
+            )
+        }
+        decks = {deck.id: deck for deck in uow.decks.list_for_user(user_id)}
+        card_tiers = uow.importances.get_many(user_id, wanted)
+
+        def deck_chain(deck_id: UUID) -> tuple[int | None, ...]:
+            values: list[int | None] = []
+            current: UUID | None = deck_id
+            seen: set[UUID] = set()
+            while current is not None and current not in seen:
+                seen.add(current)
+                deck = decks.get(current)
+                if deck is None:
+                    break
+                values.append(deck.default_importance_tier)
+                current = deck.parent_id
+            return tuple(values)
+
+        resolutions: dict[UUID, ImportanceResolution] = {}
+        for definition in definitions:
+            note = notes.get(definition.note_id)
+            resolutions[definition.fsrs_card_id] = resolve_importance(
+                card_tiers.get(definition.fsrs_card_id),
+                None if note is None else note.importance,
+                deck_chain(note.deck_id) if note is not None else (),
+                labels=labels,
+            )
+        fallback = resolve_importance(None, None, (), labels=labels)
+        for card_id in wanted:
+            resolutions.setdefault(card_id, fallback)
+        return resolutions
 
     def _deck_budgets(
         self,
@@ -370,20 +450,22 @@ class SessionService:
                 picked.append((card, category))
                 if new_left is not None:
                     new_left -= 1
-        priorities = uow.priorities.get_many(
+        importances = self._resolve_importances(
+            uow,
             user_id,
             [card.id for card, _category in picked],
         )
-        return _with_branch_weights(
+        return _with_importance_values(
             [
                 QueueCandidate(
                     card=card,
                     category=category,
-                    priority=priorities[card.id],
+                    importance_tier=importances[card.id].tier,
+                    importance_value=importances[card.id].value_tenths,
                 )
                 for card, category in picked
             ],
-            inputs.branch_weights,
+            inputs.branch_importance,
         )
 
     def _plan(
@@ -434,26 +516,32 @@ class SessionService:
                     and card.id not in inputs.excluded_ids
                     and ahead_eligible(card, now, horizon_end)
                 ]
-                ahead_candidates = order_ahead(
+                importances = self._resolve_importances(
+                    uow,
+                    user_id,
+                    [card.id for card in eligible],
+                )
+                ahead_candidates = _with_importance_values(
                     [
                         QueueCandidate(
                             card=card,
                             category="review",
-                            priority=uow.priorities.get(user_id, card.id),
+                            importance_tier=importances[card.id].tier,
+                            importance_value=importances[card.id].value_tenths,
                             source_kind="ahead",
                         )
                         for card in eligible
                     ],
+                    inputs.branch_importance,
+                )
+                ahead_candidates = order_ahead(
+                    ahead_candidates,
                     settings,
                     seed,
                     calendar.tz,
                 )
                 if ahead_target_count is not None:
                     ahead_candidates = ahead_candidates[:ahead_target_count]
-                ahead_candidates = _with_branch_weights(
-                    ahead_candidates,
-                    inputs.branch_weights,
-                )
             return candidates, ahead_candidates, day
 
     def stream_candidates(
@@ -520,7 +608,17 @@ class SessionService:
                 ReviewStreamItem(
                     card=candidate.card,
                     content=content,
-                    priority=candidate.priority,
+                    importance_tier=candidate.importance_tier,
+                    importance_value=(
+                        int(candidate.importance_value)
+                        if candidate.importance_value is not None
+                        else int(
+                            _TIER_DEFAULT_VALUES.get(
+                                candidate.importance_tier,
+                                20.0,
+                            )
+                        )
+                    ),
                     category=candidate.category,
                 )
             )
@@ -613,6 +711,11 @@ class SessionService:
                 else ()
             )
             by_id = {card.id: card for card in cards}
+            importances = self._resolve_importances(
+                uow,
+                user_id,
+                [card.id for card in cards],
+            )
             candidates: list[QueueCandidate] = []
             for card_id in queue.card_ids:
                 card = by_id.get(card_id)
@@ -630,11 +733,14 @@ class SessionService:
                     if card.state in (State.LEARNING, State.RELEARNING)
                     else "review"
                 )
+                resolution = importances[card.id]
                 candidates.append(
                     QueueCandidate(
                         card=card,
                         category=category,
-                        priority=uow.priorities.get(user_id, card.id),
+                        importance_tier=resolution.tier,
+                        importance_value=resolution.value_tenths,
+                        weight=float(resolution.value_tenths),
                         source_kind="optimizer",
                     )
                 )
@@ -1138,6 +1244,16 @@ class SessionService:
             allowed_states = {State.REVIEW, State.LEARNING, State.RELEARNING}
             if command.scope.include_new:
                 allowed_states.add(State.NEW)
+            eligible = [
+                card
+                for card in cards
+                if card.state in allowed_states and card.id not in excluded_ids
+            ]
+            importances = self._resolve_importances(
+                uow,
+                user_id,
+                [card.id for card in eligible],
+            )
             candidates = [
                 QueueCandidate(
                     card=card,
@@ -1148,11 +1264,11 @@ class SessionService:
                         if card.state in (State.LEARNING, State.RELEARNING)
                         else "review"
                     ),
-                    priority=uow.priorities.get(user_id, card.id),
+                    importance_tier=importances[card.id].tier,
+                    importance_value=importances[card.id].value_tenths,
                     source_kind="filtered",
                 )
-                for card in cards
-                if card.state in allowed_states and card.id not in excluded_ids
+                for card in eligible
             ]
         if not candidates:
             raise EmptySessionScope()
@@ -1481,11 +1597,19 @@ class SessionService:
                 for cards in learning_by_bucket.values()
                 for card in cards
             ]
+            weighted_cards = [*selected_review, *learning_cards]
+            importances = self._resolve_importances(
+                uow,
+                user_id,
+                [card.id for card in weighted_cards],
+            )
             review_candidates = [
                 QueueCandidate(
                     card=card,
                     category="review",
-                    priority=uow.priorities.get(user_id, card.id),
+                    importance_tier=importances[card.id].tier,
+                    importance_value=importances[card.id].value_tenths,
+                    weight=float(importances[card.id].value_tenths),
                     source_kind="weighted",
                 )
                 for card in selected_review
@@ -1494,7 +1618,9 @@ class SessionService:
                 QueueCandidate(
                     card=card,
                     category="learning",
-                    priority=uow.priorities.get(user_id, card.id),
+                    importance_tier=importances[card.id].tier,
+                    importance_value=importances[card.id].value_tenths,
+                    weight=float(importances[card.id].value_tenths),
                     source_kind="weighted",
                 )
                 for card in learning_cards
@@ -1564,12 +1690,23 @@ class SessionService:
                                 [],
                             )[:count]
                         )
+                ahead_importances = self._resolve_importances(
+                    uow,
+                    user_id,
+                    [card.id for card in selected_ahead],
+                )
                 ahead_candidates = order_ahead(
                     [
                         QueueCandidate(
                             card=card,
                             category="review",
-                            priority=uow.priorities.get(user_id, card.id),
+                            importance_tier=ahead_importances[card.id].tier,
+                            importance_value=(
+                                ahead_importances[card.id].value_tenths
+                            ),
+                            weight=float(
+                                ahead_importances[card.id].value_tenths
+                            ),
                             source_kind="ahead",
                         )
                         for card in selected_ahead
@@ -1739,9 +1876,11 @@ class SessionService:
                 if scope_ids
                 else ()
             )
-            priorities = {
-                card.id: uow.priorities.get(user_id, card.id) for card in cards
-            }
+            importances = self._resolve_importances(
+                uow,
+                user_id,
+                [card.id for card in cards],
+            )
         if not cards:
             raise EmptySessionScope()
 
@@ -1865,7 +2004,9 @@ class SessionService:
             QueueCandidate(
                 card=card,
                 category="review",
-                priority=priorities.get(card.id, 3),
+                importance_tier=importances[card.id].tier,
+                importance_value=importances[card.id].value_tenths,
+                weight=float(importances[card.id].value_tenths),
                 source_kind="filtered",
             )
             for card in selected_review
@@ -1874,7 +2015,9 @@ class SessionService:
             QueueCandidate(
                 card=card,
                 category="learning",
-                priority=priorities.get(card.id, 3),
+                importance_tier=importances[card.id].tier,
+                importance_value=importances[card.id].value_tenths,
+                weight=float(importances[card.id].value_tenths),
                 source_kind="filtered",
             )
             for card in learning_cards
@@ -2094,7 +2237,11 @@ class SessionService:
                 card.id: card
                 for card in uow.session_cards.get_many(user_id, item_card_ids)
             }
-            priorities = uow.priorities.get_many(user_id, list(cards))
+            importances = self._resolve_importances(
+                uow,
+                user_id,
+                list(cards),
+            )
             counts = uow.session_items.counts(user_id, session_id)
         contents = self._content.card_contents(user_id, tuple(cards))
         queue_items: list[SessionQueueItem] = []
@@ -2103,12 +2250,16 @@ class SessionService:
             content = contents.get(item.card_id)
             if card is None or content is None:
                 continue
+            resolution = importances.get(item.card_id)
             queue_items.append(
                 SessionQueueItem(
                     item=item,
                     card=card,
                     content=content,
-                    priority=priorities.get(item.card_id, 3),
+                    importance_tier=resolution.tier if resolution else 3,
+                    importance_value=(
+                        resolution.value_tenths if resolution else 20
+                    ),
                 )
             )
         state = SessionState(
@@ -2148,10 +2299,12 @@ class SessionService:
             card = uow.cards.get(user_id, card_key)
             session = uow.sessions.get(user_id, session_id)
             counts = uow.session_items.counts(user_id, session_id)
-            priority = (
-                uow.priorities.get(user_id, card_key)
+            resolution = (
+                self._resolve_importances(uow, user_id, (card_key,)).get(
+                    card_key
+                )
                 if card is not None
-                else 3
+                else None
             )
         if item is None or card is None or session is None:
             return self.get_session_state(user_id, session_id)
@@ -2162,7 +2315,8 @@ class SessionService:
             item=item,
             card=card,
             content=content,
-            priority=priority,
+            importance_tier=resolution.tier if resolution else 3,
+            importance_value=resolution.value_tenths if resolution else 20,
         )
         found = False
         items: list[SessionQueueItem] = []
@@ -2244,6 +2398,21 @@ class SessionService:
             )
         )
         buried_ids = self._content.buried_card_ids(user_id, ahead_scope_ids)
+        branch_importance: dict[UUID, int] = {}
+        if (
+            session.mode != "weighted"
+            and len(scope.deck_ids) == 1
+            and scope.tag is None
+            and scope.group_id is None
+            and not scope.card_ids
+            and not scope.query
+            and scope_ids
+        ):
+            branch_importance = self._content.card_branch_importance(
+                user_id,
+                scope.deck_ids[0],
+                tuple(scope_ids),
+            )
         with self._uow() as uow:
             session = uow.sessions.get(user_id, session_id)
             if session is None:
@@ -2260,12 +2429,29 @@ class SessionService:
             horizon_end = local_day_end(now, horizon_days, calendar.tz)
             ahead: list[QueueCandidate] = []
 
-            def candidate(card: Card) -> QueueCandidate:
-                return QueueCandidate(
-                    card=card,
-                    category="review",
-                    priority=uow.priorities.get(user_id, card.id),
-                    source_kind="ahead",
+            def candidates_for(
+                selected_cards: Sequence[Card],
+                branch: Mapping[UUID, int],
+            ) -> list[QueueCandidate]:
+                importances = self._resolve_importances(
+                    uow,
+                    user_id,
+                    [card.id for card in selected_cards],
+                )
+                return _with_importance_values(
+                    [
+                        QueueCandidate(
+                            card=card,
+                            category="review",
+                            importance_tier=importances[card.id].tier,
+                            importance_value=(
+                                importances[card.id].value_tenths
+                            ),
+                            source_kind="ahead",
+                        )
+                        for card in selected_cards
+                    ],
+                    branch,
                 )
 
             if session.mode == "weighted":
@@ -2336,7 +2522,7 @@ class SessionService:
                             )[:count]
                         )
                 ahead = order_ahead(
-                    [candidate(card) for card in selected],
+                    candidates_for(selected, {}),
                     session.settings,
                     session.seed,
                     calendar.tz,
@@ -2354,7 +2540,7 @@ class SessionService:
                     and ahead_eligible(card, now, horizon_end)
                 ]
                 ahead = order_ahead(
-                    [candidate(card) for card in eligible],
+                    candidates_for(eligible, branch_importance),
                     session.settings,
                     session.seed,
                     calendar.tz,

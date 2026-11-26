@@ -8,7 +8,7 @@ exactly the same way by Python.
 Rows with no value always sort below rows that have one, in both directions.
 Zero is only "no value" where the column's zero is the default for an
 unstudied card (Rep, Rev, Lap, Pos) or means "no flag". Real zeros (Due today,
-Priority, Interval, Stability, Time average) keep their place. Due is special:
+Importance, Interval, Stability, Time average) keep their place. Due is special:
 a new card (state 0) has no scheduled due — its stored instant is only the
 creation time — so new cards sort last in both directions while every other
 card keeps the raw due order.
@@ -66,7 +66,7 @@ RSD_SORTS = frozenset({"ascending_rsd", "descending_rsd"})
 NEVER_MISSING_SORTS = frozenset(
     {
         "retention",
-        "priority",
+        "importance",
         "state",
         "added",
         "edited",
@@ -189,8 +189,8 @@ def browser_value_key(row: Any, sort: str) -> Any:
         return (_number(row.stability), *tie)
     if sort == "rsd":
         return (_number(getattr(row, "rsd", None)), *tie)
-    if sort == "priority":
-        return (row.priority_average, *tie)
+    if sort == "importance":
+        return (row.importance_average, *tie)
     if sort == "flag":
         return (row.flag, *tie)
     if sort == "added":

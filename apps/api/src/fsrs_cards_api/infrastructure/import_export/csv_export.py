@@ -1,7 +1,7 @@
 """CSV/TSV export in the Q&A and fields-only formats.
 
 The Q&A format writes one row per note: the note type's fields, then the note GUID
-(optional), tags, priority, and retention, preceded by a ``#`` header block. The
+(optional), tags, importance, and retention, preceded by a ``#`` header block. The
 fields-only format writes raw field columns for another SRS. Scheduling is a Library
 JSON concern.
 """
@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import io
 from collections.abc import Collection, Mapping, Sequence
+from typing import Any
 from uuid import UUID
 
 from fsrs_core.domain.card import Card
@@ -25,7 +26,6 @@ from fsrs_cards_api.infrastructure.content.mappers import (
 )
 from fsrs_cards_api.infrastructure.content.models import (
     card_definitions,
-    card_priorities,
     card_templates,
     decks,
     note_tags,
@@ -36,6 +36,7 @@ from fsrs_cards_api.infrastructure.content.models import (
 )
 from fsrs_cards_api.infrastructure.fsrs_adapter.mappers import card_from_row
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards
+from fsrs_cards_api.modules.content.importance import resolve_importance
 from fsrs_cards_api.modules.content.models import CardDefinition
 from fsrs_cards_api.modules.content.multiple_choice import (
     choice_letter,
@@ -49,11 +50,11 @@ from fsrs_cards_api.modules.import_export.errors import InvalidCsvRequest
 from fsrs_cards_api.modules.import_export.tag_list import format_tag_list
 
 
-def _deck_paths(
+def _deck_data(
     session: Session,
     user_id: UserId,
     deck_ids: set[UUID],
-) -> dict[UUID, str]:
+) -> tuple[dict[UUID, str], dict[UUID, Any]]:
     rows = session.execute(
         select(decks).where(decks.c.user_id == user_id)
     ).mappings().all()
@@ -72,7 +73,29 @@ def _deck_paths(
             current = deck.parent_id
         return "::".join(reversed(parts))
 
-    return {deck_id: path_for(deck_id) for deck_id in deck_ids}
+    return {deck_id: path_for(deck_id) for deck_id in deck_ids}, by_id
+
+
+def _default_chain(by_id: Mapping[UUID, Any], deck_id: UUID) -> list[int | None]:
+    chain: list[int | None] = []
+    seen: set[UUID] = set()
+    current: UUID | None = deck_id
+    while current is not None and current not in seen:
+        deck = by_id.get(current)
+        if deck is None:
+            break
+        chain.append(deck.default_importance_tier)
+        seen.add(current)
+        current = deck.parent_id
+    return chain
+
+
+def _importance_letter(note: Any, by_id: Mapping[UUID, Any]) -> str:
+    return resolve_importance(
+        None,
+        note.importance,
+        _default_chain(by_id, note.deck_id),
+    ).tier_letter
 
 
 def _field_names(
@@ -159,7 +182,7 @@ def export_csv(
     )
 
     deck_ids = {row["deck_id"] for row in note_rows}
-    paths = _deck_paths(session, user_id, deck_ids)
+    paths, decks_by_id = _deck_data(session, user_id, deck_ids)
 
     tags_map: dict[UUID, list[str]] = {}
     if note_rows:
@@ -214,14 +237,6 @@ def export_csv(
         ).mappings():
             card = card_from_row(row)
             fsrs_cards[card.id] = card
-    priorities = {
-        row[0]: row[1]
-        for row in session.execute(
-            select(card_priorities.c.card_id, card_priorities.c.priority).where(
-                card_priorities.c.user_id == user_id
-            )
-        ).all()
-    }
 
     choice_names: dict[UUID, list[str]] = {}
     if note_type_ids:
@@ -300,7 +315,7 @@ def export_csv(
         field_count = len(field_names)
         guid_column = field_count + 1 if include_guid else None
         tags_column = field_count + (2 if include_guid else 1)
-        priority_column = field_count + (3 if include_guid else 2)
+        importance_column = field_count + (3 if include_guid else 2)
         retention_column = field_count + (4 if include_guid else 3)
         header_lines = [f"#separator:{delimiter_label(delimiter)}"]
         if qa_type:
@@ -312,7 +327,7 @@ def export_csv(
         header_lines.extend(
             [
                 f"#tags column:{tags_column}",
-                f"#priority column:{priority_column}",
+                f"#importance column:{importance_column}",
                 f"#retention column:{retention_column}",
             ]
         )
@@ -321,7 +336,7 @@ def export_csv(
         header = list(field_names)
         if include_guid:
             header.append("note_guid")
-        header.extend(["tags", "priority", "retention"])
+        header.extend(["tags", "importance", "retention"])
         writer.writerow(header)
         for row in note_rows:
             note = note_from_row(row, str(row["key"]))
@@ -330,7 +345,6 @@ def export_csv(
                 for definition in definitions.get(note.id, [])
                 if definition.fsrs_card_id in fsrs_cards
             ]
-            first_card = note_cards[0] if note_cards else None
             values = [
                 field_value(row["note_type_id"], name, note.fields)
                 for name in field_names
@@ -340,7 +354,7 @@ def export_csv(
             values.extend(
                 [
                     format_tag_list(tags_map.get(note.id, [])),
-                    str(priorities.get(first_card.id, 3) if first_card else 3),
+                    _importance_letter(note, decks_by_id),
                     _retention_value(note_cards),
                 ]
             )

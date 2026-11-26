@@ -1,6 +1,6 @@
 """Deterministic session ordering and seeded randomization (ADR 0012/0017).
 
-Randomization changes order only. The selected set, priority bands, and daily
+Randomization changes order only. The selected set, importance bands, and daily
 allowances are computed before this module runs.
 """
 
@@ -14,13 +14,27 @@ from datetime import datetime
 from fsrs_core.kernel.ids import CardId, UserId
 from fsrs_core.kernel.study_day import StudyDay
 
+from fsrs_cards_api.modules.content.importance import DEFAULT_IMPORTANCE_LABELS
+
 from .models import QueueCandidate, SessionSettings
 
+_TIER_DEFAULT_VALUES: dict[int, float] = {
+    label.tier: float(label.value_tenths) for label in DEFAULT_IMPORTANCE_LABELS
+}
 
-def _priority(candidate: QueueCandidate) -> float:
+
+def _effective_importance(candidate: QueueCandidate) -> float:
+    """The ordering value: branch weight, resolved value, then tier default.
+
+    Service-built candidates always carry an ``importance_value`` (and usually
+    a composed ``weight``). The tier default keeps direct unit-test candidates
+    expressive; production ordering never falls through to it.
+    """
     if candidate.weight is not None:
         return candidate.weight
-    return float(candidate.priority * 50)
+    if candidate.importance_value is not None:
+        return float(candidate.importance_value)
+    return _TIER_DEFAULT_VALUES.get(candidate.importance_tier, 20.0)
 
 
 def _time_key(candidate: QueueCandidate) -> datetime:
@@ -40,11 +54,11 @@ def strict_key(
     *,
     due_first: bool,
 ) -> tuple[float, datetime, CardId] | tuple[datetime, float, CardId]:
-    # Higher effective weight sorts first.
-    priority_key = -_priority(candidate)
+    # Higher effective importance sorts first.
+    importance_key = -_effective_importance(candidate)
     if due_first:
-        return (_time_key(candidate), priority_key, _id_key(candidate))
-    return (priority_key, _time_key(candidate), _id_key(candidate))
+        return (_time_key(candidate), importance_key, _id_key(candidate))
+    return (importance_key, _time_key(candidate), _id_key(candidate))
 
 
 def _within_band(
@@ -53,10 +67,10 @@ def _within_band(
 ) -> list[QueueCandidate]:
     bands: dict[float, list[QueueCandidate]] = {}
     for item in items:
-        bands.setdefault(_priority(item), []).append(item)
+        bands.setdefault(_effective_importance(item), []).append(item)
     ordered: list[QueueCandidate] = []
-    for priority in sorted(bands, reverse=True):
-        band = bands[priority]
+    for importance in sorted(bands, reverse=True):
+        band = bands[importance]
         rng.shuffle(band)
         ordered.extend(band)
     return ordered
@@ -113,7 +127,7 @@ def order_candidates(
         (candidate for candidate in candidates if candidate.category == "learning"),
         key=lambda candidate: (
             candidate.card.due,
-            -_priority(candidate),
+            -_effective_importance(candidate),
             candidate.card.id,
         ),
     )

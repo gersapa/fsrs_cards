@@ -60,15 +60,13 @@ function context(patch: Partial<BrowseMenuContext> = {}): BrowseMenuContext {
     direction: "asc",
     columns: DEFAULT_VISIBLE_COLUMNS,
     savedSearches: [],
-    priorityLabels: [
-      { priority: 1, label: "Very low" },
-      { priority: 2, label: "Low" },
-      { priority: 3, label: "Normal" },
-      { priority: 4, label: "High" },
-      { priority: 5, label: "Very high" },
+    importanceLabels: [
+      { tier: "a", label: "Vital", value: 9 },
+      { tier: "b", label: "High-Yield", value: 5 },
+      { tier: "c", label: "Testable", value: 2 },
     ],
     retentionOptions: [0.8, 0.85, 0.9],
-    activePriority: 3,
+    activeImportance: "b",
     activeRetention: null,
     hasFocusRow: true,
     focusAtStart: false,
@@ -150,13 +148,14 @@ describe("browse menu model", () => {
     expect(findItem(notes, "note-edit-panel")).toMatchObject({ disabled: true });
     expect(findItem(notes, "note-copy")).toMatchObject({ disabled: true });
     const cards = entriesOf("cards", many);
-    expect(findItem(cards, "priority")).toMatchObject({ disabled: true });
+    // Importance is a bulk action, so a multi-card selection stays enabled.
+    expect(findItem(cards, "importance")).toMatchObject({ disabled: false });
     expect(findItem(cards, "retention")).toMatchObject({ disabled: true });
     expect(findItem(cards, "card-info")).toMatchObject({ disabled: true });
 
     const single = context({ cardCount: 1, noteCount: 1 });
     expect(
-      findItem(entriesOf("cards", single), "priority"),
+      findItem(entriesOf("cards", single), "importance"),
     ).toMatchObject({ disabled: false });
     expect(
       findItem(entriesOf("notes", single), "note-copy"),
@@ -240,7 +239,9 @@ describe("browse menu model", () => {
     const cards = entriesOf("cards", match);
     // Every match row carries its due state, so rescheduling stays available.
     expect(findItem(cards, "reschedule")).toMatchObject({ disabled: false });
-    expect(findItem(cards, "priority")).toMatchObject({ disabled: true });
+    expect(findItem(cards, "importance")).toMatchObject({
+      disabled: false,
+    });
     expect(findItem(cards, "retention")).toMatchObject({ disabled: true });
     expect(findItem(cards, "card-info")).toMatchObject({ disabled: true });
     expect(findItem(cards, "suspend-toggle")).toMatchObject({
@@ -395,7 +396,7 @@ describe("browse menu model", () => {
     });
   });
 
-  it("builds the flag, priority, retention, column, sort, saved, and export submenus", () => {
+  it("builds the flag, importance, retention, column, sort, saved, and export submenus", () => {
     const flags = buildSubmenuEntries("flags", context({ commonFlag: 2 }));
     const checkedFlags = flags.filter(
       (entry) => entry.kind === "item" && entry.checked,
@@ -408,18 +409,19 @@ describe("browse menu model", () => {
       mixed.some((entry) => entry.kind === "item" && entry.checked),
     ).toBe(false);
 
-    const priority = buildSubmenuEntries(
-      "priority",
-      context({ activePriority: 4 }),
+    const importance = buildSubmenuEntries(
+      "importance",
+      context({ activeImportance: "b" }),
     );
-    expect(itemIds(priority)).toEqual([
-      "priority:5",
-      "priority:4",
-      "priority:3",
-      "priority:2",
-      "priority:1",
+    expect(itemIds(importance)).toEqual([
+      "importance:a",
+      "importance:b",
+      "importance:c",
+      "importance:clear",
     ]);
-    expect(findItem(priority, "priority:4")).toMatchObject({ checked: true });
+    expect(findItem(importance, "importance:b")).toMatchObject({
+      checked: true,
+    });
 
     const retention = buildSubmenuEntries(
       "retention",

@@ -28,13 +28,14 @@ from fsrs_cards_api.infrastructure.content.models import (
     card_burials,
     card_definitions,
     card_flags,
-    card_priorities,
+    card_importance,
     card_schedule_changes,
     card_suspensions,
     card_templates,
     decks,
     group_members,
     groups,
+    importance_labels,
     note_options,
     note_tags,
     note_type_fields,
@@ -43,7 +44,6 @@ from fsrs_cards_api.infrastructure.content.models import (
     notes,
     preset_optimizations,
     preset_options,
-    priority_labels,
     retention_options,
     review_rating_keys,
     suggestion_settings,
@@ -118,8 +118,8 @@ _DIRECT_TABLES = {
     "note_options": note_options,
     "cards": cards,
     "card_definitions": card_definitions,
-    "card_priorities": card_priorities,
-    "priority_labels": priority_labels,
+    "card_importance": card_importance,
+    "importance_labels": importance_labels,
     "review_logs": review_logs,
     "card_flags": card_flags,
     "card_suspensions": card_suspensions,
@@ -488,7 +488,7 @@ _SECTION_FILTERS: dict[str, tuple[str, str]] = {
     "preset_options": ("preset_id", "preset_ids"),
     "preset_optimizations": ("preset_id", "preset_ids"),
     "tags": ("tag_id", "tag_ids"),
-    "card_priorities": ("card_id", "card_ids"),
+    "card_importance": ("card_id", "card_ids"),
     "review_logs": ("card_id", "card_ids"),
     "card_flags": ("card_id", "card_ids"),
     "card_suspensions": ("card_id", "card_ids"),
@@ -806,7 +806,8 @@ def _deck_rows(
         if mode == "fresh" and fresh_plan is not None:
             data["preset_id"] = fresh_plan.preset_id
             data["retention_override"] = None
-            data["priority_weight"] = 50
+            data["branch_importance_tenths"] = 50
+            data["default_importance_tier"] = None
         yield data
 
 

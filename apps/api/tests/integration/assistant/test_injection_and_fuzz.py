@@ -121,7 +121,7 @@ MALFORMED: list[tuple[str, dict[str, object]]] = [
                     "deck_id": str(uuid4()),
                     "note_type": "basic",
                     "fields": {"front": "Q", "back": "A"},
-                    "priority": 99,
+                    "importance_tier": 99,
                 }
             ],
         },

@@ -71,7 +71,7 @@ describe("createFsrsCardsClient", () => {
       note_type: "basic",
       deck_id: "deck-1",
       fields: { front: "Q", back: "A" },
-      priority: 3,
+      importance_tier: "c",
     });
 
     expect(note.note_id).toBe("note-1");
@@ -84,7 +84,7 @@ describe("createFsrsCardsClient", () => {
           note_type: "basic",
           deck_id: "deck-1",
           fields: { front: "Q", back: "A" },
-          priority: 3,
+          importance_tier: "c",
         }),
       }),
     );
@@ -768,7 +768,7 @@ describe("createFsrsCardsClient", () => {
       field_columns: [0, 1],
       existing_notes: "update",
       match_scope: "notetype",
-      default_priority: 3,
+      default_importance: "c",
       single_transaction: true,
     });
     expect(report.added).toBe(2);
@@ -784,7 +784,7 @@ describe("createFsrsCardsClient", () => {
           field_columns: [0, 1],
           existing_notes: "update",
           match_scope: "notetype",
-          default_priority: 3,
+          default_importance: "c",
           single_transaction: true,
         }),
       }),

@@ -14,6 +14,26 @@
   background: var(--surface-0);
 }
 
+/* Presentation modes never change the saved dock layout. Focus lifts the
+   mounted pane over the shell; Theater renders the same pane inside a
+   borderless floating window. The z-index values stay below the command palette
+   and floating dialogs, and rely on Dockview's normal group chain not creating
+   a stacking context. */
+.focusSurface {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  z-index: var(--z-review-surface, 95);
+}
+
+.theaterScrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-review-scrim, 90);
+  background: var(--scrim-strong, rgb(0 0 0 / 72%));
+}
+
 .header {
   display: flex;
   flex: 0 0 auto;
@@ -93,6 +113,14 @@
   color: var(--text-secondary);
 }
 
+/* The scrolling review content sits above the one fixed action slot. */
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .main {
   display: flex;
   flex: 1;
@@ -124,7 +152,7 @@
   overflow: auto;
 }
 
-/* The no-session card centers its message; the footer carries Start a session. */
+/* The no-session card centers its message. */
 .emptyBody {
   display: flex;
   height: 100%;
@@ -132,51 +160,6 @@
   justify-content: center;
   padding: 16px;
   text-align: center;
-}
-
-/* Show answer (front) and the four ratings (back) close the card at its
-   bottom edge instead of floating mid-card. */
-.cardFooter {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 8px;
-  align-items: flex-end;
-  padding-top: 12px;
-  margin-top: 16px;
-  border-top: 1px solid var(--border);
-}
-
-/* The front keeps the button only as wide as its label and centers it in the
-   bar; the actions button still sits at the right edge. */
-.showAnswer {
-  flex: 0 0 auto;
-  padding: 10px 18px;
-  font-size: 13px;
-}
-
-.footerSpacer,
-.footerMenuWide {
-  flex: 1;
-  min-width: 0;
-}
-
-.footerMenu,
-.footerMenuWide {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-
-.footerMenu {
-  flex: 0 0 auto;
-}
-
-.footerMenuWide {
-  justify-content: flex-end;
-}
-
-.cardFooter .muted {
-  flex: 1;
 }
 
 .flagBadge {
@@ -413,7 +396,8 @@
 
 .ratings {
   display: grid;
-  flex: 1;
+  flex: 1 1 auto;
+  width: 100%;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   min-width: 0;
@@ -423,6 +407,9 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  justify-content: center;
+  min-width: 0;
+  min-height: var(--review-action-height, 56px);
   padding: 10px 8px;
   font-size: 13px;
   color: var(--text-primary);
@@ -430,6 +417,11 @@
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
+}
+
+.rating span,
+.rating small {
+  line-height: 1.2;
 }
 
 .rating small {
@@ -515,6 +507,53 @@
 .ghost:disabled {
   cursor: default;
   opacity: 0.55;
+}
+
+/* One fixed action slot: the rating row and the single primary button share
+   the same width and height, and the slot stays at the bottom of the review
+   content in the summary, front, answer, and graded-pause states. */
+.actionBar {
+  --review-action-height: 56px;
+  --review-rating-width: 100px;
+
+  display: flex;
+  flex: 0 0 auto;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.actionBarWithSidebar {
+  margin-right: calc(var(--review-sidebar-w) + var(--review-column-gap));
+}
+
+.actionPrimary {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: calc(4 * var(--review-rating-width) + 3 * 8px);
+  min-width: 0;
+  height: var(--review-action-height);
+}
+
+.actionButton {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 10px 18px;
+  font-size: 13px;
+}
+
+.actionTools {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  align-items: center;
 }
 
 .statsActive {

@@ -672,7 +672,9 @@ def _action_view(
     due = getattr(card, "due_at", None)
     return {
         "card_id": card_id,
-        "priority": int(action.get("priority", 1)),
+        "plan_order": int(
+            action.get("plan_order", action.get("priority", 1))
+        ),
         "estimated_marginal_gain": action.get("estimated_marginal_gain"),
         "due_at": None if due is None else due.isoformat(),
     }

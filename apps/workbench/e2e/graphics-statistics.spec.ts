@@ -61,7 +61,7 @@ async function seedReviewedCard(request: import("@playwright/test").APIRequestCo
       deck_id: deck.deck_id,
       fields: { front: "Statistics seed question", back: "Seed answer" },
       tags: ["stats-seed"],
-      priority: 3,
+      importance_tier: "c",
     },
   });
   expect(created.ok()).toBeTruthy();

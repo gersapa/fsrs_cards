@@ -26,7 +26,9 @@ export function BrowserPanel({ instance }: PanelProps) {
   const [categoryOrder, setCategoryOrder] =
     useState<SessionSettingsSchema["category_order"]>("learning_review_new");
   const [withinOrder, setWithinOrder] =
-    useState<SessionSettingsSchema["within_category_order"]>("priority_first");
+    useState<SessionSettingsSchema["within_category_order"]>(
+      "importance_first",
+    );
   const [randomization, setRandomization] =
     useState<SessionSettingsSchema["randomization_mode"]>("within_band");
   const [explorationPercent, setExplorationPercent] = useState(10);
@@ -495,7 +497,7 @@ export function BrowserPanel({ instance }: PanelProps) {
                 )
               }
             >
-              <option value="priority_first">Priority first</option>
+              <option value="importance_first">Importance first</option>
               <option value="due_first">Due first</option>
             </select>
           </label>
@@ -514,7 +516,7 @@ export function BrowserPanel({ instance }: PanelProps) {
                 )
               }
             >
-              <option value="off">Off (strict priority)</option>
+              <option value="off">Off (strict importance order)</option>
               <option value="within_band">Within-band shuffle</option>
               <option value="exploration">Exploration</option>
             </select>

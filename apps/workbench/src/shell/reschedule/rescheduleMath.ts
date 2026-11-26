@@ -13,8 +13,14 @@ export interface RescheduleCard {
   state: number;
   dueDay: string;
   daysUntilDue: number;
-  priority: number;
+  importanceTier: "a" | "b" | "c";
 }
+
+const IMPORTANCE_RANK: Record<RescheduleCard["importanceTier"], number> = {
+  a: 3,
+  b: 2,
+  c: 1,
+};
 
 export interface RescheduleBody {
   days?: number;
@@ -161,7 +167,7 @@ export function classifyReschedule(
 /**
  * Spread cards evenly across an inclusive range.
  *
- * Priority 5 first gets the earliest days; ties fall back to the earlier due
+ * Tier a first gets the earliest days; ties fall back to the earlier due
  * day and then card id for determinism. The first card lands on the range
  * start, the last on the range end, and the rest are spaced between them.
  */
@@ -172,8 +178,11 @@ export function spreadTargets(
 ): Map<string, number> {
   const days = Math.max(1, Math.trunc(rangeDays));
   const ordered = [...cards].sort((left, right) => {
-    if (left.priority !== right.priority) {
-      return right.priority - left.priority;
+    if (left.importanceTier !== right.importanceTier) {
+      return (
+        IMPORTANCE_RANK[right.importanceTier] -
+        IMPORTANCE_RANK[left.importanceTier]
+      );
     }
     if (left.dueDay !== right.dueDay) {
       return left.dueDay < right.dueDay ? -1 : 1;

@@ -12,12 +12,10 @@ import {
 } from "./cardActionsMenuModel";
 import styles from "./CardActionsMenu.module.css";
 
-const FALLBACK_PRIORITY_LABELS = [
-  { priority: 5, label: "Very high" },
-  { priority: 4, label: "High" },
-  { priority: 3, label: "Normal" },
-  { priority: 2, label: "Low" },
-  { priority: 1, label: "Very low" },
+const FALLBACK_IMPORTANCE_LABELS = [
+  { tier: "a" as const, label: "Vital", value: 9 },
+  { tier: "b" as const, label: "High-Yield", value: 5 },
+  { tier: "c" as const, label: "Testable", value: 2 },
 ];
 
 // Reminders for the future audio pipeline. The workbench has no playback or
@@ -38,8 +36,13 @@ export interface CardActionsMenuProps {
   suspended: boolean;
   noteSuspended: boolean;
   marked: boolean;
-  priority: number;
-  priorityLabels: Array<{ priority: number; label: string }>;
+  importanceTier: "a" | "b" | "c";
+  importanceOverridden: boolean;
+  importanceLabels: Array<{
+    tier: "a" | "b" | "c";
+    label: string;
+    value: number;
+  }>;
   retention: { retention: number; source: string } | null;
   retentionOptions: number[];
   busy: boolean;
@@ -65,12 +68,12 @@ export interface CardActionsMenuProps {
   onRewrite: () => void;
   onDeleteNote: () => void;
   onDeckOptions: (() => void) | null;
-  onPriority: (priority: number) => void;
+  onImportance: (tier: "a" | "b" | "c" | null) => void;
   onRetention: (retention: number | null) => void;
 }
 
 /** The Card tab's sub-views; the other tabs show their action list directly. */
-type View = "tab" | "priority" | "retention" | "assistant";
+type View = "tab" | "importance" | "retention" | "assistant";
 
 export function CardActionsMenu(props: CardActionsMenuProps) {
   const [open, setOpen] = useState(false);
@@ -163,11 +166,14 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
   }
 
   const rescheduleDisabled = props.cardState === 0;
-  const priorityEntries = props.priorityLabels.length
-    ? [...props.priorityLabels].sort(
-        (left, right) => right.priority - left.priority,
+  const importanceEntries = props.importanceLabels.length
+    ? [...props.importanceLabels].sort((left, right) =>
+        left.tier < right.tier ? -1 : left.tier > right.tier ? 1 : 0,
       )
-    : FALLBACK_PRIORITY_LABELS;
+    : FALLBACK_IMPORTANCE_LABELS;
+  const importanceCurrent = importanceEntries.find(
+    (entry) => entry.tier === props.importanceTier,
+  );
 
   return (
     <div className={styles.anchor} ref={rootRef}>
@@ -364,11 +370,13 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 <button
                   className={styles.item}
                   type="button"
-                  onClick={() => setView("priority")}
+                  onClick={() => setView("importance")}
                 >
-                  <span>Priority</span>
+                  <span>Importance</span>
                   <span className={styles.itemHint}>
-                    {props.priority}
+                    {importanceCurrent
+                      ? `${importanceCurrent.tier.toUpperCase()} · ${importanceCurrent.value.toFixed(1)}`
+                      : props.importanceTier.toUpperCase()}
                     <span className={styles.itemArrow} aria-hidden="true">
                       {" "}
                       ›
@@ -425,21 +433,40 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
               </div>
             ) : null}
 
-            {view === "priority" ? (
+            {view === "importance" ? (
               <div className={styles.panelContent}>
-                <p className={styles.sectionTitle}>Priority</p>
-                <div role="radiogroup" aria-label="Priority">
-                  {priorityEntries.map((entry) => (
+                <p className={styles.sectionTitle}>Importance</p>
+                <div role="radiogroup" aria-label="Importance">
+                  <button
+                    className={styles.item}
+                    type="button"
+                    role="radio"
+                    aria-checked={!props.importanceOverridden}
+                    onClick={() => run(() => props.onImportance(null))}
+                  >
+                    <span>Use note importance</span>
+                    <span className={styles.itemHint}>
+                      {props.importanceOverridden ? "inherit" : "current"}
+                    </span>
+                  </button>
+                  {importanceEntries.map((entry) => (
                     <button
-                      key={entry.priority}
+                      key={entry.tier}
                       className={styles.item}
                       type="button"
                       role="radio"
-                      aria-checked={props.priority === entry.priority}
-                      onClick={() => run(() => props.onPriority(entry.priority))}
+                      aria-checked={
+                        props.importanceOverridden &&
+                        props.importanceTier === entry.tier
+                      }
+                      onClick={() => run(() => props.onImportance(entry.tier))}
                     >
-                      <span>{entry.label}</span>
-                      <span className={styles.itemHint}>{entry.priority}</span>
+                      <span>
+                        {entry.tier.toUpperCase()} — {entry.label}
+                      </span>
+                      <span className={styles.itemHint}>
+                        {entry.value.toFixed(1)}
+                      </span>
                     </button>
                   ))}
                 </div>

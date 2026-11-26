@@ -239,7 +239,7 @@ test("the settings panel edits real settings", async ({ page }) => {
   await expect(page.getByTestId("settings-panel")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Study calendar" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Presets", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Priority labels" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Importance labels" })).toBeVisible();
 });
 
 test("the weighted panel validates an empty deck scope", async ({ page, request }) => {

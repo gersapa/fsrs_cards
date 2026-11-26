@@ -50,6 +50,7 @@ MENU_TOPICS: dict[str, str] = {
     "panels/browse/BrowseMenuBar.tsx": "browse",
     "panels/browse/BrowseColumnMenu.tsx": "browse",
     "panels/review/CardActionsMenu.tsx": "review",
+    "panels/review/ReviewPanel.tsx": "review",
     "shell/ContextualSidebar.tsx": "decks",
     "shell/deckTree/DeckTreeProvider.tsx": "decks",
     "panels/quickSearch/QuickSearchPanel.tsx": "browse",

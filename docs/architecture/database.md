@@ -328,9 +328,9 @@ custom note types are `note_types` rows owned by one profile (ADR 0030).
 | Browser panel | `browser_settings` (one row per user; `editor_open` default false). Missing rows use the service default; not exported. Dock and size stay browser-local. |
 | Note types | `note_types` (`user_id` NULL for built-ins, `sort_field_ordinal`, `allows_multiple_correct`, `quick_add`), `note_type_fields` (name, type, required, description, font, size, and the five field flags), `card_templates` (render spec JSON, soft-deletable templates), `note_type_user_prefs` (per-user name/LaTeX overrides, hidden flag, multi-answer and quick-add overrides). |
 | Authoring | `notes` (versioned `fields` JSON; a stable `guid` unique per user — UUID v7 for new notes; a canonical SHA-256 `content_hash` and master `revision`; Multiple Choice uses `front`, `choice_1…choice_12`, `correct`), `note_options` (a synchronized mirror for Multiple Choice, one row per non-empty choice field with an immutable number-based position), `card_definitions` (the card's content binding: note + template + ordinal, linked to its FSRS card; `notes` and `card_definitions` carry nullable `deleted_reason` and `deletion_batch_id` for the content Recycle Bin, and both have a `(user_id, deleted_at)` index), `tags` (normalized full names; `::` encodes tag hierarchy; `name` is `String(512)` and `name_fold` is `Text`; a tag is at most 512 characters, a note at most 1,000 tags and 64 KiB of tags), `note_tags`. Migration `0044_long_note_tags` (schema 42) widened both tag columns. |
-| Taxonomy | `decks` (self-referencing hierarchy via `parent_id`, single-segment `name`, `position` for sibling order, preset, nullable retention override, deck priority weight 0–100 default 50, nullable `new_per_day`/`reviews_per_day` overrides, soft delete). Notes always point at a real deck; the tree root is grouping only. The UI resolves `Parent::Child` input paths into parent rows. |
+| Taxonomy | `decks` (self-referencing hierarchy via `parent_id`, single-segment `name`, `position` for sibling order, preset, nullable retention override, branch importance in integer tenths 10–99 (1.0–9.9) default 50, nullable `default_importance_tier` 1–3 inherited from the nearest ancestor, nullable `new_per_day`/`reviews_per_day` overrides, soft delete). Notes always point at a real deck; the tree root is grouping only. The UI resolves `Parent::Child` input paths into parent rows. |
 | Deck daily limits | `decks.new_per_day` / `decks.reviews_per_day` are persistent overrides (NULL = inherit the deck's preset). `deck_daily_limits_today` stores ephemeral per-deck caps keyed by `(user_id, deck_id, study_day)` with nullable new/review values; rows are ignored after the day advances and are not exported. The deck's preset is `decks.preset_id`, which may differ from an individual card's preset. |
-| Priority | `card_priorities` (1–5, default 3), `priority_labels`. |
+| Importance | `importance_labels` (one row per `(user_id, tier)` with label up to 40 characters and value in integer tenths 1–99; checks for tier 1–3, value, and non-empty label; defaults Vital 90, High-Yield 50, Testable 20), `card_importance` (explicit card overrides only; PK `(user_id, card_id)`, tier 1–3), `notes.importance` (nullable tier 1–3), `decks.default_importance_tier` (nullable tier 1–3). |
 | Retention scopes | `groups` (versioned filter JSON, kind `dynamic`/`snapshot`, retention override), `group_members`. |
 | Weighted review | `weight_profiles`, `weight_profile_decks` (integer tenths 0–1000). |
 | Assistant proposals | `assistant_proposal_batches` (user, client request id, kind, status, title, source provider/model, timestamps), `assistant_proposal_items` (ordinal, kind, status, target note/deck/note-type ids, payload, validation, before/result JSON, content hash), `assistant_proposal_events` (insert-only audit: event, item, actor detail, timestamp). Migration `0023_assistant_proposals`; the AI Inbox reads these tables, and approval applies notes through the content service in the same transaction. Tag proposals reuse the same tables: the item payload carries the resolved note ids, mode, and uniform tags; approval writes tags, hashes, and revisions in one transaction and stores before/after tag maps for undo. |
@@ -339,15 +339,16 @@ custom note types are `note_types` rows owned by one profile (ADR 0030).
 | Preset optimization | `preset_optimizations` (append-only audit: preset versions before/after, review and card counts, duration, old and new 21-parameter vectors, time). Migration `0009_preset_optimization`. |
 | Preset options | `preset_options` (versioned leech threshold/action, timer and auto-advance settings, and the five display-order values). Migration `0010_preset_options_and_suspensions`. |
 | Suspension | `card_suspensions` (user + card key, reason `manual`/`leech`, suspended time). Suspended cards are excluded from normal, weighted, and ahead queues. Migration `0010`. |
-| Deck priority | `decks.priority_weight` (0–100, default 50); used only for single-deck scope ordering as the first-level branch multiplier. Migration `0011_deck_priority_weight`. |
+| Branch importance | `decks.branch_importance_tenths` (integer tenths 10–99, i.e. 1.0–9.9, default 50; renamed from `priority_weight` by migration `0057_importance_tiers`); used only for single-deck scope ordering as the first-level branch multiplier. Migration `0011_deck_priority_weight` originally added the 0–100 column. |
 
 Rules enforced by the module:
 
 - Note creation generates every card the note type's templates call for (template-driven
   since ADR 0030: Basic 1, Basic (and reversed) 2, Basic (optional reversed) 1 or 2
   depending on `add_reverse`, Cloze one per authored ordinal, Multiple Choice 1) and
-  commits note, options, tags, card definitions, FSRS cards, and default priorities in
-  one transaction.
+  commits note, options, tags, card definitions, and FSRS cards in one transaction. A
+  note tier or deck default is resolved at read time; explicit per-card overrides are
+  written to `card_importance`.
 - Editing fields, options, or tags never changes FSRS memory state. A deck move updates
   each card's `preset_id` (scheduling configuration) but keeps due/stability/difficulty.
 - Editing cloze text reconciles cards by ordinal: retained ordinals keep their FSRS card,
@@ -378,7 +379,7 @@ Rules enforced by the module:
   stored (ADR 0050, ADR 0128); the label before the letters is template text, and
   `explanation` is an ordinary field. Legacy custom MC types still allow 2–8 options with
   the old free-position allocator.
-- The default preset, deck, settings row, and priority labels are created lazily by
+- The default preset, deck, settings row, and importance labels are created lazily by
   `ContentService.ensure_defaults` on the first content request.
 
 
@@ -403,7 +404,8 @@ Rules enforced by the module:
   counts; learning/relearning cards bypass them. Session-level limit overrides are
   optional. Soft-deleted content is excluded through active card definitions.
 - Ordering and seeded randomization are pure functions (`modules/sessions/queue.py`);
-  the selected set never changes. Priority 5 sorts before 1; learning stays first.
+  the selected set never changes. Tier a (highest importance) sorts first; learning stays
+  first.
 - A review submission uses a session-aware UnitOfWork whose commit hook marks the item
   `reviewed`, links the review log, and ends the session as `completed` when no planned
   items remain. The hook runs in the same transaction as the card update and log append.
@@ -564,14 +566,15 @@ request body only, never in a table. No schema change is required: the main sche
   source-column indices aligned with the row's note type; a per-row note-type column and deck
   column resolve the target, and missing deck paths are created inside the same unit of work.
   Six special columns are excluded from field numbering: note type, deck, tags, GUID,
-  priority, and retention. The note-type cell carries the display name; resolution accepts a
+  importance, and retention. The note-type cell carries the display name; resolution accepts a
   key or name, and an old generated key is resolved by its base key or normalized display
   name (including an `(imported)` copy). An unknown note type is a row error, so the rest of
   the file still imports and the failed rows keep the type label. Header names only suggest
   the mapping; the request sends column indices. Optional `#key:value` lines declare the
   separator (Tab or Pipe), note type, deck, tags, columns, HTML, and special-column numbers.
   Tag lists use commas; a tag containing a comma, quote, or line break is double-quoted with
-  internal quotes doubled, and `::` nesting is literal. Priority is 1–5; retention accepts
+  internal quotes doubled, and `::` nesting is literal. Importance accepts a tier letter
+  (`a`/`b`/`c`), a configured label, or 1–3, and a blank cell inherits; retention accepts
   `90`, `90%`, or `0.90`. Existing notes are Update, Preserve (the former `ignore`), or
   Duplicate; in Duplicate mode an existing supplied GUID is skipped and a new note gets a
   fresh GUID. Files are UTF-8/BOM tolerant with comments, RFC-style quoting, Tab/Pipe
@@ -588,17 +591,21 @@ request body only, never in a table. No schema change is required: the main sche
   `GET /v1/import/reports/{id}/log.csv` serves the full log with columns
   `row, action, note_id, guid, note_type, deck, code, message`. Archive and container imports
   also carry format/mode/media/source counts for the summary.
-- **Library JSON** (`format: "fsrs-cards"`, `format_version: 2`) is the full portable document
+- **Library JSON** (`format: "fsrs-cards"`, `format_version: 3`) is the full portable document
   and remains an API-only contract: note types by key, note-type prefs, decks by path, notes
-  by GUID, cards and review logs with per-card priority/retention, groups, weight profiles,
-  sessions, and settings. Notes and card definitions carry optional `deleted_reason` and
+  by GUID, cards and review logs, per-card `card_importance` and global `importance_labels`,
+  groups, weight profiles, sessions, and settings. Deck rows carry
+  `branch_importance_tenths` and `default_importance_tier`; note rows carry `importance`.
+  Notes and card definitions carry optional `deleted_reason` and
   `deletion_batch_id`, so a restore keeps content Recycle Bin membership. **Restore** requires
   an empty content library, preserves scheduling and history, validates notes against their
   note types and cards/logs against `fsrs_core`, and is one transaction. **Merge** creates
   missing custom note types and deck paths, generates fresh cards, and ignores scheduling,
   history, sessions, groups, profiles, settings, and presets with a warning. The old
-  `format_version: 1` payload is rejected. The UI no longer offers Library JSON import or
-  export; automation and the assistant record workflow still use the routes.
+  `format_version: 1` payload is rejected; v2 and v3 are read. A v2 payload's old priority
+  values are discarded, resetting those cards to tier c; a v3 note with no `importance`
+  field inherits. The UI no longer offers Library JSON
+  import or export; automation and the assistant record workflow still use the routes.
 - **Identity:** `notes.guid` is a non-null string, unique per user. New application notes use
   a UUID v7 (canonical text, `modules/content/identifiers.py`); importer-supplied and legacy
   GUIDs are preserved. Import matches a supplied GUID first (authoritative, same note type,
@@ -611,7 +618,7 @@ request body only, never in a table. No schema change is required: the main sche
   existing supplied GUID. A changed first field in a GUID-less file becomes a new note.
 - **Versions:** `notes.revision` starts at 1 and increments only when the canonical
   `notes.content_hash` changes. The hash is SHA-256 over a versioned allowlist: note type key,
-  fields sorted by name with NFC values, and sorted normalized tags. Deck, priority, retention,
+  fields sorted by name with NFC values, and sorted normalized tags. Deck, importance, retention,
   card state, and review history are excluded. Library JSON carries `note_guid`, `revision`,
   and `content_hash`; the notes table carries `note_guid`; the cards table and the import log
   carry neither. A stale base revision with different content is a row error. See ADR 0053
@@ -625,7 +632,9 @@ request body only, never in a table. No schema change is required: the main sche
   rewritten from `asset:<container-path>` to `media:<uuid>`.
 - **Full collection archive (`.fsz`, ADR 0151):** a ZIP with `manifest.json`, a `sections/`
   folder holding one JSON array per user-owned table (large tables chunked), and a
-  content-addressed `media/<sha256>.<ext>` folder. `full` mode carries every non-secret
+  content-addressed `media/<sha256>.<ext>` folder. `ARCHIVE_FORMAT_VERSION` is **3**; v1/v2
+  archives stay readable, but their old priority values are discarded and the affected cards
+  reset to tier c with a reported count. A v3 note with no importance field inherits. `full` mode carries every non-secret
   table: the Library JSON content plus card flags/suspensions/burials/schedule changes,
   preset options and optimization history, retention/rating/browser/suggestion preferences,
   presentations, and assistant proposal history. It keeps soft-deleted
@@ -646,14 +655,17 @@ request body only, never in a table. No schema change is required: the main sche
   A deck scope selects the subtree or exact deck, its ancestors, and empty subdecks; a notes
   scope selects an explicit note set. Only active notes, cards, and decks travel. The scoped
   dependency closure follows Library JSON scope rules, including note types/prefs, decks,
-  presets, tags, cards, logs, options, priorities, card actions, and presentations; groups,
+  presets, tags, cards, logs, options, importances, card actions, and presentations; groups,
   weight profiles, sessions, and assistant batches travel only when every referenced
   card/note/deck is in scope, otherwise they are omitted with a warning. `full` keeps
   scheduling/history; `fresh` uses the fresh subset with new cards and defaults.
   `POST /v1/export/fszd` and the matching inspect/import routes reuse the `.fsz` progress
   registry, caps, restore/merge transaction, and media dedupe.
-- **UWorld container (`.fszc` v2, ADR 0157):** a ZIP with `manifest.json`, `note_type.json`,
-  `records/*.json`, and `media/*`. The manifest requires `qbank_id` and `year` (a four-digit
+- **UWorld container (`.fszc` v3, ADR 0157):** a ZIP with `manifest.json`, `note_type.json`,
+  `records/*.json`, and `media/*`. `FSZC_FORMAT_VERSION` is **3**; a v2 container stays
+  readable but its old `priority` is discarded and the card resets to tier c (v1 is
+  rejected). A v3 record with no `importance` field inherits. The manifest
+  requires `qbank_id` and `year` (a four-digit
   string or integer, normalized to a string) and forbids `source_id`; a record carrying
   `source_id` is an error. Version 1 containers are rejected. `note_type.json` is the
   authoritative `.fsznt` document; import uses it by default with safe match-or-copy and
@@ -661,8 +673,8 @@ request body only, never in a table. No schema change is required: the main sche
   type. Matching compares the definition, not the display name, so a type stored earlier as
   `Name (imported)` is reused instead of copied again. Every record requires a UUID `guid` and a non-empty `question_id` field. Import adds
   `qbank::<id>` and `year::<year>` tags. `deck_path` is an optional import hint. The app
-  exports version 2 from exactly one Multiple Choice type: GUID, `question_id`, fields, tags,
-  priority/retention, the embedded note type, qbank/year, the deck hint, and referenced media.
+  exports version 3 from exactly one Multiple Choice type: GUID, `question_id`, fields, tags,
+  importance/retention, the embedded note type, qbank/year, the deck hint, and referenced media.
   The filename is `<qbank>_<year>_<YYYYMMDD>.fszc`. Optional tags are capped at 512
   characters per tag, 1,000 tags per note, and 64 KiB of tags per note. Source fill and
   replace-source work as before: a record value and an existing note value win unless Replace
@@ -694,11 +706,11 @@ request body only, never in a table. No schema change is required: the main sche
   note fields. `POST /v1/export/json` accepts a collection, deck (exact or subtree), search, or
   note GUID/ID scope; it keeps the selected active notes plus their dependency closure (used note
   types/prefs, decks and ancestors, referenced presets and the settings default, cards, logs,
-  options, priorities). Groups, weight profiles, and sessions are kept only when every member
+  options, importances). Groups, weight profiles, and sessions are kept only when every member
   card/deck is in scope. A non-collection payload carries a `scope` object; the collection GET is
   unchanged. The UI no longer calls it.
 - **Notes table export** (ADRs 0156, 0160): supports every scope and writes a visible header
-  plus `#separator`, `#html`, `#tags column`, `#guid column`, `#priority column`,
+  plus `#separator`, `#html`, `#tags column`, `#guid column`, `#importance column`,
   `#retention column`, `#note-type`, and `#deck` directives. Six optional special columns; a
   single note type uses real field names, mixed types use `Field 1`…`Field N` and force the
   note-type column. Tab is the default delimiter and Pipe is the alternative; tags use the
@@ -711,7 +723,7 @@ request body only, never in a table. No schema change is required: the main sche
   `POST /v1/export/cards-table` and `/summary`. It is presentation-only.
 - **Legacy CSV export:** `POST /v1/export/csv` remains during rollout for automation clients.
   `format: "qa"` writes one note type per file, fields in ordinal order, optional
-  `note_guid`, comma-separated tags, priority, and retention with a `#` header block;
+  `note_guid`, comma-separated tags, importance, and retention with a `#` header block;
   `"simple"` writes raw field columns. Fields are Tab (default) or Pipe. The UI no longer
   offers either block. The full-metadata format and its GET route were removed by ADR 0154.
 - **Note type file** (`.fsznt`, `format: "fsrs-cards-note-type"`, `format_version: 1`,
@@ -742,11 +754,12 @@ export; restore rebuilds them.
 - `decks.path_text`/`path_fold`, `card_templates.name_fold`, and `tags.name_fold`
   carry matching and sorting projections.
 - `browser_cards` stores one row per actionable card: card state and scheduling
-  values, priority/flag/suspension/burial, deck/type/template identity, note
+  values, resolved `importance_tier` and `importance_source`
+  (`card`/`note`/`deck`/`default`), flag/suspension/burial, deck/type/template identity, note
   fields and tags, the search/sort text, and fixed-length sort prefixes. The
   browser, sidebar counts, exports/assistant selections, and session query scopes
   read it; `infrastructure/content/browser_index.py` maintains it transactionally
-  from note, card, review, tag, flag, suspension, burial, priority, definition,
+  from note, card, review, tag, flag, suspension, burial, importance, definition,
   and note-type writes. Raw restore and `ContentService.rebuild_search_index`
   rebuild it. The Decks sidebar's per-deck New/Learn/Due counts do not use this
   projection: `deck_state_counts` reads `cards` with correlated `NOT EXISTS`
@@ -755,8 +768,9 @@ export; restore rebuilds them.
 - Since schema 32, `browser_cards` also carries the derived metric columns:
   note-type name/fold, resolved desired retention, current interval,
   first/last review instants and study days, review-phase count, duration
-  totals/count, note-average priority and its card breakdown, and the postponed
-  count. Review-derived values refresh from `SqlReviewLogRepository.add` because
+  totals/count, note-average importance and its per-card tier/source breakdown, and the
+  postponed count. The projection stores tiers, so label edits need no reindex. Review-derived
+  values refresh from `SqlReviewLogRepository.add` because
   the core review service saves the card before appending its log.
 - `card_schedule_changes` (schema 34) is an append-only event table for explicit
   postponements and advances, with a `kind` and direction; only `kind='postponed'`
@@ -858,10 +872,16 @@ nullable per-deck new/review limits, the `deck_daily_limits_today` table, and th
 `review_logs (user_id, study_day, state_before)` index, and bumps to **53** (ADR 0196).
 `0056_basic_back_front_side` rewrites the shared built-in basic back templates to start
 with `{{FrontSide}}` and bumps to **54** (ADR 0197).
+`0057_importance_tiers` creates `importance_labels`, drops `priority_labels`, adds
+`notes.importance`, replaces `card_priorities` with `card_importance` (resetting every card
+to tier c), renames `decks.priority_weight` to `branch_importance_tenths` with
+`max(10, min(99, old_value))` clamping (0 and 1–9 become 10, 100 becomes 99), adds
+clamping, adds `decks.default_importance_tier`, rebuilds the browser projection, and bumps
+to **55** (ADR 0202).
 Each downgrade reverses its changes and restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 53);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 55);
 that constant must be bumped with each schema version. The desktop fast path additionally
 compares `alembic_version.version_num` with `EXPECTED_ALEMBIC_REVISION`, so that constant
 must be bumped with **every** revision, including data-only ones that do not change the

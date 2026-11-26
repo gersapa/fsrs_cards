@@ -6,7 +6,9 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from fsrs_cards_api.modules.content.importance import INT_TO_TIER, validate_tier
 
 
 class CreateNoteProposalSchema(BaseModel):
@@ -14,8 +16,19 @@ class CreateNoteProposalSchema(BaseModel):
     note_type: str = Field(min_length=1, max_length=40)
     fields: dict[str, str]
     tags: list[str] = Field(default_factory=list)
-    priority: int = Field(default=3, ge=1, le=5)
+    importance_tier: Literal["a", "b", "c"] = "c"
     retention_override: float | None = Field(default=None, ge=0.80, le=0.97)
+
+    @field_validator("importance_tier", mode="before")
+    @classmethod
+    def _normalize_importance(cls, value: object) -> str:
+        """Accept a/b/c and the legacy 1-3 integer; default to c."""
+        if value is None or value == "":
+            return "c"
+        try:
+            return INT_TO_TIER[validate_tier(value)]  # type: ignore[arg-type]
+        except ValueError as exc:
+            raise ValueError(str(exc)) from exc
     label: str | None = Field(default=None, max_length=200)
 
 

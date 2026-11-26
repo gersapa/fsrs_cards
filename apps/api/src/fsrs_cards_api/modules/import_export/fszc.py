@@ -19,6 +19,7 @@ from uuid import UUID
 from fsrs_core.kernel.ids import UserId
 
 from fsrs_cards_api.modules.content.errors import InvalidNote, InvalidNoteType
+from fsrs_cards_api.modules.content.importance import validate_tier
 from fsrs_cards_api.modules.content.note_tags import normalize_note_tags
 from fsrs_cards_api.modules.content.note_type_definition import (
     NoteTypeDefinition,
@@ -60,7 +61,9 @@ from .progress import ProgressReporter
 from .set_manifest import SplitSet, parse_set_block
 
 FSZC_FORMAT = "fsrs-cards-container"
-FSZC_FORMAT_VERSION = 2
+FSZC_FORMAT_VERSION = 3
+# v2 records carry the retired card priority; it is read and reset to tier c.
+MIN_FSZC_FORMAT_VERSION = 2
 
 MAX_CONTAINER_BYTES = 4_000_000_000
 MAX_UNCOMPRESSED_BYTES = 6 * 1024 * 1024 * 1024
@@ -96,7 +99,9 @@ class ContainerRecord:
     guid: str | None = None
     source_id: str | None = None
     tags: tuple[str, ...] = ()
-    priority: int | None = None
+    # Explicit note importance tier (1-3); None inherits.
+    importance: int | None = None
+    importance_reset: bool = False
     retention: float | None = None
     revision: int | None = None
     content_hash: str | None = None
@@ -113,6 +118,7 @@ class ContainerRecordError:
 
 @dataclass(frozen=True, slots=True)
 class ContainerManifest:
+    format_version: int
     qbank_id: str
     year: str
     deck_path: str | None
@@ -276,7 +282,15 @@ def _parse_archive(archive: zipfile.ZipFile, size: int) -> ParsedContainer:
             payload = zip_guard.read_json(
                 archive, relative[name], MAX_RECORD_JSON_BYTES
             )
-            records.append(_record(index, name, payload, media_by_path))
+            records.append(
+                _record(
+                    index,
+                    name,
+                    payload,
+                    media_by_path,
+                    version=manifest.format_version,
+                )
+            )
         except ValueError as exc:
             record_errors.append(
                 ContainerRecordError(
@@ -347,7 +361,7 @@ def _manifest(payload: Any) -> ContainerManifest:
     version = payload.get("format_version")
     if not isinstance(version, int) or isinstance(version, bool):
         raise ContainerFormatError("manifest.json has no numeric format_version.")
-    if version < FSZC_FORMAT_VERSION:
+    if version < MIN_FSZC_FORMAT_VERSION:
         raise ContainerFormatError(
             f"Container format version {version} is no longer supported; "
             "re-create it with this version."
@@ -486,6 +500,7 @@ def _manifest(payload: Any) -> ContainerManifest:
     for key in sorted(set(payload) - known):
         warnings.append(f"Ignored unknown manifest key {key!r}.")
     return ContainerManifest(
+        format_version=version,
         qbank_id=qbank_id,
         year=year,
         deck_path=deck_path,
@@ -505,6 +520,8 @@ def _record(
     filename: str,
     payload: Any,
     media_by_path: Mapping[str, ContainerMedia],
+    *,
+    version: int,
 ) -> ContainerRecord:
     if not isinstance(payload, dict):
         raise ValueError("The record must be a JSON object.")
@@ -549,13 +566,27 @@ def _record(
     except InvalidNote as exc:
         raise ValueError(str(exc)) from exc
 
-    priority = payload.get("priority")
-    if priority is not None and (
-        not isinstance(priority, int)
-        or isinstance(priority, bool)
-        or not 1 <= priority <= 5
-    ):
-        raise ValueError("priority must be between 1 and 5.")
+    if version >= 3:
+        raw_importance = payload.get("importance")
+        importance = (
+            None
+            if raw_importance is None or raw_importance == ""
+            else validate_tier(raw_importance)
+        )
+        importance_reset = False
+    else:
+        priority = payload.get("priority")
+        if priority is not None and (
+            not isinstance(priority, int)
+            or isinstance(priority, bool)
+            or not 1 <= priority <= 5
+        ):
+            raise ValueError("priority must be between 1 and 5.")
+        # The v2 exporter omitted priority for inherited cards, so absence
+        # cannot mean inherit. Every v2 record resets to explicit c and is
+        # counted as a discarded priority.
+        importance = 3
+        importance_reset = True
     retention = payload.get("retention")
     if retention is not None and (
         not isinstance(retention, (int, float))
@@ -587,7 +618,8 @@ def _record(
         fields=fields,
         guid=guid,
         tags=tags,
-        priority=priority,
+        importance=importance,
+        importance_reset=importance_reset,
         retention=float(retention) if retention is not None else None,
         revision=revision,
         content_hash=content_hash,
@@ -674,7 +706,8 @@ def import_container(
                 "notes", total=container.record_count, processed=skipped
             )
         engine_report = ImportReport(cancelled=True)
-    else:
+    importance_reset = 0
+    if not cancelled:
         items: list[IncomingNote] = []
         for record, fields in valid:
             missing = [
@@ -713,13 +746,18 @@ def import_container(
                     fields=rewritten,
                     guid=record.guid,
                     tags=tags,
-                    priority=record.priority,
+                    importance=record.importance,
+                    # A missing v3 importance means "inherit", not "use the
+                    # import default"; v2 records already carry explicit c.
+                    default_importance=None,
                     retention=record.retention,
                     revision=record.revision,
                     content_hash=record.content_hash,
                     row=record.index,
                 )
             )
+            if record.importance_reset:
+                importance_reset += 1
 
         if progress is not None:
             progress.phase(
@@ -775,10 +813,12 @@ def import_container(
         source_replaced=engine_report.source_replaced,
         source_kept=engine_report.source_kept,
         source_missing=engine_report.source_missing,
+        importance_reset=importance_reset,
         cancelled=engine_report.cancelled,
     )
     counts = {
         "records": container.record_count,
+        "importance_reset": importance_reset,
         "media_imported": media_counts["created"],
         "media_reused": media_counts["reused"],
         "media_restored": media_counts["restored"],

@@ -1,9 +1,9 @@
-"""HTTP API for notes, decks, presets, priorities, groups, and weights."""
+"""HTTP API for notes, decks, presets, importance, groups, and weights."""
 
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response, status
@@ -15,13 +15,21 @@ from fsrs_cards_api.modules.content.browser_settings import (
     BrowserSettingsPatch,
 )
 from fsrs_cards_api.modules.content.daily_limits import DeckDailyLimits
-from fsrs_cards_api.modules.content.errors import InvalidSearch
+from fsrs_cards_api.modules.content.errors import (
+    InvalidImportanceLabels,
+    InvalidSearch,
+)
+from fsrs_cards_api.modules.content.importance import (
+    INT_TO_TIER,
+    TIER_TO_INT,
+)
 from fsrs_cards_api.modules.content.models import (
     BrowserPage,
     BrowserRow,
     CreateNoteCommand,
     Deck,
     Group,
+    ImportanceLabel,
     NoteOptionInput,
     NoteTypeFieldEdit,
     NoteTypeTemplateEdit,
@@ -30,15 +38,14 @@ from fsrs_cards_api.modules.content.models import (
     PresetOptimizationOutcome,
     PresetOptimizationStatus,
     PresetOptions,
-    PriorityLabel,
     UpdateNoteCommand,
     WeightProfile,
 )
 from fsrs_cards_api.modules.content.rsd import RsdCondition
 from fsrs_cards_api.modules.content.schemas import (
     BrowserCountsOut,
+    BrowserImportanceOut,
     BrowserPageOut,
-    BrowserPriorityOut,
     BrowserRowOut,
     BrowserSettingsOut,
     CardBulkFlagOut,
@@ -49,9 +56,8 @@ from fsrs_cards_api.modules.content.schemas import (
     CardFlagOut,
     CardFlagRestoreSchema,
     CardFlagUpdateSchema,
+    CardImportanceOut,
     CardOut,
-    CardPriorityOut,
-    CardPriorityUpdateSchema,
     CardRescheduleContextOut,
     CardRescheduleOut,
     CardRescheduleSchema,
@@ -70,6 +76,11 @@ from fsrs_cards_api.modules.content.schemas import (
     GroupMembersUpdateSchema,
     GroupOut,
     GroupUpdateSchema,
+    ImportanceLabelOut,
+    ImportanceLabelsUpdateSchema,
+    ImportanceSource,
+    ImportanceTier,
+    ImportanceUpdateSchema,
     NoteBulkDeckOut,
     NoteBulkTagsOut,
     NoteBulkUpdateOut,
@@ -77,6 +88,7 @@ from fsrs_cards_api.modules.content.schemas import (
     NoteDeckBulkUpdateSchema,
     NoteDeckChangeOut,
     NoteDeckRestoreSchema,
+    NoteImportanceOut,
     NoteMarkedUpdateSchema,
     NoteOptionOut,
     NoteOut,
@@ -101,8 +113,6 @@ from fsrs_cards_api.modules.content.schemas import (
     PresetOptionsUpdateSchema,
     PresetOut,
     PresetUpdateSchema,
-    PriorityLabelOut,
-    PriorityLabelsUpdateSchema,
     SettingsOut,
     SettingsUpdateSchema,
     SuggestionSettingsOut,
@@ -129,6 +139,22 @@ UserDep = LocalUserDep
 ServiceDep = Annotated[ContentService, Depends(_service)]
 
 
+def _tenths(value: float) -> int:
+    return int(round(value * 10))
+
+
+def _decimal(tenths: int) -> float:
+    return tenths / 10
+
+
+def _tier_letter(tier: int) -> ImportanceTier:
+    return INT_TO_TIER[tier]
+
+
+def _tier_int(tier: ImportanceTier | None) -> int | None:
+    return None if tier is None else TIER_TO_INT[tier]
+
+
 def _deck_out(deck: Deck) -> DeckOut:
     return DeckOut(
         deck_id=deck.id,
@@ -136,7 +162,12 @@ def _deck_out(deck: Deck) -> DeckOut:
         name=deck.name,
         preset_id=deck.preset_id,
         retention_override=deck.retention_override,
-        priority_weight=deck.priority_weight,
+        branch_importance=_decimal(deck.branch_importance_tenths),
+        default_importance_tier=(
+            None
+            if deck.default_importance_tier is None
+            else _tier_letter(deck.default_importance_tier)
+        ),
         new_per_day=deck.new_per_day,
         reviews_per_day=deck.reviews_per_day,
         position=deck.position,
@@ -195,7 +226,11 @@ def _note_out(view: NoteView) -> NoteOut:
                 card_id=card.card.id,
                 template=card.definition.template_key,
                 ordinal=card.definition.ordinal,
-                priority=card.priority,
+                importance_tier=_tier_letter(card.importance),
+                importance_source=cast(
+                    ImportanceSource,
+                    card.importance_source,
+                ),
                 state=int(card.card.state),
                 due=card.card.due,
                 reps=card.card.reps,
@@ -206,6 +241,11 @@ def _note_out(view: NoteView) -> NoteOut:
             )
             for card in view.cards
         ],
+        importance_tier=(
+            None
+            if view.note.importance is None
+            else _tier_letter(view.note.importance)
+        ),
         retention_override=common_retention,
         retention_mixed=len(overrides) > 1,
         created_at=view.note.created_at,
@@ -238,7 +278,10 @@ def _browser_row_out(row: BrowserRow) -> BrowserRowOut:
         lapses=row.lapses,
         stability=row.stability,
         difficulty=row.difficulty,
-        priority=row.priority,
+        importance_tier=_tier_letter(row.importance),
+        importance_source=cast(ImportanceSource, row.importance_source),
+        importance_value=_decimal(row.importance_value_tenths),
+        importance_label=row.importance_label,
         flag=row.flag,
         suspended=row.suspended,
         buried=row.buried,
@@ -255,14 +298,16 @@ def _browser_row_out(row: BrowserRow) -> BrowserRowOut:
         last_review_day=row.last_review_day,
         review_count=row.review_count,
         postponed_count=row.postponed_count,
-        priority_average=row.priority_average,
-        priority_breakdown=[
-            BrowserPriorityOut(
+        importance_average=row.importance_average,
+        importance_breakdown=[
+            BrowserImportanceOut(
                 template_name=item.template_name,
                 ordinal=item.ordinal,
-                priority=item.priority,
+                importance_tier=_tier_letter(item.tier),
+                importance_value=_decimal(item.value_tenths),
+                importance_label=item.label,
             )
-            for item in row.priority_breakdown
+            for item in row.importance_breakdown
         ],
         time_average_seconds=row.time_average_seconds,
         retrievability=row.retrievability,
@@ -425,8 +470,12 @@ def _weight_profile_out(profile: WeightProfile) -> WeightProfileOut:
     )
 
 
-def _priority_label_out(label: PriorityLabel) -> PriorityLabelOut:
-    return PriorityLabelOut(priority=label.priority, label=label.label)
+def _importance_label_out(label: ImportanceLabel) -> ImportanceLabelOut:
+    return ImportanceLabelOut(
+        tier=_tier_letter(label.tier),
+        label=label.label,
+        value=_decimal(label.value_tenths),
+    )
 
 
 # -- note types ------------------------------------------------------------
@@ -631,7 +680,8 @@ def create_deck(
         preset_id=payload.preset_id,
         parent_id=payload.parent_id,
         retention_override=payload.retention_override,
-        priority_weight=payload.priority_weight,
+        branch_importance_tenths=_tenths(payload.branch_importance),
+        default_importance_tier=_tier_int(payload.default_importance_tier),
         new_per_day=payload.new_per_day,
         reviews_per_day=payload.reviews_per_day,
         position=payload.position,
@@ -655,7 +705,15 @@ def update_deck(
         change_parent="parent_id" in payload.model_fields_set,
         retention_override=payload.retention_override,
         change_retention="retention_override" in payload.model_fields_set,
-        priority_weight=payload.priority_weight,
+        branch_importance_tenths=(
+            None
+            if payload.branch_importance is None
+            else _tenths(payload.branch_importance)
+        ),
+        default_importance_tier=_tier_int(payload.default_importance_tier),
+        change_default_importance_tier=(
+            "default_importance_tier" in payload.model_fields_set
+        ),
         new_per_day=payload.new_per_day,
         change_new_per_day="new_per_day" in payload.model_fields_set,
         reviews_per_day=payload.reviews_per_day,
@@ -828,7 +886,7 @@ def create_note(
             for option in payload.options
         ),
         tags=tuple(payload.tags),
-        priority=payload.priority,
+        importance_tier=_tier_int(payload.importance_tier),
         retention_override=payload.retention_override,
     )
     return _note_out(service.create_note(user, command))
@@ -863,7 +921,8 @@ def update_note(
         ),
         tags=tuple(payload.tags) if payload.tags is not None else None,
         deck_id=payload.deck_id,
-        priority=payload.priority,
+        importance_tier=_tier_int(payload.importance_tier),
+        change_importance=payload.change_importance,
         retention_override=payload.retention_override,
         change_retention="retention_override" in payload.model_fields_set,
     )
@@ -1124,33 +1183,41 @@ def update_settings(
     return _settings_out(service, user, settings)
 
 
-# -- priorities ------------------------------------------------------------
+# -- importance ------------------------------------------------------------
 
 
-@router.get("/priority-labels", response_model=list[PriorityLabelOut])
-def list_priority_labels(
+@router.get("/importance-labels", response_model=list[ImportanceLabelOut])
+def list_importance_labels(
     user: UserDep,
     service: ServiceDep,
-) -> list[PriorityLabelOut]:
+) -> list[ImportanceLabelOut]:
     return [
-        _priority_label_out(label)
-        for label in service.get_priority_labels(user)
+        _importance_label_out(label)
+        for label in service.get_importance_labels(user)
     ]
 
 
-@router.put("/priority-labels", response_model=list[PriorityLabelOut])
-def save_priority_labels(
-    payload: PriorityLabelsUpdateSchema,
+@router.put("/importance-labels", response_model=list[ImportanceLabelOut])
+def save_importance_labels(
+    payload: ImportanceLabelsUpdateSchema,
     user: UserDep,
     service: ServiceDep,
-) -> list[PriorityLabelOut]:
-    labels = [
-        PriorityLabel(priority=label.priority, label=label.label)
-        for label in payload.labels
-    ]
+) -> list[ImportanceLabelOut]:
+    try:
+        labels = [
+            ImportanceLabel(
+                tier=_tier_int(label.tier) or 3,
+                label=label.label,
+                value_tenths=_tenths(label.value),
+            )
+            for label in payload.labels
+        ]
+    except ValueError as error:
+        # Whitespace-only labels pass min_length but fail the domain check.
+        raise InvalidImportanceLabels(str(error)) from error
     return [
-        _priority_label_out(label)
-        for label in service.save_priority_labels(user, labels)
+        _importance_label_out(label)
+        for label in service.save_importance_labels(user, labels)
     ]
 
 
@@ -1258,28 +1325,77 @@ def remove_tags_from_notes(
     )
 
 
-@router.get("/cards/{card_id}/priority", response_model=CardPriorityOut)
-def get_card_priority(
+@router.get("/cards/{card_id}/importance", response_model=CardImportanceOut)
+def get_card_importance(
     card_id: UUID,
     user: UserDep,
     service: ServiceDep,
-) -> CardPriorityOut:
-    return CardPriorityOut(
+) -> CardImportanceOut:
+    resolution = service.get_card_importance(user, card_id)
+    return CardImportanceOut(
         card_id=card_id,
-        priority=service.get_card_priority(user, card_id),
+        tier=_tier_letter(resolution.tier),
+        source=resolution.source,
+        value=_decimal(resolution.value_tenths),
+        label=resolution.label,
     )
 
 
-@router.patch("/cards/{card_id}/priority", response_model=CardPriorityOut)
-def set_card_priority(
+@router.patch("/cards/{card_id}/importance", response_model=CardImportanceOut)
+def set_card_importance(
     card_id: UUID,
-    payload: CardPriorityUpdateSchema,
+    payload: ImportanceUpdateSchema,
     user: UserDep,
     service: ServiceDep,
-) -> CardPriorityOut:
-    return CardPriorityOut(
+) -> CardImportanceOut:
+    resolution = service.set_card_importance(
+        user,
+        card_id,
+        _tier_int(payload.tier),
+    )
+    return CardImportanceOut(
         card_id=card_id,
-        priority=service.set_card_priority(user, card_id, payload.priority),
+        tier=_tier_letter(resolution.tier),
+        source=resolution.source,
+        value=_decimal(resolution.value_tenths),
+        label=resolution.label,
+    )
+
+
+@router.get("/notes/{note_id}/importance", response_model=NoteImportanceOut)
+def get_note_importance(
+    note_id: UUID,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteImportanceOut:
+    resolution = service.get_note_importance(user, note_id)
+    return NoteImportanceOut(
+        note_id=note_id,
+        tier=_tier_letter(resolution.tier),
+        source=resolution.source,
+        value=_decimal(resolution.value_tenths),
+        label=resolution.label,
+    )
+
+
+@router.patch("/notes/{note_id}/importance", response_model=NoteImportanceOut)
+def set_note_importance(
+    note_id: UUID,
+    payload: ImportanceUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteImportanceOut:
+    resolution = service.set_note_importance(
+        user,
+        note_id,
+        _tier_int(payload.tier),
+    )
+    return NoteImportanceOut(
+        note_id=note_id,
+        tier=_tier_letter(resolution.tier),
+        source=resolution.source,
+        value=_decimal(resolution.value_tenths),
+        label=resolution.label,
     )
 
 
@@ -1393,16 +1509,18 @@ def reschedule_context(
     user: UserDep,
     service: ServiceDep,
 ) -> CardRescheduleContextOut:
-    today, due_day, days_until_due, state, priority = service.reschedule_context(
-        user,
-        card_id,
+    today, due_day, days_until_due, state, importance_tier = (
+        service.reschedule_context(
+            user,
+            card_id,
+        )
     )
     return CardRescheduleContextOut(
         today=today,
         due_day=due_day,
         days_until_due=days_until_due,
         state=state,
-        priority=priority,
+        importance_tier=_tier_letter(importance_tier),
     )
 
 

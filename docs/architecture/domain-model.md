@@ -28,9 +28,9 @@ do not use "card type" as a synonym for "template".
 - **Card type** — the presentation shape that a template creates (Forward, Reverse,
   Cloze, Multiple Choice…). A card type is a definition, not a reviewable instance.
 - **Card** — one repetition unit produced from a note and a card type. It owns its
-  repetition data — FSRS memory state, review history, priority, retention override,
-  flags, burial, suspension — and renders its content from the note's current field
-  values through the template.
+  repetition data — FSRS memory state, review history, importance override, retention
+  override, flags, burial, suspension — and renders its content from the note's current
+  field values through the template.
 
 Consequences of these definitions:
 
@@ -49,7 +49,7 @@ Consequences of these definitions:
 | Library | `library_meta` | app |
 | Identity | `users` | app (local profile and hosted email/password accounts) |
 | Content | `note_types`, `note_type_fields`, `card_templates` (templates, soft-deletable), `notes`, `note_options`, `card_definitions` (card bindings), `decks`, `tags`, `note_tags` | content module |
-| Priority and retention | `card_priorities`, `priority_labels`, `groups`, `group_members`, `weight_profiles`, `weight_profile_decks` | content/priority module |
+| Importance and retention | `card_importance`, `importance_labels`, `notes.importance`, `decks.default_importance_tier`, `decks.branch_importance_tenths`, `groups`, `group_members`, `weight_profiles`, `weight_profile_decks` | content module |
 | Scheduling | `presets`, `cards`, `review_logs`, `user_settings`, `user_day_counters` (optional; log counting is the primary claim path) | fsrs-full contract; app persists |
 | Sessions | `review_sessions`, `review_session_items` | reviews/session module |
 | Presentation | `card_presentations`, `card_presentation_options` | content/reviews |
@@ -146,7 +146,7 @@ master `revision` (incremented only when the hash changes), `fields` JSON valida
 note type (carrying a `schema_version`), `deck_id`, soft-delete timestamp, a
 `deleted_reason` (`user`/`template`/`system`/`undo`), a `deletion_batch_id` shared with the
 cards deleted in the same operation, timestamps. Only `user` deletions appear in the Recycle
-Bin. Notes never store FSRS state. Deck moves, priority, retention, and scheduling do not
+Bin. Notes never store FSRS state. Deck moves, importance, retention, and scheduling do not
 change the revision. See ADR 0053 and `synchronization.md`.
 
 **NoteOption** — a multiple-choice option: `option_id`, `user_id`, `note_id`, immutable
@@ -165,14 +165,17 @@ directly.
   card an instance of a card type.
 - `cards` (see Scheduling) owns the repetition data: FSRS state, stability, difficulty,
   due, reps, lapses, retention override, and version.
-- Priority, flags, burial, and suspension live in their own app-owned tables keyed by
-  the card ID.
+- Importance overrides, flags, burial, and suspension live in their own app-owned tables
+  keyed by the card ID; an absent importance row inherits the note or deck tier.
 
 The card renders its content from the note's current fields through the template; the
 content is not stored on the card.
 
 **Deck** — hierarchical content taxonomy. A deck selects a preset and may carry a
-retention override. Decks are not scheduling buckets. `parent_id` links the hierarchy and
+retention override, a nullable default importance tier (inherited from the nearest
+ancestor when null), and a branch importance in integer tenths 10–99 (1.0–9.9, default 50,
+neutral)
+used for single-deck ordering. Decks are not scheduling buckets. `parent_id` links the hierarchy and
 `name` stores one segment; `position` orders siblings. Decks are the only note containers;
 the tree's Top level is grouping only and cannot hold cards. The app seeds a Default deck
 and uses it for a new note when no specific deck is selected. The new-deck input resolves
@@ -207,14 +210,30 @@ browser filters and sorts by a derived `kind` (`image`/`audio`/`video`/`other`) 
 usage, and lists the notes that reference an item; `kind` is computed from the MIME type and
 is never stored (ADR 0110).
 
-## Priority and retention
+## Importance and retention
 
-**CardPriority** — `(user_id, card_id)` key, priority 1–5 (default 3), timestamps. Priority
-orders cards in a session; it never changes FSRS state. Percentile is computed per active
-scope and is not stored.
+**ImportanceTier** — the app-owned ordering value, expressed as tier `a` (storage 1),
+`b` (2), or `c` (3, the default fallback). The tier names the learner's judgment; the
+numeric value and label come from the global `importance_labels` rows. Importance orders
+and allocates cards only; it never changes FSRS state, due dates, retention, intervals,
+daily limits, or review logs.
 
-**PriorityLabel** — per-library/user labels for the five values. Labels are presentation
-only; the numeric weight is authoritative.
+**ImportanceLabel** — one row per `(user_id, tier)` with a label (up to 40 characters) and
+a value in integer tenths 1–99. The three rows are global for the collection and editable;
+defaults are Vital 9.0, High-Yield 5.0, and Testable 2.0, and values must stay ordered
+a > b > c. Changing a value reorders queues but needs no browser reindex because the
+projection stores tiers, not values.
+
+**Card importance resolution** — explicit card tier > explicit note tier > the nearest
+deck/subdeck default tier > c. `card_importance` stores only explicit overrides and
+`notes.importance` is nullable; an absent row inherits, and a card override survives a
+note-tier change. The browser records the source (`card`/`note`/`deck`/`default`).
+
+**Branch importance** — `decks.branch_importance_tenths` (integer tenths 10–99, i.e.
+1.0–9.9, default 50,
+renamed from `priority_weight`). In a single-deck scope the effective weight is
+`resolved value × branch / 50`; in a multi-deck or filtered scope it is the resolved card
+value alone. Percentile is computed per active scope and is not stored.
 
 ## Card actions
 
@@ -237,17 +256,18 @@ memory state is never touched. The per-card relative delay ("mercy") is deferred
 **Note suspension / mark** — note suspension applies `card_suspensions` to every active card
 of the note; marking toggles the reserved `marked` tag.
 
-**Note editor card options** — the note editor's Priority and Retention controls apply to
-every active card generated by the note: priority through `card_priorities`, retention as
-each card's `retention_override` (80–97% or inherit). There is no note-level retention row in
-the precedence chain; `NoteOut.retention_mixed` reports when saved cards disagree.
+**Note editor card options** — the note editor's importance and Retention controls apply to
+every active card generated by the note: the note tier is the default for all sibling
+cards, a card override can differ, and retention is each card's `retention_override`
+(80–97% or inherit). There is no note-level retention row in the precedence chain;
+`NoteOut.retention_mixed` reports when saved cards disagree.
 
 **Deck retention override** — `decks.retention_override` (nullable). Resolution is card >
 temporary session > persistent group > nearest subdeck > deck > preset. A card-level
 value always wins.
 
 **Group** — a dynamic saved filter or a snapshot selection. It carries a retention
-override and scope membership; it has no priority in v1. Snapshot membership lives in
+override and scope membership; it has no importance in v1. Snapshot membership lives in
 `group_members` and is immutable until refreshed. Dynamic membership is computed from the
 versioned filter grammar.
 
@@ -363,7 +383,9 @@ ExamPlan (exam_plans) ──(card ids, study dates)──► Card
     letters (`a`–`l`); the built-in ships six choice fields. The default type accepts one
     correct answer; a clone may accept several and then requires an exact set match in
     review.
-13. Card priority never changes FSRS state, due dates, or retention.
+13. Card importance never changes FSRS state, due dates, intervals, retention, or daily
+    limits. Tier values stay ordered a > b > c and branch importance stays on the same
+    10–99 tenths scale.
 14. Desired retention is the only retention field; no forgetting-index column exists.
 15. Card-level desired retention always wins; the app resolves the full chain to one
     scalar before calling `ReviewService`. Only the card and nearest subdeck/deck

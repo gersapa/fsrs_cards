@@ -8,8 +8,12 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from fsrs_cards_api.modules.content.importance import INT_TO_TIER
 from fsrs_cards_api.modules.content.models import CardContent, TemplateSegment
-from fsrs_cards_api.modules.content.schemas import RsdScopeSchema
+from fsrs_cards_api.modules.content.schemas import (
+    ImportanceTier,
+    RsdScopeSchema,
+)
 
 from .errors import InvalidSessionSettings
 from .models import (
@@ -38,7 +42,9 @@ class SessionSettingsSchema(BaseModel):
     category_order: Literal["learning_review_new", "learning_merged"] = (
         "learning_review_new"
     )
-    within_category_order: Literal["priority_first", "due_first"] = "priority_first"
+    within_category_order: Literal["importance_first", "due_first"] = (
+        "importance_first"
+    )
     randomization_mode: Literal["off", "within_band", "exploration"] = "within_band"
     exploration_percent: int = Field(default=10, ge=0, le=100)
     new_limit: int | None = Field(default=None, ge=0)
@@ -208,7 +214,8 @@ class SessionItemOut(BaseModel):
     ordinal: int
     source_kind: str
     status: str
-    priority: int
+    importance_tier: ImportanceTier
+    importance_value: float
     state: int
     due: datetime
     reps: int
@@ -237,7 +244,8 @@ class ReviewStreamItemOut(BaseModel):
     card_id: UUID
     preset_id: UUID
     category: Literal["learning", "review", "new"]
-    priority: int
+    importance_tier: ImportanceTier
+    importance_value: float
     state: int
     due: datetime
     reps: int
@@ -416,7 +424,8 @@ def session_state_out(state: SessionState) -> SessionStateOut:
                 ordinal=item.item.ordinal,
                 source_kind=item.item.source_kind,
                 status=item.item.status,
-                priority=item.priority,
+                importance_tier=INT_TO_TIER[item.importance_tier],
+                importance_value=item.importance_value / 10.0,
                 state=int(item.card.state),
                 due=item.card.due,
                 reps=item.card.reps,
@@ -446,7 +455,8 @@ def review_stream_out(stream: ReviewStream) -> ReviewStreamOut:
                 card_id=item.card.id,
                 preset_id=item.card.preset_id,
                 category=item.category,
-                priority=item.priority,
+                importance_tier=INT_TO_TIER[item.importance_tier],
+                importance_value=item.importance_value / 10.0,
                 state=int(item.card.state),
                 due=item.card.due,
                 reps=item.card.reps,

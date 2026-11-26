@@ -13,11 +13,11 @@ from fsrs_cards_api.modules.content.models import (
     CardTemplate,
     Deck,
     Group,
+    ImportanceLabel,
     Note,
     NoteOption,
     NoteType,
     NoteTypeField,
-    PriorityLabel,
     WeightProfile,
 )
 
@@ -33,7 +33,8 @@ def deck_to_values(deck: Deck) -> dict[str, Any]:
         "name": deck.name,
         "preset_id": deck.preset_id,
         "retention_override": deck.retention_override,
-        "priority_weight": deck.priority_weight,
+        "branch_importance_tenths": deck.branch_importance_tenths,
+        "default_importance_tier": deck.default_importance_tier,
         "new_per_day": deck.new_per_day,
         "reviews_per_day": deck.reviews_per_day,
         "position": deck.position,
@@ -51,7 +52,8 @@ def deck_from_row(row: Row) -> Deck:
         name=row["name"],
         preset_id=row["preset_id"],
         retention_override=row["retention_override"],
-        priority_weight=int(row["priority_weight"]),
+        branch_importance_tenths=int(row["branch_importance_tenths"]),
+        default_importance_tier=row["default_importance_tier"],
         new_per_day=row["new_per_day"],
         reviews_per_day=row["reviews_per_day"],
         position=row["position"],
@@ -84,6 +86,7 @@ def note_to_values(note: Note) -> dict[str, Any]:
         "content_hash": note.content_hash,
         "revision": note.revision,
         "fields": fields_envelope(note.fields),
+        "importance": note.importance,
         "deleted_at": note.deleted_at,
         "deleted_reason": note.deleted_reason,
         "deletion_batch_id": note.deletion_batch_id,
@@ -108,6 +111,7 @@ def note_from_row(row: Row, note_type_key: str) -> Note:
         deleted_at=row["deleted_at"],
         deleted_reason=row["deleted_reason"],
         deletion_batch_id=row["deletion_batch_id"],
+        importance=row["importance"],
     )
 
 
@@ -224,8 +228,12 @@ def weight_profile_from_row(row: Row, weights: Mapping[UUID, int]) -> WeightProf
     )
 
 
-def priority_label_from_row(row: Row) -> PriorityLabel:
-    return PriorityLabel(priority=row["priority"], label=row["label"])
+def importance_label_from_row(row: Row) -> ImportanceLabel:
+    return ImportanceLabel(
+        tier=int(row["tier"]),
+        label=str(row["label"]),
+        value_tenths=int(row["value_tenths"]),
+    )
 
 
 def note_type_from_rows(

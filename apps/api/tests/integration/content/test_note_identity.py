@@ -60,7 +60,7 @@ def test_note_guid_hash_and_revision(content: ContentService, user: object) -> N
     prioritized = content.update_note(
         user,  # type: ignore[arg-type]
         note.note.id,
-        UpdateNoteCommand(priority=5),
+        UpdateNoteCommand(importance_tier=1, change_importance=True),
     )
     assert prioritized.note.revision == 2
 

@@ -24,6 +24,7 @@ export type HtmlMode = "auto" | "on" | "off";
 export type ArchiveMode = "auto" | "restore" | "merge";
 export type UpdateCondition = "newer" | "always" | "never";
 export type UworldTypeMode = "embedded" | "existing";
+export type ImportanceTier = "a" | "b" | "c";
 
 export interface DetectedImport {
   kind: "csv" | "archive" | "fszc" | "unsupported";
@@ -79,7 +80,7 @@ const HEADER_LABELS = new Set([
   "guid",
   "note_guid",
   "note guid",
-  "priority",
+  "importance",
   "retention",
   "q",
   "a",
@@ -855,7 +856,7 @@ export interface CsvImportSettings {
   matchScope: MatchScope;
   tagAll: string;
   tagUpdated: string;
-  defaultPriority: number;
+  defaultImportance: ImportanceTier;
   defaultRetention: string;
 }
 
@@ -875,7 +876,7 @@ export function buildCsvImport(
     first_row_header: settings.firstRowHeader,
     guid_column: mapping.guidColumn,
     tags_column: mapping.tagsColumn,
-    priority_column: mapping.priorityColumn,
+    importance_column: mapping.importanceColumn,
     retention_column: mapping.retentionColumn,
     notetype_column: mapping.notetypeColumn,
     deck_column: mapping.deckColumn,
@@ -884,7 +885,7 @@ export function buildCsvImport(
     match_scope: settings.matchScope,
     tag_all: parseTagList(settings.tagAll),
     tag_updated: parseTagList(settings.tagUpdated),
-    default_priority: settings.defaultPriority,
+    default_importance: settings.defaultImportance,
     default_retention: parseRetention(settings.defaultRetention),
     single_transaction: true,
   };
@@ -996,7 +997,7 @@ export interface FszcSettings {
   existingNotes: ExistingNotes;
   matchScope: MatchScope;
   tagAll: string;
-  defaultPriority: number;
+  defaultImportance: ImportanceTier;
   defaultRetention: string;
   source: string;
   replaceExistingSource: boolean;
@@ -1026,7 +1027,7 @@ export function buildFszcOptions(
     match_scope: settings.matchScope,
     tag_all: parseTagList(settings.tagAll),
     tag_updated: [],
-    default_priority: settings.defaultPriority,
+    default_importance: settings.defaultImportance,
     default_retention: parseRetention(settings.defaultRetention),
     source: settings.hasSourceField
       ? settings.source.trim() || null

@@ -15,7 +15,8 @@ export interface ReviewCardView {
   lapses: number;
   stability: number | null;
   difficulty: number | null;
-  priority: number;
+  importanceTier: "a" | "b" | "c";
+  importanceValue: number;
   content: SessionCardContentOut;
   itemId: string | null;
   originalDue: string | null;
@@ -31,7 +32,8 @@ export function fromSessionItem(item: SessionItemOut): ReviewCardView {
     lapses: item.lapses,
     stability: item.stability,
     difficulty: item.difficulty,
-    priority: item.priority,
+    importanceTier: item.importance_tier,
+    importanceValue: item.importance_value,
     content: item.content,
     itemId: item.item_id,
     originalDue: item.original_due,
@@ -48,7 +50,8 @@ export function fromStreamItem(item: ReviewStreamItemOut): ReviewCardView {
     lapses: item.lapses,
     stability: item.stability,
     difficulty: item.difficulty,
-    priority: item.priority,
+    importanceTier: item.importance_tier,
+    importanceValue: item.importance_value,
     content: item.content,
     itemId: null,
     originalDue: null,

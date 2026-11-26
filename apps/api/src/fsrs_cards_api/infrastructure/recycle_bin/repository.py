@@ -20,7 +20,7 @@ from fsrs_cards_api.infrastructure.content.models import (
     card_burials,
     card_definitions,
     card_flags,
-    card_priorities,
+    card_importance,
     card_schedule_changes,
     card_suspensions,
     card_templates,
@@ -695,7 +695,7 @@ class SqlRecycleBinRepository:
         for table in (
             card_schedule_changes,
             group_members,
-            card_priorities,
+            card_importance,
             card_suspensions,
             card_flags,
             card_burials,

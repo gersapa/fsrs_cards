@@ -44,7 +44,7 @@ def row(**overrides: object) -> BrowserRow:
         lapses=0,
         stability=None,
         difficulty=None,
-        priority=3,
+        importance=3,
         flag=0,
         suspended=False,
         buried=False,
@@ -156,19 +156,59 @@ def test_day_terms() -> None:
 
 
 def test_property_terms() -> None:
-    card = row(reps=4, lapses=2, difficulty=6.5, stability=30.0, priority=5, flag=2)
+    card = row(
+        reps=4,
+        lapses=2,
+        difficulty=6.5,
+        stability=30.0,
+        importance=1,
+        importance_value_tenths=90,
+        flag=2,
+    )
     assert matches("prop:reps>=4", card)
     assert not matches("prop:reps>4", card)
     assert matches("prop:lapses=2", card)
     assert matches("prop:difficulty<7", card)
     assert matches("prop:stability>=21", card)
-    assert matches("prop:priority=5", card)
+    assert matches("prop:importance=a", card)
+    assert matches("prop:priority=a", card)
     assert matches("prop:flag!=0", card)
     assert matches(
         "prop:due<=2",
         row(due=NOW + timedelta(days=2), due_day=(NOW + timedelta(days=2)).date(), state=2),
     )
     assert not matches("prop:difficulty<7", row(difficulty=None))
+
+
+def test_importance_accepts_letters_and_label_values() -> None:
+    high = row(importance=1, importance_value_tenths=90)
+    mid = row(importance=2, importance_value_tenths=50)
+    low = row(importance=3, importance_value_tenths=20)
+
+    assert matches("prop:importance=a", high)
+    assert not matches("prop:importance=a", mid)
+    assert matches("prop:importance>=b", high)
+    assert matches("prop:importance>=b", mid)
+    assert not matches("prop:importance>=b", low)
+    assert matches("prop:importance>b", high)
+    assert not matches("prop:importance>b", mid)
+    assert matches("prop:importance>c", mid)
+    assert not matches("prop:importance>c", low)
+    assert matches("prop:importance<b", low)
+    assert not matches("prop:importance<b", mid)
+    assert matches("prop:importance<=b", mid)
+    assert matches("prop:importance<=b", low)
+    assert not matches("prop:importance<=b", high)
+    assert matches("prop:importance!=c", high)
+    # Numbers compare the resolved label value in decimal units.
+    assert matches("prop:importance>=9", high)
+    assert not matches("prop:importance>=9", mid)
+    assert matches("prop:importance<3", low)
+    assert matches("prop:importance=5", mid)
+    # The old key is a one-release alias for saved searches.
+    assert matches("prop:priority=a", high)
+    with pytest.raises(InvalidSearch):
+        parse_search("prop:importance=d")
 
 
 def test_extended_property_terms() -> None:

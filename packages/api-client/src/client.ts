@@ -28,7 +28,7 @@ export type BrowserSort =
   | "lapses"
   | "difficulty"
   | "stability"
-  | "priority"
+  | "importance"
   | "flag"
   | "added"
   | "edited"
@@ -85,8 +85,9 @@ export type CardFlagBulkUpdate = Schemas["CardFlagBulkUpdateSchema"];
 export type CardFlagOut = Schemas["CardFlagOut"];
 export type CardFlagRestore = Schemas["CardFlagRestoreSchema"];
 export type CardFlagUpdate = Schemas["CardFlagUpdateSchema"];
-export type CardPriorityOut = Schemas["CardPriorityOut"];
-export type CardPriorityUpdate = Schemas["CardPriorityUpdateSchema"];
+export type CardImportanceOut = Schemas["CardImportanceOut"];
+export type NoteImportanceOut = Schemas["NoteImportanceOut"];
+export type CardImportanceUpdate = Schemas["ImportanceUpdateSchema"];
 export type CardRetentionOut = Schemas["CardRetentionOut"];
 export type CardRetentionUpdate = Schemas["CardRetentionUpdateSchema"];
 export type CardSuspensionOut = Schemas["CardSuspensionOut"];
@@ -127,7 +128,16 @@ export type NoteTypeDocumentOut = Schemas["NoteTypeDocumentOut"];
 export type NoteTypeImportInspectOut = Schemas["NoteTypeImportInspectOut"];
 export type NoteTypeImport = Schemas["NoteTypeImportSchema"];
 export type NoteTypeImportInspect = Schemas["NoteTypeImportInspectSchema"];
-export type NoteUpdate = Schemas["NoteUpdateSchema"];
+export type NoteUpdate = Omit<
+  Schemas["NoteUpdateSchema"],
+  "change_importance"
+> & {
+  /**
+   * Apply ``importance_tier`` (including null to clear it). The server defaults
+   * this to false, so partial note patches may omit it.
+   */
+  change_importance?: boolean;
+};
 export type OptionInput = Schemas["OptionInputSchema"];
 export type PresetCreate = Schemas["PresetCreateSchema"];
 export type PresetOptionsOut = Schemas["PresetOptionsOut"];
@@ -137,8 +147,8 @@ export type PresetOptimizationStatusOut = Schemas["PresetOptimizationStatusOut"]
 export type PresetOptimizeResultOut = Schemas["PresetOptimizeResultOut"];
 export type PresetOut = Schemas["PresetOut"];
 export type PresetUpdate = Schemas["PresetUpdateSchema"];
-export type PriorityLabelOut = Schemas["PriorityLabelOut"];
-export type PriorityLabelsUpdate = Schemas["PriorityLabelsUpdateSchema"];
+export type ImportanceLabelOut = Schemas["ImportanceLabelOut"];
+export type ImportanceLabelsUpdate = Schemas["ImportanceLabelsUpdateSchema"];
 export type SettingsOut = Schemas["SettingsOut"];
 export type SettingsUpdate = Schemas["SettingsUpdateSchema"];
 export type TagOut = Schemas["TagOut"];
@@ -227,7 +237,7 @@ export type FszcImportOptions = {
   match_scope?: "notetype" | "notetype_and_deck";
   tag_all?: string[];
   tag_updated?: string[];
-  default_priority?: number;
+  default_importance?: "a" | "b" | "c";
   default_retention?: number | null;
   source?: string | null;
   replace_existing_source?: boolean;
@@ -645,10 +655,18 @@ export interface FsrsCardsClient {
   getSettings(): Promise<SettingsOut>;
   updateSettings(body: SettingsUpdate): Promise<SettingsOut>;
 
-  listPriorityLabels(): Promise<PriorityLabelOut[]>;
-  savePriorityLabels(body: PriorityLabelsUpdate): Promise<PriorityLabelOut[]>;
-  getCardPriority(cardId: string): Promise<CardPriorityOut>;
-  setCardPriority(cardId: string, body: CardPriorityUpdate): Promise<CardPriorityOut>;
+  listImportanceLabels(): Promise<ImportanceLabelOut[]>;
+  saveImportanceLabels(body: ImportanceLabelsUpdate): Promise<ImportanceLabelOut[]>;
+  getCardImportance(cardId: string): Promise<CardImportanceOut>;
+  setCardImportance(
+    cardId: string,
+    body: CardImportanceUpdate,
+  ): Promise<CardImportanceOut>;
+  getNoteImportance(noteId: string): Promise<NoteImportanceOut>;
+  setNoteImportance(
+    noteId: string,
+    body: CardImportanceUpdate,
+  ): Promise<NoteImportanceOut>;
   getCardRetention(cardId: string): Promise<CardRetentionOut>;
   setCardRetention(
     cardId: string,
@@ -1523,15 +1541,22 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     updateSettings: (body) =>
       call<SettingsOut>("/v1/settings", jsonBody("PATCH", body)),
 
-    listPriorityLabels: () =>
-      call<PriorityLabelOut[]>("/v1/priority-labels"),
-    savePriorityLabels: (body) =>
-      call<PriorityLabelOut[]>("/v1/priority-labels", jsonBody("PUT", body)),
-    getCardPriority: (cardId) =>
-      call<CardPriorityOut>(`/v1/cards/${cardId}/priority`),
-    setCardPriority: (cardId, body) =>
-      call<CardPriorityOut>(
-        `/v1/cards/${cardId}/priority`,
+    listImportanceLabels: () =>
+      call<ImportanceLabelOut[]>("/v1/importance-labels"),
+    saveImportanceLabels: (body) =>
+      call<ImportanceLabelOut[]>("/v1/importance-labels", jsonBody("PUT", body)),
+    getCardImportance: (cardId) =>
+      call<CardImportanceOut>(`/v1/cards/${cardId}/importance`),
+    setCardImportance: (cardId, body) =>
+      call<CardImportanceOut>(
+        `/v1/cards/${cardId}/importance`,
+        jsonBody("PATCH", body),
+      ),
+    getNoteImportance: (noteId) =>
+      call<NoteImportanceOut>(`/v1/notes/${noteId}/importance`),
+    setNoteImportance: (noteId, body) =>
+      call<NoteImportanceOut>(
+        `/v1/notes/${noteId}/importance`,
         jsonBody("PATCH", body),
       ),
     getCardRetention: (cardId) =>

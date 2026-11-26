@@ -201,6 +201,12 @@
   margin-bottom: 12px;
 }
 
+.importanceLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .hint {
   align-self: end;
   font-size: 11px;

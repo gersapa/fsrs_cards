@@ -38,7 +38,7 @@ class CreateNoteProposal:
     note_type_key: str
     fields: Mapping[str, str]
     tags: tuple[str, ...] = ()
-    priority: int = 3
+    importance_tier: int = 3
     retention_override: float | None = None
     label: str | None = None
 

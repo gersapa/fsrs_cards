@@ -161,7 +161,7 @@ const mapping: ColumnMapping = {
   deckColumn: 1,
   guidColumn: 5,
   tagsColumn: 4,
-  priorityColumn: 6,
+  importanceColumn: 6,
   retentionColumn: 7,
 };
 
@@ -552,7 +552,7 @@ describe("CSV mapping and options", () => {
     expect(suggestion.mapping.fieldColumns).toEqual([1, 2, null]);
   });
 
-  it("builds the import body with header, separator, priority, retention", () => {
+  it("builds the import body with header, separator, importance, retention", () => {
     const body = buildCsvImport("Q,A\n", mapping, {
       defaultNoteType: "basic",
       deckId: "deck-1",
@@ -564,7 +564,7 @@ describe("CSV mapping and options", () => {
       matchScope: "notetype_and_deck",
       tagAll: "one, two",
       tagUpdated: "updated",
-      defaultPriority: 4,
+      defaultImportance: "b",
       defaultRetention: "90%",
     });
     expect(body.first_row_header).toBe(false);
@@ -575,7 +575,8 @@ describe("CSV mapping and options", () => {
     expect(body.deck_column).toBe(1);
     expect(body.field_columns).toEqual([2, 3]);
     expect(body.tag_all).toEqual(["one", "two"]);
-    expect(body.default_priority).toBe(4);
+    expect(body.default_importance).toBe("b");
+    expect(body.importance_column).toBe(6);
     expect(body.default_retention).toBe(0.9);
     expect(body.single_transaction).toBe(true);
   });
@@ -592,7 +593,7 @@ describe("CSV mapping and options", () => {
       matchScope: "notetype",
       tagAll: "",
       tagUpdated: "",
-      defaultPriority: 3,
+      defaultImportance: "c",
       defaultRetention: "",
     });
     expect(body.existing_notes).toBe("preserve");
@@ -660,7 +661,7 @@ describe("archive and UWorld options", () => {
       existingNotes: "preserve",
       matchScope: "notetype",
       tagAll: "qbank; imported",
-      defaultPriority: 3,
+      defaultImportance: "c",
       defaultRetention: "90",
       source: "UWorld Step 1",
       replaceExistingSource: true,
@@ -681,7 +682,7 @@ describe("archive and UWorld options", () => {
       existingNotes: "update",
       matchScope: "notetype",
       tagAll: "",
-      defaultPriority: 3,
+      defaultImportance: "c",
       defaultRetention: "",
       source: "ignored",
       replaceExistingSource: true,
@@ -722,7 +723,7 @@ describe("import gate", () => {
         deckColumn: null,
         guidColumn: null,
         tagsColumn: null,
-        priorityColumn: null,
+        importanceColumn: null,
         retentionColumn: null,
       },
       columnCount: 3,
@@ -810,7 +811,7 @@ describe("import gate", () => {
 });
 
 describe("first-row header detection", () => {
-  const fields = ["front", "back", "tags", "priority"];
+  const fields = ["front", "back", "tags", "importance"];
 
   it("treats a leading blank line and a Q&A row as data", () => {
     expect(

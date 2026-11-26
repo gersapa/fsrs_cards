@@ -58,14 +58,14 @@ test("the notes editor previews fields and edits card options", async ({ page })
   await expect(preview).toBeVisible();
   await expect(notes.getByRole("button", { name: "Save" })).toBeVisible();
 
-  await notes.getByRole("button", { name: "Retention and priority" }).click();
-  await notes.getByRole("menuitemradio", { name: /Very high/ }).click();
+  await notes.getByRole("button", { name: "Retention and importance" }).click();
+  await notes.getByRole("menuitemradio", { name: /Vital/ }).click();
   await expect(notes.getByTestId("note-action-status")).toContainText(
-    "Priority: Very high",
+    "Importance: Vital (9.0)",
   );
   const statusBox = await notes.getByTestId("note-action-status").boundingBox();
   const menuBox = await notes
-    .getByRole("button", { name: "Retention and priority" })
+    .getByRole("button", { name: "Retention and importance" })
     .boundingBox();
   // The status text sits on the same line as the retention control it describes;
   // the remaining buttons may wrap below at narrow editor widths.
@@ -73,7 +73,7 @@ test("the notes editor previews fields and edits card options", async ({ page })
   const menuCenter = menuBox!.y + menuBox!.height / 2;
   expect(Math.abs(statusCenter - menuCenter)).toBeLessThan(1.5);
 
-  await notes.getByRole("button", { name: "Retention and priority" }).click();
+  await notes.getByRole("button", { name: "Retention and importance" }).click();
   await notes.getByRole("menuitemradio", { name: "85%", exact: true }).click();
   await expect(notes.getByTestId("note-action-status")).toContainText(
     "Retention: 85%",

@@ -170,7 +170,7 @@ def test_rejects_wrong_format_and_newer_version() -> None:
     with pytest.raises(ContainerFormatError):
         parse_container(_basic(format="something-else"))  # type: ignore[arg-type]
     with pytest.raises(UnsupportedContainerVersion):
-        parse_container(_basic(format_version=3))
+        parse_container(_basic(format_version=4))
 
 
 def test_rejects_record_count_mismatch() -> None:

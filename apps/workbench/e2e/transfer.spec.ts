@@ -280,7 +280,7 @@ test("a mixed file maps every positional field of the widest type", async ({
     "note_type",
     "tags",
     "guid",
-    "priority",
+    "importance",
     "retention",
   ].join("\t");
   const rows = [
@@ -292,7 +292,7 @@ test("a mixed file maps every positional field of the widest type", async ({
       "Uworld Qbank",
       "",
       "",
-      "3",
+      "a",
       "",
     ].join("\t"),
   ];

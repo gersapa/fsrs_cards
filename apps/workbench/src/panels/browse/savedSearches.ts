@@ -50,14 +50,23 @@ function isColumnId(value: unknown): value is BrowseColumnKey {
   );
 }
 
+/** Column ids renamed by format v3; keep an existing profile's layout. */
+const LEGACY_COLUMN_IDS: Record<string, BrowseColumnId> = {
+  priority: "importance",
+};
+
 export function normalizeColumns(value: unknown): BrowseColumnKey[] {
   if (!Array.isArray(value)) {
     return [...DEFAULT_VISIBLE_COLUMNS];
   }
   const ids: BrowseColumnKey[] = [];
   for (const candidate of value) {
-    if (isColumnId(candidate) && !ids.includes(candidate)) {
-      ids.push(candidate);
+    const resolved =
+      typeof candidate === "string"
+        ? (LEGACY_COLUMN_IDS[candidate] ?? candidate)
+        : candidate;
+    if (isColumnId(resolved) && !ids.includes(resolved)) {
+      ids.push(resolved);
     }
   }
   return isLegacyDefault(ids) ? [...DEFAULT_VISIBLE_COLUMNS] : ids;

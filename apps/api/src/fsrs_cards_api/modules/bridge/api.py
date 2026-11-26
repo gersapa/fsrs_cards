@@ -54,6 +54,7 @@ from fsrs_cards_api.modules.bridge.schemas import (
     BridgeTemplateOut,
 )
 from fsrs_cards_api.modules.content.errors import NoteTypeNotFound
+from fsrs_cards_api.modules.content.importance import validate_tier
 from fsrs_cards_api.modules.content.models import NoteType
 from fsrs_cards_api.modules.retrieval.schemas import RetrievalHitOut
 from fsrs_cards_api.shared.bridge_dependencies import (
@@ -415,7 +416,7 @@ def create_proposal(
                 note_type_key=item.note_type,
                 fields=dict(item.fields),
                 tags=tuple(item.tags),
-                priority=item.priority,
+                importance_tier=validate_tier(item.importance_tier),
                 retention_override=item.retention_override,
                 label=item.label,
             )

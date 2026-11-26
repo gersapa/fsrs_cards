@@ -218,7 +218,7 @@ def test_ahead_only_session_horizon_and_ordering(
     beyond = _review_card(
         context, content, user, deck.id, "Beyond", due=NOW + timedelta(days=10)
     )
-    content.set_card_priority(user, day_one_high, 5)  # type: ignore[arg-type]
+    content.set_card_importance(user, day_one_high, 1)  # type: ignore[arg-type]
 
     state = sessions.start_session(
         user,  # type: ignore[arg-type]

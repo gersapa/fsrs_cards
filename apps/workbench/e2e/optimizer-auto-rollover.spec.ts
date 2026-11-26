@@ -16,7 +16,7 @@ function plan() {
     stale: false,
     next_action: {
       card_id: "44444444-4444-4444-4444-444444444444",
-      priority: 1,
+      plan_order: 1,
       estimated_marginal_gain: 0.1,
       due_at: null,
     },
@@ -76,7 +76,8 @@ function sessionState({
       ordinal,
       source_kind: "optimizer",
       status: "planned",
-      priority: 1,
+      importance_tier: "c",
+      importance_value: 2.0,
       state: 2,
       due: now,
       reps: 1,

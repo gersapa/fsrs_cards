@@ -1,6 +1,6 @@
 import type {
+  ImportanceLabelOut,
   PresetOut,
-  PriorityLabelOut,
   SettingsOut,
 } from "@fsrs-cards/api-client";
 import {
@@ -43,6 +43,7 @@ import { KeyboardShortcutsSection } from "./KeyboardShortcutsSection";
 import { QuickSearchSettingsSection } from "./QuickSearchSettingsSection";
 import { ProfileSettingsSection } from "./ProfileSettingsSection";
 import { ReviewNextCardSettingsSection } from "./ReviewNextCardSettingsSection";
+import { ReviewTheaterSettingsSection } from "./ReviewTheaterSettingsSection";
 import { OptimizerRolloverSettingsSection } from "./OptimizerRolloverSettingsSection";
 import { OptimizerLiveReplanSettingsSection } from "./OptimizerLiveReplanSettingsSection";
 import { SchedulingToolsSettingsSection } from "./SchedulingToolsSettingsSection";
@@ -83,6 +84,39 @@ const DEFAULT_RATING_KEYS: Record<1 | 2 | 3 | 4, string> = {
   4: "4",
 };
 
+type ImportanceTier = "a" | "b" | "c";
+
+const IMPORTANCE_TIERS: readonly ImportanceTier[] = ["a", "b", "c"];
+
+interface ImportanceLabelDraft {
+  tier: ImportanceTier;
+  label: string;
+  value: string;
+}
+
+const DEFAULT_IMPORTANCE_LABELS: ImportanceLabelDraft[] = [
+  { tier: "a", label: "Vital", value: "9.0" },
+  { tier: "b", label: "High-Yield", value: "5.0" },
+  { tier: "c", label: "Testable", value: "2.0" },
+];
+
+/** Keep the three fixed tiers in a/b/c order, falling back to the defaults. */
+function importanceDrafts(
+  labels: readonly ImportanceLabelOut[],
+): ImportanceLabelDraft[] {
+  return IMPORTANCE_TIERS.map((tier) => {
+    const saved = labels.find((entry) => entry.tier === tier);
+    const fallback =
+      DEFAULT_IMPORTANCE_LABELS.find((entry) => entry.tier === tier) ??
+      DEFAULT_IMPORTANCE_LABELS[0]!;
+    return {
+      tier,
+      label: saved?.label ?? fallback.label,
+      value: (saved?.value ?? Number(fallback.value)).toFixed(1),
+    };
+  });
+}
+
 const SETTINGS_CATEGORIES = [
   {
     id: "appearance",
@@ -95,9 +129,9 @@ const SETTINGS_CATEGORIES = [
     id: "study",
     title: "Study",
     summary:
-      "Calendar, presets, daily limits, review and capture shortcuts, the Next card pause, and priority labels.",
+      "Calendar, presets, daily limits, review and capture shortcuts, the Next card pause, and importance labels.",
     help: "settings",
-    helpHint: "Study calendar, presets, daily limits, review shortcuts, and priority labels.",
+    helpHint: "Study calendar, presets, daily limits, review shortcuts, and importance labels.",
   },
   {
     id: "shortcuts",
@@ -185,7 +219,9 @@ export function SettingsPanel({ instance }: PanelProps) {
     : SETTINGS_CATEGORIES.filter((category) => category.id !== "profile");
   const [settings, setSettings] = useState<SettingsOut | null>(null);
   const [presets, setPresets] = useState<PresetOut[]>([]);
-  const [labels, setLabels] = useState<PriorityLabelOut[]>([]);
+  const [labels, setLabels] = useState<ImportanceLabelDraft[]>(
+    DEFAULT_IMPORTANCE_LABELS,
+  );
   const [drafts, setDrafts] = useState<Record<string, PresetDraft>>({});
   const [timezone, setTimezone] = useState("UTC");
   const [dayStart, setDayStart] = useState(4);
@@ -220,7 +256,7 @@ export function SettingsPanel({ instance }: PanelProps) {
       const [settingsResult, presetResult, labelResult] = await Promise.all([
         client.getSettings(),
         client.listPresets(),
-        client.listPriorityLabels(),
+        client.listImportanceLabels(),
       ]);
       setSettings(settingsResult);
       setTimezone(settingsResult.timezone);
@@ -235,7 +271,7 @@ export function SettingsPanel({ instance }: PanelProps) {
       ].slice(0, 5));
       setPresets(presetResult);
       setDrafts(Object.fromEntries(presetResult.map((preset) => [preset.preset_id, draftFrom(preset)])));
-      setLabels(labelResult);
+      setLabels(importanceDrafts(labelResult));
       setRatingKeys({
         1: settingsResult.rating_keys["1"] ?? DEFAULT_RATING_KEYS[1],
         2: settingsResult.rating_keys["2"] ?? DEFAULT_RATING_KEYS[2],
@@ -489,16 +525,41 @@ export function SettingsPanel({ instance }: PanelProps) {
   }
 
   async function saveLabels() {
+    const parsed = labels.map((entry) => ({
+      ...entry,
+      numeric: Number(entry.value),
+    }));
+    const invalid = parsed.find(
+      (entry) =>
+        !entry.label.trim() ||
+        !Number.isFinite(entry.numeric) ||
+        entry.numeric < 1 ||
+        entry.numeric > 9.9 ||
+        Math.abs(entry.numeric * 10 - Math.round(entry.numeric * 10)) > 1e-6,
+    );
+    if (invalid) {
+      setError(
+        "Each importance value must be between 1.0 and 9.9 with one decimal.",
+      );
+      return;
+    }
+    const valueFor = (tier: ImportanceTier) =>
+      parsed.find((entry) => entry.tier === tier)?.numeric ?? 0;
+    if (!(valueFor("a") > valueFor("b") && valueFor("b") > valueFor("c"))) {
+      setError("Importance values must stay ordered a > b > c.");
+      return;
+    }
     setBusy(true);
     try {
-      const saved = await client.savePriorityLabels({
-        labels: labels.map((label) => ({
-          priority: label.priority,
-          label: label.label,
+      const saved = await client.saveImportanceLabels({
+        labels: parsed.map((entry) => ({
+          tier: entry.tier,
+          label: entry.label.trim(),
+          value: entry.numeric,
         })),
       });
-      setLabels(saved);
-      setMessage("Priority labels saved.");
+      setLabels(importanceDrafts(saved));
+      setMessage("Importance labels saved.");
       setError(null);
       events.emit("settings.changed", {});
     } catch (caught) {
@@ -571,6 +632,7 @@ export function SettingsPanel({ instance }: PanelProps) {
             <SettingsCategory category={SETTINGS_CATEGORIES[0]}>
               <ThemeSettingsSection />
               <CardTypographySettingsSection />
+              <ReviewTheaterSettingsSection />
               <MediaThumbnailSettingsSection />
             </SettingsCategory>
 
@@ -835,26 +897,54 @@ export function SettingsPanel({ instance }: PanelProps) {
               </section>
 
               <section className={styles.block}>
-                <h2>Priority labels</h2>
+                <h2>Importance labels</h2>
+                <p className={styles.blockHint}>
+                  Three fixed tiers order cards and sessions; they never change
+                  FSRS scheduling. Values must stay ordered a &gt; b &gt; c.
+                </p>
                 <div className={styles.labels}>
                   {labels.map((label, index) => (
-                    <label key={label.priority}>
-                      {label.priority}
-                      <input
-                        value={label.label}
-                        onChange={(event) =>
-                          setLabels((current) =>
-                            current.map((item, position) =>
-                              position === index ? { ...item, label: event.target.value } : item,
-                            ),
-                          )
-                        }
-                      />
-                    </label>
+                    <div key={label.tier} className={styles.importanceLabel}>
+                      <label>
+                        {label.tier.toUpperCase()} label
+                        <input
+                          value={label.label}
+                          maxLength={40}
+                          onChange={(event) =>
+                            setLabels((current) =>
+                              current.map((item, position) =>
+                                position === index
+                                  ? { ...item, label: event.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                        />
+                      </label>
+                      <label>
+                        Value
+                        <input
+                          type="number"
+                          min={1}
+                          max={9.9}
+                          step={0.1}
+                          value={label.value}
+                          onChange={(event) =>
+                            setLabels((current) =>
+                              current.map((item, position) =>
+                                position === index
+                                  ? { ...item, value: event.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                        />
+                      </label>
+                    </div>
                   ))}
                 </div>
                 <button className={styles.primary} type="button" onClick={() => void saveLabels()} disabled={busy}>
-                  Save labels
+                  Save importance labels
                 </button>
               </section>
             </SettingsCategory>

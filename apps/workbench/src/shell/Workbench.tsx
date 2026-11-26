@@ -1640,6 +1640,8 @@ export function Workbench({
     ],
   );
 
+  const activePanel = panels.find((panel) => panel.id === activePanelId);
+
   const commands = useMemo<WorkbenchCommand[]>(
     () => [
       {
@@ -1810,6 +1812,40 @@ export function Workbench({
         group: "Workspace",
         run: resetLayout,
       },
+      ...(activePanel?.type === "review"
+        ? [
+            {
+              id: "review.presentation.focus",
+              label: "Review: Focus mode",
+              group: "Review",
+              run: () =>
+                services.events.emit("review.presentationRequested", {
+                  panelId: activePanel.id,
+                  mode: "focus",
+                }),
+            },
+            {
+              id: "review.presentation.theater",
+              label: "Review: Theater mode",
+              group: "Review",
+              run: () =>
+                services.events.emit("review.presentationRequested", {
+                  panelId: activePanel.id,
+                  mode: "theater",
+                }),
+            },
+            {
+              id: "review.presentation.exit",
+              label: "Review: Exit focus/theater",
+              group: "Review",
+              run: () =>
+                services.events.emit("review.presentationRequested", {
+                  panelId: activePanel.id,
+                  mode: "normal",
+                }),
+            },
+          ]
+        : []),
       ...(services.profilesManaged && user?.is_local
         ? [
             {
@@ -1844,6 +1880,7 @@ export function Workbench({
         : []),
     ],
     [
+      activePanel,
       addPanel,
       closeActivePane,
       detachActivePane,
@@ -1855,6 +1892,7 @@ export function Workbench({
       requestQuickSearch,
       resetLayout,
       scheduleSave,
+      services.events,
       services.profilesManaged,
       setSecondarySidebarOpen,
       setSidebarOpen,
@@ -1864,7 +1902,6 @@ export function Workbench({
     ],
   );
 
-  const activePanel = panels.find((panel) => panel.id === activePanelId);
   const activeTitle = activePanel?.title ?? "Welcome";
   const libraryLabel = user?.is_local
     ? profileDisplayName

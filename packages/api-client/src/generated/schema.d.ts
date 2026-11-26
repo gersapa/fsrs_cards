@@ -776,22 +776,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/cards/{card_id}/priority": {
+    "/v1/cards/{card_id}/importance": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get Card Priority */
-        get: operations["get_card_priority_v1_cards__card_id__priority_get"];
+        /** Get Card Importance */
+        get: operations["get_card_importance_v1_cards__card_id__importance_get"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Set Card Priority */
-        patch: operations["set_card_priority_v1_cards__card_id__priority_patch"];
+        /** Set Card Importance */
+        patch: operations["set_card_importance_v1_cards__card_id__importance_patch"];
         trace?: never;
     };
     "/v1/cards/{card_id}/reschedule": {
@@ -1911,6 +1911,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/importance-labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Importance Labels */
+        get: operations["list_importance_labels_v1_importance_labels_get"];
+        /** Save Importance Labels */
+        put: operations["save_importance_labels_v1_importance_labels_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/maintenance/backups": {
         parameters: {
             query?: never;
@@ -2483,6 +2501,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/notes/{note_id}/importance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Note Importance */
+        get: operations["get_note_importance_v1_notes__note_id__importance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Set Note Importance */
+        patch: operations["set_note_importance_v1_notes__note_id__importance_patch"];
+        trace?: never;
+    };
     "/v1/notes/{note_id}/marked": {
         parameters: {
             query?: never;
@@ -2689,24 +2725,6 @@ export interface paths {
         head?: never;
         /** Update Preset Options */
         patch: operations["update_preset_options_v1_presets__preset_id__options_patch"];
-        trace?: never;
-    };
-    "/v1/priority-labels": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Priority Labels */
-        get: operations["list_priority_labels_v1_priority_labels_get"];
-        /** Save Priority Labels */
-        put: operations["save_priority_labels_v1_priority_labels_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/v1/profiles/delete/prepare": {
@@ -4151,6 +4169,22 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** BrowserImportanceOut */
+        BrowserImportanceOut: {
+            /** Importance Label */
+            importance_label: string;
+            /**
+             * Importance Tier
+             * @enum {string}
+             */
+            importance_tier: "a" | "b" | "c";
+            /** Importance Value */
+            importance_value: number;
+            /** Ordinal */
+            ordinal: number;
+            /** Template Name */
+            template_name: string;
+        };
         /** BrowserPageOut */
         BrowserPageOut: {
             /** Items */
@@ -4161,15 +4195,6 @@ export interface components {
             offset: number;
             /** Total */
             total: number;
-        };
-        /** BrowserPriorityOut */
-        BrowserPriorityOut: {
-            /** Ordinal */
-            ordinal: number;
-            /** Priority */
-            priority: number;
-            /** Template Name */
-            template_name: string;
         };
         /** BrowserRowOut */
         BrowserRowOut: {
@@ -4232,6 +4257,24 @@ export interface components {
             flag: number;
             /** Guid */
             guid: string;
+            /** Importance Average */
+            importance_average: number;
+            /** Importance Breakdown */
+            importance_breakdown: components["schemas"]["BrowserImportanceOut"][];
+            /** Importance Label */
+            importance_label: string;
+            /**
+             * Importance Source
+             * @enum {string}
+             */
+            importance_source: "card" | "note" | "deck" | "default";
+            /**
+             * Importance Tier
+             * @enum {string}
+             */
+            importance_tier: "a" | "b" | "c";
+            /** Importance Value */
+            importance_value: number;
             /** Interval Days */
             interval_days: number | null;
             /** Lapses */
@@ -4253,12 +4296,6 @@ export interface components {
             note_type_name: string;
             /** Postponed Count */
             postponed_count: number;
-            /** Priority */
-            priority: number;
-            /** Priority Average */
-            priority_average: number;
-            /** Priority Breakdown */
-            priority_breakdown: components["schemas"]["BrowserPriorityOut"][];
             /** Reps */
             reps: number;
             /** Retention */
@@ -4426,6 +4463,28 @@ export interface components {
             /** Flag */
             flag: number;
         };
+        /** CardImportanceOut */
+        CardImportanceOut: {
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /** Label */
+            label: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "card" | "note" | "deck" | "default";
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "a" | "b" | "c";
+            /** Value */
+            value: number;
+        };
         /** CardOut */
         CardOut: {
             /**
@@ -4445,12 +4504,20 @@ export interface components {
              * Format: date-time
              */
             due: string;
+            /**
+             * Importance Source
+             * @enum {string}
+             */
+            importance_source: "card" | "note" | "deck" | "default";
+            /**
+             * Importance Tier
+             * @enum {string}
+             */
+            importance_tier: "a" | "b" | "c";
             /** Lapses */
             lapses: number;
             /** Ordinal */
             ordinal: number;
-            /** Priority */
-            priority: number;
             /** Reps */
             reps: number;
             /** Retention Override */
@@ -4462,21 +4529,6 @@ export interface components {
             /** Template */
             template: string;
         };
-        /** CardPriorityOut */
-        CardPriorityOut: {
-            /**
-             * Card Id
-             * Format: uuid
-             */
-            card_id: string;
-            /** Priority */
-            priority: number;
-        };
-        /** CardPriorityUpdateSchema */
-        CardPriorityUpdateSchema: {
-            /** Priority */
-            priority: number;
-        };
         /** CardRescheduleContextOut */
         CardRescheduleContextOut: {
             /** Days Until Due */
@@ -4486,8 +4538,11 @@ export interface components {
              * Format: date
              */
             due_day: string;
-            /** Priority */
-            priority: number;
+            /**
+             * Importance Tier
+             * @enum {string}
+             */
+            importance_tier: "a" | "b" | "c";
             /** State */
             state: number;
             /**
@@ -4816,15 +4871,16 @@ export interface components {
             fields: {
                 [key: string]: string;
             };
+            /**
+             * Importance Tier
+             * @default c
+             * @enum {string}
+             */
+            importance_tier: "a" | "b" | "c";
             /** Label */
             label?: string | null;
             /** Note Type */
             note_type: string;
-            /**
-             * Priority
-             * @default 3
-             */
-            priority: number;
             /** Retention Override */
             retention_override?: number | null;
             /** Tags */
@@ -4927,12 +4983,12 @@ export interface components {
             deck_column?: number | null;
             /** Guid Column */
             guid_column?: number | null;
+            /** Importance Column */
+            importance_column?: number | null;
             /** Note Type */
             note_type?: string | null;
             /** Notetype Column */
             notetype_column?: number | null;
-            /** Priority Column */
-            priority_column?: number | null;
             /** Retention Column */
             retention_column?: number | null;
             /** Separator */
@@ -4965,10 +5021,11 @@ export interface components {
             /** Deck Path */
             deck_path?: string | null;
             /**
-             * Default Priority
-             * @default 3
+             * Default Importance
+             * @default c
+             * @enum {string}
              */
-            default_priority: number;
+            default_importance: "a" | "b" | "c";
             /** Default Retention */
             default_retention?: number | null;
             /** Delimiter */
@@ -4989,6 +5046,8 @@ export interface components {
             has_header?: boolean | null;
             /** Html */
             html?: boolean | null;
+            /** Importance Column */
+            importance_column?: number | null;
             /**
              * Match Scope
              * @default notetype
@@ -5001,8 +5060,6 @@ export interface components {
             notetype_column?: number | null;
             /** Option Columns */
             option_columns?: components["schemas"]["CsvOptionColumnSchema"][];
-            /** Priority Column */
-            priority_column?: number | null;
             /** Progress Id */
             progress_id?: string | null;
             /** Retention Column */
@@ -5087,6 +5144,13 @@ export interface components {
         };
         /** DeckCreateSchema */
         DeckCreateSchema: {
+            /**
+             * Branch Importance
+             * @default 5
+             */
+            branch_importance: number;
+            /** Default Importance Tier */
+            default_importance_tier?: ("a" | "b" | "c") | null;
             /** Name */
             name: string;
             /** New Per Day */
@@ -5100,11 +5164,6 @@ export interface components {
              * Format: uuid
              */
             preset_id: string;
-            /**
-             * Priority Weight
-             * @default 50
-             */
-            priority_weight: number;
             /** Retention Override */
             retention_override?: number | null;
             /** Reviews Per Day */
@@ -5152,6 +5211,8 @@ export interface components {
         };
         /** DeckOut */
         DeckOut: {
+            /** Branch Importance */
+            branch_importance: number;
             /**
              * Created At
              * Format: date-time
@@ -5162,6 +5223,8 @@ export interface components {
              * Format: uuid
              */
             deck_id: string;
+            /** Default Importance Tier */
+            default_importance_tier: ("a" | "b" | "c") | null;
             /** Name */
             name: string;
             /** New Per Day */
@@ -5175,8 +5238,6 @@ export interface components {
              * Format: uuid
              */
             preset_id: string;
-            /** Priority Weight */
-            priority_weight: number;
             /** Retention Override */
             retention_override: number | null;
             /** Reviews Per Day */
@@ -5214,6 +5275,10 @@ export interface components {
         };
         /** DeckUpdateSchema */
         DeckUpdateSchema: {
+            /** Branch Importance */
+            branch_importance?: number | null;
+            /** Default Importance Tier */
+            default_importance_tier?: ("a" | "b" | "c") | null;
             /** Name */
             name?: string | null;
             /** New Per Day */
@@ -5224,8 +5289,6 @@ export interface components {
             position?: number | null;
             /** Preset Id */
             preset_id?: string | null;
-            /** Priority Weight */
-            priority_weight?: number | null;
             /** Retention Override */
             retention_override?: number | null;
             /** Reviews Per Day */
@@ -5254,8 +5317,8 @@ export interface components {
             card_id: string;
             /** Estimated Marginal Gain */
             estimated_marginal_gain: number | null;
-            /** Priority */
-            priority: number;
+            /** Plan Order */
+            plan_order: number;
         };
         /** ExamPlanBudgetOut */
         ExamPlanBudgetOut: {
@@ -5291,8 +5354,8 @@ export interface components {
             due_at: string | null;
             /** Estimated Marginal Gain */
             estimated_marginal_gain: number | null;
-            /** Priority */
-            priority: number;
+            /** Plan Order */
+            plan_order: number;
         };
         /** ExamPlanOut */
         ExamPlanOut: {
@@ -6176,6 +6239,43 @@ export interface components {
             /** Warnings */
             warnings?: components["schemas"]["ImportIssueOut"][];
         };
+        /** ImportanceLabelOut */
+        ImportanceLabelOut: {
+            /** Label */
+            label: string;
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "a" | "b" | "c";
+            /** Value */
+            value: number;
+        };
+        /** ImportanceLabelSchema */
+        ImportanceLabelSchema: {
+            /** Label */
+            label: string;
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "a" | "b" | "c";
+            /** Value */
+            value: number;
+        };
+        /** ImportanceLabelsUpdateSchema */
+        ImportanceLabelsUpdateSchema: {
+            /** Labels */
+            labels: components["schemas"]["ImportanceLabelSchema"][];
+        };
+        /**
+         * ImportanceUpdateSchema
+         * @description Set an explicit tier, or send ``null`` to clear the override.
+         */
+        ImportanceUpdateSchema: {
+            /** Tier */
+            tier: ("a" | "b" | "c") | null;
+        };
         /** InboxDeckOut */
         InboxDeckOut: {
             /** Batch Ids */
@@ -6699,15 +6799,12 @@ export interface components {
             fields: {
                 [key: string]: string;
             };
+            /** Importance Tier */
+            importance_tier?: ("a" | "b" | "c") | null;
             /** Note Type */
             note_type: string;
             /** Options */
             options?: components["schemas"]["OptionInputSchema"][];
-            /**
-             * Priority
-             * @default 3
-             */
-            priority: number;
             /** Retention Override */
             retention_override?: number | null;
             /** Tags */
@@ -6754,6 +6851,28 @@ export interface components {
             /** Items */
             items: components["schemas"]["NoteDeckRestoreItemSchema"][];
         };
+        /** NoteImportanceOut */
+        NoteImportanceOut: {
+            /** Label */
+            label: string;
+            /**
+             * Note Id
+             * Format: uuid
+             */
+            note_id: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "card" | "note" | "deck" | "default";
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "a" | "b" | "c";
+            /** Value */
+            value: number;
+        };
         /** NoteMarkedUpdateSchema */
         NoteMarkedUpdateSchema: {
             /** Marked */
@@ -6795,6 +6914,8 @@ export interface components {
             };
             /** Guid */
             guid: string;
+            /** Importance Tier */
+            importance_tier: ("a" | "b" | "c") | null;
             /**
              * Note Id
              * Format: uuid
@@ -7310,18 +7431,23 @@ export interface components {
         };
         /** NoteUpdateSchema */
         NoteUpdateSchema: {
+            /**
+             * Change Importance
+             * @default false
+             */
+            change_importance: boolean;
             /** Deck Id */
             deck_id?: string | null;
             /** Fields */
             fields?: {
                 [key: string]: string;
             } | null;
+            /** Importance Tier */
+            importance_tier?: ("a" | "b" | "c") | null;
             /** Note Type */
             note_type?: string | null;
             /** Options */
             options?: components["schemas"]["OptionInputSchema"][] | null;
-            /** Priority */
-            priority?: number | null;
             /** Retention Override */
             retention_override?: number | null;
             /** Tags */
@@ -7363,15 +7489,15 @@ export interface components {
              */
             include_guid: boolean;
             /**
+             * Include Importance
+             * @default true
+             */
+            include_importance: boolean;
+            /**
              * Include Note Type
              * @default false
              */
             include_note_type: boolean;
-            /**
-             * Include Priority
-             * @default true
-             */
-            include_priority: boolean;
             /**
              * Include Retention
              * @default true
@@ -7981,25 +8107,6 @@ export interface components {
             /** Step After */
             step_after: number | null;
         };
-        /** PriorityLabelOut */
-        PriorityLabelOut: {
-            /** Label */
-            label: string;
-            /** Priority */
-            priority: number;
-        };
-        /** PriorityLabelSchema */
-        PriorityLabelSchema: {
-            /** Label */
-            label: string;
-            /** Priority */
-            priority: number;
-        };
-        /** PriorityLabelsUpdateSchema */
-        PriorityLabelsUpdateSchema: {
-            /** Labels */
-            labels: components["schemas"]["PriorityLabelSchema"][];
-        };
         /** ProfileDeletePrepareOut */
         ProfileDeletePrepareOut: {
             /** Backup Path */
@@ -8540,6 +8647,13 @@ export interface components {
              * Format: date-time
              */
             due: string;
+            /**
+             * Importance Tier
+             * @enum {string}
+             */
+            importance_tier: "a" | "b" | "c";
+            /** Importance Value */
+            importance_value: number;
             /** Lapses */
             lapses: number;
             /**
@@ -8547,8 +8661,6 @@ export interface components {
              * Format: uuid
              */
             preset_id: string;
-            /** Priority */
-            priority: number;
             /** Reps */
             reps: number;
             /** Stability */
@@ -8829,6 +8941,13 @@ export interface components {
              */
             due: string;
             /**
+             * Importance Tier
+             * @enum {string}
+             */
+            importance_tier: "a" | "b" | "c";
+            /** Importance Value */
+            importance_value: number;
+            /**
              * Item Id
              * Format: uuid
              */
@@ -8847,8 +8966,6 @@ export interface components {
              * Format: uuid
              */
             preset_id: string;
-            /** Priority */
-            priority: number;
             /** Reps */
             reps: number;
             /** Source Kind */
@@ -8938,10 +9055,10 @@ export interface components {
             review_limit?: number | null;
             /**
              * Within Category Order
-             * @default priority_first
+             * @default importance_first
              * @enum {string}
              */
-            within_category_order: "priority_first" | "due_first";
+            within_category_order: "importance_first" | "due_first";
         };
         /** SessionStateOut */
         SessionStateOut: {
@@ -11101,7 +11218,7 @@ export interface operations {
             };
         };
     };
-    get_card_priority_v1_cards__card_id__priority_get: {
+    get_card_importance_v1_cards__card_id__importance_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -11118,7 +11235,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CardPriorityOut"];
+                    "application/json": components["schemas"]["CardImportanceOut"];
                 };
             };
             /** @description Validation Error */
@@ -11132,7 +11249,7 @@ export interface operations {
             };
         };
     };
-    set_card_priority_v1_cards__card_id__priority_patch: {
+    set_card_importance_v1_cards__card_id__importance_patch: {
         parameters: {
             query?: never;
             header?: never;
@@ -11143,7 +11260,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CardPriorityUpdateSchema"];
+                "application/json": components["schemas"]["ImportanceUpdateSchema"];
             };
         };
         responses: {
@@ -11153,7 +11270,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CardPriorityOut"];
+                    "application/json": components["schemas"]["CardImportanceOut"];
                 };
             };
             /** @description Validation Error */
@@ -13588,6 +13705,59 @@ export interface operations {
             };
         };
     };
+    list_importance_labels_v1_importance_labels_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportanceLabelOut"][];
+                };
+            };
+        };
+    };
+    save_importance_labels_v1_importance_labels_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportanceLabelsUpdateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportanceLabelOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_backups_v1_maintenance_backups_get: {
         parameters: {
             query?: never;
@@ -14975,6 +15145,72 @@ export interface operations {
             };
         };
     };
+    get_note_importance_v1_notes__note_id__importance_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteImportanceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_note_importance_v1_notes__note_id__importance_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportanceUpdateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteImportanceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     set_note_marked_v1_notes__note_id__marked_put: {
         parameters: {
             query?: never;
@@ -15428,59 +15664,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PresetOptionsOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_priority_labels_v1_priority_labels_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PriorityLabelOut"][];
-                };
-            };
-        };
-    };
-    save_priority_labels_v1_priority_labels_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PriorityLabelsUpdateSchema"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PriorityLabelOut"][];
                 };
             };
             /** @description Validation Error */

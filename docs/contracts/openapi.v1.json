@@ -1868,6 +1868,44 @@
         "title": "BrowserCountsOut",
         "type": "object"
       },
+      "BrowserImportanceOut": {
+        "properties": {
+          "importance_label": {
+            "title": "Importance Label",
+            "type": "string"
+          },
+          "importance_tier": {
+            "enum": [
+              "a",
+              "b",
+              "c"
+            ],
+            "title": "Importance Tier",
+            "type": "string"
+          },
+          "importance_value": {
+            "title": "Importance Value",
+            "type": "number"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "template_name": {
+            "title": "Template Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "template_name",
+          "ordinal",
+          "importance_tier",
+          "importance_value",
+          "importance_label"
+        ],
+        "title": "BrowserImportanceOut",
+        "type": "object"
+      },
       "BrowserPageOut": {
         "properties": {
           "items": {
@@ -1897,29 +1935,6 @@
           "items"
         ],
         "title": "BrowserPageOut",
-        "type": "object"
-      },
-      "BrowserPriorityOut": {
-        "properties": {
-          "ordinal": {
-            "title": "Ordinal",
-            "type": "integer"
-          },
-          "priority": {
-            "title": "Priority",
-            "type": "integer"
-          },
-          "template_name": {
-            "title": "Template Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "template_name",
-          "ordinal",
-          "priority"
-        ],
-        "title": "BrowserPriorityOut",
         "type": "object"
       },
       "BrowserRowOut": {
@@ -2032,6 +2047,44 @@
             "title": "Guid",
             "type": "string"
           },
+          "importance_average": {
+            "title": "Importance Average",
+            "type": "number"
+          },
+          "importance_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/BrowserImportanceOut"
+            },
+            "title": "Importance Breakdown",
+            "type": "array"
+          },
+          "importance_label": {
+            "title": "Importance Label",
+            "type": "string"
+          },
+          "importance_source": {
+            "enum": [
+              "card",
+              "note",
+              "deck",
+              "default"
+            ],
+            "title": "Importance Source",
+            "type": "string"
+          },
+          "importance_tier": {
+            "enum": [
+              "a",
+              "b",
+              "c"
+            ],
+            "title": "Importance Tier",
+            "type": "string"
+          },
+          "importance_value": {
+            "title": "Importance Value",
+            "type": "number"
+          },
           "interval_days": {
             "anyOf": [
               {
@@ -2091,21 +2144,6 @@
           "postponed_count": {
             "title": "Postponed Count",
             "type": "integer"
-          },
-          "priority": {
-            "title": "Priority",
-            "type": "integer"
-          },
-          "priority_average": {
-            "title": "Priority Average",
-            "type": "number"
-          },
-          "priority_breakdown": {
-            "items": {
-              "$ref": "#/components/schemas/BrowserPriorityOut"
-            },
-            "title": "Priority Breakdown",
-            "type": "array"
           },
           "reps": {
             "title": "Reps",
@@ -2233,7 +2271,10 @@
           "lapses",
           "stability",
           "difficulty",
-          "priority",
+          "importance_tier",
+          "importance_source",
+          "importance_value",
+          "importance_label",
           "flag",
           "suspended",
           "buried",
@@ -2250,8 +2291,8 @@
           "last_review_day",
           "review_count",
           "postponed_count",
-          "priority_average",
-          "priority_breakdown",
+          "importance_average",
+          "importance_breakdown",
           "time_average_seconds",
           "retrievability",
           "due_day",
@@ -2590,6 +2631,51 @@
         "title": "CardFlagUpdateSchema",
         "type": "object"
       },
+      "CardImportanceOut": {
+        "properties": {
+          "card_id": {
+            "format": "uuid",
+            "title": "Card Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "card",
+              "note",
+              "deck",
+              "default"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "tier": {
+            "enum": [
+              "a",
+              "b",
+              "c"
+            ],
+            "title": "Tier",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "tier",
+          "source",
+          "value",
+          "label",
+          "card_id"
+        ],
+        "title": "CardImportanceOut",
+        "type": "object"
+      },
       "CardOut": {
         "properties": {
           "card_definition_id": {
@@ -2618,16 +2704,31 @@
             "title": "Due",
             "type": "string"
           },
+          "importance_source": {
+            "enum": [
+              "card",
+              "note",
+              "deck",
+              "default"
+            ],
+            "title": "Importance Source",
+            "type": "string"
+          },
+          "importance_tier": {
+            "enum": [
+              "a",
+              "b",
+              "c"
+            ],
+            "title": "Importance Tier",
+            "type": "string"
+          },
           "lapses": {
             "title": "Lapses",
             "type": "integer"
           },
           "ordinal": {
             "title": "Ordinal",
-            "type": "integer"
-          },
-          "priority": {
-            "title": "Priority",
             "type": "integer"
           },
           "reps": {
@@ -2670,7 +2771,8 @@
           "card_id",
           "template",
           "ordinal",
-          "priority",
+          "importance_tier",
+          "importance_source",
           "state",
           "due",
           "reps",
@@ -2680,40 +2782,6 @@
           "retention_override"
         ],
         "title": "CardOut",
-        "type": "object"
-      },
-      "CardPriorityOut": {
-        "properties": {
-          "card_id": {
-            "format": "uuid",
-            "title": "Card Id",
-            "type": "string"
-          },
-          "priority": {
-            "title": "Priority",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "card_id",
-          "priority"
-        ],
-        "title": "CardPriorityOut",
-        "type": "object"
-      },
-      "CardPriorityUpdateSchema": {
-        "properties": {
-          "priority": {
-            "maximum": 5.0,
-            "minimum": 1.0,
-            "title": "Priority",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "priority"
-        ],
-        "title": "CardPriorityUpdateSchema",
         "type": "object"
       },
       "CardRescheduleContextOut": {
@@ -2727,9 +2795,14 @@
             "title": "Due Day",
             "type": "string"
           },
-          "priority": {
-            "title": "Priority",
-            "type": "integer"
+          "importance_tier": {
+            "enum": [
+              "a",
+              "b",
+              "c"
+            ],
+            "title": "Importance Tier",
+            "type": "string"
           },
           "state": {
             "title": "State",
@@ -2746,7 +2819,7 @@
           "due_day",
           "days_until_due",
           "state",
-          "priority"
+          "importance_tier"
         ],
         "title": "CardRescheduleContextOut",
         "type": "object"
@@ -3614,6 +3687,16 @@
             "title": "Fields",
             "type": "object"
           },
+          "importance_tier": {
+            "default": "c",
+            "enum": [
+              "a",
+              "b",
+              "c"
+            ],
+            "title": "Importance Tier",
+            "type": "string"
+          },
           "label": {
             "anyOf": [
               {
@@ -3631,13 +3714,6 @@
             "minLength": 1,
             "title": "Note Type",
             "type": "string"
-          },
-          "priority": {
-            "default": 3,
-            "maximum": 5.0,
-            "minimum": 1.0,
-            "title": "Priority",
-            "type": "integer"
           },
           "retention_override": {
             "anyOf": [
@@ -4000,6 +4076,17 @@
             ],
             "title": "Guid Column"
           },
+          "importance_column": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importance Column"
+          },
           "note_type": {
             "anyOf": [
               {
@@ -4021,17 +4108,6 @@
               }
             ],
             "title": "Notetype Column"
-          },
-          "priority_column": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Priority Column"
           },
           "retention_column": {
             "anyOf": [
@@ -4135,12 +4211,15 @@
             ],
             "title": "Deck Path"
           },
-          "default_priority": {
-            "default": 3,
-            "maximum": 5.0,
-            "minimum": 1.0,
-            "title": "Default Priority",
-            "type": "integer"
+          "default_importance": {
+            "default": "c",
+            "enum": [
+              "a",
+              "b",
+              "c"
+            ],
+            "title": "Default Importance",
+            "type": "string"
           },
           "default_retention": {
             "anyOf": [
@@ -4240,6 +4319,18 @@
             ],
             "title": "Html"
           },
+          "importance_column": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importance Column"
+          },
           "match_scope": {
             "default": "notetype",
             "enum": [
@@ -4273,18 +4364,6 @@
             },
             "title": "Option Columns",
             "type": "array"
-          },
-          "priority_column": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Priority Column"
           },
           "progress_id": {
             "anyOf": [
@@ -4536,6 +4615,29 @@
       },
       "DeckCreateSchema": {
         "properties": {
+          "branch_importance": {
+            "default": 5.0,
+            "maximum": 9.9,
+            "minimum": 1.0,
+            "title": "Branch Importance",
+            "type": "number"
+          },
+          "default_importance_tier": {
+            "anyOf": [
+              {
+                "enum": [
+                  "a",
+                  "b",
+                  "c"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Importance Tier"
+          },
           "name": {
             "maxLength": 100,
             "minLength": 1,
@@ -4582,13 +4684,6 @@
             "format": "uuid",
             "title": "Preset Id",
             "type": "string"
-          },
-          "priority_weight": {
-            "default": 50,
-            "maximum": 100.0,
-            "minimum": 0.0,
-            "title": "Priority Weight",
-            "type": "integer"
           },
           "retention_override": {
             "anyOf": [
@@ -4711,6 +4806,10 @@
       },
       "DeckOut": {
         "properties": {
+          "branch_importance": {
+            "title": "Branch Importance",
+            "type": "number"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -4720,6 +4819,22 @@
             "format": "uuid",
             "title": "Deck Id",
             "type": "string"
+          },
+          "default_importance_tier": {
+            "anyOf": [
+              {
+                "enum": [
+                  "a",
+                  "b",
+                  "c"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Importance Tier"
           },
           "name": {
             "title": "Name",
@@ -4757,10 +4872,6 @@
             "title": "Preset Id",
             "type": "string"
           },
-          "priority_weight": {
-            "title": "Priority Weight",
-            "type": "integer"
-          },
           "retention_override": {
             "anyOf": [
               {
@@ -4795,7 +4906,8 @@
           "name",
           "preset_id",
           "retention_override",
-          "priority_weight",
+          "branch_importance",
+          "default_importance_tier",
           "new_per_day",
           "reviews_per_day",
           "position",
@@ -4862,6 +4974,35 @@
       },
       "DeckUpdateSchema": {
         "properties": {
+          "branch_importance": {
+            "anyOf": [
+              {
+                "maximum": 9.9,
+                "minimum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Importance"
+          },
+          "default_importance_tier": {
+            "anyOf": [
+              {
+                "enum": [
+                  "a",
+                  "b",
+                  "c"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Importance Tier"
+          },
           "name": {
             "anyOf": [
               {
@@ -4922,19 +5063,6 @@
               }
             ],
             "title": "Preset Id"
-          },
-          "priority_weight": {
-            "anyOf": [
-              {
-                "maximum": 100.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Priority Weight"
           },
           "retention_override": {
             "anyOf": [
@@ -5021,14 +5149,14 @@
             ],
             "title": "Estimated Marginal Gain"
           },
-          "priority": {
-            "title": "Priority",
+          "plan_order": {
+            "title": "Plan Order",
             "type": "integer"
           }
         },
         "required": [
           "card_id",
-          "priority",
+          "plan_order",
           "estimated_marginal_gain"
         ],
         "title": "ExamPlanActionOut",
@@ -5160,14 +5288,14 @@
             ],
             "title": "Estimated Marginal Gain"
           },
-          "priority": {
-            "title": "Priority",
+          "plan_order": {
+            "title": "Plan Order",
             "type": "integer"
           }
         },
         "required": [
           "card_id",
-          "priority",
+          "plan_order",
           "estimated_marginal_gain",
           "due_at"
         ],
@@ -7550,6 +7678,108 @@
         "title": "ImportReportOut",
         "type": "object"
       },
+      "ImportanceLabelOut": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "tier": {
+            "enum": [
+              "a",
+              "b",
+              "c"
+            ],
+            "title": "Tier",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "tier",
+          "label",
+          "value"
+        ],
+        "title": "ImportanceLabelOut",
+        "type": "object"
+      },
+      "ImportanceLabelSchema": {
+        "properties": {
+          "label": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "tier": {
+            "enum": [
+              "a",
+              "b",
+              "c"
+            ],
+            "title": "Tier",
+            "type": "string"
+          },
+          "value": {
+            "maximum": 9.9,
+            "minimum": 1.0,
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "tier",
+          "label",
+          "value"
+        ],
+        "title": "ImportanceLabelSchema",
+        "type": "object"
+      },
+      "ImportanceLabelsUpdateSchema": {
+        "properties": {
+          "labels": {
+            "items": {
+              "$ref": "#/components/schemas/ImportanceLabelSchema"
+            },
+            "title": "Labels",
+            "type": "array"
+          }
+        },
+        "required": [
+          "labels"
+        ],
+        "title": "ImportanceLabelsUpdateSchema",
+        "type": "object"
+      },
+      "ImportanceUpdateSchema": {
+        "description": "Set an explicit tier, or send ``null`` to clear the override.",
+        "properties": {
+          "tier": {
+            "anyOf": [
+              {
+                "enum": [
+                  "a",
+                  "b",
+                  "c"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier"
+          }
+        },
+        "required": [
+          "tier"
+        ],
+        "title": "ImportanceUpdateSchema",
+        "type": "object"
+      },
       "InboxDeckOut": {
         "properties": {
           "batch_ids": {
@@ -9084,6 +9314,22 @@
             "title": "Fields",
             "type": "object"
           },
+          "importance_tier": {
+            "anyOf": [
+              {
+                "enum": [
+                  "a",
+                  "b",
+                  "c"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importance Tier"
+          },
           "note_type": {
             "maxLength": 40,
             "minLength": 1,
@@ -9096,13 +9342,6 @@
             },
             "title": "Options",
             "type": "array"
-          },
-          "priority": {
-            "default": 3,
-            "maximum": 5.0,
-            "minimum": 1.0,
-            "title": "Priority",
-            "type": "integer"
           },
           "retention_override": {
             "anyOf": [
@@ -9216,6 +9455,51 @@
         "title": "NoteDeckRestoreSchema",
         "type": "object"
       },
+      "NoteImportanceOut": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "note_id": {
+            "format": "uuid",
+            "title": "Note Id",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "card",
+              "note",
+              "deck",
+              "default"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "tier": {
+            "enum": [
+              "a",
+              "b",
+              "c"
+            ],
+            "title": "Tier",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "tier",
+          "source",
+          "value",
+          "label",
+          "note_id"
+        ],
+        "title": "NoteImportanceOut",
+        "type": "object"
+      },
       "NoteMarkedUpdateSchema": {
         "properties": {
           "marked": {
@@ -9292,6 +9576,22 @@
             "title": "Guid",
             "type": "string"
           },
+          "importance_tier": {
+            "anyOf": [
+              {
+                "enum": [
+                  "a",
+                  "b",
+                  "c"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importance Tier"
+          },
           "note_id": {
             "format": "uuid",
             "title": "Note Id",
@@ -9351,6 +9651,7 @@
           "options",
           "tags",
           "cards",
+          "importance_tier",
           "retention_override",
           "retention_mixed",
           "created_at",
@@ -10642,6 +10943,11 @@
       },
       "NoteUpdateSchema": {
         "properties": {
+          "change_importance": {
+            "default": false,
+            "title": "Change Importance",
+            "type": "boolean"
+          },
           "deck_id": {
             "anyOf": [
               {
@@ -10667,6 +10973,22 @@
               }
             ],
             "title": "Fields"
+          },
+          "importance_tier": {
+            "anyOf": [
+              {
+                "enum": [
+                  "a",
+                  "b",
+                  "c"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importance Tier"
           },
           "note_type": {
             "anyOf": [
@@ -10694,19 +11016,6 @@
               }
             ],
             "title": "Options"
-          },
-          "priority": {
-            "anyOf": [
-              {
-                "maximum": 5.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Priority"
           },
           "retention_override": {
             "anyOf": [
@@ -10794,14 +11103,14 @@
             "title": "Include Guid",
             "type": "boolean"
           },
+          "include_importance": {
+            "default": true,
+            "title": "Include Importance",
+            "type": "boolean"
+          },
           "include_note_type": {
             "default": false,
             "title": "Include Note Type",
-            "type": "boolean"
-          },
-          "include_priority": {
-            "default": true,
-            "title": "Include Priority",
             "type": "boolean"
           },
           "include_retention": {
@@ -12549,62 +12858,6 @@
         "title": "PreviewOutcomeOut",
         "type": "object"
       },
-      "PriorityLabelOut": {
-        "properties": {
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "priority": {
-            "title": "Priority",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "priority",
-          "label"
-        ],
-        "title": "PriorityLabelOut",
-        "type": "object"
-      },
-      "PriorityLabelSchema": {
-        "properties": {
-          "label": {
-            "maxLength": 40,
-            "minLength": 1,
-            "title": "Label",
-            "type": "string"
-          },
-          "priority": {
-            "maximum": 5.0,
-            "minimum": 1.0,
-            "title": "Priority",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "priority",
-          "label"
-        ],
-        "title": "PriorityLabelSchema",
-        "type": "object"
-      },
-      "PriorityLabelsUpdateSchema": {
-        "properties": {
-          "labels": {
-            "items": {
-              "$ref": "#/components/schemas/PriorityLabelSchema"
-            },
-            "title": "Labels",
-            "type": "array"
-          }
-        },
-        "required": [
-          "labels"
-        ],
-        "title": "PriorityLabelsUpdateSchema",
-        "type": "object"
-      },
       "ProfileDeletePrepareOut": {
         "properties": {
           "backup_path": {
@@ -14080,6 +14333,19 @@
             "title": "Due",
             "type": "string"
           },
+          "importance_tier": {
+            "enum": [
+              "a",
+              "b",
+              "c"
+            ],
+            "title": "Importance Tier",
+            "type": "string"
+          },
+          "importance_value": {
+            "title": "Importance Value",
+            "type": "number"
+          },
           "lapses": {
             "title": "Lapses",
             "type": "integer"
@@ -14088,10 +14354,6 @@
             "format": "uuid",
             "title": "Preset Id",
             "type": "string"
-          },
-          "priority": {
-            "title": "Priority",
-            "type": "integer"
           },
           "reps": {
             "title": "Reps",
@@ -14117,7 +14379,8 @@
           "card_id",
           "preset_id",
           "category",
-          "priority",
+          "importance_tier",
+          "importance_value",
           "state",
           "due",
           "reps",
@@ -14739,6 +15002,19 @@
             "title": "Due",
             "type": "string"
           },
+          "importance_tier": {
+            "enum": [
+              "a",
+              "b",
+              "c"
+            ],
+            "title": "Importance Tier",
+            "type": "string"
+          },
+          "importance_value": {
+            "title": "Importance Value",
+            "type": "number"
+          },
           "item_id": {
             "format": "uuid",
             "title": "Item Id",
@@ -14761,10 +15037,6 @@
             "format": "uuid",
             "title": "Preset Id",
             "type": "string"
-          },
-          "priority": {
-            "title": "Priority",
-            "type": "integer"
           },
           "reps": {
             "title": "Reps",
@@ -14801,7 +15073,8 @@
           "ordinal",
           "source_kind",
           "status",
-          "priority",
+          "importance_tier",
+          "importance_value",
           "state",
           "due",
           "reps",
@@ -14959,9 +15232,9 @@
             "title": "Review Limit"
           },
           "within_category_order": {
-            "default": "priority_first",
+            "default": "importance_first",
             "enum": [
-              "priority_first",
+              "importance_first",
               "due_first"
             ],
             "title": "Within Category Order",
@@ -19276,9 +19549,9 @@
         ]
       }
     },
-    "/v1/cards/{card_id}/priority": {
+    "/v1/cards/{card_id}/importance": {
       "get": {
-        "operationId": "get_card_priority_v1_cards__card_id__priority_get",
+        "operationId": "get_card_importance_v1_cards__card_id__importance_get",
         "parameters": [
           {
             "in": "path",
@@ -19296,7 +19569,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CardPriorityOut"
+                  "$ref": "#/components/schemas/CardImportanceOut"
                 }
               }
             },
@@ -19318,13 +19591,13 @@
             "BearerAuth": []
           }
         ],
-        "summary": "Get Card Priority",
+        "summary": "Get Card Importance",
         "tags": [
           "content"
         ]
       },
       "patch": {
-        "operationId": "set_card_priority_v1_cards__card_id__priority_patch",
+        "operationId": "set_card_importance_v1_cards__card_id__importance_patch",
         "parameters": [
           {
             "in": "path",
@@ -19341,7 +19614,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CardPriorityUpdateSchema"
+                "$ref": "#/components/schemas/ImportanceUpdateSchema"
               }
             }
           },
@@ -19352,7 +19625,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CardPriorityOut"
+                  "$ref": "#/components/schemas/CardImportanceOut"
                 }
               }
             },
@@ -19374,7 +19647,7 @@
             "BearerAuth": []
           }
         ],
-        "summary": "Set Card Priority",
+        "summary": "Set Card Importance",
         "tags": [
           "content"
         ]
@@ -22999,6 +23272,84 @@
         ]
       }
     },
+    "/v1/importance-labels": {
+      "get": {
+        "operationId": "list_importance_labels_v1_importance_labels_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImportanceLabelOut"
+                  },
+                  "title": "Response List Importance Labels V1 Importance Labels Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List Importance Labels",
+        "tags": [
+          "content"
+        ]
+      },
+      "put": {
+        "operationId": "save_importance_labels_v1_importance_labels_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportanceLabelsUpdateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImportanceLabelOut"
+                  },
+                  "title": "Response Save Importance Labels V1 Importance Labels Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Save Importance Labels",
+        "tags": [
+          "content"
+        ]
+      }
+    },
     "/v1/maintenance/backups": {
       "get": {
         "operationId": "list_backups_v1_maintenance_backups_get",
@@ -25173,6 +25524,110 @@
         ]
       }
     },
+    "/v1/notes/{note_id}/importance": {
+      "get": {
+        "operationId": "get_note_importance_v1_notes__note_id__importance_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Note Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteImportanceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get Note Importance",
+        "tags": [
+          "content"
+        ]
+      },
+      "patch": {
+        "operationId": "set_note_importance_v1_notes__note_id__importance_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Note Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportanceUpdateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteImportanceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Set Note Importance",
+        "tags": [
+          "content"
+        ]
+      }
+    },
     "/v1/notes/{note_id}/marked": {
       "put": {
         "operationId": "set_note_marked_v1_notes__note_id__marked_put",
@@ -25871,84 +26326,6 @@
           }
         ],
         "summary": "Update Preset Options",
-        "tags": [
-          "content"
-        ]
-      }
-    },
-    "/v1/priority-labels": {
-      "get": {
-        "operationId": "list_priority_labels_v1_priority_labels_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PriorityLabelOut"
-                  },
-                  "title": "Response List Priority Labels V1 Priority Labels Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "List Priority Labels",
-        "tags": [
-          "content"
-        ]
-      },
-      "put": {
-        "operationId": "save_priority_labels_v1_priority_labels_put",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PriorityLabelsUpdateSchema"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PriorityLabelOut"
-                  },
-                  "title": "Response Save Priority Labels V1 Priority Labels Put",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Save Priority Labels",
         "tags": [
           "content"
         ]

@@ -39,6 +39,7 @@ from fsrs_cards_api.modules.content.search import (
     DeckCondition,
     FieldCondition,
     FlagCondition,
+    ImportanceCondition,
     IsCondition,
     MatchAll,
     Not,
@@ -57,6 +58,7 @@ from fsrs_cards_api.modules.content.search_projection import DELIMITER
 from .models import (
     browser_cards,
     decks,
+    importance_labels,
     note_search_fields,
     note_tags,
     tags,
@@ -523,8 +525,6 @@ def _compile_property(
         return _compare(browser_cards.c.reps, condition.op, value)
     if condition.prop == "lapses":
         return _compare(browser_cards.c.lapses, condition.op, value)
-    if condition.prop == "priority":
-        return _compare(browser_cards.c.priority, condition.op, value)
     if condition.prop == "flag":
         return _compare(browser_cards.c.flag, condition.op, value)
     if condition.prop == "retention":
@@ -555,6 +555,46 @@ def _compile_property(
     if condition.prop == "due_day":
         return _due_day_condition(condition, context)
     return None
+
+
+_TIER_OPS = {
+    "=": "=",
+    "!=": "!=",
+    "<": ">",
+    "<=": ">=",
+    ">": "<",
+    ">=": "<=",
+}
+
+
+def _compile_importance(
+    condition: ImportanceCondition,
+    context: BrowserSearchContext,
+) -> ColumnElement[bool]:
+    if condition.tier is not None:
+        return cast(
+            ColumnElement[bool],
+            _compare(
+                browser_cards.c.importance_tier,
+                _TIER_OPS[condition.op],
+                condition.tier,
+            ),
+        )
+    # The projection stores tiers only; label values are joined here so a
+    # numeric comparison always follows the user's current labels.
+    value_tenths = (
+        select(importance_labels.c.value_tenths)
+        .where(
+            importance_labels.c.user_id == context.user_id,
+            importance_labels.c.tier == browser_cards.c.importance_tier,
+        )
+        .scalar_subquery()
+    )
+    assert condition.value is not None
+    return cast(
+        ColumnElement[bool],
+        _compare(value_tenths, condition.op, condition.value * 10.0),
+    )
 
 
 def _compare(column: Any, op: str, value: float | str) -> Any:
@@ -600,6 +640,8 @@ def _compile(
     if isinstance(node, NoteTypeCondition):
         ids = _matching_note_type_ids(node, context)
         return browser_cards.c.note_type_id.in_(ids) if ids else false()
+    if isinstance(node, ImportanceCondition):
+        return _compile_importance(node, context)
     if isinstance(node, TagCondition):
         return _compile_tag(node, context)
     if isinstance(node, IsCondition):
@@ -775,8 +817,8 @@ def _order_parts(
             if sort == "difficulty"
             else browser_cards.c.stability
         ]
-    elif sort == "priority":
-        keys = [browser_cards.c.priority_avg]
+    elif sort == "importance":
+        keys = [browser_cards.c.importance_avg]
     elif sort == "flag":
         keys = [browser_cards.c.flag]
     elif sort == "added":

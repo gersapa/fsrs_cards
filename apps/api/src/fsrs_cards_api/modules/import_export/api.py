@@ -9,6 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, Path, UploadFile, status
 from fastapi.responses import PlainTextResponse, StreamingResponse
 
+from fsrs_cards_api.modules.content.importance import validate_tier
 from fsrs_cards_api.modules.content.schemas import NoteTypeOut, note_type_out
 from fsrs_cards_api.modules.import_export.archive_import import ArchiveInspection
 from fsrs_cards_api.modules.import_export.csv import (
@@ -136,6 +137,11 @@ def _report(
         or {
             "notes": report.added + report.updated,
             "cards": report.cards_added,
+            **(
+                {"importance_reset": report.importance_reset}
+                if report.importance_reset
+                else {}
+            ),
         },
         errors=[_issue(item) for item in report.errors[:100]],
         errors_total=report.errors_total,
@@ -226,7 +232,7 @@ def export_notes_table(
         include_deck=payload.include_deck,
         include_tags=payload.include_tags,
         include_guid=payload.include_guid,
-        include_priority=payload.include_priority,
+        include_importance=payload.include_importance,
         include_retention=payload.include_retention,
     )
     return PlainTextResponse(
@@ -255,7 +261,7 @@ def notes_table_summary(
         include_deck=payload.include_deck,
         include_tags=payload.include_tags,
         include_guid=payload.include_guid,
-        include_priority=payload.include_priority,
+        include_importance=payload.include_importance,
         include_retention=payload.include_retention,
     )
     return TableSummaryOut(rows=result.rows, columns=result.columns)
@@ -385,7 +391,7 @@ def import_csv(
             first_row_header=payload.first_row_header,
             guid_column=payload.guid_column,
             tags_column=payload.tags_column,
-            priority_column=payload.priority_column,
+            importance_column=payload.importance_column,
             retention_column=payload.retention_column,
             notetype_column=payload.notetype_column,
             deck_column=payload.deck_column,
@@ -401,7 +407,7 @@ def import_csv(
             match_scope=payload.match_scope,
             tag_all=tuple(payload.tag_all),
             tag_updated=tuple(payload.tag_updated),
-            default_priority=payload.default_priority,
+            default_importance=validate_tier(payload.default_importance),
             default_retention=payload.default_retention,
             single_transaction=payload.single_transaction,
         ),

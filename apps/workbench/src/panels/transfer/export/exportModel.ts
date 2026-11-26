@@ -215,7 +215,7 @@ export interface ExportOptionsState {
   includeDeck: boolean;
   includeTags: boolean;
   includeGuid: boolean;
-  includePriority: boolean;
+  includeImportance: boolean;
   includeRetention: boolean;
   qbankId: string;
   year: string;
@@ -236,7 +236,7 @@ export function defaultExportOptions(
     includeDeck: false,
     includeTags: true,
     includeGuid: true,
-    includePriority: true,
+    includeImportance: true,
     includeRetention: true,
     qbankId: "",
     year: "",
@@ -257,7 +257,7 @@ export function buildNotesTableRequest(
     include_deck: options.includeDeck,
     include_tags: options.includeTags,
     include_guid: options.includeGuid,
-    include_priority: options.includePriority,
+    include_importance: options.includeImportance,
     include_retention: options.includeRetention,
   };
 }
@@ -286,7 +286,7 @@ export function countNotesRequest(
     include_deck: false,
     include_tags: false,
     include_guid: false,
-    include_priority: false,
+    include_importance: false,
     include_retention: false,
   };
 }

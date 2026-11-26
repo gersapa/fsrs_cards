@@ -19,7 +19,14 @@ from fsrs_cards_api.modules.content.errors import (
     InvalidNoteType,
     NoteTypeNotFound,
 )
-from fsrs_cards_api.modules.content.models import NoteOptionInput, NoteType
+from fsrs_cards_api.modules.content.importance import (
+    TIER_TO_INT,
+    validate_tier,
+)
+from fsrs_cards_api.modules.content.models import (
+    NoteOptionInput,
+    NoteType,
+)
 from fsrs_cards_api.modules.content.service import ContentService
 
 from .csv_parse import ParsedCsv, parse_csv
@@ -54,7 +61,7 @@ class CsvImportCommand:
     first_row_header: bool | None = None
     guid_column: int | None = None
     tags_column: int | None = None
-    priority_column: int | None = None
+    importance_column: int | None = None
     retention_column: int | None = None
     notetype_column: int | None = None
     deck_column: int | None = None
@@ -64,7 +71,9 @@ class CsvImportCommand:
     match_scope: str = "notetype"
     tag_all: tuple[str, ...] = ()
     tag_updated: tuple[str, ...] = ()
-    default_priority: int = 3
+    # Tier (1-3) applied when no importance column is mapped; a mapped but
+    # blank cell means inherit instead.
+    default_importance: int = 3
     default_retention: float | None = None
     single_transaction: bool = True
 
@@ -80,11 +89,30 @@ def _cell(row: tuple[str, ...], column: int | None) -> str:
     return row[column]
 
 
-def _parse_priority(raw: str) -> int | None:
+def _parse_importance(
+    raw: str,
+    label_to_tier: dict[str, int],
+) -> int | None:
+    """Resolve a tier letter, the configured label, or an integer 1-3.
+
+    A blank cell means inherit, so it returns ``None``.
+    """
     value = raw.strip()
     if not value:
         return None
-    return int(value)
+    key = value.casefold()
+    if key in TIER_TO_INT:
+        return TIER_TO_INT[key]
+    configured = label_to_tier.get(key)
+    if configured is not None:
+        return configured
+    try:
+        number = int(value)
+    except ValueError as exc:
+        raise ValueError(
+            "importance must be a, b, c, the configured label, or 1-3"
+        ) from exc
+    return validate_tier(number)
 
 
 def _parse_retention(raw: str) -> float | None:
@@ -115,7 +143,7 @@ def _resolve_column(
 _SPECIAL_NAMES = {
     "GUID": "guid_column",
     "tags": "tags_column",
-    "priority": "priority_column",
+    "importance": "importance_column",
     "retention": "retention_column",
     "note type": "notetype_column",
     "deck": "deck_column",
@@ -216,7 +244,7 @@ def _validate_mapping(
     special: dict[str, int | None] = {
         "GUID": command.guid_column,
         "tags": command.tags_column,
-        "priority": command.priority_column,
+        "importance": command.importance_column,
         "retention": command.retention_column,
         "note type": command.notetype_column,
         "deck": command.deck_column,
@@ -282,6 +310,10 @@ def import_csv(
         field_names=default_type.field_names,
     )
     columns = _validate_mapping(command, parsed.column_count)
+    label_to_tier = {
+        label.label.casefold(): label.tier
+        for label in content_service.get_importance_labels(user_id)
+    }
 
     base_errors: list[ImportIssue] = []
     items: list[IncomingNote] = []
@@ -342,9 +374,15 @@ def import_csv(
             if guid is not None and len(guid) > 64:
                 raise ValueError("the GUID must be at most 64 characters")
             tags = parse_tag_list(_cell(row.cells, command.tags_column))
-            priority = _parse_priority(
-                _cell(row.cells, command.priority_column)
-            )
+            if command.importance_column is None:
+                importance = None
+                default_importance = command.default_importance
+            else:
+                importance = _parse_importance(
+                    _cell(row.cells, command.importance_column),
+                    label_to_tier,
+                )
+                default_importance = None
             retention = _parse_retention(
                 _cell(row.cells, command.retention_column)
             )
@@ -371,7 +409,8 @@ def import_csv(
                     fields=fields,
                     guid=guid,
                     tags=tags,
-                    priority=priority,
+                    importance=importance,
+                    default_importance=default_importance,
                     retention=retention,
                     options=options,
                     row=row.record_number,
@@ -409,7 +448,6 @@ def import_csv(
             match_scope=command.match_scope,
             tag_all=command.tag_all,
             tag_updated=command.tag_updated,
-            default_priority=command.default_priority,
             default_retention=command.default_retention,
             deck_path=command.deck_path,
             create_missing_decks=command.create_missing_decks,

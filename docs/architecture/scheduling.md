@@ -11,7 +11,8 @@ date: "2026-11-23"
   composable sets, weighted/ahead/filtered review, and daily accounting. Current slice state
   lives in `docs/tasks/slice-roadmap.md`. Group/session retention precedence remains pending
   (G-002); exam planning is advisory through the read-only optimizer adapter and plan store
-  (ADRs 0174–0184).
+  (ADRs 0174–0184). Card ordering uses app-owned importance tiers (ADR 0202), not FSRS
+  inputs.
 - **Date:** 2026-11-23
 
 ## Responsibilities
@@ -177,7 +178,7 @@ Ordinary review is sessionless:
   applies per-deck new/review allowances and session overrides (unless filtered), then
   orders them with pure functions. `QueueService.get_counts`/`get_queue` are not used.
 - Category order A (learning → review → new) or B (learning → merged review/new);
-  priority-first (priority 5 first) or due-first; learning always stays ordered first.
+  importance-first (tier a first) or due-first; learning always stays ordered first.
 - Randomization modes off, within-band shuffle, and an exploration quota, all seeded from
   the stored session seed. Randomization changes order only.
 - Planned items persist with ordinals, original due, and the session study day. Reviews
@@ -219,6 +220,9 @@ start uses the refreshed plan.
   The mode is `optimizer`, items are tagged `source_kind='optimizer'`, and the queue is
   today's plan action order after re-validating cards against the current snapshot.
   Plan order is authoritative; the normal ordering/randomization functions are not applied.
+  The plan action field is **`plan_order`**; the read-only adapter reads the sibling's
+  `priority` and accepts a legacy stored `priority` when `plan_order` is absent. The snapshot
+  passes the resolved importance tier (1–3) as `user_priority`, scope metadata only.
 - The queue is trimmed to the plan's remaining attempt cap after subtracting attempts used
   since plan creation. Metadata is stored in `settings_json['optimizer']` so submission can
   enforce it without reading the plan tables.
@@ -272,6 +276,26 @@ start uses the refreshed plan.
   `local_only` in bearer/hosted mode, and a stored model takes precedence over the live-history
   checkbox (ADRs 0187/0191).
 
+### Importance ordering (ADR 0202)
+
+- A card's tier resolves as explicit card tier > explicit note tier > the nearest
+  deck/subdeck default tier > c. The stored tiers are 1–3; the API exchanges `a`/`b`/`c`.
+- The numeric ordering value comes from the global `importance_labels` rows (default
+  Vital 9.0, High-Yield 5.0, Testable 2.0; integer tenths 1–99, ordered a > b > c).
+- In a **single-deck** scope the effective weight is
+  `resolved value × branch_importance_tenths / 50`, where branch importance is the deck's
+  value on the same 10–99 tenths (1.0–9.9) scale (default 50). In a **multi-deck or filtered** scope
+  the effective weight is the resolved card value alone.
+- Review keys: importance-first `(effective_value, due, card_id)`, due-first
+  `(due, effective_value, card_id)`. New keys: `(effective_value, created_at, card_id)` or
+  `(created_at, effective_value, card_id)`. Learning stays first.
+- Sessions load the three label values once, carry the resolved tier and effective value
+  on each candidate, and recompute when a label, note tier, deck default, or deck
+  importance changes. Weighted allocation (ADR 0015) is unchanged and does not read
+  importance.
+- No path writes `due`, stability, difficulty, retention, intervals, daily limits, review
+  logs, or FSRS parameters because of importance.
+
 ### Weighted review (slice 5)
 
 - Weighted sessions are deck-scoped and require a target count. NEW cards are excluded;
@@ -291,7 +315,7 @@ start uses the refreshed plan.
 
 - Ahead is a mode (`allow_ahead`) on normal/weighted sessions. Eligible cards are REVIEW
   only, `now < due < end_of_local_day(today + N)`; overdue cards stay in the normal queue.
-  Ordering is earliest due day first, priority within the day, with a seeded shuffle
+  Ordering is earliest due day first, importance within the day, with a seeded shuffle
   confined to each due day. `start_ahead` plans ahead cards immediately; otherwise
   `POST /sessions/{id}/ahead` appends them when the queue empties.
 - Weighted ahead fills the target remainder by deck allocation, then orders the selected
@@ -320,14 +344,14 @@ start uses the refreshed plan.
   **Do not use `QueueService.get_counts`/`get_queue` for session composition:** its counts
   include ahead/filtered logs and its policy cannot change caps.
 - Normal ordering defaults to learning/relearning → review → new; within review/new the
-  order is priority-first (default) or due-first. Exact keys are in ADR 0012.
+  order is importance-first (default) or due-first. Exact keys are in ADR 0202.
 - Weighted review allocates a target across decks by relative weights, respects per-preset
   due allowances, fills due then optional ahead, and redistributes only after deck/preset
   caps (ADR 0015).
 - Ahead/filtered logs are real reviews. They are excluded from normal daily allowances at
   the **claim** level and included in statistics, replay, and capacity with an item-kind
   breakdown (ADR 0018).
-- Priority is app-owned and never changes FSRS state. Desired retention is resolved
+- Importance is app-owned and never changes FSRS state. Desired retention is resolved
   app-side into one scalar and passed as `deck_retention_override` on submit, preview, and
   reschedule (ADR 0013).
 - Review submission still calls `ReviewService` with the real timestamp.
@@ -337,7 +361,7 @@ start uses the refreshed plan.
   card. It classifies the target against the card's own due day as postponed, advanced, or
   unchanged, refuses new cards, and rejects a target before today. Postponed and advanced
   moves append one `card_schedule_changes` event; only postponed increments the per-card
-  `postponed_count` that the Browser projects. Automatically adjusting priority from that
+  `postponed_count` that the Browser projects. Automatically adjusting importance from that
   count is pending resolution (ADR 0091).
 
 ## Daily-limit accounting

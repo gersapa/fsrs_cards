@@ -41,7 +41,7 @@ def test_imported_question_is_reviewable(client: TestClient) -> None:
             "scope": {"deck_ids": [deck_id], "include_new": True},
             "settings": {
                 "category_order": "learning_review_new",
-                "within_category_order": "priority_first",
+                "within_category_order": "importance_first",
                 "randomization_mode": "off",
                 "exploration_percent": 0,
             },

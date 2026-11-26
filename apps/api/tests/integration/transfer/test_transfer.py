@@ -104,10 +104,10 @@ def test_csv_adds_updates_and_is_idempotent(
     report = transfer.import_csv(
         user,  # type: ignore[arg-type]
         _csv(
-            'front,back,tags,priority\nQ1,A1,t1,2\nQ2,A2,"t2,t3",5\n',
+            'front,back,tags,importance\nQ1,A1,t1,b\nQ2,A2,"t2,t3",c\n',
             deck.id,
             tags_column=2,
-            priority_column=3,
+            importance_column=3,
         ),
     )
     assert (report.added, report.updated, report.errors) == (2, 0, ())
@@ -115,15 +115,16 @@ def test_csv_adds_updates_and_is_idempotent(
     assert {note.note.fields["front"] for note in notes} == {"Q1", "Q2"}
     first = next(note for note in notes if note.note.fields["front"] == "Q1")
     assert first.tags == ("t1",)
-    assert first.cards[0].priority == 2
+    assert first.note.importance == 2
+    assert first.cards[0].importance == 2
 
     repeat = transfer.import_csv(
         user,  # type: ignore[arg-type]
         _csv(
-            'front,back,tags,priority\nQ1,A1,t1,2\nQ2,A2,"t2,t3",5\n',
+            'front,back,tags,importance\nQ1,A1,t1,b\nQ2,A2,"t2,t3",c\n',
             deck.id,
             tags_column=2,
-            priority_column=3,
+            importance_column=3,
         ),
     )
     assert (repeat.added, repeat.updated, repeat.unchanged) == (0, 0, 2)
@@ -783,7 +784,7 @@ def test_library_json_export_round_trip(
         deck.id,
         new_per_day=7,
         change_new_per_day=True,
-        priority_weight=80,
+        branch_importance_tenths=80,
     )
     content.set_deck_today_limits(
         user,  # type: ignore[arg-type]
@@ -822,13 +823,15 @@ def test_library_json_export_round_trip(
 
     payload = transfer.export_json(user)  # type: ignore[arg-type]
     assert payload["format"] == "fsrs-cards"
-    assert payload["format_version"] == 2
-    assert payload["schema_version"] == 54
+    assert payload["format_version"] == 3
+    assert payload["schema_version"] == 55
     exported_deck = next(
         item for item in payload["decks"] if item["deck_id"] == str(deck.id)
     )
     assert exported_deck["new_per_day"] == 7
-    assert exported_deck["priority_weight"] == 80
+    assert exported_deck["branch_importance_tenths"] == 80
+    assert "importance_labels" in payload
+    assert "card_importance" in payload
     assert "deck_daily_limits_today" not in payload
     exported_session = payload["sessions"][0]
     assert exported_session["deleted_at"] is not None
@@ -872,7 +875,7 @@ def test_library_json_export_round_trip(
             if item.id == deck.id
         )
         assert restored_deck.new_per_day == 7
-        assert restored_deck.priority_weight == 80
+        assert restored_deck.branch_importance_tenths == 80
         restored_today = target.content_service.get_deck_today_limits(
             target_user,
             deck.id,
@@ -1043,6 +1046,7 @@ def test_csv_export_is_note_per_row_and_round_trips(
             deck_id=deck.id,
             fields={"front": "Reversed Q", "back": "Reversed A"},
             tags=("csv",),
+            importance_tier=3,
         ),
     )
     exported = transfer.export_csv(
@@ -1062,7 +1066,7 @@ def test_csv_export_is_note_per_row_and_round_trips(
         "back",
         "note_guid",
         "tags",
-        "priority",
+        "importance",
         "retention",
     ]
     assert len(rows) == 2  # one note even though it has two cards
@@ -1077,7 +1081,7 @@ def test_csv_export_is_note_per_row_and_round_trips(
             field_columns=(0, 1),
             guid_column=2,
             tags_column=3,
-            priority_column=4,
+            importance_column=4,
             retention_column=5,
         ),
     )
@@ -1091,9 +1095,9 @@ def test_legacy_full_csv_still_imports(
 ) -> None:
     deck = _deck(content, user, "Legacy full CSV")
     exported = (
-        "note_guid,revision,content_hash,note_type,deck_path,tags,priority,"
+        "note_guid,revision,content_hash,note_type,deck_path,tags,importance,"
         "retention,front,back\n"
-        'LEGACY1,1,hash,basic,Import,"legacy,csv",2,,Legacy Q,Legacy A\n'
+        'LEGACY1,1,hash,basic,Import,"legacy,csv",b,,Legacy Q,Legacy A\n'
     )
     report = transfer.import_csv(
         user,  # type: ignore[arg-type]
@@ -1103,7 +1107,7 @@ def test_legacy_full_csv_still_imports(
             field_columns=(8, 9),
             guid_column=0,
             tags_column=5,
-            priority_column=6,
+            importance_column=6,
             retention_column=7,
         ),
     )
@@ -1112,7 +1116,8 @@ def test_legacy_full_csv_still_imports(
     assert note.note.guid == "LEGACY1"
     assert note.note.fields["front"] == "Legacy Q"
     assert set(note.tags) == {"legacy", "csv"}
-    assert note.cards[0].priority == 2
+    assert note.note.importance == 2
+    assert note.cards[0].importance == 2
 
 
 def test_transfer_api_exports_and_imports(
@@ -1124,7 +1129,7 @@ def test_transfer_api_exports_and_imports(
     exported = client.get("/v1/export/json")
     assert exported.status_code == 200
     assert exported.json()["format"] == "fsrs-cards"
-    assert exported.json()["format_version"] == 2
+    assert exported.json()["format_version"] == 3
     assert client.get("/v1/export/csv").status_code == 405
     rejected = client.post(
         "/v1/export/csv",
@@ -1383,6 +1388,8 @@ def test_qa_csv_has_header_block_and_round_trips(
         "QA Back",
         tags=("qa", "nested::tag"),
     )
+    # The export writes the resolved tier letter; an explicit c round-trips.
+    content.set_note_importance(user, note.note.id, 3)  # type: ignore[arg-type]
     exported = transfer.export_csv(
         user,  # type: ignore[arg-type]
         deck_id=deck.id,
@@ -1395,7 +1402,7 @@ def test_qa_csv_has_header_block_and_round_trips(
     assert f"#deck:{content.deck_paths(user)[deck.id]}" in lines
     assert "#guid column:3" in lines
     assert "#tags column:4" in lines
-    assert "#priority column:5" in lines
+    assert "#importance column:5" in lines
     assert "#retention column:6" in lines
 
     header_index = next(
@@ -1407,13 +1414,13 @@ def test_qa_csv_has_header_block_and_round_trips(
         "back",
         "note_guid",
         "tags",
-        "priority",
+        "importance",
         "retention",
     ]
     assert rows[1][0:2] == ["QA Front", "QA Back"]
     assert rows[1][2] == note.note.guid
     assert rows[1][3] == "nested::tag, qa"
-    assert rows[1][4] == "3"
+    assert rows[1][4] == "c"
     assert rows[1][5] == ""
 
     report = transfer.import_csv(
@@ -1424,7 +1431,7 @@ def test_qa_csv_has_header_block_and_round_trips(
             field_columns=(0, 1),
             guid_column=2,
             tags_column=3,
-            priority_column=4,
+            importance_column=4,
             retention_column=5,
         ),
     )
@@ -1440,7 +1447,7 @@ def test_qa_csv_has_header_block_and_round_trips(
     no_guid_lines = no_guid.splitlines()
     assert "#guid column" not in "\n".join(no_guid_lines)
     assert "#tags column:3" in no_guid_lines
-    assert "#priority column:4" in no_guid_lines
+    assert "#importance column:4" in no_guid_lines
     assert "#retention column:5" in no_guid_lines
     no_guid_header = next(
         index
@@ -1454,7 +1461,7 @@ def test_qa_csv_has_header_block_and_round_trips(
         "front",
         "back",
         "tags",
-        "priority",
+        "importance",
         "retention",
     ]
 
@@ -2185,7 +2192,7 @@ def test_import_report_exposes_groups_and_the_full_log(
             "field_columns": [0, 1],
             "existing_notes": "update",
             "match_scope": "notetype",
-            "default_priority": 3,
+            "default_importance": "c",
             "single_transaction": True,
         },
     )
@@ -2239,10 +2246,10 @@ def test_notes_table_single_type_writes_real_field_names(
     assert "#html:true" in lines
     assert "#tags column:3" in lines
     assert "#guid column:4" in lines
-    assert "#priority column:5" in lines
+    assert "#importance column:5" in lines
     assert "#retention column:6" in lines
     assert _header_row(result.content) == (
-        "front\tback\ttags\tguid\tpriority\tretention"
+        "front\tback\ttags\tguid\timportance\tretention"
     )
     assert (result.rows, result.columns) == (1, 6)
     assert "Front 1\tBack 1" in result.content
@@ -2293,7 +2300,7 @@ def test_notes_table_options_and_deck_scope(
         include_note_type=True,
         include_tags=False,
         include_guid=False,
-        include_priority=False,
+        include_importance=False,
         include_retention=False,
     )
     header = _header_row(result.content)
@@ -2335,7 +2342,7 @@ def test_notes_table_empty_scope_keeps_the_header(
     assert result.rows == 0
     assert result.columns == 4
     assert _header_row(result.content) == (
-        "tags\tguid\tpriority\tretention"
+        "tags\tguid\timportance\tretention"
     )
 
 

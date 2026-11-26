@@ -37,7 +37,9 @@ export function WeightedPanel({ instance }: PanelProps) {
   const [profileName, setProfileName] = useState("Deck weights");
   const [weights, setWeights] = useState<Record<string, number | undefined>>({});
   const [withinOrder, setWithinOrder] =
-    useState<SessionSettingsSchema["within_category_order"]>("priority_first");
+    useState<SessionSettingsSchema["within_category_order"]>(
+      "importance_first",
+    );
   const [randomization, setRandomization] =
     useState<SessionSettingsSchema["randomization_mode"]>("within_band");
   const [explorationPercent, setExplorationPercent] = useState(10);
@@ -238,7 +240,7 @@ export function WeightedPanel({ instance }: PanelProps) {
               )
             }
           >
-            <option value="priority_first">Priority first</option>
+            <option value="importance_first">Importance first</option>
             <option value="due_first">Due first</option>
           </select>
         </label>

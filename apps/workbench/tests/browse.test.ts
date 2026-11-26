@@ -20,10 +20,10 @@ import {
   formatStability,
   formatTimestamp,
   noteTypeSearch,
-  nearestPriorityLabel,
-  priorityCell,
+  nearestImportanceLabel,
+  importanceCell,
   quoteValue,
-  priorityTitle,
+  importanceTitle,
   rowAccent,
   rowStudyDay,
   rsdCell,
@@ -136,13 +136,28 @@ function row(overrides: Partial<BrowserRowOut> = {}): BrowserRowOut {
     lapses: 1,
     stability: 12.5,
     difficulty: 5.25,
-    priority: 3,
+    importance_tier: "c",
+    importance_source: "card",
+    importance_value: 5,
+    importance_label: "High-Yield",
+    importance_average: 5,
+    importance_breakdown: [
+      {
+        template_name: "Forward",
+        ordinal: 0,
+        importance_tier: "c",
+        importance_value: 5,
+        importance_label: "High-Yield",
+      },
+    ],
     flag: 0,
     suspended: false,
     buried: false,
     marked: false,
     created_at: "2026-10-01T09:00:00Z",
+    created_day: "2026-10-01",
     updated_at: "2026-10-02T09:00:00Z",
+    updated_day: "2026-10-02",
     last_review: "2026-10-20T09:00:00Z",
     retention: 0.9,
     interval_days: 12.5,
@@ -151,10 +166,6 @@ function row(overrides: Partial<BrowserRowOut> = {}): BrowserRowOut {
     last_review_day: "2026-10-20",
     review_count: 2,
     postponed_count: 0,
-    priority_average: 3,
-    priority_breakdown: [
-      { template_name: "Forward", ordinal: 0, priority: 3 },
-    ],
     time_average_seconds: 4.2,
     retrievability: 0.87,
     due_day: "2026-11-05",
@@ -380,38 +391,53 @@ describe("browse search helpers", () => {
     expect(dueCellTitle(review)).toBe(formatTimestamp(review.due));
   });
 
-  it("shows priority labels by default and numbers on request", () => {
+  it("shows importance labels by default and values on request", () => {
     const labels = [
-      { priority: 1, label: "Very low" },
-      { priority: 2, label: "Low" },
-      { priority: 3, label: "Normal" },
-      { priority: 4, label: "High" },
-      { priority: 5, label: "Very high" },
+      { tier: "a" as const, label: "Vital", value: 9 },
+      { tier: "b" as const, label: "High-Yield", value: 5 },
+      { tier: "c" as const, label: "Testable", value: 2 },
     ];
-    const single = row({ priority: 3, priority_average: 3 });
-    expect(priorityCell(single, "labels", labels)).toBe("Normal");
-    expect(priorityCell(single, "numbers", labels)).toBe("3");
-    expect(priorityCell(single)).toBe("3");
+    const single = row({
+      importance_value: 5,
+      importance_label: "High-Yield",
+      importance_average: 5,
+    });
+    expect(importanceCell(single, "labels", labels)).toBe("High-Yield");
+    expect(importanceCell(single, "values", labels)).toBe("5");
+    expect(importanceCell(single)).toBe("5");
 
-    // A fractional note average uses the nearest label; 3.5 ties toward 4.
+    // A note average uses the nearest label; a 7.0 tie prefers the higher value.
     const mixed = row({
-      priority: 3,
-      priority_average: 3.5,
-      priority_breakdown: [
-        { template_name: "Forward", ordinal: 0, priority: 3 },
-        { template_name: "Reverse", ordinal: 1, priority: 4 },
+      importance_value: 9,
+      importance_label: "Vital",
+      importance_average: 7,
+      importance_breakdown: [
+        {
+          template_name: "Forward",
+          ordinal: 0,
+          importance_tier: "a",
+          importance_value: 9,
+          importance_label: "Vital",
+        },
+        {
+          template_name: "Reverse",
+          ordinal: 1,
+          importance_tier: "b",
+          importance_value: 5,
+          importance_label: "High-Yield",
+        },
       ],
     });
-    expect(nearestPriorityLabel(3.5, labels)).toBe("High");
-    expect(priorityCell(mixed, "labels", labels)).toBe("High");
-    expect(priorityCell(mixed, "numbers", labels)).toBe("3.5");
-    expect(nearestPriorityLabel(2.4, labels)).toBe("Low");
-    expect(priorityCell(mixed, "labels", [])).toBe("3.5");
+    expect(nearestImportanceLabel(7, labels)).toBe("Vital");
+    expect(importanceCell(mixed, "labels", labels)).toBe("Vital");
+    expect(importanceCell(mixed, "values", labels)).toBe("7");
+    expect(nearestImportanceLabel(5.8, labels)).toBe("High-Yield");
+    expect(importanceCell(mixed, "labels", [])).toBe("7");
 
-    const title = priorityTitle(mixed, labels);
-    expect(title).toContain("High 3.5 (note average)");
-    expect(title).toContain("Forward: Normal (3)");
-    expect(title).toContain("Reverse 2: High (4)");
+    const title = importanceTitle(mixed, labels);
+    expect(title).toContain("Vital 7 (note average)");
+    expect(title).toContain("Forward: Vital (9)");
+    expect(title).toContain("Reverse 2: High-Yield (5)");
   });
 
   it("tones the due cell by state and due day", () => {
@@ -452,7 +478,7 @@ describe("browse search helpers", () => {
     expect(cellText(card, "lapses")).toBe("1");
     expect(cellText(card, "difficulty")).toBe("5.3");
     expect(cellText(card, "stability")).toBe("12.5 d");
-    expect(cellText(card, "priority")).toBe("3");
+    expect(cellText(card, "importance")).toBe("5");
     expect(cellText(card, "retention")).toBe("90%");
     expect(cellText(card, "interval")).toBe("13 d");
     expect(cellText(card, "reviews")).toBe("2");
@@ -480,32 +506,56 @@ describe("browse search helpers", () => {
     } as BrowserRowOut;
     expect(cellText(studyDays, "added")).toBe("Nov 23, 2026");
     expect(cellText(studyDays, "edited")).toBe("Nov 24, 2026");
-    expect(rowStudyDay(card, "created")).toBe(formatTimestamp(card.created_at));
+    expect(rowStudyDay(card, "created")).toBe("Oct 1, 2026");
     expect(cellText(card, "card_type")).toBe("Forward");
     expect(cellText(card, "note_type")).toBe("Basic");
     expect(
       cellText(
         row({
-          priority_average: 3.5,
-          priority_breakdown: [
-            { template_name: "Forward", ordinal: 0, priority: 3 },
-            { template_name: "Reverse", ordinal: 1, priority: 4 },
+          importance_average: 7,
+          importance_breakdown: [
+            {
+              template_name: "Forward",
+              ordinal: 0,
+              importance_tier: "a",
+              importance_value: 9,
+              importance_label: "Vital",
+            },
+            {
+              template_name: "Reverse",
+              ordinal: 1,
+              importance_tier: "b",
+              importance_value: 5,
+              importance_label: "High-Yield",
+            },
           ],
         }),
-        "priority",
+        "importance",
       ),
-    ).toBe("3.5");
+    ).toBe("7");
     expect(
-      priorityTitle(
+      importanceTitle(
         row({
-          priority_average: 3.5,
-          priority_breakdown: [
-            { template_name: "Forward", ordinal: 0, priority: 3 },
-            { template_name: "Reverse", ordinal: 1, priority: 4 },
+          importance_average: 7,
+          importance_breakdown: [
+            {
+              template_name: "Forward",
+              ordinal: 0,
+              importance_tier: "a",
+              importance_value: 9,
+              importance_label: "Vital",
+            },
+            {
+              template_name: "Reverse",
+              ordinal: 1,
+              importance_tier: "b",
+              importance_value: 5,
+              importance_label: "High-Yield",
+            },
           ],
         }),
       ),
-    ).toContain("Reverse 2: 4");
+    ).toContain("Reverse 2: High-Yield (5)");
     expect(cellText(card, "flag")).toBe("—");
     expect(cellText(row({ flag: 2 }), "flag")).toBe("Orange");
     expect(cellText(row({ difficulty: null }), "difficulty")).toBe("—");

@@ -34,7 +34,7 @@ export const FILTER_TERM_KEYS = [
   "noteType",
   "suspended",
   "buried",
-  "priority",
+  "importance",
   "retention",
   "stability",
   "difficulty",
@@ -69,7 +69,7 @@ export const FILTER_TERMS: readonly FilterTermSpec[] = [
   { key: "noteType", label: "Note type", group: "Categorical" },
   { key: "suspended", label: "Suspended", group: "Availability" },
   { key: "buried", label: "Buried", group: "Availability" },
-  { key: "priority", label: "Card priority", group: "Ranges" },
+  { key: "importance", label: "Importance", group: "Ranges" },
   { key: "retention", label: "Retention", group: "Ranges" },
   { key: "stability", label: "Stability", group: "Ranges" },
   { key: "difficulty", label: "Difficulty", group: "Ranges" },
@@ -106,7 +106,7 @@ export function isBooleanTerm(term: FilterTerm | null): boolean {
 
 export function isRangeTerm(term: FilterTerm | null): boolean {
   return (
-    term === "priority" ||
+    term === "importance" ||
     term === "retention" ||
     term === "stability" ||
     term === "difficulty" ||
@@ -146,7 +146,8 @@ export interface FilterRow {
   dateMode: "relative" | "absolute";
   dateMin: string;
   dateMax: string;
-  unit: "percent" | "fraction";
+  /** Retention units, plus the importance filter's tier/value comparison. */
+  unit: "percent" | "fraction" | "tier" | "value";
   /** RSD target study day, `YYYY-MM-DD`; unused by other terms. */
   rsdDate: string;
 }
@@ -179,7 +180,7 @@ export function newFilterRow(
     dateMode: isAddedDateTerm(term) ? "absolute" : "relative",
     dateMin: "",
     dateMax: "",
-    unit: "percent",
+    unit: term === "importance" ? "tier" : "percent",
     rsdDate: "",
   };
 }
@@ -190,7 +191,7 @@ export function defaultFilterRows(
   return [
     newFilterRow("deck", currentDeckPath),
     newFilterRow("state"),
-    newFilterRow("priority"),
+    newFilterRow("importance"),
   ];
 }
 
@@ -302,8 +303,10 @@ interface RangeSpec {
   retention?: boolean;
 }
 
+const IMPORTANCE_TIERS = ["a", "b", "c"] as const;
+
 const RANGE_SPECS: Partial<Record<FilterTerm, RangeSpec>> = {
-  priority: { integer: true, min: 1, max: 5 },
+  importance: { min: 1, max: 9.9 },
   retention: { retention: true },
   stability: { duration: true, min: 0 },
   difficulty: { min: 1, max: 10 },
@@ -315,6 +318,17 @@ const RANGE_SPECS: Partial<Record<FilterTerm, RangeSpec>> = {
 
 function validateRangeRow(row: FilterRow): string | null {
   if (row.term === null || !isRangeTerm(row.term)) {
+    return null;
+  }
+  if (row.term === "importance" && row.unit === "tier") {
+    const bad = (value: string): boolean =>
+      value.trim() !== "" &&
+      !IMPORTANCE_TIERS.includes(
+        value.trim().toLowerCase() as (typeof IMPORTANCE_TIERS)[number],
+      );
+    if (bad(row.min) || bad(row.max)) {
+      return "Use a, b, or c.";
+    }
     return null;
   }
   const spec = RANGE_SPECS[row.term];
@@ -609,9 +623,13 @@ function rangeRowPart(row: FilterRow): string | null {
   if (row.term === null || !isRangeTerm(row.term)) {
     return null;
   }
+  if (row.term === "importance" && row.unit === "tier") {
+    const tier = row.min.trim().toLowerCase();
+    return tier === "" ? null : `(prop:importance=${tier})`;
+  }
   const prop =
-    row.term === "priority"
-      ? "priority"
+    row.term === "importance"
+      ? "importance"
       : row.term === "retention"
         ? "retention"
         : row.term;
@@ -935,6 +953,15 @@ function parseRow(inner: string[], negated: boolean): FilterRow | null {
       row.unit = "percent";
       row.min = convert(min);
       row.max = convert(max);
+    } else if (term === "importance") {
+      const tier = (raw: string): boolean =>
+        raw !== "" &&
+        IMPORTANCE_TIERS.includes(
+          raw.toLowerCase() as (typeof IMPORTANCE_TIERS)[number],
+        );
+      row.unit = tier(min) || tier(max) ? "tier" : "value";
+      row.min = min.toLowerCase();
+      row.max = max.toLowerCase();
     } else {
       row.min = min;
       row.max = max;
@@ -1014,8 +1041,9 @@ function parseRow(inner: string[], negated: boolean): FilterRow | null {
 
 function termForProperty(name: string): FilterTerm | null {
   switch (name) {
+    case "importance":
     case "priority":
-      return "priority";
+      return "importance";
     case "retention":
       return "retention";
     case "stability":
@@ -1253,6 +1281,12 @@ export function describeFilterRows(rows: FilterRow[]): string[] {
     } else if (row.term === "suspended" || row.term === "buried") {
       chips.push(`${prefix}${filterTermLabel(row.term)}`);
     } else if (isRangeTerm(row.term)) {
+      const label = filterTermLabel(row.term);
+      if (row.term === "importance" && row.unit === "tier") {
+        const tier = row.min.trim().toUpperCase();
+        chips.push(`${prefix}${label} = ${tier}`);
+        continue;
+      }
       const suffix =
         row.term === "retention"
           ? row.unit === "percent"
@@ -1261,12 +1295,7 @@ export function describeFilterRows(rows: FilterRow[]): string[] {
           : isDurationTerm(row.term)
             ? " days"
             : "";
-      const label = filterTermLabel(row.term);
-      const value =
-        row.term === "retention" && row.unit === "percent"
-          ? { ...row, min: row.min, max: row.max }
-          : row;
-      chips.push(`${prefix}${describeBounds(label, value, suffix)}`);
+      chips.push(`${prefix}${describeBounds(label, row, suffix)}`);
     } else if (isDateTerm(row.term)) {
       const label = filterTermLabel(row.term);
       if (isAddedDateTerm(row.term) && row.dateMode === "relative") {
@@ -1447,7 +1476,14 @@ function normalizeRow(value: unknown): FilterRow | null {
     dateMode: record.dateMode === "absolute" ? "absolute" : "relative",
     dateMin: text(record.dateMin),
     dateMax: text(record.dateMax),
-    unit: record.unit === "fraction" ? "fraction" : "percent",
+    unit:
+      record.unit === "fraction"
+        ? "fraction"
+        : record.unit === "tier"
+          ? "tier"
+          : record.unit === "value"
+            ? "value"
+            : "percent",
     rsdDate: text(record.rsdDate),
   };
 }

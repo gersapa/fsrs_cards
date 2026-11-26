@@ -99,8 +99,8 @@ import {
   isFieldColumnId,
   isIdentifierColumn,
   noteTypeSearch,
-  priorityCell,
-  priorityTitle,
+  importanceCell,
+  importanceTitle,
   rowAccent,
   rsdCellTitle,
   stateLabel,
@@ -164,10 +164,11 @@ import {
   type DueDisplay,
 } from "./dueDisplay";
 import {
-  loadPriorityDisplay,
-  savePriorityDisplay,
-  type PriorityDisplay,
-} from "./priorityDisplay";
+  loadImportanceDisplay,
+  saveImportanceDisplay,
+  type ImportanceDisplay,
+  type ImportanceTier,
+} from "./importanceDisplay";
 import { BrowseShortcutsDialog } from "./BrowseShortcutsDialog";
 import {
   CELL_PADDING_X,
@@ -326,12 +327,10 @@ import {
 } from "./browseSectionStack";
 import styles from "./BrowsePanel.module.css";
 
-const DEFAULT_BROWSE_PRIORITY_LABELS = [
-  { priority: 1, label: "Very low" },
-  { priority: 2, label: "Low" },
-  { priority: 3, label: "Normal" },
-  { priority: 4, label: "High" },
-  { priority: 5, label: "Very high" },
+const DEFAULT_BROWSE_IMPORTANCE_LABELS = [
+  { tier: "a" as const, label: "Vital", value: 9 },
+  { tier: "b" as const, label: "High-Yield", value: 5 },
+  { tier: "c" as const, label: "Testable", value: 2 },
 ];
 const DEFAULT_BROWSE_RETENTION_OPTIONS = [0.8, 0.85, 0.9, 0.95, 0.97];
 
@@ -596,8 +595,8 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   const [dueDisplay, setDueDisplayState] = useState<DueDisplay>(() =>
     loadDueDisplay(),
   );
-  const [priorityDisplay, setPriorityDisplayState] =
-    useState<PriorityDisplay>(() => loadPriorityDisplay());
+  const [importanceDisplay, setImportanceDisplayState] =
+    useState<ImportanceDisplay>(() => loadImportanceDisplay());
   const [columnWidths, setColumnWidths] = useState(() => loadColumnWidths());
   const columnWidthsRef = useRef(columnWidths);
   columnWidthsRef.current = columnWidths;
@@ -671,9 +670,9 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   } | null>(null);
   const sidebarFilterRef = useRef<HTMLInputElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
-  const [priorityLabels, setPriorityLabels] = useState<
-    Array<{ priority: number; label: string }>
-  >(DEFAULT_BROWSE_PRIORITY_LABELS);
+  const [importanceLabels, setImportanceLabels] = useState<
+    Array<{ tier: ImportanceTier; label: string; value: number }>
+  >(DEFAULT_BROWSE_IMPORTANCE_LABELS);
   const [retentionOptions, setRetentionOptions] = useState<number[]>(
     DEFAULT_BROWSE_RETENTION_OPTIONS,
   );
@@ -1022,7 +1021,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       client.listDecks(),
       client.listNoteTypes(),
       client.listTags(),
-      client.listPriorityLabels(),
+      client.listImportanceLabels(),
     ])
       .then(([deckList, typeList, tagList, labels]) => {
         if (!mounted) {
@@ -1032,7 +1031,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         setNoteTypes(typeList);
         setTags(tagList);
         if (labels.length > 0) {
-          setPriorityLabels(labels);
+          setImportanceLabels(labels);
         }
       })
       .catch((caught: unknown) => {
@@ -1457,11 +1456,11 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
           // changes the column's measured minimum (and therefore its width).
           makeProbe(formatDueDisplay(item, "date"));
           makeProbe(formatDueDisplay(item, "days"));
-        } else if (key === "priority" && item) {
+        } else if (key === "importance" && item) {
           // Labels are the default and the wider form; keep their width even
-          // while the numeric mode is active.
-          makeProbe(priorityCell(item, "labels", priorityLabels));
-          makeProbe(priorityCell(item, "numbers"));
+          // while the values mode is active.
+          makeProbe(importanceCell(item, "labels", importanceLabels));
+          makeProbe(importanceCell(item, "values"));
         } else {
           makeProbe();
         }
@@ -1480,7 +1479,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       next[key] = width + 2 * CELL_PADDING_X + 2;
     }
     setContentMinWidths(next);
-  }, [page, priorityLabels, shownCellKeys]);
+  }, [page, importanceLabels, shownCellKeys]);
 
   /** A pending or visible preview is valid only while its row is still live. */
   const previewRowIsLive = useCallback(
@@ -3156,9 +3155,9 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     saveDueDisplay(next);
   }
 
-  function setPriorityDisplay(next: PriorityDisplay) {
-    setPriorityDisplayState(next);
-    savePriorityDisplay(next);
+  function setImportanceDisplay(next: ImportanceDisplay) {
+    setImportanceDisplayState(next);
+    saveImportanceDisplay(next);
   }
 
   function toggleField(name: string) {
@@ -3482,9 +3481,9 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       direction,
       columns,
       savedSearches,
-      priorityLabels,
+      importanceLabels,
       retentionOptions,
-      activePriority: activeRow?.priority ?? null,
+      activeImportance: activeRow?.importance_tier ?? null,
       activeRetention,
       hasFocusRow: focusIndex >= 0,
       focusAtStart: focusIndex <= 0,
@@ -3511,7 +3510,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       matchCase,
       matchSelection,
       page?.total,
-      priorityLabels,
+      importanceLabels,
       effectiveGrammar,
       effectiveMeaning,
       retentionOptions,
@@ -3633,10 +3632,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         state: row.state,
         dueDay: row.due_day,
         daysUntilDue: row.days_until_due,
-        priority:
-          row.priority_breakdown.length <= 1
-            ? row.priority
-            : row.priority_average,
+        importanceTier: row.importance_tier,
       })),
     );
   }
@@ -3787,7 +3783,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
           is_correct: option.is_correct,
         })),
         tags: [...note.tags],
-        priority: note.cards[0]?.priority ?? 3,
+        importance_tier: note.importance_tier,
         retention_override: note.retention_override,
       });
       showMessage("Note copied.");
@@ -4014,20 +4010,29 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     void runCardAction(rowMenuContext.allBuried ? "unbury" : "bury");
   }
 
-  async function setPriorityForSelection(priority: number) {
-    if (pageSelectedRows.length !== 1) {
+  async function setImportanceForSelection(tier: ImportanceTier | null) {
+    const rows = selectedRows;
+    if (rows.length === 0) {
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await client.setCardPriority(pageSelectedRows[0]!.card_id, { priority });
-      showMessage(`Priority set to ${priority}.`);
+      for (const row of rows) {
+        await client.setCardImportance(row.card_id, { tier });
+      }
+      showMessage(
+        tier === null
+          ? "Card importance override cleared."
+          : `Importance set to ${tier.toUpperCase()}.`,
+      );
       events.emit("cards.changed", {});
       reload();
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Could not set the priority.",
+        caught instanceof Error
+          ? caught.message
+          : "Could not set the importance.",
       );
     } finally {
       setBusy(false);
@@ -4180,10 +4185,10 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
 
   function prepareMenu() {
     void client
-      .listPriorityLabels()
+      .listImportanceLabels()
       .then((labels) => {
         if (labels.length > 0) {
-          setPriorityLabels(labels);
+          setImportanceLabels(labels);
         }
       })
       .catch(() => undefined);
@@ -4213,8 +4218,15 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       void applyFlag(Number(id.slice("flag:".length)));
       return;
     }
-    if (id.startsWith("priority:")) {
-      void setPriorityForSelection(Number(id.slice("priority:".length)));
+    if (id === "importance:clear") {
+      void setImportanceForSelection(null);
+      return;
+    }
+    if (id.startsWith("importance:")) {
+      const tier = id.slice("importance:".length);
+      if (tier === "a" || tier === "b" || tier === "c") {
+        void setImportanceForSelection(tier);
+      }
       return;
     }
     if (id.startsWith("retention:")) {
@@ -5795,7 +5807,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
             key: noteType.key,
             name: noteType.name,
           }))}
-          priorityLabels={priorityLabels}
+          importanceLabels={importanceLabels}
           rsdDefaultDate={rsdDefault}
         />
       ) : null}
@@ -6434,8 +6446,8 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                           .join(" ") || undefined}
                         style={pinnedStyle(column.id)}
                         title={
-                          column.id === "priority"
-                            ? priorityTitle(row, priorityLabels)
+                          column.id === "importance"
+                            ? importanceTitle(row, importanceLabels)
                             : column.id === "due"
                               ? dueCellTitle(row)
                               : column.id === "rsd"
@@ -6466,12 +6478,12 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                           <span className={dueCellClass(row)}>
                             {formatDueDisplay(row, dueDisplay)}
                           </span>
-                        ) : column.id === "priority" ? (
+                        ) : column.id === "importance" ? (
                           <span>
-                            {priorityCell(
+                            {importanceCell(
                               row,
-                              priorityDisplay,
-                              priorityLabels,
+                              importanceDisplay,
+                              importanceLabels,
                             )}
                           </span>
                         ) : (
@@ -6693,11 +6705,11 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
           activeColumn={columnMenuTarget.column}
           pinnedColumn={pinnedColumn}
           dueDisplay={dueDisplay}
-          priorityDisplay={priorityDisplay}
+          importanceDisplay={importanceDisplay}
           onPin={pinColumns}
           onUnpin={unpinColumns}
           onDueDisplay={setDueDisplay}
-          onPriorityDisplay={setPriorityDisplay}
+          onImportanceDisplay={setImportanceDisplay}
           onToggle={toggleColumn}
           onToggleField={toggleField}
           onReset={resetColumns}

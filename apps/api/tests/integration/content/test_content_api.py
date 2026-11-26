@@ -33,8 +33,9 @@ def test_note_types_and_bootstrap_defaults(client: TestClient) -> None:
     settings = client.get("/v1/settings").json()
     assert settings["timezone"] == "UTC"
 
-    labels = client.get("/v1/priority-labels").json()
-    assert [label["priority"] for label in labels] == [1, 2, 3, 4, 5]
+    labels = client.get("/v1/importance-labels").json()
+    assert [label["tier"] for label in labels] == ["a", "b", "c"]
+    assert [label["value"] for label in labels] == [9.0, 5.0, 2.0]
 
 
 def test_note_authoring_flow(client: TestClient) -> None:
@@ -47,15 +48,17 @@ def test_note_authoring_flow(client: TestClient) -> None:
             "deck_id": deck["deck_id"],
             "fields": {"front": "Capital of France?", "back": "Paris"},
             "tags": ["Geography"],
-            "priority": 4,
+            "importance_tier": "a",
         },
     )
     assert created.status_code == 201, created.text
     note = created.json()
     assert note["note_type"] == "basic"
     assert note["tags"] == ["geography"]
+    assert note["importance_tier"] == "a"
     assert len(note["cards"]) == 1
-    assert note["cards"][0]["priority"] == 4
+    assert note["cards"][0]["importance_tier"] == "a"
+    assert note["cards"][0]["importance_source"] == "note"
     card_id = note["cards"][0]["card_id"]
 
     fetched = client.get(f"/v1/notes/{note['note_id']}")
@@ -64,15 +67,20 @@ def test_note_authoring_flow(client: TestClient) -> None:
 
     updated = client.patch(
         f"/v1/notes/{note['note_id']}",
-        json={"fields": {"front": "Capital?", "back": "Paris"}, "priority": 5},
+        json={
+            "fields": {"front": "Capital?", "back": "Paris"},
+            "importance_tier": "b",
+            "change_importance": True,
+        },
     )
     assert updated.status_code == 200, updated.text
     assert updated.json()["fields"]["front"] == "Capital?"
-    assert updated.json()["cards"][0]["priority"] == 5
+    assert updated.json()["cards"][0]["importance_tier"] == "b"
 
-    priority = client.get(f"/v1/cards/{card_id}/priority")
-    assert priority.status_code == 200
-    assert priority.json()["priority"] == 5
+    importance = client.get(f"/v1/cards/{card_id}/importance")
+    assert importance.status_code == 200
+    assert importance.json()["tier"] == "b"
+    assert importance.json()["source"] == "note"
 
     retention = client.get(f"/v1/cards/{card_id}/retention")
     assert retention.status_code == 200, retention.text
@@ -275,13 +283,26 @@ def test_presets_and_settings_api(client: TestClient) -> None:
     assert changed.status_code == 200, changed.text
     assert changed.json()["timezone"] == "Europe/Berlin"
 
-    labels = client.get("/v1/priority-labels").json()
+    labels = client.get("/v1/importance-labels").json()
     saved = client.put(
-        "/v1/priority-labels",
-        json={"labels": [{"priority": item["priority"], "label": f"P{item['priority']}"} for item in labels]},
+        "/v1/importance-labels",
+        json={
+            "labels": [
+                {
+                    "tier": item["tier"],
+                    "label": f"Tier {item['tier'].upper()}",
+                    "value": item["value"],
+                }
+                for item in labels
+            ]
+        },
     )
-    assert saved.status_code == 200
-    assert [item["label"] for item in saved.json()] == ["P1", "P2", "P3", "P4", "P5"]
+    assert saved.status_code == 200, saved.text
+    assert [item["label"] for item in saved.json()] == [
+        "Tier A",
+        "Tier B",
+        "Tier C",
+    ]
 
 
 def test_groups_and_weight_profiles_api(client: TestClient) -> None:

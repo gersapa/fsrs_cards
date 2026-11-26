@@ -71,7 +71,7 @@ def _note(
     )
 
 
-def test_export_writes_a_v2_container_and_round_trips(
+def test_export_writes_a_v3_container_and_round_trips(
     content: ContentService,
     user,
     transfer: TransferService,
@@ -99,7 +99,8 @@ def test_export_writes_a_v2_container_and_round_trips(
         manifest = json.loads(archive.read("manifest.json"))
         record = json.loads(archive.read("records/0001.json"))
         assert "note_type.json" in names
-        assert manifest["format_version"] == 2
+        assert manifest["format_version"] == 3
+        assert "priority" not in record
         assert manifest["qbank_id"] == "uworld_step1"
         assert manifest["year"] == "2026"
         assert record["guid"] == note.note.guid

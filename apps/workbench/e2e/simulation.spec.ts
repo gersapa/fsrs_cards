@@ -12,7 +12,7 @@ async function seedCard(
       note_type: "basic",
       deck_id: decks[0].deck_id,
       fields: { front, back: "Answer" },
-      priority: 3,
+      importance_tier: "c",
     },
   });
   expect(created.status()).toBe(201);

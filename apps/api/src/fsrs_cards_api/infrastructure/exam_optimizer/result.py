@@ -18,13 +18,13 @@ from fsrs_exam_optimizer import (
 @dataclass(frozen=True, slots=True)
 class ExamPlanActionView:
     card_id: str
-    priority: int
+    plan_order: int
     estimated_marginal_gain: float | None
 
     def to_dict(self) -> dict[str, object]:
         return {
             "card_id": self.card_id,
-            "priority": self.priority,
+            "plan_order": self.plan_order,
             "estimated_marginal_gain": self.estimated_marginal_gain,
         }
 
@@ -94,7 +94,7 @@ class ExamPlanView:
                     actions=tuple(
                         ExamPlanActionView(
                             card_id=action.card_id,
-                            priority=action.priority,
+                            plan_order=action.priority,
                             estimated_marginal_gain=action.estimated_marginal_gain,
                         )
                         for action in day.planned_actions
@@ -190,7 +190,7 @@ class ExamPlanView:
                     actions=tuple(
                         ExamPlanActionView(
                             card_id=action.card_id,
-                            priority=action.priority,
+                            plan_order=action.priority,
                             estimated_marginal_gain=action.estimated_marginal_gain,
                         )
                         for action in day.planned_actions

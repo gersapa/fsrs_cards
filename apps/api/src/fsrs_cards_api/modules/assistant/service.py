@@ -18,6 +18,7 @@ from fsrs_core.kernel.ids import PresetId, UserId
 
 from fsrs_cards_api.modules.content.deletion import UNDO
 from fsrs_cards_api.modules.content.errors import ContentError, InvalidNote
+from fsrs_cards_api.modules.content.importance import INT_TO_TIER, validate_tier
 from fsrs_cards_api.modules.content.models import CreateNoteCommand, Deck
 from fsrs_cards_api.modules.content.note_tags import normalize_note_tags
 from fsrs_cards_api.modules.content.service import ContentService
@@ -117,7 +118,7 @@ def _json_payload(proposal: CreateNoteProposal, tags: tuple[str, ...]) -> dict[s
         "note_type": proposal.note_type_key,
         "fields": dict(proposal.fields),
         "tags": list(tags),
-        "priority": proposal.priority,
+        "importance_tier": INT_TO_TIER[proposal.importance_tier],
         "retention_override": proposal.retention_override,
     }
 
@@ -216,7 +217,7 @@ class ProposalService:
             deck_id=proposal.deck_id,
             fields=dict(proposal.fields),
             tags=tags,
-            priority=proposal.priority,
+            importance_tier=proposal.importance_tier,
             retention_override=proposal.retention_override,
         )
         try:
@@ -2055,7 +2056,9 @@ class ProposalService:
             note_type_key = str(payload["note_type"])
             fields = dict(payload.get("fields") or {})
             tags = tuple(str(tag) for tag in payload.get("tags") or ())
-            priority = int(payload.get("priority", 3))
+            importance = validate_tier(
+                payload.get("importance_tier", payload.get("priority", "c"))
+            )
             retention = payload.get("retention_override")
         except (KeyError, TypeError, ValueError) as exc:
             raise ProposalConflict("the stored draft is malformed") from exc
@@ -2064,7 +2067,7 @@ class ProposalService:
             deck_id=deck_id,
             fields=fields,
             tags=tags,
-            priority=priority,
+            importance_tier=importance,
             retention_override=(
                 float(retention) if retention is not None else None
             ),

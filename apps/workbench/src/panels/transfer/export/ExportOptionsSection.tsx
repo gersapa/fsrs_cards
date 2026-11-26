@@ -212,14 +212,14 @@ function NotesTableOptions({
           <label className={styles.inlineCheckbox}>
             <input
               type="checkbox"
-              data-testid="export-column-priority"
-              checked={options.includePriority}
+              data-testid="export-column-importance"
+              checked={options.includeImportance}
               disabled={disabled}
               onChange={(event) =>
-                onChange({ includePriority: event.target.checked })
+                onChange({ includeImportance: event.target.checked })
               }
             />
-            Priority
+            Importance
           </label>
           <label className={styles.inlineCheckbox}>
             <input
@@ -349,7 +349,7 @@ function UworldOptions({
       </label>
       <p className={styles.hint}>
         {fszcNoteType
-          ? `Exports ${fszcNoteType} with GUID, question_id, fields, tags, priority, retention, and the embedded note type.`
+          ? `Exports ${fszcNoteType} with GUID, question_id, fields, tags, importance, retention, and the embedded note type.`
           : "The scope must resolve to one Multiple Choice note type."}
       </p>
     </>

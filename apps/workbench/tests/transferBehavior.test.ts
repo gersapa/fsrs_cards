@@ -45,6 +45,7 @@ describe("transfer behavior preferences", () => {
     expect(DEFAULT_TRANSFER_BEHAVIOR.csvHtmlMode).toBe("auto");
     expect(DEFAULT_TRANSFER_BEHAVIOR.csvExistingNotes).toBe("update");
     expect(DEFAULT_TRANSFER_BEHAVIOR.csvCreateMissingDecks).toBe(true);
+    expect(DEFAULT_TRANSFER_BEHAVIOR.defaultImportance).toBe("c");
     expect(DEFAULT_TRANSFER_BEHAVIOR.archiveMode).toBe("auto");
     expect(DEFAULT_TRANSFER_BEHAVIOR.includeLearningProgress).toBe(true);
     expect(DEFAULT_TRANSFER_BEHAVIOR.uworldNoteTypeMode).toBe("embedded");
@@ -60,7 +61,7 @@ describe("transfer behavior preferences", () => {
       csvExistingNotes: "replace",
       csvCreateMissingDecks: 1,
       csvMatchScope: "deck",
-      defaultPriority: 9,
+      defaultImportance: "z",
       defaultRetention: 90,
       archiveMode: "overwrite",
       includeLearningProgress: "no",
@@ -72,8 +73,12 @@ describe("transfer behavior preferences", () => {
     expect(behavior.csvHtmlMode).toBe("auto");
     expect(behavior.csvExistingNotes).toBe("update");
     expect(behavior.csvCreateMissingDecks).toBe(true);
-    expect(behavior.defaultPriority).toBe(3);
+    expect(behavior.defaultImportance).toBe("c");
     expect(behavior.defaultRetention).toBe("");
+    // Legacy numeric profiles map 1–3 onto a/b/c.
+    expect(
+      normalizeTransferBehavior({ defaultPriority: 2 }).defaultImportance,
+    ).toBe("b");
     expect(behavior.archiveMode).toBe("auto");
     expect(behavior.includeLearningProgress).toBe(true);
     expect(behavior.notesUpdate).toBe("newer");

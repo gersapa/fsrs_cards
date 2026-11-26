@@ -17,9 +17,9 @@ const card = (
   cardId: string,
   dueDay: string,
   daysUntilDue: number,
-  priority = 3,
+  importanceTier: RescheduleCard["importanceTier"] = "c",
   state = 2,
-): RescheduleCard => ({ cardId, state, dueDay, daysUntilDue, priority });
+): RescheduleCard => ({ cardId, state, dueDay, daysUntilDue, importanceTier });
 
 describe("reschedule duration parsing", () => {
   it("accepts the short forms and bare numbers", () => {
@@ -79,11 +79,11 @@ describe("reschedule classification", () => {
 });
 
 describe("spread targets", () => {
-  it("spreads priority-first across the whole inclusive range", () => {
+  it("spreads importance-first across the whole inclusive range", () => {
     const cards = [
-      card("low", "2026-11-20", 13, 1),
-      card("high", "2026-11-20", 13, 5),
-      card("mid", "2026-11-20", 13, 3),
+      card("low", "2026-11-20", 13, "c"),
+      card("high", "2026-11-20", 13, "a"),
+      card("mid", "2026-11-20", 13, "b"),
     ];
     expect([...spreadTargets(cards, 4, 5)]).toEqual([
       ["high", 4],
@@ -93,12 +93,12 @@ describe("spread targets", () => {
   });
 
   it("handles one card, more days than cards, and ties", () => {
-    expect([...spreadTargets([card("only", "2026-11-20", 13, 5)], 2, 7)]).toEqual([
+    expect([...spreadTargets([card("only", "2026-11-20", 13, "a")], 2, 7)]).toEqual([
       ["only", 2],
     ]);
     expect(
       [...spreadTargets(
-        [card("a", "2026-11-20", 13, 5), card("b", "2026-11-21", 14, 5)],
+        [card("a", "2026-11-20", 13, "b"), card("b", "2026-11-21", 14, "b")],
         0,
         4,
       )],
@@ -111,9 +111,9 @@ describe("spread targets", () => {
 
 describe("reschedule changes", () => {
   const cards = [
-    card("overdue", "2026-11-01", -5, 3),
-    card("future", "2026-11-26", 20, 5),
-    card("new", "2026-11-07", 0, 3, 0),
+    card("overdue", "2026-11-01", -5, "b"),
+    card("future", "2026-11-26", 20, "a"),
+    card("new", "2026-11-07", 0, "b", 0),
   ];
   const today = "2026-11-06";
 

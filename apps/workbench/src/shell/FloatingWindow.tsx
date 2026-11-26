@@ -41,6 +41,12 @@ export interface FloatingWindowProps {
   container?: Element | null;
   /** Block background pointer interaction with a transparent backdrop. */
   modal?: boolean;
+  /** "window" shows a title bar; "bare" is borderless with a drag grip. */
+  frame?: "window" | "bare";
+  /** The surface role; a non-modal floating surface can use "region". */
+  surfaceRole?: "dialog" | "region";
+  /** Let the owner handle Escape itself (default true). */
+  closeOnEscape?: boolean;
   preferredWidth?: number;
   preferredHeight?: number;
   minWidth?: number;
@@ -84,6 +90,9 @@ export function FloatingWindow({
   children,
   container,
   modal = false,
+  frame = "window",
+  surfaceRole = "dialog",
+  closeOnEscape = true,
   preferredWidth = 820,
   preferredHeight = 660,
   minWidth = 420,
@@ -176,16 +185,20 @@ export function FloatingWindow({
       event.stopImmediatePropagation();
       handle.entry.close();
     };
-    doc.addEventListener("keydown", onKeyDown);
+    if (closeOnEscape) {
+      doc.addEventListener("keydown", onKeyDown);
+    }
     return () => {
-      doc.removeEventListener("keydown", onKeyDown);
+      if (closeOnEscape) {
+        doc.removeEventListener("keydown", onKeyDown);
+      }
       handle.remove();
       if (stackHandleRef.current === handle) {
         stackHandleRef.current = null;
       }
       cleanupRef.current?.();
     };
-  }, [container]);
+  }, [closeOnEscape, container]);
 
   useEffect(() => {
     sectionRef.current?.focus({ preventScroll: true });
@@ -205,6 +218,9 @@ export function FloatingWindow({
       boxRef.current = next;
       setBox(next);
     };
+    // A live limit change (for example the Theater maximum width preference)
+    // must clamp the open window immediately, not only on the next resize.
+    onResize();
     win.addEventListener("resize", onResize);
     return () => {
       win.removeEventListener("resize", onResize);
@@ -288,8 +304,8 @@ export function FloatingWindow({
     >
       <section
         ref={sectionRef}
-        className={styles.window}
-        role="dialog"
+        className={`${styles.window} ${frame === "bare" ? styles.bare : ""}`}
+        role={surfaceRole}
         aria-label={ariaLabel}
         aria-modal={modal ? true : undefined}
         data-testid={testId}
@@ -305,23 +321,43 @@ export function FloatingWindow({
         onFocusCapture={bringToFront}
         onKeyDown={handleWindowKeyDown}
       >
-        <header
-          className={styles.header}
-          onPointerDown={(event) => beginDrag(event, "move")}
-        >
-          <span className={styles.title}>{title}</span>
-          <span className={styles.spacer} />
-          {headerActions}
-          <button
-            type="button"
-            className={styles.close}
-            aria-label={closeLabel}
-            title="Close window"
-            onClick={onClose}
+        {frame === "bare" ? (
+          <>
+            <div
+              className={styles.grip}
+              title="Drag to move"
+              aria-hidden="true"
+              onPointerDown={(event) => beginDrag(event, "move")}
+            />
+            <button
+              type="button"
+              className={styles.bareClose}
+              aria-label={closeLabel}
+              title="Close window"
+              onClick={onClose}
+            >
+              ×
+            </button>
+          </>
+        ) : (
+          <header
+            className={styles.header}
+            onPointerDown={(event) => beginDrag(event, "move")}
           >
-            ×
-          </button>
-        </header>
+            <span className={styles.title}>{title}</span>
+            <span className={styles.spacer} />
+            {headerActions}
+            <button
+              type="button"
+              className={styles.close}
+              aria-label={closeLabel}
+              title="Close window"
+              onClick={onClose}
+            >
+              ×
+            </button>
+          </header>
+        )}
         <div className={styles.body}>{children}</div>
         <div
           className={styles.resize}

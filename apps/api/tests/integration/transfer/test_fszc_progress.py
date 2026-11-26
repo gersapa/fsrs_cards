@@ -124,7 +124,6 @@ def test_import_container_reports_record_progress(
             match_scope="notetype",
             tag_all=(),
             tag_updated=(),
-            default_priority=3,
         ),
         progress=reporter,
     )
@@ -163,7 +162,6 @@ def test_cancel_stops_the_note_engine(
             match_scope="notetype",
             tag_all=(),
             tag_updated=(),
-            default_priority=3,
         ),
         progress=reporter,
     )

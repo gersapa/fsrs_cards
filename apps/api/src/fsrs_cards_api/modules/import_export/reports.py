@@ -135,6 +135,7 @@ class ImportReportRegistry:
                 source_replaced=report.source_replaced,
                 source_kept=report.source_kept,
                 source_missing=report.source_missing,
+                importance_reset=report.importance_reset,
                 cancelled=report.cancelled,
                 details=details[: self._max_details],
             )

@@ -22,7 +22,7 @@ const columns = [
   { index: 0, label: "Front", non_empty: 2, samples: ["Q"] },
   { index: 1, label: "Back", non_empty: 2, samples: ["A"] },
   { index: 2, label: "Tags", non_empty: 1, samples: ["tag"] },
-  { index: 3, label: "Priority", non_empty: 1, samples: ["3"] },
+  { index: 3, label: "Importance", non_empty: 1, samples: ["b"] },
 ];
 
 describe("import mapping", () => {
@@ -30,7 +30,7 @@ describe("import mapping", () => {
     const mapping = suggestedMapping(columns, fields);
     expect(mapping.fieldColumns).toEqual([0, 1]);
     expect(mapping.tagsColumn).toBe(2);
-    expect(mapping.priorityColumn).toBe(3);
+    expect(mapping.importanceColumn).toBe(3);
     expect(mapping.guidColumn).toBeNull();
     expect(mapping.retentionColumn).toBeNull();
   });
@@ -58,19 +58,19 @@ describe("import mapping", () => {
       { index: 1, label: "question", non_empty: 1, samples: ["Q"] },
       { index: 2, label: "tag", non_empty: 1, samples: ["t"] },
       { index: 3, label: "answer", non_empty: 1, samples: ["A"] },
-      { index: 4, label: "importance", non_empty: 1, samples: ["4"] },
+      { index: 4, label: "importance", non_empty: 1, samples: ["b"] },
       { index: 5, label: "keep", non_empty: 1, samples: ["90%"] },
     ];
     const header = {
       guid_column: 0,
       tags_column: 2,
-      priority_column: 4,
+      importance_column: 4,
       retention_column: 5,
     } as CsvInspectOut["header"];
     const mapping = suggestedMapping(hintedColumns, fields, header);
     expect(mapping.guidColumn).toBe(0);
     expect(mapping.tagsColumn).toBe(2);
-    expect(mapping.priorityColumn).toBe(4);
+    expect(mapping.importanceColumn).toBe(4);
     expect(mapping.retentionColumn).toBe(5);
     expect(mapping.fieldColumns).toEqual([1, 3]);
   });
@@ -117,7 +117,7 @@ describe("shared positional mapping", () => {
     { index: 3, label: "Back", non_empty: 2, samples: ["A"] },
     { index: 4, label: "Tags", non_empty: 1, samples: ["t"] },
     { index: 5, label: "GUID", non_empty: 1, samples: ["g"] },
-    { index: 6, label: "Priority", non_empty: 1, samples: ["3"] },
+    { index: 6, label: "Importance", non_empty: 1, samples: ["b"] },
     { index: 7, label: "Retention", non_empty: 1, samples: ["90%"] },
   ];
 
@@ -129,7 +129,7 @@ describe("shared positional mapping", () => {
     expect(mapping.deckColumn).toBe(1);
     expect(mapping.guidColumn).toBe(5);
     expect(mapping.tagsColumn).toBe(4);
-    expect(mapping.priorityColumn).toBe(6);
+    expect(mapping.importanceColumn).toBe(6);
     expect(mapping.retentionColumn).toBe(7);
     expect(mapping.fieldColumns).toEqual([2, 3]);
   });

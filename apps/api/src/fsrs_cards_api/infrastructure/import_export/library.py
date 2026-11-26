@@ -30,19 +30,19 @@ from fsrs_cards_api.infrastructure.content.mappers import (
 )
 from fsrs_cards_api.infrastructure.content.models import (
     card_definitions,
-    card_priorities,
+    card_importance,
     card_templates,
     deck_daily_limits_today,
     decks,
     group_members,
     groups,
+    importance_labels,
     note_options,
     note_tags,
     note_type_fields,
     note_type_prefs,
     note_types,
     notes,
-    priority_labels,
     tags,
     weight_profile_decks,
     weight_profiles,
@@ -78,7 +78,13 @@ from fsrs_cards_api.infrastructure.sessions.models import (
     review_session_items,
     review_sessions,
 )
-from fsrs_cards_api.modules.content.models import Deck, Note, NoteType
+from fsrs_cards_api.modules.content.importance import DEFAULT_IMPORTANCE_LABELS
+from fsrs_cards_api.modules.content.models import (
+    Deck,
+    ImportanceLabel,
+    Note,
+    NoteType,
+)
 from fsrs_cards_api.modules.content.multiple_choice import (
     choice_spec,
     derive_options,
@@ -101,6 +107,46 @@ def _instant(value: datetime | None) -> str | None:
 
 def _parse_instant(value: str | None) -> datetime | None:
     return None if value is None else datetime.fromisoformat(value)
+
+
+def _validate_importance_labels(
+    labels: Sequence[Mapping[str, Any]],
+) -> dict[int, ImportanceLabel]:
+    """Validate imported global tiers before they reach a storage constraint."""
+    by_tier: dict[int, ImportanceLabel] = {}
+    for data in labels:
+        try:
+            tier = int(data["tier"])
+            label = str(data["label"])
+            value_tenths = int(data["value_tenths"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ImportValidationError(
+                "importance_labels rows need tier, label, and value_tenths"
+            ) from exc
+        if tier not in (1, 2, 3) or tier in by_tier:
+            raise ImportValidationError(
+                "importance_labels must contain exactly tiers a, b, and c"
+            )
+        if not label.strip():
+            raise ImportValidationError("importance label must not be empty")
+        if not 1 <= value_tenths <= 99:
+            raise ImportValidationError(
+                "importance value must be between 1 and 99 tenths"
+            )
+        by_tier[tier] = ImportanceLabel(tier, label, value_tenths)
+    if set(by_tier) != {1, 2, 3}:
+        raise ImportValidationError(
+            "importance_labels must contain exactly tiers a, b, and c"
+        )
+    if not (
+        by_tier[1].value_tenths
+        > by_tier[2].value_tenths
+        > by_tier[3].value_tenths
+    ):
+        raise ImportValidationError(
+            "importance values must satisfy a > b > c"
+        )
+    return by_tier
 
 
 def _day(value: date | StudyDay | None) -> str | None:
@@ -304,6 +350,17 @@ def _settings_from_dict(data: Mapping[str, Any]) -> UserSettings:
     )
 
 
+def _branch_tenths(data: Mapping[str, Any]) -> int:
+    """Branch importance from a v3 field or the legacy 0-100 priority weight."""
+    raw = data.get("branch_importance_tenths")
+    if raw is None:
+        raw = data.get("priority_weight", 50)
+    value = int(raw)
+    # The API/UI require 1.0-9.9, stored as 10-99 tenths. Clamp the legacy
+    # closed 0-100 scale into that range.
+    return max(10, min(99, value))
+
+
 def _deck_dict(deck: Deck) -> dict[str, Any]:
     return {
         "deck_id": str(deck.id),
@@ -311,7 +368,8 @@ def _deck_dict(deck: Deck) -> dict[str, Any]:
         "name": deck.name,
         "preset_id": str(deck.preset_id),
         "retention_override": deck.retention_override,
-        "priority_weight": deck.priority_weight,
+        "branch_importance_tenths": deck.branch_importance_tenths,
+        "default_importance_tier": deck.default_importance_tier,
         "new_per_day": deck.new_per_day,
         "reviews_per_day": deck.reviews_per_day,
         "position": deck.position,
@@ -335,6 +393,7 @@ def _note_dict(
         "deck_id": str(note.deck_id),
         "fields": dict(note.fields),
         "tags": list(tags_for_note),
+        "importance": note.importance,
         "deleted_at": _instant(note.deleted_at),
         "deleted_reason": note.deleted_reason,
         "deletion_batch_id": (
@@ -521,11 +580,11 @@ def export_library(session: Session, user_id: UserId) -> dict[str, Any]:
         card_definition_from_row(row, str(row["key"])) for row in definition_rows
     ]
 
-    priority_rows = session.execute(
-        select(card_priorities).where(card_priorities.c.user_id == user_id)
+    importance_rows = session.execute(
+        select(card_importance).where(card_importance.c.user_id == user_id)
     ).mappings().all()
     label_rows = session.execute(
-        select(priority_labels).where(priority_labels.c.user_id == user_id)
+        select(importance_labels).where(importance_labels.c.user_id == user_id)
     ).mappings().all()
 
     group_rows = session.execute(
@@ -621,19 +680,19 @@ def export_library(session: Session, user_id: UserId) -> dict[str, Any]:
             }
             for row in tag_rows
         ],
-        "card_priorities": [
+        "card_importance": [
             {
                 "card_id": str(row["card_id"]),
-                "priority": row["priority"],
-                "created_at": _instant(row["created_at"]),
+                "tier": row["tier"],
                 "updated_at": _instant(row["updated_at"]),
             }
-            for row in priority_rows
+            for row in importance_rows
         ],
-        "priority_labels": [
+        "importance_labels": [
             {
-                "priority": row["priority"],
+                "tier": row["tier"],
                 "label": row["label"],
+                "value_tenths": row["value_tenths"],
                 "updated_at": _instant(row["updated_at"]),
             }
             for row in label_rows
@@ -840,7 +899,11 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
     session.execute(delete(decks).where(decks.c.user_id == user_id))
     session.execute(delete(user_settings).where(user_settings.c.user_id == user_id))
     session.execute(delete(presets).where(presets.c.user_id == user_id))
-    session.execute(delete(priority_labels).where(priority_labels.c.user_id == user_id))
+    session.execute(
+        delete(importance_labels).where(
+            importance_labels.c.user_id == user_id
+        )
+    )
     session.execute(delete(tags).where(tags.c.user_id == user_id))
 
     note_type_keys = {
@@ -970,7 +1033,8 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
                     name=data["name"],
                     preset_id=_uuid(data["preset_id"]),
                     retention_override=data.get("retention_override"),
-                    priority_weight=int(data.get("priority_weight", 50)),
+                    branch_importance_tenths=_branch_tenths(data),
+                    default_importance_tier=data.get("default_importance_tier"),
                     new_per_day=data.get("new_per_day"),
                     reviews_per_day=data.get("reviews_per_day"),
                     position=int(data["position"]),
@@ -1039,6 +1103,7 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
                     guid=str(data.get("guid") or uuid4().hex),
                     content_hash=str(data.get("content_hash") or ""),
                     revision=int(data.get("revision", 1)),
+                    importance=data.get("importance"),
                     fields={
                         "schema_version": 1,
                         "values": fields,
@@ -1111,24 +1176,43 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
             session.execute(insert(review_logs).values(**review_log_to_values(log)))
             counts["review_logs"] = counts.get("review_logs", 0) + 1
 
-        for data in payload.get("card_priorities", []):
+        for data in payload.get("card_importance", []):
             session.execute(
-                insert(card_priorities).values(
+                insert(card_importance).values(
                     user_id=user_id,
                     card_id=_uuid(data["card_id"]),
-                    priority=int(data["priority"]),
-                    created_at=_parse_instant(data["created_at"]),
-                    updated_at=_parse_instant(data["updated_at"]),
+                    tier=int(data["tier"]),
+                    updated_at=(
+                        _parse_instant(data.get("updated_at"))
+                        or datetime.now(UTC)
+                    ),
                 )
             )
 
-        for data in payload.get("priority_labels", []):
+        labels = list(payload.get("importance_labels") or [])
+        if not labels:
+            labels = [
+                {
+                    "tier": label.tier,
+                    "label": label.label,
+                    "value_tenths": label.value_tenths,
+                }
+                for label in DEFAULT_IMPORTANCE_LABELS
+            ]
+        validated = _validate_importance_labels(labels)
+        for data in labels:
+            tier = int(data["tier"])
+            label = validated[tier]
             session.execute(
-                insert(priority_labels).values(
+                insert(importance_labels).values(
                     user_id=user_id,
-                    priority=int(data["priority"]),
-                    label=data["label"],
-                    updated_at=_parse_instant(data["updated_at"]),
+                    tier=tier,
+                    label=label.label,
+                    value_tenths=label.value_tenths,
+                    updated_at=(
+                        _parse_instant(data.get("updated_at"))
+                        or datetime.now(UTC)
+                    ),
                 )
             )
 

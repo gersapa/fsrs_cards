@@ -61,7 +61,7 @@ class RollingReplanSchema(BaseModel):
 
 class ExamPlanActionOut(BaseModel):
     card_id: str
-    priority: int
+    plan_order: int
     estimated_marginal_gain: float | None
 
 
@@ -75,7 +75,7 @@ class ExamPlanDayOut(BaseModel):
 
 class ExamPlanNextActionOut(BaseModel):
     card_id: str
-    priority: int
+    plan_order: int
     estimated_marginal_gain: float | None
     due_at: datetime | None
 
@@ -154,6 +154,14 @@ def grade_model_artifact_out(
     )
 
 
+def _action_fields(action: dict[str, Any]) -> dict[str, Any]:
+    """App-facing action fields; legacy stored rows still carry ``priority``."""
+    data = dict(action)
+    if "plan_order" not in data and "priority" in data:
+        data["plan_order"] = data.pop("priority")
+    return data
+
+
 def exam_plan_out(
     record: ExamPlanRecord,
     *,
@@ -168,7 +176,7 @@ def exam_plan_out(
         ExamPlanDayOut(
             study_date=str(day["study_date"]),
             actions=[
-                ExamPlanActionOut(**action)
+                ExamPlanActionOut(**_action_fields(action))
                 for action in day.get("actions", [])
             ],
             expected_attempts=int(day["expected_attempts"]),
@@ -200,7 +208,9 @@ def exam_plan_out(
         stale=stale,
         stale_reason=stale_reason,
         next_action=(
-            None if next_action is None else ExamPlanNextActionOut(**next_action)
+            None
+            if next_action is None
+            else ExamPlanNextActionOut(**_action_fields(next_action))
         ),
         advisory_reason=advisory_reason,
         budget=(

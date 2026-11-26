@@ -15,7 +15,7 @@ Browse panel** in the sidebar (the same action is in the command palette).
 
 The **☰ Browse** button at the left of the toolbar opens every browser command in one
 place. Choose a menu on the left and an action on the right; submenus (Saved Searches,
-Sort By, Columns, Editor Layout, Export, Flag, Priority, Retention) open in the same place
+Sort By, Columns, Editor Layout, Export, Flag, Importance, Retention) open in the same place
 with a **‹ Back** row. The menu works the same in a detached window, and the row
 right-click menu also stays in that window.
 
@@ -30,7 +30,7 @@ right-click menu also stays in that window.
   bury the note, change note type, manage note types, clear unused tags (soon), export,
   find duplicates (soon), find & replace (soon), delete.
 - **Cards** — review the set now, change deck, reschedule, reset (forget), grade now
-  (soon), reposition (soon), suspend, bury, flag, priority, retention, card info.
+  (soon), reposition (soon), suspend, bury, flag, importance, retention, card info.
 - **Go** — find, sidebar filter, card list, first/previous/next/last card, quick search.
 - **Assistant** — ask, bulk edit, related notes, open the assistant, AI Inbox.
 - **Help** — this guide, the keyboard shortcut list, and the command palette.
@@ -106,7 +106,7 @@ substring search.
 | `prop:lapses>3` | Review lapses |
 | `prop:difficulty<5` | FSRS difficulty (1–10) |
 | `prop:stability>=21` | FSRS stability in days |
-| `prop:priority>=4` | Card priority (1–5) |
+| `prop:importance>=b` | Resolved importance tier (`a`, `b`, or `c`) or its numeric value |
 | `prop:due<=0` | Due-date difference in study days |
 | `prop:interval>=10` | Scheduled interval in days (due − last review) |
 | `prop:retention>=0.85` | Effective desired retention, as a fraction |
@@ -117,7 +117,8 @@ substring search.
 
 `*` matches any run of characters and `_` matches one character. Examples:
 `deck:Spanish tag:verb -is:suspended`, `(is:new or is:learn) added:7`,
-`prop:lapses>=3 prop:stability<21`.
+`prop:lapses>=3 prop:stability<21`. Saved searches that still use `prop:priority` keep
+working for one release; it is read as importance.
 
 `tag:` looks only at note tags. A bare word or `field:name` searches field text; `tag:`
 never does. A tag term matches the tag or one of its child tags (`geo::europe`); it does not
@@ -255,7 +256,8 @@ The terms are:
 - **State** — New, Learning, or Review. Learning includes relearning.
 - **Note type** — multi-value chips for the library's note types.
 - **Suspended** and **Buried** — separate boolean rows. Buried means buried for today.
-- **Card priority** — labelled minimum and maximum selects from 1 to 5.
+- **Importance** — a tier check (a, b, c) or a numeric minimum and maximum compared with
+  the global label values.
 - **Desired retention** — a percent or `0.x` value, with a `%` / `0.x` unit toggle.
 - **Stability** and **Interval** — days, or short forms such as `2w`, `1m`, or `1y`.
 - **Difficulty** — 1 to 10.
@@ -280,7 +282,8 @@ still allowed for a “donut.” Suspended and Buried are one row each. An older
 with duplicate Include rows is flagged so you can remove the extra. A cross-term OR needs a
 later group builder.
 
-Priority here is the card's priority; the Priority column can show the note average when a
+Importance here is the card's resolved tier (card override, then note, then the nearest
+deck default, then c); the Importance column can show the note average when a
 note has several cards. Desired retention is the effective policy (card, then deck, then
 preset), not measured recall. Interval is the scheduled interval, not FSRS stability.
 
@@ -346,7 +349,7 @@ tags beyond any previous display limit.
 ## Columns, sorting, and selection
 
 The table starts with the scheduling columns you need most: **Sort Field**, **Decks**,
-**p** (priority), **RI** (desired retention), **Due** (next repetition), **Int**
+**Importance** (label and value), **RI** (desired retention), **Due** (next repetition), **Int**
 (interval), **NR** (last repetition), **1R** (first repetition), **Rep**, **Rev**,
 **Lap**, **Pos** (postponed), **Ret** (retrievability), **Dif**, and **Sta**. Hover a
 short header to see its full name and description. Every other column is available from
@@ -364,7 +367,7 @@ Use the hover preview or the editor when you want the rendered media.
 Click a column header to sort ascending, again for descending, and a third time to
 return to the unsorted collection order. Rows with no value always sort below rows that
 have one, in both directions. No value means a dash/NULL metric, a blank text cell, zero
-Rep/Rev/Lap/Pos, Flag 0, or no Easyness ratio. Real zeros keep their place: Priority,
+Rep/Rev/Lap/Pos, Flag 0, or no Easyness ratio. Real zeros keep their place: Importance,
 Interval below 0.1 d, and 0% retrievability are values. A new card has no scheduled due,
 so its Due cell reads — and the Due sort always puts new cards last in both directions.
 The **Added** and **Edited** columns show the study day the date filters use, so a
@@ -416,10 +419,10 @@ hidden, the visible columns before it stay frozen.
 the clock time when a learning/relearning card is due today. The exact date and time
 are in the cell's hover tooltip. Card info's Due fact keeps the full date, time, and
 relative offset.
-**p** shows the configured priority label by default — the card's own priority, or the
-nearest label for a note average — with each card type's label and value in the hover
-title. Right-click any header and choose **Priority.labels** (the default) or
-**Priority.numbers** under Priority display. The choice is remembered in this browser
+**Importance** shows the configured label by default — the card's resolved tier, or the
+nearest label for a note average — with each card's tier, value, and source in the hover
+title. Right-click any header and choose **Importance.labels** (the default) or
+**Importance.values** under Importance display. The choice is remembered in this browser
 profile, and the column keeps the label-mode width in both modes. **RI** shows the
 effective desired
 retention (card, then deck, then preset). **Int** is the days from the last repetition to
@@ -457,7 +460,7 @@ Each card is classified against its own due day: a later target is **postponed**
 earlier target is **advanced**, and the same day is unchanged. Only `due` changes; the FSRS
 memory state is untouched. New cards are skipped. The **Pos** column counts postponements
 only; advances are logged but not counted. Choose **Spread** to distribute a multi-card
-selection evenly across an inclusive range, priority 5 first (earliest days). Spread is
+selection evenly across an inclusive range, highest importance first. Spread is
 disabled unless more than one non-new card is selected.
 
 The **Deck** column, and the Deck fact in Card info, show the hierarchy as a breadcrumb
@@ -475,7 +478,7 @@ matching** selects every matching card (up to 2,000) without changing the table'
 result remains one page, but every action applies to the whole selection and the pager keeps
 it while moving, and the top bar's result count adds **· all N selected**. **Select none**
 clears either kind. Changing the search, clearing it, or refreshing the table drops a
-whole-match selection. Actions that need one visible row — edit, card info, priority, and
+whole-match selection. Actions that need one visible row — edit, card info, importance, and
 retention — stay disabled for a whole-match selection; flag, tags, deck, mark, suspend,
 bury, reset, reschedule, delete, review, export, and change note type apply to every
 selected card. Double-click a row (or press Enter) to load its note into the card editor
@@ -589,6 +592,8 @@ pane is open and returns when the pane is hidden:
 - **Suspend** and **Unsuspend** remove a card from every queue and bring it back.
 - **Bury** hides a card until tomorrow.
 - **Flag…** sets one of the six flags (or No flag).
+- **Importance…** sets the selected cards to tier a, b, or c (a per-card override) or
+  clears the override so they inherit the note or deck tier.
 - **Delete** moves the selected notes and all of their cards to the Recycle Bin, after confirmation. Restore or purge them from the Recycle Bin activity.
 
 **Change Note Type…** in the row menu, or in the Notes menu, converts every selected note
@@ -599,7 +604,7 @@ append-only. This is the fastest way to move a whole imported set from a duplica
 (such as “Uworld Qbank (imported 2)”) to the type you want.
 
 The card editor below or beside the table edits the first selected card's note, including
-its fields, tags, preview, type, deck, retention, and priority.
+its fields, tags, preview, type, deck, retention, and importance.
 
 ## Dragging cards
 

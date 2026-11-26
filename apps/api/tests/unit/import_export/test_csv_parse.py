@@ -40,10 +40,10 @@ def test_header_block_sets_separator_and_special_columns() -> None:
                 '#tags:imported, "a, b"',
                 "#guid column:1",
                 "#tags column:4",
-                "#priority column:5",
+                "#importance column:5",
                 "#retention column:6",
-                "note_guid\tfront\tback\ttags\tpriority\tretention",
-                "abc\tWhat is 2+2?\t4\tmath\t3\t90%",
+                "note_guid\tfront\tback\ttags\timportance\tretention",
+                "abc\tWhat is 2+2?\t4\tmath\tb\t90%",
             ]
         )
         + "\n",
@@ -58,7 +58,7 @@ def test_header_block_sets_separator_and_special_columns() -> None:
         "front",
         "back",
         "tags",
-        "priority",
+        "importance",
         "retention",
     )
     assert parsed.data_row_count == 1
@@ -68,7 +68,7 @@ def test_header_block_sets_separator_and_special_columns() -> None:
     assert parsed.header.tags == ("imported", "a, b")
     assert parsed.header.guid_column == 0
     assert parsed.header.tags_column == 3
-    assert parsed.header.priority_column == 4
+    assert parsed.header.importance_column == 4
     assert parsed.header.retention_column == 5
 
 

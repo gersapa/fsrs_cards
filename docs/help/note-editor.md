@@ -51,13 +51,18 @@ The Notes panel is a create/edit window, not a library list.
   side, the template's answer block, and ratings that only reset the preview (nothing is
   recorded). **Esc**, ×, and Close dismiss it. The card text starts at the size set in
   **Settings → Appearance → Card text size**; **Ctrl/Cmd + +**, **Ctrl/Cmd + -**, and
-  **Ctrl/Cmd + wheel** adjust it, and **Ctrl/Cmd + 0** resets it.
+  **Ctrl/Cmd + wheel** adjust it, and **Ctrl/Cmd + 0** resets it. A card with no
+  template CSS starts left aligned, and its Front and Back first lines share the
+  card origin; the note type's own CSS can override that.
 - **Bottom actions:** Open…, New, Save, Cancel (plus Delete note when
   editing) sit at the right edge of the editor's bottom bar. Save always responds: if the
   note cannot be saved it reports what is missing (for example choose a deck, or mark a
   correct Multiple Choice answer). On its left, read-only blue
-  status text shows the current retention (Inherit, a percentage, or Mixed) and priority
-  label; the ⋯ button beside it sets both. Open… opens a searchable window. Preview sits
+  status text shows the current retention (Inherit, a percentage, or Mixed) and importance
+  label; the ⋯ button beside it sets both. The importance menu sets the note's default
+  tier (**a**, **b**, or **c**) or **Inherit**, shows whether the current value comes from
+  the note, the nearest deck default, or the default **c**, and warns when sibling cards
+  override the note (“N of M cards override this note”). Open… opens a searchable window. Preview sits
   at the end of the tags row and opens the review-style card window.
 - **Editor (right):** the note-type fields (each starts one line tall and grows with its
   text; hover a field to reveal its small × clear button), including the Multiple Choice
@@ -176,7 +181,7 @@ app, and `media:` links open the image in a floating window.
 Undo (`↶`) and redo (`↷`) sit at the left of the editing toolbar. They cover the **field
 text of the open draft**: typing, paste/drop, formatting, links, image insertion, cloze,
 clear-field, and Multiple Choice correct-answer marks. Tags, deck, note type, retention,
-and priority are not in that history.
+and importance are not in that history.
 
 - While a field is focused, `Ctrl+Z` undoes and `Ctrl+Shift+Z` or `Ctrl+Y` redoes. The
   Tags input and dialog fields keep their own undo.
@@ -205,5 +210,6 @@ escape Markdown characters with `\` and write angle brackets as `&lt;` and `&gt;
 **Fields…** edits the note type's field list and each field's description, font, size,
 and options. **Cards…** edits the templates that create the note type's card types.
 
-Retention and Priority apply to every card the note generates. Saving content never
-changes a card's FSRS memory state.
+Retention and importance apply to every card the note generates. The note importance is
+the default for all sibling cards, while a card-level override in Review or Browse wins
+for that card. Saving content never changes a card's FSRS memory state.

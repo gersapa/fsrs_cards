@@ -1,4 +1,4 @@
-"""Content service behavior: authoring, deletion, priorities, retention, groups."""
+"""Content service behavior: authoring, deletion, importance, retention, groups."""
 
 from __future__ import annotations
 
@@ -27,9 +27,9 @@ from fsrs_cards_api.modules.content.errors import (
     InvalidCardAction,
     InvalidDeck,
     InvalidGroup,
+    InvalidImportance,
+    InvalidImportanceLabels,
     InvalidNote,
-    InvalidPriority,
-    InvalidPriorityLabels,
     InvalidSettings,
     InvalidWeightProfile,
     NoteNotFound,
@@ -62,7 +62,7 @@ def _basic(
     front: str = "Question",
     back: str = "Answer",
     tags: tuple[str, ...] = (),
-    priority: int = 3,
+    importance_tier: int | None = None,
 ) -> NoteView:
     return service.create_note(
         user,
@@ -71,7 +71,7 @@ def _basic(
             deck_id=deck_id or _deck_id(service, user),
             fields={"front": front, "back": back},
             tags=tags,
-            priority=priority,
+            importance_tier=importance_tier,
         ),
     )
 
@@ -115,7 +115,7 @@ def test_ensure_defaults_is_idempotent(content: ContentService, user: UserId) ->
     assert content.list_decks(user)[0].name == "Default"
     settings = content.get_settings(user)
     assert settings.timezone == "UTC" and settings.version == 1
-    assert [label.priority for label in content.get_priority_labels(user)] == [1, 2, 3, 4, 5]
+    assert [label.tier for label in content.get_importance_labels(user)] == [1, 2, 3]
 
 
 def test_create_basic_note_creates_one_card(
@@ -129,7 +129,8 @@ def test_create_basic_note_creates_one_card(
     assert len(note.cards) == 1
     card = note.cards[0]
     assert card.definition.template_key == "basic_forward"
-    assert card.priority == 3
+    assert card.importance == 3
+    assert card.importance_source == "default"
     assert card.card.reps == 0
     assert content.list_tags(user)[0].name == "fsrs"
     assert content.list_tags(user)[0].note_count == 1
@@ -181,7 +182,7 @@ def test_basic_reversed_creates_two_independent_cards(
             note_type_key="basic_reversed",
             deck_id=_deck_id(content, user),
             fields={"front": "Front", "back": "Back"},
-            priority=5,
+            importance_tier=1,
         ),
     )
     assert {card.definition.template_key for card in note.cards} == {
@@ -189,7 +190,8 @@ def test_basic_reversed_creates_two_independent_cards(
         "basic_reverse",
     }
     assert len({card.card.id for card in note.cards}) == 2
-    assert all(card.priority == 5 for card in note.cards)
+    assert all(card.importance == 1 for card in note.cards)
+    assert all(card.importance_source == "note" for card in note.cards)
 
 
 def test_cloze_creates_one_card_per_ordinal_and_reconciles_on_edit(
@@ -852,11 +854,12 @@ def test_deleting_a_note_hides_all_cards_but_keeps_scheduling_rows(
     with context.uow_factory() as uow:
         assert uow.cards.get(user, CardId(fsrs_card_id)) is not None
     # The scheduling row survives, but the card is no longer authorable.
-    assert content.get_card_priority(user, fsrs_card_id) == 3
     with pytest.raises(CardDefinitionNotFound):
-        content.set_card_priority(user, fsrs_card_id, 4)
+        content.get_card_importance(user, fsrs_card_id)
+    with pytest.raises(CardDefinitionNotFound):
+        content.set_card_importance(user, fsrs_card_id, 1)
     with pytest.raises(CardNotFound):
-        content.get_card_priority(user, uuid4())
+        content.get_card_importance(user, uuid4())
 
 
 def test_deck_state_counts_are_owned_per_deck(
@@ -1151,27 +1154,48 @@ def test_retention_precedence_nearest_ancestor_and_card_override(
     assert retention.source == "card"
 
 
-def test_priority_setting_and_labels(
+def test_importance_setting_and_labels(
     content: ContentService,
     user: UserId,
 ) -> None:
     note = _basic(content, user)
     card_id = note.cards[0].card.id
-    assert content.get_card_priority(user, card_id) == 3
-    assert content.set_card_priority(user, card_id, 5) == 5
-    assert content.get_card_priority(user, card_id) == 5
-    with pytest.raises(InvalidPriority):
-        content.set_card_priority(user, card_id, 6)
+    assert content.get_card_importance(user, card_id).tier == 3
+    assert content.set_card_importance(user, card_id, 1).tier == 1
+    resolved = content.get_card_importance(user, card_id)
+    assert (resolved.tier, resolved.source, resolved.label) == (1, "card", "Vital")
+    with pytest.raises(InvalidImportance):
+        content.set_card_importance(user, card_id, 4)
+    # Clearing the override falls back to the note/deck/default chain.
+    cleared = content.set_card_importance(user, card_id, None)
+    assert (cleared.tier, cleared.source) == (3, "default")
 
-    labels = content.get_priority_labels(user)
-    assert labels[2].label == "Normal"
-    saved = content.save_priority_labels(
+    labels = content.get_importance_labels(user)
+    assert labels[2].label == "Testable"
+    saved = content.save_importance_labels(
         user,
-        [replace(label, label=f"P{label.priority}") for label in labels],
+        [
+            replace(labels[0], label="Must know"),
+            replace(labels[1], label="Should know"),
+            replace(labels[2], label="Nice to know"),
+        ],
     )
-    assert [label.label for label in saved] == ["P1", "P2", "P3", "P4", "P5"]
-    with pytest.raises(InvalidPriorityLabels):
-        content.save_priority_labels(user, labels[:4])
+    assert [label.label for label in saved] == [
+        "Must know",
+        "Should know",
+        "Nice to know",
+    ]
+    with pytest.raises(InvalidImportanceLabels):
+        content.save_importance_labels(user, labels[:2])
+    with pytest.raises(InvalidImportanceLabels):
+        content.save_importance_labels(
+            user,
+            [
+                replace(labels[0], value_tenths=10),
+                replace(labels[1], value_tenths=50),
+                replace(labels[2], value_tenths=20),
+            ],
+        )
 
 
 def test_preset_crud_and_version_conflicts(

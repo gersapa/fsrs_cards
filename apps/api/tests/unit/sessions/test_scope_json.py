@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from fsrs_cards_api.modules.content.rsd import RsdCondition
-from fsrs_cards_api.modules.sessions.models import SessionScope
+from fsrs_cards_api.modules.sessions.models import SessionScope, SessionSettings
 
 
 def test_scope_without_rsd_json_loads_absent() -> None:
@@ -22,6 +22,14 @@ def test_scope_without_rsd_json_loads_absent() -> None:
     scope = SessionScope.from_json(legacy)
     assert scope.rsd is None
     assert scope.query == "alpha"
+
+
+def test_settings_accept_the_legacy_priority_order_once() -> None:
+    legacy = {"schema_version": 2, "within_category_order": "priority_first"}
+    settings = SessionSettings.from_json(legacy)
+    assert settings.within_category_order == "importance_first"
+    # The stored payload is rewritten with the new key on the next save.
+    assert settings.to_json(seed=1)["within_category_order"] == "importance_first"
 
 
 def test_scope_rsd_round_trips() -> None:

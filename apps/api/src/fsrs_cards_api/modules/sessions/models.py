@@ -12,6 +12,7 @@ from fsrs_core.domain.card import Card
 from fsrs_core.kernel.ids import CardId, ReviewLogId, UserId
 from fsrs_core.kernel.study_day import StudyDay
 
+from fsrs_cards_api.modules.content.importance import DEFAULT_TIER
 from fsrs_cards_api.modules.content.models import CardContent, CardFilter
 from fsrs_cards_api.modules.content.rsd import RsdCondition
 
@@ -26,7 +27,7 @@ SCOPE_SCHEMA_VERSION = 1
 SETTINGS_SCHEMA_VERSION = 2
 
 CategoryOrder = Literal["learning_review_new", "learning_merged"]
-WithinCategoryOrder = Literal["priority_first", "due_first"]
+WithinCategoryOrder = Literal["importance_first", "due_first"]
 RandomizationMode = Literal["off", "within_band", "exploration"]
 
 
@@ -92,7 +93,7 @@ class SessionScope:
 @dataclass(frozen=True, slots=True)
 class SessionSettings:
     category_order: CategoryOrder = "learning_review_new"
-    within_category_order: WithinCategoryOrder = "priority_first"
+    within_category_order: WithinCategoryOrder = "importance_first"
     randomization_mode: RandomizationMode = "within_band"
     exploration_percent: int = 10
     new_limit: int | None = None
@@ -101,7 +102,7 @@ class SessionSettings:
     def __post_init__(self) -> None:
         if self.category_order not in ("learning_review_new", "learning_merged"):
             raise InvalidSessionSettings("invalid category order")
-        if self.within_category_order not in ("priority_first", "due_first"):
+        if self.within_category_order not in ("importance_first", "due_first"):
             raise InvalidSessionSettings("invalid within-category order")
         if self.randomization_mode not in ("off", "within_band", "exploration"):
             raise InvalidSessionSettings("invalid randomization mode")
@@ -126,9 +127,17 @@ class SessionSettings:
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> SessionSettings:
+        within_category_order = data.get(
+            "within_category_order",
+            "importance_first",
+        )
+        # Stored sessions from before the importance rename keep ordering;
+        # ``to_json`` always writes the new key.
+        if within_category_order == "priority_first":
+            within_category_order = "importance_first"
         return cls(
             category_order=data.get("category_order", "learning_review_new"),
-            within_category_order=data.get("within_category_order", "priority_first"),
+            within_category_order=within_category_order,
             randomization_mode=data.get("randomization_mode", "within_band"),
             exploration_percent=int(data.get("exploration_percent", 10)),
             new_limit=(
@@ -282,7 +291,10 @@ class SessionCounts:
 class QueueCandidate:
     card: Card
     category: Literal["learning", "review", "new"]
-    priority: int
+    importance_tier: int = DEFAULT_TIER
+    # The resolved label value in tenths (1-99). ``weight`` is the ordering
+    # value after branch composition; ``None`` means "use this value".
+    importance_value: int | None = None
     weight: float | None = None
     source_kind: ItemKind = "normal"
 
@@ -292,7 +304,8 @@ class SessionQueueItem:
     item: SessionItem
     card: Card
     content: CardContent
-    priority: int
+    importance_tier: int = DEFAULT_TIER
+    importance_value: int = 20
 
 
 @dataclass(frozen=True, slots=True)
@@ -313,7 +326,8 @@ class SessionState:
 class ReviewStreamItem:
     card: Card
     content: CardContent
-    priority: int
+    importance_tier: int
+    importance_value: int
     category: Literal["learning", "review", "new"]
 
 

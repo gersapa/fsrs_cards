@@ -93,9 +93,9 @@ test("review card-actions menu flags, marks, shows info, and buries", async ({
     await expect(review.locator('[title^="Flagged:"]')).toHaveCount(0);
 
     await review.getByRole("button", { name: "Card actions", exact: true }).click();
-    await menu.getByRole("button", { name: /^Priority/ }).click();
-    await menu.getByRole("radio", { name: /Very high/ }).click();
-    await expect(review.getByText(/Priority: Very high/)).toBeVisible();
+    await menu.getByRole("button", { name: /^Importance/ }).click();
+    await menu.getByRole("radio", { name: /Vital/ }).click();
+    await expect(review.getByText(/Importance: Vital/)).toBeVisible();
 
     await review.getByRole("button", { name: "Card actions", exact: true }).click();
     await menu.getByRole("button", { name: /^Retention/ }).click();

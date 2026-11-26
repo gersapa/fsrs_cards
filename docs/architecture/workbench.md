@@ -103,7 +103,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Panel | Responsibility | Status |
 |---|---|---|
 | Welcome | Product, API health, current slice | implemented |
-| Notes / Card Editor | Type/Deck, live card preview, fields and MC authoring, capture shortcuts, retention/priority card options, Fields/Cards menus, resizable split or single-pane layout; shared `noteEditor/NoteEditor` also embedded by Browse | implemented |
+| Notes / Card Editor | Type/Deck, live card preview, fields and MC authoring, capture shortcuts, retention/importance card options, Fields/Cards menus, resizable split or single-pane layout; shared `noteEditor/NoteEditor` also embedded by Browse | implemented |
 | Browse | Anki-style card browser: search syntax, filter sidebar, sortable columns, semantic search, selection, card actions, and an embedded card editor docked bottom or right | implemented |
 | Quick Search | Compact middle-pane launcher with the shared grammar + meaning fields, always-live results, row/block selection, Enter-to-review, and a delayed front-card preview; no filter tree, pin, or saved searches | implemented |
 | Media Library | Companion media store browser: type/usage/name filters, sortable list and thumbnail grid, paging, hover previews, used-by details, confirmed soft delete, and a Recycle Bin with restore, purge, and empty | implemented |
@@ -114,13 +114,13 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
-| Exam planner | Advisory optimizer plan and read-only four-policy comparison: revision start date and exam instant, a whole-window heatmap that paints off days (click, drag, shift-range, weekday rows, presets, undo), green first-day and red exam markers, adaptive cell size, daily/weekday/day attempt caps expanded into a complete per-date map, total attempt cap, a twelve-month horizon, optimizer/deck/preset/tag/card scope, create/replan/rolling replan, stale banner, next recommended card and today's budget, daily actions and attempts, recall predictions, warnings, an on-demand comparison with uncertainty and evaluation time, and use of a compared strategy as the active plan; never changes queues or scheduling state (ADRs 0175–0178, 0182–0183, 0185, 0192) | implemented |
-| Settings | category navigation, color themes, study days, presets, daily limits, priority labels, randomization defaults, capture shortcuts, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Media Library tag-suggestion controls, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
+| Exam planner | Advisory optimizer plan and read-only four-policy comparison: revision start date and exam instant, a whole-window heatmap that paints off days (click, drag, shift-range, weekday rows, presets, undo), green first-day and red exam markers, adaptive cell size, daily/weekday/day attempt caps expanded into a complete per-date map, total attempt cap, a twelve-month horizon, optimizer/deck/preset/tag/card scope, create/replan/rolling replan, stale banner, next recommended card and today's budget, daily actions and attempts (the action field is **Plan order**), recall predictions, warnings, an on-demand comparison with uncertainty and evaluation time, and use of a compared strategy as the active plan; never changes queues or scheduling state (ADRs 0175–0178, 0182–0183, 0185, 0192, 0202) | implemented |
+| Settings | category navigation, color themes, study days, presets, daily limits, importance labels, randomization defaults, capture shortcuts, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Media Library tag-suggestion controls, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
 | Import / Export | One file-first Import surface for auto-detected Tab/Pipe-delimited text, collection `.fsz`, deck `.fszd`, split sets, and UWorld `.fszc` v2, with preflight, destination, options, shared positional mapping, comma tag lists with quoting, source fill, staged atomic set import, progress/cancel, and a unified New/Updated/Skipped/Failed report with full-log download and Show in Browser; one five-format Export surface (`.fsz`, `.fszd`, notes table, cards table, `.fszc`) with a shared scope, format-specific options, live summary, save/progress/cancel, and a result banner | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
 | Deck Summary | per-deck counts, maturity, learned/unseen, done estimate, Study Now | implemented |
 | Overview | Decks activity companion: header row aligned with the summary border, a 420px-content **All Decks** summary card spanning the calendar-width column, and study-speed and review-heatmap widgets in the same column | implemented |
-| Deck Options | preset selection and management, Daily Limits with Preset / This deck / Today only tabs, separate **Save preset**, **Save deck settings**, and **Save today's limits** actions, steps, desired retention with Preset / This deck tabs, FSRS parameters, optimization, leeches/suspension, timers/auto advance, display-order defaults, deck priority | implemented (burying, audio, and easy days remain inactive) |
+| Deck Options | preset selection and management, Daily Limits with Preset / This deck / Today only tabs, separate **Save preset**, **Save deck settings**, and **Save today's limits** actions, steps, desired retention with Preset / This deck tabs, FSRS parameters, optimization, leeches/suspension, timers/auto advance, display-order defaults, branch importance, default importance tier | implemented (burying, audio, and easy days remain inactive) |
 
 ## Panel contracts
 
@@ -318,10 +318,12 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   tags from the sidebar's tag tree with rolled-up note counts and hides synthesized `::`
   parents when child tags are off. At most one value picker is open: a click outside its
   row or keyboard focus leaving the row collapses it to chips. Suspended and Buried
-  are separate boolean rows. Ranges cover priority, retention, stability, difficulty,
-  interval, reps, lapses, and postpones; dates cover relative or absolute last review and
-  due date, plus a relative last-N-days or absolute added study-day range. Any row can be
-  removed with its ×, including the last one: an empty builder is
+  are separate boolean rows. Ranges cover importance, retention, stability, difficulty,
+  interval, reps, lapses, and postpones; importance accepts a tier (`a`/`b`/`c`) filter or a
+  numeric value range compared against the global label values. Dates cover relative or
+  absolute last review and
+  due date, plus a relative last-N-days or absolute added study-day range. Any row can be removed with its
+  ×, including the last one: an empty builder is
   valid, keeps the **＋ Add row** action and a zero-row hint, and **Apply** then removes only
   the row-generated group while leaving typed text alone. The stored draft may be an empty
   list, and loading regenerates a row id when a stored id is missing or duplicated.
@@ -375,7 +377,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   (they do not sort), render in a monospace face, and start unchecked. The Browser row
   payload carries the note `guid`; the projection read joins `notes` for it, so no
   schema migration or stored column is involved. Card info and the row menu copy either
-  value. The default visible set is Sort Field, Decks, Priority, Desired Retention,
+  value. The default visible set is Sort Field, Decks, Importance, Desired Retention,
   Next Repetition, Interval, Last Repetition, First Repetition, Repetitions,
   Reviews, Lapses, Postponed, Retrievability, Difficulty, and Stability; every other
   column is available but unchecked; every column, including Sort Field, can be
@@ -405,7 +407,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   sort last in both directions: the missing flag is ascending while only value keys and
   tie-breakers follow the requested direction. One shared `browser_sort.py` policy defines
   no value for the SQL compiler and the Python oracle — NULL metrics, blank text, zero
-  Rep/Rev/Lap/Pos, Flag 0, and no Easyness ratio; real zeros (due today, priority, interval
+  Rep/Rev/Lap/Pos, Flag 0, and no Easyness ratio; real zeros (due today, importance, interval
   below 0.1 d, 0% retrievability) keep their place. The same rule fixes the
   SQLite/PostgreSQL and SQL/Python disagreement for mixed libraries and page windows.
   Retrievability is
@@ -428,12 +430,13 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   state is set, and the preview component renders only while it is the current owner, so
   split panes and detached windows cannot leave two thumbnails on screen; the portal
   deliberately carries no paint containment so a replaced or unmounted fixed layer cannot
-  leave stale composited tiles. Priority shows
-  the configured label by default (the card's own priority, or the nearest label for a
-  note average), with each card type's label and value in the tooltip; the column
-  chooser's **Priority display** section switches between **Priority.labels** (default)
-  and **Priority.numbers**, persisted per profile under
-  `fsrs-cards.browse.priority-display.v1`. Sorting still uses the numeric average, and the
+  leave stale composited tiles. Importance shows
+  the configured label by default (the card's resolved tier and source, or the nearest
+  label for a note average), with each card type's label and value in the tooltip. A note
+  with sibling cards shows the note average and a per-card breakdown. The column chooser's
+  **Importance display** section switches between **Importance.labels** (default) and
+  **Importance.values**, persisted per profile under
+  `fsrs-cards.browse.importance-display.v1`. Sorting still uses the numeric average, and the
   content measurement considers both forms, so switching modes never changes the width.
   Desired Retention resolves card → deck →
   preset, Interval is current `due − last_review`, First/Last Repetition use review-log
@@ -469,7 +472,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   inline calendar and classifies each card against its own due day as postponed, advanced,
   or unchanged. Only `due` changes; the FSRS memory state stays; the card is unburied; and
   only postponements increment the per-card counter. **Spread** distributes a multi-card
-  selection evenly across an inclusive range, priority 5 first. The Deck
+  selection evenly across an inclusive range, highest importance first. The Deck
   column and the Card info dialog render the canonical `Parent::Child` path as a
   breadcrumb (`›` separators, muted ancestors, bold leaf, with paths deeper than four
   levels collapsed to the first three plus `…` and the leaf); the full path stays in the
@@ -484,7 +487,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   whole match set page by page (up to 2,000 rows) into the action selection while the table
   keeps showing one page (ADR 0158). The pager and the right-click row menu preserve that
   selection, and view/search changes, a table refresh, or **Select none** drop it.
-  Row-scoped actions (edit, card info, priority, retention) are disabled for a whole-match
+  Row-scoped actions (edit, card info, importance, retention) are disabled for a whole-match
   selection; flag, tags, deck, mark, suspend, bury, reset, reschedule, delete, review,
   export, and **Change Note Type…** use every selected row. Change Note
   Type converts each selected note to one target type through the shared positional
@@ -500,8 +503,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   over the selected cards (`POST /v1/sessions` with `filtered` and the card ids) and emits
   `session.started`, so the shell focuses Review on that block (ADR 0045); suspended and
   buried cards are skipped and an all-excluded selection reports an empty set. The action
-  bar edits, suspends/
-  unsuspends, buries, flags, or deletes the selected cards (note deletion is confirmed).
+  bar and row menu edit, suspend/
+  unsuspend, bury, flag, set importance (a/b/c) or clear the importance override, or delete
+  the selected cards (note deletion is confirmed); a whole-match selection applies every
+  bulk action to all matching cards.
   Dragging a row that is part of the selection (or any unselected row on its own) onto a
   **Flags** row sets that flag on every dragged card (**No flag** clears), onto a **Decks**
   tree row moves the affected notes to that exact deck, and onto a **Tags** tree row adds
@@ -580,7 +585,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   never note or card content.
 - Cross-panel communication uses the typed event bus; payloads carry IDs, not objects.
 - **Notes / Card Editor:** a create/edit window, not a library list. The top bar has
-  Type, Deck, Retention, and Priority on uniformly sized controls; the left pane previews
+  Type, Deck, Retention, and Importance on uniformly sized controls; the left pane previews
   the generated card with a Front/Back toggle (card tabs only when several cards are
   generated); the right pane holds the fields — Multiple Choice `choice_1`…`choice_12`
   fields included, each
@@ -667,11 +672,14 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   free space) and still asks for confirmation.
   Open…, New, Save, and Close are a right-aligned row
   pinned to the bottom of the editor, with a ⋯ menu and read-only
-  `Retention: … · Priority: …` status text at its left in the blue focus color (the menu
-  sets both values); Open… is a searchable window, Preview sits at the end of the tags
+  `Retention: … · Importance: …` status text at its left in the blue focus color (the menu
+  sets both values: retention, and the note's default importance tier a/b/c or Inherit).
+  The importance menu also shows where the current value comes from (note, nearest deck
+  default, or default c) and warns when sibling cards override the note
+  ("N of M cards override this note"); Open… is a searchable window, Preview sits at the end of the tags
   row, and the old
   Draft/Saved pill is gone. **Close** warns when the draft differs from the saved note
-  (every field, tag, priority, retention, type, and choice), offering **Discard and close**
+  (every field, tag, importance, retention, type, and choice), offering **Discard and close**
   or **Keep editing**; a clean editor closes immediately. In the Notes panel, Close asks
   the shell to remove the pane and return to the pane shown before it, restoring the
   replaced pane when necessary. In the browser's embedded editor it hides the pane, and in
@@ -738,7 +746,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   note-type fields or templates; ADR 0004 defers that. Fields are raw Markdown text rendered
   through `CardMarkdown` (GFM plus a sanitized `u`/`mark`/colour/alignment subset, ADR 0058);
   the stored value, delimited text and Library JSON keep the markup verbatim. The browser's list columns
-  show that raw source, while every card face renders it. Retention and Priority apply to all
+  show that raw source, while every card face renders it. Retention and importance apply to all
   cards of the note; retention is a card-level override (`retention_override`) and
   `NoteOut.retention_mixed` reports disagreement. The new-deck input accepts
   `Parent::Child::Leaf` paths and creates missing ancestors; the deck rename dialog accepts
@@ -825,7 +833,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   (deck/subtree, tag, saved group), a **filtered** universe (every matching card, due or
   not; new cards only when explicitly included), an optional **target**, optional
   **weighted** allocation (a saved profile or per-deck weights), an optional **ahead** axis,
-  category order, priority-first/due-first, and randomization. The panel shows a running
+  category order, importance-first/due-first, and randomization. The panel shows a running
   set and its remaining/reviewed/dropped counts. Starting a set pauses the running one,
   never abandons it.
 - **Session history:** the newest 20 sessions with status, scope, and
@@ -877,7 +885,12 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   inherit the card's font size/family, and can be restyled through the template CSS
   (`ul`/`label`); long text wraps under itself, and a paragraph gap separates the stem from
   the list. The Preview window reveals the back without requiring a selection and applies
-  the same scoped template CSS as the live preview and the Review card. It is a non-modal
+  the same scoped template CSS as the live preview and the Review card. Every card face
+  uses the global `.card` base (`text-align: left`) and `TemplateSegments`' left-aligned
+  80ch column; the face wrappers do not set `text-align`, so a note type's scoped CSS
+  still overrides the alignment. The template editor's Back label is preview chrome
+  outside the card flow, so its Front and Back first lines share the card origin
+  (ADR 0203). It is a non-modal
   `FloatingWindow` portaled to the owning window body: the card is shown at real review
   size (no transform/scale), text wraps to the window, and the card face scrolls inside a
   fixed card tab row and a fixed review/Close footer. It opens at 80% of the owning
@@ -907,7 +920,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   deck chosen by Study Now, with **Show all**); each count uses its state color (due red,
   learning yellow, review green, new blue) and the card's top-right shows the current
   state (New blue, Learning yellow, Review green, Relearning orange) with
-  `Priority: <label>` from the user's priority labels. Session headers keep the neutral
+  `Importance: <label>` from the user's importance labels. Session headers keep the neutral
   `remaining · reviewed · dropped` text.
   Review shows only the current set or the stream; paused sets are not listed here and
   are resumed from Session History. An empty queue reads “Nothing is due today”
@@ -973,9 +986,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - **Card actions:** a three-dot button sits in the card's bottom bar and opens a tabbed
   dialog — **Card**, **Note**, **Deck**, and **Media** — with a fixed tab strip and one
   scrolling panel (ADR 0104). **Card** carries flag, bury, reset, reschedule, suspend,
-  card info, previous card info, forget (placeholder), priority, retention, and delete
+  card info, previous card info, forget (placeholder), importance, retention, and delete
   card; **Note** carries edit, mark, bury, suspend, create copy, change note type
-  (placeholder), and delete note. Priority/Retention and Assistant are sub-views of Card
+  (placeholder), and delete note. Importance/Retention and Assistant are sub-views of Card
   with a Back item. **Media** holds the audio placeholders. The Deck tab's first item is
   **Options**; it opens Deck Options as a floating, resizable in-app window over the
   reviewer. The reviewer is paused while it is open, and closing it returns focus to the
@@ -991,8 +1004,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   remain. Entries whose backend is not built yet stay laid out but disabled with a
   `soon` hint (Forget card, Change note type…). Delete card soft-deletes that card and
   keeps the note while other cards remain; deleting a note's last card deletes the note
-  too. Delete note removes the whole note. Priority (1–5, highest first) and Retention
-  (a card override in 80–95% or Inherit) are Card sub-views. The popover floats above the
+  too. Delete note removes the whole note. Importance (tier a/b/c; **Use note importance**
+  clears the card override) and Retention (a card override in 80–95% or Inherit) are Card
+  sub-views. The popover floats above the
   trigger and never reflows the card. Actions that remove the current card call the
   session skip endpoint so the queue advances without a review log. `Edit note` (or the
   **E** key during review) emits
@@ -1011,9 +1025,30 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   completed is reopened, but a manually ended session refuses; once any newer session
   exists, the server refuses the older session's grades. Starting a different session
   retires the item, and the menu emits `review.undone` so the other panels refresh.
+- **Focus and Theater (ADR 0200):** the Review header's **Focus** button makes the mounted
+  panel a fixed full-window surface. **Theater** renders the same Review surface inside a
+  borderless in-app `FloatingWindow` over a dark scrim: centered at 60% screen width (or the
+  configured maximum) and 80% height, movable by its grip, and resizable from its corner.
+  Settings → Appearance → **Review theater** stores backdrop transparency (default 30%) and
+  maximum width (default 60%) profile-locally; the open window follows changes. Neither mode
+  writes the Dockview layout, card, queue, or session, so exiting restores the same card,
+  answer side, typed text, timer, and session. **F**/**T** toggle them while Review is
+  active, the command palette offers enter/exit commands, and Escape backs out one step
+  (answer → question → summary → leave the mode) while overlays and the graded pause keep
+  Escape first. The mode is bound to the active pane, resets when that pane loses focus, and
+  traps Tab inside the Review surface (including the Theater window's close control) while
+  active.
+- **Review action bar:** one fixed bottom slot holds the primary action in every state —
+  **Next card** on the pre-flight summary and after a rating, **Show answer** on the front,
+  and the four ratings on the answer side. The rating row is centered and capped at four
+  100px buttons; the single button matches the row's width and height, and the flag and
+  card-actions controls sit beside it. The slot stays put while the summary or card content
+  scrolls above it.
 - **Settings:** study timezone and day-start hour, default preset, preset retention/daily
   limits, card retention choices (one to five whole percentages 80–97; defaults 80, 85,
-  90, 95, 97), and priority labels use the content APIs. The card menu's retention
+  90, 95, 97), and importance labels use the content APIs. The importance section edits the
+  three global rows (label and value 1.0–9.9) and rejects a save that breaks a > b > c. The
+  card menu's retention
   submenu lists only the configured choices, lowest to highest, plus Inherit. Study also
   carries the profile-local **Next card** preference.
 - **Settings layout and themes:** the panel is a two-column surface: a category list
@@ -1021,9 +1056,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   automation, Data & backups, Profile) that highlights the section in view and jumps to it
   on click, and a scrolling content column of card-style sections. **Keyboard shortcuts**
   lists the active bindings (Show answer, the configured rating keys, Next card, Alt+B for
-  Bury card, E for Edit note, Escape to cancel a repetition) and groups the card and
-  remaining note, deck/media, and assistant menu actions that have no binding yet as
-  "Not assigned" placeholders. Appearance offers 32 palettes in five picker sections: **Essentials**
+  Bury card, E for Edit note, F/T for Focus and Theater, and Escape for the review
+  hierarchy) and groups the card and remaining note, deck/media, and assistant menu actions
+  that have no binding yet as "Not assigned" placeholders. Appearance offers 32 palettes in five picker sections: **Essentials**
   (System, Default Dark, Default Light), **Popular dark** (One Dark, Dracula, Catppuccin
   Mocha, Tokyo Night, Nord, Gruvbox Dark, Rosé Pine), **More dark** (Catppuccin Macchiato,
   Catppuccin Frappé, Rosé Pine Moon, Everforest Dark, Kanagawa, Night Owl, Ayu Mirage,
@@ -1201,6 +1236,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   float this card's Deck Options over that Review pane (`{ deckId, panelId }`).
 - `review.repetitionRestartRequested` — the shell asks one Review pane to restart its
   current repetition after the floating Deck Options window closed (`{ panelId }`).
+- `review.presentationRequested` — a command-palette command asks one Review pane to switch
+  to Focus, Theater, or normal (`{ panelId, mode }`). The mode is session-only UI state;
+  it is not written to the layout.
 - `deck.summaryRequested` — a deck row's **Open deck summary** item asks the shell to
   focus or open the Deck Summary panel for that `deckId`.
 - `transfer.importRequested` — a deck's Import action asks the shell to focus or open
@@ -1220,8 +1258,8 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - `media.changed` — an upload (`deleted: false`) or a manager deletion
   (`deleted: true`) with the affected media IDs; the Media Library reloads and the media
   resolver drops deleted entries.
-- `settings.changed` — Settings saved study settings or priority labels; the Review card
-  menu reloads the priority labels and retention choices.
+- `settings.changed` — Settings saved study settings or importance labels; the Review card
+  menu reloads the importance labels and retention choices.
 - `statistics.visibilityChanged` — Settings changed the visible-graph set; an open
   Graphics Statistics window reloads the preference.
 - `session.queue.updated` — remaining counts or coverage changed.
@@ -1256,6 +1294,9 @@ payloads carry IDs; panels fetch through their services.
   A schema change requires a migration and a stored-fixture test.
 - Saves are debounced 250 ms on layout changes, immediate on discrete actions, flushed on
   `beforeunload`, and never persist an empty layout.
+- Review Focus/Theater presentation is intentionally absent from the schema and is
+  session-only; toggling a mode never writes the layout (ADR 0200). The Theater appearance
+  preferences live in profile storage under `fsrs-cards.review.theater.v1`, not here.
 - Storage key: `fsrs-cards.workspace.layout.v1`; blocked storage is swallowed.
 
 ## Activity bar, sidebar, palette
@@ -1449,8 +1490,11 @@ focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-cli
   single-plane page currently edits daily limits, learning/relearning steps, desired
   retention with Preset / This deck tabs (the deck tab is an override saved with the deck
   settings; blank inherits the preset), maximum interval, fuzzing, leech
-  threshold/action, timers/auto advance, deck priority, and the five display-order
-  values. Burying and audio stay laid out but inactive; Easy Days is deferred until
+  threshold/action, timers/auto advance, branch importance, the default importance tier,
+  and the five display-order values. **Branch importance** is 1.0–9.9 (default 5.0) and is
+  relative to sibling branches; it composes with the card value only in single-deck
+  sessions. **Default importance tier** is Inherit or a/b/c and feeds cards in this deck
+  and its descendants that have no note or card tier. Burying and audio stay laid out but inactive; Easy Days is deferred until
   `fsrs_core` owns weekday load reduction. Suspend removes a card from every queue;
   Tag Only adds a `leech` note tag. The Review pane uses timer settings to send
   `duration_ms`, shows the optional on-screen timer, and runs auto advance. The FSRS
@@ -1615,7 +1659,7 @@ not a dockview panel: `Workbench` mounts `FastAddDialog` permanently and toggles
   not open over Fast Add.
 - **Fields.** Auto-growing textareas (one line tall until the text wraps), a native
   deck selector labelled with the full `Parent::Child` path, and a comma-separated tags
-  input. No preview, priority, or retention controls.
+  input. No preview, importance, or retention controls.
 - **Quick note types.** The footer's lower-left **Note type** chip is an interactive
   pull-down selector (a native select styled as the chip, deliberately outside the Tab
   order) listing the types
@@ -1678,7 +1722,7 @@ not a dockview panel: `Workbench` mounts `FastAddDialog` permanently and toggles
   and restores the focus target captured when the dialog opened. Keyboard handling skips
   IME composition (`isComposing`/keyCode 229) and repeats; a focus trap keeps Tab inside.
 - **Save.** The payload is `POST /v1/notes` with the resolved type, deck, positional
-  fields, optional tags, and priority 3. A synchronous guard prevents a second request
+  fields, optional tags, and importance tier c. A synchronous guard prevents a second request
   from a repeated chord. On success the shell emits `note.saved` and `cards.changed`, the
   dialog clears question/answer/tags/suggestions, keeps the deck and type, focuses the
   question, and shows a transient “Saved to …” line plus a polite live announcement.
@@ -1784,13 +1828,15 @@ blank line or a Q&A first row stays data. The screen then renders `DestinationSe
 mapping.
 Behavior settings are profile-local
 (`fsrs-cards.transfer.default-import-delimiter.v1` and the behavior record); destination, tag
-text, and mapping are per run. A sticky `ActionBar` owns Import, the progress box, and the
+text, and mapping are per run. The behavior record also carries the default importance tier
+(**c** unless changed), the notes-table `#importance column` toggle, and the export
+checkbox. A sticky `ActionBar` owns Import, the progress box, and the
 blocking reason, so Import is disabled only for an error the user can see.
 
 Delimited import maps regular column N to field N of each row's note type and resolves the
 note type and deck per row. Fields use Tab or Pipe; tags always use commas, with quoting for
 a tag that contains a comma or quote. `FieldMappingSection` and `MappingPreview` render two selector lists:
-**Special columns** (note type, deck, GUID, tags, priority, retention) and **Fields**. Source
+**Special columns** (note type, deck, GUID, tags, importance, retention) and **Fields**. Source
 options read `3. front` with a header and `Column 3` without one; there is no drag or drop.
 The fields list keeps ten rows visible and scrolls. The right column shows the real field
 names when every row resolves to one note type and `Field 1…N` when the file carries several;

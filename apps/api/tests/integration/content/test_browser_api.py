@@ -38,7 +38,7 @@ def _seed(client: TestClient) -> dict[str, object]:
             "deck_id": deck["deck_id"],
             "fields": {"front": "Capital of France?", "back": "Paris"},
             "tags": ["Geography"],
-            "priority": 4,
+            "importance_tier": "a",
         },
     )
     assert basic.status_code == 201, basic.text
@@ -146,7 +146,10 @@ def test_browser_lists_one_row_per_card(client: TestClient) -> None:
     assert basic["deck_path"] == "Default"
     assert basic["note_type"] == "basic"
     assert basic["note_type_name"] == "Basic"
-    assert basic["priority"] == 4
+    assert basic["importance_tier"] == "a"
+    assert basic["importance_source"] == "note"
+    assert basic["importance_value"] == 9.0
+    assert basic["importance_label"] == "Vital"
     assert basic["tags"] == ["geography"]
     assert basic["state"] == 0
     assert basic["retention"] == 0.9
@@ -156,9 +159,10 @@ def test_browser_lists_one_row_per_card(client: TestClient) -> None:
     assert basic["last_review_day"] is None
     assert basic["review_count"] == 0
     assert basic["postponed_count"] == 0
-    assert basic["priority_average"] == 4.0
-    assert len(basic["priority_breakdown"]) == 1
-    assert basic["priority_breakdown"][0]["priority"] == 4
+    assert basic["importance_average"] == 9.0
+    assert len(basic["importance_breakdown"]) == 1
+    assert basic["importance_breakdown"][0]["importance_tier"] == "a"
+    assert basic["importance_breakdown"][0]["importance_value"] == 9.0
     assert basic["time_average_seconds"] is None
     assert basic["retrievability"] is None
     assert basic["created_day"] == basic["created_at"][:10]
@@ -173,8 +177,9 @@ def test_browser_lists_one_row_per_card(client: TestClient) -> None:
     cloze_rows = [
         row for row in page["items"] if row["note_id"] == seeded["cloze"]["note_id"]
     ]
-    assert all(row["priority_average"] == 3.0 for row in cloze_rows)
-    assert len(cloze_rows[0]["priority_breakdown"]) == 2
+    assert all(row["importance_average"] == 2.0 for row in cloze_rows)
+    assert len(cloze_rows[0]["importance_breakdown"]) == 2
+    assert all(row["importance_tier"] == "c" for row in cloze_rows)
 
 
 def test_search_terms_filter_cards(client: TestClient) -> None:
@@ -187,7 +192,7 @@ def test_search_terms_filter_cards(client: TestClient) -> None:
     assert len(_rows(client, "note:Basic")) == 1
     assert len(_rows(client, "deck:Default")) == 3
     assert len(_rows(client, "is:new")) == 3
-    assert len(_rows(client, "prop:priority>=4")) == 1
+    assert len(_rows(client, "prop:importance=a")) == 1
     assert len(_rows(client, "tag:science or tag:geography")) == 3
     assert len(_rows(client, "-tag:science")) == 1
     assert _rows(client, "no-such-text") == []
@@ -681,7 +686,7 @@ def test_metric_sort_columns_are_accepted(client: TestClient) -> None:
         "time_average",
         "note_type",
         "card_type",
-        "priority",
+        "importance",
     ):
         response = client.get("/v1/browser/cards", params={"sort": sort})
         assert response.status_code == 200, (sort, response.text)

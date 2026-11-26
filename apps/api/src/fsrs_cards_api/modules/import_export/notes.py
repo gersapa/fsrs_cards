@@ -15,8 +15,8 @@ from uuid import UUID
 from fsrs_core.kernel.ids import UserId
 
 from fsrs_cards_api.modules.content.errors import (
+    InvalidImportance,
     InvalidNote,
-    InvalidPriority,
     NoteTypeNotFound,
 )
 from fsrs_cards_api.modules.content.hashing import canonical_tag, note_content_hash
@@ -94,6 +94,8 @@ class ImportReport:
     source_replaced: int = 0
     source_kept: int = 0
     source_missing: int = 0
+    # Old priority values that were discarded and reset to tier c.
+    importance_reset: int = 0
     cancelled: bool = False
     details: tuple[ImportDetail, ...] = ()
 
@@ -119,6 +121,7 @@ class ImportReport:
             source_replaced=self.source_replaced + other.source_replaced,
             source_kept=self.source_kept + other.source_kept,
             source_missing=self.source_missing + other.source_missing,
+            importance_reset=self.importance_reset + other.importance_reset,
             cancelled=self.cancelled or other.cancelled,
             details=(*self.details, *other.details),
         )
@@ -129,7 +132,11 @@ class IncomingNote:
     fields: dict[str, str]
     guid: str | None = None
     tags: tuple[str, ...] = ()
-    priority: int | None = None
+    # Explicit note importance tier (1-3); None inherits the deck chain.
+    importance: int | None = None
+    # Applied only when this row creates a new note and no explicit tier was
+    # supplied (for example a CSV with no importance column).
+    default_importance: int | None = None
     retention: float | None = None
     options: tuple[NoteOptionInput, ...] | None = None
     revision: int | None = None
@@ -150,7 +157,6 @@ class NoteImportOptions:
     match_scope: str = "notetype"
     tag_all: tuple[str, ...] = ()
     tag_updated: tuple[str, ...] = ()
-    default_priority: int = 3
     default_retention: float | None = None
     source_default: str | None = None
     replace_existing_source: bool = False
@@ -184,6 +190,7 @@ class _ReportBuilder:
     source_replaced: int = 0
     source_kept: int = 0
     source_missing: int = 0
+    importance_reset: int = 0
     cancelled: bool = False
     details: list[ImportDetail] = field(default_factory=list)
 
@@ -250,6 +257,7 @@ class _ReportBuilder:
             source_replaced=self.source_replaced,
             source_kept=self.source_kept,
             source_missing=self.source_missing,
+            importance_reset=self.importance_reset,
             cancelled=self.cancelled,
             details=tuple(self.details),
         )
@@ -280,9 +288,9 @@ def _progress_label(fields: dict[str, str], first_field: str) -> str | None:
     return text[:_PROGRESS_LABEL_LIMIT] or None
 
 
-def _validate_priority(value: int | None) -> None:
-    if value is not None and not 1 <= value <= 5:
-        raise InvalidPriority(value)
+def _validate_importance(value: int | None) -> None:
+    if value is not None and not 1 <= value <= 3:
+        raise InvalidImportance(value)
 
 
 def _validate_retention(value: float | None) -> None:
@@ -334,7 +342,10 @@ def _candidate_from_summary(
         deck_id=summary.deck_id,
         fields=dict(summary.fields),
         tags=tuple(sorted(summary.tags)),
-        priorities=summary.priorities,
+        importance_tiers=summary.importance_tiers,
+        note_importance=(
+            summary.importance_tiers[0] if summary.importance_tiers else None
+        ),
         retentions=summary.retentions,
         content_hash=summary.content_hash,
         revision=summary.revision,
@@ -589,7 +600,6 @@ def import_notes(
         raise InvalidImportRequest("invalid existing-notes mode")
     if options.match_scope not in {"notetype", "notetype_and_deck"}:
         raise InvalidImportRequest("invalid match scope")
-    _validate_priority(options.default_priority)
     _validate_retention(options.default_retention)
 
     run = _ImportRun(content_service, user_id, options)
@@ -704,6 +714,7 @@ def _run_single_transaction(
         report.source_replaced = 0
         report.source_kept = 0
         report.source_missing = 0
+        report.importance_reset = 0
 
 
 def _definitions_compatible(left: NoteType, right: NoteType) -> bool:
@@ -872,10 +883,10 @@ def _apply_item(
                     report=report,
                     index=index,
                 )
-    except InvalidPriority:
+    except InvalidImportance:
         report.error(
-            "invalid_priority",
-            "priority must be between 1 and 5",
+            "invalid_importance",
+            "importance must be a, b, c, or 1-3",
             row=row,
             note_type=note_type_name,
             deck=deck_label,
@@ -942,17 +953,17 @@ def _create_note(
             deck=deck_label,
         )
         return
-    priority = (
-        item.priority
-        if item.priority is not None
-        else options.default_priority
+    importance = (
+        item.importance
+        if item.importance is not None
+        else item.default_importance
     )
     retention = (
         item.retention
         if item.retention is not None
         else options.default_retention
     )
-    _validate_priority(priority)
+    _validate_importance(importance)
     _validate_retention(retention)
     incoming = dict(incoming)
     source_default = options.source_default
@@ -973,7 +984,7 @@ def _create_note(
         fields=incoming,
         options=item.options or (),
         tags=tuple(dict.fromkeys((*_normalize_tags(item.tags), *tag_all))),
-        priority=priority,
+        importance_tier=importance,
         retention_override=retention,
         strict_choices=False,
         guid=guid,
@@ -1089,13 +1100,10 @@ def _update_note(
     )
     content_changed = incoming_hash != candidate.content_hash
 
-    incoming_priority = item.priority
-    priority_changed = (
-        incoming_priority is not None
-        and (
-            not candidate.priorities
-            or set(candidate.priorities) != {incoming_priority}
-        )
+    incoming_importance = item.importance
+    importance_changed = (
+        incoming_importance is not None
+        and candidate.note_importance != incoming_importance
     )
     incoming_retention = item.retention
     retention_changed = (
@@ -1142,7 +1150,7 @@ def _update_note(
     changed = (
         content_changed
         or legacy_options_changed
-        or priority_changed
+        or importance_changed
         or retention_changed
     )
     if not changed:
@@ -1172,7 +1180,10 @@ def _update_note(
             fields=merged,
             options=item.options,
             tags=tuple(sorted(base_tags)) if tags_changed else None,
-            priority=incoming_priority if priority_changed else None,
+            importance_tier=(
+                incoming_importance if importance_changed else None
+            ),
+            change_importance=importance_changed,
             retention_override=(
                 incoming_retention if retention_changed else None
             ),
@@ -1195,10 +1206,15 @@ def _update_note(
             candidate,
             fields=merged,
             tags=tuple(sorted(base_tags)),
-            priorities=(
-                tuple(int(incoming_priority) for _ in candidate.priorities)
-                if priority_changed and incoming_priority is not None
-                else candidate.priorities
+            importance_tiers=(
+                tuple(incoming_importance for _ in candidate.importance_tiers)
+                if importance_changed and incoming_importance is not None
+                else candidate.importance_tiers
+            ),
+            note_importance=(
+                incoming_importance
+                if importance_changed and incoming_importance is not None
+                else candidate.note_importance
             ),
             retentions=(
                 tuple(incoming_retention for _ in candidate.retentions)

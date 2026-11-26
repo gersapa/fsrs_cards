@@ -100,6 +100,11 @@ export interface WorkbenchEventMap {
   // The shell asks one Review pane to restart its current repetition after the
   // floating Deck Options window closed.
   "review.repetitionRestartRequested": { panelId: string };
+  // The command palette asks one Review pane to change its presentation.
+  "review.presentationRequested": {
+    panelId: string;
+    mode: "normal" | "focus" | "theater";
+  };
   "deck.summaryRequested": { deckId: string };
   // Focus or open the Transfer panel at Import, optionally preselecting a deck.
   "transfer.importRequested": { deckId?: string | null };

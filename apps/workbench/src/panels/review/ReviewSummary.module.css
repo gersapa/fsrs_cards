@@ -111,24 +111,3 @@
   border-radius: var(--radius-sm);
 }
 
-.nextButton {
-  width: 100%;
-  padding: 10px 16px;
-  margin-top: 16px;
-  font: inherit;
-  font-weight: 600;
-  color: var(--on-accent);
-  cursor: pointer;
-  background: var(--accent);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-sm);
-}
-
-.nextButton:hover {
-  background: var(--accent-hover);
-}
-
-.nextButton:disabled {
-  cursor: default;
-  opacity: 0.55;
-}

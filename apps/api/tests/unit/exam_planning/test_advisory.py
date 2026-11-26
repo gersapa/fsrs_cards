@@ -18,10 +18,10 @@ def _card(*, suspended: bool = False, buried: bool = False) -> SimpleNamespace:
 
 def test_picks_the_first_eligible_incomplete_action() -> None:
     actions = [
-        {"card_id": "done", "priority": 1, "estimated_marginal_gain": 0.3},
-        {"card_id": "suspended", "priority": 2, "estimated_marginal_gain": 0.2},
-        {"card_id": "missing", "priority": 3, "estimated_marginal_gain": 0.1},
-        {"card_id": "next", "priority": 4, "estimated_marginal_gain": 0.05},
+        {"card_id": "done", "plan_order": 1, "estimated_marginal_gain": 0.3},
+        {"card_id": "suspended", "plan_order": 2, "estimated_marginal_gain": 0.2},
+        {"card_id": "missing", "plan_order": 3, "estimated_marginal_gain": 0.1},
+        {"card_id": "next", "plan_order": 4, "estimated_marginal_gain": 0.05},
     ]
     cards = {
         "done": _card(),
@@ -31,7 +31,7 @@ def test_picks_the_first_eligible_incomplete_action() -> None:
 
     assert _next_action(actions, cards, {"done"}) == {
         "card_id": "next",
-        "priority": 4,
+        "plan_order": 4,
         "estimated_marginal_gain": 0.05,
         "due_at": "2026-12-01T09:00:00+00:00",
     }

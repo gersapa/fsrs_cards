@@ -1,5 +1,5 @@
 import type { OverviewStatsOut } from "@fsrs-cards/api-client";
-import type { ReactNode, RefObject } from "react";
+import type { ReactNode } from "react";
 
 import type {
   ReviewSummaryModel,
@@ -13,10 +13,6 @@ export interface ReviewSummaryProps {
   workload: OverviewStatsOut | null;
   workloadLoading: boolean;
   emptyMessage: string | null;
-  canStart: boolean;
-  busy: boolean;
-  nextCardRef: RefObject<HTMLButtonElement | null>;
-  onNextCard: () => void;
   aheadSection?: ReactNode;
 }
 
@@ -75,10 +71,6 @@ export function ReviewSummary({
   workload,
   workloadLoading,
   emptyMessage,
-  canStart,
-  busy,
-  nextCardRef,
-  onNextCard,
   aheadSection,
 }: ReviewSummaryProps) {
   return (
@@ -152,19 +144,6 @@ export function ReviewSummary({
           </p>
         ) : null}
         {aheadSection}
-
-        {canStart ? (
-          <button
-            ref={nextCardRef}
-            className={styles.nextButton}
-            type="button"
-            data-testid="review-summary-next"
-            disabled={busy}
-            onClick={onNextCard}
-          >
-            Next card
-          </button>
-        ) : null}
       </article>
     </div>
   );

@@ -64,12 +64,12 @@ test("row builder applies ranges, chips, and composes with the search", async ({
   ).json()) as { items: Array<{ card_id: string; fields: { front: string } }> };
   const cardA = scoped.items.find((row) => row.fields.front === frontA)!.card_id;
   const cardB = scoped.items.find((row) => row.fields.front === frontB)!.card_id;
-  for (const [cardId, priority] of [
-    [cardA, 5],
-    [cardB, 1],
+  for (const [cardId, tier] of [
+    [cardA, "a"],
+    [cardB, "c"],
   ] as const) {
-    const response = await request.patch(`/v1/cards/${cardId}/priority`, {
-      data: { priority },
+    const response = await request.patch(`/v1/cards/${cardId}/importance`, {
+      data: { tier },
     });
     expect(response.ok()).toBeTruthy();
   }
@@ -85,33 +85,34 @@ test("row builder applies ranges, chips, and composes with the search", async ({
   const rows = strip.getByTestId("browse-filter-row");
   await expect(rows).toHaveCount(3);
 
-  const priorityRow = rows.nth(2);
-  await priorityRow.getByLabel("Minimum priority").selectOption("5");
-  await priorityRow.getByLabel("Maximum priority").selectOption("5");
+  const importanceRow = rows.nth(2);
+  await importanceRow.getByLabel("Importance tier").selectOption("a");
   await strip.getByTestId("browse-filter-apply").click();
-  await expect(search).toHaveValue(/prop:priority=5/);
+  await expect(search).toHaveValue(/prop:importance=a/);
   await expect(search).toHaveValue(new RegExp(`tag:${tag}`));
   await expect(browse.getByText(frontA)).toBeVisible();
   await expect(browse.getByText(frontB)).toHaveCount(0);
 
   // One mode toggle flips the whole row.
-  const mode = priorityRow.getByTestId("browse-filter-mode");
+  const mode = importanceRow.getByTestId("browse-filter-mode");
   await expect(mode).toHaveText("Include");
   await mode.click();
   await expect(mode).toHaveText("Exclude");
   await expect(strip.getByTestId("browse-filter-query")).toContainText(
-    "-(prop:priority=5)",
+    "-(prop:importance=a)",
   );
   await mode.click();
   await expect(mode).toHaveText("Include");
 
-  // Invalid ranges block Apply.
-  await priorityRow.getByLabel("Maximum priority").selectOption("1");
+  // Numeric values stay available and validate their range.
+  await importanceRow.getByLabel("Importance comparison").selectOption("value");
+  await importanceRow.getByLabel("Minimum importance").fill("5");
+  await importanceRow.getByLabel("Maximum importance").fill("1");
   await expect(strip.getByTestId("browse-filter-apply")).toBeDisabled();
   await expect(
-    priorityRow.getByText("Minimum must be at most the maximum."),
+    importanceRow.getByText("Minimum must be at most the maximum."),
   ).toBeVisible();
-  await priorityRow.getByLabel("Maximum priority").selectOption("5");
+  await importanceRow.getByLabel("Maximum importance").fill("5");
 
   // Deck chips stay visible and compose with the range row.
   const deckRow = rows.nth(0);
@@ -120,7 +121,7 @@ test("row builder applies ranges, chips, and composes with the search", async ({
   await deckPicker.getByRole("checkbox", { name: /Default/ }).check();
   await strip.getByTestId("browse-filter-apply").click();
   await expect(search).toHaveValue(/deck:Default/);
-  await expect(search).toHaveValue(/prop:priority=5/);
+  await expect(search).toHaveValue(/prop:importance=5/);
 
   // State chips use the same visible model.
   const stateRow = rows.nth(1);
@@ -149,7 +150,7 @@ test("row builder applies ranges, chips, and composes with the search", async ({
     reloadedStrip
       .getByTestId("browse-filter-row")
       .nth(2)
-      .getByLabel("Minimum priority"),
+      .getByLabel("Minimum importance"),
   ).toHaveValue("5");
 });
 
@@ -346,11 +347,11 @@ test("an open value picker closes when another row or the page is used", async (
   const rows = strip.getByTestId("browse-filter-row");
   const stateRow = rows.nth(1);
   const statePicker = stateRow.getByRole("group", { name: "Choose states" });
-  const priorityRow = rows.nth(2);
+  const importanceRow = rows.nth(2);
 
   await stateRow.getByTestId("browse-filter-edit-values").click();
   await expect(statePicker).toBeVisible();
-  await priorityRow.getByLabel("Minimum priority").click();
+  await importanceRow.getByLabel("Importance tier").click();
   await expect(statePicker).toHaveCount(0);
 
   await stateRow.getByTestId("browse-filter-edit-values").click();
@@ -372,7 +373,7 @@ test("the term picker keeps one Include row per term and allows a donut", async 
   const extra = rows.nth(3);
   const term = extra.getByTestId("browse-filter-term");
   await expect(term.locator('option[value="deck"]')).toBeDisabled();
-  await expect(term.locator('option[value="priority"]')).toBeDisabled();
+  await expect(term.locator('option[value="importance"]')).toBeDisabled();
 
   // An Exclude row of the same term is allowed for a donut.
   await extra.getByTestId("browse-filter-mode").click();

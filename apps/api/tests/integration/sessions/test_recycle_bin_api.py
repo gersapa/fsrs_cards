@@ -13,7 +13,7 @@ def _create_card(client: TestClient, front: str = "Recycle question") -> str:
             "note_type": "basic",
             "deck_id": deck["deck_id"],
             "fields": {"front": front, "back": "Answer"},
-            "priority": 3,
+            "importance_tier": "c",
         },
     )
     assert created.status_code == 201, created.text

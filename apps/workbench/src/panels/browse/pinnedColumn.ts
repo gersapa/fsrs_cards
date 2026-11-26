@@ -24,12 +24,13 @@ export function normalizePinnedColumn(
   if (value === "match") {
     return "match";
   }
+  const resolved = value === "priority" ? "importance" : value;
   if (
-    typeof value === "string" &&
-    (BROWSE_COLUMNS.some((column) => column.id === value) ||
-      isFieldColumnId(value))
+    typeof resolved === "string" &&
+    (BROWSE_COLUMNS.some((column) => column.id === resolved) ||
+      isFieldColumnId(resolved))
   ) {
-    return value as BrowseCellKey;
+    return resolved as BrowseCellKey;
   }
   return null;
 }

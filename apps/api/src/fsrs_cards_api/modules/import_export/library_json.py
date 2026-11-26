@@ -21,9 +21,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from fsrs_cards_api.infrastructure.content.models import (
     decks,
     groups,
+    importance_labels,
     note_types,
     notes,
-    priority_labels,
     tags,
     weight_profiles,
 )
@@ -34,6 +34,7 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.models import (
     review_logs,
 )
 from fsrs_cards_api.infrastructure.import_export.library import (
+    _branch_tenths,
     _insert_imported_note_type,
     import_library,
 )
@@ -41,6 +42,7 @@ from fsrs_cards_api.infrastructure.sessions.models import (
     review_sessions,
 )
 from fsrs_cards_api.modules.content.hashing import note_content_hash
+from fsrs_cards_api.modules.content.importance import validate_tier
 from fsrs_cards_api.modules.content.models import NoteOptionInput, NoteType
 from fsrs_cards_api.modules.content.note_types import custom_note_type_key
 from fsrs_cards_api.modules.content.service import ContentService
@@ -60,7 +62,8 @@ from fsrs_cards_api.modules.import_export.notes import (
 )
 
 FORMAT = "fsrs-cards"
-FORMAT_VERSION = 2
+FORMAT_VERSION = 3
+SUPPORTED_FORMAT_VERSIONS = (2, 3)
 V1_SCHEMA_VERSION = 9
 
 
@@ -83,7 +86,7 @@ def parse_library_json(content: str) -> dict[str, Any]:
         )
     if version == 1:
         raise LegacyJsonFormat()
-    if version != FORMAT_VERSION:
+    if version not in SUPPORTED_FORMAT_VERSIONS:
         raise UnsupportedFormatVersion(str(version))
     schema_version = payload.get("schema_version")
     if not isinstance(schema_version, int) or isinstance(schema_version, bool):
@@ -98,7 +101,9 @@ def parse_library_json(content: str) -> dict[str, Any]:
 
 def library_is_empty(session: Session, user_id: UserId) -> bool:
     from fsrs_cards_api.infrastructure.exam_planning.models import exam_plans
-    from fsrs_cards_api.modules.content.service import DEFAULT_PRIORITY_LABELS
+    from fsrs_cards_api.modules.content.importance import (
+        DEFAULT_IMPORTANCE_LABELS,
+    )
 
     for table in (
         notes,
@@ -135,14 +140,19 @@ def library_is_empty(session: Session, user_id: UserId) -> bool:
     if len(preset_names) > 1 or (preset_names and preset_names[0] != "Default"):
         return False
     labels = {
-        int(priority): str(label)
-        for priority, label in session.execute(
-            select(priority_labels.c.priority, priority_labels.c.label).where(
-                priority_labels.c.user_id == user_id
-            )
+        (int(tier), str(label), int(value)): True
+        for tier, label, value in session.execute(
+            select(
+                importance_labels.c.tier,
+                importance_labels.c.label,
+                importance_labels.c.value_tenths,
+            ).where(importance_labels.c.user_id == user_id)
         ).all()
     }
-    defaults = {label.priority: label.label for label in DEFAULT_PRIORITY_LABELS}
+    defaults = {
+        (label.tier, label.label, label.value_tenths): True
+        for label in DEFAULT_IMPORTANCE_LABELS
+    }
     return labels == defaults
 
 
@@ -173,6 +183,7 @@ def summarize_library_json(payload: Mapping[str, Any]) -> dict[str, Any]:
             )
     return {
         "format_version": int(payload.get("format_version", FORMAT_VERSION)),
+
         "schema_version": int(payload.get("schema_version", 0)),
         "exported_at": payload.get("exported_at"),
         "note_type_count": len(payload.get("note_types", [])),
@@ -182,6 +193,15 @@ def summarize_library_json(payload: Mapping[str, Any]) -> dict[str, Any]:
         "review_log_count": log_count,
         "notes_preview": preview,
     }
+
+
+def _optional_tier(value: Any) -> int | None:
+    if value is None or value == "":
+        return None
+    try:
+        return validate_tier(value)
+    except ValueError as exc:
+        raise ImportValidationError(str(exc)) from exc
 
 
 def _stamp(payload: Mapping[str, Any], value: Any = None) -> str:
@@ -441,7 +461,10 @@ def _convert_decks(
                 "name": parts[-1] if parts else path,
                 "preset_id": preset_id or default_preset_id,
                 "retention_override": data.get("retention_override"),
-                "priority_weight": int(data.get("priority_weight", 50)),
+                "branch_importance_tenths": _branch_tenths(data),
+                "default_importance_tier": _optional_tier(
+                    data.get("default_importance_tier")
+                ),
                 "new_per_day": data.get("new_per_day"),
                 "reviews_per_day": data.get("reviews_per_day"),
                 "position": int(data.get("position", 0)),
@@ -486,7 +509,10 @@ def _convert_library_to_v1(
     current_types: Sequence[NoteType],
     default_preset_id: str,
     note_types_update: str = "newer",
-) -> tuple[dict[str, Any], list[str]]:
+) -> tuple[dict[str, Any], list[str], int]:
+    version = int(payload.get("format_version", 2))
+    if version not in (2, 3):
+        raise UnsupportedFormatVersion(str(version))
     type_mapping, v1_by_source, _existing, warnings = _convert_note_types(
         payload, current_types, note_types_update=note_types_update
     )
@@ -511,7 +537,8 @@ def _convert_library_to_v1(
     v1_cards: list[dict[str, Any]] = []
     v1_definitions: list[dict[str, Any]] = []
     v1_logs: list[dict[str, Any]] = []
-    v1_priorities: list[dict[str, Any]] = []
+    v1_importance: list[dict[str, Any]] = []
+    importance_reset = 0
     tag_names: set[str] = set()
     note_ids: dict[str, str] = {}
     card_ids: dict[tuple[str, str, int], str] = {}
@@ -545,6 +572,18 @@ def _convert_library_to_v1(
             raise ImportValidationError(f"note {index}: 'tags' must be an array")
         tag_names.update(str(tag) for tag in tag_list)
         normalized_tags = [str(tag) for tag in tag_list]
+        if version >= 3:
+            note_importance = _optional_tier(data.get("importance"))
+        else:
+            old_priorities = [
+                card.get("priority")
+                for card in data.get("cards", [])
+                if isinstance(card, dict)
+                and card.get("priority") is not None
+            ]
+            importance_reset += len(old_priorities)
+            # v2 priorities are discarded and resolve to tier c.
+            note_importance = 3 if old_priorities else None
         v1_notes.append(
             {
                 "note_id": note_id,
@@ -553,6 +592,7 @@ def _convert_library_to_v1(
                 "deck_id": deck_id,
                 "fields": dict(fields),
                 "tags": normalized_tags,
+                "importance": note_importance,
                 "content_hash": note_content_hash(
                     mapped_type,
                     {str(key): str(value) for key, value in fields.items()},
@@ -632,14 +672,6 @@ def _convert_library_to_v1(
                     "updated_at": card_updated,
                 }
             )
-            v1_priorities.append(
-                {
-                    "card_id": card_id,
-                    "priority": int(card.get("priority", 3)),
-                    "created_at": card_created,
-                    "updated_at": card_updated,
-                }
-            )
             for log in card.get("review_logs", []):
                 converted = dict(log)
                 converted["card_id"] = card_id
@@ -706,6 +738,25 @@ def _convert_library_to_v1(
                     )
             session_item_rows.append(item_data)
 
+    if version >= 3:
+        v1_card_ids = {row["card_id"] for row in v1_cards}
+        for data in payload.get("card_importance", []):
+            card_id = str(data.get("card_id") or "")
+            if card_id not in v1_card_ids:
+                continue
+            tier = _optional_tier(
+                data.get("tier", data.get("importance"))
+            )
+            if tier is None:
+                continue
+            v1_importance.append(
+                {
+                    "card_id": card_id,
+                    "tier": tier,
+                    "updated_at": _stamp(payload, data.get("updated_at")),
+                }
+            )
+
     v1 = {
         "format_version": 1,
         "library_schema_version": V1_SCHEMA_VERSION,
@@ -720,14 +771,16 @@ def _convert_library_to_v1(
         "cards": v1_cards,
         "card_definitions": v1_definitions,
         "review_logs": v1_logs,
-        "card_priorities": v1_priorities,
-        "priority_labels": [
+        "card_importance": v1_importance,
+        "importance_labels": [
             {
-                "priority": int(label["priority"]),
+                "tier": int(label["tier"]),
                 "label": str(label["label"]),
+                "value_tenths": int(label["value_tenths"]),
                 "updated_at": _stamp(payload, label.get("updated_at")),
             }
-            for label in payload.get("priority_labels", [])
+            for label in payload.get("importance_labels", [])
+            if version >= 3
         ],
         "groups": [
             {
@@ -748,7 +801,7 @@ def _convert_library_to_v1(
         "sessions": session_rows,
         "session_items": session_item_rows,
     }
-    return v1, warnings
+    return v1, warnings, importance_reset
 
 
 def restore_library_json(
@@ -771,7 +824,7 @@ def restore_library_json(
         if not preset_rows:
             raise ImportValidationError("the payload has no scheduling preset")
         default_preset = preset_rows[0].get("preset_id")
-    v1, warnings = _convert_library_to_v1(
+    v1, warnings, importance_reset = _convert_library_to_v1(
         payload,
         current_types=current_types,
         default_preset_id=str(default_preset),
@@ -789,7 +842,9 @@ def restore_library_json(
             ImportIssue(code="note_type_drift", message=message)
             for message in warnings
         ),
+        importance_reset=importance_reset,
     )
+    counts["importance_reset"] = importance_reset
     return report, counts
 
 
@@ -826,6 +881,10 @@ def merge_library_json(
         existing_notes = (
             "ignore" if notes_update == "never" else "update"
         )
+    version = int(payload.get("format_version", 2))
+    if version not in (2, 3):
+        raise UnsupportedFormatVersion(str(version))
+    importance_reset = 0
     current_types = content_service.list_note_types(
         user_id, include_hidden=True
     )
@@ -875,16 +934,24 @@ def merge_library_json(
             options = None
         if options == ():
             options = None
+        if version >= 3:
+            note_importance = _optional_tier(note.get("importance"))
+        else:
+            old_priorities = [
+                card
+                for card in cards_raw
+                if isinstance(card, dict)
+                and card.get("priority") is not None
+            ]
+            # v2 card priorities are discarded; their notes reset to tier c.
+            importance_reset += len(old_priorities)
+            note_importance = 3 if old_priorities else None
         groups[(mapped_type, deck_id)].append(
             IncomingNote(
                 fields={str(key): str(value) for key, value in fields.items()},
                 guid=str(note["guid"]) if note.get("guid") else None,
                 tags=tuple(str(tag) for tag in note.get("tags") or []),
-                priority=(
-                    int(first["priority"])
-                    if isinstance(first, dict) and first.get("priority") is not None
-                    else None
-                ),
+                importance=note_importance,
                 retention=(
                     fsrs.get("retention_override")
                     if isinstance(fsrs, dict)
@@ -925,6 +992,12 @@ def merge_library_json(
         report = report.merge(part)
 
     warning_messages = list(warnings)
+    card_importance_rows = payload.get("card_importance") or []
+    if card_importance_rows:
+        warning_messages.append(
+            f"{len(card_importance_rows)} card importance override(s) were not "
+            "imported in merge mode"
+        )
     if payload.get("sessions") or payload.get("groups") or payload.get("weight_profiles"):
         warning_messages.append(
             "scheduling, review history, groups, and weight profiles were not "
@@ -947,11 +1020,14 @@ def merge_library_json(
             ),
         ),
         errors_total=report.errors_total,
+        importance_reset=importance_reset,
         cancelled=report.cancelled,
         details=report.details,
     )
     counts = {
         "notes": report.added + report.updated,
         "cards": report.cards_added,
+        "importance_reset": importance_reset,
+        "card_importance_ignored": len(card_importance_rows),
     }
     return report, counts

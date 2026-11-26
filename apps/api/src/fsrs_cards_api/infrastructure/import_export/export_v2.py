@@ -17,7 +17,7 @@ from fsrs_cards_api.infrastructure.import_export.library import export_library
 from fsrs_cards_api.modules.content.multiple_choice import choice_number
 
 FORMAT = "fsrs-cards"
-FORMAT_VERSION = 2
+FORMAT_VERSION = 3
 
 
 def _deck_paths(deck_rows: Sequence[Mapping[str, Any]]) -> dict[str, str]:
@@ -167,10 +167,10 @@ def _filter_flat(
         for option in flat["note_options"]
         if str(option["note_id"]) in selected_note_ids
     ]
-    priorities = [
-        priority
-        for priority in flat["card_priorities"]
-        if str(priority["card_id"]) in card_ids
+    importances = [
+        importance
+        for importance in flat["card_importance"]
+        if str(importance["card_id"]) in card_ids
     ]
     kept_tag_names = {
         str(tag) for note in notes for tag in note.get("tags", ())
@@ -233,7 +233,7 @@ def _filter_flat(
         "note_options": options,
         "card_definitions": definitions,
         "tags": tags,
-        "card_priorities": priorities,
+        "card_importance": importances,
         "groups": groups,
         "weight_profiles": profiles,
         "sessions": sessions,
@@ -277,10 +277,6 @@ def export_library_v2(
         str(template["template_id"]): str(template["key"])
         for note_type in note_types
         for template in note_type.get("templates", [])
-    }
-    priorities = {
-        str(row["card_id"]): int(row["priority"])
-        for row in flat["card_priorities"]
     }
     logs_by_card: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     for log in flat["review_logs"]:
@@ -327,7 +323,6 @@ def export_library_v2(
                 "deleted_at": definition.get("deleted_at"),
                 "deleted_reason": definition.get("deleted_reason"),
                 "deletion_batch_id": definition.get("deletion_batch_id"),
-                "priority": priorities.get(card_id, 3),
                 "fsrs": fsrs,
                 "review_logs": list(logs_by_card.get(card_id, ())),
             }
@@ -352,6 +347,7 @@ def export_library_v2(
                 "deck": deck_paths.get(str(note["deck_id"]), ""),
                 "fields": dict(note["fields"]),
                 "tags": list(note["tags"]),
+                "importance": note.get("importance"),
                 "options": options,
                 "revision": int(note.get("revision", 1)),
                 "content_hash": str(note.get("content_hash", "")),
@@ -384,7 +380,8 @@ def export_library_v2(
         "note_type_prefs": _note_type_prefs(session, user_id, note_types),
         "presets": flat["presets"],
         "settings": flat["user_settings"],
-        "priority_labels": flat["priority_labels"],
+        "card_importance": flat["card_importance"],
+        "importance_labels": flat["importance_labels"],
         "decks": [
             {**deck, "path": deck_paths.get(str(deck["deck_id"]), "")}
             for deck in flat["decks"]

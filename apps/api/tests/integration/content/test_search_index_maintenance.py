@@ -6,7 +6,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 
 from fsrs_cards_api.composition import AppContext
 from fsrs_cards_api.infrastructure.content.browser_index import (
@@ -107,10 +107,16 @@ def _stored_projection(session: Any, note_id: UUID) -> tuple[Any, tuple[Any, ...
 
 
 def _browser_rows(session: Any, note_id: UUID) -> list[dict[str, Any]]:
+    # The Table object also declares legacy compatibility columns that are not
+    # part of the migrated head schema; select only the live columns.
+    columns = [
+        browser_cards.c[column["name"]]
+        for column in inspect(session.connection()).get_columns("browser_cards")
+    ]
     return [
         dict(row._mapping)
         for row in session.execute(
-            select(browser_cards)
+            select(*columns)
             .where(browser_cards.c.note_id == note_id)
             .order_by(browser_cards.c.card_id)
         )

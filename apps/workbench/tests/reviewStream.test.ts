@@ -43,7 +43,8 @@ function sessionItem(overrides: Partial<SessionItemOut> = {}): SessionItemOut {
     ordinal: 0,
     source_kind: "normal",
     status: "planned",
-    priority: 3,
+    importance_tier: "c",
+    importance_value: 2,
     state: 2,
     due: "2026-11-02T10:00:00Z",
     reps: 4,
@@ -63,7 +64,8 @@ function streamItem(
     card_id: "card-1",
     preset_id: "preset-1",
     category: "review",
-    priority: 3,
+    importance_tier: "c",
+    importance_value: 2,
     state: 2,
     due: "2026-11-02T10:00:00Z",
     reps: 4,
@@ -83,6 +85,8 @@ describe("review stream view models", () => {
     expect(view.itemId).toBe("item-1");
     expect(view.originalDue).toBe("2026-11-01T10:00:00Z");
     expect(view.presetId).toBe("preset-1");
+    expect(view.importanceTier).toBe("c");
+    expect(view.importanceValue).toBe(2);
   });
 
   it("maps a stream item without a session item identity", () => {

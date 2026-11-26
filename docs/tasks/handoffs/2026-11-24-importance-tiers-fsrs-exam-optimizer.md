@@ -1,0 +1,53 @@
+---
+title: "Importance tiers: fsrs-exam-optimizer boundary handoff"
+summary: "The app passes importance tiers 1–3 as user_priority scope metadata and renames app-facing plan actions to plan_order. No optimizer contract change is requested."
+status: "Open"
+date: "2026-11-24"
+---
+
+# Importance tiers: fsrs-exam-optimizer boundary handoff
+
+## What changed in the app
+
+- Card priority 1–5 is replaced by three app-owned importance tiers: **a = Vital (9.0)**,
+  **b = High-Yield (5.0)**, **c = Testable (2.0)**. Resolution is card tier > note tier >
+  nearest deck/subdeck default tier > c.
+- `decks.priority_weight` is renamed `decks.branch_importance_tenths` (10–99 tenths,
+  i.e. 1.0–9.9,
+  default 50). It composes with the card value only in single-deck scopes; multi-deck and
+  filtered scopes use the card value alone. This remains ordering-only.
+- The app's exam-plan response and UI now call the action ordering field **`plan_order`**
+  instead of `priority`. A plan stored by an older app version still loads: the app reads
+  `priority` when `plan_order` is absent.
+- The read-only adapter continues to read the sibling's `priority` field and maps it to
+  `plan_order` for the app. The app makes no optimizer call with `plan_order`.
+
+## What the app passes to the optimizer
+
+- The snapshot field **`user_priority` now carries the resolved importance tier as 1–3**
+  (a=1, b=2, c=3). It is unchanged in shape and remains **scope metadata only**. The app
+  does not ask the optimizer to optimize or weight by importance, and no plan objective,
+  weight, parameter, or policy changes.
+- The fingerprint changes because the snapshot's `user_priority` values change and the
+  browser projection source is `importance_tier`; that is expected and stale plans replan
+  normally.
+
+## What did not change
+
+- **No sibling code was changed.** This session did not edit, commit, or push in
+  `fsrs-exam-optimizer`.
+- The optimizer's `priority` / `user_priority` contract, request/response shapes,
+  `greedy_v2` engine, grade-model selection, and calibration artifacts are unchanged.
+
+## Request to the fsrs-exam-optimizer owners
+
+- Please confirm that **no optimizer contract change is requested or required** for this
+  app-side rename, and that passing tier 1–3 in `user_priority` is acceptable as opaque
+  scope metadata.
+- If importance should become a weighted optimizer objective, that is a separate ADR and
+  a separate sibling change; it is explicitly out of scope here.
+
+## Boundary
+
+This is a handoff only. No change was made to `fsrs-exam-optimizer` or to `fsrs-full`
+from this session.

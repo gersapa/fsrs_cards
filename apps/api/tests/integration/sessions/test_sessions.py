@@ -47,7 +47,7 @@ def _basic(
     *,
     front: str = "Question",
     back: str = "Answer",
-    priority: int = 3,
+    importance_tier: int = 3,
     deck_id: UUID | None = None,
     tags: tuple[str, ...] = (),
 ):
@@ -58,7 +58,7 @@ def _basic(
             deck_id=deck_id or _deck_id(content, user),  # type: ignore[arg-type]
             fields={"front": front, "back": back},
             tags=tags,
-            priority=priority,
+            importance_tier=importance_tier,
         ),
     )
 
@@ -108,23 +108,24 @@ def test_start_session_plans_due_cards_with_order_and_content(
     user: object,
     sessions: SessionService,
 ) -> None:
-    _basic(content, user, front="High priority", priority=5)
+    _basic(content, user, front="High priority", importance_tier=1)
     content.create_note(
         user,  # type: ignore[arg-type]
         CreateNoteCommand(
             note_type_key="cloze",
             deck_id=_deck_id(content, user),  # type: ignore[arg-type]
             fields={"text": "{{c1::One}} and {{c2::Two}}"},
-            priority=1,
+            importance_tier=3,
         ),
     )
     state = _start(sessions, user)
     assert state.session.status == "active"
     assert state.counts.planned == 3
     assert state.session.coverage_json["new"] == 3
-    assert state.items[0].priority == 5
+    assert state.items[0].importance_tier == 1
+    assert state.items[0].importance_value == 90
     assert state.items[0].content.question == "High priority"
-    assert {item.priority for item in state.items[1:]} == {1}
+    assert {item.importance_tier for item in state.items[1:]} == {3}
     cloze_items = [item for item in state.items if item.content.note_type == "cloze"]
     assert {item.content.ordinal for item in cloze_items} == {1, 2}
     questions = {item.content.question for item in cloze_items}

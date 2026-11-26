@@ -579,7 +579,10 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   `tests/cardFontScale.test.ts` covers the 25%–400% clamp, profile round-trip,
   detached-root application, 5% steps, and Ctrl/Cmd +/-/0;
   `e2e/card-font-scale.spec.ts` covers the Appearance slider, live preview scaling,
-  Ctrl/Cmd +/- and wheel, and reload persistence. `browse.spec.ts` checks
+  Ctrl/Cmd +/- and wheel, and reload persistence. `e2e/card-face-alignment.spec.ts`
+  measures the first-line origin in the template editor, the inline Note preview, and
+  Review for a no-CSS card, checks `text-align: left`, and proves a template
+  `.card { text-align: center; }` still wins. `browse.spec.ts` checks
   the embedded-editor Preview uses the same 80% floating window and closes with Escape;
   `shell.spec.ts` checks the detached Notes pane opens the Preview inside the popup at 80%
   of the popup viewport and closes only it. `review-deck-options-window.spec.ts` and

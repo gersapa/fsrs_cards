@@ -24,7 +24,9 @@ from sqlalchemy import Table
 from .set_manifest import SplitSet, parse_set_block
 
 ARCHIVE_FORMAT = "fsrs-cards-archive"
-ARCHIVE_FORMAT_VERSION = 1
+ARCHIVE_FORMAT_VERSION = 3
+# v1/v2 manifests stay readable; their card priorities reset to tier c.
+LEGACY_ARCHIVE_FORMAT_VERSIONS = (1, 2)
 ARCHIVE_EXTENSION = ".fsz"
 ARCHIVE_KINDS = ("collection", "deck", "notes")
 
@@ -73,8 +75,8 @@ SECTION_NAMES: tuple[str, ...] = (
     "note_options",
     "cards",
     "card_definitions",
-    "card_priorities",
-    "priority_labels",
+    "card_importance",
+    "importance_labels",
     "review_logs",
     "card_flags",
     "card_suspensions",
@@ -120,6 +122,12 @@ REQUIRED_FULL_SECTIONS: tuple[str, ...] = (
     "cards",
     "card_definitions",
     "review_logs",
+)
+
+# Sections that only v1/v2 archives contain. They are parsed so those archives
+# stay readable, but their priority rows are discarded and reset to tier c.
+LEGACY_SECTION_NAMES: frozenset[str] = frozenset(
+    {"card_priorities", "priority_labels"}
 )
 
 # Columns that are rebuilt from source data and must never be exported.
@@ -461,7 +469,11 @@ def parse_manifest(payload: Any, *, supported_schema: int) -> ParsedManifest:
     if payload.get("format") != ARCHIVE_FORMAT:
         raise ValueError("The file is not a fsrs-cards archive.")
     version = payload.get("format_version")
-    if not isinstance(version, int) or isinstance(version, bool):
+    if (
+        not isinstance(version, int)
+        or isinstance(version, bool)
+        or version < 1
+    ):
         raise ValueError("manifest.json has no valid format_version.")
     if version > ARCHIVE_FORMAT_VERSION:
         raise ValueError(
@@ -526,7 +538,7 @@ def parse_manifest(payload: Any, *, supported_schema: int) -> ParsedManifest:
             or not 1 <= part <= parts
         ):
             raise ValueError("manifest.json has an invalid section entry.")
-        if name not in SECTION_NAMES:
+        if name not in SECTION_NAMES and name not in LEGACY_SECTION_NAMES:
             raise ValueError(f"Unknown archive section {name!r}.")
         sections.append(
             SectionMeta(

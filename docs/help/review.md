@@ -1,6 +1,6 @@
 ---
 title: "Review"
-summary: "Review is the card-by-card study screen: show the answer, rate with 1–4, undo a grade, and use the card actions menu for flags, bury, suspend, reschedule, priority, and retention."
+summary: "Review is the card-by-card study screen: show the answer, rate with 1–4, undo a grade, and use the card actions menu for flags, bury, suspend, reschedule, importance, and retention."
 status: "Active"
 date: "2026-11-20"
 ---
@@ -37,6 +37,8 @@ the counts and a **Next card** button before the first card.
 
 ## The card
 
+- **Space** or **Enter** on the pre-flight summary starts the first card; the
+  **Next card** button does the same.
 - **Show answer** reveals the answer. If **Settings → Study → Next card** is on,
   the graded card stays on screen after you rate it — the answer side and its
   statistics — until **Next card** (or Space/Enter) shows the following card.
@@ -45,13 +47,48 @@ the counts and a **Next card** button before the first card.
   through `{{FrontSide}}`; remove it from the template to show only the answer.
   **Ctrl/Cmd + +**, **Ctrl/Cmd + -**, or **Ctrl/Cmd + wheel** scales the card text
   (25%–400%); **Ctrl/Cmd + 0** resets it. The starting size is also in
-  **Settings → Appearance → Card text size** and is remembered per profile.
+  **Settings → Appearance → Card text size** and is remembered per profile. A note
+  type with no CSS starts left aligned, and the question and answer first lines
+  share the card origin; the template's own CSS can override that.
 - **Typed-answer** cards show an input and compare what you type.
 - **Multiple Choice** cards show the options; choose them and select **Show
   answer**.
 - **Image Occlusion** cards show the masked image with the active masks hidden.
+- Click the question or answer presentation, then press **Ctrl+Alt+C** to select
+  and copy the whole side to the clipboard. The selection stays visible.
 - A preset can show the answer timer. It is informational; the rating remains
   your choice.
+
+## Focus and Theater
+
+The Review header's **Focus** and **Theater** buttons change how much of the
+workbench you see. **Focus** fills the app window with Review; the outer shell is
+no longer visible, while the Review header stays. **Theater** opens Review in a
+borderless floating window: centered, movable by its top grip, resizable from
+the corner, with a dark scrim behind it. It starts at the configured maximum
+width (60% of the screen by default) and 80% of the height. **Settings →
+Appearance → Review theater** sets the backdrop transparency (default 30%) and
+the maximum width (default 60%). Neither mode pauses the session or resets the
+card, answer side, typed answer, timer, queue, or saved layout.
+
+Press **F** for Focus and **T** for Theater; press the active key again, the same
+header button, or **Review: Exit focus/theater** in the command palette to
+return. The modes leave no trace in the saved layout and are not restored after
+a reload. Escape backs out one step in a mode: the answer side returns to the
+question side, the question side returns to the summary, and Escape on that
+summary leaves the mode. Clicking the dark area outside a Theater window does
+nothing; use **T**, the header button, the window's close control, or Escape. A
+typed answer field, an open menu or dialog, or a rating key configured as F/T
+keeps its letter.
+
+## Action bar
+
+The primary action keeps one place and one size: **Next card** on the summary
+and after a rating, **Show answer** on the front, and the four ratings on the
+answer side. The rating row is centered and capped at four buttons of about
+100px each; **Next card** and **Show answer** match the row's width and height,
+so the action never jumps between the summary, front, and back. The flag and
+card-actions controls sit beside it.
 
 ## Rating and undo
 
@@ -83,7 +120,7 @@ The **⋯** button beside the card opens **Card actions** with four tabs:
 
 | Tab | Actions |
 |---|---|
-| Card | Flag, undo grade, bury card, reset card to new (review history kept), reschedule, suspend, card info, previous card info, priority, retention, assistant actions, delete card |
+| Card | Flag, undo grade, bury card, reset card to new (review history kept), reschedule, suspend, card info, previous card info, importance, retention, assistant actions, delete card |
 | Note | Edit note, mark or unmark, bury note, suspend note, create a copy, delete note |
 | Deck | Open this card's deck options |
 | Media | Audio actions are placeholders until audio playback is available |
@@ -98,9 +135,13 @@ editor, like **Edit note**; if a rating key is set to E, that key rates the card
 on the answer side instead. See [Keyboard shortcuts](keyboard-shortcuts.md) for
 the other keys.
 
-The flag button in the card footer sets a flag directly. **Priority** and
-**Retention** open their pickers inside the menu; retention shows **Inherit**
-when the card uses its deck or preset value.
+The flag button in the card footer sets a flag directly. The card's meta line shows
+`Importance: <label>`, and **Importance** and **Retention** open their pickers inside the
+menu. Importance offers **a**, **b**, **c**, and **Use note importance** (which clears the
+card override so the card inherits its note or deck tier); the picker shows where the
+current value comes from. Retention shows **Inherit** when the card uses its deck or preset
+value. Importance is ordering-only: changing it never reschedules the card or edits its
+FSRS state.
 
 ## Weighted review
 

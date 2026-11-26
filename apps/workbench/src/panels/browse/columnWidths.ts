@@ -29,7 +29,7 @@ export const DEFAULT_COLUMN_WIDTHS: Record<BrowseWidthKey, number> = {
 
 /** The previous numeric defaults, migrated once to the new minimum defaults. */
 const LEGACY_DEFAULT_WIDTHS: Partial<Record<BrowseWidthKey, number>> = {
-  priority: 56,
+  importance: 56,
   retention: 56,
   interval: 64,
   reps: 56,
@@ -105,7 +105,10 @@ export function normalizeColumnWidths(
     return {};
   }
   const result: Partial<Record<BrowseWidthKey, number>> = {};
-  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+  for (const [rawKey, raw] of Object.entries(
+    value as Record<string, unknown>,
+  )) {
+    const key = rawKey === "priority" ? "importance" : rawKey;
     if (!(key in DEFAULT_COLUMN_WIDTHS) && !isFieldColumnId(key)) {
       continue;
     }

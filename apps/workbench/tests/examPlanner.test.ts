@@ -55,8 +55,8 @@ describe("exam planner model", () => {
         {
           study_date: "2026-12-01",
           actions: [
-            { card_id: "a", priority: 1, estimated_marginal_gain: 0.1 },
-            { card_id: "b", priority: 2, estimated_marginal_gain: 0.1 },
+            { card_id: "a", plan_order: 1, estimated_marginal_gain: 0.1 },
+            { card_id: "b", plan_order: 2, estimated_marginal_gain: 0.1 },
           ],
           expected_attempts: 2,
           attempt_cap: 100,
@@ -65,7 +65,7 @@ describe("exam planner model", () => {
         {
           study_date: "2026-12-02",
           actions: [
-            { card_id: "c", priority: 1, estimated_marginal_gain: 0.1 },
+            { card_id: "c", plan_order: 1, estimated_marginal_gain: 0.1 },
           ],
           expected_attempts: 1,
           attempt_cap: 100,

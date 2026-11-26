@@ -17,6 +17,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    SmallInteger,
     String,
     Table,
     Text,
@@ -156,7 +157,13 @@ decks = Table(
     Column("path_fold", Text, nullable=False, server_default=""),
     Column("preset_id", Uuid(as_uuid=True), nullable=False),
     Column("retention_override", Float, nullable=True),
-    Column("priority_weight", Integer, nullable=False, server_default="50"),
+    Column(
+        "branch_importance_tenths",
+        Integer,
+        nullable=False,
+        server_default="50",
+    ),
+    Column("default_importance_tier", Integer, nullable=True),
     Column("new_per_day", Integer, nullable=True),
     Column("reviews_per_day", Integer, nullable=True),
     Column("position", Integer, nullable=False),
@@ -181,6 +188,15 @@ decks = Table(
         "retention_override IS NULL OR "
         "(retention_override > 0 AND retention_override < 1)",
         name="ck_decks_retention_override",
+    ),
+    CheckConstraint(
+        "branch_importance_tenths >= 10 AND branch_importance_tenths <= 99",
+        name="ck_decks_branch_importance_tenths",
+    ),
+    CheckConstraint(
+        "default_importance_tier IS NULL OR "
+        "(default_importance_tier >= 1 AND default_importance_tier <= 3)",
+        name="ck_decks_default_importance_tier",
     ),
 )
 
@@ -252,6 +268,8 @@ notes = Table(
     Column("content_hash", String(64), nullable=False),
     # Incremented whenever the master-controlled content changes.
     Column("revision", Integer, nullable=False, server_default="1"),
+    # Explicit note importance tier (1-3); NULL inherits from the deck chain.
+    Column("importance", SmallInteger, nullable=True),
     # {"schema_version": 1, "values": {...}}
     Column("fields", JSON, nullable=False),
     # Derived search projections; see modules/content/search_projection.py.
@@ -274,6 +292,10 @@ notes = Table(
     ),
     UniqueConstraint("user_id", "note_id", name="uq_notes_user_id_note_id"),
     UniqueConstraint("user_id", "guid", name="uq_notes_user_id_guid"),
+    CheckConstraint(
+        "importance IS NULL OR (importance >= 1 AND importance <= 3)",
+        name="ck_notes_importance",
+    ),
 )
 
 Index(
@@ -367,16 +389,36 @@ browser_cards = Table(
     Column("review_count", Integer, nullable=False, server_default="0"),
     Column("duration_total_ms", Integer, nullable=False, server_default="0"),
     Column("duration_count", Integer, nullable=False, server_default="0"),
-    Column("priority_avg", Float, nullable=False, server_default="3"),
-    Column("priority_breakdown", JSON, nullable=False, server_default="[]"),
+    Column("importance_avg", Float, nullable=False, server_default="2"),
+    Column("importance_breakdown", JSON, nullable=False, server_default="[]"),
     Column("postponed_count", Integer, nullable=False, server_default="0"),
-    Column("priority", Integer, nullable=False),
+    Column("importance_tier", Integer, nullable=False, server_default="3"),
+    Column(
+        "importance_source",
+        String(8),
+        nullable=False,
+        server_default="default",
+    ),
+    # Legacy-migration shims: old migrations rebuild this projection while the
+    # database still has the pre-0057 priority schema. These columns are not
+    # part of the head schema and new code uses importance_* only.
+    Column("priority_avg", Float, nullable=True),
+    Column("priority_breakdown", JSON, nullable=True),
+    Column("priority", Integer, nullable=True),
     Column("flag", Integer, nullable=False),
     Column("suspended", Boolean, nullable=False),
     Column("burial_until", String(10), nullable=True),
     Column("created_at", UtcDateTime(), nullable=False),
     Column("updated_at", UtcDateTime(), nullable=False),
     CheckConstraint("definition_ordinal >= 0", name="ck_browser_cards_ordinal"),
+    CheckConstraint(
+        "importance_tier >= 1 AND importance_tier <= 3",
+        name="ck_browser_cards_importance_tier",
+    ),
+    CheckConstraint(
+        "importance_source IN ('card', 'note', 'deck', 'default')",
+        name="ck_browser_cards_importance_source",
+    ),
 )
 
 Index("ix_browser_cards_user_id_sort_prefix", browser_cards.c.user_id, browser_cards.c.sort_prefix)
@@ -572,6 +614,59 @@ note_tags = Table(
     ),
 )
 
+card_importance = Table(
+    "card_importance",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        primary_key=True,
+    ),
+    Column("card_id", Uuid(as_uuid=True), primary_key=True),
+    Column("tier", Integer, nullable=False),
+    Column("updated_at", UtcDateTime(), nullable=False),
+    ForeignKeyConstraint(
+        ["user_id", "card_id"],
+        ["cards.user_id", "cards.card_id"],
+        name="fk_card_importance_user_id_card_id_cards",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint("tier >= 1 AND tier <= 3", name="ck_card_importance_tier"),
+)
+
+importance_labels = Table(
+    "importance_labels",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        primary_key=True,
+    ),
+    Column("tier", Integer, primary_key=True),
+    Column("label", String(40), nullable=False),
+    Column("value_tenths", Integer, nullable=False),
+    Column("updated_at", UtcDateTime(), nullable=False),
+    CheckConstraint(
+        "tier >= 1 AND tier <= 3",
+        name="ck_importance_labels_tier",
+    ),
+    CheckConstraint(
+        "value_tenths >= 1 AND value_tenths <= 99",
+        name="ck_importance_labels_value_tenths",
+    ),
+    CheckConstraint(
+        "length(trim(label)) > 0",
+        name="ck_importance_labels_label",
+    ),
+)
+
+# Deprecated compatibility tables. Old migrations call the current browser
+# index while the database still has the legacy priority schema, and the
+# browser/persistence modules still import these names. They are not part of the
+# migrated schema at head; the owning workstreams remove them once their callers
+# use ``card_importance``/``importance_labels``.
 card_priorities = Table(
     "card_priorities",
     metadata,
@@ -591,7 +686,10 @@ card_priorities = Table(
         name="fk_card_priorities_user_id_card_id_cards",
         ondelete="RESTRICT",
     ),
-    CheckConstraint("priority >= 1 AND priority <= 5", name="ck_card_priorities_priority"),
+    CheckConstraint(
+        "priority >= 1 AND priority <= 5",
+        name="ck_card_priorities_priority",
+    ),
 )
 
 priority_labels = Table(
@@ -606,8 +704,14 @@ priority_labels = Table(
     Column("priority", Integer, primary_key=True),
     Column("label", String(40), nullable=False),
     Column("updated_at", UtcDateTime(), nullable=False),
-    CheckConstraint("priority >= 1 AND priority <= 5", name="ck_priority_labels_priority"),
-    CheckConstraint("length(trim(label)) > 0", name="ck_priority_labels_label"),
+    CheckConstraint(
+        "priority >= 1 AND priority <= 5",
+        name="ck_priority_labels_priority",
+    ),
+    CheckConstraint(
+        "length(trim(label)) > 0",
+        name="ck_priority_labels_label",
+    ),
 )
 
 groups = Table(

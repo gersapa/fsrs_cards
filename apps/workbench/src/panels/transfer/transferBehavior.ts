@@ -10,6 +10,7 @@ import type {
   ArchiveMode,
   ExistingNotes,
   HtmlMode,
+  ImportanceTier,
   MatchScope,
   UpdateCondition,
   UworldTypeMode,
@@ -23,7 +24,7 @@ export interface TransferBehavior {
   csvExistingNotes: ExistingNotes;
   csvCreateMissingDecks: boolean;
   csvMatchScope: MatchScope;
-  defaultPriority: number;
+  defaultImportance: ImportanceTier;
   defaultRetention: string;
   archiveMode: ArchiveMode;
   includeLearningProgress: boolean;
@@ -38,7 +39,7 @@ export const DEFAULT_TRANSFER_BEHAVIOR: TransferBehavior = {
   csvExistingNotes: "update",
   csvCreateMissingDecks: true,
   csvMatchScope: "notetype",
-  defaultPriority: 3,
+  defaultImportance: "c",
   defaultRetention: "",
   archiveMode: "auto",
   includeLearningProgress: true,
@@ -80,13 +81,20 @@ function bool(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback;
 }
 
-function priority(value: unknown): number {
-  return typeof value === "number" &&
-    Number.isInteger(value) &&
-    value >= 1 &&
-    value <= 5
-    ? value
-    : DEFAULT_TRANSFER_BEHAVIOR.defaultPriority;
+const IMPORTANCE_TIERS: readonly ImportanceTier[] = ["a", "b", "c"];
+
+function importance(value: unknown): ImportanceTier {
+  if (
+    typeof value === "string" &&
+    (IMPORTANCE_TIERS as readonly string[]).includes(value)
+  ) {
+    return value as ImportanceTier;
+  }
+  // Legacy profiles stored 1–5; map the old 1–3 range onto a/b/c.
+  if (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 3) {
+    return IMPORTANCE_TIERS[value - 1]!;
+  }
+  return DEFAULT_TRANSFER_BEHAVIOR.defaultImportance;
 }
 
 function retention(value: unknown): string {
@@ -126,7 +134,9 @@ export function normalizeTransferBehavior(
       MATCH_SCOPES,
       DEFAULT_TRANSFER_BEHAVIOR.csvMatchScope,
     ),
-    defaultPriority: priority(raw.defaultPriority),
+    defaultImportance: importance(
+      raw.defaultImportance ?? raw.defaultPriority,
+    ),
     defaultRetention: retention(raw.defaultRetention),
     archiveMode: pick(
       raw.archiveMode,

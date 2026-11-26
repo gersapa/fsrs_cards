@@ -176,7 +176,7 @@ describe("table export requests", () => {
       includeDeck: true,
       includeTags: false,
       includeGuid: false,
-      includePriority: true,
+      includeImportance: true,
       includeRetention: true,
       html: false,
     };
@@ -186,7 +186,7 @@ describe("table export requests", () => {
     expect(body.include_deck).toBe(true);
     expect(body.include_tags).toBe(false);
     expect(body.include_guid).toBe(false);
-    expect(body.include_priority).toBe(true);
+    expect(body.include_importance).toBe(true);
     expect(body.include_retention).toBe(true);
     expect(body.html).toBe(false);
     expect(body.delimiter).toBe("|");

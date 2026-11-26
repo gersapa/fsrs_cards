@@ -1083,7 +1083,13 @@ const PROPOSE_TOOL_SCHEMAS: readonly AssistantToolSchema[] = [
                 additionalProperties: { type: "string" },
               },
               tags: { type: "array", items: { type: "string" } },
-              priority: { type: "integer", minimum: 1, maximum: 5 },
+              importance_tier: {
+                type: "string",
+                enum: ["a", "b", "c"],
+                default: "c",
+                description:
+                  "Importance tier: a (vital), b (high-yield), or c (testable, the default). Ordering only; never changes scheduling.",
+              },
               retention_override: {
                 type: "number",
                 minimum: 0.8,
@@ -1276,7 +1282,7 @@ export interface AssistantProposalItem {
   note_type: string;
   fields: Record<string, string>;
   tags?: string[];
-  priority?: number;
+  importance_tier?: "a" | "b" | "c";
   retention_override?: number;
   label?: string;
 }
@@ -1444,6 +1450,33 @@ const MAX_DECK_ITEMS = 20;
 const MAX_PROPOSAL_FIELD_CHARS = 8_000;
 const MAX_PROPOSAL_CHARS = 64_000;
 
+const LEGACY_TIER_BY_NUMBER: Record<number, "a" | "b" | "c"> = {
+  1: "a",
+  2: "b",
+  3: "c",
+};
+
+/**
+ * Tier letters are the contract. Legacy 1–3 values from older model output or
+ * stored conversations map onto a/b/c; anything else falls back to c.
+ */
+function normalizeImportanceTier(value: unknown): "a" | "b" | "c" {
+  if (typeof value === "string") {
+    const lowered = value.trim().toLowerCase();
+    if (lowered === "a" || lowered === "b" || lowered === "c") {
+      return lowered;
+    }
+    if (lowered === "1" || lowered === "2" || lowered === "3") {
+      return LEGACY_TIER_BY_NUMBER[Number(lowered)]!;
+    }
+    return "c";
+  }
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return LEGACY_TIER_BY_NUMBER[Math.trunc(value)] ?? "c";
+  }
+  return "c";
+}
+
 function normalizeProposalInput(
   raw: unknown,
 ): NormalizedReadToolInput {
@@ -1486,11 +1519,9 @@ function normalizeProposalInput(
           .filter((tag) => tag !== "")
           .slice(0, 20)
       : [];
-    const priority =
-      typeof candidate.priority === "number" &&
-      Number.isFinite(candidate.priority)
-        ? Math.min(5, Math.max(1, Math.trunc(candidate.priority)))
-        : undefined;
+    const importanceTier = normalizeImportanceTier(
+      candidate.importance_tier ?? candidate.priority,
+    );
     const retention =
       typeof candidate.retention_override === "number" &&
       Number.isFinite(candidate.retention_override)
@@ -1513,7 +1544,7 @@ function normalizeProposalInput(
       note_type: noteType,
       fields,
       ...(tags.length > 0 ? { tags } : {}),
-      ...(priority !== undefined ? { priority } : {}),
+      importance_tier: importanceTier,
       ...(retention !== undefined
         ? { retention_override: retention }
         : {}),

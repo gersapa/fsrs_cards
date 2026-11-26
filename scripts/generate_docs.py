@@ -224,7 +224,10 @@ def docs_index_region() -> str:
     known = set(process)
     process += sorted(
         path
-        for path in (DOCS / "tasks").glob("*.md")
+        for path in [
+            *(DOCS / "tasks").glob("*.md"),
+            *(DOCS / "tasks" / "handoffs").glob("*.md"),
+        ]
         if path not in known
     )
     architecture = sorted((DOCS / "architecture").glob("*.md"))

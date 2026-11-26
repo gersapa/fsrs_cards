@@ -1,13 +1,14 @@
 import {
   FsrsCardsApiError,
+  type CardImportanceOut,
   type CardRetentionOut,
   type DeckOut,
+  type ImportanceLabelOut,
   NoteOut,
   OverviewStatsOut,
   PresetOptionsOut,
   PresentationOut,
   PreviewOut,
-  PriorityLabelOut,
   ReviewLogOut,
   ReviewStreamOut,
   SessionStateOut,
@@ -33,6 +34,7 @@ import {
 } from "../../noteTypes/cardSegments";
 import { scopedCss } from "../../noteTypes/scopedCss";
 import { useServices } from "../../shell/PanelServicesContext";
+import { FloatingWindow } from "../../shell/FloatingWindow";
 import { HelpButton } from "../../shell/HelpButton";
 import { getOptimizerAutoRollover } from "../../shell/optimizerRolloverPreference";
 import { shouldRequestRollover } from "../../shell/optimizerRollover";
@@ -47,6 +49,10 @@ import {
   getReviewNextCard,
   subscribeReviewNextCard,
 } from "../../shell/reviewPreferences";
+import {
+  getReviewTheaterPreferences,
+  subscribeReviewTheaterPreferences,
+} from "../../shell/reviewTheaterPreferences";
 import type { DeckLabelLookup } from "../../shell/sessionLabel";
 import { setReviewCardDeck } from "../../shell/reviewCardScope";
 import type { PanelProps } from "../../shell/types";
@@ -59,6 +65,14 @@ import {
   reviewViewFor,
   shouldShowSummaryOnActivation,
 } from "./reviewNavigation";
+import {
+  presentationEscapeActionFor,
+  togglePresentation,
+  type ReviewPresentation,
+  type ReviewPresentationMode,
+} from "./reviewPresentation";
+import { ReviewActionBar } from "./ReviewActionBar";
+import { ReviewPresentationSurface } from "./ReviewPresentationSurface";
 import {
   buildReviewSummary,
   emptySummaryMessage,
@@ -110,9 +124,21 @@ const STREAM_COUNT_CLASSES: Record<StreamCountTone, string | undefined> = {
   new: styles.countNew,
 };
 
-function formatPriorityLabel(labels: PriorityLabelOut[], value: number): string {
+type CardSide = "front" | "back";
+
+const IMPORTANCE_TIER_LABELS: Record<"a" | "b" | "c", string> = {
+  a: "Vital",
+  b: "High-Yield",
+  c: "Testable",
+};
+
+function formatImportanceLabel(
+  labels: ImportanceLabelOut[],
+  tier: "a" | "b" | "c",
+): string {
   return (
-    labels.find((entry) => entry.priority === value)?.label ?? String(value)
+    labels.find((entry) => entry.tier === tier)?.label ??
+    IMPORTANCE_TIER_LABELS[tier]
   );
 }
 
@@ -218,6 +244,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [deckScope, setDeckScope] = useState<ReviewScope>(() => getReviewScope());
   const [preview, setPreview] = useState<PreviewOut | null>(null);
   const [presentation, setPresentation] = useState<PresentationOut | null>(null);
+  // Presentation is UI-only and never enters the layout. The appearance
+  // preferences (scrim transparency and maximum width) are profile-local.
+  const [presentationMode, setPresentationMode] =
+    useState<ReviewPresentation>("normal");
+  const [theaterPreferences, setTheaterPreferences] = useState(
+    getReviewTheaterPreferences,
+  );
+  const previousPresentationModeRef = useRef(presentationMode);
   const [selectedOptionIds, setSelectedOptionIds] = useState<string[]>([]);
   const [typedInput, setTypedInput] = useState("");
   const [typedInputs, setTypedInputs] = useState<Record<string, string>>({});
@@ -257,13 +291,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     setReviewCardDeck(note?.deck_id ?? null);
     return () => setReviewCardDeck(null);
   }, [note]);
-  const [priority, setPriority] = useState(3);
-  const [priorityLabels, setPriorityLabels] = useState<PriorityLabelOut[]>([
-    { priority: 1, label: "Very low" },
-    { priority: 2, label: "Low" },
-    { priority: 3, label: "Normal" },
-    { priority: 4, label: "High" },
-    { priority: 5, label: "Very high" },
+  const [cardImportance, setCardImportance] = useState<CardImportanceOut | null>(
+    null,
+  );
+  const [importanceLabels, setImportanceLabels] = useState<
+    ImportanceLabelOut[]
+  >([
+    { tier: "a", label: "Vital", value: 9 },
+    { tier: "b", label: "High-Yield", value: 5 },
+    { tier: "c", label: "Testable", value: 2 },
   ]);
   const [retentionOptions, setRetentionOptions] = useState<number[]>([
     0.8, 0.85, 0.9, 0.95, 0.97,
@@ -289,6 +325,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [focusEpoch, setFocusEpoch] = useState(0);
   const showAnswerRef = useRef<HTMLButtonElement | null>(null);
   const reviewRootRef = useRef<HTMLElement | null>(null);
+  // The card side the reader last clicked; Ctrl/Cmd+Alt+C copies that side.
+  const lastCardSideRef = useRef<CardSide | null>(null);
   const restartRepetitionRef = useRef<() => void>(() => {});
   const activeCardIdRef = useRef<string | null>(null);
   const previousCardRef = useRef<ReviewCardView | null>(null);
@@ -416,6 +454,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           restartRepetitionRef.current();
         }
       }),
+      events.on(
+        "review.presentationRequested",
+        ({ panelId, mode: nextMode }) => {
+          if (panelId === instance.id) {
+            setPresentationMode(nextMode);
+          }
+        },
+      ),
     ];
     return () => offs.forEach((off) => off());
   }, [events, instance.id, load]);
@@ -429,6 +475,48 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       summaryOpenRef.current = true;
     }
   }, [active]);
+
+  // A presentation mode belongs to the active pane. If another pane takes
+  // focus, return the Review pane to its normal dock appearance instead of
+  // leaving a stranded fixed surface or scrim behind.
+  useEffect(() => {
+    if (active === false && presentationMode !== "normal") {
+      setPresentationMode("normal");
+    }
+  }, [active, presentationMode]);
+
+  // Settings changes reach an open Theater window without reopening it.
+  useEffect(
+    () =>
+      subscribeReviewTheaterPreferences(() =>
+        setTheaterPreferences(getReviewTheaterPreferences()),
+      ),
+    [],
+  );
+
+  // Closing Focus/Theater can orphan focus (the floating window's close button
+  // disappears). Put it back on the Review surface so Escape and the card keys
+  // keep working.
+  useEffect(() => {
+    const previous = previousPresentationModeRef.current;
+    previousPresentationModeRef.current = presentationMode;
+    if (
+      previous === "normal" ||
+      presentationMode !== "normal" ||
+      !active
+    ) {
+      return;
+    }
+    const root = reviewRootRef.current;
+    if (!root) {
+      return;
+    }
+    const owner = root.ownerDocument;
+    const focused = owner.activeElement;
+    if (!(focused instanceof Node) || !root.contains(focused)) {
+      root.focus({ preventScroll: true });
+    }
+  }, [active, presentationMode]);
 
   // The summary is a pre-flight view: the per-card clock does not run behind it.
   // A graded pause keeps its frozen time while the summary is shown.
@@ -635,6 +723,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         : null;
   const shownKeyRef = useRef<string | null>(null);
 
+  // A new card or a newly revealed answer starts with no clicked side; the
+  // visible side supplies the default for the copy shortcut.
+  useEffect(() => {
+    lastCardSideRef.current = null;
+  }, [displayKey, revealed]);
+
   nextCardEnabledRef.current = nextCardEnabled;
   displayKeyRef.current = displayKey;
   itemRef.current = item;
@@ -774,6 +868,64 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     setFocusEpoch((value) => value + 1);
   }, []);
 
+  // Space or Enter starts the queue from the pre-flight summary even when the
+  // Next card button itself no longer has focus (for example after leaving
+  // Focus/Theater). A focused button keeps its native activation.
+  useEffect(() => {
+    if (!active || !summaryOpen || !item || busy) {
+      return;
+    }
+    if (pendingAdvanceRef.current !== null) {
+      return;
+    }
+    const root = reviewRootRef.current;
+    const win = root?.ownerDocument.defaultView ?? window;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        (event.key !== " " && event.key !== "Enter") ||
+        event.repeat ||
+        event.isComposing ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.defaultPrevented
+      ) {
+        return;
+      }
+      const targetNode = event.target instanceof Node ? event.target : null;
+      if (!root || !targetNode) {
+        return;
+      }
+      const owner = root.ownerDocument;
+      const interactionRoot =
+        presentationMode === "theater"
+          ? root.closest('[data-floating-window="true"]') ?? root
+          : root;
+      if (
+        !interactionRoot.contains(targetNode) &&
+        targetNode !== owner.body &&
+        targetNode !== owner.documentElement
+      ) {
+        return;
+      }
+      if (owner.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      const target = targetNode instanceof HTMLElement ? targetNode : null;
+      if (
+        target?.closest(
+          "button, input, textarea, select, audio, video, [contenteditable='true'], [role='dialog'], [role='menu']",
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+      startFromSummary();
+    };
+    win.addEventListener("keydown", onKeyDown);
+    return () => win.removeEventListener("keydown", onKeyDown);
+  }, [active, busy, item, presentationMode, startFromSummary, summaryOpen]);
+
   useEffect(() => {
     if (focusEpoch === 0) {
       return;
@@ -820,6 +972,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     if (!active) {
       return;
     }
+    const root = reviewRootRef.current;
+    const win = root?.ownerDocument.defaultView ?? window;
     const onKeyDown = (event: KeyboardEvent) => {
       if (
         event.key !== "Escape" ||
@@ -833,16 +987,21 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       if (event.defaultPrevented || deckOptionsOpen || cardInfo || rescheduleCard) {
         return;
       }
-      const root = reviewRootRef.current;
+      const currentRoot = reviewRootRef.current;
       const targetNode = event.target instanceof Node ? event.target : null;
-      if (!root || !targetNode) {
+      if (!currentRoot || !targetNode) {
         return;
       }
       // A click on Show answer unmounts the focused button, so the document
-      // body can be the target while the key still belongs to the card.
-      const owner = root.ownerDocument;
+      // body can be the target while the key still belongs to the card. In
+      // Theater, the floating window's close button is part of this surface.
+      const owner = currentRoot.ownerDocument;
+      const interactionRoot =
+        presentationMode === "theater"
+          ? currentRoot.closest('[data-floating-window="true"]') ?? currentRoot
+          : currentRoot;
       if (
-        !root.contains(targetNode) &&
+        !interactionRoot.contains(targetNode) &&
         targetNode !== owner.body &&
         targetNode !== owner.documentElement
       ) {
@@ -861,30 +1020,50 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }
       const current = itemRef.current;
       if (!current) {
+        if (presentationMode !== "normal") {
+          event.preventDefault();
+          setPresentationMode("normal");
+        }
         return;
       }
       const view = reviewViewFor({ summaryOpen: summaryOpenRef.current });
       if (busy || actionBusy) {
         return;
       }
-      const action = escapeActionFor(view, {
+      const context = {
         overlayOpen: false,
         paused: pendingAdvanceRef.current !== null,
         revealed: revealedRef.current,
-      });
+      };
+      const action =
+        presentationMode === "normal"
+          ? escapeActionFor(view, context)
+          : presentationEscapeActionFor(view, context);
       if (action === "none") {
         return;
       }
       event.preventDefault();
+      if (action === "exit-presentation") {
+        setPresentationMode("normal");
+        return;
+      }
       cancelRepetitionRef.current();
       if (action === "summary") {
         summaryOpenRef.current = true;
         setSummaryOpen(true);
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [actionBusy, active, busy, cardInfo, deckOptionsOpen, rescheduleCard]);
+    win.addEventListener("keydown", onKeyDown);
+    return () => win.removeEventListener("keydown", onKeyDown);
+  }, [
+    actionBusy,
+    active,
+    busy,
+    cardInfo,
+    deckOptionsOpen,
+    presentationMode,
+    rescheduleCard,
+  ]);
 
   // While a grade waits on Next card, give keyboard and screen-reader users the
   // Next button — but only if focus was released from the card and not moved
@@ -919,7 +1098,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       setBuriedUntil(null);
       setCardSuspended(false);
       setNote(null);
-      setPriority(3);
+      setCardImportance(null);
       setCardRetention(null);
       servedPresentationRef.current = null;
       shownKeyRef.current = null;
@@ -941,7 +1120,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       setBuriedUntil(null);
       setCardSuspended(false);
       setNote(null);
-      setPriority(3);
+      setCardImportance(null);
       setCardRetention(null);
       shownAtRef.current = Date.now();
       frozenMsRef.current = null;
@@ -956,7 +1135,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       client.getCardFlag(cardId),
       client.getCardBurial(cardId),
       client.getCardSuspension(cardId),
-      client.getCardPriority(cardId),
+      client.getCardImportance(cardId),
       client.getCardRetention(cardId),
     ])
       .then(
@@ -966,7 +1145,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           flagResult,
           burialResult,
           suspensionResult,
-          priorityResult,
+          importanceResult,
           retentionResult,
         ]) => {
           if (mounted) {
@@ -980,7 +1159,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
                 burialResult.buried ? burialResult.until_day ?? null : null,
               );
               setCardSuspended(suspensionResult.suspended);
-              setPriority(priorityResult.priority);
+              setCardImportance(importanceResult);
               setCardRetention(retentionResult);
             }
           }
@@ -1092,10 +1271,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     let active = true;
     const load = () => {
       void client
-        .listPriorityLabels()
+        .listImportanceLabels()
         .then((labels) => {
           if (active && labels.length) {
-            setPriorityLabels(labels);
+            setImportanceLabels(labels);
           }
         })
         .catch(() => {
@@ -1426,6 +1605,220 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     revealed,
     summaryOpen,
   ]);
+
+  // F and T switch the Review presentation. Like E, a key configured as a
+  // rating key keeps its rating meaning on the answer side; typing targets,
+  // menus, and dialogs keep the key.
+  useEffect(() => {
+    if (!active) {
+      return;
+    }
+    const root = reviewRootRef.current;
+    const win = root?.ownerDocument.defaultView ?? window;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.repeat ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.defaultPrevented
+      ) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key !== "f" && key !== "t") {
+        return;
+      }
+      if (revealed && !paused) {
+        const taken = [1, 2, 3, 4].some(
+          (rating) => (ratingKeys[rating] ?? "").toLowerCase() === key,
+        );
+        if (taken) {
+          return;
+        }
+      }
+      const targetNode = event.target instanceof Node ? event.target : null;
+      if (!root || !targetNode) {
+        return;
+      }
+      const owner = root.ownerDocument;
+      const interactionRoot =
+        presentationMode === "theater"
+          ? root.closest('[data-floating-window="true"]') ?? root
+          : root;
+      if (
+        !interactionRoot.contains(targetNode) &&
+        targetNode !== owner.body &&
+        targetNode !== owner.documentElement
+      ) {
+        return;
+      }
+      const target = targetNode instanceof HTMLElement ? targetNode : null;
+      if (
+        target?.closest(
+          "input, textarea, select, audio, video, [contenteditable='true'], [role='dialog'], [role='menu']",
+        )
+      ) {
+        return;
+      }
+      if (owner.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      event.preventDefault();
+      const nextMode: ReviewPresentationMode =
+        key === "f" ? "focus" : "theater";
+      setPresentationMode((current) =>
+        togglePresentation(current, nextMode),
+      );
+    };
+    win.addEventListener("keydown", onKeyDown);
+    return () => win.removeEventListener("keydown", onKeyDown);
+  }, [active, paused, presentationMode, ratingKeys, revealed]);
+
+  // Ctrl/Cmd+Alt+C selects the card side the reader last clicked and copies its
+  // rendered text. The selection stays visible as the action's feedback.
+  useEffect(() => {
+    if (!active || summaryOpen || !item) {
+      return;
+    }
+    const root = reviewRootRef.current;
+    if (!root) {
+      return;
+    }
+    const owner = root.ownerDocument;
+    const win = owner.defaultView ?? window;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.repeat ||
+        event.defaultPrevented ||
+        event.shiftKey ||
+        !(event.ctrlKey || event.metaKey) ||
+        !event.altKey ||
+        event.getModifierState("AltGraph") ||
+        event.key.toLowerCase() !== "c"
+      ) {
+        return;
+      }
+      const targetNode = event.target instanceof Node ? event.target : null;
+      if (!targetNode) {
+        return;
+      }
+      const interactionRoot =
+        presentationMode === "theater"
+          ? root.closest('[data-floating-window="true"]') ?? root
+          : root;
+      if (
+        !interactionRoot.contains(targetNode) &&
+        targetNode !== owner.body &&
+        targetNode !== owner.documentElement
+      ) {
+        return;
+      }
+      if (owner.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      const target = targetNode instanceof HTMLElement ? targetNode : null;
+      if (target?.closest('[role="menu"]')) {
+        return;
+      }
+      const side =
+        lastCardSideRef.current ?? (revealedRef.current ? "back" : "front");
+      const element = root.querySelector<HTMLElement>(
+        `[data-card-side="${side}"]`,
+      );
+      if (!element) {
+        return;
+      }
+      event.preventDefault();
+      const selection = win.getSelection();
+      if (selection) {
+        const range = owner.createRange();
+        range.selectNodeContents(element);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+      let copied = false;
+      try {
+        copied = owner.execCommand("copy");
+      } catch {
+        copied = false;
+      }
+      if (!copied) {
+        void win.navigator.clipboard
+          ?.writeText(element.innerText)
+          .catch(() => {});
+      }
+    };
+    win.addEventListener("keydown", onKeyDown);
+    return () => win.removeEventListener("keydown", onKeyDown);
+  }, [active, item, presentationMode, summaryOpen]);
+
+  // While Focus or Theater covers the shell, keep Tab inside the Review pane.
+  // Portaled dialogs and the command palette are outside the root and keep
+  // their own focus handling.
+  useEffect(() => {
+    if (presentationMode === "normal") {
+      return;
+    }
+    const root = reviewRootRef.current;
+    if (!root) {
+      return;
+    }
+    const owner = root.ownerDocument;
+    const win = owner.defaultView ?? window;
+    // In Theater the Review surface lives inside the floating window; include
+    // its close button and grip in the same Tab cycle.
+    const host =
+      presentationMode === "theater"
+        ? root.closest('[data-floating-window="true"]') ?? root
+        : root;
+    const currentFocus = owner.activeElement;
+    if (!(currentFocus instanceof Node) || !root.contains(currentFocus)) {
+      root.focus({ preventScroll: true });
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || event.defaultPrevented) {
+        return;
+      }
+      const target = event.target;
+      if (!(target instanceof Node)) {
+        return;
+      }
+      if (
+        !host.contains(target) &&
+        target !== owner.body &&
+        target !== owner.documentElement
+      ) {
+        return;
+      }
+      const focusable = Array.from(
+        host.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) {
+        event.preventDefault();
+        return;
+      }
+      const active = owner.activeElement;
+      if (!event.shiftKey && (active === last || active === root)) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && (active === first || active === root)) {
+        event.preventDefault();
+        last.focus();
+      }
+    };
+    win.addEventListener("keydown", onKeyDown);
+    return () => win.removeEventListener("keydown", onKeyDown);
+  }, [presentationMode]);
 
   async function answerWith(optionIds: string[]) {
     if (!presentation || presentation.answered_at !== null || optionIds.length === 0) {
@@ -1814,12 +2207,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     // a second click on the same swatch).
     const actionVersion = cardActionVersionRef.current;
     try {
-      const [flagResult, burialResult, suspensionResult, priorityResult, retentionResult] =
+      const [flagResult, burialResult, suspensionResult, importanceResult, retentionResult] =
         await Promise.all([
           client.getCardFlag(targetCardId),
           client.getCardBurial(targetCardId),
           client.getCardSuspension(targetCardId),
-          client.getCardPriority(targetCardId),
+          client.getCardImportance(targetCardId),
           client.getCardRetention(targetCardId),
         ]);
       if (
@@ -1831,7 +2224,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       setFlag(flagResult.flag);
       setBuriedUntil(burialResult.buried ? burialResult.until_day ?? null : null);
       setCardSuspended(suspensionResult.suspended);
-      setPriority(priorityResult.priority);
+      setCardImportance(importanceResult);
       setCardRetention(retentionResult);
     } catch {
       // Keep the values already shown; the next card load retries.
@@ -1927,7 +2320,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         state: context.state,
         dueDay: context.due_day,
         daysUntilDue: context.days_until_due,
-        priority: context.priority,
+        importanceTier: context.importance_tier,
       });
     } catch (caught) {
       setError(
@@ -1950,13 +2343,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     });
   }
 
-  async function setCardPriorityValue(value: number) {
+  async function setCardImportanceValue(tier: "a" | "b" | "c" | null) {
     if (!cardId) {
       return;
     }
     await applyAction(async () => {
-      const updated = await client.setCardPriority(cardId, { priority: value });
-      setPriority(updated.priority);
+      const updated = await client.setCardImportance(cardId, { tier });
+      setCardImportance(updated);
     });
   }
 
@@ -2038,7 +2431,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           is_correct: option.is_correct,
         })),
         tags: [...note.tags],
-        priority: note.cards[0]?.priority ?? 3,
+        importance_tier: note.importance_tier,
       });
       events.emit("cards.changed", {});
       events.emit("note.editRequested", { noteId: created.note_id });
@@ -2129,6 +2522,39 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     </button>
   );
 
+  const presentationButtons = (
+    <>
+      <button
+        className={`${styles.ghost} ${presentationMode === "focus" ? styles.statsActive : ""}`}
+        type="button"
+        aria-pressed={presentationMode === "focus"}
+        aria-keyshortcuts="F"
+        title="Focus mode (F)"
+        data-testid="review-focus-mode"
+        onClick={() =>
+          setPresentationMode((current) => togglePresentation(current, "focus"))
+        }
+      >
+        Focus
+      </button>
+      <button
+        className={`${styles.ghost} ${presentationMode === "theater" ? styles.statsActive : ""}`}
+        type="button"
+        aria-pressed={presentationMode === "theater"}
+        aria-keyshortcuts="T"
+        title="Theater mode (T)"
+        data-testid="review-theater-mode"
+        onClick={() =>
+          setPresentationMode((current) =>
+            togglePresentation(current, "theater"),
+          )
+        }
+      >
+        Theater
+      </button>
+    </>
+  );
+
   const aheadSection =
     state?.session.status === "active" && state.session.allow_ahead ? (
       <section className={styles.ahead}>
@@ -2176,9 +2602,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   if (loading) {
     return (
-      <section className={styles.panel} data-testid="review-panel">
+      <ReviewPresentationSurface
+        mode={presentationMode}
+        preferences={theaterPreferences}
+        rootRef={reviewRootRef}
+        ariaLabel={instance.title}
+        onExit={() => setPresentationMode("normal")}
+      >
         <p>Loading review…</p>
-      </section>
+      </ReviewPresentationSurface>
     );
   }
 
@@ -2197,12 +2629,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     const emptyMessage = summaryEmpty ?? "Nothing is due today.";
     if (summaryOpen) {
       return (
-        <section
-          ref={reviewRootRef}
-          className={styles.panel}
-          data-testid="review-panel"
-          aria-label={instance.title}
-          tabIndex={-1}
+        <ReviewPresentationSurface
+          mode={presentationMode}
+          preferences={theaterPreferences}
+          rootRef={reviewRootRef}
+          ariaLabel={instance.title}
+          onExit={() => setPresentationMode("normal")}
         >
           <header className={styles.header}>
             <div>
@@ -2210,6 +2642,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             </div>
             <div className={styles.actions}>
               {mode === "stream" ? scopeControls : null}
+              {presentationButtons}
             </div>
           </header>
           {error ? (
@@ -2222,22 +2655,18 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             workload={workload}
             workloadLoading={workloadLoading}
             emptyMessage={emptyMessage}
-            canStart={false}
-            busy={busy}
-            nextCardRef={summaryNextRef}
-            onNextCard={startFromSummary}
             aheadSection={aheadSection}
           />
-        </section>
+        </ReviewPresentationSurface>
       );
     }
     return (
-      <section
-        ref={reviewRootRef}
-        className={styles.panel}
-        data-testid="review-panel"
-        aria-label={instance.title}
-        tabIndex={-1}
+      <ReviewPresentationSurface
+        mode={presentationMode}
+        preferences={theaterPreferences}
+        rootRef={reviewRootRef}
+        ariaLabel={instance.title}
+        onExit={() => setPresentationMode("normal")}
       >
         <header className={styles.header}>
           <div>
@@ -2246,6 +2675,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           </div>
           <div className={styles.actions}>
             {mode === "stream" ? scopeControls : null}
+            {presentationButtons}
             <HelpButton
               topic="review"
               subject="Review"
@@ -2268,7 +2698,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             </div>
           </article>
         </div>
-      </section>
+      </ReviewPresentationSurface>
     );
   }
 
@@ -2282,7 +2712,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       : stream
         ? describeStreamCounts(stream.counts)
         : "";
-  const priorityLabel = formatPriorityLabel(priorityLabels, priority);
+  const importanceTier = cardImportance?.tier ?? item?.importanceTier ?? "c";
+  const importanceLabel =
+    cardImportance?.label ?? formatImportanceLabel(importanceLabels, importanceTier);
+  const importanceValue = cardImportance?.value ?? item?.importanceValue;
   // A paused card shows the state the rating just produced, not the state it
   // was served in; the held queue update carries the post-review card.
   const cardState =
@@ -2291,14 +2724,220 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           ?.state
       : undefined) ?? item.state;
 
+  // One action slot for every repetition state. The rating row and the single
+  // primary button share the same width and height; the card tools sit beside
+  // it. The slot is anchored below the scrolling content, so it never moves.
+  const primaryAction = summaryOpen ? (
+    <button
+      ref={summaryNextRef}
+      className={`${styles.primary} ${styles.actionButton}`}
+      type="button"
+      data-testid="review-summary-next"
+      aria-keyshortcuts="Space Enter"
+      title="Next card (Space or Enter)"
+      disabled={busy}
+      onClick={startFromSummary}
+    >
+      Next card
+    </button>
+  ) : paused ? (
+    <button
+      ref={nextCardRef}
+      className={`${styles.primary} ${styles.actionButton}`}
+      type="button"
+      data-testid="review-next"
+      aria-keyshortcuts="Space Enter"
+      title="Next card (Space or Enter)"
+      disabled={busy}
+      onClick={() => void resumeFromPause()}
+    >
+      Next card
+    </button>
+  ) : revealed ? (
+    <div className={styles.ratings}>
+      {[1, 2, 3, 4].map((rating) => {
+        const outcome = preview?.outcomes.find(
+          (entry) => entry.rating === rating,
+        );
+        return (
+          <button
+            key={rating}
+            className={styles.rating}
+            type="button"
+            disabled={busy}
+            aria-keyshortcuts={ratingKeys[rating]}
+            title={`${RATING_LABELS[rating]} (${ratingKeys[rating]})`}
+            onClick={() => void submit(rating)}
+          >
+            <span>{RATING_LABELS[rating]}</span>
+            <small>
+              {outcome ? formatInterval(outcome.interval_seconds) : ""}
+            </small>
+          </button>
+        );
+      })}
+    </div>
+  ) : isMultipleChoice && !mcFreeRecall ? (
+    <button
+      ref={showAnswerRef}
+      className={`${styles.primary} ${styles.actionButton}`}
+      type="button"
+      disabled={
+        busy || selectedOptionIds.length === 0 || presentation === null
+      }
+      onClick={submitSelection}
+    >
+      Show answer
+    </button>
+  ) : (
+    <button
+      ref={showAnswerRef}
+      className={`${styles.primary} ${styles.actionButton}`}
+      type="button"
+      onClick={() => setRevealed(true)}
+    >
+      Show answer
+    </button>
+  );
+
+  const cardTools = (
+    <>
+      <FlagButton
+        value={flag}
+        onChange={(value) => void setCardFlagValue(value)}
+        disabled={!cardId}
+        busy={busy || actionBusy}
+        placement="above"
+      />
+      <CardActionsMenu
+        cardState={cardState}
+        flag={flag}
+        buried={buriedUntil !== null}
+        suspended={cardSuspended}
+        noteSuspended={cardSuspended}
+        marked={note?.tags.includes("marked") ?? false}
+        importanceTier={importanceTier}
+        importanceOverridden={cardImportance?.source === "card"}
+        importanceLabels={importanceLabels}
+        retention={cardRetention}
+        retentionOptions={retentionOptions}
+        busy={busy || actionBusy}
+        undoLabel={undoHint(lastGrade, RATING_LABELS)}
+        onUndo={() => void undoGrade()}
+        onFlag={(value) => void setCardFlagValue(value)}
+        onBuryCard={() => {
+          if (cardId) {
+            void applyAction(() => client.buryCard(cardId), {
+              skipCurrent: true,
+            });
+          }
+        }}
+        onResetCard={() => {
+          if (cardId) {
+            void applyAction(() => client.resetCard(cardId), {
+              skipCurrent: true,
+            });
+          }
+        }}
+        onDeleteCard={() => {
+          if (cardId) {
+            void applyAction(
+              async () => {
+                await client.deleteCard(cardId);
+                if (noteId) {
+                  // The last card takes its note with it; tell the panels
+                  // that show notes so they drop it.
+                  try {
+                    await client.getNote(noteId);
+                  } catch {
+                    events.emit("note.deleted", { noteId });
+                  }
+                }
+              },
+              { skipCurrent: true },
+            );
+          }
+        }}
+        onOpenReschedule={() => void openReschedule()}
+        onToggleSuspend={() => void toggleSuspendCard()}
+        onCardInfo={showCurrentCardInfo}
+        onPreviousCardInfo={
+          previousCardRef.current &&
+          previousCardRef.current.cardId !== item.cardId
+            ? () => void showPreviousCardInfo()
+            : null
+        }
+        onEdit={() => {
+          if (noteId) {
+            events.emit("note.editRequested", { noteId });
+          }
+        }}
+        onToggleMarked={() => void toggleMarked()}
+        onBuryNote={() => {
+          if (noteId) {
+            void applyAction(() => client.buryNote(noteId), { skipNote: true });
+          }
+        }}
+        onToggleNoteSuspended={() => void toggleSuspendNote()}
+        onCreateCopy={() => void createCopy()}
+        onExplain={() => {
+          events.emit("assistant.openRequested", {
+            prompt: EXPLAIN_CARD_PROMPT,
+            context: {
+              kind: "review_card",
+              noteId: item.content.note_id,
+              cardId: item.cardId,
+              deckId: note?.deck_id ?? null,
+              label: `${item.content.note_type_name} · ${item.content.template_name}`,
+            },
+          });
+        }}
+        onRewrite={() => {
+          events.emit("assistant.openRequested", {
+            prompt: REWRITE_CARD_PROMPT,
+            context: {
+              kind: "review_card",
+              noteId: item.content.note_id,
+              cardId: item.cardId,
+              deckId: note?.deck_id ?? null,
+              label: `${item.content.note_type_name} · ${item.content.template_name}`,
+            },
+          });
+        }}
+        onDeckOptions={note ? openDeckOptions : null}
+        onImportance={(tier) => void setCardImportanceValue(tier)}
+        onRetention={(value) => void setCardRetentionValue(value)}
+        onDeleteNote={() => {
+          if (noteId) {
+            void applyAction(
+              async () => {
+                await client.deleteNote(noteId);
+                events.emit("note.deleted", { noteId });
+              },
+              { skipNote: true },
+            );
+          }
+        }}
+      />
+    </>
+  );
+
+  const actionBar = (
+    <ReviewActionBar
+      primary={primaryAction}
+      tools={summaryOpen ? null : cardTools}
+      withSidebar={statsOpen && !summaryOpen}
+    />
+  );
+
   return (
-    <section
-      ref={reviewRootRef}
-      className={styles.panel}
-      data-testid="review-panel"
-      data-card-deck={note?.deck_id ?? undefined}
-      aria-label={instance.title}
-      tabIndex={-1}
+    <ReviewPresentationSurface
+      mode={presentationMode}
+      preferences={theaterPreferences}
+      rootRef={reviewRootRef}
+      ariaLabel={instance.title}
+      deckId={note?.deck_id}
+      onExit={() => setPresentationMode("normal")}
     >
       <header className={styles.header}>
         <div className={styles.headerTop}>
@@ -2322,10 +2961,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               scopeControls
             )}
             {summaryOpen ? null : statsButton}
+            {presentationButtons}
             <HelpButton
               topic="review"
               subject="Review"
-              hint="Show answer, rate with 1–4, undo the last grade, and open the card actions menu."
+              hint="Show answer, rate with 1–4, use F/T for Focus and Theater, and open the card actions menu."
             />
           </div>
         </div>
@@ -2371,22 +3011,32 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         </p>
       ) : null}
       {reminder ? <p className={styles.warning}>{reminder}</p> : null}
-      {summaryOpen ? (
-        <ReviewSummary
-          model={summaryModel}
-          workload={workload}
-          workloadLoading={workloadLoading}
-          emptyMessage={summaryEmpty}
-          canStart
-          busy={busy}
-          nextCardRef={summaryNextRef}
-          onNextCard={startFromSummary}
-        />
-      ) : (
-      <div className={styles.main}>
+      <div className={styles.content}>
+        {summaryOpen ? (
+          <ReviewSummary
+            model={summaryModel}
+            workload={workload}
+            workloadLoading={workloadLoading}
+            emptyMessage={summaryEmpty}
+          />
+        ) : (
+        <div className={styles.main}>
         <article className={`${styles.card} card ${styles.cardScope}`}>
         <style>{cardCss}</style>
-        <div className={styles.cardBody}>
+        <div
+          className={styles.cardBody}
+          onPointerDown={(event) => {
+            const target = event.target;
+            if (!(target instanceof Element)) {
+              return;
+            }
+            const side = target.closest<HTMLElement>("[data-card-side]");
+            const value = side?.dataset.cardSide;
+            if (value === "front" || value === "back") {
+              lastCardSideRef.current = value;
+            }
+          }}
+        >
         <div className={styles.cardTop}>
           <p className={styles.kicker}>
             {flag ? (
@@ -2403,41 +3053,50 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             <span className={STATE_CLASSES[cardState]}>
               {STATE_LABELS[cardState] ?? `State ${cardState}`}
             </span>
-            {" · "}Priority: {priorityLabel}
+            {" · "}Importance: {importanceLabel}
+            {importanceValue === undefined
+              ? ""
+              : ` (${importanceValue.toFixed(1)})`}
           </p>
         </div>
         {isImageOcclusion && occlusion ? (
-          <OcclusionCard
-            content={occlusion}
-            revealed={revealed}
-            className={styles.question}
-          />
-        ) : isMultipleChoice ? (
-          revealed ? (
-            <TemplateSegments
-              segments={answerSegments}
-              choices={choiceRows}
-              mode="result"
-              selectedKeys={selectedOptionIds}
-              correctAnswers={correctAnswersText}
-              className={styles.templateBack}
-            />
-          ) : (
-            <TemplateSegments
-              segments={frontSegments}
-              choices={choiceRows}
-              mode="select"
-              selection={multiSelect ? "multiple" : "single"}
-              selectedKeys={selectedOptionIds}
-              onSelectionChange={setSelectedOptionIds}
-              disabled={busy}
-              pending={!mcFreeRecall && presentation === null}
+          <div data-card-side={revealed ? "back" : "front"}>
+            <OcclusionCard
+              content={occlusion}
+              revealed={revealed}
               className={styles.question}
             />
+          </div>
+        ) : isMultipleChoice ? (
+          revealed ? (
+            <div data-card-side="back">
+              <TemplateSegments
+                segments={answerSegments}
+                choices={choiceRows}
+                mode="result"
+                selectedKeys={selectedOptionIds}
+                correctAnswers={correctAnswersText}
+                className={styles.templateBack}
+              />
+            </div>
+          ) : (
+            <div data-card-side="front">
+              <TemplateSegments
+                segments={frontSegments}
+                choices={choiceRows}
+                mode="select"
+                selection={multiSelect ? "multiple" : "single"}
+                selectedKeys={selectedOptionIds}
+                onSelectionChange={setSelectedOptionIds}
+                disabled={busy}
+                pending={!mcFreeRecall && presentation === null}
+                className={styles.question}
+              />
+            </div>
           )
         ) : !revealed ? (
           frontSegments.length > 0 ? (
-            <div className={styles.question}>
+            <div className={styles.question} data-card-side="front">
               <TemplateSegments
                 segments={frontSegments}
                 mode="static"
@@ -2447,7 +3106,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               />
             </div>
           ) : (
-            <div className={styles.question}>
+            <div className={styles.question} data-card-side="front">
               <CardMarkdown content={item.content.question} />
             </div>
           )
@@ -2473,12 +3132,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         {revealed ? (
           isImageOcclusion ? null : isMultipleChoice ? (
             mcFreeRecall ? null : (
-              <p className={styles.answer}>
+              <p className={styles.answer} data-card-side="back">
                 {presentation?.is_correct ? "Correct" : "Incorrect"}
               </p>
             )
           ) : answerSegments.length > 0 ? (
-            <div className={styles.answer}>
+            <div className={styles.answer} data-card-side="back">
               <TemplateSegments
                 segments={answerSegments}
                 mode="static"
@@ -2489,209 +3148,19 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               />
             </div>
           ) : (
-            <div className={styles.answer}>
+            <div className={styles.answer} data-card-side="back">
               <CardMarkdown content={item.content.answer} />
             </div>
           )
         ) : null}
         {revealed && typedAnswer ? (
-          <p className={styles.typedResult}>
+          <p className={styles.typedResult} data-card-side="back">
             Your answer: “{typedInput}” —{" "}
             {typedCorrect ? "Correct" : "Incorrect"}
           </p>
         ) : null}
         </div>
 
-        {/* The answer buttons sit on the bottom edge of the card: Show answer
-            closes the question side, the four ratings close the answer side,
-            and Next card closes the pause after a rating. */}
-        <div className={styles.cardFooter}>
-        {paused ? (
-          <>
-            <span className={styles.footerSpacer} aria-hidden="true" />
-            <button
-              ref={nextCardRef}
-              className={`${styles.primary} ${styles.showAnswer}`}
-              type="button"
-              data-testid="review-next"
-              aria-keyshortcuts="Space Enter"
-              title="Next card (Space or Enter)"
-              disabled={busy}
-              onClick={() => void resumeFromPause()}
-            >
-              Next card
-            </button>
-          </>
-        ) : revealed ? (
-          <div className={styles.ratings}>
-            {[1, 2, 3, 4].map((rating) => {
-              const outcome = preview?.outcomes.find((item) => item.rating === rating);
-              return (
-                <button
-                  key={rating}
-                  className={styles.rating}
-                  type="button"
-                  disabled={busy}
-                  aria-keyshortcuts={ratingKeys[rating]}
-                  title={`${RATING_LABELS[rating]} (${ratingKeys[rating]})`}
-                  onClick={() => void submit(rating)}
-                >
-                  <span>{RATING_LABELS[rating]}</span>
-                  <small>{outcome ? formatInterval(outcome.interval_seconds) : ""}</small>
-                </button>
-              );
-            })}
-          </div>
-        ) : isMultipleChoice && !mcFreeRecall ? (
-          <>
-            <span className={styles.footerSpacer} aria-hidden="true" />
-            <button
-              ref={showAnswerRef}
-              className={`${styles.primary} ${styles.showAnswer}`}
-              type="button"
-              disabled={
-                busy ||
-                selectedOptionIds.length === 0 ||
-                presentation === null
-              }
-              onClick={submitSelection}
-            >
-              Show answer
-            </button>
-          </>
-        ) : (
-          <>
-            <span className={styles.footerSpacer} aria-hidden="true" />
-            <button
-              ref={showAnswerRef}
-              className={`${styles.primary} ${styles.showAnswer}`}
-              type="button"
-              onClick={() => setRevealed(true)}
-            >
-              Show answer
-            </button>
-          </>
-        )}
-
-        <span
-          className={
-            revealed && !paused ? styles.footerMenu : styles.footerMenuWide
-          }
-        >
-        <FlagButton
-          value={flag}
-          onChange={(value) => void setCardFlagValue(value)}
-          disabled={!cardId}
-          busy={busy || actionBusy}
-          placement="above"
-        />
-        <CardActionsMenu
-          cardState={cardState}
-          flag={flag}
-          buried={buriedUntil !== null}
-          suspended={cardSuspended}
-          noteSuspended={cardSuspended}
-          marked={note?.tags.includes("marked") ?? false}
-          priority={priority}
-          priorityLabels={priorityLabels}
-          retention={cardRetention}
-          retentionOptions={retentionOptions}
-          busy={busy || actionBusy}
-          undoLabel={undoHint(lastGrade, RATING_LABELS)}
-          onUndo={() => void undoGrade()}
-          onFlag={(value) => void setCardFlagValue(value)}
-          onBuryCard={() => {
-            if (cardId) {
-              void applyAction(() => client.buryCard(cardId), { skipCurrent: true });
-            }
-          }}
-          onResetCard={() => {
-            if (cardId) {
-              void applyAction(() => client.resetCard(cardId), { skipCurrent: true });
-            }
-          }}
-          onDeleteCard={() => {
-            if (cardId) {
-              void applyAction(
-                async () => {
-                  await client.deleteCard(cardId);
-                  if (noteId) {
-                    // The last card takes its note with it; tell the panels
-                    // that show notes so they drop it.
-                    try {
-                      await client.getNote(noteId);
-                    } catch {
-                      events.emit("note.deleted", { noteId });
-                    }
-                  }
-                },
-                { skipCurrent: true },
-              );
-            }
-          }}
-          onOpenReschedule={() => void openReschedule()}
-          onToggleSuspend={() => void toggleSuspendCard()}
-          onCardInfo={showCurrentCardInfo}
-          onPreviousCardInfo={
-            previousCardRef.current &&
-            previousCardRef.current.cardId !== item.cardId
-              ? () => void showPreviousCardInfo()
-              : null
-          }
-          onEdit={() => {
-            if (noteId) {
-              events.emit("note.editRequested", { noteId });
-            }
-          }}
-          onToggleMarked={() => void toggleMarked()}
-          onBuryNote={() => {
-            if (noteId) {
-              void applyAction(() => client.buryNote(noteId), { skipNote: true });
-            }
-          }}
-          onToggleNoteSuspended={() => void toggleSuspendNote()}
-          onCreateCopy={() => void createCopy()}
-          onExplain={() => {
-            events.emit("assistant.openRequested", {
-              prompt: EXPLAIN_CARD_PROMPT,
-              context: {
-                kind: "review_card",
-                noteId: item.content.note_id,
-                cardId: item.cardId,
-                deckId: note?.deck_id ?? null,
-                label: `${item.content.note_type_name} · ${item.content.template_name}`,
-              },
-            });
-          }}
-          onRewrite={() => {
-            events.emit("assistant.openRequested", {
-              prompt: REWRITE_CARD_PROMPT,
-              context: {
-                kind: "review_card",
-                noteId: item.content.note_id,
-                cardId: item.cardId,
-                deckId: note?.deck_id ?? null,
-                label: `${item.content.note_type_name} · ${item.content.template_name}`,
-              },
-            });
-          }}
-          onDeckOptions={note ? openDeckOptions : null}
-          onPriority={(value) => void setCardPriorityValue(value)}
-          onRetention={(value) => void setCardRetentionValue(value)}
-          onDeleteNote={() => {
-            if (noteId) {
-              void applyAction(
-                async () => {
-                  await client.deleteNote(noteId);
-                  events.emit("note.deleted", { noteId });
-                },
-                { skipNote: true },
-              );
-            }
-          }}
-        />
-        </span>
-        </div>
       </article>
 
         {statsOpen ? (
@@ -2728,6 +3197,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         ) : null}
       </div>
       )}
+      </div>
+      {actionBar}
 
       {cardInfo ? (
         <div className={styles.dialogBackdrop} role="presentation" onClick={() => setCardInfo(null)}>
@@ -2771,8 +3242,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
                   ? "—"
                   : formatDue(cardInfo.item.originalDue)}
               </dd>
-              <dt>Priority</dt>
-              <dd>{formatPriorityLabel(priorityLabels, cardInfo.item.priority)}</dd>
+              <dt>Importance</dt>
+              <dd>
+                {formatImportanceLabel(
+                  importanceLabels,
+                  cardInfo.item.importanceTier,
+                )}{" "}
+                ({cardInfo.item.importanceValue.toFixed(1)})
+              </dd>
               <dt>Reviews / lapses</dt>
               <dd>
                 {cardInfo.item.reps} / {cardInfo.item.lapses}
@@ -2860,6 +3337,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           onClose={() => setRescheduleCard(null)}
         />
       ) : null}
-    </section>
+    </ReviewPresentationSurface>
   );
 }

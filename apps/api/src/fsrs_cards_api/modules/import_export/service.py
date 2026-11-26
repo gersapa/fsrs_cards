@@ -366,7 +366,7 @@ class TransferService:
         include_deck: bool = False,
         include_tags: bool = True,
         include_guid: bool = True,
-        include_priority: bool = True,
+        include_importance: bool = True,
         include_retention: bool = True,
     ) -> TableExport:
         note_ids, deck_ids = self._resolve_csv_scope(user_id, scope)
@@ -383,7 +383,7 @@ class TransferService:
                 include_deck=include_deck,
                 include_tags=include_tags,
                 include_guid=include_guid,
-                include_priority=include_priority,
+                include_importance=include_importance,
                 include_retention=include_retention,
             )
 
@@ -863,7 +863,6 @@ class TransferService:
                         match_scope=parsed.match_scope,
                         tag_all=tuple(parsed.tag_all),
                         tag_updated=tuple(parsed.tag_updated),
-                        default_priority=parsed.default_priority,
                         default_retention=parsed.default_retention,
                         source_default=parsed.source,
                         replace_existing_source=(
@@ -1315,7 +1314,6 @@ class TransferService:
                     match_scope=options.match_scope,
                     tag_all=tuple(options.tag_all),
                     tag_updated=tuple(options.tag_updated),
-                    default_priority=options.default_priority,
                     default_retention=options.default_retention,
                     source_default=options.source,
                     replace_existing_source=options.replace_existing_source,

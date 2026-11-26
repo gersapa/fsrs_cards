@@ -191,7 +191,7 @@ export function buildFastAddPayload(
     fields: buildFastAddFields(type, draft.question, draft.answer),
     options: [],
     tags: [...tags],
-    priority: 3,
+    importance_tier: "c",
   };
 }
 

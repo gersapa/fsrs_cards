@@ -87,7 +87,7 @@ def test_create_latest_get_and_replan(
     if latest_body["next_action"] is not None:
         assert set(latest_body["next_action"]) == {
             "card_id",
-            "priority",
+            "plan_order",
             "estimated_marginal_gain",
             "due_at",
         }

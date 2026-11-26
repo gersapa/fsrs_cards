@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0202."
+summary: "Index of every architecture decision record, numbered 0001–0203."
 status: "Active"
 date: "2026-11-25"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 201 accepted records, numbered 0001–0202; this page indexes every ADR.
+- **Status:** 204 accepted records, numbered 0001–0203; this page indexes every ADR.
 - **Date:** 2026-11-25
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -217,8 +217,11 @@ authority for its decision, status, and supersession history.
 | 0197 | [The back face is template-driven](0197-template-driven-back-face.md) |
 | 0198 | [Card text size preference](0198-card-text-size-preference.md) |
 | 0199 | [Escape on the question side returns to the Review summary](0199-escape-front-to-summary.md) |
+| 0200 | [Review Focus and Theater presentation modes](0200-review-focus-theater-modes.md) |
 | 0201 | [Added date filter row](0201-added-date-filter-row.md) |
 | 0202 | [Added and Edited columns show the study day](0202-added-study-day-columns.md) |
+| 0202 | [Importance tiers replacing card priority](0202-importance-tiers.md) |
+| 0203 | [Default card face alignment](0203-default-card-face-alignment.md) |
 
 ## Adding a decision
 

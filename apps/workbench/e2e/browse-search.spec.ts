@@ -281,10 +281,10 @@ test("the browse panel lists, searches, and filters cards", { tag: "@smoke" }, a
   await expect(floating).toBeVisible();
 
   await floating
-    .getByRole("button", { name: "Retention and priority" })
+    .getByRole("button", { name: "Retention and importance" })
     .click();
   const retentionMenu = floating.getByRole("menu", {
-    name: "Retention and priority",
+    name: "Retention and importance",
   });
   await expect(retentionMenu).toBeVisible();
   await page.keyboard.press("Escape");

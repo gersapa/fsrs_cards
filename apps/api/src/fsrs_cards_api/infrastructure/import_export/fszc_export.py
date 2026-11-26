@@ -1,4 +1,4 @@
-"""UWorld `.fszc` v2 export from one Multiple Choice note type."""
+"""UWorld `.fszc` v3 export from one Multiple Choice note type."""
 
 from __future__ import annotations
 
@@ -20,13 +20,13 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from fsrs_cards_api.infrastructure.content.models import (
     card_definitions,
-    card_priorities,
     note_tags,
     note_types,
     notes,
     tags,
 )
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards
+from fsrs_cards_api.modules.content.importance import INT_TO_TIER
 from fsrs_cards_api.modules.content.multiple_choice import (
     choice_letter,
     choice_number,
@@ -134,20 +134,13 @@ def export_fszc(
 
         note_id_list = [row["note_id"] for row in rows]
         tags_map = _tags_for(session, user_id, note_id_list)
-        priorities = {
-            row[0]: row[1]
-            for row in session.execute(
-                select(card_priorities.c.card_id, card_priorities.c.priority)
-                .where(card_priorities.c.user_id == user_id)
-            ).all()
-        }
         first_card: dict[UUID, UUID] = {}
         card_rows = session.execute(
             select(cards.c.card_id, cards.c.retention_override)
             .where(cards.c.user_id == user_id)
         ).all()
         retention = {row[0]: row[1] for row in card_rows}
-        # Map each note to its first card for priority/retention.
+        # Map each note to its first card for retention.
         for note_id, card_id in session.execute(
             select(card_definitions.c.note_id, card_definitions.c.fsrs_card_id)
             .where(
@@ -253,8 +246,9 @@ def export_fszc(
             "fields": fields,
             "tags": record_tags,
         }
-        if card_id is not None and card_id in priorities:
-            record["priority"] = int(priorities[card_id])
+        note_importance = row["importance"]
+        if note_importance is not None:
+            record["importance"] = INT_TO_TIER[int(note_importance)]
         if card_id is not None and retention.get(card_id) is not None:
             record["retention"] = float(retention[card_id])
         records.append(record)

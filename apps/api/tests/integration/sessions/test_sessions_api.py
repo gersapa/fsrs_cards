@@ -7,7 +7,12 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 
 
-def _create_basic(client: TestClient, front: str = "Question") -> dict:
+def _create_basic(
+    client: TestClient,
+    front: str = "Question",
+    *,
+    importance_tier: str = "c",
+) -> dict:
     deck = client.get("/v1/decks").json()[0]
     created = client.post(
         "/v1/notes",
@@ -15,11 +20,25 @@ def _create_basic(client: TestClient, front: str = "Question") -> dict:
             "note_type": "basic",
             "deck_id": deck["deck_id"],
             "fields": {"front": front, "back": "Answer"},
-            "priority": 3,
+            "importance_tier": importance_tier,
         },
     )
     assert created.status_code == 201, created.text
     return created.json()
+
+
+def test_session_items_expose_tier_letters_and_decimal_values(
+    client: TestClient,
+) -> None:
+    _create_basic(client, "Vital question", importance_tier="a")
+    started = client.post(
+        "/v1/sessions",
+        json={"settings": {"randomization_mode": "off"}, "seed": 1},
+    )
+    assert started.status_code == 201, started.text
+    item = started.json()["items"][0]
+    assert item["importance_tier"] == "a"
+    assert item["importance_value"] == 9.0
 
 
 def test_session_and_review_flow(client: TestClient) -> None:
@@ -40,6 +59,9 @@ def test_session_and_review_flow(client: TestClient) -> None:
     assert state["items"][0]["content"]["note_type_name"] == "Basic"
     assert state["items"][0]["content"]["template"] == "basic_forward"
     assert state["items"][0]["content"]["template_name"] == "Forward"
+    # The public API exposes the tier letter, not the stored 1-3 integer.
+    assert state["items"][0]["importance_tier"] == "c"
+    assert state["items"][0]["importance_value"] == 2.0
     session_id = state["session"]["session_id"]
     assert state["next_item_id"] == state["items"][0]["item_id"]
 

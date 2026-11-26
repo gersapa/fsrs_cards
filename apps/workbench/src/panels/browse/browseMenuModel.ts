@@ -11,7 +11,9 @@ import {
   FLAG_LABELS,
   type BrowseColumnId,
   type BrowseColumnKey,
+  type ImportanceLabelLike,
 } from "./browseUtils";
+import type { ImportanceTier } from "./importanceDisplay";
 import type { SavedSearch } from "./savedSearches";
 
 export type BrowseMenuId =
@@ -30,7 +32,7 @@ export type BrowseSubmenuId =
   | "layout"
   | "export"
   | "flags"
-  | "priority"
+  | "importance"
   | "retention";
 
 export type BrowseMenuActionId =
@@ -50,8 +52,9 @@ export type BrowseMenuActionId =
   | "layout"
   | "export"
   | "flags"
-  | "priority"
+  | "importance"
   | "retention"
+  | "importance:clear"
   | "filters-toggle"
   | "collapse-sections"
   | "expand-sections"
@@ -117,7 +120,7 @@ export type BrowseMenuActionId =
   | "help-shortcuts"
   | "help-command-palette"
   | `flag:${number}`
-  | `priority:${number}`
+  | `importance:${ImportanceTier}`
   | `retention:${number | "inherit"}`
   | `column:${BrowseColumnId}`
   | `sort:${string}`
@@ -207,9 +210,9 @@ export interface BrowseMenuContext {
   direction: "asc" | "desc";
   columns: BrowseColumnKey[];
   savedSearches: SavedSearch[];
-  priorityLabels: Array<{ priority: number; label: string }>;
+  importanceLabels: ImportanceLabelLike[];
   retentionOptions: number[];
-  activePriority: number | null;
+  activeImportance: ImportanceTier | null;
   activeRetention: number | null;
   hasFocusRow: boolean;
   focusAtStart: boolean;
@@ -537,13 +540,13 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
           hint: flagLabel,
           disabled: !idle || cards === 0,
         }),
-        item("priority", "Priority", {
-          submenu: "priority",
-          disabled: !idle || cards !== 1 || context.matchSet === true,
+        item("importance", "Importance", {
+          submenu: "importance",
+          disabled: !idle || cards === 0,
           hint:
-            context.activePriority === null
+            context.activeImportance === null
               ? undefined
-              : String(context.activePriority),
+              : context.activeImportance.toUpperCase(),
         }),
         item("retention", "Retention", {
           submenu: "retention",
@@ -723,16 +726,26 @@ export function buildSubmenuEntries(
           checked: context.commonFlag === flag,
         }),
       );
-    case "priority":
-      return [...context.priorityLabels]
-        .sort((left, right) => right.priority - left.priority)
-        .map((label) =>
-          item(`priority:${label.priority}` as BrowseMenuActionId, label.label, {
-            radio: true,
-            checked: context.activePriority === label.priority,
-            hint: String(label.priority),
-          }),
-        );
+    case "importance":
+      return [
+        ...[...context.importanceLabels]
+          .sort((left, right) => right.value - left.value)
+          .map((label) =>
+            item(
+              `importance:${label.tier}` as BrowseMenuActionId,
+              `${label.tier.toUpperCase()} — ${label.label}`,
+              {
+                radio: true,
+                checked: context.activeImportance === label.tier,
+                hint: label.value.toFixed(1),
+              },
+            ),
+          ),
+        separator,
+        item("importance:clear", "Clear override", {
+          description: "Remove the explicit card tier and inherit again.",
+        }),
+      ];
     case "retention":
       return [
         item("retention:inherit", "Inherit", {
