@@ -181,7 +181,7 @@ Neither sibling repository was modified; both working trees were clean at the en
 
 | Check | Result |
 |---|---|
-| `pnpm ci:backend` | Passed (ruff, mypy, full pytest) |
+| `pnpm ci:backend` | Passed (ruff, mypy, full pytest: 1,476 passed, 7 skipped, 20m43s) |
 | `pnpm ci:frontend` | Passed (client/workbench typecheck, Vitest, build) |
 | `pnpm docs:generate` / `pnpm docs:check` | Current |
 | Documentation and help architecture tests | 18 passed |
@@ -205,7 +205,7 @@ Every row is `Done`, `Pending`, or `Needs future attention`.
 | F-03 | Correctness/security fixes | Done | app | All decided SEC/BUG fixes are delivered; partial scale items remain tracked in their own rows |
 | F-04 | Performance baseline and fixes | Done | app | PERF-01/02/03 delivered; F-10 covers the remaining API delta/projections |
 | F-05 | Sibling handouts | Done | app | No sibling-owned defect confirmed; candidates recorded in the handouts section |
-| F-06 | Full final gate | Done | app | `pnpm ci:backend` and `pnpm ci:frontend` passed; docs current; 27 review E2E + 2 auth E2E passed; Alembic round-trip and Tauri check passed |
+| F-06 | Full final gate | Done | app | `pnpm ci:backend` passed (1,476 passed, 7 skipped) and `pnpm ci:frontend` passed (1,290 tests + build); docs current; 27 review E2E + 2 auth E2E passed; Alembic round-trip and Tauri check passed |
 | F-07 | Hosted deployment review | Done | app | Two-account review and sign-off in [Hosted Deployment Review](2026-11-26-hosted-deployment-review.md); scoped-browser-key residual is a product decision |
 | F-08 | Review transition flicker | Done | app | PERF-01/02 applied; before/after samples and 26 review E2E specs pass |
 | F-09 | Regression test for the transition | Done | app | `apps/workbench/e2e/review-transition.spec.ts` passes and fails if the graded front reappears without its answer |

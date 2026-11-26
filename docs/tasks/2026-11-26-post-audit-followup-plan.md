@@ -10,7 +10,7 @@ date: "2026-11-26"
 - **Date:** 2026-11-26
 - **Source:** [Audit Decision Register](2026-11-26-audit-decision-register.md)
 - **State:** Complete. Slices 1–3 delivered and verified; D-22 (PostgreSQL) stays
-  deferred. The third batch is not committed (no commit was requested).
+  deferred. Slices 1–3 delivered and verified; committed as `cb5bff4`.
 - **Rule:** one slice per approval; no commits, tags, or pushes unless the user asks.
 
 ## Slice 1 — statistics lifecycle (D-36, D-37)
