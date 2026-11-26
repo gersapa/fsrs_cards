@@ -76,26 +76,8 @@ def _deck_data(
     return {deck_id: path_for(deck_id) for deck_id in deck_ids}, by_id
 
 
-def _default_chain(by_id: Mapping[UUID, Any], deck_id: UUID) -> list[int | None]:
-    chain: list[int | None] = []
-    seen: set[UUID] = set()
-    current: UUID | None = deck_id
-    while current is not None and current not in seen:
-        deck = by_id.get(current)
-        if deck is None:
-            break
-        chain.append(deck.default_importance_tier)
-        seen.add(current)
-        current = deck.parent_id
-    return chain
-
-
-def _importance_letter(note: Any, by_id: Mapping[UUID, Any]) -> str:
-    return resolve_importance(
-        None,
-        note.importance,
-        _default_chain(by_id, note.deck_id),
-    ).tier_letter
+def _importance_letter(note: Any) -> str:
+    return resolve_importance(None, note.importance).tier_letter
 
 
 def _field_names(
@@ -182,7 +164,7 @@ def export_csv(
     )
 
     deck_ids = {row["deck_id"] for row in note_rows}
-    paths, decks_by_id = _deck_data(session, user_id, deck_ids)
+    paths, _decks_by_id = _deck_data(session, user_id, deck_ids)
 
     tags_map: dict[UUID, list[str]] = {}
     if note_rows:
@@ -354,7 +336,7 @@ def export_csv(
             values.extend(
                 [
                     format_tag_list(tags_map.get(note.id, [])),
-                    _importance_letter(note, decks_by_id),
+                    _importance_letter(note),
                     _retention_value(note_cards),
                 ]
             )

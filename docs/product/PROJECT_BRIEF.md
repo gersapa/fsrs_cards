@@ -411,7 +411,9 @@ truth for rescheduling and statistics.
 **Importance** — an app-owned ordering value expressed as three tiers: **a** (Vital, 9.0),
 **b** (High-Yield, 5.0), and **c** (Testable, 2.0, the default). Labels and values are global
 and editable, must stay ordered a > b > c, and are stored as integer tenths. Resolution is
-explicit card tier > explicit note tier > the nearest deck/subdeck default tier > c. It
+explicit card tier > explicit note tier > c; there is no deck/subtree default tier, and the
+Browser bulk menu sets note importance (all sibling cards inherit) or card importance
+(selected cards override). It
 orders and allocates cards within a session; it never changes FSRS memory state, due dates,
 retention, intervals, daily limits, or review logs. A deck's branch importance (1–9.9,
 default 5.0) composes with the card value only in a single-deck scope.

@@ -56,45 +56,50 @@ name a different integrator for that file.
 
 ## Active workstreams
 
-### WS-2026-11-24-deck-daily-limits
+### WS-2026-11-26-ad-hoc-review
 
-- **Slice:** Per-deck daily limits and today-only overrides (ADR 0196)
-- **Owner:** fsrs-cards-session
+- **Slice:** Ad-hoc Standard/Forced/Cram review without automatic sessions (ADR 0204)
+- **Owner:** fsrs-cards-ad-hoc-review
 - **Status:** active
-- **Integrator:** fsrs-cards-session
+- **Integrator:** fsrs-cards-ad-hoc-review
 - **Owned paths (write):**
-  - `apps/api/migrations/versions/0055_deck_daily_limits.py`
-  - `apps/api/src/fsrs_cards_api/modules/content/`
   - `apps/api/src/fsrs_cards_api/modules/sessions/`
   - `apps/api/src/fsrs_cards_api/modules/reviews/`
-  - `apps/api/src/fsrs_cards_api/modules/statistics/`
-  - `apps/api/src/fsrs_cards_api/infrastructure/content/`
   - `apps/api/src/fsrs_cards_api/infrastructure/fsrs_adapter/`
-  - `apps/api/src/fsrs_cards_api/infrastructure/sessions/`
-  - `apps/api/src/fsrs_cards_api/infrastructure/import_export/`
-  - `apps/api/src/fsrs_cards_api/infrastructure/database/schema.py`
-  - `apps/api/tests/`
-  - `apps/workbench/src/panels/deckOptions/`
+  - `apps/api/tests/integration/sessions/`
+  - `apps/api/tests/integration/reviews/`
+  - `apps/workbench/src/shell/adHocReview.ts`
+  - `apps/workbench/src/panels/browse/`
+  - `apps/workbench/src/panels/quickSearch/`
+  - `apps/workbench/src/panels/overview/`
+  - `apps/workbench/src/panels/review/`
   - `apps/workbench/tests/`
   - `apps/workbench/e2e/`
-  - `docs/decisions/0196-deck-daily-limits.md`
-  - `docs/tasks/slices/2026-11-24-deck-daily-limits.md`
+  - `docs/decisions/0204-ad-hoc-sessionless-review.md`
   - `docs/architecture/scheduling.md`
-  - `docs/architecture/database.md`
   - `docs/architecture/workbench.md`
+  - `docs/help/browse.md`
+  - `docs/help/review.md`
+  - `docs/help/quick-search.md`
   - `docs/help/decks.md`
 - **Shared files needed (no write):**
-  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-session
-  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-session
-  - `packages/api-client/src/client.ts` — integrator: fsrs-cards-session
-  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-session
-  - `docs/tasks/ownership.md` — integrator: fsrs-cards-session
-  - `CLAUDE.md` — integrator: fsrs-cards-session
+  - `apps/workbench/src/shell/events.ts` — integrator: fsrs-cards-ad-hoc-review
+  - `apps/workbench/src/shell/Workbench.tsx` — integrator: fsrs-cards-ad-hoc-review
+  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-ad-hoc-review
+  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-ad-hoc-review
+  - `packages/api-client/src/client.ts` — integrator: fsrs-cards-ad-hoc-review
+  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-ad-hoc-review
+  - `docs/tasks/ownership.md` — integrator: fsrs-cards-ad-hoc-review
+  - `docs/tasks/slices/` — integrator: fsrs-cards-ad-hoc-review
+  - `docs/testing.md` — integrator: fsrs-cards-ad-hoc-review
+  - `docs/README.md` — integrator: fsrs-cards-ad-hoc-review
+  - `docs/decisions/README.md` — integrator: fsrs-cards-ad-hoc-review
+  - `CLAUDE.md` — integrator: fsrs-cards-ad-hoc-review
 - **Scoped verification:**
-  - `cd apps/api && uv run pytest tests/unit/content tests/integration/content tests/unit/sessions tests/integration/sessions tests/integration/statistics tests/integration/transfer tests/unit/import_export -q`
+  - `cd apps/api && uv run pytest tests/integration/sessions tests/integration/reviews tests/architecture/test_ownership.py -q`
   - `cd apps/api && uv run ruff check . && uv run mypy src`
   - `pnpm client:typecheck && pnpm client:test && pnpm workbench:typecheck && pnpm workbench:test && pnpm workbench:build`
-- **Integration request:** Owner-integrated; run the scoped verification and close after commit.
+- **Integration request:** Single-session slice; no cross-workstream request.
 
 
 ## Shared files and the integrator
@@ -148,6 +153,46 @@ release gate, not a per-session requirement.
 release sequence remain the integration baseline.
 
 ## Closed workstreams
+
+### WS-2026-11-24-deck-daily-limits
+
+- **Slice:** Per-deck daily limits and today-only overrides (ADR 0196)
+- **Owner:** fsrs-cards-session
+- **Status:** closed
+- **Integrator:** fsrs-cards-session
+- **Owned paths (write):**
+  - `apps/api/migrations/versions/0055_deck_daily_limits.py`
+  - `apps/api/src/fsrs_cards_api/modules/content/`
+  - `apps/api/src/fsrs_cards_api/modules/sessions/`
+  - `apps/api/src/fsrs_cards_api/modules/reviews/`
+  - `apps/api/src/fsrs_cards_api/modules/statistics/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/content/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/fsrs_adapter/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/sessions/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/import_export/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/database/schema.py`
+  - `apps/api/tests/`
+  - `apps/workbench/src/panels/deckOptions/`
+  - `apps/workbench/tests/`
+  - `apps/workbench/e2e/`
+  - `docs/decisions/0196-deck-daily-limits.md`
+  - `docs/tasks/slices/2026-11-24-deck-daily-limits.md`
+  - `docs/architecture/scheduling.md`
+  - `docs/architecture/database.md`
+  - `docs/architecture/workbench.md`
+  - `docs/help/decks.md`
+- **Shared files needed (no write):**
+  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-session
+  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-session
+  - `packages/api-client/src/client.ts` — integrator: fsrs-cards-session
+  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-session
+  - `docs/tasks/ownership.md` — integrator: fsrs-cards-session
+  - `CLAUDE.md` — integrator: fsrs-cards-session
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/unit/content tests/integration/content tests/unit/sessions tests/integration/sessions tests/integration/statistics tests/integration/transfer tests/unit/import_export -q`
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `pnpm client:typecheck && pnpm client:test && pnpm workbench:typecheck && pnpm workbench:test && pnpm workbench:build`
+- **Integration request:** Delivered in commit 521680f; slice record status Delivered; closed 2026-11-26.
 
 ### WS-2026-11-25-live-optimizer-replan
 

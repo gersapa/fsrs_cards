@@ -1,3 +1,4 @@
+import type { AdHocReviewRequest } from "./adHocReview";
 import type { AssistantOpenRequest } from "./assistantContext";
 import type { BrowseNotesIntent } from "./browseNotesIntent";
 import type { BrowseSearchIntent } from "./browseSearchIntent";
@@ -118,6 +119,8 @@ export interface WorkbenchEventMap {
   "browse.selectionChanged": { noteIds: string[] };
   "review.requested": Record<string, never>;
   "review.scopeRequested": { deckId: string | null; label: string };
+  // Standard/Forced/Cram review of an explicit scope without a session.
+  "review.adHocRequested": AdHocReviewRequest;
   // Opens the assistant with a prompt and an optional card/selection context.
   "assistant.openRequested": AssistantOpenRequest;
   // Opens the AI Inbox, optionally focused on one proposal batch.

@@ -27,6 +27,8 @@ export interface RowMenuContext {
 
 export type RowMenuActionId =
   | "review"
+  | "review-forced"
+  | "review-cram"
   | "edit"
   | "edit-notes"
   | "change-note-type"
@@ -142,7 +144,13 @@ export function buildRowMenuItems(
     // The primary action on a selection: study it as a filtered set. Suspended
     // and buried cards are skipped by the backend, so an all-excluded selection
     // reports an empty set instead of starting one.
-    item("review", "Review set now", {
+    item("review", "Review now (standard)", {
+      disabled: busy || cards === 0,
+    }),
+    item("review-forced", "Forced review", {
+      disabled: busy || cards === 0,
+    }),
+    item("review-cram", "Cram (practice)", {
       disabled: busy || cards === 0,
     }),
     { kind: "separator" },

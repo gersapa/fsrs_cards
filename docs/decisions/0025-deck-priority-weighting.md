@@ -9,7 +9,7 @@ date: "2026-11-01"
 
 - **Status:** Accepted
 - **Date:** 2026-11-01
-- **Amended by:** ADR 0202 (importance tiers; `priority_weight` becomes
+- **Amended by:** ADR 0205 (importance tiers; `priority_weight` becomes
   `branch_importance_tenths` and card priority becomes a tier).
 
 ## Context

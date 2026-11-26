@@ -1047,6 +1047,11 @@ export function Workbench({
     return services.events.on("session.started", requestReview);
   }, [requestReview, services.events]);
 
+  // An ad-hoc review focuses Review without starting or resuming any session.
+  useEffect(() => {
+    return services.events.on("review.adHocRequested", requestReview);
+  }, [requestReview, services.events]);
+
   useEffect(() => {
     return services.events.on("status.hint", ({ text }) => setStatusHint(text));
   }, [services.events]);

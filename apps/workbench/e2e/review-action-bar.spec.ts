@@ -20,8 +20,8 @@ test("review action bar geometry and shortcuts in the stream", async ({
   await expect(summaryNext).toBeVisible();
   const summaryNextBox = await summaryNext.boundingBox();
   expect(summaryNextBox).not.toBeNull();
-  expect(summaryNextBox!.width).toBeLessThanOrEqual(425);
-  expect(summaryNextBox!.height).toBeCloseTo(56, 0);
+  expect(summaryNextBox!.width).toBeCloseTo(504, 0);
+  expect(summaryNextBox!.height).toBeCloseTo(45, 0);
 
   await review.focus();
   await page.keyboard.press("Enter");
@@ -30,8 +30,8 @@ test("review action bar geometry and shortcuts in the stream", async ({
   await expect(show).toBeVisible();
   const showBox = await show.boundingBox();
   expect(showBox).not.toBeNull();
-  expect(showBox!.width).toBeLessThanOrEqual(425);
-  expect(showBox!.height).toBeCloseTo(56, 0);
+  expect(showBox!.width).toBeCloseTo(504, 0);
+  expect(showBox!.height).toBeCloseTo(45, 0);
 
   await show.click();
   const again = review.getByRole("button", { name: /Again/ });
@@ -40,8 +40,9 @@ test("review action bar geometry and shortcuts in the stream", async ({
   const easyBox = await easy.boundingBox();
   expect(againBox).not.toBeNull();
   expect(easyBox).not.toBeNull();
-  expect(againBox!.width).toBeLessThanOrEqual(101);
-  expect(easyBox!.width).toBeLessThanOrEqual(101);
+  expect(againBox!.width).toBeCloseTo(120, 0);
+  expect(easyBox!.width).toBeCloseTo(120, 0);
+  expect(againBox!.height).toBeCloseTo(45, 0);
   expect(againBox!.height).toBeCloseTo(showBox!.height, 0);
   const rowWidth = easyBox!.x + easyBox!.width - againBox!.x;
   expect(showBox!.width).toBeCloseTo(rowWidth, 0);

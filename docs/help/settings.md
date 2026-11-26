@@ -25,6 +25,10 @@ guide.
   active profile.
 - **Media Library thumbnails** — the thumbnail size used by the Media Library
   browser.
+- **Grading buttons** — **Tinted fill**, **Soft wash** (default), or **Tinted
+  outline**. The choice is saved in the active profile and is independent of the
+  color theme; the fixed rating hues mix with the active theme surfaces. Rating
+  labels and intervals are centered.
 - **Review theater** — the scrim transparency (default 30%) and maximum width
   (default 60% of the screen) of Review's floating Theater window. The choice is
   stored in the active profile.

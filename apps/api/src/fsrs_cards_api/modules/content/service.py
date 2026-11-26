@@ -301,15 +301,6 @@ def _validate_branch_importance(tenths: int) -> int:
     return value
 
 
-def _validate_default_importance_tier(tier: int | None) -> int | None:
-    if tier is None:
-        return None
-    try:
-        return validate_tier(tier)
-    except ValueError as error:
-        raise InvalidDeck(str(error)) from error
-
-
 def _validate_retention_override(retention: float | None) -> None:
     if retention is not None and not MIN_RETENTION <= retention <= MAX_RETENTION:
         raise InvalidNote("retention must be between 80% and 97%")
@@ -2000,7 +1991,6 @@ class ContentService:
         parent_id: UUID | None = None,
         retention_override: float | None = None,
         branch_importance_tenths: int = 50,
-        default_importance_tier: int | None = None,
         new_per_day: int | None = None,
         reviews_per_day: int | None = None,
         position: int | None = None,
@@ -2008,9 +1998,6 @@ class ContentService:
         now = self._clock.now_utc()
         branch_importance_tenths = _validate_branch_importance(
             branch_importance_tenths
-        )
-        default_importance_tier = _validate_default_importance_tier(
-            default_importance_tier
         )
         with self._uow() as uow:
             self._require_preset(uow, user_id, preset_id)
@@ -2029,7 +2016,6 @@ class ContentService:
                 preset_id=preset_id,
                 retention_override=retention_override,
                 branch_importance_tenths=branch_importance_tenths,
-                default_importance_tier=default_importance_tier,
                 new_per_day=new_per_day,
                 reviews_per_day=reviews_per_day,
                 position=resolved_position,
@@ -2052,8 +2038,6 @@ class ContentService:
         retention_override: float | None = None,
         change_retention: bool = False,
         branch_importance_tenths: int | None = None,
-        default_importance_tier: int | None = None,
-        change_default_importance_tier: bool = False,
         new_per_day: int | None = None,
         change_new_per_day: bool = False,
         reviews_per_day: int | None = None,
@@ -2079,10 +2063,6 @@ class ContentService:
                 branch_importance_tenths = _validate_branch_importance(
                     branch_importance_tenths
                 )
-            if change_default_importance_tier:
-                default_importance_tier = _validate_default_importance_tier(
-                    default_importance_tier
-                )
             updated = replace(
                 deck,
                 name=name if name is not None else deck.name,
@@ -2095,11 +2075,6 @@ class ContentService:
                     branch_importance_tenths
                     if branch_importance_tenths is not None
                     else deck.branch_importance_tenths
-                ),
-                default_importance_tier=(
-                    default_importance_tier
-                    if change_default_importance_tier
-                    else deck.default_importance_tier
                 ),
                 new_per_day=(
                     new_per_day if change_new_per_day else deck.new_per_day
@@ -3144,10 +3119,6 @@ class ContentService:
             user_id,
             [definition.fsrs_card_id for definition in definitions],
         )
-        deck_defaults = tuple(
-            deck.default_importance_tier
-            for deck in uow.decks.list_ancestors(user_id, note.deck_id)
-        )
         cards: list[CardView] = []
         for definition in definitions:
             card = uow.cards.get(user_id, definition.fsrs_card_id)
@@ -3156,7 +3127,6 @@ class ContentService:
             resolution = resolve_importance(
                 overrides.get(definition.fsrs_card_id),
                 note.importance,
-                deck_defaults,
             )
             cards.append(
                 CardView(
@@ -4410,17 +4380,6 @@ class ContentService:
 
     # -- importance --------------------------------------------------------
 
-    def _deck_chain_defaults(
-        self,
-        uow: ContentUnitOfWork,
-        user_id: UserId,
-        deck_id: UUID,
-    ) -> tuple[int | None, ...]:
-        return tuple(
-            deck.default_importance_tier
-            for deck in uow.decks.list_ancestors(user_id, deck_id)
-        )
-
     def _importance_label_map(
         self,
         uow: ContentUnitOfWork,
@@ -4452,7 +4411,6 @@ class ContentService:
         return resolve_importance(
             uow.importances.get_card(user_id, CardId(card_id)),
             note.importance,
-            self._deck_chain_defaults(uow, user_id, note.deck_id),
             labels=self._importance_label_map(uow, user_id),
         )
 
@@ -4465,7 +4423,6 @@ class ContentService:
         return resolve_importance(
             None,
             note.importance,
-            self._deck_chain_defaults(uow, user_id, note.deck_id),
             labels=self._importance_label_map(uow, user_id),
         )
 
@@ -4559,6 +4516,71 @@ class ContentService:
             )
             uow.commit()
             return resolution
+
+    def set_notes_importance(
+        self,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+        tier: int | None,
+    ) -> int:
+        """Set or clear the note tier for many notes; return the changed count.
+
+        Deduped IDs are validated once, every note must exist, and all writes
+        share one unit of work so the browser refresh coalesces.
+        """
+        value = _validate_importance_tier(tier)
+        wanted = tuple(dict.fromkeys(note_ids))
+        changed = 0
+        with self._uow() as uow:
+            notes = self._require_notes(uow, user_id, wanted)
+            for note in notes:
+                if note.importance == value:
+                    continue
+                if value is None:
+                    uow.importances.clear_note(user_id, note.id)
+                else:
+                    uow.importances.set_note(user_id, note.id, value)
+                changed += 1
+            uow.commit()
+        return changed
+
+    def set_cards_importance(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+        tier: int | None,
+    ) -> int:
+        """Set or clear the card override for many cards; return the changed count.
+
+        Deduped IDs are validated once, every card must be an active
+        definition owned by the user, and all writes share one unit of work so
+        the browser refresh coalesces.
+        """
+        value = _validate_importance_tier(tier)
+        wanted = tuple(dict.fromkeys(card_ids))
+        now = self._clock.now_utc()
+        changed = 0
+        with self._uow() as uow:
+            self._require_cards(uow, user_id, wanted)
+            current = uow.importances.get_many(
+                user_id,
+                [CardId(card_id) for card_id in wanted],
+            )
+            for card_id in wanted:
+                if current.get(CardId(card_id)) == value:
+                    continue
+                if value is None:
+                    uow.importances.clear_card(user_id, CardId(card_id))
+                else:
+                    uow.importances.set_card(
+                        user_id,
+                        CardId(card_id),
+                        value,
+                        now=now,
+                    )
+                changed += 1
+            uow.commit()
+        return changed
 
     def get_importance_labels(self, user_id: UserId) -> Sequence[ImportanceLabel]:
         with self._uow() as uow:

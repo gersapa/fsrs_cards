@@ -27,8 +27,8 @@ def test_default_labels_match_the_seeded_values() -> None:
     ]
 
 
-def test_card_override_wins_over_note_and_deck() -> None:
-    resolved = resolve_importance(card_tier=1, note_tier=2, deck_chain_defaults=[3])
+def test_card_override_wins_over_note() -> None:
+    resolved = resolve_importance(card_tier=1, note_tier=2)
 
     assert resolved == ImportanceResolution(
         tier=1,
@@ -39,31 +39,16 @@ def test_card_override_wins_over_note_and_deck() -> None:
     assert resolved.tier_letter == "a"
 
 
-def test_note_tier_wins_over_deck_and_default() -> None:
-    resolved = resolve_importance(card_tier=None, note_tier=2, deck_chain_defaults=[3])
+def test_note_tier_wins_over_default() -> None:
+    resolved = resolve_importance(card_tier=None, note_tier=2)
 
     assert (resolved.tier, resolved.source, resolved.value_tenths) == (2, "note", 50)
     assert resolved.label == "High-Yield"
     assert resolved.tier_letter == "b"
 
 
-def test_nearest_deck_ancestor_default_wins() -> None:
-    # Nearest-first: the card's deck has no default, its parent has tier b.
-    resolved = resolve_importance(
-        card_tier=None,
-        note_tier=None,
-        deck_chain_defaults=[None, 2, 1],
-    )
-
-    assert (resolved.tier, resolved.source, resolved.value_tenths) == (2, "deck", 50)
-
-
 def test_default_tier_when_nothing_resolves() -> None:
-    resolved = resolve_importance(
-        card_tier=None,
-        note_tier=None,
-        deck_chain_defaults=[None, None],
-    )
+    resolved = resolve_importance(card_tier=None, note_tier=None)
 
     assert resolved.tier == DEFAULT_TIER == 3
     assert resolved.source == "default"
@@ -80,23 +65,18 @@ def test_clearing_a_card_override_falls_back_to_the_note() -> None:
     assert cleared.tier == 3
 
 
-def test_clearing_a_note_override_falls_back_to_the_deck() -> None:
-    overridden = resolve_importance(
-        card_tier=None, note_tier=1, deck_chain_defaults=[2]
-    )
-    cleared = resolve_importance(
-        card_tier=None, note_tier=None, deck_chain_defaults=[2]
-    )
+def test_clearing_a_note_override_falls_back_to_c() -> None:
+    overridden = resolve_importance(card_tier=None, note_tier=1)
+    cleared = resolve_importance(card_tier=None, note_tier=None)
 
     assert (overridden.source, overridden.tier) == ("note", 1)
-    assert (cleared.source, cleared.tier) == ("deck", 2)
+    assert (cleared.source, cleared.tier) == ("default", 3)
 
 
 def test_sibling_cards_inherit_the_note_unless_overridden() -> None:
     resolved = resolve_importances(
         card_tiers=[None, 1, None],
         note_tier=2,
-        deck_chain_defaults=[3],
     )
 
     assert [item.source for item in resolved] == ["note", "card", "note"]
@@ -148,6 +128,11 @@ def test_validate_tenths_accepts_the_valid_range(value: int) -> None:
 def test_validate_tenths_rejects_out_of_range_values(value: int) -> None:
     with pytest.raises(ValueError):
         validate_tenths(value)
+
+
+def test_resolution_rejects_the_removed_deck_source() -> None:
+    with pytest.raises(ValueError, match="unknown importance source"):
+        ImportanceResolution(tier=1, source="deck", value_tenths=90, label="Vital")  # type: ignore[arg-type]
 
 
 def test_resolution_rejects_an_unknown_source() -> None:

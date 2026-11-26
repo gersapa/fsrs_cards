@@ -20,7 +20,7 @@ from .suggestion_settings import (
 )
 
 ImportanceTier = Literal["a", "b", "c"]
-ImportanceSource = Literal["card", "note", "deck", "default"]
+ImportanceSource = Literal["card", "note", "default"]
 
 
 def _validate_one_decimal(value: float) -> float:
@@ -64,7 +64,6 @@ class DeckCreateSchema(BaseModel):
     parent_id: UUID | None = None
     retention_override: float | None = Field(default=None, gt=0, lt=1)
     branch_importance: float = Field(default=5.0, ge=1.0, le=9.9)
-    default_importance_tier: ImportanceTier | None = None
     new_per_day: int | None = Field(default=None, ge=0)
     reviews_per_day: int | None = Field(default=None, ge=0)
     position: int | None = Field(default=None, ge=0)
@@ -81,7 +80,6 @@ class DeckUpdateSchema(BaseModel):
     parent_id: UUID | None = None
     retention_override: float | None = Field(default=None, gt=0, lt=1)
     branch_importance: float | None = Field(default=None, ge=1.0, le=9.9)
-    default_importance_tier: ImportanceTier | None = None
     new_per_day: int | None = Field(default=None, ge=0)
     reviews_per_day: int | None = Field(default=None, ge=0)
     position: int | None = Field(default=None, ge=0)
@@ -191,6 +189,20 @@ class ImportanceLabelsUpdateSchema(BaseModel):
 class ImportanceUpdateSchema(BaseModel):
     """Set an explicit tier, or send ``null`` to clear the override."""
 
+    tier: ImportanceTier | None
+
+
+class NoteImportanceBulkUpdateSchema(BaseModel):
+    """Apply one tier to many notes; ``null`` clears the note overrides."""
+
+    note_ids: list[UUID] = Field(min_length=1, max_length=500)
+    tier: ImportanceTier | None
+
+
+class CardImportanceBulkUpdateSchema(BaseModel):
+    """Apply one tier to many cards; ``null`` clears the card overrides."""
+
+    card_ids: list[UUID] = Field(min_length=1, max_length=500)
     tier: ImportanceTier | None
 
 
@@ -329,7 +341,6 @@ class DeckOut(BaseModel):
     preset_id: UUID
     retention_override: float | None
     branch_importance: float
-    default_importance_tier: ImportanceTier | None
     new_per_day: int | None
     reviews_per_day: int | None
     position: int

@@ -75,6 +75,8 @@ from .weighted import (
 
 _QUEUE_FETCH_LIMIT = 10_000
 
+ReviewStreamMode = Literal["standard", "forced", "cram"]
+
 
 @dataclass(frozen=True, slots=True)
 class _PlanInputs:
@@ -261,8 +263,7 @@ class SessionService:
         """Resolve each card's tier and ordering value in one open unit of work.
 
         The three label values are loaded once; resolution then follows the
-        content precedence: explicit card tier > note tier > nearest deck
-        default > c.
+        content precedence: explicit card tier > note tier > c.
         """
         wanted = tuple(dict.fromkeys(CardId(card_id) for card_id in card_ids))
         if not wanted:
@@ -281,21 +282,7 @@ class SessionService:
                 tuple({definition.note_id for definition in definitions}),
             )
         }
-        decks = {deck.id: deck for deck in uow.decks.list_for_user(user_id)}
         card_tiers = uow.importances.get_many(user_id, wanted)
-
-        def deck_chain(deck_id: UUID) -> tuple[int | None, ...]:
-            values: list[int | None] = []
-            current: UUID | None = deck_id
-            seen: set[UUID] = set()
-            while current is not None and current not in seen:
-                seen.add(current)
-                deck = decks.get(current)
-                if deck is None:
-                    break
-                values.append(deck.default_importance_tier)
-                current = deck.parent_id
-            return tuple(values)
 
         resolutions: dict[UUID, ImportanceResolution] = {}
         for definition in definitions:
@@ -303,10 +290,9 @@ class SessionService:
             resolutions[definition.fsrs_card_id] = resolve_importance(
                 card_tiers.get(definition.fsrs_card_id),
                 None if note is None else note.importance,
-                deck_chain(note.deck_id) if note is not None else (),
                 labels=labels,
             )
-        fallback = resolve_importance(None, None, (), labels=labels)
+        fallback = resolve_importance(None, None, labels=labels)
         for card_id in wanted:
             resolutions.setdefault(card_id, fallback)
         return resolutions
@@ -551,28 +537,152 @@ class SessionService:
         settings: SessionSettings,
         *,
         now: datetime,
+        mode: ReviewStreamMode = "standard",
     ) -> tuple[list[QueueCandidate], StudyDay]:
-        """Compose the due candidates for the sessionless review stream."""
+        """Compose the sessionless review stream for one ad-hoc mode."""
         inputs = self._plan_inputs(user_id, scope)
         with self._uow() as uow:
             user_settings = uow.settings.get(user_id)
             if user_settings is None:
                 raise SessionNotActive("user settings are missing")
-            day = user_settings.calendar.study_day(now)
-            candidates = self._due_candidates(
-                uow,
-                user_id,
-                scope,
-                settings,
-                now=now,
-                day=day,
-                review_due_before=_review_due_before(
-                    user_settings.calendar,
-                    day,
-                ),
-                inputs=inputs,
-            )
+            calendar = user_settings.calendar
+            day = calendar.study_day(now)
+            review_due_before = _review_due_before(calendar, day)
+            if mode == "forced":
+                candidates = self._forced_candidates(
+                    uow,
+                    user_id,
+                    scope,
+                    now=now,
+                    day=day,
+                    review_due_before=review_due_before,
+                    inputs=inputs,
+                    calendar=calendar,
+                )
+            elif mode == "cram":
+                candidates = self._cram_candidates(
+                    uow,
+                    user_id,
+                    scope,
+                    inputs=inputs,
+                )
+            else:
+                candidates = self._due_candidates(
+                    uow,
+                    user_id,
+                    scope,
+                    settings,
+                    now=now,
+                    day=day,
+                    review_due_before=review_due_before,
+                    inputs=inputs,
+                )
         return candidates, day
+
+    def _forced_candidates(
+        self,
+        uow: SessionUnitOfWork,
+        user_id: UserId,
+        scope: SessionScope,
+        *,
+        now: datetime,
+        day: StudyDay,
+        review_due_before: datetime,
+        inputs: _PlanInputs,
+        calendar: StudyCalendar,
+    ) -> list[QueueCandidate]:
+        """All due/overdue reviews, all new, and every learning card not
+        reviewed today, with no daily limits."""
+        if not inputs.card_ids:
+            return []
+        picked: list[
+            tuple[Card, Literal["learning", "review", "new"]]
+        ] = []
+        for card in uow.session_cards.get_many(
+            user_id,
+            tuple(inputs.card_ids),
+        ):
+            if card.id in inputs.excluded_ids:
+                continue
+            if card.state in (State.LEARNING, State.RELEARNING):
+                if (
+                    card.due <= now
+                    or card.last_review is None
+                    or calendar.study_day(card.last_review) != day
+                ):
+                    picked.append((card, "learning"))
+            elif card.state is State.REVIEW:
+                if card.due <= review_due_before:
+                    picked.append((card, "review"))
+            elif card.state is State.NEW and scope.include_new:
+                picked.append((card, "new"))
+        return self._candidates_from_picked(
+            uow,
+            user_id,
+            picked[:_QUEUE_FETCH_LIMIT],
+            inputs,
+        )
+
+    def _cram_candidates(
+        self,
+        uow: SessionUnitOfWork,
+        user_id: UserId,
+        scope: SessionScope,
+        *,
+        inputs: _PlanInputs,
+    ) -> list[QueueCandidate]:
+        """Every active card in scope, regardless of due or reviewed today."""
+        if not inputs.card_ids:
+            return []
+        allowed = {State.LEARNING, State.RELEARNING, State.REVIEW}
+        if scope.include_new:
+            allowed.add(State.NEW)
+        picked: list[
+            tuple[Card, Literal["learning", "review", "new"]]
+        ] = []
+        for card in uow.session_cards.get_many(
+            user_id,
+            tuple(inputs.card_ids),
+        ):
+            if card.id in inputs.excluded_ids or card.state not in allowed:
+                continue
+            category: Literal["learning", "review", "new"] = (
+                "new"
+                if card.state is State.NEW
+                else "learning"
+                if card.state in (State.LEARNING, State.RELEARNING)
+                else "review"
+            )
+            picked.append((card, category))
+        return self._candidates_from_picked(
+            uow,
+            user_id,
+            picked[:_QUEUE_FETCH_LIMIT],
+            inputs,
+        )
+
+    def _candidates_from_picked(
+        self,
+        uow: SessionUnitOfWork,
+        user_id: UserId,
+        picked: Sequence[tuple[Card, Literal["learning", "review", "new"]]],
+        inputs: _PlanInputs,
+    ) -> list[QueueCandidate]:
+        importances = self._resolve_importances(
+            uow,
+            user_id,
+            [card.id for card, _category in picked],
+        )
+        candidates = [
+            QueueCandidate(
+                card=card,
+                category=category,
+                importance_tier=importances[card.id].tier,
+                importance_value=importances[card.id].value_tenths,
+            )
+            for card, category in picked
+        ]
+        return _with_importance_values(candidates, inputs.branch_importance)
 
     def stream_queue(
         self,
@@ -580,6 +690,7 @@ class SessionService:
         scope: SessionScope,
         *,
         now: datetime | None = None,
+        mode: ReviewStreamMode = "standard",
     ) -> ReviewStream:
         """Build the read-only review stream without creating a session."""
         as_of = now or self._clock.now_utc()
@@ -589,6 +700,7 @@ class SessionService:
             scope,
             settings,
             now=as_of,
+            mode=mode,
         )
         ordered = order_candidates(
             candidates,

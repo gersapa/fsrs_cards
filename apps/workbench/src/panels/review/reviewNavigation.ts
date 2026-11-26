@@ -3,7 +3,8 @@
  *
  * The panel shows a summary first, then the card. Escape on the question side
  * returns to the summary; Escape on the answer side returns to the question
- * side. Escape on the summary, over an overlay, or after a grade does nothing.
+ * side; Escape after a grade returns to the summary without cancelling the
+ * grade. Escape on the summary or over an overlay does nothing.
  */
 
 export type ReviewView = "summary" | "card";
@@ -13,7 +14,7 @@ export type ReviewEscapeAction = "summary" | "cancel" | "none";
 export interface EscapeContext {
   /** A menu, dialog, or floating window is open and owns Escape. */
   overlayOpen: boolean;
-  /** A grade is written and waiting on Next card; Escape must not restart it. */
+  /** A grade is written and waiting on Next card; Escape leaves it for the summary. */
   paused: boolean;
   /** The answer side is showing. */
   revealed: boolean;
@@ -22,14 +23,18 @@ export interface EscapeContext {
 /**
  * What Escape does in the current view. The question side goes back to the
  * pre-flight summary; the answer side cancels the repetition and returns to the
- * question side. Overlays and the graded pause keep the key.
+ * question side; the graded pause leaves the written grade alone and goes back
+ * to the summary. Overlays and the summary keep the key.
  */
 export function escapeActionFor(
   view: ReviewView,
   context: EscapeContext,
 ): ReviewEscapeAction {
-  if (view !== "card" || context.overlayOpen || context.paused) {
+  if (view !== "card" || context.overlayOpen) {
     return "none";
+  }
+  if (context.paused) {
+    return "summary";
   }
   return context.revealed ? "cancel" : "summary";
 }

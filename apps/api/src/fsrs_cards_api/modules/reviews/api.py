@@ -13,6 +13,8 @@ from fsrs_cards_api.modules.reviews.models import SubmitReviewCommand
 from fsrs_cards_api.modules.reviews.presentation_service import PresentationService
 from fsrs_cards_api.modules.reviews.schemas import (
     AnswerPresentationSchema,
+    CramGradeOut,
+    CramGradeSchema,
     HistoryRescheduleOut,
     HistoryRescheduleSchema,
     PresentationOut,
@@ -23,6 +25,7 @@ from fsrs_cards_api.modules.reviews.schemas import (
     SubmitReviewOut,
     SubmitReviewSchema,
     UndoReviewOut,
+    cram_grade_out,
     history_reschedule_out,
     presentation_out,
     preview_out,
@@ -111,9 +114,29 @@ def submit_review(
             duration_ms=payload.duration_ms,
             review_log_id=payload.review_log_id,
             presentation_id=payload.presentation_id,
+            bypass_limits=payload.bypass_limits,
         ),
     )
     return submit_review_out(submission.result, submission.state)
+
+
+@router.post("/reviews/cram", response_model=CramGradeOut)
+def cram_review(
+    payload: CramGradeSchema,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> CramGradeOut:
+    """Grade a Cram card; only the first grade of the study day schedules."""
+    return cram_grade_out(
+        service.submit_cram(
+            user,
+            card_id=payload.card_id,
+            rating=payload.rating,
+            duration_ms=payload.duration_ms,
+            presentation_id=payload.presentation_id,
+            review_log_id=payload.review_log_id,
+        )
+    )
 
 
 @router.post("/reviews/{log_id}/undo", response_model=UndoReviewOut)

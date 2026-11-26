@@ -9,25 +9,46 @@ date: "2026-11-23"
 
 ## Current work — Importance tiers and optional optimizer improvements
 
+- **2026-11-26 — Escape after a grade returns to the summary (ADR 0207).** During the
+  graded pause, Escape applies the held queue exactly as **Next card** does and opens
+  the summary; the grade stays written, and the last card now ends on the summary
+  instead of an inert Escape. The summary's Next card opens the following front, and
+  Focus/Theater still back out one step per Escape. Record:
+  [2026-11-26-escape-after-grade-summary](slices/2026-11-26-escape-after-grade-summary.md).
+
+- **2026-11-26 — Review grading-button styles.** Settings → Appearance → **Grading
+  buttons** offers **Tinted fill**, **Soft wash** (default), and **Tinted outline**. The
+  choice is one profile-local value, independent of the color theme; fixed Again/Hard/
+  Good/Easy hues mix with the active theme surfaces, labels and intervals are centered,
+  and the settings section previews each style with four chips. Record:
+  [2026-11-26-review-grading-styles](slices/2026-11-26-review-grading-styles.md).
+
 - **2026-11-25 — Review action bar and card-copy shortcut.** One fixed Review action slot
   holds **Next card** on the summary and graded pause, **Show answer** on the front, or the
-  four ratings on the answer side. The rating row is centered and capped at four 100px
-  buttons; the single button matches the row's width and 56px height, and the flag/menu
+  four ratings on the answer side. The rating row is centered and capped at four 120px
+  buttons; the single button matches the row's width and 45px height, and the flag/menu
   controls sit beside it. Summary **Space/Enter** starts the queue, leaving Focus/Theater
   restores Escape, and **Ctrl+Alt+C** selects and copies the clicked card side. Record:
   [2026-11-25-review-action-bar](slices/2026-11-25-review-action-bar.md).
 
-- **2026-11-24 — Importance tiers replacing card priority (ADR 0202, schema 55).** Card
+- **2026-11-24 — Importance tiers replacing card priority (ADR 0205, schema 55; deck
+  default removed by ADR 0206, schema 57).** Card
   priority 1–5 is replaced by three global, editable importance tiers — **a** Vital (9.0),
   **b** High-Yield (5.0), **c** Testable (2.0) — resolved as explicit card tier > explicit
-  note tier > nearest deck/subdeck default tier > c. `decks.priority_weight` is renamed
+  note tier > c. The deck/subtree default tier introduced by the original slice was removed;
+  there is no `deck` importance source. `decks.priority_weight` is renamed
   `branch_importance_tenths` (1–99, default 50), composing with the card value as
-  `value × branch / 50` only in single-deck scopes. Ordering/allocation only: due,
+  `value × branch / 50` only in single-deck scopes. Note defaults and card overrides remain,
+  and the Browser bulk menu offers **Set note importance** (all sibling cards inherit) and
+  **Set card importance** (selected cards override, the direct/default action).
+  Ordering/allocation only: due,
   stability, difficulty, retention, intervals, daily limits, review logs, and FSRS
   parameters are untouched. The API exchanges tier letters while storage uses 1–3;
   migration `0057_importance_tiers` resets old card priorities to c and maps branch
-  importance 0→1/100→99. Formats move to v3 (`.fsz`/`.fszd`, library JSON, `.fszc`) with
-  v1/v2 read-reset and a reported count. The app-facing exam-plan action field becomes
+  importance 0→1/100→99; migration `0059_remove_deck_default_importance` drops
+  `decks.default_importance_tier`. Formats stay v3 (`.fsz`/`.fszd`, library JSON, `.fszc`)
+  with v1/v2 read-reset and a reported count; export omits the retired deck field and
+  import ignores it. The app-facing exam-plan action field becomes
   `plan_order`; the read-only optimizer keeps `priority`/`user_priority` and receives the
   resolved tier as scope metadata. No sibling repository change. Record:
   [2026-11-24-importance-tiers](slices/2026-11-24-importance-tiers.md). Sibling handoffs:

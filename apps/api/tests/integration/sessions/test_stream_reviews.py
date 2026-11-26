@@ -108,6 +108,7 @@ def _submit(
     rating: int = 3,
     review_log_id: UUID | None = None,
     presentation_id: UUID | None = None,
+    bypass_limits: bool = False,
 ):
     return reviews.submit(
         user,  # type: ignore[arg-type]
@@ -117,6 +118,7 @@ def _submit(
             rating=rating,
             review_log_id=review_log_id,
             presentation_id=presentation_id,
+            bypass_limits=bypass_limits,
         ),
     )
 
@@ -210,6 +212,9 @@ def test_sessionless_review_enforces_the_daily_limit(
     _submit(reviews, user, first_id)
     with pytest.raises(DailyLimitExceeded):
         _submit(reviews, user, second_id)
+    # Forced review: the same card is accepted with the claim bypass.
+    forced = _submit(reviews, user, second_id, bypass_limits=True)
+    assert forced.state is None
 
 
 def test_sessionless_presentation_links_to_the_review(

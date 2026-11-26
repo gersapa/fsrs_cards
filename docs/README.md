@@ -63,7 +63,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 204 accepted records, numbered 0001–0203.
+- [ADR index](decisions/README.md) — 207 accepted records, numbered 0001–0207.
 
 ## Online help
 
@@ -96,6 +96,9 @@ authority.
 
 ## Slice records
 
+- [Review grading-button styles](tasks/slices/2026-11-26-review-grading-styles.md) — Settings → Appearance offers Tinted fill, Soft wash (default), and Tinted outline for the Review grading buttons; the choice is profile-local and independent of the theme.
+- [Promote the current note types to built-in formats](tasks/slices/2026-11-26-promote-builtin-note-types.md) — The active library's Basic family, Uworld family, custom helper Basic, and modified Multiple Choice become the shared built-in defaults; user copies are left intact.
+- [Escape after a grade returns to the Review summary](tasks/slices/2026-11-26-escape-after-grade-summary.md) — Escape during the graded pause applies the held queue and opens the summary, including after the last card, and the summary's Next card advances.
 - [Review action bar and card-copy shortcut](tasks/slices/2026-11-25-review-action-bar.md) — One fixed Review action slot holds Next card, Show answer, or the four ratings; summary Enter/Space starts, and Ctrl+Alt+C copies the clicked card side.
 - [Default card face alignment](tasks/slices/2026-11-25-card-face-alignment.md) — No-CSS card faces start left aligned with a shared front/back first-line origin across the template editor, Review, and the editor previews; template CSS still overrides.
 - [Added study-day columns](tasks/slices/2026-11-25-added-study-day-columns.md) — Show created_day/updated_day in the Added and Edited Browse columns and card facts so the displayed date matches the date filter.
@@ -103,7 +106,7 @@ authority.
 - [Review Focus and Theater modes](tasks/slices/2026-11-24-review-presentation-modes.md) — Add session-only Focus and Theater modes to Review: a fixed full-window surface or a centered, movable, resizable borderless window over a configurable scrim, with F/T and palette activation.
 - [Live optimizer queue refresh](tasks/slices/2026-11-24-live-optimizer-replan.md) — Refresh an active Exam optimized queue in place from a plan built off the session's budget anchor, with opt-in attempt and age triggers and no budget reset.
 - [Review bury shortcut and the keyboard shortcuts pane](tasks/slices/2026-11-24-keyboard-shortcuts-pane.md) — Bind Alt+B to bury the current review card and add a Settings → Keyboard shortcuts pane grouping active keys and the unassigned menu actions.
-- [Importance tiers](tasks/slices/2026-11-24-importance-tiers.md) — Replace card priority 1–5 with global importance tiers a/b/c, note and deck defaults, per-card overrides, a renamed branch importance, and format v3, without changing scheduling.
+- [Importance tiers](tasks/slices/2026-11-24-importance-tiers.md) — Replace card priority 1–5 with global importance tiers a/b/c, note defaults and per-card overrides, a renamed branch importance, and format v3, without changing scheduling.
 - [Greedy v2 grade model and last_rating snapshot](tasks/slices/2026-11-24-greedy-v2-last-rating-repin.md) — Pass the selected grade model to both engines, populate learning cards' latest rating, remove the greedy-ignores-personalization warning, and pin the optimizer at the greedy_v2 release.
 - [Exam planner revision calendar](tasks/slices/2026-11-24-exam-planner-calendar.md) — Define the planner window with a revision start date and exam date, paint off days on a heatmap, expand weekday and day caps into a complete map, and cap the horizon at twelve months.
 - [Escape on the question side returns to the Review summary](tasks/slices/2026-11-24-escape-front-to-summary.md) — Review Escape now follows the summary/card hierarchy: the question side returns to the pre-flight summary, the answer side cancels to the question side, and the summary/graded pause ignore it.

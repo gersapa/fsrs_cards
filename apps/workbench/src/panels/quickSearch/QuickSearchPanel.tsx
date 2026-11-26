@@ -23,6 +23,7 @@ import {
   subscribeHoverPreviewOwner,
 } from "../../shell/hoverPreviewOwner";
 import { ownerWindowOf } from "../../shell/portalTarget";
+import type { AdHocReviewMode } from "../../shell/adHocReview";
 import { useServices } from "../../shell/PanelServicesContext";
 import { SearchFields } from "../../shell/SearchFields";
 import {
@@ -491,7 +492,7 @@ export function QuickSearchPanel(_props: PanelProps) {
     }
     if (event.key === "Enter") {
       event.preventDefault();
-      void reviewSelection();
+      void reviewSelection(event.shiftKey ? "forced" : "standard");
       return;
     }
     if (event.key === "Escape") {
@@ -523,7 +524,7 @@ export function QuickSearchPanel(_props: PanelProps) {
     });
   }
 
-  async function reviewSelection() {
+  async function reviewSelection(mode: AdHocReviewMode) {
     if (busy) {
       return;
     }
@@ -557,12 +558,11 @@ export function QuickSearchPanel(_props: PanelProps) {
         setError("No cards found for the selected results.");
         return;
       }
-      const state = await client.startSession({
-        filtered: true,
-        allow_ahead: false,
-        start_ahead: false,
-        ahead_horizon_days: 1,
-        ahead_target_count: null,
+      events.emit("review.adHocRequested", {
+        mode,
+        label: `${cardIds.length} Quick Search card${
+          cardIds.length === 1 ? "" : "s"
+        }`,
         scope: {
           deck_ids: [],
           include_subdecks: false,
@@ -571,9 +571,6 @@ export function QuickSearchPanel(_props: PanelProps) {
           card_ids: cardIds,
           include_new: true,
         },
-      });
-      events.emit("session.started", {
-        sessionId: state.session.session_id,
       });
     } catch (caught) {
       const message =
@@ -798,10 +795,32 @@ export function QuickSearchPanel(_props: PanelProps) {
                 className={styles.contextMenuItem}
                 onClick={() => {
                   setMenu(null);
-                  void reviewSelection();
+                  void reviewSelection("standard");
                 }}
               >
-                Review
+                Review now (standard)
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.contextMenuItem}
+                onClick={() => {
+                  setMenu(null);
+                  void reviewSelection("forced");
+                }}
+              >
+                Forced review
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.contextMenuItem}
+                onClick={() => {
+                  setMenu(null);
+                  void reviewSelection("cram");
+                }}
+              >
+                Cram (practice)
               </button>
             </div>,
             document.body,

@@ -12,9 +12,10 @@ from fsrs_core.domain.dto import (
     StatsSummary,
 )
 from fsrs_core.domain.review_log import ReviewLog
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from fsrs_cards_api.modules.reviews.models import (
+    CramSubmission,
     HistoryRescheduleItem,
     PresentationView,
     ReviewUndo,
@@ -35,6 +36,13 @@ class SubmitReviewSchema(BaseModel):
     duration_ms: int | None = Field(default=None, ge=0)
     review_log_id: UUID | None = None
     presentation_id: UUID | None = None
+    bypass_limits: bool = False
+
+    @model_validator(mode="after")
+    def _bypass_requires_sessionless(self) -> SubmitReviewSchema:
+        if self.bypass_limits and self.session_id is not None:
+            raise ValueError("bypass_limits requires a sessionless review")
+        return self
 
 
 class ServePresentationSchema(BaseModel):
@@ -130,6 +138,21 @@ class PreviewOut(BaseModel):
     retention_source: str
     retrievability: float
     outcomes: list[PreviewOutcomeOut]
+
+
+class CramGradeSchema(BaseModel):
+    card_id: UUID
+    rating: int = Field(ge=1, le=4)
+    duration_ms: int | None = Field(default=None, ge=0)
+    presentation_id: UUID | None = None
+    review_log_id: UUID | None = None
+
+
+class CramGradeOut(BaseModel):
+    scheduled: bool
+    review: ReviewLogOut | None
+    card: ReviewCardOut
+    preview: PreviewOutcomeOut | None
 
 
 class RetentionOut(BaseModel):
@@ -279,6 +302,42 @@ def submit_review_out(
         ),
         session=(
             session_state_out(session_state) if session_state is not None else None
+        ),
+    )
+
+
+def cram_grade_out(submission: CramSubmission) -> CramGradeOut:
+    card = submission.card
+    return CramGradeOut(
+        scheduled=submission.scheduled,
+        review=(
+            review_log_out(submission.result.log)
+            if submission.result is not None
+            else None
+        ),
+        card=ReviewCardOut(
+            card_id=card.id,
+            state=int(card.state),
+            due=card.due,
+            version=card.version,
+            reps=card.reps,
+            lapses=card.lapses,
+            stability=card.stability,
+            difficulty=card.difficulty,
+        ),
+        preview=(
+            PreviewOutcomeOut(
+                rating=submission.rating,
+                state_after=int(submission.preview.state_after),
+                step_after=submission.preview.step_after,
+                due=submission.preview.due_raw,
+                interval_days=submission.preview.interval_days,
+                interval_seconds=submission.preview.interval_seconds,
+                stability_after=submission.preview.stability_after,
+                difficulty_after=submission.preview.difficulty_after,
+            )
+            if submission.preview is not None
+            else None
         ),
     )
 

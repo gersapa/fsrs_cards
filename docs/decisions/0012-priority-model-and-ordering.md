@@ -9,7 +9,7 @@ date: "2026-10-31"
 
 - **Status:** Accepted
 - **Date:** 2026-10-31
-- **Amended by:** ADR 0172 (exam planning retired); ADR 0202 (importance tiers replace
+- **Amended by:** ADR 0172 (exam planning retired); ADR 0205 (importance tiers replace
   card priority and revise the ordering keys).
 
 ## Context

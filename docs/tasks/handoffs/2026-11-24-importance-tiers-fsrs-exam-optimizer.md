@@ -10,8 +10,10 @@ date: "2026-11-24"
 ## What changed in the app
 
 - Card priority 1–5 is replaced by three app-owned importance tiers: **a = Vital (9.0)**,
-  **b = High-Yield (5.0)**, **c = Testable (2.0)**. Resolution is card tier > note tier >
-  nearest deck/subdeck default tier > c.
+  **b = High-Yield (5.0)**, **c = Testable (2.0)**. Resolution is card tier > note tier > c;
+  the deck/subtree default tier was removed (ADR 0206).
+- The Browser bulk menu sets note importance (all sibling cards inherit) or card
+  importance (selected cards override, the default action); that is app UI only.
 - `decks.priority_weight` is renamed `decks.branch_importance_tenths` (10–99 tenths,
   i.e. 1.0–9.9,
   default 50). It composes with the card value only in single-deck scopes; multi-deck and

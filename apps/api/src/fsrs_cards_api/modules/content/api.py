@@ -56,6 +56,7 @@ from fsrs_cards_api.modules.content.schemas import (
     CardFlagOut,
     CardFlagRestoreSchema,
     CardFlagUpdateSchema,
+    CardImportanceBulkUpdateSchema,
     CardImportanceOut,
     CardOut,
     CardRescheduleContextOut,
@@ -88,6 +89,7 @@ from fsrs_cards_api.modules.content.schemas import (
     NoteDeckBulkUpdateSchema,
     NoteDeckChangeOut,
     NoteDeckRestoreSchema,
+    NoteImportanceBulkUpdateSchema,
     NoteImportanceOut,
     NoteMarkedUpdateSchema,
     NoteOptionOut,
@@ -163,11 +165,6 @@ def _deck_out(deck: Deck) -> DeckOut:
         preset_id=deck.preset_id,
         retention_override=deck.retention_override,
         branch_importance=_decimal(deck.branch_importance_tenths),
-        default_importance_tier=(
-            None
-            if deck.default_importance_tier is None
-            else _tier_letter(deck.default_importance_tier)
-        ),
         new_per_day=deck.new_per_day,
         reviews_per_day=deck.reviews_per_day,
         position=deck.position,
@@ -681,7 +678,6 @@ def create_deck(
         parent_id=payload.parent_id,
         retention_override=payload.retention_override,
         branch_importance_tenths=_tenths(payload.branch_importance),
-        default_importance_tier=_tier_int(payload.default_importance_tier),
         new_per_day=payload.new_per_day,
         reviews_per_day=payload.reviews_per_day,
         position=payload.position,
@@ -709,10 +705,6 @@ def update_deck(
             None
             if payload.branch_importance is None
             else _tenths(payload.branch_importance)
-        ),
-        default_importance_tier=_tier_int(payload.default_importance_tier),
-        change_default_importance_tier=(
-            "default_importance_tier" in payload.model_fields_set
         ),
         new_per_day=payload.new_per_day,
         change_new_per_day="new_per_day" in payload.model_fields_set,
@@ -1321,6 +1313,36 @@ def remove_tags_from_notes(
         notes=service.remove_tags_from_notes(
             user,
             [(item.note_id, item.tags) for item in payload.items],
+        ),
+    )
+
+
+@router.post("/cards/bulk/importance", response_model=CardBulkUpdateOut)
+def set_cards_importance(
+    payload: CardImportanceBulkUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> CardBulkUpdateOut:
+    return CardBulkUpdateOut(
+        cards=service.set_cards_importance(
+            user,
+            payload.card_ids,
+            _tier_int(payload.tier),
+        ),
+    )
+
+
+@router.post("/notes/bulk/importance", response_model=NoteBulkUpdateOut)
+def set_notes_importance(
+    payload: NoteImportanceBulkUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteBulkUpdateOut:
+    return NoteBulkUpdateOut(
+        notes=service.set_notes_importance(
+            user,
+            payload.note_ids,
+            _tier_int(payload.tier),
         ),
     )
 

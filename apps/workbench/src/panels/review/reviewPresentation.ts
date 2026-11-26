@@ -31,7 +31,7 @@ export function togglePresentation(
 
 /**
  * Escape inside a presentation mode follows the same card hierarchy as ADR
- * 0199, then uses the summary's otherwise-idle Escape to leave the mode.
+ * 0207, then uses the summary's otherwise-idle Escape to leave the mode.
  */
 export function presentationEscapeActionFor(
   view: ReviewView,

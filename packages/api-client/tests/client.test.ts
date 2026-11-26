@@ -583,6 +583,73 @@ describe("createFsrsCardsClient", () => {
     );
   });
 
+  it("posts an ad-hoc queue and a cram grade", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({}), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.getAdHocReviewQueue({
+      mode: "forced",
+      scope: { card_ids: ["card-1"], include_new: true, include_subdecks: true },
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/review/queue",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          mode: "forced",
+          scope: { card_ids: ["card-1"], include_new: true, include_subdecks: true },
+        }),
+      }),
+    );
+
+    await client.gradeCram({ card_id: "card-1", rating: 3 });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/v1/reviews/cram",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ card_id: "card-1", rating: 3 }),
+      }),
+    );
+  });
+
+  it("sends the forced-review limit bypass", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({}), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.submitReview({
+      session_id: null,
+      card_id: "card-1",
+      rating: 3,
+      bypass_limits: true,
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/reviews",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          session_id: null,
+          card_id: "card-1",
+          rating: 3,
+          bypass_limits: true,
+        }),
+      }),
+    );
+  });
+
   it("submits a review and serves a presentation without a session", async () => {
     const fetchMock = vi.fn(async () =>
       new Response(JSON.stringify({}), {
@@ -1960,6 +2027,46 @@ describe("bulk card action methods", () => {
         body: JSON.stringify({
           items: [{ note_id: "note-1", tags: ["basic"] }],
         }),
+      }),
+    );
+  });
+
+  it("posts bulk note and card importance", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ notes: 2, cards: 3 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.bulkSetNoteImportance({
+      note_ids: ["note-1", "note-2"],
+      tier: "a",
+    });
+    await client.bulkSetCardImportance({ card_ids: ["card-1"], tier: null });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "http://127.0.0.1:8000/v1/notes/bulk/importance",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          note_ids: ["note-1", "note-2"],
+          tier: "a",
+        }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://127.0.0.1:8000/v1/cards/bulk/importance",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ card_ids: ["card-1"], tier: null }),
       }),
     );
   });

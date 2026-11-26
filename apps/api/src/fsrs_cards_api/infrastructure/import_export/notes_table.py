@@ -94,26 +94,8 @@ def _deck_data(
     return {deck_id: path_for(deck_id) for deck_id in deck_ids}, by_id
 
 
-def _default_chain(by_id: Mapping[UUID, Any], deck_id: UUID) -> list[int | None]:
-    chain: list[int | None] = []
-    seen: set[UUID] = set()
-    current: UUID | None = deck_id
-    while current is not None and current not in seen:
-        deck = by_id.get(current)
-        if deck is None:
-            break
-        chain.append(deck.default_importance_tier)
-        seen.add(current)
-        current = deck.parent_id
-    return chain
-
-
-def _importance_letter(note: Any, by_id: Mapping[UUID, Any]) -> str:
-    resolution = resolve_importance(
-        None,
-        note.importance,
-        _default_chain(by_id, note.deck_id),
-    )
+def _importance_letter(note: Any) -> str:
+    resolution = resolve_importance(None, note.importance)
     return resolution.tier_letter
 
 
@@ -210,7 +192,7 @@ def export_notes_table(
         width = min(width, _MAX_FIELD_COLUMNS)
         field_names = [f"Field {index + 1}" for index in range(width)]
 
-    deck_map, decks_by_id = _deck_data(
+    deck_map, _decks_by_id = _deck_data(
         session, user_id, {row["deck_id"] for row in note_rows}
     )
 
@@ -404,7 +386,7 @@ def export_notes_table(
         if include_guid:
             values.append(note.guid)
         if include_importance:
-            values.append(_importance_letter(note, decks_by_id))
+            values.append(_importance_letter(note))
         if include_retention:
             values.append(_retention(note_cards))
         writer.writerow(values)

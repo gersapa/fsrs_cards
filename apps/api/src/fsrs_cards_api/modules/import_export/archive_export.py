@@ -807,7 +807,6 @@ def _deck_rows(
             data["preset_id"] = fresh_plan.preset_id
             data["retention_override"] = None
             data["branch_importance_tenths"] = 50
-            data["default_importance_tier"] = None
         yield data
 
 

@@ -3,10 +3,10 @@
 Importance is ordering/allocation metadata only: it never changes due dates,
 intervals, retention, daily limits, review logs, or FSRS parameters.
 
-Resolution precedence is explicit card tier > explicit note tier > the nearest
-deck/subdeck default tier > tier c (3). Tiers are stored as integers 1-3; the
-API exchanges the letters ``a``/``b``/``c``. The numeric ordering value and
-label come from the user's global ``importance_labels`` rows.
+Resolution precedence is explicit card tier > explicit note tier > tier c (3).
+Tiers are stored as integers 1-3; the API exchanges the letters ``a``/``b``/``c``.
+The numeric ordering value and label come from the user's global
+``importance_labels`` rows.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from typing import Literal
 from .models import ImportanceLabel
 
 Tier = Literal["a", "b", "c"]
-ImportanceSource = Literal["card", "note", "deck", "default"]
+ImportanceSource = Literal["card", "note", "default"]
 
 TIER_TO_INT: dict[Tier, int] = {"a": 1, "b": 2, "c": 3}
 INT_TO_TIER: dict[int, Tier] = {1: "a", 2: "b", 3: "c"}
@@ -78,7 +78,7 @@ class ImportanceResolution:
     def __post_init__(self) -> None:
         validate_tier(self.tier)
         validate_tenths(self.value_tenths)
-        if self.source not in ("card", "note", "deck", "default"):
+        if self.source not in ("card", "note", "default"):
             raise ValueError(f"unknown importance source: {self.source!r}")
 
     @property
@@ -100,15 +100,10 @@ def _label_for(
 def resolve_importance(
     card_tier: int | None,
     note_tier: int | None,
-    deck_chain_defaults: Sequence[int | None] = (),
     *,
     labels: Mapping[int, ImportanceLabel] | None = None,
 ) -> ImportanceResolution:
-    """Resolve one card's importance.
-
-    ``deck_chain_defaults`` is ordered nearest-first (the card's own deck, then
-    each ancestor), matching ``DeckRepository.list_ancestors``.
-    """
+    """Resolve one card's importance: card override > note tier > c."""
     if card_tier is not None:
         tier = validate_tier(card_tier)
         source: ImportanceSource = "card"
@@ -118,11 +113,6 @@ def resolve_importance(
     else:
         tier = DEFAULT_TIER
         source = "default"
-        for default_tier in deck_chain_defaults:
-            if default_tier is not None:
-                tier = validate_tier(default_tier)
-                source = "deck"
-                break
 
     label = _label_for(tier, labels)
     return ImportanceResolution(
@@ -136,20 +126,18 @@ def resolve_importance(
 def resolve_importances(
     card_tiers: Sequence[int | None],
     note_tier: int | None,
-    deck_chain_defaults: Sequence[int | None] = (),
     *,
     labels: Mapping[int, ImportanceLabel] | None = None,
 ) -> tuple[ImportanceResolution, ...]:
     """Resolve the sibling cards of one note, preserving input order.
 
-    All siblings share the note tier and deck chain; each may carry its own
-    card override, which always wins.
+    All siblings share the note tier; each may carry its own card override,
+    which always wins.
     """
     return tuple(
         resolve_importance(
             card_tier,
             note_tier,
-            deck_chain_defaults,
             labels=labels,
         )
         for card_tier in card_tiers

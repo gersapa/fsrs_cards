@@ -1,0 +1,63 @@
+/*
+ * Fixed Again/Hard/Good/Easy hues. The style classes mix them with the active
+ * theme surfaces, so the profile choice is independent of the color theme.
+ */
+.grading [data-rating="1"] {
+  --rating: #c96b6f;
+}
+
+.grading [data-rating="2"] {
+  --rating: #c98a4e;
+}
+
+.grading [data-rating="3"] {
+  --rating: #8fbf7a;
+}
+
+.grading [data-rating="4"] {
+  --rating: #4f7f58;
+}
+
+.tint [data-rating],
+.wash [data-rating],
+.outline [data-rating] {
+  align-items: center;
+  text-align: center;
+}
+
+.tint [data-rating] {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--rating) 22%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--rating) 55%, var(--border-strong));
+}
+
+.wash [data-rating] {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--rating) 10%, var(--surface-2));
+  border-color: var(--border-strong);
+}
+
+.wash [data-rating] span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.wash [data-rating] span::before {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  content: "";
+  background: var(--rating);
+  border-radius: 50%;
+}
+
+.outline [data-rating] {
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border-color: color-mix(in srgb, var(--rating) 65%, var(--border-strong));
+}
+
+.outline [data-rating] span {
+  color: color-mix(in srgb, var(--rating) 55%, var(--text-primary));
+}

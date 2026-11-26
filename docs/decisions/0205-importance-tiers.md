@@ -1,16 +1,18 @@
 ---
-title: "0202 — Importance tiers replacing card priority"
+title: "0205 — Importance tiers replacing card priority"
 summary: "Card priority 1–5 becomes three global importance tiers a/b/c with note and deck defaults, a renamed branch importance, and format v3; ordering and allocation only, never FSRS state."
 status: "Accepted"
 date: "2026-11-24"
 ---
 
-# 0202 — Importance tiers replacing card priority
+# 0205 — Importance tiers replacing card priority
 
 - **Status:** Accepted
 - **Date:** 2026-11-24
 - **Supersedes/amends:** ADR 0012 (priority model and session ordering), ADR 0025
   (deck/subdeck priority weighting).
+- **Amended by:** ADR 0206 (removes the deck/subtree default importance tier; resolution
+  becomes card > note > c).
 - **Related:** ADR 0015 (weighted review allocation), ADR 0018 (daily-limit accounting),
   ADR 0053 (note identity and content hashing), ADR 0174 (read-only optimizer adapter),
   ADR 0175 (advisory exam plan store).

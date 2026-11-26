@@ -114,13 +114,13 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
-| Exam planner | Advisory optimizer plan and read-only four-policy comparison: revision start date and exam instant, a whole-window heatmap that paints off days (click, drag, shift-range, weekday rows, presets, undo), green first-day and red exam markers, adaptive cell size, daily/weekday/day attempt caps expanded into a complete per-date map, total attempt cap, a twelve-month horizon, optimizer/deck/preset/tag/card scope, create/replan/rolling replan, stale banner, next recommended card and today's budget, daily actions and attempts (the action field is **Plan order**), recall predictions, warnings, an on-demand comparison with uncertainty and evaluation time, and use of a compared strategy as the active plan; never changes queues or scheduling state (ADRs 0175–0178, 0182–0183, 0185, 0192, 0202) | implemented |
+| Exam planner | Advisory optimizer plan and read-only four-policy comparison: revision start date and exam instant, a whole-window heatmap that paints off days (click, drag, shift-range, weekday rows, presets, undo), green first-day and red exam markers, adaptive cell size, daily/weekday/day attempt caps expanded into a complete per-date map, total attempt cap, a twelve-month horizon, optimizer/deck/preset/tag/card scope, create/replan/rolling replan, stale banner, next recommended card and today's budget, daily actions and attempts (the action field is **Plan order**), recall predictions, warnings, an on-demand comparison with uncertainty and evaluation time, and use of a compared strategy as the active plan; never changes queues or scheduling state (ADRs 0175–0178, 0182–0183, 0185, 0192, 0205) | implemented |
 | Settings | category navigation, color themes, study days, presets, daily limits, importance labels, randomization defaults, capture shortcuts, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Media Library tag-suggestion controls, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
 | Import / Export | One file-first Import surface for auto-detected Tab/Pipe-delimited text, collection `.fsz`, deck `.fszd`, split sets, and UWorld `.fszc` v2, with preflight, destination, options, shared positional mapping, comma tag lists with quoting, source fill, staged atomic set import, progress/cancel, and a unified New/Updated/Skipped/Failed report with full-log download and Show in Browser; one five-format Export surface (`.fsz`, `.fszd`, notes table, cards table, `.fszc`) with a shared scope, format-specific options, live summary, save/progress/cancel, and a result banner | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
 | Deck Summary | per-deck counts, maturity, learned/unseen, done estimate, Study Now | implemented |
 | Overview | Decks activity companion: header row aligned with the summary border, a 420px-content **All Decks** summary card spanning the calendar-width column, and study-speed and review-heatmap widgets in the same column | implemented |
-| Deck Options | preset selection and management, Daily Limits with Preset / This deck / Today only tabs, separate **Save preset**, **Save deck settings**, and **Save today's limits** actions, steps, desired retention with Preset / This deck tabs, FSRS parameters, optimization, leeches/suspension, timers/auto advance, display-order defaults, branch importance, default importance tier | implemented (burying, audio, and easy days remain inactive) |
+| Deck Options | preset selection and management, Daily Limits with Preset / This deck / Today only tabs, separate **Save preset**, **Save deck settings**, and **Save today's limits** actions, steps, desired retention with Preset / This deck tabs, FSRS parameters, optimization, leeches/suspension, timers/auto advance, display-order defaults, branch importance | implemented (burying, audio, and easy days remain inactive) |
 
 ## Panel contracts
 
@@ -504,8 +504,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   `session.started`, so the shell focuses Review on that block (ADR 0045); suspended and
   buried cards are skipped and an all-excluded selection reports an empty set. The action
   bar and row menu edit, suspend/
-  unsuspend, bury, flag, set importance (a/b/c) or clear the importance override, or delete
-  the selected cards (note deletion is confirmed); a whole-match selection applies every
+  unsuspend, bury, flag, set note importance (all sibling cards inherit) or set card
+  importance (the selected cards override) with a/b/c, or clear the override, or delete
+  the selected cards (note deletion is confirmed); card is the direct/default scope. A
+  whole-match selection applies every
   bulk action to all matching cards.
   Dragging a row that is part of the selection (or any unselected row on its own) onto a
   **Flags** row sets that flag on every dragged card (**No flag** clears), onto a **Decks**
@@ -673,9 +675,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   Open…, New, Save, and Close are a right-aligned row
   pinned to the bottom of the editor, with a ⋯ menu and read-only
   `Retention: … · Importance: …` status text at its left in the blue focus color (the menu
-  sets both values: retention, and the note's default importance tier a/b/c or Inherit).
-  The importance menu also shows where the current value comes from (note, nearest deck
-  default, or default c) and warns when sibling cards override the note
+  sets both values: retention, and the note's importance a/b/c or Default (c)).
+  The importance menu also shows where the current value comes from (the note tier or the
+  default c) and warns when sibling cards override the note
   ("N of M cards override this note"); Open… is a searchable window, Preview sits at the end of the tags
   row, and the old
   Draft/Saved pill is gone. **Close** warns when the draft differs from the saved note
@@ -933,14 +935,17 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   target/weighted coverage, and the Overview workload estimate when one deck/query scope
   can answer it; card-selection sets read “N cards selected.” The stream summary is
   read-only and creates no session. **Next card** opens the first front directly. Escape
-  navigates the hierarchy (ADR 0199): on the question side it returns to the pre-flight
-  summary and abandons the attempt (no review log, scheduling change, or allowance
-  claim; the typed answer, choices, reminder, and clock reset, and the summary's Next
-  card starts a fresh front); on the answer side it cancels the repetition back to the
-  question side (ADR 0194). Escape on the summary and Escape after a rating (the pause)
-  do nothing. Menus, dialogs, and the floating windows consume Escape first. The summary
-  reappears whenever the pane is opened or becomes active; session completion keeps the
-  stream fallback.
+  navigates the hierarchy (ADR 0199, ADR 0207): on the question side it returns to the
+  pre-flight summary and abandons the attempt (no review log, scheduling change, or
+  allowance claim; the typed answer, choices, reminder, and clock reset, and the
+  summary's Next card starts a fresh front); on the answer side it cancels the
+  repetition back to the question side (ADR 0194). After a rating, Escape applies the
+  held queue the pause was keeping (exactly as **Next card** does) and returns to the
+  summary, including after the last card, where the summary is the end screen; the
+  grade is never cancelled or removed. Escape on the summary does nothing. Menus,
+  dialogs, and the floating windows consume Escape first. The summary reappears
+  whenever the pane is opened or becomes active; session completion keeps the stream
+  fallback.
 - **Set progress and reconciliation (Slice 15):** a session header reports **remaining**
   first (plus reviewed and dropped counts), never an in-session reviewed count as
   completion. On open and resume the server reconciles planned items against current card
@@ -1041,9 +1046,13 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - **Review action bar:** one fixed bottom slot holds the primary action in every state —
   **Next card** on the pre-flight summary and after a rating, **Show answer** on the front,
   and the four ratings on the answer side. The rating row is centered and capped at four
-  100px buttons; the single button matches the row's width and height, and the flag and
-  card-actions controls sit beside it. The slot stays put while the summary or card content
-  scrolls above it.
+  120px buttons at 45px tall; the single button matches the row's width and height, and
+  the flag and card-actions controls sit beside it. The slot stays put while the summary
+  or card content scrolls above it. The four buttons use a profile-local grading style from
+  Settings → Appearance → **Grading buttons** — **Tinted fill**, **Soft wash** (default), or
+  **Tinted outline**. The fixed Again/Hard/Good/Easy hues mix with the active theme
+  surfaces, so the choice is independent of the color theme; labels and intervals are
+  centered.
 - **Settings:** study timezone and day-start hour, default preset, preset retention/daily
   limits, card retention choices (one to five whole percentages 80–97; defaults 80, 85,
   90, 95, 97), and importance labels use the content APIs. The importance section edits the
@@ -1490,11 +1499,10 @@ focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-cli
   single-plane page currently edits daily limits, learning/relearning steps, desired
   retention with Preset / This deck tabs (the deck tab is an override saved with the deck
   settings; blank inherits the preset), maximum interval, fuzzing, leech
-  threshold/action, timers/auto advance, branch importance, the default importance tier,
+  threshold/action, timers/auto advance, branch importance,
   and the five display-order values. **Branch importance** is 1.0–9.9 (default 5.0) and is
   relative to sibling branches; it composes with the card value only in single-deck
-  sessions. **Default importance tier** is Inherit or a/b/c and feeds cards in this deck
-  and its descendants that have no note or card tier. Burying and audio stay laid out but inactive; Easy Days is deferred until
+  sessions. Burying and audio stay laid out but inactive; Easy Days is deferred until
   `fsrs_core` owns weekday load reduction. Suspend removes a card from every queue;
   Tag Only adds a `leech` note tag. The Review pane uses timer settings to send
   `duration_ms`, shows the optional on-screen timer, and runs auto advance. The FSRS

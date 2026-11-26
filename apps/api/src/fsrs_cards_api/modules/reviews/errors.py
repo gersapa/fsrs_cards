@@ -41,6 +41,10 @@ class InvalidPresentationOption(PresentationError, ValueError):
         super().__init__(message)
 
 
+class CramAlreadyGraded(Exception):
+    """The card already has a review log in this study day; a Cram grade is practice."""
+
+
 class ReviewUndoError(Exception):
     """Base class for review-undo failures."""
 

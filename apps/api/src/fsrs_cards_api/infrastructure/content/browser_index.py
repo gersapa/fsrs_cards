@@ -354,7 +354,6 @@ class SqlBrowserIndexRepository:
         caps = self._caps()
         tag_map = self._tags(user_id, list(note_rows))
         card_rows = self._card_rows(user_id, list(note_rows))
-        deck_map = self._deck_map(user_id)
         importance_values = self._importance_values(user_id)
 
         resolved: dict[UUID, list[tuple[str, int, int, str, int]]] = {}
@@ -370,8 +369,7 @@ class SqlBrowserIndexRepository:
                 else None
             )
             card_tier = card._mapping.get("card_tier")
-            defaults = self._deck_default_chain(note.deck_id, deck_map)
-            resolution = resolve_importance(card_tier, note_tier, defaults)
+            resolution = resolve_importance(card_tier, note_tier)
             own[card.card_id] = (resolution.tier, resolution.source)
             resolved.setdefault(card.note_id, []).append(
                 (
@@ -567,14 +565,8 @@ class SqlBrowserIndexRepository:
             note_columns = {
                 column["name"] for column in inspector.get_columns("notes")
             }
-            deck_columns = {
-                column["name"] for column in inspector.get_columns("decks")
-            }
             self._capabilities = {
                 "notes_importance": "importance" in note_columns,
-                "decks_default_importance": (
-                    "default_importance_tier" in deck_columns
-                ),
                 "card_importance": "card_importance" in tables,
                 "card_priorities": "card_priorities" in tables,
             }
@@ -596,47 +588,6 @@ class SqlBrowserIndexRepository:
             ).where(importance_labels.c.user_id == user_id)
         ).all()
         return {int(tier): int(value) for tier, value in rows}
-
-    def _deck_map(self, user_id: UUID) -> dict[UUID, tuple[UUID | None, int | None]]:
-        result: dict[UUID, tuple[UUID | None, int | None]] = {}
-        if self._caps()["decks_default_importance"]:
-            rows = self._session.execute(
-                select(
-                    decks.c.deck_id,
-                    decks.c.parent_deck_id,
-                    decks.c.default_importance_tier,
-                ).where(decks.c.user_id == user_id)
-            ).all()
-            for row in rows:
-                result[row[0]] = (
-                    row[1],
-                    None if row[2] is None else int(row[2]),
-                )
-            return result
-        legacy_rows = self._session.execute(
-            select(
-                decks.c.deck_id,
-                decks.c.parent_deck_id,
-            ).where(decks.c.user_id == user_id)
-        ).all()
-        for legacy_row in legacy_rows:
-            result[legacy_row[0]] = (legacy_row[1], None)
-        return result
-
-    @staticmethod
-    def _deck_default_chain(
-        deck_id: UUID,
-        deck_map: Mapping[UUID, tuple[UUID | None, int | None]],
-    ) -> tuple[int | None, ...]:
-        chain: list[int | None] = []
-        current: UUID | None = deck_id
-        seen: set[UUID] = set()
-        while current is not None and current not in seen and len(chain) < 100:
-            seen.add(current)
-            parent, default = deck_map.get(current, (None, None))
-            chain.append(default)
-            current = parent
-        return tuple(chain)
 
     # -- maintenance ------------------------------------------------------
 
@@ -723,56 +674,6 @@ class SqlBrowserIndexRepository:
             self.sync_card(user_id, card_id)
         elif note_id is not None:
             self.sync_note(user_id, note_id)
-
-    def sync_deck_defaults(self, user_id: UUID, deck_id: UUID) -> None:
-        """Refresh every note in a deck subtree after its default tier changes.
-
-        A deck default only affects notes that fall through to it, but a move
-        can change the nearest ancestor for the whole subtree. Rebuilding the
-        subtree is targeted and safe; descendants with their own default are
-        unaffected by the resolution but simply rebuilt.
-        """
-        deck_ids = self._deck_subtree(user_id, deck_id)
-        if not deck_ids:
-            return
-        last: UUID | None = None
-        while True:
-            query = select(notes.c.note_id).where(
-                notes.c.user_id == user_id,
-                notes.c.deck_id.in_(list(deck_ids)),
-                notes.c.deleted_at.is_(None),
-            )
-            if last is not None:
-                query = query.where(notes.c.note_id > last)
-            note_ids = list(
-                self._session.execute(
-                    query.order_by(notes.c.note_id).limit(_CHUNK)
-                ).scalars()
-            )
-            if not note_ids:
-                return
-            self._replace(user_id, note_ids, self._rows(user_id, note_ids))
-            last = note_ids[-1]
-
-    def _deck_subtree(self, user_id: UUID, deck_id: UUID) -> set[UUID]:
-        rows = self._session.execute(
-            select(decks.c.deck_id, decks.c.parent_deck_id).where(
-                decks.c.user_id == user_id,
-                decks.c.deleted_at.is_(None),
-            )
-        ).all()
-        children: dict[UUID | None, list[UUID]] = {}
-        for child_id, parent_id in rows:
-            children.setdefault(parent_id, []).append(child_id)
-        found: set[UUID] = set()
-        pending = [deck_id]
-        while pending:
-            current = pending.pop()
-            if current in found:
-                continue
-            found.add(current)
-            pending.extend(children.get(current, ()))
-        return found
 
     def sync_card(self, user_id: UUID, card_id: UUID) -> None:
         note_id = self._session.execute(

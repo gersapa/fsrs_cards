@@ -30,7 +30,8 @@ Notes JSON (`fsrs-cards-notes`) is retired. A legacy payload returns a clear err
 notes table is the UI text path; the legacy `/v1/export/csv` Q&A route remains for
 automation and uses Tab by default (Pipe is the alternative). Library JSON remains available
 to automation clients: it accepts format v2 and v3, and a v1 payload is rejected. A v2
-priority resets to tier **c**; a v3 record with no importance field inherits.
+priority resets to tier **c**; a v3 record with no importance field inherits, and a v3
+deck row's retired `default_importance_tier` is ignored.
 
 ## Import
 
@@ -75,7 +76,7 @@ destination, tag text, and field mapping are per run.
   templates), the row updates that note under its own type. An incompatible type is a GUID
   conflict. Otherwise the note type’s first field is matched within the scope.
 - Importance accepts a tier letter (`a`, `b`, or `c`), a configured label, or `1`–`3`;
-  leave the cell blank to inherit the note or deck tier. Retention accepts `90`, `90%`, or
+  leave the cell blank to inherit the note tier, then **c**. Retention accepts `90`, `90%`, or
   `0.90`; the export writes `90%`.
 - Files are UTF-8/BOM tolerant, with comments, RFC-style quoting, Tab/Pipe detection,
   short rows padded, extra cells ignored, and blank lines skipped. A comma-, semicolon-,
@@ -105,7 +106,8 @@ The panel detects `.fsz` and `.fszd` archives and shows the archive summary plus
 samples. Import mode is **Auto** (restore an empty library, otherwise merge), **Restore**
 (empty library only), or **Merge**. Archives use format 3; a v1 or v2 archive is still
 readable, but its old priorities are discarded and those cards reset to importance tier
-**c**, which the import report counts. A v3 note with no importance field inherits.
+**c**, which the import report counts. A v3 note with no importance field inherits, and a
+v3 deck's retired `default_importance_tier` is ignored.
 
 - **Restore** preserves scheduling, history, identities, and (when chosen) learning
   progress. It requires an empty library.
@@ -325,7 +327,7 @@ the platform provides a path, and **Export again**. There is no inline text prev
 - **Fresh copy** strips review history, FSRS state, due dates, flags, suspensions, burials,
   sessions, presentations, assistant proposals, groups, card-level importance overrides,
   and weight profiles. Note-level importance is kept; deck branch importance resets to
-  5.0 and the deck default tier to Inherit; presets, FSRS parameters, and settings return
+  5.0; presets, FSRS parameters, and settings return
   to defaults, and cards become new.
 - **Include referenced media** is on by default.
 - **Include deck presets** is on by default.

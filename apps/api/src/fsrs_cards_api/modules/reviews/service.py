@@ -16,7 +16,11 @@ from fsrs_core.domain.dto import ReviewPreview, ReviewResult
 from fsrs_core.domain.review_log import ReviewLog
 from fsrs_core.kernel.clock import Clock
 from fsrs_core.kernel.enums import Rating, State
-from fsrs_core.kernel.errors import CardNotFound, FsrsCoreError
+from fsrs_core.kernel.errors import (
+    CardNotFound,
+    ConcurrencyConflict,
+    FsrsCoreError,
+)
 from fsrs_core.kernel.ids import CardId, ReviewLogId, UserId
 from fsrs_core.kernel.study_day import StudyDay
 from fsrs_core.ports.scheduler_engine import SchedulerEngine
@@ -49,6 +53,7 @@ from fsrs_cards_api.modules.sessions.service import SessionService
 from fsrs_cards_api.shared.generation import library_generation
 
 from .errors import (
+    CramAlreadyGraded,
     PresentationConflict,
     PresentationNotAnswered,
     ReviewNotFound,
@@ -58,6 +63,7 @@ from .errors import (
     ReviewUndoUnavailable,
 )
 from .models import (
+    CramSubmission,
     HistoryRescheduleItem,
     ReviewSubmission,
     ReviewUndo,
@@ -179,6 +185,8 @@ class ReviewSubmissionService:
         user_id: UserId,
         command: SubmitReviewCommand,
     ) -> ReviewSubmission:
+        if command.bypass_limits and command.session_id is not None:
+            raise ValueError("bypass_limits is only valid for a sessionless review")
         if command.session_id is None:
             return self._submit_stream(user_id, command)
         return self._submit_in_session(
@@ -324,6 +332,8 @@ class ReviewSubmissionService:
         self,
         user_id: UserId,
         command: SubmitReviewCommand,
+        *,
+        first_of_day: tuple[CardId, StudyDay] | None = None,
     ) -> ReviewSubmission:
         """Submit a review with no session membership or source-kind tag."""
         log_id = (
@@ -353,6 +363,16 @@ class ReviewSubmissionService:
         )
 
         def hook(uow: SessionUnitOfWork) -> None:
+            if first_of_day is not None and cast(
+                SessionReviewLogRepository,
+                uow.review_logs,
+            ).has_log_for_card_on_day(
+                user_id,
+                first_of_day[0],
+                first_of_day[1],
+                exclude_log_id=log_id,
+            ):
+                raise CramAlreadyGraded()
             if command.presentation_id is not None and not (
                 uow.presentation_links.link_review_log(
                     user_id,
@@ -365,6 +385,7 @@ class ReviewSubmissionService:
 
         factory = self._session_review_factory.with_hook(
             hook,
+            bypass_claims=command.bypass_limits,
             daily_claim=daily_claim,
         )
         result = self._submit_with_factory(
@@ -384,6 +405,107 @@ class ReviewSubmissionService:
             )
         self._apply_leech(user_id, command, result)
         return ReviewSubmission(result=result, state=None)
+
+    def submit_cram(
+        self,
+        user_id: UserId,
+        *,
+        card_id: UUID,
+        rating: int,
+        duration_ms: int | None = None,
+        presentation_id: UUID | None = None,
+        review_log_id: UUID | None = None,
+        at: datetime | None = None,
+    ) -> CramSubmission:
+        """Grade a Cram card, scheduling only the first log of its study day.
+
+        The first grade of the day is a real review with a bypassed daily
+        claim. Every later grade that day is practice-only: the card and the
+        review log are left untouched, and the FSRS preview is returned so the
+        UI can show what the schedule would have been.
+        """
+        review_at = at or self._clock.now_utc()
+        with self._session_uow() as uow:
+            settings = uow.settings.get(user_id)
+            if settings is None:
+                raise SessionNotActive("user settings are missing")
+            day = settings.calendar.study_day(review_at)
+
+        content = self._content.card_contents(
+            user_id,
+            (CardId(card_id),),
+        ).get(CardId(card_id))
+        if content is None:
+            raise CardDefinitionNotFound(card_id)
+        if self._content.is_card_suspended(user_id, card_id):
+            raise CardSuspended(card_id)
+
+        command = SubmitReviewCommand(
+            session_id=None,
+            card_id=card_id,
+            rating=rating,
+            duration_ms=duration_ms,
+            review_log_id=review_log_id,
+            presentation_id=presentation_id,
+            at=review_at,
+            bypass_limits=True,
+        )
+        try:
+            submission = self._submit_stream(
+                user_id,
+                command,
+                first_of_day=(CardId(card_id), day),
+            )
+        except CramAlreadyGraded:
+            return self._cram_practice(user_id, card_id, rating, review_at)
+        except ConcurrencyConflict:
+            if self._has_log_for_day(user_id, card_id, day):
+                return self._cram_practice(user_id, card_id, rating, review_at)
+            raise
+        return CramSubmission(
+            scheduled=True,
+            card=submission.result.card,
+            rating=rating,
+            result=submission.result,
+        )
+
+    def _has_log_for_day(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        day: StudyDay,
+    ) -> bool:
+        with self._session_uow() as uow:
+            return cast(
+                SessionReviewLogRepository,
+                uow.review_logs,
+            ).has_log_for_card_on_day(
+                user_id,
+                CardId(card_id),
+                day,
+            )
+
+    def _cram_practice(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        rating: int,
+        review_at: datetime,
+    ) -> CramSubmission:
+        preview = self.preview(user_id, card_id, at=review_at)
+        outcome = preview.outcomes.get(Rating(rating))
+        if outcome is None:
+            raise ValueError(f"Unsupported rating: {rating}")
+        with self._fsrs_uow() as uow:
+            card = uow.cards.get(user_id, CardId(card_id))
+        if card is None:
+            raise CardDefinitionNotFound(card_id)
+        return CramSubmission(
+            scheduled=False,
+            card=card,
+            rating=rating,
+            preview=outcome,
+        )
 
     def _submit_with_factory(
         self,

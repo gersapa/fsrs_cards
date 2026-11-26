@@ -74,6 +74,48 @@ describe("review summary model", () => {
     expect(model.hasItems).toBe(true);
   });
 
+  it("labels an ad-hoc queue and skips its workload estimate", () => {
+    const standard = buildReviewSummary({
+      mode: "stream",
+      state: null,
+      stream: stream({ learning: 0, review: 2, new: 1, total: 3 }),
+      deckScope: { deckId: "deck-1", label: "Deck" },
+      adHoc: { label: "Selected 3 cards", mode: "standard" },
+    });
+    expect(standard.title).toBe("Selected 3 cards");
+    expect(standard.origin).toBe("Ad-hoc review");
+    expect(standard.note).toContain("daily limits apply");
+    expect(standard.workloadScope).toBeNull();
+
+    const forced = buildReviewSummary({
+      mode: "stream",
+      state: null,
+      stream: stream({ learning: 0, review: 2, new: 1, total: 3 }),
+      deckScope: { deckId: "deck-1", label: "Deck" },
+      adHoc: { label: "Selected 3 cards", mode: "forced" },
+    });
+    expect(forced.origin).toBe("Ad-hoc review (forced)");
+    expect(forced.note).toContain("bypassed");
+
+    const cram = buildReviewSummary({
+      mode: "stream",
+      state: null,
+      stream: stream({ learning: 0, review: 2, new: 1, total: 3 }),
+      deckScope: { deckId: "deck-1", label: "Deck" },
+      adHoc: { label: "Selected 3 cards", mode: "cram" },
+    });
+    expect(cram.origin).toBe("Cram");
+    expect(cram.note).toContain("first grade today");
+    expect(
+      emptySummaryMessage(
+        "stream",
+        null,
+        { deckId: null, label: "All decks" },
+        { label: "Filter", mode: "standard" },
+      ),
+    ).toContain("Forced review");
+  });
+
   it("summarizes a session's remaining counts and pending states", () => {
     const state = sessionState({
       counts: { planned: 6, remaining: 3, reviewed: 2, skipped: 1 },

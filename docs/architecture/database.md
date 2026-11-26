@@ -328,9 +328,9 @@ custom note types are `note_types` rows owned by one profile (ADR 0030).
 | Browser panel | `browser_settings` (one row per user; `editor_open` default false). Missing rows use the service default; not exported. Dock and size stay browser-local. |
 | Note types | `note_types` (`user_id` NULL for built-ins, `sort_field_ordinal`, `allows_multiple_correct`, `quick_add`), `note_type_fields` (name, type, required, description, font, size, and the five field flags), `card_templates` (render spec JSON, soft-deletable templates), `note_type_user_prefs` (per-user name/LaTeX overrides, hidden flag, multi-answer and quick-add overrides). |
 | Authoring | `notes` (versioned `fields` JSON; a stable `guid` unique per user — UUID v7 for new notes; a canonical SHA-256 `content_hash` and master `revision`; Multiple Choice uses `front`, `choice_1…choice_12`, `correct`), `note_options` (a synchronized mirror for Multiple Choice, one row per non-empty choice field with an immutable number-based position), `card_definitions` (the card's content binding: note + template + ordinal, linked to its FSRS card; `notes` and `card_definitions` carry nullable `deleted_reason` and `deletion_batch_id` for the content Recycle Bin, and both have a `(user_id, deleted_at)` index), `tags` (normalized full names; `::` encodes tag hierarchy; `name` is `String(512)` and `name_fold` is `Text`; a tag is at most 512 characters, a note at most 1,000 tags and 64 KiB of tags), `note_tags`. Migration `0044_long_note_tags` (schema 42) widened both tag columns. |
-| Taxonomy | `decks` (self-referencing hierarchy via `parent_id`, single-segment `name`, `position` for sibling order, preset, nullable retention override, branch importance in integer tenths 10–99 (1.0–9.9) default 50, nullable `default_importance_tier` 1–3 inherited from the nearest ancestor, nullable `new_per_day`/`reviews_per_day` overrides, soft delete). Notes always point at a real deck; the tree root is grouping only. The UI resolves `Parent::Child` input paths into parent rows. |
+| Taxonomy | `decks` (self-referencing hierarchy via `parent_id`, single-segment `name`, `position` for sibling order, preset, nullable retention override, branch importance in integer tenths 10–99 (1.0–9.9) default 50, nullable `new_per_day`/`reviews_per_day` overrides, soft delete). Notes always point at a real deck; the tree root is grouping only. The UI resolves `Parent::Child` input paths into parent rows. |
 | Deck daily limits | `decks.new_per_day` / `decks.reviews_per_day` are persistent overrides (NULL = inherit the deck's preset). `deck_daily_limits_today` stores ephemeral per-deck caps keyed by `(user_id, deck_id, study_day)` with nullable new/review values; rows are ignored after the day advances and are not exported. The deck's preset is `decks.preset_id`, which may differ from an individual card's preset. |
-| Importance | `importance_labels` (one row per `(user_id, tier)` with label up to 40 characters and value in integer tenths 1–99; checks for tier 1–3, value, and non-empty label; defaults Vital 90, High-Yield 50, Testable 20), `card_importance` (explicit card overrides only; PK `(user_id, card_id)`, tier 1–3), `notes.importance` (nullable tier 1–3), `decks.default_importance_tier` (nullable tier 1–3). |
+| Importance | `importance_labels` (one row per `(user_id, tier)` with label up to 40 characters and value in integer tenths 1–99; checks for tier 1–3, value, and non-empty label; defaults Vital 90, High-Yield 50, Testable 20), `card_importance` (explicit card overrides only; PK `(user_id, card_id)`, tier 1–3), `notes.importance` (nullable tier 1–3). |
 | Retention scopes | `groups` (versioned filter JSON, kind `dynamic`/`snapshot`, retention override), `group_members`. |
 | Weighted review | `weight_profiles`, `weight_profile_decks` (integer tenths 0–1000). |
 | Assistant proposals | `assistant_proposal_batches` (user, client request id, kind, status, title, source provider/model, timestamps), `assistant_proposal_items` (ordinal, kind, status, target note/deck/note-type ids, payload, validation, before/result JSON, content hash), `assistant_proposal_events` (insert-only audit: event, item, actor detail, timestamp). Migration `0023_assistant_proposals`; the AI Inbox reads these tables, and approval applies notes through the content service in the same transaction. Tag proposals reuse the same tables: the item payload carries the resolved note ids, mode, and uniform tags; approval writes tags, hashes, and revisions in one transaction and stores before/after tag maps for undo. |
@@ -347,7 +347,7 @@ Rules enforced by the module:
   since ADR 0030: Basic 1, Basic (and reversed) 2, Basic (optional reversed) 1 or 2
   depending on `add_reverse`, Cloze one per authored ordinal, Multiple Choice 1) and
   commits note, options, tags, card definitions, and FSRS cards in one transaction. A
-  note tier or deck default is resolved at read time; explicit per-card overrides are
+  note tier is resolved at read time; explicit per-card overrides are
   written to `card_importance`.
 - Editing fields, options, or tags never changes FSRS memory state. A deck move updates
   each card's `preset_id` (scheduling configuration) but keeps due/stability/difficulty.
@@ -595,7 +595,8 @@ request body only, never in a table. No schema change is required: the main sche
   and remains an API-only contract: note types by key, note-type prefs, decks by path, notes
   by GUID, cards and review logs, per-card `card_importance` and global `importance_labels`,
   groups, weight profiles, sessions, and settings. Deck rows carry
-  `branch_importance_tenths` and `default_importance_tier`; note rows carry `importance`.
+  `branch_importance_tenths`; note rows carry `importance`. Export omits the retired deck
+  `default_importance_tier`, and a v3 import ignores it if present.
   Notes and card definitions carry optional `deleted_reason` and
   `deletion_batch_id`, so a restore keeps content Recycle Bin membership. **Restore** requires
   an empty content library, preserves scheduling and history, validates notes against their
@@ -755,7 +756,7 @@ export; restore rebuilds them.
   carry matching and sorting projections.
 - `browser_cards` stores one row per actionable card: card state and scheduling
   values, resolved `importance_tier` and `importance_source`
-  (`card`/`note`/`deck`/`default`), flag/suspension/burial, deck/type/template identity, note
+  (`card`/`note`/`default`), flag/suspension/burial, deck/type/template identity, note
   fields and tags, the search/sort text, and fixed-length sort prefixes. The
   browser, sidebar counts, exports/assistant selections, and session query scopes
   read it; `infrastructure/content/browser_index.py` maintains it transactionally
@@ -875,13 +876,19 @@ with `{{FrontSide}}` and bumps to **54** (ADR 0197).
 `0057_importance_tiers` creates `importance_labels`, drops `priority_labels`, adds
 `notes.importance`, replaces `card_priorities` with `card_importance` (resetting every card
 to tier c), renames `decks.priority_weight` to `branch_importance_tenths` with
-`max(10, min(99, old_value))` clamping (0 and 1–9 become 10, 100 becomes 99), adds
-clamping, adds `decks.default_importance_tier`, rebuilds the browser projection, and bumps
-to **55** (ADR 0202).
+`max(10, min(99, old_value))` clamping (0 and 1–9 become 10, 100 becomes 99),
+rebuilds the browser projection, and bumps
+to **55** (ADR 0205). `0058_promote_builtin_note_types` syncs the shared Basic family,
+Multiple Choice, and Uworld Qbank rows to the active library's factory definitions, adds
+the `basic_user_ai_note` and `uworld_tests` built-ins, and bumps to **56** (ADR 0204).
+`0059_remove_deck_default_importance` drops `decks.default_importance_tier` and its check,
+rebuilds each user's browser projection before narrowing `ck_browser_cards_importance_source`
+to `card`/`note`/`default`, and bumps to **57** (ADR 0206). Deck defaults are lost on
+upgrade; the downgrade restores only the empty nullable column.
 Each downgrade reverses its changes and restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 55);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 57);
 that constant must be bumped with each schema version. The desktop fast path additionally
 compares `alembic_version.version_num` with `EXPECTED_ALEMBIC_REVISION`, so that constant
 must be bumped with **every** revision, including data-only ones that do not change the

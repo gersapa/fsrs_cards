@@ -163,7 +163,6 @@ decks = Table(
         nullable=False,
         server_default="50",
     ),
-    Column("default_importance_tier", Integer, nullable=True),
     Column("new_per_day", Integer, nullable=True),
     Column("reviews_per_day", Integer, nullable=True),
     Column("position", Integer, nullable=False),
@@ -192,11 +191,6 @@ decks = Table(
     CheckConstraint(
         "branch_importance_tenths >= 10 AND branch_importance_tenths <= 99",
         name="ck_decks_branch_importance_tenths",
-    ),
-    CheckConstraint(
-        "default_importance_tier IS NULL OR "
-        "(default_importance_tier >= 1 AND default_importance_tier <= 3)",
-        name="ck_decks_default_importance_tier",
     ),
 )
 
@@ -268,7 +262,7 @@ notes = Table(
     Column("content_hash", String(64), nullable=False),
     # Incremented whenever the master-controlled content changes.
     Column("revision", Integer, nullable=False, server_default="1"),
-    # Explicit note importance tier (1-3); NULL inherits from the deck chain.
+    # Explicit note importance tier (1-3); NULL falls back to the global c tier.
     Column("importance", SmallInteger, nullable=True),
     # {"schema_version": 1, "values": {...}}
     Column("fields", JSON, nullable=False),
@@ -416,7 +410,7 @@ browser_cards = Table(
         name="ck_browser_cards_importance_tier",
     ),
     CheckConstraint(
-        "importance_source IN ('card', 'note', 'deck', 'default')",
+        "importance_source IN ('card', 'note', 'default')",
         name="ck_browser_cards_importance_source",
     ),
 )

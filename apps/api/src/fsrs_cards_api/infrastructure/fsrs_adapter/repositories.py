@@ -555,6 +555,28 @@ class SqlReviewLogRepository:
         ).mappings().first()
         return review_log_from_row(row) if row is not None else None
 
+    def has_log_for_card_on_day(
+        self,
+        user_id: UserId,
+        card_id: CardId,
+        study_day: StudyDay,
+        *,
+        exclude_log_id: ReviewLogId | None = None,
+    ) -> bool:
+        conditions: list[ColumnElement[bool]] = [
+            review_logs.c.user_id == user_id,
+            review_logs.c.card_id == card_id,
+            review_logs.c.study_day == study_day.value,
+        ]
+        if exclude_log_id is not None:
+            conditions.append(review_logs.c.log_id != exclude_log_id)
+        return (
+            self._session.execute(
+                select(review_logs.c.log_id).where(*conditions).limit(1)
+            ).first()
+            is not None
+        )
+
     def _cursor_sequence(
         self,
         user_id: UserId,

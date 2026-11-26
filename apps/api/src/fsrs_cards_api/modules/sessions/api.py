@@ -19,6 +19,7 @@ from fsrs_cards_api.modules.sessions.schemas import (
     EndSessionSchema,
     OptimizerReplanOut,
     OptimizerReplanSchema,
+    ReviewQueueSchema,
     ReviewStreamOut,
     SessionStateOut,
     SessionSummaryOut,
@@ -52,6 +53,30 @@ def review_queue(
         include_new=include_new,
     )
     return review_stream_out(service.stream_queue(user, scope))
+
+
+@router.post("/review/queue", response_model=ReviewStreamOut)
+def review_queue_scoped(
+    payload: ReviewQueueSchema,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> ReviewStreamOut:
+    """Read-only ad-hoc queue; never creates a session."""
+    scope = SessionScope(
+        deck_ids=tuple(payload.scope.deck_ids),
+        include_subdecks=payload.scope.include_subdecks,
+        tag=payload.scope.tag,
+        group_id=payload.scope.group_id,
+        card_ids=tuple(CardId(value) for value in payload.scope.card_ids),
+        include_new=payload.scope.include_new,
+        query=payload.scope.query,
+        rsd=(
+            payload.scope.rsd.to_condition()
+            if payload.scope.rsd is not None
+            else None
+        ),
+    )
+    return review_stream_out(service.stream_queue(user, scope, mode=payload.mode))
 
 
 @router.post(

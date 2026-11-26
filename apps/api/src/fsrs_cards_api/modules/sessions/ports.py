@@ -241,6 +241,15 @@ class SessionReviewLogRepository(ReviewLogRepository, Protocol):
 
     def latest_sequence(self, user_id: UserId, card_id: CardId) -> int | None: ...
 
+    def has_log_for_card_on_day(
+        self,
+        user_id: UserId,
+        card_id: CardId,
+        study_day: StudyDay,
+        *,
+        exclude_log_id: ReviewLogId | None = None,
+    ) -> bool: ...
+
     def count_daily_slots_by_deck(
         self,
         user_id: UserId,

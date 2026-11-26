@@ -462,9 +462,6 @@ def _convert_decks(
                 "preset_id": preset_id or default_preset_id,
                 "retention_override": data.get("retention_override"),
                 "branch_importance_tenths": _branch_tenths(data),
-                "default_importance_tier": _optional_tier(
-                    data.get("default_importance_tier")
-                ),
                 "new_per_day": data.get("new_per_day"),
                 "reviews_per_day": data.get("reviews_per_day"),
                 "position": int(data.get("position", 0)),

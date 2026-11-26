@@ -88,6 +88,10 @@ export type CardFlagUpdate = Schemas["CardFlagUpdateSchema"];
 export type CardImportanceOut = Schemas["CardImportanceOut"];
 export type NoteImportanceOut = Schemas["NoteImportanceOut"];
 export type CardImportanceUpdate = Schemas["ImportanceUpdateSchema"];
+export type NoteImportanceBulkUpdate =
+  Schemas["NoteImportanceBulkUpdateSchema"];
+export type CardImportanceBulkUpdate =
+  Schemas["CardImportanceBulkUpdateSchema"];
 export type CardRetentionOut = Schemas["CardRetentionOut"];
 export type CardRetentionUpdate = Schemas["CardRetentionUpdateSchema"];
 export type CardSuspensionOut = Schemas["CardSuspensionOut"];
@@ -168,10 +172,19 @@ export type SessionCardContentOut = Schemas["SessionCardContentOut"];
 export type ReviewStreamOut = Schemas["ReviewStreamOut"];
 export type ReviewStreamItemOut = Schemas["ReviewStreamItemOut"];
 export type ReviewStreamCountsOut = Schemas["ReviewStreamCountsOut"];
-export type SubmitReview = Schemas["SubmitReviewSchema"];
+// The generated schema marks fields with a default as required; callers that
+// predate the Forced mode must still be able to omit the bypass.
+export type SubmitReview = Omit<
+  Schemas["SubmitReviewSchema"],
+  "bypass_limits"
+> & { bypass_limits?: boolean };
 export type SubmitReviewOut = Schemas["SubmitReviewOut"];
+export type ReviewQueueRequest = Schemas["ReviewQueueSchema"];
+export type CramGrade = Schemas["CramGradeSchema"];
+export type CramGradeOut = Schemas["CramGradeOut"];
 export type UndoReviewOut = Schemas["UndoReviewOut"];
 export type PreviewOut = Schemas["PreviewOut"];
+export type PreviewOutcomeOut = Schemas["PreviewOutcomeOut"];
 export type ReviewLogOut = Schemas["ReviewLogOut"];
 export type StatsSummaryOut = Schemas["StatsSummaryOut"];
 export type GraphicsStatsOut = Schemas["GraphicsStatsOut"];
@@ -667,6 +680,12 @@ export interface FsrsCardsClient {
     noteId: string,
     body: CardImportanceUpdate,
   ): Promise<NoteImportanceOut>;
+  bulkSetNoteImportance(
+    body: NoteImportanceBulkUpdate,
+  ): Promise<NoteBulkUpdateOut>;
+  bulkSetCardImportance(
+    body: CardImportanceBulkUpdate,
+  ): Promise<CardBulkUpdateOut>;
   getCardRetention(cardId: string): Promise<CardRetentionOut>;
   setCardRetention(
     cardId: string,
@@ -712,6 +731,8 @@ export interface FsrsCardsClient {
     deckId?: string | null;
     includeNew?: boolean;
   }): Promise<ReviewStreamOut>;
+  getAdHocReviewQueue(body: ReviewQueueRequest): Promise<ReviewStreamOut>;
+  gradeCram(body: CramGrade): Promise<CramGradeOut>;
   submitReview(body: SubmitReview): Promise<SubmitReviewOut>;
   undoReview(logId: string): Promise<UndoReviewOut>;
   previewReview(cardId: string): Promise<PreviewOut>;
@@ -1559,6 +1580,16 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         `/v1/notes/${noteId}/importance`,
         jsonBody("PATCH", body),
       ),
+    bulkSetNoteImportance: (body) =>
+      call<NoteBulkUpdateOut>(
+        "/v1/notes/bulk/importance",
+        jsonBody("POST", body),
+      ),
+    bulkSetCardImportance: (body) =>
+      call<CardBulkUpdateOut>(
+        "/v1/cards/bulk/importance",
+        jsonBody("POST", body),
+      ),
     getCardRetention: (cardId) =>
       call<CardRetentionOut>(`/v1/cards/${cardId}/retention`),
     setCardRetention: (cardId, body) =>
@@ -1645,6 +1676,10 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       const query = params.toString();
       return call<ReviewStreamOut>(`/v1/review/queue${query ? `?${query}` : ""}`);
     },
+    getAdHocReviewQueue: (body) =>
+      call<ReviewStreamOut>("/v1/review/queue", jsonBody("POST", body)),
+    gradeCram: (body) =>
+      call<CramGradeOut>("/v1/reviews/cram", jsonBody("POST", body)),
     submitReview: (body) =>
       call<SubmitReviewOut>("/v1/reviews", jsonBody("POST", body)),
     undoReview: (logId) =>

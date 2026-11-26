@@ -1,4 +1,4 @@
-"""Importance tiers: labels, resolution, deck defaults, and the browser projection."""
+"""Importance tiers: labels, resolution, bulk actions, and the browser projection."""
 
 from __future__ import annotations
 
@@ -138,13 +138,12 @@ def test_importance_labels_crud_and_monotonic_validation(
     assert (resolved["value"], resolved["label"]) == (9.5, "Must know")
 
 
-def test_card_note_and_deck_resolution_and_clearing(client: TestClient) -> None:
+def test_card_note_and_default_resolution_and_clearing(client: TestClient) -> None:
     root = _default_deck(client)
     child = _create_deck(
         client,
         "Child",
         parent_id=root["deck_id"],
-        default_importance_tier="b",
     )
     note = _create_note(
         client,
@@ -187,12 +186,14 @@ def test_card_note_and_deck_resolution_and_clearing(client: TestClient) -> None:
     )
     assert cleared_note.status_code == 200, cleared_note.text
     assert (cleared_note.json()["tier"], cleared_note.json()["source"]) == (
-        "b",
-        "deck",
+        "c",
+        "default",
     )
     inherited = client.get(f"/v1/cards/{card_id}/importance").json()
-    assert (inherited["tier"], inherited["source"]) == ("b", "deck")
+    assert (inherited["tier"], inherited["source"]) == ("c", "default")
 
+    # Moving decks no longer changes importance: clearing both overrides still
+    # resolves to c.
     moved = client.patch(
         f"/v1/notes/{note_id}",
         json={"deck_id": root["deck_id"]},
@@ -279,17 +280,18 @@ def test_whitespace_only_importance_label_is_rejected(
     assert rejected.status_code == 422, rejected.text
 
 
-def test_deck_branch_importance_and_default_tier_fields(
+def test_deck_branch_importance_and_the_removed_default_field(
     client: TestClient,
 ) -> None:
     deck = _create_deck(
         client,
         "Branch",
         branch_importance=7.5,
+        # Legacy clients may still send the removed field; it is ignored.
         default_importance_tier="a",
     )
     assert deck["branch_importance"] == 7.5
-    assert deck["default_importance_tier"] == "a"
+    assert "default_importance_tier" not in deck
 
     updated = client.patch(
         f"/v1/decks/{deck['deck_id']}",
@@ -297,7 +299,7 @@ def test_deck_branch_importance_and_default_tier_fields(
     )
     assert updated.status_code == 200, updated.text
     assert updated.json()["branch_importance"] == 2.0
-    assert updated.json()["default_importance_tier"] is None
+    assert "default_importance_tier" not in updated.json()
 
     invalid = client.post(
         "/v1/decks",
@@ -310,7 +312,114 @@ def test_deck_branch_importance_and_default_tier_fields(
     assert invalid.status_code == 422, invalid.text
 
 
-def test_browser_projection_tracks_card_note_and_deck_changes(
+def test_bulk_note_and_card_importance_inherit_override_and_clear(
+    client: TestClient,
+) -> None:
+    deck = _default_deck(client)
+    # basic_reversed renders one forward and one reverse card.
+    created = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic_reversed",
+            "deck_id": str(deck["deck_id"]),
+            "fields": {"front": "Question", "back": "Answer"},
+        },
+    )
+    assert created.status_code == 201, created.text
+    note = created.json()
+    note_id = str(note["note_id"])
+    card_ids = [str(card["card_id"]) for card in note["cards"]]
+    assert len(card_ids) == 2
+
+    inherited = client.post(
+        "/v1/notes/bulk/importance",
+        json={"note_ids": [note_id, note_id], "tier": "a"},
+    )
+    assert inherited.status_code == 200, inherited.text
+    # Deduped: the same note ID is applied once.
+    assert inherited.json() == {"notes": 1}
+    for card_id in card_ids:
+        resolved = client.get(f"/v1/cards/{card_id}/importance").json()
+        assert (resolved["tier"], resolved["source"]) == ("a", "note")
+
+    overridden = client.post(
+        "/v1/cards/bulk/importance",
+        json={"card_ids": [card_ids[0]], "tier": "c"},
+    )
+    assert overridden.status_code == 200, overridden.text
+    assert overridden.json() == {"cards": 1}
+    first = client.get(f"/v1/cards/{card_ids[0]}/importance").json()
+    second = client.get(f"/v1/cards/{card_ids[1]}/importance").json()
+    assert (first["tier"], first["source"]) == ("c", "card")
+    assert (second["tier"], second["source"]) == ("a", "note")
+
+    cleared_card = client.post(
+        "/v1/cards/bulk/importance",
+        json={"card_ids": [card_ids[0]], "tier": None},
+    )
+    assert cleared_card.status_code == 200, cleared_card.text
+    assert cleared_card.json() == {"cards": 1}
+    first = client.get(f"/v1/cards/{card_ids[0]}/importance").json()
+    assert (first["tier"], first["source"]) == ("a", "note")
+
+    cleared_note = client.post(
+        "/v1/notes/bulk/importance",
+        json={"note_ids": [note_id], "tier": None},
+    )
+    assert cleared_note.status_code == 200, cleared_note.text
+    assert cleared_note.json() == {"notes": 1}
+    for card_id in card_ids:
+        resolved = client.get(f"/v1/cards/{card_id}/importance").json()
+        assert (resolved["tier"], resolved["source"]) == ("c", "default")
+
+
+def test_bulk_importance_rejects_unknown_ids_and_bad_payloads(
+    client: TestClient,
+) -> None:
+    unknown = "00000000-0000-4000-8000-000000000000"
+    missing_note = client.post(
+        "/v1/notes/bulk/importance",
+        json={"note_ids": [unknown], "tier": "a"},
+    )
+    assert missing_note.status_code == 404, missing_note.text
+    missing_card = client.post(
+        "/v1/cards/bulk/importance",
+        json={"card_ids": [unknown], "tier": "a"},
+    )
+    assert missing_card.status_code == 404, missing_card.text
+
+    empty_notes = client.post(
+        "/v1/notes/bulk/importance",
+        json={"note_ids": [], "tier": "a"},
+    )
+    assert empty_notes.status_code == 422, empty_notes.text
+    empty_cards = client.post(
+        "/v1/cards/bulk/importance",
+        json={"card_ids": [], "tier": "a"},
+    )
+    assert empty_cards.status_code == 422, empty_cards.text
+
+    bad_tier = client.post(
+        "/v1/notes/bulk/importance",
+        json={"note_ids": [unknown], "tier": "d"},
+    )
+    assert bad_tier.status_code == 422, bad_tier.text
+
+    # The schema cap is 500; 501 IDs are rejected before any lookup.
+    over_cap = client.post(
+        "/v1/cards/bulk/importance",
+        json={"card_ids": [unknown] * 501, "tier": "a"},
+    )
+    assert over_cap.status_code == 422, over_cap.text
+    # Exactly 500 IDs pass validation (and then fail lookup).
+    at_cap = client.post(
+        "/v1/cards/bulk/importance",
+        json={"card_ids": [unknown] * 500, "tier": "a"},
+    )
+    assert at_cap.status_code == 404, at_cap.text
+
+
+def test_browser_projection_tracks_card_and_note_changes(
     client: TestClient,
 ) -> None:
     root = _default_deck(client)
@@ -318,16 +427,15 @@ def test_browser_projection_tracks_card_note_and_deck_changes(
         client,
         "Projected",
         parent_id=root["deck_id"],
-        default_importance_tier="b",
     )
     note = _create_note(client, str(deck["deck_id"]))
     note_id = str(note["note_id"])
     card_id = str(note["cards"][0]["card_id"])
 
     row = _browser_row(client, note_id)
-    assert (row["importance_tier"], row["importance_source"]) == ("b", "deck")
-    assert row["importance_value"] == 5.0
-    assert row["importance_label"] == "High-Yield"
+    assert (row["importance_tier"], row["importance_source"]) == ("c", "default")
+    assert row["importance_value"] == 2.0
+    assert row["importance_label"] == "Testable"
 
     assert (
         client.patch(
@@ -368,16 +476,6 @@ def test_browser_projection_tracks_card_note_and_deck_changes(
         == 200
     )
     row = _browser_row(client, note_id)
-    assert (row["importance_tier"], row["importance_source"]) == ("b", "deck")
-
-    assert (
-        client.patch(
-            f"/v1/decks/{deck['deck_id']}",
-            json={"default_importance_tier": "c"},
-        ).status_code
-        == 200
-    )
-    row = _browser_row(client, note_id)
-    assert (row["importance_tier"], row["importance_source"]) == ("c", "deck")
+    assert (row["importance_tier"], row["importance_source"]) == ("c", "default")
     assert row["importance_value"] == 2.0
     assert row["importance_label"] == "Testable"

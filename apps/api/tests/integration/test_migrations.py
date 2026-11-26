@@ -70,7 +70,7 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "deck_daily_limits_today",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (55, "0.1.0")
+        assert row == (57, "0.1.0")
         deck_columns = {
             column[1]
             for column in connection.execute("pragma table_info(decks)")
@@ -79,8 +79,8 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "new_per_day",
             "reviews_per_day",
             "branch_importance_tenths",
-            "default_importance_tier",
         } <= deck_columns
+        assert "default_importance_tier" not in deck_columns
         assert "priority_weight" not in deck_columns
         plan_columns = {
             column[1]
@@ -164,10 +164,12 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "basic_optional_reversed",
             "basic_reversed",
             "basic_type_in_answer",
+            "basic_user_ai_note",
             "cloze",
             "image_occlusion",
             "multiple_choice",
             "uworld_qbank",
+            "uworld_tests",
         }
         uworld_fields = {
             row[0]: (row[1], row[2])
@@ -357,7 +359,7 @@ def test_importance_migration_maps_legacy_values(tmp_path: Path) -> None:
     with sqlite3.connect(path) as connection:
         assert connection.execute(
             "select schema_version from library_meta"
-        ).fetchone()[0] == 55
+        ).fetchone()[0] == 57
         weights = dict(
             connection.execute(
                 "select deck_id, branch_importance_tenths from decks"
@@ -366,9 +368,9 @@ def test_importance_migration_maps_legacy_values(tmp_path: Path) -> None:
         assert weights[deck_zero] == 10
         assert weights[deck_full] == 99
         assert weights[deck_neutral] == 50
-        assert connection.execute(
-            "select count(*) from decks where default_importance_tier is not null"
-        ).fetchone()[0] == 0
+        assert "default_importance_tier" not in {
+            row[1] for row in connection.execute("pragma table_info(decks)")
+        }
 
         labels = {
             tier: (label, value_tenths)
@@ -429,6 +431,163 @@ def test_importance_migration_maps_legacy_values(tmp_path: Path) -> None:
             row[1] for row in connection.execute("pragma table_info(notes)")
         }
         assert "importance" not in note_columns
+
+
+def test_remove_deck_default_importance_repairs_browser_sources(
+    tmp_path: Path,
+) -> None:
+    """0059 drops deck defaults, repairs ``deck`` rows, and narrows the check."""
+    path = tmp_path / "library.sqlite"
+    url = sqlite_url(path)
+    command.upgrade(alembic_config(url), "0058_promote_builtin_note_types")
+
+    user_id = "a" * 32
+    preset_id = "b" * 32
+    deck_id = "c" * 32
+    card_id = "f" * 32
+    definition_id = "2" * 32
+    note_id = "1" * 32
+    now = "2026-11-01 00:00:00.000000"
+
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "insert into users (user_id, display_name, is_local, created_at, "
+            "updated_at) values (?, 'Local', 1, ?, ?)",
+            (user_id, now, now),
+        )
+        connection.execute(
+            "insert into presets (preset_id, user_id, name, parameters, "
+            "desired_retention, learning_steps, relearning_steps, "
+            "maximum_interval, enable_fuzzing, new_per_day, reviews_per_day, "
+            "version, created_at, updated_at) "
+            "values (?, ?, 'Default', '[]', 0.9, '[]', '[]', 36500, 1, 20, 200, "
+            "0, ?, ?)",
+            (preset_id, user_id, now, now),
+        )
+        connection.execute(
+            "insert into decks (deck_id, user_id, name, preset_id, position, "
+            "default_importance_tier, created_at, updated_at) "
+            "values (?, ?, 'Deck', ?, 0, 1, ?, ?)",
+            (deck_id, user_id, preset_id, now, now),
+        )
+        note_type_id = connection.execute(
+            "select note_type_id from note_types where key = 'basic'"
+        ).fetchone()[0]
+        connection.execute(
+            "insert into notes (note_id, user_id, note_type_id, deck_id, guid, "
+            "content_hash, fields, importance, created_at, updated_at) "
+            "values (?, ?, ?, ?, ?, ?, '{}', 2, ?, ?)",
+            (
+                note_id,
+                user_id,
+                note_type_id,
+                deck_id,
+                f"guid-{note_id}",
+                "0" * 64,
+                now,
+                now,
+            ),
+        )
+        connection.execute(
+            "insert into cards (card_id, user_id, preset_id, state, due, "
+            "created_at, updated_at, reps, lapses, version) "
+            "values (?, ?, ?, 0, ?, ?, ?, 0, 0, 0)",
+            (card_id, user_id, preset_id, now, now, now),
+        )
+        template_id = connection.execute(
+            "select ct.template_id from note_types nt "
+            "join card_templates ct on ct.note_type_id = nt.note_type_id "
+            "where nt.key = 'basic'"
+        ).fetchone()[0]
+        connection.execute(
+            "insert into card_definitions (card_definition_id, user_id, note_id, "
+            "template_id, fsrs_card_id, ordinal, created_at, updated_at) "
+            "values (?, ?, ?, ?, ?, 0, ?, ?)",
+            (definition_id, user_id, note_id, template_id, card_id, now, now),
+        )
+        connection.execute(
+            "insert into browser_cards (user_id, card_id, card_definition_id, "
+            "note_id, note_type_id, deck_id, template_key, template_name, "
+            "template_name_fold, definition_ordinal, fields, tags, "
+            "search_text_raw, search_text_fold, has_searchable_fields, "
+            "sort_text, answer_text, tags_text, sort_prefix, answer_prefix, "
+            "tags_prefix, state, due, reps, lapses, importance_avg, "
+            "importance_breakdown, importance_tier, importance_source, flag, "
+            "suspended, created_at, updated_at) values (?, ?, ?, ?, ?, ?, "
+            "'front', 'Front', 'front', 0, '{}', '[]', '', '', 0, '', '', '', "
+            "'', '', '', 0, ?, 0, 0, 9.0, ?, 1, 'deck', 0, 0, ?, ?)",
+            (
+                user_id,
+                card_id,
+                definition_id,
+                note_id,
+                note_type_id,
+                deck_id,
+                now,
+                '[{"template_name": "Front", "ordinal": 0, "tier": 1}]',
+                now,
+                now,
+            ),
+        )
+
+    command.upgrade(alembic_config(url), "head")
+
+    with sqlite3.connect(path) as connection:
+        assert connection.execute(
+            "select schema_version from library_meta"
+        ).fetchone()[0] == 57
+        assert "default_importance_tier" not in {
+            row[1] for row in connection.execute("pragma table_info(decks)")
+        }
+        tier, source = connection.execute(
+            "select importance_tier, importance_source from browser_cards "
+            "where card_id = ?",
+            (card_id,),
+        ).fetchone()
+        assert (tier, source) == (2, "note")
+        assert connection.execute(
+            "select importance_avg from browser_cards where card_id = ?",
+            (card_id,),
+        ).fetchone() == (5.0,)
+
+    with sqlite3.connect(path) as connection:
+        try:
+            connection.execute(
+                "update browser_cards set importance_source = 'deck' "
+                "where card_id = ?",
+                (card_id,),
+            )
+        except sqlite3.IntegrityError:
+            pass
+        else:
+            raise AssertionError("the narrowed source check accepted 'deck'")
+
+    command.downgrade(
+        alembic_config(url),
+        "0058_promote_builtin_note_types",
+    )
+    with sqlite3.connect(path) as connection:
+        assert connection.execute(
+            "select schema_version from library_meta"
+        ).fetchone()[0] == 56
+        assert "default_importance_tier" in {
+            row[1] for row in connection.execute("pragma table_info(decks)")
+        }
+        # The old deck default is not recoverable on downgrade.
+        assert connection.execute(
+            "select default_importance_tier from decks where deck_id = ?",
+            (deck_id,),
+        ).fetchone() == (None,)
+        # The widened check accepts the legacy source again.
+        connection.execute(
+            "update browser_cards set importance_source = 'deck' "
+            "where card_id = ?",
+            (card_id,),
+        )
+        assert connection.execute(
+            "select importance_source from browser_cards where card_id = ?",
+            (card_id,),
+        ).fetchone() == ("deck",)
 
 
 def test_downgrade_past_0014_removes_the_new_types_and_their_cards(

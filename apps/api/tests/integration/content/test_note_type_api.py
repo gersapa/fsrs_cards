@@ -14,10 +14,12 @@ DEFAULT_KEYS = {
     "basic_optional_reversed",
     "basic_reversed",
     "basic_type_in_answer",
+    "basic_user_ai_note",
     "cloze",
     "image_occlusion",
     "multiple_choice",
     "uworld_qbank",
+    "uworld_tests",
 }
 
 
@@ -71,7 +73,11 @@ def test_custom_note_type_clones_a_builtin_and_authors_notes(
     assert clone["name"] == "Vocabulary"
     assert clone["key"] != "basic"
     assert clone["quick_add"] is False
-    assert [field["name"] for field in clone["fields"]] == ["front", "back"]
+    assert [field["name"] for field in clone["fields"]] == [
+        "front",
+        "back",
+        "source",
+    ]
 
     marked = client.put(
         f"/v1/note-types/{clone['note_type_id']}/options",
@@ -758,7 +764,11 @@ def test_changing_note_type_maps_fields_by_position_not_name(
         json={"note_type": right["key"]},
     )
     assert changed.status_code == 200, changed.text
-    assert changed.json()["fields"] == {"front": "First", "back": "Second"}
+    assert changed.json()["fields"] == {
+        "front": "First",
+        "back": "Second",
+        "source": "",
+    }
 
 
 def test_multiple_answer_flag_is_limited_to_multiple_choice(client: TestClient) -> None:

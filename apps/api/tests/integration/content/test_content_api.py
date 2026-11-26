@@ -16,10 +16,12 @@ def test_note_types_and_bootstrap_defaults(client: TestClient) -> None:
         "basic_optional_reversed",
         "basic_reversed",
         "basic_type_in_answer",
+        "basic_user_ai_note",
         "cloze",
         "image_occlusion",
         "multiple_choice",
         "uworld_qbank",
+        "uworld_tests",
     }
 
     decks = client.get("/v1/decks").json()
@@ -109,7 +111,11 @@ def test_basic_note_may_omit_and_later_clear_its_answer(
     )
     assert created.status_code == 201, created.text
     note = created.json()
-    assert note["fields"] == {"front": "What is FSRS?", "back": ""}
+    assert note["fields"] == {
+        "front": "What is FSRS?",
+        "back": "",
+        "source": "",
+    }
     assert len(note["cards"]) == 1
 
     answered = client.patch(

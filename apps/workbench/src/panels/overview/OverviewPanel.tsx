@@ -12,6 +12,7 @@ import {
   subscribeOverviewScope,
   type OverviewScope,
 } from "../../shell/overviewScope";
+import type { AdHocReviewMode } from "../../shell/adHocReview";
 import { displayDeckPath } from "../../shell/deckPath";
 import { pauseRunningSet } from "../../shell/runningSession";
 import { useServices } from "../../shell/PanelServicesContext";
@@ -111,24 +112,16 @@ export function OverviewPanel({ instance }: PanelProps) {
     });
   }, [events]);
 
-  async function studyNow() {
+  async function studyNow(mode: AdHocReviewMode) {
     setBusy(true);
     setActionError(null);
     try {
-      // Study Now always proceeds: a running set is paused, not abandoned, so
-      // the requested stream or filtered set can take over (ADR 0045). The
-      // paused set stays resumable from Session History.
-      await pauseRunningSet(client, events);
       if (scope.query) {
-        // A filtered summary reviews every matching learning/review card and,
-        // by explicit choice, NEW cards too. Filtered sets bypass the normal
-        // daily allowances; the Review panel shows the active session.
-        const state = await client.startSession({
-          filtered: true,
-          allow_ahead: false,
-          start_ahead: false,
-          ahead_horizon_days: 1,
-          ahead_target_count: null,
+        // A query/tag summary reviews ad hoc. No session is created and a
+        // running set is left untouched.
+        events.emit("review.adHocRequested", {
+          mode,
+          label: scope.label ?? "Filter",
           scope: {
             deck_ids: [],
             include_subdecks: false,
@@ -139,11 +132,11 @@ export function OverviewPanel({ instance }: PanelProps) {
             query: scope.query,
           },
         });
-        events.emit("session.started", {
-          sessionId: state.session.session_id,
-        });
         return;
       }
+      // A deck/all-decks Study Now changes the normal stream scope; a running
+      // set is paused, not abandoned, and stays resumable from Session History.
+      await pauseRunningSet(client, events);
       events.emit("review.scopeRequested", {
         deckId: scope.deckId,
         label: scope.deckId && report ? displayDeckPath(report.title) : "All decks",
@@ -296,11 +289,33 @@ export function OverviewPanel({ instance }: PanelProps) {
           <button
             type="button"
             className={styles.studyButton}
-            onClick={() => void studyNow()}
+            onClick={() => void studyNow("standard")}
             disabled={busy || counts.total === 0}
           >
             {busy ? "Starting…" : "Study Now"}
           </button>
+          {scope.query ? (
+            <>
+              <button
+                type="button"
+                className={styles.studyButton}
+                title="All new cards, all learning not reviewed today, and all due reviews"
+                onClick={() => void studyNow("forced")}
+                disabled={busy || counts.total === 0}
+              >
+                Forced
+              </button>
+              <button
+                type="button"
+                className={styles.studyButton}
+                title="Practice every card in this scope; only the first grade today changes the schedule"
+                onClick={() => void studyNow("cram")}
+                disabled={busy || counts.total === 0}
+              >
+                Cram
+              </button>
+            </>
+          ) : null}
         </div>
       </div>
 

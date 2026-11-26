@@ -83,7 +83,7 @@ Advance, Advanced, Audio, and Easy Days. The panel's **?** opens this page.
 **Daily Limits** has three scopes. **Preset** edits the shared preset limits and
 is saved by **Save preset**. **This deck** sets persistent overrides for just
 this deck (blank inherits the preset) and saves this deck's limits together with
-its retention override, branch importance, and default importance tier through
+its retention override and branch importance through
 **Save deck settings**. **Today
 only** sets a total cap for the current study day only; it is ignored when the
 study day advances, and **Save today's limits** saves or clears it. Limits apply
@@ -92,7 +92,7 @@ to each card's own deck; a parent deck's limit does not cap its subdecks.
 **FSRS** shows desired retention with **Preset** and **This deck** tabs.
 **Preset** edits the shared value and is saved by **Save preset**. **This deck**
 sets a deck-only override; blank inherits the saved preset, and the override is
-saved with the deck's daily limits, branch importance, and default importance tier by
+saved with the deck's daily limits and branch importance by
 **Save deck settings** in Daily Limits. FSRS parameters, optimization, and the
 reschedule option remain visible in both scopes.
 
@@ -100,10 +100,10 @@ reschedule option remain visible in both scopes.
 
 **Branch importance** (1.0–9.9, default 5.0) is the deck's relative emphasis among its
 sibling branches. It composes with a card's importance value only in a session scoped to
-one deck; a multi-deck or filtered session uses the card value alone. **Default importance
-tier** is **Inherit** or **a**, **b**, **c**; a card with no card-level or note-level tier
-uses the nearest ancestor default, then **c**. Both values are saved with **Save deck
-settings**. See [Settings](settings.md) for the three global labels and values, and
+one deck; a multi-deck or filtered session uses the card value alone. It is saved with
+**Save deck settings**. A deck carries no default importance tier: a card with no
+card-level tier uses its note's importance, then **c**. See [Settings](settings.md) for
+the three global labels and values, [Browse](browse.md) for the bulk note/card action, and
 [Review](review.md) for per-card overrides.
 
 ## Deck summary

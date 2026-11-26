@@ -693,28 +693,15 @@ class SqlDeckRepository:
     def save(self, user_id: UserId, deck: Deck) -> None:
         if deck.user_id != user_id:
             raise InvalidNote("deck does not belong to this user")
-        previous = self._session.execute(
-            select(decks.c.parent_deck_id, decks.c.default_importance_tier).where(
-                decks.c.user_id == user_id,
-                decks.c.deck_id == deck.id,
-            )
-        ).first()
         self._session.execute(
             update(decks)
             .where(decks.c.user_id == user_id, decks.c.deck_id == deck.id)
             .values(**deck_to_values(deck))
         )
+        # A move or rename changes the rendered deck path for descendant
+        # cards; the browser projection joins paths at read time, so only the
+        # cached note content needs its generation bumped.
         self._sync_paths(user_id)
-        if previous is not None and (
-            previous[0] != deck.parent_id
-            or previous[1] != deck.default_importance_tier
-        ):
-            # The resolved tier of every note in the subtree can change when its
-            # nearest default or ancestor chain changes.
-            SqlBrowserIndexRepository(self._session).sync_deck_defaults(
-                user_id,
-                deck.id,
-            )
 
     def rebuild_paths(self, user_id: UserId) -> None:
         self._sync_paths(user_id)

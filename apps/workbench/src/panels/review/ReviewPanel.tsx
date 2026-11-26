@@ -9,6 +9,7 @@ import {
   PresetOptionsOut,
   PresentationOut,
   PreviewOut,
+  PreviewOutcomeOut,
   ReviewLogOut,
   ReviewStreamOut,
   SessionStateOut,
@@ -53,8 +54,21 @@ import {
   getReviewTheaterPreferences,
   subscribeReviewTheaterPreferences,
 } from "../../shell/reviewTheaterPreferences";
+import {
+  getGradingButtonStyle,
+  subscribeGradingButtonStyle,
+  type GradingButtonStyle,
+} from "../../theme/gradingButtons";
+import gradingStyles from "../../theme/gradingButtons.module.css";
 import type { DeckLabelLookup } from "../../shell/sessionLabel";
 import { setReviewCardDeck } from "../../shell/reviewCardScope";
+import {
+  reviewQueueBody,
+  shouldReturnToSession,
+  streamWithoutCard,
+  streamWithoutCards,
+  type AdHocReviewRequest,
+} from "../../shell/adHocReview";
 import type { PanelProps } from "../../shell/types";
 import { FlagButton } from "../../shell/FlagButton";
 import { flagLabel, rememberLastFlag } from "../../shell/flags";
@@ -125,6 +139,12 @@ const STREAM_COUNT_CLASSES: Record<StreamCountTone, string | undefined> = {
 };
 
 type CardSide = "front" | "back";
+
+const GRADING_STYLE_CLASS: Record<GradingButtonStyle, string> = {
+  "tinted-fill": gradingStyles.tint ?? "",
+  "soft-wash": gradingStyles.wash ?? "",
+  "tinted-outline": gradingStyles.outline ?? "",
+};
 
 const IMPORTANCE_TIER_LABELS: Record<"a" | "b" | "c", string> = {
   a: "Vital",
@@ -241,6 +261,17 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const { client, events } = useServices();
   const [state, setState] = useState<SessionStateOut | null>(null);
   const [stream, setStream] = useState<ReviewStreamOut | null>(null);
+  const [adHoc, setAdHoc] = useState<AdHocReviewRequest | null>(null);
+  const [cramPractice, setCramPractice] = useState<PreviewOutcomeOut | null>(
+    null,
+  );
+  const adHocRef = useRef<AdHocReviewRequest | null>(null);
+  const adHocHadItemsRef = useRef(false);
+  const adHocHadSessionRef = useRef(false);
+  const cramLoadedRef = useRef(false);
+  const cramOriginalRef = useRef<ReviewStreamOut | null>(null);
+  const cramGradedIdsRef = useRef<Set<string>>(new Set());
+  const pendingCramCardIdRef = useRef<string | null>(null);
   const [deckScope, setDeckScope] = useState<ReviewScope>(() => getReviewScope());
   const [preview, setPreview] = useState<PreviewOut | null>(null);
   const [presentation, setPresentation] = useState<PresentationOut | null>(null);
@@ -251,6 +282,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [theaterPreferences, setTheaterPreferences] = useState(
     getReviewTheaterPreferences,
   );
+  const [gradingStyle, setGradingStyle] =
+    useState<GradingButtonStyle>(getGradingButtonStyle);
   const previousPresentationModeRef = useRef(presentationMode);
   const [selectedOptionIds, setSelectedOptionIds] = useState<string[]>([]);
   const [typedInput, setTypedInput] = useState("");
@@ -361,12 +394,42 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [workload, setWorkload] = useState<OverviewStatsOut | null>(null);
   const [workloadLoading, setWorkloadLoading] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<ReviewStreamOut | null> => {
     const seq = ++loadSeqRef.current;
     try {
+      const adHocRequest = adHocRef.current;
+      if (adHocRequest) {
+        if (adHocRequest.mode === "cram" && cramLoadedRef.current) {
+          return cramOriginalRef.current;
+        }
+        const active = await client.getActiveSession();
+        adHocHadSessionRef.current = Boolean(
+          active && active.session.status === "active",
+        );
+        const queue = await client.getAdHocReviewQueue(
+          reviewQueueBody(adHocRequest),
+        );
+        if (seq !== loadSeqRef.current) {
+          return null;
+        }
+        setState(null);
+        setStream(queue);
+        setDeckScope({
+          deckId: adHocRequest.scope.deck_ids?.[0] ?? null,
+          label: adHocRequest.label,
+        });
+        if (adHocRequest.mode === "cram") {
+          cramLoadedRef.current = true;
+          cramOriginalRef.current = queue;
+          cramGradedIdsRef.current = new Set();
+        }
+        adHocHadItemsRef.current = queue.items.length > 0;
+        setError(null);
+        return queue;
+      }
       const active = await client.getActiveSession();
       if (seq !== loadSeqRef.current) {
-        return;
+        return null;
       }
       if (active && active.session.status === "active") {
         setState(active);
@@ -375,13 +438,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         const scope = getReviewScope();
         const queue = await client.getReviewQueue({ deckId: scope.deckId });
         if (seq !== loadSeqRef.current) {
-          return;
+          return null;
         }
         setState(null);
         setStream(queue);
         setDeckScope(scope);
       }
       setError(null);
+      return null;
     } catch (caught) {
       if (seq === loadSeqRef.current) {
         setError(
@@ -390,12 +454,49 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             : "Could not load the review queue.",
         );
       }
+      return null;
     } finally {
       if (seq === loadSeqRef.current) {
         setLoading(false);
       }
     }
   }, [client]);
+
+  const clearAdHoc = useCallback(() => {
+    adHocRef.current = null;
+    setAdHoc(null);
+    setCramPractice(null);
+    cramLoadedRef.current = false;
+    cramOriginalRef.current = null;
+    cramGradedIdsRef.current = new Set();
+    pendingCramCardIdRef.current = null;
+    adHocHadItemsRef.current = false;
+    adHocHadSessionRef.current = false;
+    pendingAdvanceRef.current = null;
+    setPendingAdvance(null);
+  }, []);
+
+  const exitAdHoc = useCallback(() => {
+    clearAdHoc();
+    void load();
+  }, [clearAdHoc, load]);
+
+  function finishAdHocQueue(queue: ReviewStreamOut | null) {
+    const request = adHocRef.current;
+    if (!request || !queue) {
+      return;
+    }
+    const hadItems = adHocHadItemsRef.current;
+    const hadSession = adHocHadSessionRef.current;
+    if (
+      shouldReturnToSession(request, queue.items.length, hadItems, hadSession)
+    ) {
+      clearAdHoc();
+      void load();
+      return;
+    }
+    adHocHadItemsRef.current = queue.items.length > 0;
+  }
 
   useEffect(() => {
     void load();
@@ -409,11 +510,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }
       void load();
     };
+    const clearAndReload = () => {
+      clearAdHoc();
+      reload();
+    };
     const offs = [
       events.on("session.started", () => {
         setSummaryOpen(true);
         summaryOpenRef.current = true;
-        reload();
+        clearAndReload();
       }),
       events.on("session.paused", reload),
       events.on("session.ended", reload),
@@ -430,12 +535,26 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       events.on("review.scopeRequested", () => {
         setSummaryOpen(true);
         summaryOpenRef.current = true;
-        reload();
+        clearAndReload();
       }),
       events.on("review.requested", () => {
         setSummaryOpen(true);
         summaryOpenRef.current = true;
-        reload();
+        clearAndReload();
+      }),
+      events.on("review.adHocRequested", (request) => {
+        adHocRef.current = request;
+        setAdHoc(request);
+        setCramPractice(null);
+        cramLoadedRef.current = false;
+        cramOriginalRef.current = null;
+        cramGradedIdsRef.current = new Set();
+        pendingCramCardIdRef.current = null;
+        adHocHadItemsRef.current = false;
+        adHocHadSessionRef.current = false;
+        setSummaryOpen(true);
+        summaryOpenRef.current = true;
+        void load();
       }),
       // A card action taken during the graded pause must not pull the queue
       // out from under the card on screen; the pause owns the transition.
@@ -464,7 +583,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       ),
     ];
     return () => offs.forEach((off) => off());
-  }, [events, instance.id, load]);
+  }, [clearAdHoc, events, instance.id, load]);
 
   // Every time this pane becomes the active one, start again at the summary.
   useEffect(() => {
@@ -490,6 +609,16 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     () =>
       subscribeReviewTheaterPreferences(() =>
         setTheaterPreferences(getReviewTheaterPreferences()),
+      ),
+    [],
+  );
+
+  // The grading color style is independent of the color theme and follows the
+  // profile setting live.
+  useEffect(
+    () =>
+      subscribeGradingButtonStyle(() =>
+        setGradingStyle(getGradingButtonStyle()),
       ),
     [],
   );
@@ -571,7 +700,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // The summary's workload estimate is optional: card-ID and multi-deck sets
   // have no single deck/query scope for the Overview stats endpoint.
   useEffect(() => {
-    if (!summaryOpen) {
+    if (!summaryOpen || adHoc) {
+      setWorkload(null);
+      setWorkloadLoading(false);
       return;
     }
     const scope = summaryWorkloadScope(mode, state, deckScope);
@@ -602,7 +733,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     return () => {
       cancelled = true;
     };
-  }, [client, deckScope, mode, state, summaryOpen]);
+  }, [adHoc, client, deckScope, mode, state, summaryOpen]);
   const item: ReviewCardView | null =
     mode === "session" && sessionItem
       ? fromSessionItem(sessionItem)
@@ -770,6 +901,18 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     setFocusEpoch((value) => value + 1);
   }, []);
 
+  function cramAgain() {
+    const original = cramOriginalRef.current;
+    if (!original) {
+      return;
+    }
+    cramGradedIdsRef.current = new Set();
+    pendingCramCardIdRef.current = null;
+    setCramPractice(null);
+    setStream(original);
+    resetCardSurface();
+  }
+
   /**
    * Leave the graded card and show the next one. The queue update the server
    * already wrote is applied now, so the card just graded never gives way to a
@@ -784,6 +927,16 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     setPendingAdvance(null);
     setError(null);
     resetCardSurface();
+    const cramCardId = pendingCramCardIdRef.current;
+    pendingCramCardIdRef.current = null;
+    if (adHocRef.current?.mode === "cram" && cramCardId !== null) {
+      queueRefreshPendingRef.current = false;
+      setCramPractice(null);
+      setStream((current) =>
+        current ? streamWithoutCard(current, cramCardId) : current,
+      );
+      return;
+    }
     try {
       if (queueRefreshPendingRef.current) {
         // The queue changed while the graded card was paused; the held state
@@ -802,7 +955,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           await load();
         }
       } else {
-        await load();
+        const queue = await load();
+        finishAdHocQueue(queue);
       }
     } catch (caught) {
       setError(
@@ -855,16 +1009,22 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const cancelRepetitionRef = useRef(cancelRepetition);
   cancelRepetitionRef.current = cancelRepetition;
 
-  /** The summary's Next card opens the first card front directly. */
+  /**
+   * The summary's Next card opens the first card front directly. When the
+   * summary is shown over a grade waiting on Next card, it applies the held
+   * queue instead so the following card's front appears.
+   */
   const startFromSummary = useCallback(() => {
     summaryOpenRef.current = false;
     setSummaryOpen(false);
-    if (pendingAdvanceRef.current === null) {
-      shownAtRef.current = Date.now();
-      frozenMsRef.current = null;
-      setTimerFrozenMs(null);
-      setTimerEpoch((value) => value + 1);
+    if (pendingAdvanceRef.current !== null) {
+      void resumeFromPauseRef.current();
+      return;
     }
+    shownAtRef.current = Date.now();
+    frozenMsRef.current = null;
+    setTimerFrozenMs(null);
+    setTimerEpoch((value) => value + 1);
     setFocusEpoch((value) => value + 1);
   }, []);
 
@@ -873,9 +1033,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // Focus/Theater). A focused button keeps its native activation.
   useEffect(() => {
     if (!active || !summaryOpen || !item || busy) {
-      return;
-    }
-    if (pendingAdvanceRef.current !== null) {
       return;
     }
     const root = reviewRootRef.current;
@@ -965,9 +1122,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }, [cardInfo]);
 
   // Escape on the question side returns to the pre-flight summary; on the
-  // answer side it cancels the repetition back to the question side. Nothing is
-  // written. It is active-pane only and lets overlays, the summary, and a grade
-  // waiting on Next card keep the key.
+  // answer side it cancels the repetition back to the question side; after a
+  // grade it leaves the pause for the summary, applying the queue the pause was
+  // holding. It is active-pane only and lets overlays and the summary keep the
+  // key.
   useEffect(() => {
     if (!active) {
       return;
@@ -1045,6 +1203,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       event.preventDefault();
       if (action === "exit-presentation") {
         setPresentationMode("normal");
+        return;
+      }
+      if (pendingAdvanceRef.current !== null) {
+        // The grade is already written; leaving the pause applies the queue it
+        // held, exactly as Next card does, so the summary describes the next
+        // state instead of the graded card.
+        void resumeFromPauseRef.current();
+        summaryOpenRef.current = true;
+        setSummaryOpen(true);
         return;
       }
       cancelRepetitionRef.current();
@@ -1867,9 +2034,58 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       currentSessionId === null && displayKey !== null
         ? streamLogId(displayKey)
         : undefined;
+    const adHocRequest = adHocRef.current;
     setBusy(true);
     setError(null);
     try {
+      if (adHocRequest?.mode === "cram") {
+        const cram = await client.gradeCram({
+          card_id: item.cardId,
+          rating,
+          duration_ms: Math.max(0, Math.round(durationMs)),
+          ...(logId ? { review_log_id: logId } : {}),
+          ...(isMultipleChoice && presentation !== null
+            ? { presentation_id: presentation.presentation_id }
+            : {}),
+        });
+        setCramPractice(cram.scheduled ? null : cram.preview ?? null);
+        if (cram.scheduled && cram.review) {
+          setLastGrade({
+            logId: cram.review.log_id,
+            cardId: item.cardId,
+            rating,
+            sessionId: null,
+          });
+          events.emit("review.submitted", {
+            cardId: item.cardId,
+            rating,
+            sessionId: null,
+            attemptsUsed: null,
+            attemptsSinceReplan: null,
+            queueRevision: null,
+          });
+        } else {
+          setLastGrade(null);
+        }
+        setForcedCardId(null);
+        cramGradedIdsRef.current.add(item.cardId);
+        if (nextCardEnabledRef.current) {
+          const pending: PendingAdvance = { sessionState: null, ended: false };
+          pendingAdvanceRef.current = pending;
+          setPendingAdvance(pending);
+          pendingCramCardIdRef.current = item.cardId;
+          frozenMsRef.current = Math.max(0, Math.round(durationMs));
+          setTimerFrozenMs(frozenMsRef.current);
+          setTimerEpoch((value) => value + 1);
+          setFocusEpoch((value) => value + 1);
+          return;
+        }
+        setStream((current) =>
+          current ? streamWithoutCard(current, item.cardId) : current,
+        );
+        resetCardSurface();
+        return;
+      }
       const result = await client.submitReview({
         session_id: currentSessionId,
         card_id: item.cardId,
@@ -1880,6 +2096,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         ...(isMultipleChoice && presentation !== null
           ? { presentation_id: presentation.presentation_id }
           : {}),
+        ...(adHocRequest?.mode === "forced" ? { bypass_limits: true } : {}),
       });
       setLastGrade({
         logId: result.review.log_id,
@@ -1940,7 +2157,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }
       setRevealed(false);
       if (currentSessionId === null) {
-        await load();
+        const queue = await load();
+        if (adHocRef.current) {
+          finishAdHocQueue(queue);
+        }
       } else {
         setState(result.session);
         if (result.session && result.session.session.status !== "active") {
@@ -2024,7 +2244,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         rating: target.rating,
         sessionId: target.sessionId,
       });
-      if (result.session) {
+      if (adHocRef.current?.mode === "cram") {
+        cramGradedIdsRef.current.delete(target.cardId);
+        setCramPractice(null);
+        const original = cramOriginalRef.current;
+        if (original) {
+          setStream(streamWithoutCards(original, cramGradedIdsRef.current));
+        }
+      } else if (result.session) {
         setState(result.session);
         if (result.session.session.status !== "active") {
           await load();
@@ -2506,6 +2733,33 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     </span>
   );
 
+  const adHocControls = adHoc ? (
+    <>
+      <span className={styles.scopeChip} data-testid="review-adhoc-mode">
+        {adHoc.mode === "cram"
+          ? "Cram"
+          : adHoc.mode === "forced"
+            ? "Forced review"
+            : "Ad-hoc review"}
+        {" · "}
+        {adHoc.label}
+      </span>
+      {adHoc.mode === "cram" && (stream?.items.length ?? 0) === 0 ? (
+        <button className={styles.ghost} type="button" onClick={cramAgain}>
+          Cram again
+        </button>
+      ) : null}
+      <button
+        className={styles.ghost}
+        type="button"
+        onClick={exitAdHoc}
+        disabled={busy}
+      >
+        Exit
+      </button>
+    </>
+  ) : null;
+
   const statsButton = (
     <button
       className={`${styles.ghost} ${statsOpen ? styles.statsActive : ""}`}
@@ -2620,10 +2874,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     stream,
     deckScope,
     deckLabel,
+    adHoc,
   });
   const summaryEmpty = item
     ? null
-    : emptySummaryMessage(mode, state, deckScope);
+    : emptySummaryMessage(mode, state, deckScope, adHoc);
 
   if (!item) {
     const emptyMessage = summaryEmpty ?? "Nothing is due today.";
@@ -2641,7 +2896,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               <h1>Review</h1>
             </div>
             <div className={styles.actions}>
-              {mode === "stream" ? scopeControls : null}
+              {adHoc ? adHocControls : mode === "stream" ? scopeControls : null}
               {presentationButtons}
             </div>
           </header>
@@ -2674,7 +2929,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             <p className={styles.muted}>{emptyMessage}</p>
           </div>
           <div className={styles.actions}>
-            {mode === "stream" ? scopeControls : null}
+            {adHoc ? adHocControls : mode === "stream" ? scopeControls : null}
             {presentationButtons}
             <HelpButton
               topic="review"
@@ -2754,7 +3009,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       Next card
     </button>
   ) : revealed ? (
-    <div className={styles.ratings}>
+    <div
+      className={`${styles.ratings} ${gradingStyles.grading} ${GRADING_STYLE_CLASS[gradingStyle]}`}
+      data-testid="review-ratings"
+      data-grading-style={gradingStyle}
+    >
       {[1, 2, 3, 4].map((rating) => {
         const outcome = preview?.outcomes.find(
           (entry) => entry.rating === rating,
@@ -2764,6 +3023,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             key={rating}
             className={styles.rating}
             type="button"
+            data-rating={rating}
             disabled={busy}
             aria-keyshortcuts={ratingKeys[rating]}
             title={`${RATING_LABELS[rating]} (${ratingKeys[rating]})`}
@@ -2957,6 +3217,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
                   </button>
                 )}
               </>
+            ) : adHoc ? (
+              adHocControls
             ) : (
               scopeControls
             )}
@@ -2989,6 +3251,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             ) : (
               <p className={styles.muted}>{headerCounts}</p>
             )}
+            {cramPractice ? (
+              <p className={styles.muted} data-testid="review-cram-practice">
+                Practice only — schedule unchanged.
+              </p>
+            ) : null}
             {presetOptions?.show_timer ? (
               <p className={`${styles.muted} ${styles.timer}`}>
                 <ReviewTimer

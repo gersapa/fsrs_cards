@@ -19,8 +19,8 @@ pause, and make the card text easy to copy from the review surface.
 - **One action bar:** `ReviewActionBar` renders a single bottom slot outside the
   scrolling content. It holds **Next card** on the summary and after a rating,
   **Show answer** on the front, or the four rating buttons on the answer side.
-  The rating row is centered and capped at four 100px buttons plus gaps; the
-  single button matches the row's actual width and 56px height. The flag and
+  The rating row is centered and capped at four 120px buttons plus gaps; the
+  single button matches the row's actual width and 45px height. The flag and
   card-actions controls sit beside it. The slot stays anchored while the summary
   or card scrolls above it.
 - **Summary:** the summary's **Next card** moved from the summary card into the

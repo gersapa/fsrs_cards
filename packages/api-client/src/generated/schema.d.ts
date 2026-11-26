@@ -669,6 +669,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cards/bulk/importance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Cards Importance */
+        post: operations["set_cards_importance_v1_cards_bulk_importance_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cards/reschedule-history": {
         parameters: {
             query?: never;
@@ -2431,6 +2448,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/notes/bulk/importance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Notes Importance */
+        post: operations["set_notes_importance_v1_notes_bulk_importance_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/notes/bulk/tags": {
         parameters: {
             query?: never;
@@ -3043,7 +3077,11 @@ export interface paths {
         /** Review Queue */
         get: operations["review_queue_v1_review_queue_get"];
         put?: never;
-        post?: never;
+        /**
+         * Review Queue Scoped
+         * @description Read-only ad-hoc queue; never creates a session.
+         */
+        post: operations["review_queue_scoped_v1_review_queue_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3061,6 +3099,26 @@ export interface paths {
         put?: never;
         /** Submit Review */
         post: operations["submit_review_v1_reviews_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/reviews/cram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cram Review
+         * @description Grade a Cram card; only the first grade of the study day schedules.
+         */
+        post: operations["cram_review_v1_reviews_cram_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4267,7 +4325,7 @@ export interface components {
              * Importance Source
              * @enum {string}
              */
-            importance_source: "card" | "note" | "deck" | "default";
+            importance_source: "card" | "note" | "default";
             /**
              * Importance Tier
              * @enum {string}
@@ -4463,6 +4521,16 @@ export interface components {
             /** Flag */
             flag: number;
         };
+        /**
+         * CardImportanceBulkUpdateSchema
+         * @description Apply one tier to many cards; ``null`` clears the card overrides.
+         */
+        CardImportanceBulkUpdateSchema: {
+            /** Card Ids */
+            card_ids: string[];
+            /** Tier */
+            tier: ("a" | "b" | "c") | null;
+        };
         /** CardImportanceOut */
         CardImportanceOut: {
             /**
@@ -4476,7 +4544,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "card" | "note" | "deck" | "default";
+            source: "card" | "note" | "default";
             /**
              * Tier
              * @enum {string}
@@ -4508,7 +4576,7 @@ export interface components {
              * Importance Source
              * @enum {string}
              */
-            importance_source: "card" | "note" | "deck" | "default";
+            importance_source: "card" | "note" | "default";
             /**
              * Importance Tier
              * @enum {string}
@@ -4720,6 +4788,30 @@ export interface components {
             search_seed?: number | null;
             /** Total Attempt Cap */
             total_attempt_cap?: number | null;
+        };
+        /** CramGradeOut */
+        CramGradeOut: {
+            card: components["schemas"]["ReviewCardOut"];
+            preview: components["schemas"]["PreviewOutcomeOut"] | null;
+            review: components["schemas"]["ReviewLogOut"] | null;
+            /** Scheduled */
+            scheduled: boolean;
+        };
+        /** CramGradeSchema */
+        CramGradeSchema: {
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /** Duration Ms */
+            duration_ms?: number | null;
+            /** Presentation Id */
+            presentation_id?: string | null;
+            /** Rating */
+            rating: number;
+            /** Review Log Id */
+            review_log_id?: string | null;
         };
         /** CreateBackupSchema */
         CreateBackupSchema: {
@@ -5149,8 +5241,6 @@ export interface components {
              * @default 5
              */
             branch_importance: number;
-            /** Default Importance Tier */
-            default_importance_tier?: ("a" | "b" | "c") | null;
             /** Name */
             name: string;
             /** New Per Day */
@@ -5223,8 +5313,6 @@ export interface components {
              * Format: uuid
              */
             deck_id: string;
-            /** Default Importance Tier */
-            default_importance_tier: ("a" | "b" | "c") | null;
             /** Name */
             name: string;
             /** New Per Day */
@@ -5277,8 +5365,6 @@ export interface components {
         DeckUpdateSchema: {
             /** Branch Importance */
             branch_importance?: number | null;
-            /** Default Importance Tier */
-            default_importance_tier?: ("a" | "b" | "c") | null;
             /** Name */
             name?: string | null;
             /** New Per Day */
@@ -6851,6 +6937,16 @@ export interface components {
             /** Items */
             items: components["schemas"]["NoteDeckRestoreItemSchema"][];
         };
+        /**
+         * NoteImportanceBulkUpdateSchema
+         * @description Apply one tier to many notes; ``null`` clears the note overrides.
+         */
+        NoteImportanceBulkUpdateSchema: {
+            /** Note Ids */
+            note_ids: string[];
+            /** Tier */
+            tier: ("a" | "b" | "c") | null;
+        };
         /** NoteImportanceOut */
         NoteImportanceOut: {
             /** Label */
@@ -6864,7 +6960,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "card" | "note" | "deck" | "default";
+            source: "card" | "note" | "default";
             /**
              * Tier
              * @enum {string}
@@ -8616,6 +8712,19 @@ export interface components {
              */
             study_day: string;
         };
+        /**
+         * ReviewQueueSchema
+         * @description A scoped, read-only ad-hoc review queue.
+         */
+        ReviewQueueSchema: {
+            /**
+             * Mode
+             * @default standard
+             * @enum {string}
+             */
+            mode: "standard" | "forced" | "cram";
+            scope?: components["schemas"]["ScopeSchema"];
+        };
         /** ReviewStreamCountsOut */
         ReviewStreamCountsOut: {
             /** Learning */
@@ -9499,6 +9608,11 @@ export interface components {
         };
         /** SubmitReviewSchema */
         SubmitReviewSchema: {
+            /**
+             * Bypass Limits
+             * @default false
+             */
+            bypass_limits: boolean;
             /**
              * Card Id
              * Format: uuid
@@ -10945,6 +11059,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CardFlagRestoreSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardBulkUpdateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_cards_importance_v1_cards_bulk_importance_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardImportanceBulkUpdateSchema"];
             };
         };
         responses: {
@@ -14955,6 +15102,39 @@ export interface operations {
             };
         };
     };
+    set_notes_importance_v1_notes_bulk_importance_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteImportanceBulkUpdateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteBulkUpdateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     add_tags_to_notes_v1_notes_bulk_tags_post: {
         parameters: {
             query?: never;
@@ -16252,6 +16432,39 @@ export interface operations {
             };
         };
     };
+    review_queue_scoped_v1_review_queue_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewQueueSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewStreamOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     submit_review_v1_reviews_post: {
         parameters: {
             query?: never;
@@ -16272,6 +16485,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubmitReviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cram_review_v1_reviews_cram_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CramGradeSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CramGradeOut"];
                 };
             };
             /** @description Validation Error */

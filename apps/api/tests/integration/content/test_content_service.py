@@ -85,16 +85,22 @@ def test_builtin_note_types_are_seeded(content: ContentService, user: UserId) ->
         "basic_optional_reversed",
         "basic_reversed",
         "basic_type_in_answer",
+        "basic_user_ai_note",
         "cloze",
         "image_occlusion",
         "multiple_choice",
         "uworld_qbank",
+        "uworld_tests",
     }
     assert len(note_types["basic"].templates) == 1
     assert len(note_types["basic_reversed"].templates) == 2
     assert len(note_types["cloze"].templates) == 1
     assert len(note_types["multiple_choice"].templates) == 1
-    assert [field.name for field in note_types["basic"].fields] == ["front", "back"]
+    assert [field.name for field in note_types["basic"].fields] == [
+        "front",
+        "back",
+        "source",
+    ]
     assert [field.name for field in note_types["cloze"].fields] == [
         "text",
         "back_extra",
@@ -124,7 +130,11 @@ def test_create_basic_note_creates_one_card(
 ) -> None:
     note = _basic(content, user, front="What is FSRS?", back="A scheduler", tags=("  FSRS ", "fsrs"))
     assert note.note.note_type_key == "basic"
-    assert note.note.fields == {"front": "What is FSRS?", "back": "A scheduler"}
+    assert note.note.fields == {
+        "front": "What is FSRS?",
+        "back": "A scheduler",
+        "source": "",
+    }
     assert note.tags == ("fsrs",)
     assert len(note.cards) == 1
     card = note.cards[0]
@@ -148,7 +158,11 @@ def test_basic_answer_is_optional_on_every_basic_note_type(
             fields={"front": "Question only"},
         ),
     )
-    assert note.note.fields == {"front": "Question only", "back": ""}
+    assert note.note.fields == {
+        "front": "Question only",
+        "back": "",
+        "source": "",
+    }
     assert len(note.cards) == 1
 
     types = {item.key: item for item in content.list_note_types(user)}

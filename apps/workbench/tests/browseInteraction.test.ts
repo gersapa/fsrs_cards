@@ -112,6 +112,8 @@ describe("browse row menu model", () => {
   it("builds the main sections in order", () => {
     expect(ids(buildRowMenuItems("main", context()))).toEqual([
       "review",
+      "review-forced",
+      "review-cram",
       "edit",
       "edit-notes",
       "change-note-type",
@@ -163,7 +165,15 @@ describe("browse row menu model", () => {
   it("offers Review set now as the first action of a selection", () => {
     const lookup = byId(buildRowMenuItems("main", context({ cardCount: 3, noteCount: 2 })));
     expect(lookup.get("review")).toMatchObject({
-      label: "Review set now",
+      label: "Review now (standard)",
+      disabled: false,
+    });
+    expect(lookup.get("review-forced")).toMatchObject({
+      label: "Forced review",
+      disabled: false,
+    });
+    expect(lookup.get("review-cram")).toMatchObject({
+      label: "Cram (practice)",
       disabled: false,
     });
     expect(
@@ -260,7 +270,7 @@ describe("browse row menu model", () => {
     const first = firstEnabledMenuIndex(items);
     expect(items[first]).toMatchObject({ id: "review" });
     expect(items[nextEnabledMenuIndex(items, first, 1)]).toMatchObject({
-      id: "edit",
+      id: "review-forced",
     });
     // Edit in Notes panel is disabled for two notes; bulk Change Note Type is
     // enabled, so focus lands there before Suspend.

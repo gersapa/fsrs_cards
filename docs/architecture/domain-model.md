@@ -49,7 +49,7 @@ Consequences of these definitions:
 | Library | `library_meta` | app |
 | Identity | `users` | app (local profile and hosted email/password accounts) |
 | Content | `note_types`, `note_type_fields`, `card_templates` (templates, soft-deletable), `notes`, `note_options`, `card_definitions` (card bindings), `decks`, `tags`, `note_tags` | content module |
-| Importance and retention | `card_importance`, `importance_labels`, `notes.importance`, `decks.default_importance_tier`, `decks.branch_importance_tenths`, `groups`, `group_members`, `weight_profiles`, `weight_profile_decks` | content module |
+| Importance and retention | `card_importance`, `importance_labels`, `notes.importance`, `decks.branch_importance_tenths`, `groups`, `group_members`, `weight_profiles`, `weight_profile_decks` | content module |
 | Scheduling | `presets`, `cards`, `review_logs`, `user_settings`, `user_day_counters` (optional; log counting is the primary claim path) | fsrs-full contract; app persists |
 | Sessions | `review_sessions`, `review_session_items` | reviews/session module |
 | Presentation | `card_presentations`, `card_presentation_options` | content/reviews |
@@ -166,14 +166,13 @@ directly.
 - `cards` (see Scheduling) owns the repetition data: FSRS state, stability, difficulty,
   due, reps, lapses, retention override, and version.
 - Importance overrides, flags, burial, and suspension live in their own app-owned tables
-  keyed by the card ID; an absent importance row inherits the note or deck tier.
+  keyed by the card ID; an absent importance row inherits the note tier, else `c`.
 
 The card renders its content from the note's current fields through the template; the
 content is not stored on the card.
 
 **Deck** — hierarchical content taxonomy. A deck selects a preset and may carry a
-retention override, a nullable default importance tier (inherited from the nearest
-ancestor when null), and a branch importance in integer tenths 10–99 (1.0–9.9, default 50,
+retention override and a branch importance in integer tenths 10–99 (1.0–9.9, default 50,
 neutral)
 used for single-deck ordering. Decks are not scheduling buckets. `parent_id` links the hierarchy and
 `name` stores one segment; `position` orders siblings. Decks are the only note containers;
@@ -224,10 +223,10 @@ defaults are Vital 9.0, High-Yield 5.0, and Testable 2.0, and values must stay o
 a > b > c. Changing a value reorders queues but needs no browser reindex because the
 projection stores tiers, not values.
 
-**Card importance resolution** — explicit card tier > explicit note tier > the nearest
-deck/subdeck default tier > c. `card_importance` stores only explicit overrides and
-`notes.importance` is nullable; an absent row inherits, and a card override survives a
-note-tier change. The browser records the source (`card`/`note`/`deck`/`default`).
+**Card importance resolution** — explicit card tier > explicit note tier > `c`.
+`card_importance` stores only explicit overrides and `notes.importance` is nullable; an
+absent row inherits, and a card override survives a note-tier change. The browser records
+the source (`card`/`note`/`default`).
 
 **Branch importance** — `decks.branch_importance_tenths` (integer tenths 10–99, i.e.
 1.0–9.9, default 50,

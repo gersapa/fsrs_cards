@@ -23,17 +23,30 @@ describe("review navigation", () => {
     );
   });
 
-  it("does nothing on the summary, over an overlay, or after a grade", () => {
-    expect(escapeActionFor("summary", card)).toBe("none");
-    expect(escapeActionFor("card", { ...card, overlayOpen: true })).toBe(
-      "none",
-    );
-    expect(escapeActionFor("card", { ...card, paused: true })).toBe("none");
+  it("returns to the summary after a grade without cancelling it", () => {
+    expect(escapeActionFor("card", { ...card, paused: true })).toBe("summary");
     expect(
       escapeActionFor("card", {
         ...card,
         revealed: true,
         paused: true,
+      }),
+    ).toBe("summary");
+  });
+
+  it("does nothing on the summary or over an overlay", () => {
+    expect(escapeActionFor("summary", card)).toBe("none");
+    expect(
+      escapeActionFor("summary", { ...card, revealed: true, paused: true }),
+    ).toBe("none");
+    expect(escapeActionFor("card", { ...card, overlayOpen: true })).toBe(
+      "none",
+    );
+    expect(
+      escapeActionFor("card", {
+        ...card,
+        revealed: true,
+        overlayOpen: true,
       }),
     ).toBe("none");
   });

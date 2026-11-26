@@ -155,7 +155,11 @@ def test_csv_imports_a_basic_note_without_an_answer(
     )
     assert (report.added, report.errors) == (1, ())
     note = _notes(content, user, deck.id)[0]
-    assert note.note.fields == {"front": "Question only", "back": ""}
+    assert note.note.fields == {
+        "front": "Question only",
+        "back": "",
+        "source": "",
+    }
     assert len(note.cards) == 1
 
 
@@ -824,7 +828,7 @@ def test_library_json_export_round_trip(
     payload = transfer.export_json(user)  # type: ignore[arg-type]
     assert payload["format"] == "fsrs-cards"
     assert payload["format_version"] == 3
-    assert payload["schema_version"] == 55
+    assert payload["schema_version"] == 57
     exported_deck = next(
         item for item in payload["decks"] if item["deck_id"] == str(deck.id)
     )
@@ -1336,8 +1340,8 @@ def test_scoped_csv_search_notes_and_simple_format(
         format="simple",
     )
     rows = list(csv.reader(io.StringIO(simple), delimiter="\t"))
-    assert rows[0] == ["front", "back"]
-    assert rows[1] == ["CSV Alpha", "CSV A"]
+    assert rows[0] == ["front", "back", "source"]
+    assert rows[1] == ["CSV Alpha", "CSV A", ""]
     assert "note_guid" not in simple
 
     choice = content.create_note(
@@ -1400,10 +1404,10 @@ def test_qa_csv_has_header_block_and_round_trips(
     assert lines[0] == "#separator:Tab"
     assert "#notetype:basic" in lines
     assert f"#deck:{content.deck_paths(user)[deck.id]}" in lines
-    assert "#guid column:3" in lines
-    assert "#tags column:4" in lines
-    assert "#importance column:5" in lines
-    assert "#retention column:6" in lines
+    assert "#guid column:4" in lines
+    assert "#tags column:5" in lines
+    assert "#importance column:6" in lines
+    assert "#retention column:7" in lines
 
     header_index = next(
         index for index, line in enumerate(lines) if not line.startswith("#")
@@ -1412,16 +1416,18 @@ def test_qa_csv_has_header_block_and_round_trips(
     assert rows[0] == [
         "front",
         "back",
+        "source",
         "note_guid",
         "tags",
         "importance",
         "retention",
     ]
     assert rows[1][0:2] == ["QA Front", "QA Back"]
-    assert rows[1][2] == note.note.guid
-    assert rows[1][3] == "nested::tag, qa"
-    assert rows[1][4] == "c"
-    assert rows[1][5] == ""
+    assert rows[1][2] == ""
+    assert rows[1][3] == note.note.guid
+    assert rows[1][4] == "nested::tag, qa"
+    assert rows[1][5] == "c"
+    assert rows[1][6] == ""
 
     report = transfer.import_csv(
         user,  # type: ignore[arg-type]
@@ -1429,10 +1435,10 @@ def test_qa_csv_has_header_block_and_round_trips(
             exported,
             deck.id,
             field_columns=(0, 1),
-            guid_column=2,
-            tags_column=3,
-            importance_column=4,
-            retention_column=5,
+            guid_column=3,
+            tags_column=4,
+            importance_column=5,
+            retention_column=6,
         ),
     )
     assert report.unchanged == 1
@@ -1446,9 +1452,9 @@ def test_qa_csv_has_header_block_and_round_trips(
     )
     no_guid_lines = no_guid.splitlines()
     assert "#guid column" not in "\n".join(no_guid_lines)
-    assert "#tags column:3" in no_guid_lines
-    assert "#importance column:4" in no_guid_lines
-    assert "#retention column:5" in no_guid_lines
+    assert "#tags column:4" in no_guid_lines
+    assert "#importance column:5" in no_guid_lines
+    assert "#retention column:6" in no_guid_lines
     no_guid_header = next(
         index
         for index, line in enumerate(no_guid_lines)
@@ -1460,6 +1466,7 @@ def test_qa_csv_has_header_block_and_round_trips(
     assert no_guid_rows[0] == [
         "front",
         "back",
+        "source",
         "tags",
         "importance",
         "retention",
@@ -1631,7 +1638,7 @@ def test_transfer_api_scoped_exports(
         },
     )
     assert simple.status_code == 200, simple.text
-    assert simple.text.splitlines()[0] == "front\tback"
+    assert simple.text.splitlines()[0] == "front\tback\tsource"
     assert "note_guid" not in simple.text
 
     unknown = client.post(
@@ -2244,14 +2251,14 @@ def test_notes_table_single_type_writes_real_field_names(
     lines = result.content.splitlines()
     assert lines[0] == "#separator:Tab"
     assert "#html:true" in lines
-    assert "#tags column:3" in lines
-    assert "#guid column:4" in lines
-    assert "#importance column:5" in lines
-    assert "#retention column:6" in lines
+    assert "#tags column:4" in lines
+    assert "#guid column:5" in lines
+    assert "#importance column:6" in lines
+    assert "#retention column:7" in lines
     assert _header_row(result.content) == (
-        "front\tback\ttags\tguid\timportance\tretention"
+        "front\tback\tsource\ttags\tguid\timportance\tretention"
     )
-    assert (result.rows, result.columns) == (1, 6)
+    assert (result.rows, result.columns) == (1, 7)
     assert "Front 1\tBack 1" in result.content
 
 
@@ -2304,7 +2311,7 @@ def test_notes_table_options_and_deck_scope(
         include_retention=False,
     )
     header = _header_row(result.content)
-    assert header == "front\tback\tnote_type\tdeck"
+    assert header == "front\tback\tsource\tnote_type\tdeck"
     assert "Included" in result.content
     assert "Excluded" not in result.content
     assert "#deck:Export Deck" in result.content
@@ -2432,4 +2439,4 @@ def test_notes_table_round_trips_through_the_csv_parser(
     assert parsed.labels[:2] == ("front", "back")
     assert parsed.data_row_count == 1
     assert parsed.header is not None
-    assert parsed.header.guid_column == 3
+    assert parsed.header.guid_column == 4

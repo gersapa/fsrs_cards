@@ -33,7 +33,7 @@ describe("review presentation", () => {
     ).toBe("none");
   });
 
-  it("keeps the card escape hierarchy from ADR 0199", () => {
+  it("keeps the card escape hierarchy from ADR 0199 and ADR 0207", () => {
     expect(presentationEscapeActionFor("card", card)).toBe("summary");
     expect(
       presentationEscapeActionFor("card", { ...card, revealed: true }),
@@ -44,7 +44,7 @@ describe("review presentation", () => {
         revealed: true,
         paused: true,
       }),
-    ).toBe("none");
+    ).toBe("summary");
     expect(
       presentationEscapeActionFor("card", {
         ...card,

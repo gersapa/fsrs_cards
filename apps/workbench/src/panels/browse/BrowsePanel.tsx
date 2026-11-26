@@ -141,6 +141,7 @@ import {
   type FilterFragmentMatch,
   type FilterRow,
 } from "./elementFilter";
+import type { AdHocReviewMode } from "../../shell/adHocReview";
 import { loadFilterRowLimit } from "../../shell/filterRowLimit";
 import {
   defaultRsdDate,
@@ -3874,50 +3875,33 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   }
 
   /**
-   * Studies the selected rows as a bounded filtered set. The set is real
-   * session state; `session.started` makes the shell focus Review, which then
-   * serves the block (ADR 0045). Suspended and buried cards are skipped by the
-   * backend, so a selection made only of those reports an empty set.
+   * Opens a sessionless ad-hoc review of the current selection. A match set
+   * sends its grammar (and RSD condition) so a 2,000-row selection stays out of
+   * the URL; a page selection sends the card ids.
    */
-  async function reviewSelection() {
+  function requestAdHoc(mode: AdHocReviewMode) {
     if (busy || selectedRows.length === 0) {
       return;
     }
     const cardIds = [...new Set(selectedRows.map((row) => row.card_id))];
-    setBusy(true);
-    setError(null);
-    try {
-      const state = await client.startSession({
-        filtered: true,
-        allow_ahead: false,
-        start_ahead: false,
-        ahead_horizon_days: 1,
-        ahead_target_count: null,
-        scope: {
-          deck_ids: [],
-          include_subdecks: false,
-          tag: null,
-          group_id: null,
-          card_ids: cardIds,
-          include_new: true,
-          rsd: appliedRsd === null ? null : rsdToScope(appliedRsd),
-        },
-      });
-      showMessage(
-        `Reviewing ${cardIds.length} selected card${cardIds.length === 1 ? "" : "s"} as a set.`,
-      );
-      events.emit("session.started", { sessionId: state.session.session_id });
-    } catch (caught) {
-      const message =
-        caught instanceof Error ? caught.message : "Could not start the review.";
-      setError(
-        message.includes("empty_session")
-          ? "This selection has no reviewable cards; suspended and buried cards are skipped."
-          : message,
-      );
-    } finally {
-      setBusy(false);
-    }
+    const matchSet = matchSelection !== null;
+    const useQuery = matchSet && effectiveGrammar !== "";
+    events.emit("review.adHocRequested", {
+      mode,
+      label: matchSet
+        ? `All ${selectedRows.length} matching card${selectedRows.length === 1 ? "" : "s"}`
+        : `${cardIds.length} selected card${cardIds.length === 1 ? "" : "s"}`,
+      scope: {
+        deck_ids: [],
+        include_subdecks: false,
+        tag: null,
+        group_id: null,
+        card_ids: useQuery ? [] : cardIds,
+        include_new: true,
+        query: useQuery ? effectiveGrammar : null,
+        rsd: appliedRsd === null ? null : rsdToScope(appliedRsd),
+      },
+    });
   }
 
   function setFiltersVisiblePersisted(next: boolean) {
@@ -4429,7 +4413,13 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         void requestDeleteNotes();
         return;
       case "review-set":
-        void reviewSelection();
+        requestAdHoc("standard");
+        return;
+      case "review-set-forced":
+        requestAdHoc("forced");
+        return;
+      case "review-set-cram":
+        requestAdHoc("cram");
         return;
       case "deck-change":
         setDeckDialog(true);
@@ -4574,7 +4564,13 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     closeRowMenu("action");
     switch (id) {
       case "review":
-        void reviewSelection();
+        requestAdHoc("standard");
+        return;
+      case "review-forced":
+        requestAdHoc("forced");
+        return;
+      case "review-cram":
+        requestAdHoc("cram");
         return;
       case "edit":
         if (menuRow) {

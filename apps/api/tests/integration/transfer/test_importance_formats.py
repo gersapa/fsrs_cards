@@ -62,8 +62,6 @@ def test_library_json_v3_round_trips_importance(
         user,  # type: ignore[arg-type]
         deck.id,
         branch_importance_tenths=70,
-        default_importance_tier=2,
-        change_default_importance_tier=True,
     )
     note = content.create_note(
         user,  # type: ignore[arg-type]
@@ -93,7 +91,7 @@ def test_library_json_v3_round_trips_importance(
         row for row in payload["decks"] if row["name"] == "Importance formats"
     )
     assert exported_deck["branch_importance_tenths"] == 70
-    assert exported_deck["default_importance_tier"] == 2
+    assert "default_importance_tier" not in exported_deck
     assert payload["card_importance"] == [
         {
             "card_id": str(note.cards[0].card.id),
@@ -107,6 +105,9 @@ def test_library_json_v3_round_trips_importance(
     } == {"Critical": 95, "High": 60, "Low": 10}
 
     target, target_user = _new_context(tmp_path, "library-v3.sqlite")
+    # A v3 payload written by an older build may still carry the removed deck
+    # field; import must accept and ignore it.
+    exported_deck["default_importance_tier"] = 1
     try:
         mode, report, counts = target.transfer_service.import_library_json(
             target_user,
@@ -129,7 +130,6 @@ def test_library_json_v3_round_trips_importance(
             if deck.name.startswith("Importance formats")
         )
         assert restored_deck.branch_importance_tenths == 70
-        assert restored_deck.default_importance_tier == 2
         labels = {
             label.tier: label.label
             for label in target.content_service.get_importance_labels(
@@ -246,8 +246,6 @@ def test_fsz_v3_round_trips_importance(
         user,  # type: ignore[arg-type]
         deck.id,
         branch_importance_tenths=80,
-        default_importance_tier=1,
-        change_default_importance_tier=True,
     )
     content.create_note(
         user,  # type: ignore[arg-type]
@@ -275,7 +273,7 @@ def test_fsz_v3_round_trips_importance(
             if row["deck_id"] == str(deck.id)
         )
         assert deck_row["branch_importance_tenths"] == 80
-        assert deck_row["default_importance_tier"] == 1
+        assert "default_importance_tier" not in deck_row
 
     target, target_user = _new_context(tmp_path, "fsz-v3.sqlite")
     try:
@@ -294,7 +292,6 @@ def test_fsz_v3_round_trips_importance(
         assert restored.note.importance == 2
         restored_deck = target.content_service.list_decks(target_user)[0]
         assert restored_deck.branch_importance_tenths == 80
-        assert restored_deck.default_importance_tier == 1
     finally:
         target.dispose()
 

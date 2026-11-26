@@ -25,6 +25,8 @@ BASIC_OPTIONAL_REVERSED_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-00000000000
 BASIC_TYPE_IN_ANSWER_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000006")
 IMAGE_OCCLUSION_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000007")
 UWORLD_QBANK_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000008")
+BASIC_USER_AI_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000009")
+UWORLD_TESTS_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-00000000000a")
 
 BASIC_FORWARD_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001101")
 BASIC_REVERSED_FORWARD_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001201")
@@ -40,11 +42,17 @@ BASIC_OPTIONAL_REVERSED_REVERSE_TEMPLATE_ID = UUID(
 BASIC_TYPE_IN_ANSWER_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001601")
 IMAGE_OCCLUSION_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001701")
 UWORLD_QBANK_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001801")
+BASIC_USER_AI_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001901")
+UWORLD_TESTS_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000002001")
 
 # The stock Basic back repeats the question side and then the answer. The UI
 # never adds the front itself: templates that want it opt in with FrontSide.
 BASIC_BACK_TEMPLATE = "{{FrontSide}}\n\n<hr id=answer>\n\n{{back}}"
 BASIC_REVERSE_BACK_TEMPLATE = "{{FrontSide}}\n\n<hr id=answer>\n\n{{front}}"
+BASIC_USER_AI_BACK_TEMPLATE = (
+    "{{FrontSide}}\n\n\n<hr id=answer>\n\n"
+    "{{back}}\n{{User Note}}\n{{AI Note}}"
+)
 
 CLOZE_PATTERN = re.compile(
     r"\{\{c(\d+)::(.+?)(?:::(.+?))?\}\}",
@@ -76,8 +84,32 @@ class BuiltinField:
     name: str
     field_type: str
     required: bool
+    description: str | None = None
+    font_name: str | None = None
+    font_size: int | None = None
+    html_editor: bool = False
+    rtl: bool = False
     collapsed: bool = False
     exclude_from_search: bool = False
+
+
+# The field editor's default typeface for the promoted user-owned copies.
+UI_FIELD_FONT: dict[str, Any] = {"font_name": "Segoe UI", "font_size": 13}
+
+
+def _ui_field(
+    name: str,
+    field_type: str,
+    required: bool,
+    **overrides: Any,
+) -> BuiltinField:
+    return BuiltinField(
+        name,
+        field_type,
+        required,
+        **UI_FIELD_FONT,
+        **overrides,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -290,6 +322,25 @@ blockquote {
 }"""
 
 
+UWORLD_TESTS_FRONT_TEMPLATE = """{{question_id}}
+{{front}}
+{{stem_media}}
+{{choices}}"""
+
+UWORLD_TESTS_BACK_TEMPLATE = """{{question_id}}
+{{front}}
+{{stem_media}}
+{{choices}}
+Correct answer(s): {{correct_answers}}
+Explanation:
+{{explanation}}
+{{explanation_media}}
+{{user_notes}}
+{{agent_notes}}
+{{source}}
+{{question_id}}"""
+
+
 BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
     BuiltinNoteType(
         id=BASIC_NOTE_TYPE_ID,
@@ -297,8 +348,9 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
         name="Basic",
         quick_add=True,
         fields=(
-            BuiltinField("front", "text", True),
-            BuiltinField("back", "text", False),
+            _ui_field("front", "text", True),
+            _ui_field("back", "text", False),
+            _ui_field("source", "text", False),
         ),
         templates=(
             BuiltinTemplate(
@@ -313,7 +365,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
     BuiltinNoteType(
         id=BASIC_REVERSED_NOTE_TYPE_ID,
         key="basic_reversed",
-        name="Basic (and reversed card)",
+        name="Basic + Reversed",
         fields=(
             BuiltinField("front", "text", True),
             BuiltinField("back", "text", False),
@@ -417,15 +469,21 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
         key="multiple_choice",
         name="Multiple Choice",
         fields=(
-            BuiltinField("front", "text", True),
-            BuiltinField("choice_1", "text", True),
-            BuiltinField("choice_2", "text", True),
-            BuiltinField("choice_3", "text", False),
-            BuiltinField("choice_4", "text", False),
-            BuiltinField("choice_5", "text", False),
-            BuiltinField("choice_6", "text", False),
-            BuiltinField("correct", "text", False),
-            BuiltinField("explanation", "text", False),
+            _ui_field("front", "text", True),
+            _ui_field("choice_1", "text", True),
+            _ui_field("choice_2", "text", True),
+            _ui_field("choice_3", "text", False),
+            _ui_field("choice_4", "text", False),
+            _ui_field("choice_5", "text", False),
+            _ui_field("choice_6", "text", False),
+            _ui_field(
+                "correct",
+                "text",
+                False,
+                collapsed=True,
+                exclude_from_search=True,
+            ),
+            _ui_field("explanation", "text", False),
         ),
         templates=(
             BuiltinTemplate(
@@ -486,33 +544,33 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
         key="uworld_qbank",
         name="Uworld Qbank",
         fields=(
-            BuiltinField("front", "text", True),
-            BuiltinField("stem_media", "text", False),
-            BuiltinField("choice_1", "text", True),
-            BuiltinField("choice_2", "text", True),
-            BuiltinField("choice_3", "text", False),
-            BuiltinField("choice_4", "text", False),
-            BuiltinField("choice_5", "text", False),
-            BuiltinField("choice_6", "text", False),
-            BuiltinField(
+            _ui_field("front", "text", True),
+            _ui_field("stem_media", "text", False),
+            _ui_field("choice_1", "text", True),
+            _ui_field("choice_2", "text", True),
+            _ui_field("choice_3", "text", False),
+            _ui_field("choice_4", "text", False),
+            _ui_field("choice_5", "text", False),
+            _ui_field("choice_6", "text", False),
+            _ui_field(
                 "correct",
                 "text",
                 False,
                 collapsed=True,
                 exclude_from_search=True,
             ),
-            BuiltinField("explanation", "text", False),
-            BuiltinField("explanation_media", "text", False),
-            BuiltinField("user_notes", "text", False),
-            BuiltinField("agent_notes", "text", False),
-            BuiltinField("source", "text", False),
-            BuiltinField("question_id", "text", False),
-            BuiltinField("choice_7", "text", False),
-            BuiltinField("choice_8", "text", False),
-            BuiltinField("choice_9", "text", False),
-            BuiltinField("choice_10", "text", False),
-            BuiltinField("choice_11", "text", False),
-            BuiltinField("choice_12", "text", False),
+            _ui_field("explanation", "text", False),
+            _ui_field("explanation_media", "text", False),
+            _ui_field("user_notes", "text", False),
+            _ui_field("agent_notes", "text", False),
+            _ui_field("source", "text", False),
+            _ui_field("question_id", "text", False),
+            _ui_field("choice_7", "text", False),
+            _ui_field("choice_8", "text", False),
+            _ui_field("choice_9", "text", False),
+            _ui_field("choice_10", "text", False),
+            _ui_field("choice_11", "text", False),
+            _ui_field("choice_12", "text", False),
         ),
         templates=(
             BuiltinTemplate(
@@ -537,6 +595,91 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
                         "choice_9",
                         "choice_10",
                         "choice_11",
+                        "choice_12",
+                    ],
+                    "correct_field": "correct",
+                },
+            ),
+        ),
+    ),
+    BuiltinNoteType(
+        id=BASIC_USER_AI_NOTE_TYPE_ID,
+        key="basic_user_ai_note",
+        name="Basic with user and AI note field",
+        fields=(
+            _ui_field("front", "text", True),
+            _ui_field("back", "text", False),
+            _ui_field("source", "text", False),
+            _ui_field("User Note", "text", False),
+            _ui_field("AI Note", "text", False),
+        ),
+        templates=(
+            BuiltinTemplate(
+                id=BASIC_USER_AI_TEMPLATE_ID,
+                key="basic_forward",
+                name="Forward",
+                ordinal=0,
+                render={
+                    "kind": "basic",
+                    "question": "{{front}}",
+                    "answer": BASIC_USER_AI_BACK_TEMPLATE,
+                },
+            ),
+        ),
+    ),
+    BuiltinNoteType(
+        id=UWORLD_TESTS_NOTE_TYPE_ID,
+        key="uworld_tests",
+        name="Uworld Tests",
+        fields=(
+            _ui_field("front", "text", True),
+            _ui_field("stem_media", "text", False),
+            _ui_field("choice_1", "text", True),
+            _ui_field("choice_2", "text", True),
+            _ui_field("choice_3", "text", False),
+            _ui_field("choice_4", "text", False),
+            _ui_field("choice_5", "text", False),
+            _ui_field("choice_6", "text", False),
+            _ui_field(
+                "correct",
+                "text",
+                False,
+                collapsed=True,
+                exclude_from_search=True,
+            ),
+            _ui_field("explanation", "text", False),
+            _ui_field("explanation_media", "text", False),
+            _ui_field("user_notes", "text", False),
+            _ui_field("agent_notes", "text", False),
+            _ui_field("source", "text", False),
+            _ui_field("question_id", "text", False),
+            _ui_field("choice_7", "text", False),
+            _ui_field("choice_8", "text", False),
+            _ui_field("choice_9", "text", False),
+            _ui_field("choice_10", "text", False),
+            _ui_field("choice_11", "text", False),
+            _ui_field("choice_12", "text", False),
+        ),
+        templates=(
+            BuiltinTemplate(
+                id=UWORLD_TESTS_TEMPLATE_ID,
+                key="mc_single",
+                name="Multiple Choice",
+                ordinal=0,
+                render={
+                    "kind": "multiple_choice",
+                    "question": UWORLD_TESTS_FRONT_TEMPLATE,
+                    "answer": UWORLD_TESTS_BACK_TEMPLATE,
+                    "css": "",
+                    "choice_fields": [
+                        "choice_1",
+                        "choice_2",
+                        "choice_3",
+                        "choice_4",
+                        "choice_5",
+                        "choice_6",
+                        "choice_7",
+                        "choice_8",
                         "choice_12",
                     ],
                     "correct_field": "correct",

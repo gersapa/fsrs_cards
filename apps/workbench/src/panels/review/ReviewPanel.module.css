@@ -409,8 +409,8 @@
   gap: 2px;
   justify-content: center;
   min-width: 0;
-  min-height: var(--review-action-height, 56px);
-  padding: 10px 8px;
+  min-height: var(--review-action-height, 45px);
+  padding: 5px 8px;
   font-size: 13px;
   color: var(--text-primary);
   cursor: pointer;
@@ -513,8 +513,8 @@
    the same width and height, and the slot stays at the bottom of the review
    content in the summary, front, answer, and graded-pause states. */
 .actionBar {
-  --review-action-height: 56px;
-  --review-rating-width: 100px;
+  --review-action-height: 45px;
+  --review-rating-width: 120px;
 
   display: flex;
   flex: 0 0 auto;

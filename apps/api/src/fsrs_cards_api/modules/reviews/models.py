@@ -8,7 +8,7 @@ from datetime import datetime
 from uuid import UUID
 
 from fsrs_core.domain.card import Card
-from fsrs_core.domain.dto import ReviewPreview, ReviewResult, StatsSummary
+from fsrs_core.domain.dto import ReviewOutcome, ReviewPreview, ReviewResult, StatsSummary
 from fsrs_core.domain.review_log import ReviewLog
 from fsrs_core.kernel.study_day import StudyDay
 
@@ -25,6 +25,7 @@ class SubmitReviewCommand:
     review_log_id: UUID | None = None
     presentation_id: UUID | None = None
     at: datetime | None = None
+    bypass_limits: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +79,17 @@ class PresentationView:
 class ReviewSubmission:
     result: ReviewResult
     state: SessionState | None
+
+
+@dataclass(frozen=True, slots=True)
+class CramSubmission:
+    """One Cram grade: authoritative (scheduled) or practice-only."""
+
+    scheduled: bool
+    card: Card
+    rating: int
+    result: ReviewResult | None = None
+    preview: ReviewOutcome | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +154,7 @@ class StatsReport:
 
 
 __all__ = [
+    "CramSubmission",
     "ReviewLog",
     "ReviewPreview",
     "ReviewSubmission",

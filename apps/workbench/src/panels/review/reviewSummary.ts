@@ -12,6 +12,7 @@ import type {
   SessionSummaryOut,
 } from "@fsrs-cards/api-client";
 
+import type { AdHocReviewMode } from "../../shell/adHocReview";
 import { describeSessionScope, type DeckLabelLookup } from "../../shell/sessionLabel";
 import type { ReviewScope } from "../../shell/reviewScope";
 import {
@@ -52,6 +53,11 @@ export interface WeightedCoverage {
 export interface WorkloadScope {
   deckId: string | null;
   query: string | null;
+}
+
+export interface AdHocSummary {
+  label: string;
+  mode: AdHocReviewMode;
 }
 
 export interface ReviewSummaryModel {
@@ -166,7 +172,17 @@ export function emptySummaryMessage(
   mode: "session" | "stream",
   state: SessionStateOut | null,
   deckScope: ReviewScope,
+  adHoc?: AdHocSummary | null,
 ): string {
+  if (adHoc) {
+    if (adHoc.mode === "cram") {
+      return "No cards in this Cram scope.";
+    }
+    if (adHoc.mode === "forced") {
+      return "No cards match this forced review.";
+    }
+    return "Nothing is due in this scope. Try Forced review to include learning not reviewed today and all new cards.";
+  }
   if (mode === "stream") {
     return deckScope.deckId
       ? `Nothing is due in ${deckScope.label}.`
@@ -186,8 +202,9 @@ export function buildReviewSummary(input: {
   stream: ReviewStreamOut | null;
   deckScope: ReviewScope;
   deckLabel?: DeckLabelLookup;
+  adHoc?: AdHocSummary | null;
 }): ReviewSummaryModel {
-  const { mode, state, stream, deckScope, deckLabel } = input;
+  const { mode, state, stream, deckScope, deckLabel, adHoc } = input;
 
   if (mode === "session" && state) {
     const session = state.session;
@@ -289,14 +306,30 @@ export function buildReviewSummary(input: {
         tone: segment.tone,
       }))
     : [];
+  const origin = adHoc
+    ? adHoc.mode === "cram"
+      ? "Cram"
+      : adHoc.mode === "forced"
+        ? "Ad-hoc review (forced)"
+        : "Ad-hoc review"
+    : "Stream";
+  const note = adHoc
+    ? adHoc.mode === "cram"
+      ? "Cram: only the first grade today changes the schedule; repeats are practice only."
+      : adHoc.mode === "forced"
+        ? "Forced review: daily limits are bypassed."
+        : "Standard review: daily limits apply."
+    : "Available counts already reflect today's preset limits.";
   return {
-    title: deckScope.deckId ? deckScope.label : "All decks",
-    origin: "Stream",
+    title: adHoc?.label ?? (deckScope.deckId ? deckScope.label : "All decks"),
+    origin,
     counts,
     limits: [],
     targets: [],
-    note: "Available counts already reflect today's preset limits.",
-    workloadScope: summaryWorkloadScope(mode, state, deckScope),
+    note,
+    workloadScope: adHoc
+      ? null
+      : summaryWorkloadScope(mode, state, deckScope),
     hasItems: (streamCounts?.total ?? 0) > 0,
   };
 }

@@ -1,14 +1,14 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0203."
+summary: "Index of every architecture decision record, numbered 0001–0207."
 status: "Active"
-date: "2026-11-25"
+date: "2026-11-26"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 204 accepted records, numbered 0001–0203; this page indexes every ADR.
-- **Date:** 2026-11-25
+- **Status:** 207 accepted records, numbered 0001–0207; this page indexes every ADR.
+- **Date:** 2026-11-26
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -220,8 +220,11 @@ authority for its decision, status, and supersession history.
 | 0200 | [Review Focus and Theater presentation modes](0200-review-focus-theater-modes.md) |
 | 0201 | [Added date filter row](0201-added-date-filter-row.md) |
 | 0202 | [Added and Edited columns show the study day](0202-added-study-day-columns.md) |
-| 0202 | [Importance tiers replacing card priority](0202-importance-tiers.md) |
 | 0203 | [Default card face alignment](0203-default-card-face-alignment.md) |
+| 0204 | [Promote the current note types to built-in formats](0204-promote-builtin-note-types.md) |
+| 0205 | [Importance tiers replacing card priority](0205-importance-tiers.md) |
+| 0206 | [Remove the deck/subtree default importance tier](0206-remove-deck-default-importance.md) |
+| 0207 | [Escape after a grade returns to the Review summary](0207-escape-after-grade-summary.md) |
 
 ## Adding a decision
 

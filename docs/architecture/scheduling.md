@@ -11,7 +11,7 @@ date: "2026-11-23"
   composable sets, weighted/ahead/filtered review, and daily accounting. Current slice state
   lives in `docs/tasks/slice-roadmap.md`. Group/session retention precedence remains pending
   (G-002); exam planning is advisory through the read-only optimizer adapter and plan store
-  (ADRs 0174–0184). Card ordering uses app-owned importance tiers (ADR 0202), not FSRS
+  (ADRs 0174–0184). Card ordering uses app-owned importance tiers (ADR 0205), not FSRS
   inputs.
 - **Date:** 2026-11-23
 
@@ -276,10 +276,10 @@ start uses the refreshed plan.
   `local_only` in bearer/hosted mode, and a stored model takes precedence over the live-history
   checkbox (ADRs 0187/0191).
 
-### Importance ordering (ADR 0202)
+### Importance ordering (ADR 0205)
 
-- A card's tier resolves as explicit card tier > explicit note tier > the nearest
-  deck/subdeck default tier > c. The stored tiers are 1–3; the API exchanges `a`/`b`/`c`.
+- A card's tier resolves as explicit card tier > explicit note tier > c. The stored tiers
+  are 1–3; the API exchanges `a`/`b`/`c`.
 - The numeric ordering value comes from the global `importance_labels` rows (default
   Vital 9.0, High-Yield 5.0, Testable 2.0; integer tenths 1–99, ordered a > b > c).
 - In a **single-deck** scope the effective weight is
@@ -290,7 +290,7 @@ start uses the refreshed plan.
   `(due, effective_value, card_id)`. New keys: `(effective_value, created_at, card_id)` or
   `(created_at, effective_value, card_id)`. Learning stays first.
 - Sessions load the three label values once, carry the resolved tier and effective value
-  on each candidate, and recompute when a label, note tier, deck default, or deck
+  on each candidate, and recompute when a label, note tier, or deck branch
   importance changes. Weighted allocation (ADR 0015) is unchanged and does not read
   importance.
 - No path writes `due`, stability, difficulty, retention, intervals, daily limits, review
@@ -344,7 +344,7 @@ start uses the refreshed plan.
   **Do not use `QueueService.get_counts`/`get_queue` for session composition:** its counts
   include ahead/filtered logs and its policy cannot change caps.
 - Normal ordering defaults to learning/relearning → review → new; within review/new the
-  order is importance-first (default) or due-first. Exact keys are in ADR 0202.
+  order is importance-first (default) or due-first. Exact keys are in ADR 0205.
 - Weighted review allocates a target across decks by relative weights, respects per-preset
   due allowances, fills due then optional ahead, and redistributes only after deck/preset
   caps (ADR 0015).

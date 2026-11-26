@@ -180,7 +180,6 @@ class Deck:
     branch_importance_tenths: int = 50
     new_per_day: int | None = None
     reviews_per_day: int | None = None
-    default_importance_tier: int | None = None
     deleted_at: datetime | None = None
 
     def __post_init__(self) -> None:
@@ -196,10 +195,6 @@ class Deck:
             raise InvalidDeck(
                 "branch importance must be between 10 and 99 tenths"
             )
-        if self.default_importance_tier is not None and not (
-            1 <= self.default_importance_tier <= 3
-        ):
-            raise InvalidDeck("default importance tier must be between 1 and 3")
         _validate_daily_limit(self.new_per_day, field="new_per_day")
         _validate_daily_limit(self.reviews_per_day, field="reviews_per_day")
 
@@ -251,7 +246,7 @@ class Note:
     deleted_reason: str | None = None
     deletion_batch_id: UUID | None = None
     tags: tuple[str, ...] = ()
-    # Explicit note importance tier (1-3); None inherits from the deck chain.
+    # Explicit note importance tier (1-3); None falls back to the global c tier.
     importance: int | None = None
 
 

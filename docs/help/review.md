@@ -86,9 +86,14 @@ keeps its letter.
 The primary action keeps one place and one size: **Next card** on the summary
 and after a rating, **Show answer** on the front, and the four ratings on the
 answer side. The rating row is centered and capped at four buttons of about
-100px each; **Next card** and **Show answer** match the row's width and height,
-so the action never jumps between the summary, front, and back. The flag and
-card-actions controls sit beside it.
+120px each and 45px tall; **Next card** and **Show answer** match the row's
+width and height, so the action never jumps between the summary, front, and
+back. The rating labels and intervals are centered. The flag and card-actions
+controls sit beside it.
+
+The rating hues use the style chosen under **Settings → Appearance → Grading
+buttons** — **Tinted fill**, **Soft wash** (default), or **Tinted outline**. The
+choice is saved in your profile and is independent of the color theme.
 
 ## Rating and undo
 
@@ -111,7 +116,9 @@ on that summary opens a fresh front for the same card. On the answer side,
 Escape cancels the repetition and returns to the question side; nothing is
 logged and the card's scheduling does not change; the typed answer, choices,
 reminder, and timer reset, and an answered multiple-choice card gets fresh,
-shuffled options. Escape on the summary and after a rating (the graded pause)
+shuffled options. After a rating, Escape applies the grade's queue update and
+returns to the summary, just as **Next card** does; the grade stays written.
+After the last card it opens the end summary instead. Escape on the summary
 does nothing. Menus, dialogs, and floating windows consume Escape first.
 
 ## Card actions menu
@@ -138,7 +145,7 @@ the other keys.
 The flag button in the card footer sets a flag directly. The card's meta line shows
 `Importance: <label>`, and **Importance** and **Retention** open their pickers inside the
 menu. Importance offers **a**, **b**, **c**, and **Use note importance** (which clears the
-card override so the card inherits its note or deck tier); the picker shows where the
+card override so the card inherits its note tier, then **c**); the picker shows where the
 current value comes from. Retention shows **Inherit** when the card uses its deck or preset
 value. Importance is ordering-only: changing it never reschedules the card or edits its
 FSRS state.

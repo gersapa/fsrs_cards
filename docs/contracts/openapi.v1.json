@@ -2066,7 +2066,6 @@
             "enum": [
               "card",
               "note",
-              "deck",
               "default"
             ],
             "title": "Importance Source",
@@ -2631,6 +2630,43 @@
         "title": "CardFlagUpdateSchema",
         "type": "object"
       },
+      "CardImportanceBulkUpdateSchema": {
+        "description": "Apply one tier to many cards; ``null`` clears the card overrides.",
+        "properties": {
+          "card_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Card Ids",
+            "type": "array"
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "enum": [
+                  "a",
+                  "b",
+                  "c"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier"
+          }
+        },
+        "required": [
+          "card_ids",
+          "tier"
+        ],
+        "title": "CardImportanceBulkUpdateSchema",
+        "type": "object"
+      },
       "CardImportanceOut": {
         "properties": {
           "card_id": {
@@ -2646,7 +2682,6 @@
             "enum": [
               "card",
               "note",
-              "deck",
               "default"
             ],
             "title": "Source",
@@ -2708,7 +2743,6 @@
             "enum": [
               "card",
               "note",
-              "deck",
               "default"
             ],
             "title": "Importance Source",
@@ -3245,6 +3279,102 @@
           "exam_at"
         ],
         "title": "CompareExamPoliciesSchema",
+        "type": "object"
+      },
+      "CramGradeOut": {
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/ReviewCardOut"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreviewOutcomeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewLogOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scheduled": {
+            "title": "Scheduled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "scheduled",
+          "review",
+          "card",
+          "preview"
+        ],
+        "title": "CramGradeOut",
+        "type": "object"
+      },
+      "CramGradeSchema": {
+        "properties": {
+          "card_id": {
+            "format": "uuid",
+            "title": "Card Id",
+            "type": "string"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "presentation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Presentation Id"
+          },
+          "rating": {
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Rating",
+            "type": "integer"
+          },
+          "review_log_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Log Id"
+          }
+        },
+        "required": [
+          "card_id",
+          "rating"
+        ],
+        "title": "CramGradeSchema",
         "type": "object"
       },
       "CreateBackupSchema": {
@@ -4622,22 +4752,6 @@
             "title": "Branch Importance",
             "type": "number"
           },
-          "default_importance_tier": {
-            "anyOf": [
-              {
-                "enum": [
-                  "a",
-                  "b",
-                  "c"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Default Importance Tier"
-          },
           "name": {
             "maxLength": 100,
             "minLength": 1,
@@ -4820,22 +4934,6 @@
             "title": "Deck Id",
             "type": "string"
           },
-          "default_importance_tier": {
-            "anyOf": [
-              {
-                "enum": [
-                  "a",
-                  "b",
-                  "c"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Default Importance Tier"
-          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -4907,7 +5005,6 @@
           "preset_id",
           "retention_override",
           "branch_importance",
-          "default_importance_tier",
           "new_per_day",
           "reviews_per_day",
           "position",
@@ -4986,22 +5083,6 @@
               }
             ],
             "title": "Branch Importance"
-          },
-          "default_importance_tier": {
-            "anyOf": [
-              {
-                "enum": [
-                  "a",
-                  "b",
-                  "c"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Default Importance Tier"
           },
           "name": {
             "anyOf": [
@@ -9455,6 +9536,43 @@
         "title": "NoteDeckRestoreSchema",
         "type": "object"
       },
+      "NoteImportanceBulkUpdateSchema": {
+        "description": "Apply one tier to many notes; ``null`` clears the note overrides.",
+        "properties": {
+          "note_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Note Ids",
+            "type": "array"
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "enum": [
+                  "a",
+                  "b",
+                  "c"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier"
+          }
+        },
+        "required": [
+          "note_ids",
+          "tier"
+        ],
+        "title": "NoteImportanceBulkUpdateSchema",
+        "type": "object"
+      },
       "NoteImportanceOut": {
         "properties": {
           "label": {
@@ -9470,7 +9588,6 @@
             "enum": [
               "card",
               "note",
-              "deck",
               "default"
             ],
             "title": "Source",
@@ -14270,6 +14387,26 @@
         "title": "ReviewLogOut",
         "type": "object"
       },
+      "ReviewQueueSchema": {
+        "description": "A scoped, read-only ad-hoc review queue.",
+        "properties": {
+          "mode": {
+            "default": "standard",
+            "enum": [
+              "standard",
+              "forced",
+              "cram"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ScopeSchema"
+          }
+        },
+        "title": "ReviewQueueSchema",
+        "type": "object"
+      },
       "ReviewStreamCountsOut": {
         "properties": {
           "learning": {
@@ -16465,6 +16602,11 @@
       },
       "SubmitReviewSchema": {
         "properties": {
+          "bypass_limits": {
+            "default": false,
+            "title": "Bypass Limits",
+            "type": "boolean"
+          },
           "card_id": {
             "format": "uuid",
             "title": "Card Id",
@@ -19160,6 +19302,52 @@
           }
         ],
         "summary": "Restore Cards Flag",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/cards/bulk/importance": {
+      "post": {
+        "operationId": "set_cards_importance_v1_cards_bulk_importance_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardImportanceBulkUpdateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardBulkUpdateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Set Cards Importance",
         "tags": [
           "content"
         ]
@@ -25248,6 +25436,52 @@
         ]
       }
     },
+    "/v1/notes/bulk/importance": {
+      "post": {
+        "operationId": "set_notes_importance_v1_notes_bulk_importance_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteImportanceBulkUpdateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteBulkUpdateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Set Notes Importance",
+        "tags": [
+          "content"
+        ]
+      }
+    },
     "/v1/notes/bulk/tags": {
       "post": {
         "operationId": "add_tags_to_notes_v1_notes_bulk_tags_post",
@@ -27189,6 +27423,51 @@
         "tags": [
           "sessions"
         ]
+      },
+      "post": {
+        "description": "Read-only ad-hoc queue; never creates a session.",
+        "operationId": "review_queue_scoped_v1_review_queue_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewQueueSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewStreamOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Review Queue Scoped",
+        "tags": [
+          "sessions"
+        ]
       }
     },
     "/v1/reviews": {
@@ -27232,6 +27511,53 @@
           }
         ],
         "summary": "Submit Review",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/v1/reviews/cram": {
+      "post": {
+        "description": "Grade a Cram card; only the first grade of the study day schedules.",
+        "operationId": "cram_review_v1_reviews_cram_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CramGradeSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CramGradeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Cram Review",
         "tags": [
           "reviews"
         ]

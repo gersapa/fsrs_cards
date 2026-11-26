@@ -12,9 +12,11 @@ date: "2026-11-24"
 - Card priority 1–5 is replaced by three app-owned importance tiers: **a = Vital (9.0)**,
   **b = High-Yield (5.0)**, **c = Testable (2.0)**. Values and labels are global per user
   and editable; storage is integer tenths 1–99.
-- Resolution is explicit card tier > explicit note tier > nearest deck/subdeck default
-  tier > c. `notes.importance`, `card_importance`, and
-  `decks.default_importance_tier` hold the tiers.
+- Resolution is explicit card tier > explicit note tier > c. `notes.importance` and
+  `card_importance` hold the tiers. The deck/subtree default tier introduced by ADR 0205
+  was removed by ADR 0206; there is no deck importance source.
+- The Browser bulk menu sets note importance (all sibling cards inherit) or card
+  importance (selected cards override, the default action); that is app UI only.
 - `decks.priority_weight` is renamed `decks.branch_importance_tenths` on the same
   10–99 tenths (1.0–9.9) scale (default 50, neutral). In a single-deck scope the ordering weight is
   `card value × branch / 50`; multi-deck and filtered scopes use the card value alone.

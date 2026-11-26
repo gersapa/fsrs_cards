@@ -59,9 +59,9 @@ The Notes panel is a create/edit window, not a library list.
   note cannot be saved it reports what is missing (for example choose a deck, or mark a
   correct Multiple Choice answer). On its left, read-only blue
   status text shows the current retention (Inherit, a percentage, or Mixed) and importance
-  label; the ⋯ button beside it sets both. The importance menu sets the note's default
-  tier (**a**, **b**, or **c**) or **Inherit**, shows whether the current value comes from
-  the note, the nearest deck default, or the default **c**, and warns when sibling cards
+  label; the ⋯ button beside it sets both. The importance menu sets the note's importance
+  (**a**, **b**, or **c**) or **Default (c)**, shows whether the current value comes from
+  the note or the default **c**, and warns when sibling cards
   override the note (“N of M cards override this note”). Open… opens a searchable window. Preview sits
   at the end of the tags row and opens the review-style card window.
 - **Editor (right):** the note-type fields (each starts one line tall and grows with its

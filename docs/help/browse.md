@@ -282,8 +282,8 @@ still allowed for a “donut.” Suspended and Buried are one row each. An older
 with duplicate Include rows is flagged so you can remove the extra. A cross-term OR needs a
 later group builder.
 
-Importance here is the card's resolved tier (card override, then note, then the nearest
-deck default, then c); the Importance column can show the note average when a
+Importance here is the card's resolved tier (card override, then note, then c); the
+Importance column can show the note average when a
 note has several cards. Desired retention is the effective policy (card, then deck, then
 preset), not measured recall. Interval is the scheduled interval, not FSRS stability.
 
@@ -592,8 +592,10 @@ pane is open and returns when the pane is hidden:
 - **Suspend** and **Unsuspend** remove a card from every queue and bring it back.
 - **Bury** hides a card until tomorrow.
 - **Flag…** sets one of the six flags (or No flag).
-- **Importance…** sets the selected cards to tier a, b, or c (a per-card override) or
-  clears the override so they inherit the note or deck tier.
+- **Importance** offers **Set note importance** (tier a, b, or c, inherited by all sibling
+  cards) and **Set card importance** (tier a, b, or c as a per-card override, the
+  direct/default action), and clears an override so the card falls back to its note tier,
+  then **c**.
 - **Delete** moves the selected notes and all of their cards to the Recycle Bin, after confirmation. Restore or purge them from the Recycle Bin activity.
 
 **Change Note Type…** in the row menu, or in the Notes menu, converts every selected note

@@ -2,18 +2,21 @@
 title: "Delivered Slice Log"
 summary: "Append-only delivery records for work delivered under the workstream policy."
 status: "Active"
-date: "2026-11-25"
+date: "2026-11-26"
 ---
 
 # Delivered Slice Log
 
-- **Status:** 74 delivery records; newest first.
-- **Date:** 2026-11-25
+- **Status:** 77 delivery records; newest first.
+- **Date:** 2026-11-26
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
 
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
+| 2026-11-26 | [Review grading-button styles](slices/2026-11-26-review-grading-styles.md) | Delivered | 0200 | — |
+| 2026-11-26 | [Promote the current note types to built-in formats](slices/2026-11-26-promote-builtin-note-types.md) | Delivered | — | — |
+| 2026-11-26 | [Escape after a grade returns to the Review summary](slices/2026-11-26-escape-after-grade-summary.md) | Delivered | 0207 | — |
 | 2026-11-25 | [Review action bar and card-copy shortcut](slices/2026-11-25-review-action-bar.md) | Delivered | 0199, 0200 | — |
 | 2026-11-25 | [Default card face alignment](slices/2026-11-25-card-face-alignment.md) | Delivered | — | — |
 | 2026-11-25 | [Added study-day columns](slices/2026-11-25-added-study-day-columns.md) | Delivered | 0202 | — |
@@ -21,7 +24,7 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 | 2026-11-24 | [Review Focus and Theater modes](slices/2026-11-24-review-presentation-modes.md) | Delivered | 0200 | — |
 | 2026-11-24 | [Live optimizer queue refresh](slices/2026-11-24-live-optimizer-replan.md) | Delivered | 0195 | — |
 | 2026-11-24 | [Review bury shortcut and the keyboard shortcuts pane](slices/2026-11-24-keyboard-shortcuts-pane.md) | Delivered | — | — |
-| 2026-11-24 | [Importance tiers](slices/2026-11-24-importance-tiers.md) | Delivered | 0202 | 55 |
+| 2026-11-24 | [Importance tiers](slices/2026-11-24-importance-tiers.md) | Delivered | 0205 | 55 |
 | 2026-11-24 | [Greedy v2 grade model and last_rating snapshot](slices/2026-11-24-greedy-v2-last-rating-repin.md) | Delivered | 0193 | — |
 | 2026-11-24 | [Exam planner revision calendar](slices/2026-11-24-exam-planner-calendar.md) | Delivered | 0192 | — |
 | 2026-11-24 | [Escape on the question side returns to the Review summary](slices/2026-11-24-escape-front-to-summary.md) | Delivered | — | — |

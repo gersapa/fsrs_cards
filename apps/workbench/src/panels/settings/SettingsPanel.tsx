@@ -35,6 +35,7 @@ import type { PanelProps } from "../../shell/types";
 import { AutomationTokensSection } from "./AutomationTokensSection";
 import { BackupsSection } from "./BackupsSection";
 import { CardTypographySettingsSection } from "./CardTypographySettingsSection";
+import { GradingButtonSettingsSection } from "./GradingButtonSettingsSection";
 import { TransferSettingsSection } from "./TransferSettingsSection";
 import { BrowserEditorSettingsSection } from "./BrowserEditorSettingsSection";
 import { BrowserSearchSettingsSection } from "./BrowserSearchSettingsSection";
@@ -632,6 +633,7 @@ export function SettingsPanel({ instance }: PanelProps) {
             <SettingsCategory category={SETTINGS_CATEGORIES[0]}>
               <ThemeSettingsSection />
               <CardTypographySettingsSection />
+              <GradingButtonSettingsSection />
               <ReviewTheaterSettingsSection />
               <MediaThumbnailSettingsSection />
             </SettingsCategory>

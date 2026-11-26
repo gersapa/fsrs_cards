@@ -94,6 +94,8 @@ export type BrowseMenuActionId =
   | "export-cards-table"
   | "notes-delete"
   | "review-set"
+  | "review-set-forced"
+  | "review-set-cram"
   | "deck-change"
   | "reschedule"
   | "reschedule-history"
@@ -485,7 +487,13 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
       label: BROWSE_MENU_LABELS.cards,
       entries: [
         heading(counts(context)),
-        item("review-set", "Review Set Now", {
+        item("review-set", "Review Set Now (standard)", {
+          disabled: !idle || cards === 0,
+        }),
+        item("review-set-forced", "Forced Review (all new + learning)", {
+          disabled: !idle || cards === 0,
+        }),
+        item("review-set-cram", "Cram (practice)", {
           disabled: !idle || cards === 0,
         }),
         separator,

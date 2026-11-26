@@ -192,16 +192,44 @@ test("a rating leaves the graded card on screen until Next card", async ({
   await expect(review.getByTestId("review-next")).toBeVisible();
   await expect(review.getByText(shown)).toBeVisible();
 
-  // Escape cannot cancel a grade that is already written.
+  // Escape leaves the written grade alone and returns to the summary.
   await page.keyboard.press("Escape");
-  await expect(review.getByTestId("review-next")).toBeVisible();
-  await expect(review.getByText(shown)).toBeVisible();
-  await expect(review.getByTestId("review-summary")).toHaveCount(0);
+  await expect(review.getByTestId("review-summary")).toBeVisible();
+  await expect(review.getByTestId("review-next")).toHaveCount(0);
+  await expect(review.getByText(shown)).toHaveCount(0);
 
-  await review.getByTestId("review-next").click();
+  // The summary's Next card opens the following card's front.
+  await review.getByTestId("review-summary-next").click();
   await expect(review.getByText(hidden)).toBeVisible();
   await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
   await expect(review.getByTestId("review-next")).toHaveCount(0);
+});
+
+test("Escape after the last grade opens the summary", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  await raiseDailyLimits(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `Last card deck ${suffix}`);
+  const front = `Last card ${suffix}`;
+  await createCard(request, deckId, front);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await enablePause(page);
+  const review = await openReview(page);
+  await expect(review.getByText(front)).toBeVisible();
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("button", { name: /Good/ }).click();
+  await expect(review.getByTestId("review-next")).toBeVisible();
+
+  // The last grade also leaves the pause for the summary.
+  await page.keyboard.press("Escape");
+  await expect(review.getByTestId("review-summary")).toBeVisible();
+  await expect(review.getByTestId("review-next")).toHaveCount(0);
+  await expect(review.getByText(front)).toHaveCount(0);
 });
 
 test("the Stats pane keeps describing the card just graded while it waits", async ({

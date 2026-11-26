@@ -74,6 +74,13 @@ class StartSessionSchema(BaseModel):
     ahead_target_count: int | None = Field(default=None, ge=0)
 
 
+class ReviewQueueSchema(BaseModel):
+    """A scoped, read-only ad-hoc review queue."""
+
+    scope: ScopeSchema = Field(default_factory=ScopeSchema)
+    mode: Literal["standard", "forced", "cram"] = "standard"
+
+
 class AddAheadSchema(BaseModel):
     horizon_days: int = Field(default=1, ge=1)
     target_count: int | None = Field(default=None, ge=0)
