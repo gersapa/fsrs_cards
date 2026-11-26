@@ -87,7 +87,8 @@ All decisions support these objectives:
   scope until a separate decision.
 - `fsrs-full` (import package `fsrs_core`) is the authoritative FSRS-6 scheduler and
   parameter optimizer. It may not be modified from this repository or reimplemented here.
-  Exam planning is retired pending the new `fsrs-exam-optimizer`.
+  The advisory exam planner and read-only comparison use `fsrs-exam-optimizer` through a
+  read-only adapter.
 - `learning-app` is an unrelated sibling. Never import or copy it; only proven patterns may
   be reused.
 
@@ -674,14 +675,9 @@ appropriate; request a decision for consequential ambiguity.
 
 ## Appendix A — Verification commands
 
-The canonical command list is in `CLAUDE.md` and the roadmap. The local PR-gate shortcuts
-are:
-
-```powershell
-pnpm ci:backend     # ruff + mypy + pytest
-pnpm ci:frontend    # client/workbench typecheck + tests + build
-pnpm ci:postgres    # gated PostgreSQL suite; needs TEST_POSTGRES_URL
-```
+The canonical command list is in [CLAUDE.md](../CLAUDE.md#commands) and the
+[roadmap](tasks/slice-roadmap.md). Documentation integrity commands stay here because they
+are part of the documentation workflow.
 
 Documentation integrity is part of the backend suite:
 

@@ -2,14 +2,14 @@
 title: "Documentation Index"
 summary: "CLAUDE.md is the always-on entry point. This page is the complete map of the repository documentation: read the owning document before changing a subject, and…"
 status: "Active"
-date: "2026-11-13"
+date: "2026-11-26"
 ---
 
 # Documentation Index
 
 - **Status:** Complete inventory of `docs/`; kept current by
   `apps/api/tests/architecture/test_documentation.py`.
-- **Date:** 2026-11-13
+- **Date:** 2026-11-26
 
 [`CLAUDE.md`](../CLAUDE.md) is the always-on entry point. This page is the complete map of
 the repository documentation: read the owning document before changing a subject, and do
@@ -41,6 +41,9 @@ authority.
 - [Workstream Ownership](tasks/ownership.md) — This document is the mechanism behind SDLC governance §15. A slice is the unit of delivery. A workstream is one session working one slice with declared owned…
 - [Delivered Slice Log](tasks/delivered-log.md) — Append-only delivery records for work delivered under the workstream policy.
 - [AI Assistant Capability Plan and Roadmap](tasks/ai-assistant-roadmap.md) — The assistant is a browser-local chat with a bounded tool loop. It is not a backend service, and it has no write path.
+- [Audit Decided Work Plan](tasks/2026-11-26-audit-decided-work-plan.md) — Ordered delivery plan for the 29 recorded audit decisions: documentation, data-loss security, review and session correctness, performance, tooling, and exam accuracy.
+- [Audit Decision Register](tasks/2026-11-26-audit-decision-register.md) — One decision per audit follow-up: plain-language question, options, recommendation, and the user's recorded choice. Implementation starts only after the register is complete or paused.
+- [Whole-Repository Audit Ledger](tasks/2026-11-26-whole-repo-audit-ledger.md) — Documentation, code review, and performance audit of fsrs_cards: verified drift fixed, findings with suggested fixes, sibling handouts, and a done/pending/future-attention ledger.
 - [Exam optimizer completion — parallel delivery plan](tasks/exam-optimizer-parallel-plan.md) — Phase 0 contracts, four concurrent tracks, owned paths, shared files, and integration order for the optimizer cadence, planner controls, comparison, and calibration work.
 - [WebScrapBook UWorld export: .fszc v3 importance handoff](tasks/handoffs/2026-11-24-fszc-v3-webscrapbook.md) — The app's .fszc container moves to v3: records carry an importance tier (a/b/c) instead of the retired 1–5 priority. The external WebScrapBook package must emit the new field and accept v2 on read.
 - [Importance tiers: fsrs-exam-optimizer boundary handoff](tasks/handoffs/2026-11-24-importance-tiers-fsrs-exam-optimizer.md) — The app passes importance tiers 1–3 as user_priority scope metadata and renames app-facing plan actions to plan_order. No optimizer contract change is requested.
@@ -63,7 +66,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 208 accepted records, numbered 0001–0207.
+- [ADR index](decisions/README.md) — 208 accepted records, numbered 0001–0208.
 
 ## Online help
 

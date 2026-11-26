@@ -85,6 +85,8 @@ def build_exam_scenario(
                 exclude_card_ids=tuple(
                     str(card) for card in request.scope.exclude_card_ids
                 ),
+                exclude_suspended=True,
+                exclude_buried=False,
             ),
             new_card_policy=NewCardPolicy(mode="none"),
         )

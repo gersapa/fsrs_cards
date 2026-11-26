@@ -1,11 +1,11 @@
 ---
-title: "0032 â€” Editable note-type fields and copy-on-write built-ins"
+title: "0032 — Editable note-type fields and copy-on-write built-ins"
 summary: "ADR 0004 left note-type fields code-defined and read-only; the Fields window was an inspector with Add/Delete/Rename/Reposition disabled. Anki's Fields dialog…"
 status: "Accepted"
 date: "2026-11-01"
 ---
 
-# 0032 â€” Editable note-type fields and copy-on-write built-ins
+# 0032 — Editable note-type fields and copy-on-write built-ins
 
 - **Status:** Accepted
 - **Date:** 2026-11-01
@@ -85,5 +85,5 @@ are already owned and skip the copy step.
   materialized copy's key, migrates its draft values, and reloads the open note; the
   saved note's content is unchanged because the server already moved the keys.
 - Field editing stays limited to text fields; card templates remain read-only (ADR
-  0004). Adding a field does not add it to any template yet â€” template editing is the
+  0004). Adding a field does not add it to any template yet — template editing is the
   next task.

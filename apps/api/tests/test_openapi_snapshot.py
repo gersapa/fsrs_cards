@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from fsrs_cards_api.app_factory import create_app
 from fsrs_cards_api.composition import AppContext
-from fsrs_cards_api.main import create_app
 
 ROOT = Path(__file__).resolve().parents[3]
 SNAPSHOT = ROOT / "docs" / "contracts" / "openapi.v1.json"

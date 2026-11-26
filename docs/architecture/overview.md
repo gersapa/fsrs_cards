@@ -75,11 +75,11 @@ Modules are created only when a slice uses them:
 | Module | Responsibility |
 |---|---|
 | `health` | Liveness plus dependency/database versions (implemented). |
-| `fsrs_store` (infrastructure) | SQLite implementation of the `fsrs_core` persistence ports (implemented). |
+| `fsrs_adapter` (infrastructure) | SQLite implementation of the `fsrs_core` persistence ports (implemented). |
 | `exam_optimizer` (infrastructure) | Read-only snapshot/scenario/result adapter, four-policy comparison view, and reset-safe calibration observations over `fsrs_exam_optimizer` (implemented, ADRs 0174, 0183–0184). |
 | `exam_planning` | Advisory exam-plan service, `/v1/exam-plans` API, app-owned `exam_plans` snapshot store, manual and live rolling replans, per-date/total attempt caps and date scope, and policy-backed active plans; the pane is read-only (implemented, ADRs 0175–0178, 0182, 0185, 0195). |
 | `exam_compare` | Read-only four-policy comparison endpoint over the current snapshot; never persists or schedules (implemented, ADR 0183). |
-| `content` | Note types, notes, card bindings (`card_definitions`), decks, priorities, groups, retention overrides, weight profiles (implemented). |
+| `content` | Note types, notes, card bindings (`card_definitions`), decks, importance tiers, groups, retention overrides, weight profiles (implemented). |
 | `recycle_bin` | Content Recycle Bin over soft-deleted notes and cards: filtered/paged listing, batch restore by deletion batch, and the user-confirmed permanent purge that also erases review history (implemented, ADR 0152). |
 | `media` | `library.media.sqlite` metadata plus the content-addressed `library.media/` blob folder: image/video/audio signature validation and metadata probing, per-user SHA-256 dedupe, friendly storage names and index, authenticated content bytes, note usage and used-by references via the content service, filtered/sorted/paged library listing, and unused-only deletion (implemented, ADRs 0105/0110/0116/0129). |
 | `sessions` | Session scopes, modes (normal/weighted/filtered/optimizer), ordering, randomization, weighted allocation, ahead/filtered composition, the optimizer session budget and day rollover, the read-only review stream (`stream_queue`), and `SessionQueueService` (implemented). |

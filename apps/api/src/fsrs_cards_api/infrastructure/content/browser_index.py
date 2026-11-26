@@ -285,37 +285,41 @@ class SqlBrowserIndexRepository:
     ) -> dict[UUID, Any]:
         if not card_ids:
             return {}
-        rows = self._session.execute(
-            select(
-                review_logs.c.card_id,
-                func.min(
-                    review_logs.c.review_time,
-                    type_=review_logs.c.review_time.type,
-                ).label("first_review"),
-                func.min(
-                    review_logs.c.study_day,
-                    type_=review_logs.c.study_day.type,
-                ).label("first_review_day"),
-                func.max(
-                    review_logs.c.study_day,
-                    type_=review_logs.c.study_day.type,
-                ).label("last_review_day"),
-                func.count(
-                    case((review_logs.c.state_before.in_((2, 3)), 1))
-                ).label("review_count"),
-                func.coalesce(
-                    func.sum(review_logs.c.duration_ms),
-                    0,
-                ).label("duration_total_ms"),
-                func.count(review_logs.c.duration_ms).label("duration_count"),
-            )
-            .where(
-                review_logs.c.user_id == user_id,
-                review_logs.c.card_id.in_(list(card_ids)),
-            )
-            .group_by(review_logs.c.card_id)
-        ).all()
-        return {row.card_id: row for row in rows}
+        stats: dict[UUID, Any] = {}
+        ids = list(card_ids)
+        for index in range(0, len(ids), 400):
+            for row in self._session.execute(
+                select(
+                    review_logs.c.card_id,
+                    func.min(
+                        review_logs.c.review_time,
+                        type_=review_logs.c.review_time.type,
+                    ).label("first_review"),
+                    func.min(
+                        review_logs.c.study_day,
+                        type_=review_logs.c.study_day.type,
+                    ).label("first_review_day"),
+                    func.max(
+                        review_logs.c.study_day,
+                        type_=review_logs.c.study_day.type,
+                    ).label("last_review_day"),
+                    func.count(
+                        case((review_logs.c.state_before.in_((2, 3)), 1))
+                    ).label("review_count"),
+                    func.coalesce(
+                        func.sum(review_logs.c.duration_ms),
+                        0,
+                    ).label("duration_total_ms"),
+                    func.count(review_logs.c.duration_ms).label("duration_count"),
+                )
+                .where(
+                    review_logs.c.user_id == user_id,
+                    review_logs.c.card_id.in_(ids[index : index + 400]),
+                )
+                .group_by(review_logs.c.card_id)
+            ).all():
+                stats[row.card_id] = row
+        return stats
 
     def _postponed_counts(
         self,
@@ -327,21 +331,57 @@ class SqlBrowserIndexRepository:
         # Historical migrations rebuild the index before this table exists.
         if not self._has_table("card_schedule_changes"):
             return {}
+        rows: list[Any] = []
+        ids = list(card_ids)
+        for index in range(0, len(ids), 400):
+            rows.extend(
+                self._session.execute(
+                    select(
+                        card_schedule_changes.c.card_id,
+                        func.count().label("postponed_count"),
+                    )
+                    .where(
+                        card_schedule_changes.c.user_id == user_id,
+                        card_schedule_changes.c.card_id.in_(
+                            ids[index : index + 400]
+                        ),
+                        card_schedule_changes.c.kind == "postponed",
+                    )
+                    .group_by(card_schedule_changes.c.card_id)
+                ).all()
+            )
+        postponed: dict[UUID, int] = {}
+        for row in rows:
+            postponed[row.card_id] = (
+                postponed.get(row.card_id, 0) + int(row.postponed_count)
+            )
+        return postponed
+
+    def _deck_retention(self, user_id: UUID) -> dict[UUID, float | None]:
         rows = self._session.execute(
             select(
-                card_schedule_changes.c.card_id,
-                func.count().label("postponed_count"),
-            )
-            .where(
-                card_schedule_changes.c.user_id == user_id,
-                card_schedule_changes.c.card_id.in_(list(card_ids)),
-                card_schedule_changes.c.kind == "postponed",
-            )
-            .group_by(card_schedule_changes.c.card_id)
+                decks.c.deck_id,
+                decks.c.parent_deck_id,
+                decks.c.retention_override,
+            ).where(decks.c.user_id == user_id)
         ).all()
-        return {
-            row.card_id: int(row.postponed_count) for row in rows
-        }
+        by_id = {row.deck_id: row for row in rows}
+        resolved: dict[UUID, float | None] = {}
+        for deck_id in by_id:
+            current: UUID | None = deck_id
+            seen: set[UUID] = set()
+            value: float | None = None
+            while current is not None and current not in seen:
+                seen.add(current)
+                row = by_id.get(current)
+                if row is None:
+                    break
+                if row.retention_override is not None:
+                    value = float(row.retention_override)
+                    break
+                current = row.parent_deck_id
+            resolved[deck_id] = value
+        return resolved
 
     def _rows(
         self,
@@ -354,6 +394,7 @@ class SqlBrowserIndexRepository:
         caps = self._caps()
         tag_map = self._tags(user_id, list(note_rows))
         card_rows = self._card_rows(user_id, list(note_rows))
+        deck_retention = self._deck_retention(user_id)
         importance_values = self._importance_values(user_id)
 
         resolved: dict[UUID, list[tuple[str, int, int, str, int]]] = {}
@@ -438,11 +479,12 @@ class SqlBrowserIndexRepository:
                 card.card_id,
                 (IMPORTANCE_DEFAULT_TIER, "default"),
             )
+            inherited_retention = deck_retention.get(note.deck_id)
             retention = (
                 card.retention_override
                 if card.retention_override is not None
-                else note.deck_retention_override
-                if note.deck_retention_override is not None
+                else inherited_retention
+                if inherited_retention is not None
                 else float(card.desired_retention)
             )
             interval_days = (
@@ -750,6 +792,21 @@ class SqlBrowserIndexRepository:
         """
         stats = self._review_stats(user_id, (card_id,)).get(card_id)
         if stats is None:
+            self._session.execute(
+                update(browser_cards)
+                .where(
+                    browser_cards.c.user_id == user_id,
+                    browser_cards.c.card_id == card_id,
+                )
+                .values(
+                    first_review=None,
+                    first_review_day=None,
+                    last_review_day=None,
+                    review_count=0,
+                    duration_total_ms=0,
+                    duration_count=0,
+                )
+            )
             return
         self._session.execute(
             update(browser_cards)

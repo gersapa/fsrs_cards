@@ -14,6 +14,13 @@ from fsrs_core.domain.dto import (
 from fsrs_core.domain.review_log import ReviewLog
 from pydantic import BaseModel, Field, model_validator
 
+from fsrs_cards_api.modules.content.schemas import (
+    CardBurialOut,
+    CardFlagOut,
+    CardImportanceOut,
+    CardRetentionOut,
+    CardSuspensionOut,
+)
 from fsrs_cards_api.modules.reviews.models import (
     CramSubmission,
     HistoryRescheduleItem,
@@ -458,3 +465,15 @@ def stats_summary_out(report: StatsReport) -> StatsSummaryOut:
         ),
         kind_breakdown=dict(report.kind_breakdown),
     )
+
+
+class CardContextOut(BaseModel):
+    """One batch read of the per-card details the Review panel needs."""
+
+    preview: PreviewOut
+    history: list[ReviewLogOut]
+    flag: CardFlagOut
+    burial: CardBurialOut
+    suspension: CardSuspensionOut
+    importance: CardImportanceOut
+    retention: CardRetentionOut

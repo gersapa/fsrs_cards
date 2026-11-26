@@ -1,11 +1,11 @@
 ---
-title: "0033 â€” Editable card templates (card types)"
+title: "0033 — Editable card templates (card types)"
 summary: "ADR 0004 deferred template editing until a template-language decision, and the Cards window was a read-only inspector. Anki's Card Types window lets the user…"
 status: "Accepted"
 date: "2026-11-01"
 ---
 
-# 0033 â€” Editable card templates (card types)
+# 0033 — Editable card templates (card types)
 
 - **Status:** Accepted
 - **Date:** 2026-11-01

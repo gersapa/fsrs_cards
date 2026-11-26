@@ -7,6 +7,7 @@ from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, UploadFile, status
+from sqlalchemy.exc import IntegrityError
 
 from fsrs_cards_api.infrastructure.exam_optimizer import (
     GradeModelArtifactInvalid,
@@ -158,7 +159,13 @@ async def create_grade_model(
         export=fitted.export,
         created_at=context.clock.now_utc(),
     )
-    repository.save(record)
+    try:
+        repository.save(record)
+    except IntegrityError:
+        existing = repository.get_by_hash(user, fitted.artifact_hash)
+        if existing is None:
+            raise
+        return grade_model_artifact_out(existing)
     return grade_model_artifact_out(record)
 
 

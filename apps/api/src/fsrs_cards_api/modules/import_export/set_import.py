@@ -10,6 +10,8 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
+import re
 import shutil
 import tempfile
 import threading
@@ -17,18 +19,34 @@ import time
 import zipfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any, BinaryIO
+from uuid import uuid4
 
 from fsrs_core.kernel.ids import UserId
 
 from . import archive as fmt
 from .errors import ArchiveFormatError, ContainerFormatError, ImportValidationError
-from .fszc import FSZC_FORMAT
-from .set_manifest import SplitSetPart, parse_set_block
+from .fszc import (
+    FSZC_FORMAT,
+)
+from .fszc import (
+    MAX_CONTAINER_BYTES as FSZC_MAX_BYTES,
+)
+from .fszc import (
+    MAX_ENTRIES as FSZC_MAX_ENTRIES,
+)
+from .fszc import (
+    MAX_UNCOMPRESSED_BYTES as FSZC_MAX_UNCOMPRESSED,
+)
+from .set_manifest import MAX_SET_PARTS, SplitSet, SplitSetPart, parse_set_block
+from .zip_guard import collect_entries
 
 _ARCHIVE_FORMAT = fmt.ARCHIVE_FORMAT
 _SET = "set"
+MAX_SET_PART_BYTES = fmt.MAX_ARCHIVE_BYTES
+MAX_SET_ENTRY_BYTES = fmt.MAX_SECTION_BYTES
+_SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,31 +81,106 @@ class _Staged:
         return self.expected[part - 1]
 
 
-def _manifest_payload(path: Path) -> tuple[dict[str, Any], zipfile.ZipFile]:
+def _format_max_bytes(set_format: str) -> int:
+    return FSZC_MAX_BYTES if set_format == "fszc" else fmt.MAX_ARCHIVE_BYTES
+
+
+def _valid_sha(value: object) -> bool:
+    return (
+        isinstance(value, str)
+        and bool(_SHA_RE.fullmatch(value))
+        and value != "0" * 64
+    )
+
+
+def _parse_split(payload: Mapping[str, Any]) -> SplitSet:
+    try:
+        split = parse_set_block(payload.get(_SET))
+    except ValueError as exc:
+        raise ImportValidationError(str(exc)) from exc
+    if split is None:
+        raise ImportValidationError("the part has no split-set block.")
+    return split
+
+
+def _open_part(
+    path: Path,
+) -> tuple[dict[str, Any], zipfile.ZipFile, dict[str, zipfile.ZipInfo]]:
+    size = path.stat().st_size
+    if size == 0:
+        raise ImportValidationError("the set part is empty.")
+    if size > MAX_SET_PART_BYTES:
+        raise ImportValidationError(
+            f"the set part exceeds the {MAX_SET_PART_BYTES}-byte limit."
+        )
     try:
         archive = zipfile.ZipFile(path)
     except zipfile.BadZipFile as exc:
-        raise ImportValidationError("the set part is not a valid ZIP.") from exc
+        raise ImportValidationError(
+            "the set part is not a valid ZIP."
+        ) from exc
     try:
+        infos = collect_entries(
+            archive,
+            max_entries=fmt.MAX_ARCHIVE_ENTRIES,
+            max_uncompressed=fmt.MAX_ARCHIVE_UNCOMPRESSED_BYTES,
+            max_ratio=fmt.MAX_COMPRESSION_RATIO,
+            fail=ImportValidationError,
+        )
         name = next(
             (
                 item
-                for item in archive.namelist()
-                if item == "manifest.json"
-                or item.endswith("/manifest.json")
+                for item in infos
+                if item == "manifest.json" or item.endswith("/manifest.json")
             ),
             None,
         )
         if name is None:
             raise ImportValidationError("the set part has no manifest.json.")
-        payload = json.loads(archive.read(name))
-    except (KeyError, json.JSONDecodeError) as exc:
+        manifest_info = infos[name]
+        if manifest_info.file_size > fmt.MAX_MANIFEST_BYTES:
+            raise ImportValidationError("the set part manifest is too large.")
+        try:
+            payload = json.loads(archive.read(manifest_info))
+        except (KeyError, json.JSONDecodeError) as exc:
+            raise ImportValidationError(
+                "the set part manifest could not be read."
+            ) from exc
+        if not isinstance(payload, dict):
+            raise ImportValidationError(
+                "the set part manifest must be an object."
+            )
+        return payload, archive, infos
+    except BaseException:
+        archive.close()
+        raise
+
+
+def _check_format_limits(
+    set_format: str,
+    path: Path,
+    infos: Mapping[str, zipfile.ZipInfo],
+) -> None:
+    if set_format == "fszc":
+        max_bytes = FSZC_MAX_BYTES
+        max_entries = FSZC_MAX_ENTRIES
+        max_uncompressed = FSZC_MAX_UNCOMPRESSED
+    else:
+        max_bytes = fmt.MAX_ARCHIVE_BYTES
+        max_entries = fmt.MAX_ARCHIVE_ENTRIES
+        max_uncompressed = fmt.MAX_ARCHIVE_UNCOMPRESSED_BYTES
+    if path.stat().st_size > max_bytes:
         raise ImportValidationError(
-            "the set part manifest could not be read."
-        ) from exc
-    if not isinstance(payload, dict):
-        raise ImportValidationError("the set part manifest must be an object.")
-    return payload, archive
+            f"the set part exceeds the {max_bytes}-byte limit."
+        )
+    if len(infos) > max_entries:
+        raise ImportValidationError(
+            f"the set part has more than {max_entries} entries."
+        )
+    if sum(info.file_size for info in infos.values()) > max_uncompressed:
+        raise ImportValidationError(
+            f"the set part expands beyond the {max_uncompressed}-byte limit."
+        )
 
 
 class SetImportRegistry:
@@ -110,10 +203,10 @@ class SetImportRegistry:
         self, user_id: UserId, fileobj: BinaryIO, filename: str | None
     ) -> SetBegin:
         staging = Path(tempfile.mkdtemp(prefix="fsrs-set-"))
-        path = staging / (PurePosixPath(filename or "part01").name or "part01")
-        _copy(fileobj, path)
+        path = staging / "part01"
         try:
-            payload, archive = _manifest_payload(path)
+            _copy(fileobj, path, MAX_SET_PART_BYTES)
+            payload, archive, infos = _open_part(path)
             archive.close()
             fmt_name = payload.get("format")
             if fmt_name == FSZC_FORMAT:
@@ -129,21 +222,31 @@ class SetImportRegistry:
                 raise ImportValidationError(
                     f"unsupported set part format {fmt_name!r}."
                 )
-            split = parse_set_block(payload.get(_SET))
-            if split is None:
-                raise ImportValidationError(
-                    "the part has no split-set block."
-                )
+            _check_format_limits(set_format, path, infos)
+            split = _parse_split(payload)
             if not split.is_first or not split.parts:
                 raise ImportValidationError(
                     "begin needs part01 with the parts table."
                 )
             expected = split.parts
-            first = expected[0]
-            if first.sha256 != "0" * 64 and _sha256(path) != first.sha256:
+            if len(expected) > MAX_SET_PARTS:
                 raise ImportValidationError(
-                    "part01 does not match its SHA-256."
+                    f"a set may contain at most {MAX_SET_PARTS} parts."
                 )
+            if sum(part.size for part in expected) > _format_max_bytes(set_format):
+                raise ImportValidationError(
+                    "the declared set exceeds the format size limit."
+                )
+            first = expected[0]
+            if first.sha256 != "0" * 64:
+                if not _valid_sha(first.sha256):
+                    raise ImportValidationError("part01 has no usable SHA-256.")
+                if first.size <= 0 or path.stat().st_size != first.size:
+                    raise ImportValidationError("part01 has the wrong size.")
+                if _sha256(path) != first.sha256:
+                    raise ImportValidationError(
+                        "part01 does not match its SHA-256."
+                    )
             state = _Staged(
                 user_id=str(user_id),
                 set_id=split.set_id,
@@ -176,40 +279,56 @@ class SetImportRegistry:
         filename: str | None,
     ) -> SetState:
         state = self._require(user_id, set_id)
-        path = state.directory / (PurePosixPath(filename or "part").name or "part")
-        _copy(fileobj, path)
+        incoming = state.directory / f"upload-{uuid4().hex}"
+        target: Path | None = None
+        replaced = False
         try:
-            payload, archive = _manifest_payload(path)
+            _copy(fileobj, incoming, _format_max_bytes(state.format))
+            payload, archive, infos = _open_part(incoming)
             archive.close()
-            split = parse_set_block(payload.get(_SET))
-            if split is None:
-                raise ImportValidationError(
-                    "the part has no split-set block."
-                )
+            _check_format_limits(state.format, incoming, infos)
+            split = _parse_split(payload)
             if split.set_id != state.set_id or split.part_count != state.part_count:
                 raise ImportValidationError(
                     "the part belongs to a different set."
                 )
             if split.part == 1:
                 raise ImportValidationError("part01 is the begin upload.")
-            expected = state.expected_part(split.part)
-            if path.name != PurePosixPath(expected.name).name:
+            if not 1 <= split.part <= state.part_count:
                 raise ImportValidationError(
-                    f"expected {expected.name!r}, got {path.name!r}."
+                    "the part number is outside the set."
                 )
-            if path.stat().st_size != expected.size:
+            expected = state.expected_part(split.part)
+            if not _valid_sha(expected.sha256):
+                raise ImportValidationError(
+                    f"{expected.name} has no usable SHA-256."
+                )
+            if expected.size <= 0:
+                raise ImportValidationError(
+                    f"{expected.name} has an invalid size."
+                )
+            target = state.directory / f"part{split.part:02d}"
+            if target.exists():
+                raise ImportValidationError(
+                    f"{expected.name} is already staged."
+                )
+            os.replace(incoming, target)
+            replaced = True
+            if target.stat().st_size != expected.size:
                 raise ImportValidationError(
                     f"{expected.name} has the wrong size."
                 )
-            if _sha256(path) != expected.sha256:
+            if _sha256(target) != expected.sha256:
                 raise ImportValidationError(
                     f"{expected.name} has the wrong SHA-256."
                 )
             with self._lock:
-                state.parts[split.part] = path
+                state.parts[split.part] = target
             return self.state(user_id, set_id)
         except BaseException:
-            path.unlink(missing_ok=True)
+            incoming.unlink(missing_ok=True)
+            if replaced and target is not None:
+                target.unlink(missing_ok=True)
             raise
 
     def state(self, user_id: UserId, set_id: str) -> SetState:
@@ -274,10 +393,20 @@ class SetImportRegistry:
             shutil.rmtree(state.directory, ignore_errors=True)
 
 
-def _copy(fileobj: BinaryIO, path: Path) -> None:
+def _copy(fileobj: BinaryIO, path: Path, limit: int) -> None:
     fileobj.seek(0)
+    written = 0
     with path.open("wb") as stream:
-        shutil.copyfileobj(fileobj, stream, 1024 * 1024)
+        while True:
+            chunk = fileobj.read(1024 * 1024)
+            if not chunk:
+                break
+            written += len(chunk)
+            if written > limit:
+                raise ImportValidationError(
+                    f"the uploaded part exceeds the {limit}-byte limit."
+                )
+            stream.write(chunk)
 
 
 def _sha256(path: Path) -> str:
@@ -292,30 +421,27 @@ def _sha256(path: Path) -> str:
 
 
 def _part_entries(path: Path) -> tuple[dict[str, Any], dict[str, bytes]]:
-    """Return the manifest and the relative entries of one staged part."""
-    with zipfile.ZipFile(path) as archive:
-        names = archive.namelist()
+    """Return the manifest and relative entries after the ZIP safety checks."""
+    payload, archive, infos = _open_part(path)
+    try:
         manifest_name = next(
-            (
-                item
-                for item in names
-                if item == "manifest.json"
-                or item.endswith("/manifest.json")
-            ),
-            None,
+            item
+            for item in infos
+            if item == "manifest.json" or item.endswith("/manifest.json")
         )
-        if manifest_name is None:
-            raise ContainerFormatError("a set part has no manifest.json.")
         prefix = manifest_name[: -len("manifest.json")]
-        payload = json.loads(archive.read(manifest_name))
-        entries = {
-            name[len(prefix) :]: archive.read(name)
-            for name in names
-            if name.startswith(prefix) and name != manifest_name
-        }
-    if not isinstance(payload, dict):
-        raise ContainerFormatError("a set part manifest must be an object.")
-    return payload, entries
+        entries: dict[str, bytes] = {}
+        for name, info in infos.items():
+            if name == manifest_name or not name.startswith(prefix):
+                continue
+            if info.file_size > MAX_SET_ENTRY_BYTES:
+                raise ContainerFormatError(
+                    f"entry {name!r} exceeds the {MAX_SET_ENTRY_BYTES}-byte limit."
+                )
+            entries[name[len(prefix) :]] = archive.read(info)
+        return payload, entries
+    finally:
+        archive.close()
 
 
 def _combine_container(parts: Sequence[Path]) -> BinaryIO:

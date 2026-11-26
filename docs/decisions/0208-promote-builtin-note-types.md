@@ -1,11 +1,11 @@
 ---
-title: "0204 — Promote the current note types to built-in formats"
+title: "0208 — Promote the current note types to built-in formats"
 summary: "The active library's Basic family, Uworld family, custom helper Basic, and modified Multiple Choice become the shared built-in defaults; user copies are left intact."
 status: "Accepted"
 date: "2026-11-26"
 ---
 
-# 0204 — Promote the current note types to built-in formats
+# 0208 — Promote the current note types to built-in formats
 
 - **Status:** Accepted
 - **Date:** 2026-11-26

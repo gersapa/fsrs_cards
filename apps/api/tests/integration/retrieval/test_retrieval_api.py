@@ -6,11 +6,12 @@ import sqlite3
 from pathlib import Path
 from uuid import UUID, uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
+from fsrs_cards_api.app_factory import create_app
 from fsrs_cards_api.composition import AppContext, create_app_context
 from fsrs_cards_api.infrastructure.retrieval.hashing import HashingTextEmbedder
-from fsrs_cards_api.main import create_app
 
 
 def _deck(client: TestClient) -> str:
@@ -545,7 +546,9 @@ def test_targeted_index_validates_note_id_bounds(client: TestClient) -> None:
 
 def test_targeted_index_unavailable_without_a_model(
     database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("FSRS_ALLOW_UNAUTHENTICATED_LOCAL", "1")
     context = create_app_context(
         database_url=database_url,
         environment="production",
@@ -605,7 +608,9 @@ def test_sidecar_is_a_derived_file_beside_the_library(
 
 def test_retrieval_reports_unavailable_without_a_model(
     database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("FSRS_ALLOW_UNAUTHENTICATED_LOCAL", "1")
     context = create_app_context(
         database_url=database_url,
         environment="production",

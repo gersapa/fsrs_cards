@@ -3067,6 +3067,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/review/cards/{card_id}/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review Card Context
+         * @description Read every per-card detail the Review panel needs in one request.
+         */
+        get: operations["review_card_context_v1_review_cards__card_id__context_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/review/queue": {
         parameters: {
             query?: never;
@@ -4447,6 +4467,20 @@ export interface components {
             card_id: string;
             /** Until Day */
             until_day: string | null;
+        };
+        /**
+         * CardContextOut
+         * @description One batch read of the per-card details the Review panel needs.
+         */
+        CardContextOut: {
+            burial: components["schemas"]["CardBurialOut"];
+            flag: components["schemas"]["CardFlagOut"];
+            /** History */
+            history: components["schemas"]["ReviewLogOut"][];
+            importance: components["schemas"]["CardImportanceOut"];
+            preview: components["schemas"]["PreviewOut"];
+            retention: components["schemas"]["CardRetentionOut"];
+            suspension: components["schemas"]["CardSuspensionOut"];
         };
         /** CardCountSliceOut */
         CardCountSliceOut: {
@@ -16400,11 +16434,43 @@ export interface operations {
             };
         };
     };
+    review_card_context_v1_review_cards__card_id__context_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardContextOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     review_queue_v1_review_queue_get: {
         parameters: {
             query?: {
                 deck_id?: string | null;
                 include_new?: boolean;
+                limit?: number | null;
             };
             header?: never;
             path?: never;

@@ -56,6 +56,8 @@ class StatisticsRepository(Protocol):
         self,
         user_id: UserId,
         card_ids: Collection[UUID] | None = None,
+        *,
+        since_day: date | None = None,
     ) -> Sequence[ReviewLogRecord]: ...
 
 

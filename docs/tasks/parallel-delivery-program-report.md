@@ -31,7 +31,7 @@ The local release gate and real GitHub Actions are green. The program also produ
 platform-specific fixes that had been invisible on Windows: a stale sibling pin versus the
 committed lockfile, and a Windows-only FSZC test fixture.
 
-## 2. Current status of the workflow
+## 2. Status of the workflow as of 2026-11-13
 
 | Area | State |
 |---|---|

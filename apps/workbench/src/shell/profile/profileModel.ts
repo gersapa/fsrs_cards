@@ -1,3 +1,5 @@
+import { FsrsCardsApiError } from "@fsrs-cards/api-client";
+
 import type { ProfileSummary, ProfilesList } from "../../platform";
 
 export function validateProfileName(name: string): string | null {
@@ -121,5 +123,10 @@ export function profileCurrentPasswordProblem(
 }
 
 export function profileErrorText(error: unknown): string {
+  if (error instanceof FsrsCardsApiError) {
+    return error.status >= 500
+      ? "Something went wrong. Try again."
+      : error.message;
+  }
   return error instanceof Error ? error.message : String(error);
 }

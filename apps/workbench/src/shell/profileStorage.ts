@@ -56,6 +56,34 @@ export function setProfileStorageScope(
   scopeEnabled = activeUserId !== null;
 }
 
+/** Remove hosted account data that was stored before per-account scoping. */
+export function clearUnscopedProfileStorage(
+  storage: Storage | null = null,
+): void {
+  const target = deviceStorage(storage);
+  if (!target) {
+    return;
+  }
+  const legacy = new Set<string>(LEGACY_PROFILE_KEYS);
+  const keys: string[] = [];
+  for (let index = 0; index < target.length; index += 1) {
+    const key = target.key(index);
+    if (
+      key !== null &&
+      (legacy.has(key) || key.startsWith("fsrs-cards.assistant."))
+    ) {
+      keys.push(key);
+    }
+  }
+  for (const key of keys) {
+    try {
+      target.removeItem(key);
+    } catch {
+      // Storage can be unavailable; the scoped keys still isolate accounts.
+    }
+  }
+}
+
 /** The raw device storage; never prefixed. */
 export function deviceStorage(storage: Storage | null = null): Storage | null {
   if (storage) {

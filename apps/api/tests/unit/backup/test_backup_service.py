@@ -66,7 +66,7 @@ def test_backup_includes_committed_wal_data(tmp_path: Path) -> None:
     entry = service.create("manual")
 
     assert entry.reason == "manual"
-    assert entry.schema_version == 57
+    assert entry.schema_version == 58
     assert entry.size_bytes > 0
     assert entry.name.startswith("library-20261031-090000-manual")
     assert entry.name.endswith(".sqlite")
@@ -393,10 +393,27 @@ def test_export_writes_a_folder_and_refuses_a_silent_overwrite(
 
     assert entry.path == destination.resolve()
     assert (destination / "library.sqlite").is_file()
+    assert (destination / ".fsrs-backup.json").is_file()
     assert service.inspect(destination).valid is True
     with pytest.raises(BackupConflict):
         service.export(destination)
     service.export(destination, overwrite=True)
+
+
+def test_export_refuses_to_overwrite_a_folder_that_is_not_a_backup(
+    tmp_path: Path,
+) -> None:
+    library = _library(tmp_path)
+    service = BackupService(library, MutableClock(START))
+    destination = tmp_path / "not-a-backup"
+    destination.mkdir()
+    keep = destination / "notes.txt"
+    keep.write_text("keep", encoding="utf-8")
+
+    with pytest.raises(BackupConflict):
+        service.export(destination, overwrite=True)
+
+    assert keep.read_text(encoding="utf-8") == "keep"
 
 
 def test_export_pairs_legacy_media_and_removes_a_stale_companion(

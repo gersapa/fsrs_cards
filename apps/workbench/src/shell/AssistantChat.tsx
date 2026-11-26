@@ -72,6 +72,7 @@ import {
   askAssistant,
   buildBulkTagPrompt,
   buildTurnContent,
+  withoutLibraryContext,
   clampAssistantFontSize,
   clearAssistantApiKey,
   createConversation,
@@ -714,8 +715,9 @@ export function AssistantChat() {
     // The context event carries IDs only. Fetch the note now, under the same
     // read consent, so the provider gets the current content rather than a
     // stale snapshot from when the action was clicked.
+    const libraryRead = loadAssistantLibraryRead(provider);
     let context = pendingContext;
-    if (context?.kind === "review_card" && loadAssistantLibraryRead(provider)) {
+    if (context?.kind === "review_card" && libraryRead) {
       try {
         const note = await client.getNote(context.noteId);
         context = { ...context, snapshot: formatNoteSnapshot(note) };
@@ -735,7 +737,9 @@ export function AssistantChat() {
     const nextMessages = [...conversation.messages, userTurn];
     const apiTurns: ChatTurn[] = nextMessages.map((turn) => ({
       role: turn.role,
-      content: buildTurnContent(turn),
+      content: buildTurnContent(
+        libraryRead ? turn : withoutLibraryContext(turn),
+      ),
     }));
     const isFirstUserTurn = !conversation.messages.some(
       (turn) => turn.role === "user",
@@ -924,6 +928,15 @@ export function AssistantChat() {
     if (!apiKey) {
       return;
     }
+    if (!loadAssistantLibraryRead(provider)) {
+      updateJob({
+        ...initial,
+        status: "paused",
+        error: "Library access is off. Enable it to run this job.",
+        updatedAt: new Date().toISOString(),
+      });
+      return;
+    }
     const run = ++jobRunRef.current;
     let job: BulkJob = {
       ...initial,
@@ -1091,6 +1104,15 @@ export function AssistantChat() {
   function resumeBulkJob() {
     const current = jobRef.current;
     if (!current) {
+      return;
+    }
+    if (!loadAssistantLibraryRead(provider)) {
+      updateJob({
+        ...current,
+        status: "paused",
+        error: "Library access is off. Enable it to resume this job.",
+        updatedAt: new Date().toISOString(),
+      });
       return;
     }
     void runBulkJob({ ...current, status: "running", error: null });

@@ -19,6 +19,7 @@ from fsrs_core.kernel.enums import Rating, State
 from fsrs_core.kernel.errors import (
     CardNotFound,
     ConcurrencyConflict,
+    DuplicateReview,
     FsrsCoreError,
 )
 from fsrs_core.kernel.ids import CardId, ReviewLogId, UserId
@@ -154,6 +155,9 @@ class ReviewSubmissionService:
                 raise SessionNotActive(session.status)
             if item.status != "planned" and not retry:
                 raise SessionItemNotPlanned(item.id)
+            if supplied_log is not None and not retry:
+                if uow.review_logs.get(user_id, supplied_log) is not None:
+                    raise DuplicateReview(supplied_log)
             source_kind = item.source_kind
             budget = optimizer_budget(session)
         return retry, supplied_log or ReviewLogId(uuid4()), source_kind, budget
@@ -223,6 +227,17 @@ class ReviewSubmissionService:
             )
             if item is None:
                 raise SessionItemNotFound(command.card_id)
+            if not _retry:
+                if uow.cards.get(user_id, CardId(command.card_id)) is None:
+                    raise CardNotFound(command.card_id)
+                if not uow.card_definitions.is_active_for_card(
+                    user_id, command.card_id
+                ):
+                    raise CardDefinitionNotFound(command.card_id)
+                if uow.card_suspensions.is_suspended(
+                    user_id, command.card_id
+                ):
+                    raise CardSuspended(command.card_id)
             if not uow.session_items.mark_reviewed(
                 user_id,
                 item.id,
@@ -319,7 +334,8 @@ class ReviewSubmissionService:
                 log_id=log_id,
                 review_at=review_at,
             )
-        self._apply_leech(user_id, command, result)
+        if not _retry:
+            self._apply_leech(user_id, command, result)
         state = self._sessions.state_after_review(
             user_id,
             session_id,
@@ -403,7 +419,8 @@ class ReviewSubmissionService:
                 log_id=log_id,
                 review_at=review_at,
             )
-        self._apply_leech(user_id, command, result)
+        if not retry:
+            self._apply_leech(user_id, command, result)
         return ReviewSubmission(result=result, state=None)
 
     def submit_cram(

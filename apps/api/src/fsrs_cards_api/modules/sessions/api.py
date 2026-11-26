@@ -47,12 +47,13 @@ def review_queue(
     service: ServiceDep,
     deck_id: UUID | None = None,
     include_new: bool = True,
+    limit: Annotated[int | None, Query(ge=1, le=500)] = None,
 ) -> ReviewStreamOut:
     scope = SessionScope(
         deck_ids=(deck_id,) if deck_id is not None else (),
         include_new=include_new,
     )
-    return review_stream_out(service.stream_queue(user, scope))
+    return review_stream_out(service.stream_queue(user, scope, limit=limit))
 
 
 @router.post("/review/queue", response_model=ReviewStreamOut)

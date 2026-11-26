@@ -232,7 +232,7 @@ def evaluate_policy_for_user(
         comparison,
         result,
         source_fingerprint=snapshot.source_fingerprint,
-        snapshot_card_count=len(snapshot.cards),
+        snapshot_card_count=snapshot.eligible_card_count,
         request_optimizer=request.optimizer,
         grade_model=disclosure,
     )

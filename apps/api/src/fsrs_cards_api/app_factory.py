@@ -6,8 +6,14 @@ running migrations without the module-level app construction in ``main``.
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from collections.abc import Awaitable, Callable
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.responses import Response
 
 from fsrs_cards_api.composition import AppContext, create_app_context
 from fsrs_cards_api.logging_config import configure_logging
@@ -29,7 +35,18 @@ from fsrs_cards_api.modules.reviews.api import router as reviews_router
 from fsrs_cards_api.modules.sessions.api import router as sessions_router
 from fsrs_cards_api.modules.simulation.api import router as simulation_router
 from fsrs_cards_api.modules.statistics.api import router as statistics_router
-from fsrs_cards_api.shared.errors import install_error_handlers
+from fsrs_cards_api.shared.errors import envelope, install_error_handlers
+
+
+def _loopback_host(host: str) -> bool:
+    return host in {"127.0.0.1", "localhost", "::1"}
+
+
+def _loopback_origin(origin: str) -> bool:
+    try:
+        return _loopback_host(urlsplit(origin).hostname or "")
+    except ValueError:
+        return False
 
 
 def create_app(context: AppContext | None = None) -> FastAPI:
@@ -44,6 +61,36 @@ def create_app(context: AppContext | None = None) -> FastAPI:
             allow_methods=["*"],
             allow_headers=["*"],
         )
+    if app_context.auth_mode == "local" and not app_context.local_api_token:
+        application.add_middleware(
+            TrustedHostMiddleware,
+            allowed_hosts=[
+                "127.0.0.1",
+                "localhost",
+                "::1",
+                "[::1]",
+                "testserver",
+            ],
+        )
+
+        @application.middleware("http")
+        async def local_origin_guard(
+            request: Request,
+            call_next: Callable[[Request], Awaitable[Response]],
+        ) -> Response:
+            origin = request.headers.get("origin")
+            if origin and not (
+                _loopback_origin(origin)
+                or origin in app_context.cors_origins
+            ):
+                return JSONResponse(
+                    status_code=403,
+                    content=envelope(
+                        "forbidden_origin",
+                        "Cross-origin local requests are not allowed.",
+                    ),
+                )
+            return await call_next(request)
     application.include_router(health_router)
     application.include_router(identity_router)
     if app_context.auth_mode == "local":

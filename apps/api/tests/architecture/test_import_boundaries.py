@@ -72,6 +72,18 @@ def test_exam_optimizer_stays_inside_the_adapter() -> None:
     assert not violations, f"optimizer imports outside its adapter: {violations}"
 
 
+def imported_from_names(path: Path) -> set[str]:
+    """Fully-qualified names introduced by ``from package import name``."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            names.update(
+                f"{node.module}.{alias.name}" for alias in node.names
+            )
+    return names
+
+
 def test_fsrs_native_modules_stay_inside_fsrs_full() -> None:
     """The app must use fsrs-full's ports and adapters, never its native layer.
 
@@ -81,7 +93,11 @@ def test_fsrs_native_modules_stay_inside_fsrs_full() -> None:
     forbidden = ("fsrs", "fsrs_rs_python", "fsrs_core._native")
     violations: list[tuple[Path, str]] = []
     for path in python_files():
-        for module in imported_modules(path):
-            if module in forbidden or module.startswith(("fsrs.", "fsrs_rs_python.")):
+        for module in imported_modules(path) | imported_from_names(path):
+            if (
+                module in forbidden
+                or module.startswith(("fsrs.", "fsrs_rs_python."))
+                or module.startswith("fsrs_core._native")
+            ):
                 violations.append((path.relative_to(SRC), module))
     assert not violations, f"native FSRS imports leaked into the app: {violations}"

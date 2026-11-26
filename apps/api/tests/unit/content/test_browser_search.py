@@ -72,6 +72,13 @@ def test_empty_query_matches_everything() -> None:
 def test_bare_terms_match_searchable_fields_only() -> None:
     assert matches("paris")
     assert matches("CAPITAL")
+
+
+def test_bare_apostrophes_are_literal() -> None:
+    text_row = row(fields={"front": "don't stop", "back": "patient's notes"})
+    assert matches("don't", text_row)
+    assert matches("patient's", text_row)
+    assert not matches("dont", text_row)
     assert not matches("Madrid")
     card = row(searchable_field_names=("front",))
     assert not matches("paris", card)

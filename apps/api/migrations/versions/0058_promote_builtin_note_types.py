@@ -255,6 +255,18 @@ def _restore_previous(bind: sa.Connection) -> None:
     note_types = tables["note_types"]
     fields = tables["fields"]
     templates = tables["templates"]
+    notes = sa.table("notes", sa.column("note_type_id", sa.Uuid()))
+    if "notes" in sa.inspect(bind).get_table_names():
+        referenced = bind.execute(
+            sa.select(sa.func.count())
+            .select_from(notes)
+            .where(notes.c.note_type_id.in_(NEW_IDS))
+        ).scalar_one()
+        if referenced:
+            raise RuntimeError(
+                "cannot downgrade: notes still reference the promoted built-in "
+                "note types; move those notes to another type first."
+            )
 
     # Remove the promoted custom-only built-ins again.
     for note_type_id in NEW_IDS:

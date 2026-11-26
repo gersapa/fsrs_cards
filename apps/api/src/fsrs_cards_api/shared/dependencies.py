@@ -42,6 +42,15 @@ def _unauthorized() -> ApiError:
     )
 
 
+def _token_matches(supplied: str, expected: str) -> bool:
+    try:
+        return secrets.compare_digest(
+            supplied.encode("utf-8"), expected.encode("utf-8")
+        )
+    except (AttributeError, UnicodeEncodeError):
+        return False
+
+
 def get_principal(
     context: ContextDep,
     credentials: Annotated[
@@ -52,7 +61,7 @@ def get_principal(
     """Resolve the local profile or a bearer token's user."""
     if context.auth_mode == "local":
         if context.local_api_token:
-            if credentials is None or not secrets.compare_digest(
+            if credentials is None or not _token_matches(
                 credentials.credentials, context.local_api_token
             ):
                 raise _unauthorized()
@@ -106,7 +115,7 @@ def get_local_launch_context(
             "Local profiles are only available in local mode.",
         )
     if context.local_api_token:
-        if credentials is None or not secrets.compare_digest(
+        if credentials is None or not _token_matches(
             credentials.credentials, context.local_api_token
         ):
             raise _unauthorized()

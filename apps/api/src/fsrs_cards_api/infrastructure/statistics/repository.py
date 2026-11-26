@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
+from datetime import date
 from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
@@ -36,6 +37,8 @@ class SqlStatisticsRepository:
         self,
         user_id: UserId,
         card_ids: Collection[UUID] | None = None,
+        *,
+        since_day: date | None = None,
     ) -> Sequence[ReviewLogRecord]:
         if card_ids is not None and not card_ids:
             return ()
@@ -51,6 +54,10 @@ class SqlStatisticsRepository:
             review_logs.c.elapsed_study_days,
             review_logs.c.duration_ms,
         ).where(review_logs.c.user_id == user_id)
+        if since_day is not None:
+            statement = statement.where(
+                review_logs.c.study_day >= since_day
+            )
         if card_ids is None:
             statement = (
                 statement.select_from(

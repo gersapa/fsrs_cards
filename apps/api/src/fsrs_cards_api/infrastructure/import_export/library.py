@@ -16,7 +16,7 @@ from fsrs_core.domain.settings import UserSettings
 from fsrs_core.kernel.enums import Rating, State
 from fsrs_core.kernel.ids import CardId, PresetId, ReviewLogId, UserId
 from fsrs_core.kernel.study_day import StudyDay
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import delete, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -90,6 +90,7 @@ from fsrs_cards_api.modules.content.multiple_choice import (
     derive_options,
     normalize_fields,
 )
+from fsrs_cards_api.modules.content.note_types import custom_note_type_key
 from fsrs_cards_api.modules.import_export.errors import (
     ImportValidationError,
     LibraryNotEmpty,
@@ -905,19 +906,39 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
     )
     session.execute(delete(tags).where(tags.c.user_id == user_id))
 
-    note_type_keys = {
-        row[0]
-        for row in session.execute(select(note_types.c.key)).all()
+    all_keys = {
+        row[0] for row in session.execute(select(note_types.c.key)).all()
     }
+    scoped_keys = {
+        row[0]
+        for row in session.execute(
+            select(note_types.c.key).where(
+                or_(
+                    note_types.c.user_id == user_id,
+                    note_types.c.user_id.is_(None),
+                )
+            )
+        ).all()
+    }
+    key_map: dict[str, str] = {}
     counts: dict[str, int] = {}
 
-    # Built-in note types already exist; custom ones travel with the payload.
+    # Built-in and own note types keep their key; a key owned by another user
+    # cannot be reused because note_types.key is globally unique.
     for data in payload.get("note_types", []):
-        key = data["key"]
-        if key in note_type_keys:
-            continue
-        _insert_imported_note_type(session, user_id, data)
-        note_type_keys.add(key)
+        source_key = str(data["key"])
+        target_key = source_key
+        if target_key not in scoped_keys:
+            while target_key in all_keys:
+                target_key = custom_note_type_key(
+                    source_key, uuid4().hex[:8]
+                )
+            _insert_imported_note_type(
+                session, user_id, {**data, "key": target_key}
+            )
+            all_keys.add(target_key)
+            scoped_keys.add(target_key)
+        key_map[source_key] = target_key
 
     # A built-in's multi-answer choice is a per-user preference; carry it over
     # from the payload when the exported profile had enabled it.
@@ -1061,14 +1082,23 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
             options_by_note.setdefault(_uuid(option["note_id"]), []).append(option)
 
         for data in payload.get("notes", []):
-            if data["note_type"] not in note_type_keys:
+            source_key = str(data["note_type"])
+            mapped_key = key_map.get(source_key)
+            if mapped_key is None:
                 raise ImportValidationError(
-                    f"unknown note type {data['note_type']!r}"
+                    f"unknown note type {source_key!r}"
                 )
             note_type_id = session.execute(
-                select(note_types.c.note_type_id).where(
-                    note_types.c.key == data["note_type"]
+                select(note_types.c.note_type_id)
+                .where(
+                    note_types.c.key == mapped_key,
+                    or_(
+                        note_types.c.user_id == user_id,
+                        note_types.c.user_id.is_(None),
+                    ),
                 )
+                .order_by(note_types.c.user_id.is_(None))
+                .limit(1)
             ).scalar_one()
             fields = dict(data.get("fields", {}))
             if (

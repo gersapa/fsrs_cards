@@ -184,6 +184,20 @@ def _domain_handler(status: int, code: str) -> Callable[[Request, Exception], An
     return handler
 
 
+def _validation_details(errors: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep location and reason; never echo the submitted value."""
+    details: list[dict[str, Any]] = []
+    for error in errors:
+        details.append(
+            {
+                "type": error.get("type"),
+                "loc": error.get("loc"),
+                "msg": error.get("msg"),
+            }
+        )
+    return details
+
+
 def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(
         ApiError,
@@ -198,7 +212,11 @@ def install_error_handlers(app: FastAPI) -> None:
     async def validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
         return JSONResponse(
             status_code=422,
-            content=envelope("validation_error", "Request validation failed.", jsonable_encoder(exc.errors())),
+            content=envelope(
+                "validation_error",
+                "Request validation failed.",
+                _validation_details(jsonable_encoder(exc.errors())),
+            ),
         )
 
     @app.exception_handler(StarletteHTTPException)

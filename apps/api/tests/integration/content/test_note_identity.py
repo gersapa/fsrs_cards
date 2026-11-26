@@ -7,6 +7,7 @@ from fsrs_cards_api.modules.content.identifiers import is_uuid7
 from fsrs_cards_api.modules.content.models import (
     CreateNoteCommand,
     NoteTypeFieldEdit,
+    NoteTypeTemplateEdit,
     UpdateNoteCommand,
 )
 from fsrs_cards_api.modules.content.service import ContentService
@@ -77,6 +78,56 @@ def test_note_guid_hash_and_revision(content: ContentService, user: object) -> N
         UpdateNoteCommand(tags=("T", "new")),
     )
     assert retagged.note.revision == 3
+
+
+def test_template_edit_materialization_rehashes_notes(
+    content: ContentService,
+    user: object,
+) -> None:
+    deck = content.list_decks(user)[0]  # type: ignore[arg-type]
+    note = content.create_note(
+        user,  # type: ignore[arg-type]
+        CreateNoteCommand(
+            note_type_key="basic",
+            deck_id=deck.id,
+            fields={"front": "Q", "back": "A"},
+        ),
+    )
+    basic = content.get_note_type_by_key(user, "basic")  # type: ignore[arg-type]
+    updated = content.update_note_type_templates(
+        user,  # type: ignore[arg-type]
+        basic.id,
+        templates=tuple(
+            NoteTypeTemplateEdit(
+                name=template.name,
+                original_key=template.key,
+                question=str(template.render.get("question", "")),
+                answer=str(template.render.get("answer", "")),
+                requires_field=(
+                    template.render.get("requires_field")
+                    if isinstance(template.render.get("requires_field"), str)
+                    else None
+                ),
+                answer_mode=(
+                    template.render.get("answer_mode")
+                    if isinstance(template.render.get("answer_mode"), str)
+                    else None
+                ),
+                css=(
+                    template.render.get("css")
+                    if isinstance(template.render.get("css"), str)
+                    else None
+                ),
+            )
+            for template in basic.templates
+        ),
+    )
+
+    refreshed = content.get_note(user, note.note.id)  # type: ignore[arg-type]
+    assert updated.key != "basic"
+    assert refreshed.note.note_type_key == updated.key
+    assert refreshed.note.revision == 2
+    assert refreshed.note.content_hash != note.note.content_hash
 
 
 def test_field_edit_materialization_rehashes_notes(

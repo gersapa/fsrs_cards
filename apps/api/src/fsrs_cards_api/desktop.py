@@ -145,6 +145,22 @@ def read_schema_version(database_url: str) -> int | None:
     return read_library_state(database_url).schema_version
 
 
+def _known_revisions() -> set[str]:
+    """Every Alembic revision this build ships, loaded only when needed."""
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    config = Config()
+    config.set_main_option(
+        "script_location",
+        str(Path(__file__).resolve().parents[2] / "migrations"),
+    )
+    return {
+        revision.revision
+        for revision in ScriptDirectory.from_config(config).walk_revisions()
+    }
+
+
 def assert_supported_state(state: LibraryState) -> None:
     if (
         state.schema_version is not None
@@ -153,6 +169,14 @@ def assert_supported_state(state: LibraryState) -> None:
         raise RuntimeError(
             f"Library schema {state.schema_version} is newer than this app "
             f"supports ({EXPECTED_SCHEMA_VERSION}). Update FSRS Cards."
+        )
+    if (
+        state.alembic_revision is not None
+        and state.alembic_revision not in _known_revisions()
+    ):
+        raise RuntimeError(
+            f"Library revision {state.alembic_revision} is newer than this "
+            "app supports. Update FSRS Cards."
         )
 
 

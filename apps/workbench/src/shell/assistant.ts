@@ -455,8 +455,20 @@ export function buildBulkTagPrompt(
  * Expand the turn into the prompt sent to the provider: the learner's text,
  * the attached card/selection context, and any attached text files.
  */
-export function buildTurnContent(turn: ChatTurn): string {
-  const parts: string[] = [];
+/** Remove a stored note snapshot when library-read consent is off. */
+export function withoutLibraryContext(turn: ChatTurn): ChatTurn {
+  if (
+    turn.context?.kind !== "review_card" ||
+    turn.context.snapshot === undefined
+  ) {
+    return turn;
+  }
+  const context = { ...turn.context };
+  delete context.snapshot;
+  return { ...turn, context };
+}
+
+export function buildTurnContent(turn: ChatTurn): string {  const parts: string[] = [];
   if (turn.content.trim() !== "") {
     parts.push(turn.content);
   }

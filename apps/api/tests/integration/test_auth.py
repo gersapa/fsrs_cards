@@ -10,13 +10,13 @@ from fastapi.testclient import TestClient
 from fsrs_core.kernel.ids import UserId
 from sqlalchemy import insert
 
+from fsrs_cards_api.app_factory import create_app
 from fsrs_cards_api.composition import create_app_context
 from fsrs_cards_api.infrastructure.database.models import users
 from fsrs_cards_api.infrastructure.identity.tokens import (
     create_api_token,
     revoke_api_token,
 )
-from fsrs_cards_api.main import create_app
 
 NOW = datetime.now(UTC)
 

@@ -14,7 +14,11 @@ from fsrs_cards_api.modules.media.errors import (
     UnsupportedMediaType,
 )
 from fsrs_cards_api.modules.media.models import MediaIngestItem
-from fsrs_cards_api.modules.media.probe import probe_media, size_limit_for
+from fsrs_cards_api.modules.media.probe import (
+    MAX_UPLOAD_BYTES,
+    probe_media,
+    size_limit_for,
+)
 from fsrs_cards_api.modules.media.service import MediaService
 
 from . import archive as fmt
@@ -69,7 +73,7 @@ def ingest_archive_media(
                 user_id,
                 batch,
                 preserve_ids=preserve_ids,
-                metadata_scope="all" if preserve_ids else "created",
+                metadata_scope="created",
             )
         except (ArchiveMediaError, InvalidMedia, UnsupportedMediaType) as exc:
             if strict:
@@ -104,7 +108,24 @@ def ingest_archive_media(
             invalid.append((entry.path or "media", "size does not match the manifest"))
             _advance(reporter, processed, entry.original_name, len(available))
             continue
-        data = archive.read(info)
+        if info.file_size > MAX_UPLOAD_BYTES:
+            if strict:
+                raise ArchiveMediaError(
+                    f"Media entry {entry.path!r} exceeds its size limit."
+                )
+            invalid.append((entry.path or "media", "exceeds the media size limit"))
+            _advance(reporter, processed, entry.original_name, len(available))
+            continue
+        try:
+            data = archive.read(info)
+        except zipfile.BadZipFile as exc:
+            if strict:
+                raise ArchiveMediaError(
+                    f"Media entry {entry.path!r} is corrupt."
+                ) from exc
+            invalid.append((entry.path or "media", "corrupt archive entry"))
+            _advance(reporter, processed, entry.original_name, len(available))
+            continue
         if hashlib.sha256(data).hexdigest() != entry.sha256:
             if strict:
                 raise ArchiveMediaError(

@@ -16,9 +16,12 @@ import { Workbench } from "../shell/Workbench";
 import { ProfilePicker } from "../shell/profile/ProfilePicker";
 import { ProfileLockScreen } from "../shell/profile/ProfileLockScreen";
 import {
+  clearUnscopedProfileStorage,
   migrateLegacyProfileStorage,
   setProfileStorageScope,
 } from "../shell/profileStorage";
+import { resetOverviewScope } from "../shell/overviewScope";
+import { resetReviewScope } from "../shell/reviewScope";
 import type { PanelServices } from "../shell/types";
 import {
   authErrorText,
@@ -204,6 +207,8 @@ export function App() {
               : true;
             setProfileStorageScope(user.user_id, migrated);
           }
+        } else if (!user.is_local) {
+          setProfileStorageScope(user.user_id, true);
         } else {
           setProfileStorageScope(null, false);
         }
@@ -299,6 +304,7 @@ export function App() {
 
   async function signOut(): Promise<void> {
     const client = services?.client;
+    const hosted = auth.user !== null && !auth.user.is_local;
     if (client) {
       try {
         await client.logout();
@@ -307,6 +313,11 @@ export function App() {
       }
     }
     platform.setSessionToken(null);
+    if (hosted) {
+      clearUnscopedProfileStorage();
+    }
+    resetOverviewScope();
+    resetReviewScope();
     setProfileStorageScope(null, false);
     setServices(null);
     setAuth(EMPTY_AUTH);

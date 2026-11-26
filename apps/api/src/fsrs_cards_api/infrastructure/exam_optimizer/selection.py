@@ -32,7 +32,10 @@ def select_grade_model_for_user(
     personalized_opt_in: bool = False,
 ) -> GradeModelSelection:
     """Read this user's reset-safe history and select the planning model."""
-
+    if not personalized_opt_in:
+        # The generic fallback does not depend on observations; skip the
+        # full-history read when the learner has not opted in.
+        return select_grade_model_for_observations(())
     readiness = read_observations(session_factory, user_id)
     return select_grade_model_for_observations(
         readiness.observations,

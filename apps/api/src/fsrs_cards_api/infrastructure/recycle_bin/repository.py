@@ -447,6 +447,15 @@ class SqlRecycleBinRepository:
     # -- permanent purge -------------------------------------------------
 
     def purge_note(self, user_id: UserId, note_id: UUID) -> PurgeCounts:
+        statement = select(notes.c.note_id).where(
+            notes.c.user_id == user_id,
+            notes.c.note_id == note_id,
+            notes.c.deleted_at.is_not(None),
+        )
+        if self._session.get_bind().dialect.name == "postgresql":
+            statement = statement.with_for_update()
+        if self._session.execute(statement).scalar_one_or_none() is None:
+            return PurgeCounts(card_ids=(), review_logs_deleted=0)
         card_ids = tuple(
             self._session.execute(
                 select(card_definitions.c.fsrs_card_id).where(
@@ -532,15 +541,17 @@ class SqlRecycleBinRepository:
     def purge_card(
         self, user_id: UserId, definition_id: UUID
     ) -> PurgeCounts:
-        row = self._session.execute(
-            select(
-                card_definitions.c.fsrs_card_id,
-                card_definitions.c.note_id,
-            ).where(
-                card_definitions.c.user_id == user_id,
-                card_definitions.c.card_definition_id == definition_id,
-            )
-        ).first()
+        statement = select(
+            card_definitions.c.fsrs_card_id,
+            card_definitions.c.note_id,
+        ).where(
+            card_definitions.c.user_id == user_id,
+            card_definitions.c.card_definition_id == definition_id,
+            card_definitions.c.deleted_at.is_not(None),
+        )
+        if self._session.get_bind().dialect.name == "postgresql":
+            statement = statement.with_for_update()
+        row = self._session.execute(statement).first()
         if row is None:
             return PurgeCounts(card_ids=(), review_logs_deleted=0)
         card_ids = (row[0],)

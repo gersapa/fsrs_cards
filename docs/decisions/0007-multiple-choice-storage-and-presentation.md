@@ -1,11 +1,11 @@
 ---
-title: "0007 â€” Multiple-choice storage and presentation"
+title: "0007 — Multiple-choice storage and presentation"
 summary: "Multiple-choice cards must show options in a different position on every repetition. No option may remain in the same position as in the immediately previous…"
 status: "Accepted"
 date: "2026-10-31"
 ---
 
-# 0007 â€” Multiple-choice storage and presentation
+# 0007 — Multiple-choice storage and presentation
 
 - **Status:** Accepted
 - **Date:** 2026-10-31

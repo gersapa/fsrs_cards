@@ -8,6 +8,7 @@ so polling a cached read does not invalidate it.
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 from sqlalchemy import event
@@ -15,6 +16,7 @@ from sqlalchemy.engine import Engine
 
 _generation = 0
 _retrieval_generation = 0
+_lock = threading.Lock()
 
 
 def library_generation() -> int:
@@ -33,12 +35,14 @@ def retrieval_generation() -> int:
 
 def bump_retrieval_generation() -> None:
     global _retrieval_generation
-    _retrieval_generation += 1
+    with _lock:
+        _retrieval_generation += 1
 
 
 def _bump_generation(_connection: Any) -> None:
     global _generation
-    _generation += 1
+    with _lock:
+        _generation += 1
 
 
 def install_generation_listener(engine: Engine) -> None:

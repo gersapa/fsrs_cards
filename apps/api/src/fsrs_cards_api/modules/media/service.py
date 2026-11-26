@@ -608,7 +608,7 @@ class MediaService:
                     row.media_id: row
                     for row in uow.media.list_metadata(user_id)
                 }
-                counts = self._usage.counts(user_id)
+                counts = self._usage.protected_counts(user_id)
                 missing = [
                     media_id for media_id in requested if media_id not in rows
                 ]
@@ -650,7 +650,7 @@ class MediaService:
             with self._uow() as uow:
                 rows = uow.media.list_metadata(user_id)
                 tag_map = uow.media.list_tags(user_id)
-                counts = self._usage.counts(user_id)
+                counts = self._usage.protected_counts(user_id)
                 matching = matching_media(
                     rows,
                     counts,
@@ -723,7 +723,7 @@ class MediaService:
                     row.media_id: row
                     for row in uow.media.list_metadata(user_id, deleted=True)
                 }
-                counts = self._usage.counts(user_id)
+                counts = self._usage.protected_counts(user_id)
                 missing = [
                     media_id
                     for media_id in requested
@@ -762,7 +762,7 @@ class MediaService:
                     row.media_id: row
                     for row in uow.media.list_metadata(user_id, deleted=True)
                 }
-                counts = self._usage.counts(user_id)
+                counts = self._usage.protected_counts(user_id)
                 in_use = [
                     media_id
                     for media_id in deleted_rows

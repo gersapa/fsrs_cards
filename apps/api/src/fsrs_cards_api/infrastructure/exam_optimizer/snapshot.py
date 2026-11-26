@@ -29,7 +29,7 @@ from sqlalchemy import func, select
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.orm import Session, sessionmaker
 
-from fsrs_cards_api.infrastructure.content.models import browser_cards
+from fsrs_cards_api.infrastructure.content.models import browser_cards, decks
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import (
     cards,
     presets,
@@ -47,8 +47,8 @@ from .errors import SnapshotUnavailable
 class SnapshotScope:
     """The app's pre-filter for a snapshot.
 
-    Deck subtrees are resolved by the caller (``ContentService.scope_card_ids``)
-    before they are passed as ``deck_ids``. Tag filters match a tag or one of its
+    Deck subtrees are expanded here before the query so a parent-deck request
+    covers its descendants. Tag filters match a tag or one of its
     nested ``parent::child`` descendants, case-insensitively.
     """
 
@@ -83,6 +83,31 @@ def read_user_settings(
         default_preset_id=row["default_preset_id"],
         version=row["version"],
     )
+
+
+def _expand_deck_ids(
+    session: Session,
+    user_id: UserId,
+    deck_ids: Sequence[UUID],
+) -> tuple[UUID, ...]:
+    rows = session.execute(
+        select(decks.c.deck_id, decks.c.parent_deck_id).where(
+            decks.c.user_id == user_id
+        )
+    ).all()
+    children: dict[UUID, list[UUID]] = {}
+    for deck_id, parent_id in rows:
+        if parent_id is not None:
+            children.setdefault(parent_id, []).append(deck_id)
+    expanded = set(deck_ids)
+    stack = list(deck_ids)
+    while stack:
+        current = stack.pop()
+        for child in children.get(current, ()):
+            if child not in expanded:
+                expanded.add(child)
+                stack.append(child)
+    return tuple(expanded)
 
 
 def build_memory_snapshot(
@@ -148,7 +173,11 @@ def build_memory_snapshot(
         if resolved_scope.preset_ids:
             query = query.where(cards.c.preset_id.in_(resolved_scope.preset_ids))
         if resolved_scope.deck_ids:
-            query = query.where(browser_cards.c.deck_id.in_(resolved_scope.deck_ids))
+            query = query.where(
+                browser_cards.c.deck_id.in_(
+                    _expand_deck_ids(session, user_id, resolved_scope.deck_ids)
+                )
+            )
         if resolved_scope.card_ids:
             query = query.where(cards.c.card_id.in_(resolved_scope.card_ids))
         if resolved_scope.exclude_card_ids:

@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "apps" / "api" / "src"))
 
 from fsrs_cards_api.composition import create_app_context  # noqa: E402
-from fsrs_cards_api.main import create_app  # noqa: E402
+from fsrs_cards_api.app_factory import create_app  # noqa: E402
 
 
 def main() -> None:

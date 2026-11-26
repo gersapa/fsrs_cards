@@ -10,6 +10,7 @@ import logging
 import threading
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from typing import Literal
 from uuid import UUID
 
 import numpy as np
@@ -19,6 +20,7 @@ from fsrs_core.kernel.ids import UserId
 from fsrs_cards_api.modules.content.errors import ContentError
 from fsrs_cards_api.modules.content.models import NoteIndexDocument
 from fsrs_cards_api.modules.content.service import ContentService
+from fsrs_cards_api.shared.generation import retrieval_generation
 
 from .errors import RetrievalBusy, RetrievalError, RetrievalUnavailable
 from .models import (
@@ -113,6 +115,27 @@ class RetrievalService:
         self._index_locks: dict[UserId, threading.Lock] = {}
         self._index_locks_guard = threading.Lock()
         self._pruned_models: set[tuple[UserId, str]] = set()
+        self._vector_cache: dict[
+            tuple[UserId, str, int], Mapping[UUID, StoredVector]
+        ] = {}
+        self._vector_cache_guard = threading.Lock()
+
+    def _vectors(
+        self,
+        user_id: UserId,
+        model_id: str,
+    ) -> Mapping[UUID, StoredVector]:
+        key = (user_id, model_id, retrieval_generation())
+        with self._vector_cache_guard:
+            cached = self._vector_cache.get(key)
+        if cached is not None:
+            return cached
+        vectors = self._store.vectors(user_id, model_id)
+        with self._vector_cache_guard:
+            if len(self._vector_cache) >= 8:
+                self._vector_cache.clear()
+            self._vector_cache[key] = vectors
+        return vectors
 
     @property
     def model_id(self) -> str | None:
@@ -159,7 +182,8 @@ class RetrievalService:
         if not docs:
             return set()
         embedder = self._require_embedder()
-        embeddings = embedder.embed(
+        embeddings = self._embed(
+            embedder,
             [_document_text(doc) for doc in docs],
             purpose="index",
         )
@@ -314,7 +338,7 @@ class RetrievalService:
         if (query is None) == (note_id is None):
             raise RetrievalError("provide exactly one of query or note_id")
         hashes = self._content.retrieval_hashes(user_id)
-        vectors = self._store.vectors(user_id, embedder.model_id)
+        vectors = self._vectors(user_id, embedder.model_id)
         candidate_ids: set[UUID]
         if filter_query.strip():
             candidate_ids = set(
@@ -334,7 +358,8 @@ class RetrievalService:
                 except ContentError as exc:
                     raise RetrievalError("the source note was not found") from exc
                 query_vector = _normalize(
-                    embedder.embed(
+                    self._embed(
+                        embedder,
                         [_document_text(doc)],
                         purpose="query",
                     )[0]
@@ -342,7 +367,7 @@ class RetrievalService:
         else:
             assert query is not None
             query_vector = _normalize(
-                embedder.embed([query], purpose="query")[0]
+                self._embed(embedder, [query], purpose="query")[0]
             )
         ranked = _rank(query_vector, vectors, candidate_ids)
         if min_score is not None:
@@ -401,7 +426,7 @@ class RetrievalService:
         """
         embedder = self._require_embedder()
         hashes = self._content.retrieval_hashes(user_id)
-        vectors = self._store.vectors(user_id, embedder.model_id)
+        vectors = self._vectors(user_id, embedder.model_id)
         indexed = sum(
             1
             for note_id, content_hash in hashes.items()
@@ -418,7 +443,7 @@ class RetrievalService:
             )
         draft = _compose_document(note_type_key, fields.items())
         query_vector = _normalize(
-            embedder.embed([draft], purpose="query")[0]
+            self._embed(embedder, [draft], purpose="query")[0]
         )
         if query_vector.shape[0] != embedder.dimension:
             raise RetrievalError(
@@ -467,3 +492,17 @@ class RetrievalService:
                 "backend."
             )
         return self._embedder
+
+    def _embed(
+        self,
+        embedder: TextEmbedder,
+        texts: Sequence[str],
+        *,
+        purpose: Literal["query", "index"],
+    ) -> Sequence[Sequence[float]]:
+        try:
+            return embedder.embed(texts, purpose=purpose)
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise RetrievalUnavailable(
+                "The local embedding model could not be loaded."
+            ) from exc

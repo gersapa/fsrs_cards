@@ -25,6 +25,8 @@ import {
   sortConversations,
   type AssistantConversation,
   type AssistantLibraryReader,
+  type ChatTurn,
+  withoutLibraryContext,
 } from "../src/shell/assistant";
 
 describe("maskApiKey", () => {
@@ -1397,5 +1399,31 @@ describe("buildTurnContent", () => {
     expect(content).toBe(
       "Summarize\n\n--- Attached file: notes.md ---\n# Notes\n--- End of notes.md ---",
     );
+  });
+
+  it("drops a stored snapshot when library consent is off", () => {
+    const turn: ChatTurn = {
+      role: "user",
+      content: "Explain this card",
+      context: {
+        kind: "review_card",
+        noteId: "note-1",
+        cardId: "card-1",
+        deckId: null,
+        label: "Card",
+        snapshot: "Front: secret content",
+      },
+    };
+
+    const stripped = withoutLibraryContext(turn);
+
+    expect(stripped.context).toEqual({
+      kind: "review_card",
+      noteId: "note-1",
+      cardId: "card-1",
+      deckId: null,
+      label: "Card",
+    });
+    expect(buildTurnContent(stripped)).not.toContain("secret content");
   });
 });

@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from fsrs_cards_api.app_factory import create_app
 from fsrs_cards_api.composition import AppContext, create_app_context
-from fsrs_cards_api.main import create_app
 from tests.support import sqlite_url, upgrade
 
 

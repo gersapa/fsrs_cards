@@ -3,6 +3,12 @@ import type { components, paths } from "./generated/schema";
 export type ApiPaths = paths;
 type Schemas = components["schemas"];
 
+function joinUrl(base: string, path: string): string {
+  const normalizedBase = base.replace(/\/+$/, "");
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  return `${normalizedBase}${normalizedPath}`;
+}
+
 export type BrowserCounts = Schemas["BrowserCountsOut"];
 export type BrowserPageOut = Schemas["BrowserPageOut"];
 export type BrowserRowOut = Schemas["BrowserRowOut"];
@@ -185,6 +191,7 @@ export type CramGradeOut = Schemas["CramGradeOut"];
 export type UndoReviewOut = Schemas["UndoReviewOut"];
 export type PreviewOut = Schemas["PreviewOut"];
 export type PreviewOutcomeOut = Schemas["PreviewOutcomeOut"];
+export type CardContextOut = Schemas["CardContextOut"];
 export type ReviewLogOut = Schemas["ReviewLogOut"];
 export type StatsSummaryOut = Schemas["StatsSummaryOut"];
 export type GraphicsStatsOut = Schemas["GraphicsStatsOut"];
@@ -730,6 +737,7 @@ export interface FsrsCardsClient {
   getReviewQueue(options?: {
     deckId?: string | null;
     includeNew?: boolean;
+    limit?: number;
   }): Promise<ReviewStreamOut>;
   getAdHocReviewQueue(body: ReviewQueueRequest): Promise<ReviewStreamOut>;
   gradeCram(body: CramGrade): Promise<CramGradeOut>;
@@ -737,6 +745,7 @@ export interface FsrsCardsClient {
   undoReview(logId: string): Promise<UndoReviewOut>;
   previewReview(cardId: string): Promise<PreviewOut>;
   getCardHistory(cardId: string, limit?: number): Promise<ReviewLogOut[]>;
+  getReviewCardContext(cardId: string): Promise<CardContextOut>;
   getStatsSummary(options?: StatsRangeOptions): Promise<StatsSummaryOut>;
   getGraphicsStats(options?: GraphicsStatsOptions): Promise<GraphicsStatsOut>;
   getOverviewStats(
@@ -922,7 +931,7 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       }
     }
     const request = (async () => {
-      const response = await fetchImpl(`${baseUrl}${path}`, {
+      const response = await fetchImpl(joinUrl(baseUrl, path), {
         ...init,
         headers: {
           Accept: "application/json",
@@ -1004,6 +1013,13 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       }
     } catch {
       // Non-JSON error body; keep the status text.
+    }
+    if (response.status >= 500) {
+      return new FsrsCardsApiError(
+        response.status,
+        code === "http_error" ? "internal_error" : code,
+        "The server could not complete the request.",
+      );
     }
     return new FsrsCardsApiError(response.status, code, message, details);
   }
@@ -1673,6 +1689,9 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       if (options.includeNew === false) {
         params.set("include_new", "false");
       }
+      if (options.limit !== undefined) {
+        params.set("limit", String(options.limit));
+      }
       const query = params.toString();
       return call<ReviewStreamOut>(`/v1/review/queue${query ? `?${query}` : ""}`);
     },
@@ -1690,6 +1709,8 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<PreviewOut>(`/v1/reviews/preview?card_id=${cardId}`),
     getCardHistory: (cardId, limit = 50) =>
       call<ReviewLogOut[]>(`/v1/cards/${cardId}/history?limit=${limit}`),
+    getReviewCardContext: (cardId) =>
+      call<CardContextOut>(`/v1/review/cards/${cardId}/context`),
     getStatsSummary: (options = {}) => {
       const params = new URLSearchParams();
       if (options.fromDay) {
@@ -1900,7 +1921,10 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     },
     deleteImportSet: async (setId) => {
       const response = await fetchImpl(
-        `${baseUrl}/v1/import/set/${encodeURIComponent(setId)}`,
+        joinUrl(
+          baseUrl,
+          `/v1/import/set/${encodeURIComponent(setId)}`,
+        ),
         {
           method: "DELETE",
           headers: { ...authorization },
@@ -1958,7 +1982,7 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         `/v1/export/fsz/summary?mode=${encodeURIComponent(mode)}`,
       ),
     exportFsz: async (options, signal) => {
-      const response = await fetchImpl(`${baseUrl}/v1/export/fsz`, {
+      const response = await fetchImpl(joinUrl(baseUrl, "/v1/export/fsz"), {
         method: "POST",
         headers: {
           Accept: "application/zip",
@@ -2019,7 +2043,7 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         { method: "POST" },
       ),
     exportFszd: async (options, signal) => {
-      const response = await fetchImpl(`${baseUrl}/v1/export/fszd`, {
+      const response = await fetchImpl(joinUrl(baseUrl, "/v1/export/fszd"), {
         method: "POST",
         headers: {
           Accept: "application/zip",
@@ -2052,7 +2076,7 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         { method: "POST" },
       ),
     exportFszc: async (options, signal) => {
-      const response = await fetchImpl(`${baseUrl}/v1/export/fszc`, {
+      const response = await fetchImpl(joinUrl(baseUrl, "/v1/export/fszc"), {
         method: "POST",
         headers: {
           Accept: "application/zip",

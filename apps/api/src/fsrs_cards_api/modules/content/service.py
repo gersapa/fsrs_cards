@@ -936,6 +936,7 @@ class ContentService:
             )
             renamed = replace(note_type, name=cleaned)
             uow.note_types.save(user_id, renamed, now=now)
+            uow.notes.rebuild_search_index(user_id, note_type_id)
             uow.commit()
             return renamed
 
@@ -1098,7 +1099,9 @@ class ContentService:
                 raise InvalidNoteType("sort field index is out of range")
 
             if note_type.is_builtin:
-                note_type = self._materialize_note_type(uow, user_id, note_type, now)
+                note_type = self._materialize_note_type(
+                    uow, user_id, note_type, now, rehash=False
+                )
 
             existing = {field.name: field for field in note_type.fields}
             rename_map = {
@@ -1152,7 +1155,14 @@ class ContentService:
             )
 
             self._migrate_note_fields(
-                uow, user_id, note_type.id, rename_map, deleted, added, now
+                uow,
+                user_id,
+                note_type.id,
+                note_type.key,
+                rename_map,
+                deleted,
+                added,
+                now,
             )
             updated = replace(
                 note_type,
@@ -1318,6 +1328,7 @@ class ContentService:
         uow: ContentUnitOfWork,
         user_id: UserId,
         note_type_id: UUID,
+        note_type_key: str,
         rename_map: Mapping[str, str],
         deleted: Sequence[str],
         added: Sequence[str],
@@ -1338,7 +1349,7 @@ class ContentService:
             # Recompute even when the values are unchanged: materializing a
             # built-in changes the note type key, which is part of the hash.
             tags = uow.tags.list_for_note(user_id, note.id)
-            content_hash = note_content_hash(note.note_type_key, values, tags)
+            content_hash = note_content_hash(note_type_key, values, tags)
             revision = note.revision + (
                 1 if content_hash != note.content_hash else 0
             )
@@ -1439,6 +1450,7 @@ class ContentService:
             self._reconcile_template_cards(
                 uow, user_id, updated_note_type, now
             )
+            uow.notes.rebuild_search_index(user_id, note_type.id)
 
             uow.commit()
             return updated_note_type
@@ -1498,6 +1510,7 @@ class ContentService:
                 preset_id=deck.preset_id,
                 now=now,
                 retention_override=retention,
+                existing=active,
             )
 
     _TEMPLATE_NAME_STRIP = str.maketrans({'"': None})
@@ -1722,12 +1735,44 @@ class ContentService:
                 render["correct_field"] = correct_field
         return render
 
+    def _rehash_note_type_notes(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_type_id: UUID,
+        note_type_key: str,
+        now: datetime,
+    ) -> None:
+        """Refresh hashes when a built-in materializes under a new key."""
+        for note in uow.notes.list_for_note_type(user_id, note_type_id):
+            if note.deleted_at is not None:
+                continue
+            values = dict(note.fields)
+            tags = uow.tags.list_for_note(user_id, note.id)
+            content_hash = note_content_hash(note_type_key, values, tags)
+            revision = note.revision + (
+                1 if content_hash != note.content_hash else 0
+            )
+            if content_hash == note.content_hash:
+                continue
+            uow.notes.save(
+                user_id,
+                replace(
+                    note,
+                    content_hash=content_hash,
+                    revision=revision,
+                    updated_at=now,
+                ),
+            )
+
     def _materialize_note_type(
         self,
         uow: ContentUnitOfWork,
         user_id: UserId,
         note_type: NoteType,
         now: datetime,
+        *,
+        rehash: bool = True,
     ) -> NoteType:
         """Copy a shared built-in into a user-owned note type (ADR 0032)."""
         clone = NoteType(
@@ -1755,6 +1800,10 @@ class ContentService:
             quick_add=note_type.quick_add,
         )
         uow.note_types.add(clone, now=now)
+        if rehash:
+            self._rehash_note_type_notes(
+                uow, user_id, note_type.id, clone.key, now
+            )
         uow.notes.reassign_note_type(user_id, note_type.id, clone.id)
         for original, copied in zip(note_type.templates, clone.templates, strict=True):
             uow.card_definitions.reassign_template(user_id, original.id, copied.id)
@@ -2086,6 +2135,8 @@ class ContentService:
                 updated_at=now,
             )
             uow.decks.save(user_id, updated)
+            if name is not None or change_parent or change_retention:
+                uow.notes.rebuild_search_index(user_id)
             uow.commit()
             return updated
 
@@ -2687,11 +2738,16 @@ class ContentService:
         now: datetime,
         retention_override: float | None = None,
         apply_retention: bool = False,
+        existing: Sequence[CardDefinition] | None = None,
     ) -> None:
-        existing = list(uow.card_definitions.list_active_for_note(user_id, note.id))
+        active = (
+            list(existing)
+            if existing is not None
+            else list(uow.card_definitions.list_active_for_note(user_id, note.id))
+        )
         by_key = {
             (definition.template_key, definition.ordinal): definition
-            for definition in existing
+            for definition in active
         }
         kept: set[UUID] = set()
         for template_key, ordinal in specs:
@@ -2732,7 +2788,7 @@ class ContentService:
                             replace(updated_card, updated_at=now),
                             expected_version=card.version,
                         )
-        for definition in existing:
+        for definition in active:
             if definition.id not in kept:
                 uow.card_definitions.save(
                     user_id,
@@ -5528,7 +5584,13 @@ class ContentService:
         card_ids: Sequence[UUID],
     ) -> set[UUID]:
         """Suspended ids inside an existing read-only unit of work."""
-        return uow.suspensions.suspended_ids(user_id, card_ids)
+        found: set[UUID] = set()
+        ids = list(card_ids)
+        for index in range(0, len(ids), 400):
+            found |= uow.suspensions.suspended_ids(
+                user_id, ids[index : index + 400]
+            )
+        return found
 
     def suspend_card(
         self,
@@ -5996,11 +6058,15 @@ class ContentService:
             return set()
         now, calendar = self._study_clock(uow, user_id)
         day = calendar.study_day(now)
-        return uow.burials.buried_ids(
-            user_id,
-            card_ids,
-            on_day=day.value.isoformat(),
-        )
+        found: set[UUID] = set()
+        ids = list(card_ids)
+        for index in range(0, len(ids), 400):
+            found |= uow.burials.buried_ids(
+                user_id,
+                ids[index : index + 400],
+                on_day=day.value.isoformat(),
+            )
+        return found
 
     def _bury(self, uow: ContentUnitOfWork, user_id: UserId, card_ids: Sequence[CardId]) -> None:
         now, calendar = self._study_clock(uow, user_id)

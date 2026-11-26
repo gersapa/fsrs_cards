@@ -29,6 +29,7 @@ from fsrs_cards_api.modules.content.errors import (
     InvalidImportance,
     InvalidNote,
 )
+from fsrs_cards_api.modules.content.hashing import canonical_tag
 from fsrs_cards_api.modules.content.importance import (
     DEFAULT_IMPORTANCE_LABELS,
     validate_tenths,
@@ -934,6 +935,14 @@ class SqlNoteRepository:
                 notes.c.fields,
             ).where(*conditions)
         ).all()
+        tag_rows = self._session.execute(
+            select(note_tags.c.note_id, tags.c.name)
+            .join(tags, tags.c.tag_id == note_tags.c.tag_id)
+            .where(note_tags.c.user_id == user_id)
+        ).all()
+        tags_by_note: dict[UUID, list[str]] = {}
+        for note_id, name in tag_rows:
+            tags_by_note.setdefault(note_id, []).append(str(name))
         for row in rows:
             specs, sort_ordinal = self._projection_for(row.note_type_id)
             projection = project_note(
@@ -952,6 +961,7 @@ class SqlNoteRepository:
                     search_text_fold=projection.search_text_fold,
                     has_searchable_fields=projection.has_searchable_fields,
                     sort_text=projection.sort_text,
+                    tags_text=project_tags(tags_by_note.get(row.note_id, [])),
                     answer_text=projection.answer_text,
                 )
             )
@@ -1049,6 +1059,14 @@ class SqlNoteRepository:
                     notes.c.user_id == user_id,
                     notes.c.deleted_at.is_(None),
                 )
+            ).scalars()
+        )
+
+    def list_all_fields(self, user_id: UserId) -> Sequence[object]:
+        """Raw field envelopes for every note, including the recycle bin."""
+        return tuple(
+            self._session.execute(
+                select(notes.c.fields).where(notes.c.user_id == user_id)
             ).scalars()
         )
 
@@ -1474,7 +1492,7 @@ class SqlTagRepository:
         result: list[tuple[str, UUID]] = []
         seen: set[str] = set()
         for raw in names:
-            name = raw.strip().lower()
+            name = canonical_tag(raw)
             if not name:
                 raise InvalidNote("tags must not be empty")
             if len(name) > MAX_TAG_LENGTH:
@@ -1737,6 +1755,22 @@ class SqlCardDefinitionRepository:
                     card_templates.c.note_type_id == note_type_id,
                 )
             ).scalar_one()
+        )
+
+    def is_active_for_card(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+    ) -> bool:
+        return (
+            self._session.execute(
+                select(card_definitions.c.card_definition_id).where(
+                    card_definitions.c.user_id == user_id,
+                    card_definitions.c.fsrs_card_id == card_id,
+                    card_definitions.c.deleted_at.is_(None),
+                )
+            ).first()
+            is not None
         )
 
     def _select(self) -> Any:
@@ -3247,74 +3281,90 @@ class SqlBrowserRepository:
             browser_cards.c.deck_id.label("deck_id"),
             browser_cards.c.note_type_id.label("note_type_id"),
         ).where(browser_cards.c.user_id == user_id)
-        if card_ids is not None:
-            if not card_ids:
-                base_query = base_query.where(false())
-            else:
-                ids = list(card_ids)
-                base_query = base_query.where(
-                    or_(
-                        *(
-                            browser_cards.c.card_id.in_(
-                                ids[index : index + 400]
-                            )
-                            for index in range(0, len(ids), 400)
-                        )
-                    )
-                )
-        base = base_query.subquery()
-        suspended = base.c.suspended.is_(True)
-        buried = and_(
-            base.c.until_day.is_not(None),
-            base.c.until_day > today_iso,
-        )
-        active = and_(
-            base.c.state != State.NEW.value,
-            ~suspended,
-            ~buried,
-        )
-        all_due = and_(active, base.c.due < tomorrow_start)
-        due_today = and_(
-            active,
-            base.c.due >= today_start,
-            base.c.due < tomorrow_start,
-        )
-        overdue = and_(active, base.c.due < today_start)
-        studied = and_(
-            base.c.last_review.is_not(None),
-            base.c.last_review >= yesterday_start,
-        )
-        rows = self._session.execute(
-            select(
-                base.c.flag,
-                base.c.deck_id,
-                base.c.note_type_id,
-                func.count().label("cards"),
-                func.sum(case((base.c.state == State.NEW.value, 1), else_=0)),
-                func.sum(
-                    case(
-                        (
-                            base.c.state.in_(
-                                (State.LEARNING.value, State.RELEARNING.value)
-                            ),
-                            1,
-                        ),
-                        else_=0,
-                    )
-                ),
-                func.sum(case((base.c.state == State.REVIEW.value, 1), else_=0)),
-                func.sum(case((suspended, 1), else_=0)),
-                func.sum(case((buried, 1), else_=0)),
-                func.sum(case((all_due, 1), else_=0)),
-                func.sum(case((due_today, 1), else_=0)),
-                func.sum(case((base.c.created_at >= yesterday_start, 1), else_=0)),
-                func.sum(case((base.c.updated_at >= yesterday_start, 1), else_=0)),
-                func.sum(case((studied, 1), else_=0)),
-                func.sum(case((overdue, 1), else_=0)),
+        def run(query: Any) -> Sequence[Any]:
+            base = query.subquery()
+            suspended = base.c.suspended.is_(True)
+            buried = and_(
+                base.c.until_day.is_not(None),
+                base.c.until_day > today_iso,
             )
-            .select_from(base)
-            .group_by(base.c.flag, base.c.deck_id, base.c.note_type_id)
-        ).all()
+            active = and_(
+                base.c.state != State.NEW.value,
+                ~suspended,
+                ~buried,
+            )
+            all_due = and_(active, base.c.due < tomorrow_start)
+            due_today = and_(
+                active,
+                base.c.due >= today_start,
+                base.c.due < tomorrow_start,
+            )
+            overdue = and_(active, base.c.due < today_start)
+            studied = and_(
+                base.c.last_review.is_not(None),
+                base.c.last_review >= yesterday_start,
+            )
+            return self._session.execute(
+                select(
+                    base.c.flag,
+                    base.c.deck_id,
+                    base.c.note_type_id,
+                    func.count().label("cards"),
+                    func.sum(case((base.c.state == State.NEW.value, 1), else_=0)),
+                    func.sum(
+                        case(
+                            (
+                                base.c.state.in_(
+                                    (
+                                        State.LEARNING.value,
+                                        State.RELEARNING.value,
+                                    )
+                                ),
+                                1,
+                            ),
+                            else_=0,
+                        )
+                    ),
+                    func.sum(
+                        case((base.c.state == State.REVIEW.value, 1), else_=0)
+                    ),
+                    func.sum(case((suspended, 1), else_=0)),
+                    func.sum(case((buried, 1), else_=0)),
+                    func.sum(case((all_due, 1), else_=0)),
+                    func.sum(case((due_today, 1), else_=0)),
+                    func.sum(
+                        case((base.c.created_at >= yesterday_start, 1), else_=0)
+                    ),
+                    func.sum(
+                        case((base.c.updated_at >= yesterday_start, 1), else_=0)
+                    ),
+                    func.sum(case((studied, 1), else_=0)),
+                    func.sum(case((overdue, 1), else_=0)),
+                )
+                .select_from(base)
+                .group_by(
+                    base.c.flag,
+                    base.c.deck_id,
+                    base.c.note_type_id,
+                )
+            ).all()
+
+        if card_ids is None:
+            rows = run(base_query)
+        else:
+            ids = list(card_ids)
+            merged: dict[tuple[Any, Any, Any], list[int]] = {}
+            for index in range(0, len(ids), 400):
+                for row in run(
+                    base_query.where(
+                        browser_cards.c.card_id.in_(ids[index : index + 400])
+                    )
+                ):
+                    key = (row[0], row[1], row[2])
+                    bucket = merged.setdefault(key, [0] * 12)
+                    for position in range(3, 15):
+                        bucket[position - 3] += int(row[position] or 0)
+            rows = [(*key, *values) for key, values in merged.items()]
         flags: dict[int, int] = {}
         decks: dict[UUID, int] = {}
         note_types: dict[UUID, int] = {}

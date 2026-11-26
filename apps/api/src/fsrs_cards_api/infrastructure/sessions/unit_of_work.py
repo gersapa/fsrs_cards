@@ -19,6 +19,7 @@ from fsrs_cards_api.infrastructure.content.browser_index import (
 )
 from fsrs_cards_api.infrastructure.content.repositories import (
     SqlCardDefinitionRepository,
+    SqlCardSuspensionRepository,
     SqlDeckRepository,
     SqlImportanceRepository,
     SqlNoteRepository,
@@ -92,6 +93,7 @@ class SqlSessionUnitOfWork:
         self.importances: ImportanceRepository = SqlImportanceRepository(
             self._session
         )
+        self.card_suspensions = SqlCardSuspensionRepository(self._session)
         self.notes: NoteRepository = SqlNoteRepository(self._session)
         self.undo: ReviewUndoRepository = SqlReviewUndoRepository(self._session)
         self.decks: DeckRepository = SqlDeckRepository(self._session)

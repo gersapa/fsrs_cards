@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
@@ -40,6 +41,7 @@ from fsrs_cards_api.modules.sessions.ports import (
     OptimizerQueuePlan,
     OptimizerReplanOptions,
 )
+from fsrs_cards_api.shared.generation import library_generation
 
 from .errors import (
     ExamPlanNotFound,
@@ -60,6 +62,8 @@ class ExamPlanService:
         self._repository = repository
         self._grade_models = SqlGradeModelRepository(session_factory)
         self._clock = clock
+        self._eval_cache: dict[tuple[UserId, UUID, int], _Evaluation] = {}
+        self._eval_guard = threading.Lock()
 
     def create(self, user_id: UserId, command: CreateExamPlanCommand) -> ExamPlanRecord:
         now = self._clock.now_utc()
@@ -349,6 +353,23 @@ class ExamPlanService:
         )
 
     def _evaluate(
+        self,
+        user_id: UserId,
+        record: ExamPlanRecord,
+    ) -> _Evaluation:
+        key = (user_id, record.plan_id, library_generation())
+        with self._eval_guard:
+            cached = self._eval_cache.get(key)
+        if cached is not None:
+            return cached
+        evaluation = self._evaluate_uncached(user_id, record)
+        with self._eval_guard:
+            if len(self._eval_cache) >= 16:
+                self._eval_cache.clear()
+            self._eval_cache[key] = evaluation
+        return evaluation
+
+    def _evaluate_uncached(
         self,
         user_id: UserId,
         record: ExamPlanRecord,

@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0207."
+summary: "Index of every architecture decision record, numbered 0001–0208."
 status: "Active"
 date: "2026-11-26"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 208 accepted records, numbered 0001–0207; this page indexes every ADR.
+- **Status:** 208 accepted records, numbered 0001–0208; this page indexes every ADR.
 - **Date:** 2026-11-26
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -24,7 +24,7 @@ authority for its decision, status, and supersession history.
 | 0004 | [Notes, cards, and built-in note types](0004-notes-cards-and-note-types.md) |
 | 0005 | [fsrs-core boundary](0005-fsrs-core-boundary.md) |
 | 0006 | [exam_revision boundary and persistence](0006-exam-revision-boundary.md) |
-| 0007 | [0007 â€” Multiple-choice storage and presentation](0007-multiple-choice-storage-and-presentation.md) |
+| 0007 | [Multiple-choice storage and presentation](0007-multiple-choice-storage-and-presentation.md) |
 | 0008 | [OpenAPI snapshot and generated client](0008-openapi-snapshot-and-generated-client.md) |
 | 0009 | [Dockview workbench shell and versioned layout](0009-workbench-shell.md) |
 | 0010 | [Tauri dev shell and deferred packaging](0010-tauri-dev-shell.md) |
@@ -47,11 +47,11 @@ authority for its decision, status, and supersession history.
 | 0027 | [Leeches, suspension, timers, and auto advance](0027-leeches-suspension-timers.md) |
 | 0028 | [Review card-actions menu, flags, burials, and note actions](0028-review-card-actions.md) |
 | 0029 | [Note editor preview, card options, and note-level card defaults](0029-note-editor-preview-and-card-options.md) |
-| 0030 | [0030 â€” Note-type management, default types, and dialog help](0030-note-type-management.md) |
+| 0030 | [Note-type management, default types, and dialog help](0030-note-type-management.md) |
 | 0031 | [Terminology: note, note type, template, card type, card](0031-terminology-note-type-template-card.md) |
-| 0032 | [0032 â€” Editable note-type fields and copy-on-write built-ins](0032-field-customization.md) |
-| 0033 | [0033 â€” Editable card templates (card types)](0033-template-editing.md) |
-| 0034 | [0034 â€” Changing a saved note's type, and the Note Types panel](0034-change-note-type.md) |
+| 0032 | [Editable note-type fields and copy-on-write built-ins](0032-field-customization.md) |
+| 0033 | [Editable card templates (card types)](0033-template-editing.md) |
+| 0034 | [Changing a saved note's type, and the Note Types panel](0034-change-note-type.md) |
 | 0035 | [Editor toolbar and stacked card preview](0035-editor-toolbar-and-stacked-preview.md) |
 | 0036 | [Card browser and its search syntax](0036-card-browser.md) |
 | 0037 | [Assistant chat layout and local conversation history](0037-assistant-chat-layout.md) |
@@ -222,10 +222,10 @@ authority for its decision, status, and supersession history.
 | 0202 | [Added and Edited columns show the study day](0202-added-study-day-columns.md) |
 | 0203 | [Default card face alignment](0203-default-card-face-alignment.md) |
 | 0204 | [Ad-hoc Standard, Forced, and Cram review](0204-ad-hoc-sessionless-review.md) |
-| 0204 | [Promote the current note types to built-in formats](0204-promote-builtin-note-types.md) |
 | 0205 | [Importance tiers replacing card priority](0205-importance-tiers.md) |
 | 0206 | [Remove the deck/subtree default importance tier](0206-remove-deck-default-importance.md) |
 | 0207 | [Escape after a grade returns to the Review summary](0207-escape-after-grade-summary.md) |
+| 0208 | [Promote the current note types to built-in formats](0208-promote-builtin-note-types.md) |
 
 ## Adding a decision
 

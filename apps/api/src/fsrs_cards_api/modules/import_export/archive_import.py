@@ -57,7 +57,10 @@ from fsrs_cards_api.infrastructure.sessions.models import (
 )
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.media.service import MediaService
-from fsrs_cards_api.shared.media_references import rewrite_media_fields
+from fsrs_cards_api.shared.media_references import (
+    rewrite_media_fields,
+    rewrite_media_refs,
+)
 
 from . import archive as fmt
 from . import zip_guard
@@ -357,6 +360,9 @@ def restore_archive(
     note_types_update: str = "newer",
 ) -> tuple[ImportReport, dict[str, int]]:
     read_sections = _read_sections(loaded, reporter)
+    with session_factory() as session:
+        if not library_is_empty(session, user_id):
+            raise LibraryNotEmpty()
     sections = read_sections
     extra_sections = (
         read_sections
@@ -442,7 +448,9 @@ def restore_archive(
             raise LibraryNotEmpty()
         _delete_extras(session, user_id)
         counts = import_library(session, user_id, v1)
-        _insert_extras(session, user_id, extra_sections)
+        _insert_extras(
+            session, user_id, extra_sections, media_remap=media_map.remap
+        )
         session.commit()
     if reporter is not None:
         reporter.advance(len(payload.get("notes", [])))
@@ -714,7 +722,13 @@ def _build_payload(
                 "options": [
                     {
                         "option_id": option["option_id"],
-                        "text": option.get("text", ""),
+                        "text": (
+                            rewrite_media_refs(
+                                str(option.get("text", "")), media_remap
+                            )
+                            if media_remap
+                            else option.get("text", "")
+                        ),
                         "is_correct": bool(option.get("is_correct")),
                     }
                     for option in options_by_note.get(note_id, [])
@@ -894,6 +908,8 @@ def _insert_extras(
     session: Session,
     user_id: UserId,
     sections: Mapping[str, list[dict[str, Any]]],
+    *,
+    media_remap: Mapping[UUID, UUID] | None = None,
 ) -> None:
     dropped = _dropped_card_ids(sections)
     kept_presentations = {
@@ -909,6 +925,12 @@ def _insert_extras(
         values: list[dict[str, Any]] = []
         for row in rows:
             data = _decode_extra(name, row)
+            if (
+                media_remap
+                and name == "card_presentation_options"
+                and isinstance(data.get("text"), str)
+            ):
+                data["text"] = rewrite_media_refs(data["text"], media_remap)
             if str(data.get("card_id")) in dropped:
                 continue
             if (

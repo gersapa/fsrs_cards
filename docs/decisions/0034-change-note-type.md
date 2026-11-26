@@ -1,11 +1,11 @@
 ---
-title: "0034 â€” Changing a saved note's type, and the Note Types panel"
-summary: "The Notes panel's Type control was disabled after a note was saved, so a user editing an existing note could not choose a different note type â€” the control…"
+title: "0034 — Changing a saved note's type, and the Note Types panel"
+summary: "The Notes panel's Type control was disabled after a note was saved, so a user editing an existing note could not choose a different note type — the control…"
 status: "Accepted"
 date: "2026-11-01"
 ---
 
-# 0034 â€” Changing a saved note's type, and the Note Types panel
+# 0034 — Changing a saved note's type, and the Note Types panel
 
 - **Status:** Accepted
 - **Date:** 2026-11-01
@@ -15,7 +15,7 @@ date: "2026-11-01"
 ## Context
 
 The Notes panel's Type control was disabled after a note was saved, so a user editing
-an existing note could not choose a different note type â€” the control looked broken. Anki
+an existing note could not choose a different note type — the control looked broken. Anki
 handles this with **Change Note Type** (Browser â†’ Edit): it maps each target field to a
 source field and replaces the note's cards. Separately, note-type, field, template, and
 option editing was only reachable from dialogs inside the Notes panel, with no direct
@@ -36,8 +36,8 @@ entry point in the fixed activity bar.
 - **Replaces cards**: the note's active card bindings are soft-deleted (review history
   stays append-only) and new cards are generated from the target templates. New cards
   start with fresh FSRS state, the note's card priority (or the requested one), and the
-  note's common retention override. A target that generates no card â€” for example Cloze
-  without any `{{cN::â€¦}}` deletion â€” is refused with a 422 and nothing changes.
+  note's common retention override. A target that generates no card — for example Cloze
+  without any `{{cN::â€¦}}` deletion — is refused with a 422 and nothing changes.
 - Validates the converted values against the target type like any other save: a required
   target field left empty is a 422 and nothing changes.
 - Keeps the deck, tags, and options rows. Switching to a multiple-choice type without
@@ -51,7 +51,7 @@ different type converts the note; choosing the same type is a no-op.
 
 **Mapping warning:** because v1 maps fields by name, a conversion can discard values. The
 Notes panel shows a confirmation dialog first when the target note type has a different
-number of fields **or** when any non-empty current value has no same-named target field â€”
+number of fields **or** when any non-empty current value has no same-named target field —
 equal counts with disjoint names lose just as much data. The dialog states both field
 counts, lists the values that will not map, and requires an explicit **Change note type**.
 The server always performs the conversion it is asked for; the warning is a client-side
@@ -65,11 +65,11 @@ direct access to note-type configuration. Layout:
 - **Left:** a filterable note-type list with note counts and Newâ€¦ / Renameâ€¦ / Delete.
 - **Right:** the selected type's name, kind, note count, and built-in/custom badge, with
   three tabs:
-  - **Fields** â€” the shared `FieldsEditor` (add/delete/rename/reposition, description,
+  - **Fields** — the shared `FieldsEditor` (add/delete/rename/reposition, description,
     font, size, sort field, RTL, HTML editor, collapse, search exclusion).
-  - **Templates** â€” the shared `TemplatesEditor` (card types: add/rename/remove/
+  - **Templates** — the shared `TemplatesEditor` (card types: add/rename/remove/
     reposition, front/back text, insert field, generate-when, typed answer, preview).
-  - **Options** â€” LaTeX header/footer and dvisvgm.
+  - **Options** — LaTeX header/footer and dvisvgm.
 - Saves use the same endpoints as the dialogs; both surfaces share the editor components,
   so behaviour cannot drift. The panel is a normal dockview panel and the activity opens
   or focuses it.

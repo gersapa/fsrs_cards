@@ -23,7 +23,9 @@ function unlockError(error: unknown): string {
     if (error.status === 429) {
       return "Too many attempts. Try again in a few minutes.";
     }
-    return error.message;
+    return error.status >= 500
+      ? "Something went wrong. Try again."
+      : error.message;
   }
   return String(error);
 }

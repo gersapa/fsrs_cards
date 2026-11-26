@@ -92,7 +92,7 @@ release gate, not a per-session requirement.
 
 | Changed paths | Required before integration |
 |---|---|
-| `docs/**` (non-generated) | `cd apps/api && uv run pytest tests/architecture/test_documentation.py -q`; `pnpm docs:check` once ADR 0141 lands |
+| `docs/**` (non-generated) | `cd apps/api && uv run pytest tests/architecture/test_documentation.py -q`; `pnpm docs:check` |
 | `docs/decisions/**` | The documentation test, plus the ADR index row |
 | `apps/api/migrations/**` or `infrastructure/database/schema.py` | `uv run pytest tests/architecture/test_migration_heads.py tests/integration/test_migrations.py -q`; disposable Alembic round-trip; `uv run mypy src` |
 | `apps/api/src/fsrs_cards_api/modules/content/**` | `uv run pytest tests/integration/content tests/unit/content -q`; `uv run ruff check .`; `uv run mypy src` |
@@ -101,7 +101,7 @@ release gate, not a per-session requirement.
 | `apps/api/scripts/**` | `uv run ruff check .`; run the script directly when it has a safe invocation |
 | `apps/workbench/src/panels/**` | `pnpm workbench:typecheck`; targeted Vitest files; `pnpm workbench:build` |
 | Central workbench shell files | `pnpm workbench:typecheck`; `tests/registry.test.ts` and `tests/panelImports.test.ts`; `pnpm workbench:build` |
-| `apps/workbench/e2e/**` | Targeted `playwright test <files>`; the full E2E suite at integration until ADR 0139 lands |
+| `apps/workbench/e2e/**` | Targeted `playwright test <files>`; the full E2E suite at integration |
 | OpenAPI contract or generated client | `pnpm openapi:export`; `pnpm client:generate`; `pnpm client:typecheck`; `pnpm client:test`; `git diff --exit-code` on generated files |
 | `package.json` or the lockfile | `pnpm install --frozen-lockfile`; `pnpm ci:frontend` |
 | `.github/workflows/**` | Review plus the first CI run; not fully verifiable locally |

@@ -220,6 +220,10 @@ class NoteRepository(Protocol):
         """Raw stored field envelopes for live notes, used by media usage."""
         ...
 
+    def list_all_fields(self, user_id: UserId) -> Sequence[object]:
+        """Raw stored field envelopes for every note, including deleted ones."""
+        ...
+
     def list_live_reference_rows(
         self, user_id: UserId
     ) -> Sequence[NoteReference]:
@@ -386,6 +390,12 @@ class CardDefinitionRepository(Protocol):
         user_id: UserId,
         note_type_id: UUID,
     ) -> int: ...
+
+    def is_active_for_card(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+    ) -> bool: ...
 
     def list_active_for_note(
         self,

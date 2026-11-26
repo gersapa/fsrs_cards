@@ -134,6 +134,25 @@ def test_local_mode_disables_mutations(database_url: str) -> None:
         context.dispose()
 
 
+def test_validation_errors_do_not_echo_submitted_credentials(
+    database_url: str,
+) -> None:
+    context, client, _clock = _client(database_url)
+    try:
+        secret = "x" * 1025
+        response = client.post(
+            "/v1/auth/login",
+            json={"email": "user@example.com", "password": secret},
+        )
+        assert response.status_code == 422
+        assert secret not in response.text
+        details = response.json()["error"]["details"]
+        assert details
+        assert "input" not in details[0]
+    finally:
+        context.dispose()
+
+
 def test_registration_login_me_and_logout(database_url: str) -> None:
     context, client, _clock = _client(database_url)
     try:

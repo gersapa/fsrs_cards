@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from dataclasses import replace
 from datetime import datetime
-from typing import Self
+from typing import Any, Self, cast
 
 from fsrs_core.domain.card import Card
 from fsrs_core.kernel.enums import State
@@ -117,12 +117,13 @@ class ScopedSimulationCardRepository:
         cursor = after
         while len(collected) < limit:
             remaining = limit - len(collected)
+            page_limit = max(remaining, 500)
             page = self._inner.list_due_cards(
                 user_id,
                 now_utc=now_utc,
                 states=states,
                 preset_id=preset_id,
-                limit=remaining,
+                limit=page_limit,
                 after=cursor,
             )
             if not page:
@@ -131,7 +132,7 @@ class ScopedSimulationCardRepository:
             collected.extend(
                 card for card in page if card.id in self._allowed
             )
-            if len(page) < remaining:
+            if len(page) < page_limit:
                 break
         return tuple(self._with_deck_retention(collected[:limit]))
 
@@ -149,10 +150,11 @@ class ScopedSimulationCardRepository:
         cursor = after
         while len(collected) < limit:
             remaining = limit - len(collected)
+            page_limit = max(remaining, 500)
             page = self._inner.list_new_cards(
                 user_id,
                 preset_id=preset_id,
-                limit=remaining,
+                limit=page_limit,
                 after=cursor,
             )
             if not page:
@@ -161,9 +163,15 @@ class ScopedSimulationCardRepository:
             collected.extend(
                 card for card in page if card.id in self._allowed
             )
-            if len(page) < remaining:
+            if len(page) < page_limit:
                 break
         return tuple(self._with_deck_retention(collected[:limit]))
+
+    def _scoped_cards(self, user_id: UserId) -> Sequence[Card]:
+        cards = cast(Any, self._uow.cards).get_many(
+            user_id, tuple(self._allowed)
+        )
+        return cast(Sequence[Card], cards)
 
     def count_due_cards(
         self,
@@ -173,11 +181,12 @@ class ScopedSimulationCardRepository:
         states: Collection[State],
         preset_id: PresetId | None = None,
     ) -> int:
-        return self._inner.count_due_cards(
-            user_id,
-            now_utc=now_utc,
-            states=states,
-            preset_id=preset_id,
+        return sum(
+            1
+            for card in self._scoped_cards(user_id)
+            if card.state in states
+            and card.due <= now_utc
+            and (preset_id is None or card.preset_id == preset_id)
         )
 
     def count_due_between(
@@ -189,12 +198,12 @@ class ScopedSimulationCardRepository:
         states: Collection[State],
         preset_id: PresetId | None = None,
     ) -> int:
-        return self._inner.count_due_between(
-            user_id,
-            start_utc=start_utc,
-            end_utc=end_utc,
-            states=states,
-            preset_id=preset_id,
+        return sum(
+            1
+            for card in self._scoped_cards(user_id)
+            if card.state in states
+            and start_utc <= card.due <= end_utc
+            and (preset_id is None or card.preset_id == preset_id)
         )
 
     def count_new_cards(
@@ -203,7 +212,12 @@ class ScopedSimulationCardRepository:
         *,
         preset_id: PresetId | None = None,
     ) -> int:
-        return self._inner.count_new_cards(user_id, preset_id=preset_id)
+        return sum(
+            1
+            for card in self._scoped_cards(user_id)
+            if card.state is State.NEW
+            and (preset_id is None or card.preset_id == preset_id)
+        )
 
     def delete(
         self,

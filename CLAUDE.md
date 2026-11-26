@@ -13,9 +13,9 @@ The desktop UI is a VS Code-like React workbench shared with a future webapp; th
 FastAPI modular monolith over a portable SQLite library pair (PostgreSQL when hosted).
 
 This is a fresh repository: do not import or copy code from the sibling `learning-app`;
-reuse its proven patterns only. Current state: v1 slices 0–19, desktop packaging, hosted
-identity, library safety, refinements, browser search, the resizable browser filter
-sidebar and full tag tree, the browser column/metric/thumbnail/reschedule slices, image media, the Image Occlusion note type, read-only simulation, the advisory exam planner and explicit optimizer sessions, optimizer cadence and day rollover, planner scenario controls, the read-only policy comparison, calibration readiness, the personalized grade-model opt-in, the Media Library browser, content-addressed media, tiered automatic backups, desktop local profiles, external backup reminders, Media Library maintenance (resizable columns/thumbnails, rename, Zotero-style tags, name+tag search, confirmed delete, Recycle Bin, context-aware tag suggestions with advanced settings), the unified Import/Export redesign (file-first mixed CSV, `.fsz`/`.fszd` archives, UWorld `.fszc` v2 with app export, notes/cards tables, unified import reports, and `partNN` atomic split sets), standalone note type export/import as a single `.fsznt` file, video/audio media, the 21-field Uworld Qbank exporter spec with source fill, 512-character nested note tags, per-record import progress with cooperative cancel, and per-deck/today-only daily limits are complete. Active schema versions are in [Database](docs/architecture/database.md); the decision history is in the [ADR index](docs/decisions/README.md); [roadmap](docs/tasks/slice-roadmap.md) is the handoff.
+reuse its proven patterns only. Current state and completed slices are tracked in the
+[roadmap](docs/tasks/slice-roadmap.md) and [delivery log](docs/tasks/delivered-log.md);
+schema versions are in [Database](docs/architecture/database.md) and decisions in the [ADR index](docs/decisions/README.md).
 
 ## Read before you work
 
@@ -141,9 +141,9 @@ apps/api/          FastAPI backend
   src/fsrs_cards_api/  main.py, app_factory.py, desktop.py, composition.py
     shared/            dependencies, error envelope, HTTPBearer principal
     infrastructure/    database; fsrs_adapter; exam_optimizer; content/session/review/
-                       statistics/import_export/assistant/retrieval; identity; backups
+                       statistics/import_export/assistant/retrieval; identity; backups; media; recycle_bin; exam_planning
     modules/           health, identity, maintenance, content, sessions, reviews,
-                       statistics, simulation, import_export, assistant, retrieval, bridge
+                       statistics, simulation, import_export, assistant, retrieval, bridge, profiles, media, recycle_bin, exam_planning, exam_compare
   migrations/          Alembic migrations
   scripts/             OpenAPI export, admin, embedding model, MCP bridge, deploy
   tests/               unit/integration/architecture/postgres

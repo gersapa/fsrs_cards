@@ -14,7 +14,7 @@ from uuid import UUID
 
 SET_FORMAT = "fsrs-cards-split-set"
 SET_VERSION = 1
-MAX_SET_PARTS = 999
+MAX_SET_PARTS = 200
 _PART_NAME = "part"
 
 
@@ -79,7 +79,7 @@ def parse_set_block(payload: Any) -> SplitSet | None:
             raise ValueError("only part01 may carry the parts table.")
         if not isinstance(raw_parts, list) or len(raw_parts) != part_count:
             raise ValueError("the set parts table must list every part.")
-        for item in raw_parts:
+        for index, item in enumerate(raw_parts):
             if not isinstance(item, Mapping):
                 raise ValueError("the set parts table has an invalid entry.")
             name = item.get("name")
@@ -88,11 +88,17 @@ def parse_set_block(payload: Any) -> SplitSet | None:
             if (
                 not isinstance(name, str)
                 or not name
+                or "/" in name
+                or "\\" in name
+                or ":" in name
+                or name in (".", "..")
                 or not isinstance(size, int)
                 or isinstance(size, bool)
-                or size < 0
+                or (index > 0 and size <= 0)
                 or not isinstance(sha, str)
                 or len(sha) != 64
+                or any(char not in "0123456789abcdefABCDEF" for char in sha)
+                or (index > 0 and sha == "0" * 64)
             ):
                 raise ValueError(
                     "the set parts table has an invalid entry."

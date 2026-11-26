@@ -691,6 +691,7 @@ class SessionService:
         *,
         now: datetime | None = None,
         mode: ReviewStreamMode = "standard",
+        limit: int | None = None,
     ) -> ReviewStream:
         """Build the read-only review stream without creating a session."""
         as_of = now or self._clock.now_utc()
@@ -707,12 +708,23 @@ class SessionService:
             settings,
             stream_seed(user_id, day),
         )
+        counts = ReviewStreamCounts(
+            learning=sum(
+                1 for candidate in ordered if candidate.category == "learning"
+            ),
+            review=sum(
+                1 for candidate in ordered if candidate.category == "review"
+            ),
+            new=sum(1 for candidate in ordered if candidate.category == "new"),
+            total=len(ordered),
+        )
+        visible = ordered if limit is None else ordered[:limit]
         contents = self._content.card_contents(
             user_id,
-            tuple(candidate.card.id for candidate in ordered),
+            tuple(candidate.card.id for candidate in visible),
         )
         items: list[ReviewStreamItem] = []
-        for candidate in ordered:
+        for candidate in visible:
             content = contents.get(candidate.card.id)
             if content is None:
                 continue
@@ -734,12 +746,6 @@ class SessionService:
                     category=candidate.category,
                 )
             )
-        counts = ReviewStreamCounts(
-            learning=sum(1 for item in items if item.category == "learning"),
-            review=sum(1 for item in items if item.category == "review"),
-            new=sum(1 for item in items if item.category == "new"),
-            total=len(items),
-        )
         return ReviewStream(
             items=tuple(items),
             counts=counts,
@@ -1250,12 +1256,14 @@ class SessionService:
             ahead_horizon_days=ahead_days,
             ahead_target_count=command.ahead_target_count,
         )
+        if command.target_count is not None:
+            due_candidates = due_candidates[: command.target_count]
+            remaining = command.target_count - len(due_candidates)
+            ahead_candidates = ahead_candidates[: max(0, remaining)]
         ordered = (
             order_candidates(due_candidates, command.settings, seed)
             + ahead_candidates
         )
-        if command.target_count is not None:
-            ordered = ordered[: command.target_count]
         if not ordered:
             raise EmptySessionScope()
         coverage: dict[str, object] = {
@@ -1384,9 +1392,9 @@ class SessionService:
             ]
         if not candidates:
             raise EmptySessionScope()
-        ordered = order_candidates(candidates, command.settings, seed)
         if command.target_count is not None:
-            ordered = ordered[: command.target_count]
+            candidates = candidates[: command.target_count]
+        ordered = order_candidates(candidates, command.settings, seed)
         if not ordered:
             raise EmptySessionScope()
         coverage: dict[str, object] = {
@@ -2379,7 +2387,8 @@ class SessionService:
             items=tuple(queue_items),
             counts=counts,
         )
-        self._state_cache[cache_key] = (library_generation(), state)
+        if library_generation() == generation:
+            self._state_cache[cache_key] = (generation, state)
         return state
 
     def state_after_review(
@@ -2445,7 +2454,10 @@ class SessionService:
             items=tuple(items),
             counts=counts,
         )
-        self._state_cache[cache_key] = (library_generation(), patched)
+        current = library_generation()
+        if current != expected_generation + 1:
+            return self.get_session_state(user_id, session_id)
+        self._state_cache[cache_key] = (current, patched)
         return patched
 
     def add_ahead(
@@ -2510,6 +2522,9 @@ class SessionService:
             )
         )
         buried_ids = self._content.buried_card_ids(user_id, ahead_scope_ids)
+        suspended_ids = self._content.suspended_card_ids(
+            user_id, ahead_scope_ids
+        )
         branch_importance: dict[UUID, int] = {}
         if (
             session.mode != "weighted"
@@ -2537,7 +2552,11 @@ class SessionService:
             calendar = user_settings.calendar
             day = calendar.study_day(now)
             items = list(uow.session_items.list_for_session(user_id, session_id))
-            existing_ids = {item.card_id for item in items} | buried_ids
+            existing_ids = (
+                {item.card_id for item in items}
+                | buried_ids
+                | suspended_ids
+            )
             horizon_end = local_day_end(now, horizon_days, calendar.tz)
             ahead: list[QueueCandidate] = []
 
@@ -2569,15 +2588,16 @@ class SessionService:
             if session.mode == "weighted":
                 if deck_scopes is None or not positive:
                     raise InvalidScope("session weights are missing")
-                weighted_count = sum(
+                consumed = sum(
                     1
                     for item in items
-                    if item.source_kind == "weighted" and item.status != "skipped"
+                    if item.source_kind in ("weighted", "ahead")
+                    and item.status != "skipped"
                 )
                 target = session.target_count
                 if target is None:
                     raise InvalidScope("weighted session has no target")
-                remaining = max(0, target - weighted_count)
+                remaining = max(0, target - consumed)
                 if remaining <= 0:
                     raise EmptyAheadHorizon()
                 all_ids = tuple(

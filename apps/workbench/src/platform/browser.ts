@@ -94,13 +94,38 @@ function runtimeApiBase(): string | undefined {
     : undefined;
 }
 
+function isLoopbackHost(host: string): boolean {
+  return (
+    host === "127.0.0.1" ||
+    host === "localhost" ||
+    host === "[::1]" ||
+    host === "::1"
+  );
+}
+
+function allowsBuildToken(baseUrl: string): boolean {
+  if (baseUrl.startsWith("/")) {
+    const host = globalThis.location?.hostname ?? "";
+    return isLoopbackHost(host);
+  }
+  try {
+    return isLoopbackHost(new URL(baseUrl).hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function browserBackendInfo(
   env: BrowserEnv = import.meta.env as unknown as BrowserEnv,
 ): BackendInfo {
+  const baseUrl = runtimeApiBase() ?? env.VITE_API_BASE_URL ?? "/api";
   return {
     status: "ready",
-    baseUrl: runtimeApiBase() ?? env.VITE_API_BASE_URL ?? "/api",
-    token: env.VITE_API_TOKEN || undefined,
+    baseUrl,
+    token:
+      allowsBuildToken(baseUrl) && env.VITE_API_TOKEN
+        ? env.VITE_API_TOKEN
+        : undefined,
   };
 }
 

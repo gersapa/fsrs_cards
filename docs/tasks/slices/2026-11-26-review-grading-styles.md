@@ -3,7 +3,6 @@ title: "Review grading-button styles"
 summary: "Settings → Appearance offers Tinted fill, Soft wash (default), and Tinted outline for the Review grading buttons; the choice is profile-local and independent of the theme."
 status: "Delivered"
 date: "2026-11-26"
-adrs: "0200"
 ---
 
 # Review grading-button styles

@@ -106,6 +106,7 @@ def _submit(
     session_id: UUID | None = None,
     presentation_id: UUID | None = None,
     at: datetime | None = None,
+    review_log_id: UUID | None = None,
 ):
     return reviews.submit(
         user,  # type: ignore[arg-type]
@@ -115,6 +116,7 @@ def _submit(
             rating=rating,
             presentation_id=presentation_id,
             at=at,
+            review_log_id=review_log_id,
         ),
     )
 
@@ -451,6 +453,13 @@ def test_undo_reverses_an_added_leech_tag_but_keeps_a_preexisting_one(
     )
     submission = _submit(reviews, user, added_id, rating=1)
     assert "leech" in content.get_note(user, added_note).note.tags  # type: ignore[arg-type]
+    _submit(
+        reviews,
+        user,
+        added_id,
+        rating=1,
+        review_log_id=submission.result.log.id,
+    )
     reviews.undo(user, submission.result.log.id)  # type: ignore[arg-type]
     assert "leech" not in content.get_note(user, added_note).note.tags  # type: ignore[arg-type]
 

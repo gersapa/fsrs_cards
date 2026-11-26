@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import styles from "./CommandPalette.module.css";
+import { useFocusTrap } from "./useFocusTrap";
 
 export interface WorkbenchCommand {
   id: string;
@@ -17,11 +18,8 @@ export function CommandPalette({
   onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
+  const paletteRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(paletteRef, onClose);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -42,6 +40,7 @@ export function CommandPalette({
   return (
     <div className={styles.backdrop} role="presentation" onMouseDown={onClose}>
       <div
+        ref={paletteRef}
         className={styles.palette}
         role="dialog"
         aria-modal="true"
@@ -49,15 +48,11 @@ export function CommandPalette({
         onMouseDown={(event) => event.stopPropagation()}
       >
         <input
-          ref={inputRef}
           className={styles.input}
           placeholder="Type a command…"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              onClose();
-            }
             if (event.key === "Enter") {
               run(filtered[0]);
             }

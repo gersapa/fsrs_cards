@@ -3,6 +3,8 @@ title: "Promote the current note types to built-in formats"
 summary: "The active library's Basic family, Uworld family, custom helper Basic, and modified Multiple Choice become the shared built-in defaults; user copies are left intact."
 status: "Delivered"
 date: "2026-11-26"
+adrs: "0208"
+schema: "56"
 ---
 
 # Promote the current note types to built-in formats

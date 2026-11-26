@@ -9,7 +9,7 @@ date: "2026-11-24"
 
 - **Status:** Delivered (2026-11-24); retained as the original checklist.
 - **Date:** 2026-11-24
-- **Current state:** app `master` `915acdb`, optimizer pin `8ac6ed0`, schema 52; the export is
+- **State as of 2026-11-24:** app `master` `915acdb`, optimizer pin `8ac6ed0`, schema 52; the export is
   consumed through ADR 0191 and stored models are aggregate-only and local-mode.
 - **Related:** [ADR 0184](../decisions/0184-read-only-calibration-readiness.md),
   [ADR 0187](../decisions/0187-calibration-observations-export.md), and the

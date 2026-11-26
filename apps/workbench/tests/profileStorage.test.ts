@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  clearUnscopedProfileStorage,
   deviceStorage,
   migrateLegacyProfileStorage,
   profileStorage,
@@ -54,6 +55,30 @@ describe("profileStorage", () => {
       "dark",
     );
     expect(storage.getItem("fsrs-cards.theme.v1")).toBeNull();
+  });
+
+  it("clears unscoped account data but keeps scoped keys", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("fsrs-cards.assistant.conversations.v1", "[]");
+    storage.setItem("fsrs-cards.assistant.model.anthropic.v1", "model");
+    storage.setItem("fsrs-cards.browse.saved-searches", "[]");
+    storage.setItem(
+      "fsrs-cards.profile.user-1.fsrs-cards.assistant.conversations.v1",
+      "keep",
+    );
+
+    clearUnscopedProfileStorage(storage);
+
+    expect(storage.getItem("fsrs-cards.assistant.conversations.v1")).toBeNull();
+    expect(
+      storage.getItem("fsrs-cards.assistant.model.anthropic.v1"),
+    ).toBeNull();
+    expect(storage.getItem("fsrs-cards.browse.saved-searches")).toBeNull();
+    expect(
+      storage.getItem(
+        "fsrs-cards.profile.user-1.fsrs-cards.assistant.conversations.v1",
+      ),
+    ).toBe("keep");
   });
 
   it("isolates profiles from each other", () => {

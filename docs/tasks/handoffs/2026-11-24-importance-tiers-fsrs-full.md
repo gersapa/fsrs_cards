@@ -7,6 +7,8 @@ date: "2026-11-24"
 
 # Importance tiers: fsrs-full boundary handoff
 
+> **Status note (2026-11-26):** the app side was delivered on 2026-11-24; this handoff remains open only for sibling-owner acknowledgement.
+
 ## What changed in the app
 
 - Card priority 1–5 is replaced by three app-owned importance tiers: **a = Vital (9.0)**,

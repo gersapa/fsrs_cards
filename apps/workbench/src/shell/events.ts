@@ -143,7 +143,7 @@ export interface WorkbenchEventMap {
   "settings.categoryRequested": { category: string; section?: string };
 }
 
-type AnyHandler = (payload: unknown) => void;
+type AnyHandler = (payload: unknown) => unknown;
 
 export class WorkbenchEventBus {
   private readonly handlers = new Map<keyof WorkbenchEventMap, Set<AnyHandler>>();
@@ -152,9 +152,8 @@ export class WorkbenchEventBus {
     name: K,
     callback: (payload: WorkbenchEventMap[K]) => void,
   ): () => void {
-    const handler: AnyHandler = (payload) => {
+    const handler: AnyHandler = (payload) =>
       callback(payload as WorkbenchEventMap[K]);
-    };
     const handlers = this.handlers.get(name) ?? new Set<AnyHandler>();
     handlers.add(handler);
     this.handlers.set(name, handlers);
@@ -164,6 +163,17 @@ export class WorkbenchEventBus {
   }
 
   emit<K extends keyof WorkbenchEventMap>(name: K, payload: WorkbenchEventMap[K]): void {
-    this.handlers.get(name)?.forEach((handler) => handler(payload));
+    for (const handler of this.handlers.get(name) ?? []) {
+      try {
+        const result = handler(payload) as unknown;
+        if (result instanceof Promise) {
+          void result.catch((error: unknown) => {
+            console.error(`Event handler for ${String(name)} failed`, error);
+          });
+        }
+      } catch (error) {
+        console.error(`Event handler for ${String(name)} failed`, error);
+      }
+    }
   }
 }

@@ -66,7 +66,7 @@ describe("browserBackendInfo", () => {
     });
   });
 
-  it("honors a hosted or explicit base URL and token", () => {
+  it("keeps a build token only for a loopback backend", () => {
     expect(
       browserBackendInfo({
         VITE_API_BASE_URL: "https://app.example.com",
@@ -75,6 +75,16 @@ describe("browserBackendInfo", () => {
     ).toEqual({
       status: "ready",
       baseUrl: "https://app.example.com",
+      token: undefined,
+    });
+    expect(
+      browserBackendInfo({
+        VITE_API_BASE_URL: "http://127.0.0.1:8000",
+        VITE_API_TOKEN: "token-1",
+      }),
+    ).toEqual({
+      status: "ready",
+      baseUrl: "http://127.0.0.1:8000",
       token: "token-1",
     });
   });

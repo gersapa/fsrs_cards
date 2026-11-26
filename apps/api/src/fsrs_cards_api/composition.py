@@ -243,6 +243,17 @@ def create_app_context(
         if local_api_token is not None
         else os.environ.get("FSRS_API_TOKEN") or None
     )
+    if (
+        mode == "local"
+        and not token
+        and env not in ("test", "development")
+        and os.environ.get("FSRS_ALLOW_UNAUTHENTICATED_LOCAL", "").lower()
+        not in ("1", "true", "yes")
+    ):
+        raise ValueError(
+            "local mode without FSRS_API_TOKEN requires "
+            "FSRS_ALLOW_UNAUTHENTICATED_LOCAL=1 outside development."
+        )
     origins = cors_origins
     if origins is None:
         origins = tuple(
@@ -277,9 +288,10 @@ def create_app_context(
         defer_sweep=defer_media_sweep,
     )
     backup_service = None
-    if parsed.get_backend_name() == "sqlite" and library_file not in (
-        None,
-        ":memory:",
+    if (
+        mode == "local"
+        and parsed.get_backend_name() == "sqlite"
+        and library_file not in (None, ":memory:")
     ):
         backup_service = BackupService(
             Path(library_file).expanduser().resolve(),

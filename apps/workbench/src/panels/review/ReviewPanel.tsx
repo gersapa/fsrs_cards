@@ -404,16 +404,17 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         if (adHocRequest.mode === "cram" && cramLoadedRef.current) {
           return cramOriginalRef.current;
         }
-        const active = await client.getActiveSession();
+        const [active, queue] = await Promise.all([
+          client.getActiveSession(),
+          client.getAdHocReviewQueue(reviewQueueBody(adHocRequest)),
+        ]);
         adHocHadSessionRef.current = Boolean(
           active && active.session.status === "active",
-        );
-        const queue = await client.getAdHocReviewQueue(
-          reviewQueueBody(adHocRequest),
         );
         if (seq !== loadSeqRef.current) {
           return null;
         }
+        setRevealed(false);
         setState(null);
         setStream(queue);
         setDeckScope({
@@ -429,19 +430,20 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         setError(null);
         return queue;
       }
-      const active = await client.getActiveSession();
+      const scope = getReviewScope();
+      const [active, queue] = await Promise.all([
+        client.getActiveSession(),
+        client.getReviewQueue({ deckId: scope.deckId, limit: 10 }),
+      ]);
       if (seq !== loadSeqRef.current) {
         return null;
       }
       if (active && active.session.status === "active") {
+        setRevealed(false);
         setState(active);
         setStream(null);
       } else {
-        const scope = getReviewScope();
-        const queue = await client.getReviewQueue({ deckId: scope.deckId });
-        if (seq !== loadSeqRef.current) {
-          return null;
-        }
+        setRevealed(false);
         setState(null);
         setStream(queue);
         setDeckScope(scope);
@@ -1313,61 +1315,38 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     let mounted = true;
     const actionVersion = cardActionVersionRef.current;
     Promise.all([
-      client.previewReview(cardId),
-      client.getCardHistory(cardId, 5),
-      client.getCardFlag(cardId),
-      client.getCardBurial(cardId),
-      client.getCardSuspension(cardId),
-      client.getCardImportance(cardId),
-      client.getCardRetention(cardId),
+      client.getReviewCardContext(cardId),
+      noteId ? client.getNote(noteId).catch(() => null) : Promise.resolve(null),
     ])
-      .then(
-        ([
-          previewResult,
-          historyResult,
-          flagResult,
-          burialResult,
-          suspensionResult,
-          importanceResult,
-          retentionResult,
-        ]) => {
-          if (mounted) {
-            setPreview(previewResult);
-            setHistory(historyResult);
-            // A card action may have run while these reads were in flight; its
-            // newer value must win over the snapshot fetched before it.
-            if (cardActionVersionRef.current === actionVersion) {
-              setFlag(flagResult.flag);
-              setBuriedUntil(
-                burialResult.buried ? burialResult.until_day ?? null : null,
-              );
-              setCardSuspended(suspensionResult.suspended);
-              setCardImportance(importanceResult);
-              setCardRetention(retentionResult);
-            }
-          }
-        },
-      )
+      .then(([contextResult, noteResult]) => {
+        if (!mounted) {
+          return;
+        }
+        setPreview(contextResult.preview);
+        setHistory(contextResult.history);
+        // A card action may have run while these reads were in flight; its
+        // newer value must win over the snapshot fetched before it.
+        if (cardActionVersionRef.current === actionVersion) {
+          setFlag(contextResult.flag.flag);
+          setBuriedUntil(
+            contextResult.burial.buried
+              ? contextResult.burial.until_day ?? null
+              : null,
+          );
+          setCardSuspended(contextResult.suspension.suspended);
+          setCardImportance(contextResult.importance);
+          setCardRetention(contextResult.retention);
+        }
+        if (noteId) {
+          setNote(noteResult);
+        }
+      })
       .catch(() => {
         if (mounted) {
           setPreview(null);
           setHistory([]);
         }
       });
-    if (noteId) {
-      client
-        .getNote(noteId)
-        .then((result) => {
-          if (mounted) {
-            setNote(result);
-          }
-        })
-        .catch(() => {
-          if (mounted) {
-            setNote(null);
-          }
-        });
-    }
     return () => {
       mounted = false;
     };
@@ -2046,10 +2025,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       maxSeconds > 0 ? Math.min(elapsed, maxSeconds * 1000) : elapsed;
     const currentSessionId = sessionId;
     const currentSessionMode = state?.session.mode ?? null;
-    const logId =
-      currentSessionId === null && displayKey !== null
-        ? streamLogId(displayKey)
-        : undefined;
+    const logId = displayKey !== null ? streamLogId(displayKey) : undefined;
     const adHocRequest = adHocRef.current;
     setBusy(true);
     setError(null);
@@ -2171,7 +2147,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         });
         return;
       }
-      setRevealed(false);
       if (currentSessionId === null) {
         const queue = await load();
         if (adHocRef.current) {

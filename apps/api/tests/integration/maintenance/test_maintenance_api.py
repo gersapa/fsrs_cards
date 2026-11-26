@@ -10,6 +10,21 @@ from fastapi.testclient import TestClient
 
 from fsrs_cards_api.app_factory import create_app
 from fsrs_cards_api.composition import AppContext, create_app_context
+from tests.support import sqlite_url, upgrade
+
+
+def test_bearer_mode_does_not_expose_whole_library_backups(tmp_path: Path) -> None:
+    url = sqlite_url(tmp_path / "library.sqlite")
+    upgrade(url)
+    context = create_app_context(
+        database_url=url,
+        environment="test",
+        auth_mode="bearer",
+    )
+    try:
+        assert context.maintenance_service.supported is False
+    finally:
+        context.dispose()
 
 
 def test_backup_api_round_trip(client: TestClient) -> None:
@@ -38,7 +53,7 @@ def test_backup_api_round_trip(client: TestClient) -> None:
     assert created.status_code == 201, created.text
     entry = created.json()
     assert entry["reason"] == "manual"
-    assert entry["schema_version"] == 57
+    assert entry["schema_version"] == 58
     assert entry["size_bytes"] > 0
     assert entry["name"].endswith(".sqlite")
     assert entry["media_format"] == "current"
@@ -184,7 +199,7 @@ def test_export_writes_a_portable_folder(
     assert created.status_code == 201, created.text
     body = created.json()
     assert body["path"] == str(destination.resolve())
-    assert body["schema_version"] == 57
+    assert body["schema_version"] == 58
     assert (destination / "library.sqlite").is_file()
     media = destination / "library.media.sqlite"
     assert media.is_file()
@@ -242,7 +257,7 @@ def test_validate_backup_reports_library_fitness(
     )
     assert valid.status_code == 200
     assert valid.json()["valid"] is True
-    assert valid.json()["schema_version"] == 57
+    assert valid.json()["schema_version"] == 58
     assert valid.json()["size_bytes"] > 0
     assert valid.json()["media_format"] == "current"
     assert valid.json()["is_folder"] is False

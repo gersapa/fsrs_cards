@@ -9,10 +9,18 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 from fsrs_core.kernel.study_day import StudyDay
 
+from fsrs_cards_api.modules.content.api import (
+    get_card_burial,
+    get_card_flag,
+    get_card_importance,
+    get_card_retention,
+    get_card_suspension,
+)
 from fsrs_cards_api.modules.reviews.models import SubmitReviewCommand
 from fsrs_cards_api.modules.reviews.presentation_service import PresentationService
 from fsrs_cards_api.modules.reviews.schemas import (
     AnswerPresentationSchema,
+    CardContextOut,
     CramGradeOut,
     CramGradeSchema,
     HistoryRescheduleOut,
@@ -168,6 +176,26 @@ def card_history(
         review_log_out(log)
         for log in service.history(user, card_id, limit=limit)
     ]
+
+
+@router.get("/review/cards/{card_id}/context", response_model=CardContextOut)
+def review_card_context(
+    card_id: UUID,
+    context: ContextDep,
+    user: LocalUserDep,
+) -> CardContextOut:
+    """Read every per-card detail the Review panel needs in one request."""
+    content = context.content_service
+    reviews = _service(context)
+    return CardContextOut(
+        preview=preview_review(card_id, user, reviews),
+        history=card_history(card_id, user, reviews, limit=5),
+        flag=get_card_flag(card_id, user, content),
+        burial=get_card_burial(card_id, user, content),
+        suspension=get_card_suspension(card_id, user, content),
+        importance=get_card_importance(card_id, user, content),
+        retention=get_card_retention(card_id, user, content),
+    )
 
 
 @router.post("/cards/reschedule-history", response_model=HistoryRescheduleOut)

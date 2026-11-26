@@ -6,6 +6,7 @@ from dataclasses import replace
 from uuid import UUID, uuid4
 
 import pytest
+from fsrs_core.kernel.errors import DuplicateReview
 from fsrs_core.kernel.ids import CardId
 from sqlalchemy import insert
 from sqlalchemy.exc import IntegrityError
@@ -13,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from fsrs_cards_api.composition import AppContext
 from fsrs_cards_api.infrastructure.sessions.mappers import session_to_values
 from fsrs_cards_api.infrastructure.sessions.models import review_sessions
+from fsrs_cards_api.modules.content.errors import CardSuspended
 from fsrs_cards_api.modules.content.models import (
     CardFilter,
     CreateNoteCommand,
@@ -269,6 +271,43 @@ def test_idempotent_review_retry_keeps_one_log_and_item_link(
         if item.card.id == note.cards[0].card.id
     )
     assert linked.log_id == log_id
+
+
+def test_a_card_suspended_after_session_start_cannot_be_graded(
+    content: ContentService,
+    user: object,
+    sessions: SessionService,
+    reviews: ReviewSubmissionService,
+) -> None:
+    _basic(content, user)
+    state = _start(sessions, user)
+    item = state.next_item
+    assert item is not None
+    content.suspend_card(user, item.card.id)  # type: ignore[arg-type]
+
+    with pytest.raises(CardSuspended):
+        _submit(reviews, user, state)
+
+
+def test_reusing_an_existing_log_id_for_a_planned_item_is_rejected(
+    content: ContentService,
+    user: object,
+    sessions: SessionService,
+    reviews: ReviewSubmissionService,
+) -> None:
+    _basic(content, user, front="First")
+    _basic(content, user, front="Second")
+    state = _start(sessions, user)
+    log_id = uuid4()
+    first = _submit(reviews, user, state, review_log_id=log_id)
+
+    next_state = sessions.get_session_state(  # type: ignore[arg-type]
+        user, state.session.id
+    )
+    with pytest.raises(DuplicateReview):
+        _submit(reviews, user, next_state, review_log_id=log_id)
+
+    assert first.result.log.id == log_id
 
 
 def test_review_validation_errors(

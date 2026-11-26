@@ -24,7 +24,7 @@ date: "2026-11-05"
 - **Effect on existing docs:** the brief revision and ADRs 0059–0062 are accepted (2026-11-04).
   This plan absorbs and expands the "Deferred: assistant note writes" design notes.
 
-## 1. Verified current state
+## 1. Verified current state as of 2026-11-05
 
 The assistant is a browser-local chat with a bounded tool loop. It is not a backend
 service, and it has no write path.

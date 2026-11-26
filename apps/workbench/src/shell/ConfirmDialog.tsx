@@ -1,6 +1,8 @@
+import { useRef } from "react";
 import { createPortal } from "react-dom";
 
 import { portalTargetOf } from "./portalTarget";
+import { useFocusTrap } from "./useFocusTrap";
 import styles from "./ConfirmDialog.module.css";
 
 export interface Confirmation {
@@ -29,6 +31,8 @@ export function ConfirmDialog({
 }) {
   const titleId = `${testIdPrefix}-title`;
   const messageId = `${testIdPrefix}-message`;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, busy ? undefined : onCancel);
   return createPortal(
     <div
       className={styles.backdrop}
@@ -38,14 +42,9 @@ export function ConfirmDialog({
           onCancel();
         }
       }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && !busy) {
-          event.stopPropagation();
-          onCancel();
-        }
-      }}
     >
       <div
+        ref={dialogRef}
         className={styles.dialog}
         role="dialog"
         aria-modal="true"

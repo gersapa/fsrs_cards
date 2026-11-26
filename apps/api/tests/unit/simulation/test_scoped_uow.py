@@ -119,14 +119,14 @@ def repository(
     return repo, inner
 
 
-def test_filters_across_base_pages_and_stops_at_limit() -> None:
+def test_filters_within_a_base_page_and_stops_at_limit() -> None:
     cards = [card(index) for index in range(1, 7)]
     repo, inner = repository(cards, {cards[1].id, cards[4].id})
 
     result = repo.list_new_cards(USER, limit=2)
 
     assert [item.id for item in result] == [cards[1].id, cards[4].id]
-    assert inner.new_limits == [2, 1, 1, 1]
+    assert inner.new_limits == [500]
 
 
 def test_returns_a_short_page_only_when_the_base_is_exhausted() -> None:

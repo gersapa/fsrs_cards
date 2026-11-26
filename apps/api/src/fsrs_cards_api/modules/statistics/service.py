@@ -97,6 +97,11 @@ class GraphicsStatisticsService:
     ) -> GraphicsStatsOut:
         now = self._clock.now_utc()
         settings = self._content.get_settings(user_id)
+        decks = self._content.list_decks(user_id)
+        if options.deck_id is not None and options.deck_id not in {
+            deck.id for deck in decks
+        }:
+            raise DeckNotFound(options.deck_id)
         today = settings.calendar.study_day(now).value
         rows = self._content.statistics_cards(
             user_id,
@@ -105,15 +110,16 @@ class GraphicsStatisticsService:
         )
         card_ids = {row.card_id for row in rows}
         filtered_scope = options.deck_id is not None or options.search != ""
+        since_day = _graphics_since_day(options, today)
         logs = tuple(
             log
             for log in self._repository.list_review_logs(
                 user_id,
                 card_ids if filtered_scope else None,
+                since_day=since_day,
             )
             if log.card_id in card_ids
         )
-        decks = self._content.list_decks(user_id)
         presets = self._content.list_presets(user_id)
         deck_by_id = {deck.id: deck for deck in decks}
         preset_by_id: dict[UUID, SchedulingPreset] = {
@@ -430,6 +436,16 @@ def _review_category(log: ReviewLogRecord) -> str:
     if log.state_before == 3:
         return "relearning"
     return "young" if log.elapsed_study_days < MATURE_THRESHOLD_DAYS else "mature"
+
+
+def _graphics_since_day(
+    options: GraphicsStatsOptions,
+    today: date,
+) -> date | None:
+    if options.history == "all" or options.reviews_window == "all":
+        return None
+    days = max(365, HISTORY_DAYS.get(options.reviews_window, 0))
+    return today - timedelta(days=days)
 
 
 def _today(logs: Sequence[ReviewLogRecord], today: date) -> TodayStatsOut:

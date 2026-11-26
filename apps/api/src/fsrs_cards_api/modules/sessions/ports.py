@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol, Self
+from typing import Any, Protocol, Self
 from uuid import UUID
 
 from fsrs_core.domain.card import Card
@@ -273,6 +273,7 @@ class SessionUnitOfWork(Protocol):
     undo: ReviewUndoRepository
     decks: DeckRepository
     card_definitions: CardDefinitionRepository
+    card_suspensions: Any
 
     def __enter__(self) -> Self: ...
 

@@ -55,6 +55,7 @@ from fsrs_cards_api.infrastructure.content.browser_index import (
 )
 from fsrs_cards_api.modules.content.daily_limits import DailyLimitClaim
 from fsrs_cards_api.modules.content.rsd import RsdInput
+from fsrs_cards_api.shared.errors import ApiError
 
 from .errors import (
     describe,
@@ -962,7 +963,13 @@ class SqlReviewLogRepository:
             )
         state = State.NEW if kind is DailySlotKind.NEW else State.REVIEW
         claim = self._daily_claim
-        if claim is not None and claim.study_day == study_day:
+        if claim is not None and claim.study_day != study_day:
+            raise ApiError(
+                409,
+                "daily_limit_claim_mismatch",
+                "The study day changed during the review; retry the grade.",
+            )
+        if claim is not None:
             # The deck's own limit supersedes the preset limit the core passed.
             key: SlotKey = (user_id, claim.deck_id, kind, study_day)
             used = self._count_slot_logs_by_deck(

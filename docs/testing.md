@@ -40,11 +40,11 @@ date: "2026-11-12"
 
 ## Local gates
 
+The canonical gate commands live in [CLAUDE.md](../CLAUDE.md#commands). This page describes
+what those gates cover. The retrieval benchmark stays here because it is a testing tool, not
+a gate:
+
 ```powershell
-pnpm ci:backend     # ruff + mypy + pytest
-pnpm ci:frontend    # client/workbench typecheck + tests + build
-pnpm ci:postgres    # gated PostgreSQL suite; needs TEST_POSTGRES_URL
-pnpm docs:check     # generated indexes and delivered log are current
 cd apps/api; uv run python scripts/benchmark_retrieval.py --notes 10000 --queries 20
 ```
 

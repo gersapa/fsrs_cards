@@ -2,12 +2,12 @@
 title: "Slice Roadmap and Handoff"
 summary: "Current work, delivery log, resume instructions, and verification commands for fsrs_cards."
 status: "Active"
-date: "2026-11-23"
+date: "2026-11-26"
 ---
 
 # Slice Roadmap and Handoff
 
-## Current work — Importance tiers and optional optimizer improvements
+## Current work — Review interaction and optional optimizer improvements
 
 - **2026-11-26 — Ad-hoc Standard, Forced, and Cram review (ADR 0204).** Browser
   selection and its row menu, Quick Search Review, and query/tag Study Now no longer start
@@ -179,7 +179,7 @@ date: "2026-11-23"
   forwards it to the comparison. A sparse map now returns 422 instead of 500. Record:
   [2026-11-23-per-date-caps](slices/2026-11-23-per-date-caps.md).
 
-## Current work — Exam optimizer completion delivered
+## Delivered program — Exam optimizer completion
 
 - **2026-11-23 — Exam optimizer completion (ADRs 0181–0184).** Four tracks delivered:
   **A** cadence/rollover and typed session budget

@@ -39,6 +39,12 @@ describe("selectInitialToken", () => {
     ).toEqual({ token: "native", source: "backend" });
   });
 
+  it("ignores a backend token when browser login is enabled", () => {
+    expect(
+      selectInitialToken({ ...ready, token: "env" }, null, true, true),
+    ).toEqual({ token: null, source: null });
+  });
+
   it("returns no token when login is enabled but none is available", () => {
     expect(selectInitialToken(ready, null, true, true)).toEqual({
       token: null,

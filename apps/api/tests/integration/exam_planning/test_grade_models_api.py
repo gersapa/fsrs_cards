@@ -11,10 +11,10 @@ from fsrs_core.kernel.ids import UserId
 from fsrs_exam_optimizer import CardState, Rating, ReviewObservation
 from sqlalchemy import insert
 
+from fsrs_cards_api.app_factory import create_app
 from fsrs_cards_api.composition import AppContext, create_app_context
 from fsrs_cards_api.infrastructure.database.models import users
 from fsrs_cards_api.infrastructure.identity.tokens import create_api_token
-from fsrs_cards_api.main import create_app
 
 
 def _observations(count: int) -> tuple[ReviewObservation, ...]:

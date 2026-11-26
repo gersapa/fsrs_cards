@@ -18,6 +18,7 @@ open library, and validation refuses a foreign snapshot.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -67,6 +68,7 @@ logger = logging.getLogger(__name__)
 
 REASONS = ("auto", "daily", "pre-migration", "manual", "pre-restore")
 PUBLIC_REASONS = ("manual", "pre-restore")
+BACKUP_MARKER = ".fsrs-backup.json"
 
 _NAME_RE = re.compile(
     r"^library-(\d{8})-(\d{6})-(auto|daily|pre-migration|manual|pre-restore)"
@@ -429,6 +431,10 @@ class BackupService:
         if target.is_dir() and any(target.iterdir()):
             if not overwrite:
                 raise BackupConflict("the destination folder is not empty")
+            if not (target / BACKUP_MARKER).is_file():
+                raise BackupConflict(
+                    "refusing to overwrite a folder that is not a marked backup"
+                )
             shutil.rmtree(target)
         target.mkdir(parents=True, exist_ok=True)
         with self._backup_lock:
@@ -447,8 +453,26 @@ class BackupService:
                     "folder is available"
                 )
             if self._uses_blob_media():
-                return self._export_blob_folder(target, now)
-            return self._export_file_folder(target, now)
+                entry = self._export_blob_folder(target, now)
+            else:
+                entry = self._export_file_folder(target, now)
+            self._write_marker(target)
+            return entry
+
+    def _write_marker(self, target: Path) -> None:
+        marker = {
+            "format": "fsrs-backup-folder",
+            "version": 1,
+            "library_id": self.library_id,
+        }
+        try:
+            (target / BACKUP_MARKER).write_text(
+                json.dumps(marker), encoding="utf-8"
+            )
+        except OSError as exc:
+            raise BackupError(
+                f"could not write the backup marker: {exc}"
+            ) from exc
 
     def _export_file_folder(self, target: Path, now: datetime) -> BackupEntry:
         main_final = target / "library.sqlite"
@@ -622,9 +646,16 @@ class BackupService:
                     size_bytes=main.size_bytes,
                     media_size_bytes=media_size,
                 )
+            if media_library_id is None:
+                return self._invalid(
+                    path,
+                    "The media companion has no library identity.",
+                    schema_version=main.schema_version,
+                    size_bytes=main.size_bytes,
+                    media_size_bytes=media_size,
+                )
             if (
                 main.library_id is not None
-                and media_library_id is not None
                 and main.library_id != media_library_id
             ):
                 return self._invalid(
@@ -735,9 +766,18 @@ class BackupService:
                     is_folder=True,
                     library_id=main.library_id,
                 )
+            if media_library_id is None:
+                return self._invalid(
+                    folder,
+                    "The folder media database has no library identity.",
+                    schema_version=main.schema_version,
+                    size_bytes=main.size_bytes,
+                    media_size_bytes=media_size,
+                    is_folder=True,
+                    library_id=main.library_id,
+                )
             if (
                 main.library_id is not None
-                and media_library_id is not None
                 and main.library_id != media_library_id
             ):
                 return self._invalid(
@@ -844,7 +884,21 @@ class BackupService:
                 size_bytes=size,
             )
         live_id = self.library_id
-        if library_id is not None and live_id is not None and library_id != live_id:
+        if library_id is None:
+            return self._invalid(
+                path,
+                "This backup has no library identity and cannot be verified.",
+                schema_version=version,
+                size_bytes=size,
+            )
+        if live_id is None:
+            return self._invalid(
+                path,
+                "The open library has no identity; the backup cannot be verified.",
+                schema_version=version,
+                size_bytes=size,
+            )
+        if library_id != live_id:
             return self._invalid(
                 path,
                 "This backup belongs to a different library.",

@@ -15,10 +15,12 @@ export function selectInitialToken(
   canLogin: boolean,
   loginEnabled: boolean,
 ): InitialAuth {
-  if (canLogin && loginEnabled && storedToken) {
-    return { token: storedToken, source: "session" };
+  if (canLogin && loginEnabled) {
+    return storedToken
+      ? { token: storedToken, source: "session" }
+      : { token: null, source: null };
   }
-  // The desktop launch token and VITE_API_TOKEN apply in local mode too.
+  // The desktop launch token and VITE_API_TOKEN apply in local mode only.
   if (backend.token) {
     return { token: backend.token, source: "backend" };
   }
@@ -52,7 +54,9 @@ export function authErrorText(error: unknown): string {
       case "validation_error":
         return "Check the email and password fields.";
       default:
-        return error.message;
+        return error.status >= 500
+          ? "Something went wrong. Try again."
+          : error.message;
     }
   }
   return "Cannot reach the server. Try again.";

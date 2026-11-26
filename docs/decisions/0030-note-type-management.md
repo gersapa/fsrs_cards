@@ -1,11 +1,11 @@
 ---
-title: "0030 â€” Note-type management, default types, and dialog help"
+title: "0030 — Note-type management, default types, and dialog help"
 summary: "ADR 0004 made note types, fields, and templates table-backed but left them code-defined and read-only; the Notes panel could not add, rename, or delete a note…"
 status: "Accepted"
 date: "2026-11-01"
 ---
 
-# 0030 â€” Note-type management, default types, and dialog help
+# 0030 — Note-type management, default types, and dialog help
 
 - **Status:** Accepted
 - **Date:** 2026-11-01
@@ -66,7 +66,7 @@ separate product decision. The product brief is revised to match this table.
   Fields and templates are copied with new template IDs. Editing fields and templates
   remains deferred to the template-language decision (ADR 0004).
 - **Rename** changes the display name only; the `key` is stable.
-- **Delete** is refused while any note references the type â€” including soft-deleted
+- **Delete** is refused while any note references the type — including soft-deleted
   notes, because purge is still deferred. Deleting a built-in hides it for that user;
   deleting a custom type removes its rows.
 - **Options** stores a LaTeX header, footer, and dvisvgm flag per note type. The

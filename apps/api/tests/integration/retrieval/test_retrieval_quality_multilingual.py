@@ -12,12 +12,12 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from fsrs_cards_api.app_factory import create_app
 from fsrs_cards_api.composition import (
     DEFAULT_EMBEDDING_MODEL_DIR,
     create_app_context,
 )
 from fsrs_cards_api.infrastructure.retrieval.onnx import OnnxTextEmbedder
-from fsrs_cards_api.main import create_app
 
 MODEL_DIR = Path("data/models") / DEFAULT_EMBEDDING_MODEL_DIR
 pytestmark = pytest.mark.skipif(

@@ -6,7 +6,7 @@ main-library note fields, so the boundary stays at an application interface.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
@@ -70,6 +70,16 @@ class ContentMediaUsageService:
     def counts(self, user_id: UserId) -> Mapping[UUID, int]:
         with self._uow() as uow:
             rows = uow.notes.list_live_fields(user_id)
+        return self._count_fields(rows)
+
+    def protected_counts(self, user_id: UserId) -> Mapping[UUID, int]:
+        """Usage that must block permanent deletion, including the bin."""
+        with self._uow() as uow:
+            rows = uow.notes.list_all_fields(user_id)
+        return self._count_fields(rows)
+
+    @staticmethod
+    def _count_fields(rows: Sequence[object]) -> Mapping[UUID, int]:
         counts: dict[UUID, int] = {}
         for fields in rows:
             for media_id in media_ids_in_fields(fields):
