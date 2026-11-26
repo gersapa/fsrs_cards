@@ -111,12 +111,12 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
 - **Decks sidebar and query scopes:** stack defaults, persistence, caps/redistribution,
   mandatory sections, and the one-open invariant; Study Mode default, Exam-option
   availability, one-refresh start, day rollover, budget display, and persistence; Browse search intent take-once; tag tree counts; Overview query counts,
-  log/heatmap scoping, no-match and invalid-query cases; descendant-tag filtered sessions
+  log/heatmap scoping, no-match and invalid-query cases; descendant-tag ad-hoc queues
   versus exact `scope.tag`; the virtual **All decks** row's placement, totals, active
   state, real-deck deselection, tag/Today non-highlight, reload default, and exclusion
   from `[data-deck-row]`; and Playwright coverage for the action list/focus, section
   collapse and splitter drag/reload, portaled deck menus, tag filtered summary plus
-  filtered Study Now, Today's filtered summary/session path, the All due / Due today /
+  sessionless Standard/Forced/Cram Study Now, Today's filtered summary/ad-hoc path, the All due / Due today /
   Overdue partition (counts match the three queries; `all_due = due_today + overdue`;
   new, suspended, and buried cards excluded), the All due tooltip, and
   deck/pinned/tag/Today right-click **Open in Browser** actions, pin undo/redo from the
@@ -126,7 +126,7 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   including the plain-text primary/secondary projection,
   range selection and card-id de-dupe, retrieval adapter capability/error handling,
   type-ahead Browser search, exact match totals with **Show more** expansion and the Browser
-  handoff, filtered Review from selected cards, hover delay/size/0-off behavior, the
+  handoff, sessionless Standard/Forced/Cram Review from selected cards, hover delay/size/0-off behavior, the
   preview's right-edge alignment with the search box, semantic availability and Index-now
   progress, and the deck typography/no-duplicate-header checks.
 - **Browse drag updates:** drag planning and no-op pruning, confirmation defaults,
@@ -422,6 +422,13 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   retention precedence and conflicts, allowances unchanged by ahead/filtered at the claim
   level, idempotent retry keeping the tag, the one-active-session race, and the migration
   round-trip with the partial unique index.
+- **Ad-hoc review (ADR 0204):** Standard/Forced/Cram candidate sets, the Forced
+  learning/new additions and limit bypass, the Cram all-card universe, suspended/buried/
+  soft-deleted exclusion, the POST queue scope fields, no session creation, the Cram
+  first-grade authority, later same-day practice-only grades, undo reopening authority,
+  and `bypass_limits` validation; the workbench helper tests cover request/precedence/
+  local-queue rules, and Playwright covers all three actions, the active session staying
+  active, and Cram repeat behavior.
 - **Time and timezone:** table tests are high risk. Cover IANA zones with DST, 30-minute
   DST, and non-hour offsets whenever scheduling code changes.
 - **Media:** signature probing for PNG/JPEG/WebP (VP8/VP8L/VP8X, truncation, pixel cap),

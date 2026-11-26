@@ -742,7 +742,6 @@ export interface ImportanceLabelLike {
 export const IMPORTANCE_SOURCE_LABELS: Record<string, string> = {
   card: "card override",
   note: "note",
-  deck: "deck default",
   default: "default",
 };
 

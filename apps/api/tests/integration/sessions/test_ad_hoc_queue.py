@@ -204,6 +204,58 @@ def test_forced_and_cram_lift_the_new_limit(
     assert len(cram) == 3
 
 
+def test_forced_lifts_the_review_limit(
+    context: AppContext,
+    content: ContentService,
+    user: object,
+    sessions: SessionService,
+) -> None:
+    for index in range(3):
+        _as_review(
+            context,
+            content,
+            user,
+            front=f"review {index}",
+            due=NOW - timedelta(days=1),
+        )
+
+    scope = SessionScope()
+    settings = SessionSettings(review_limit=1)
+    standard, _ = sessions.stream_candidates(
+        user, scope, settings, now=NOW, mode="standard"
+    )
+    forced, _ = sessions.stream_candidates(
+        user, scope, settings, now=NOW, mode="forced"
+    )
+
+    assert len(standard) == 1
+    assert len(forced) == 3
+
+
+def test_cram_excludes_suspended_buried_and_deleted(
+    context: AppContext,
+    content: ContentService,
+    user: object,
+    sessions: SessionService,
+) -> None:
+    suspended = _basic(content, user, front="suspended").cards[0].card.id
+    buried = _basic(content, user, front="buried").cards[0].card.id
+    deleted = _basic(content, user, front="deleted").cards[0].card.id
+    kept = _basic(content, user, front="kept").cards[0].card.id
+    content.suspend_card(user, suspended)  # type: ignore[arg-type]
+    content.bury_card(user, buried)  # type: ignore[arg-type]
+    content.delete_card(user, deleted)  # type: ignore[arg-type]
+
+    candidates, _ = sessions.stream_candidates(
+        user,
+        SessionScope(),
+        SessionSettings(),
+        now=NOW,
+        mode="cram",
+    )
+    assert _ids(candidates) == {kept}
+
+
 def test_http_queue_is_read_only(client: TestClient) -> None:
     deck = client.get("/v1/decks").json()[0]
     created = client.post(

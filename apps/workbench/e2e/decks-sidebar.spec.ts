@@ -351,7 +351,7 @@ test("deck sidebar sections drag into a new order and remember it", async ({
   await expect(reloaded.getByRole("region", { name: "Today" })).toBeVisible();
 });
 
-test("a tag opens a filtered summary and Study Now starts a filtered session", async ({
+test("a tag opens a summary and Study Now reviews without a session", async ({
   page,
   request,
 }) => {
@@ -425,22 +425,33 @@ test("a tag opens a filtered summary and Study Now starts a filtered session", a
     }),
   ).toBeVisible();
   await overview.getByRole("button", { name: "Study Now" }).click();
-  await expect.poll(async () => {
-    const active = await request.get(`/v1/sessions/active`);
-    if (!active.ok()) {
-      return null;
-    }
-    const state = (await active.json()) as {
-      session?: { mode: string };
-      items?: Array<{ content: { question: string } }>;
-    } | null;
-    return state?.session
-      ? { mode: state.session.mode, questions: state.items?.map((item) => item.content.question) }
-      : null;
-  }).toEqual({
-    mode: "filtered",
-    questions: expect.arrayContaining([`Parent ${suffix}`, `Child ${suffix}`]),
+  const review = page.getByTestId("review-panel");
+  await expect(review).toBeVisible();
+  await expect(review.getByTestId("review-adhoc-mode")).toContainText(
+    "Ad-hoc review",
+  );
+  await expect
+    .poll(async () => {
+      const active = await request.get(`/v1/sessions/active`);
+      if (!active.ok()) {
+        return null;
+      }
+      const state = (await active.json()) as {
+        session?: { session_id: string };
+      } | null;
+      return state?.session?.session_id ?? null;
+    })
+    .toBeNull();
+  const queue = await request.post(`/v1/review/queue`, {
+    data: { scope: { query: `tag:${parentTag}` }, mode: "standard" },
   });
+  expect(queue.ok()).toBeTruthy();
+  const queued = (await queue.json()) as {
+    items: Array<{ content: { question: string } }>;
+  };
+  expect(queued.items.map((item) => item.content.question)).toEqual(
+    expect.arrayContaining([`Parent ${suffix}`, `Child ${suffix}`]),
+  );
   await endActiveSession(request);
 
   // The tag row's context menu opens the full Browser on the tag.
@@ -501,6 +512,11 @@ test("Today rows open a filtered summary and review", async ({
   );
 
   await overview.getByRole("button", { name: "Study Now" }).click();
+  const review = page.getByTestId("review-panel");
+  await expect(review).toBeVisible();
+  await expect(review.getByTestId("review-adhoc-mode")).toContainText(
+    "Ad-hoc review",
+  );
   await expect
     .poll(async () => {
       const active = await request.get(`/v1/sessions/active`);
@@ -508,20 +524,19 @@ test("Today rows open a filtered summary and review", async ({
         return null;
       }
       const state = (await active.json()) as {
-        session?: { mode: string };
-        items?: Array<{ content: { question: string } }>;
+        session?: { session_id: string };
       } | null;
-      return state?.session
-        ? {
-            mode: state.session.mode,
-            questions: state.items?.map((item) => item.content.question),
-          }
-        : null;
+      return state?.session?.session_id ?? null;
     })
-    .toEqual({
-      mode: "filtered",
-      questions: expect.arrayContaining([front]),
-    });
+    .toBeNull();
+  const queue = await request.post(`/v1/review/queue`, {
+    data: { scope: { query: "added:1" }, mode: "standard" },
+  });
+  expect(queue.ok()).toBeTruthy();
+  const queued = (await queue.json()) as {
+    items: Array<{ content: { question: string } }>;
+  };
+  expect(queued.items.map((item) => item.content.question)).toContain(front);
   await endActiveSession(request);
 
   // The Today row's context menu opens the full Browser on the bucket query.

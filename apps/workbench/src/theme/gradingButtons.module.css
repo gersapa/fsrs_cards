@@ -55,9 +55,71 @@
 .outline [data-rating] {
   color: var(--text-primary);
   background: var(--surface-2);
-  border-color: color-mix(in srgb, var(--rating) 65%, var(--border-strong));
+  border-color: color-mix(in srgb, var(--rating) 50%, var(--border-strong));
 }
 
 .outline [data-rating] span {
   color: color-mix(in srgb, var(--rating) 55%, var(--text-primary));
+}
+
+.tint [data-rating]:hover {
+  border-color: color-mix(in srgb, var(--rating) 70%, var(--border-strong));
+}
+
+.wash [data-rating]:hover {
+  border-color: color-mix(in srgb, var(--rating) 45%, var(--border-strong));
+}
+
+.outline [data-rating]:hover {
+  border-color: color-mix(in srgb, var(--rating) 72%, var(--border-strong));
+}
+
+/* The single Next card / Show answer action follows the chosen style with the
+   theme accent hue. Its geometry stays the 504 × 45 action slot. */
+.tint [data-action] {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong));
+}
+
+.wash [data-action] {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
+  border-color: var(--border-strong);
+}
+
+.wash [data-action] span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.wash [data-action] span::before {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  content: "";
+  background: var(--accent);
+  border-radius: 50%;
+}
+
+.outline [data-action] {
+  color: color-mix(in srgb, var(--accent) 55%, var(--text-primary));
+  background: var(--surface-2);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border-strong));
+}
+
+.tint [data-action]:hover {
+  background: color-mix(in srgb, var(--accent) 28%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-strong));
+}
+
+.wash [data-action]:hover {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border-strong));
+}
+
+.outline [data-action]:hover {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border-strong));
 }

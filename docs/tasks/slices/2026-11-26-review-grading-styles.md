@@ -28,6 +28,8 @@ choose how much color to show.
   every palette. Labels and intervals are centered.
 - **Review:** the rating row gets `data-grading-style` and `data-rating` markers,
   so the selected style and the four hues apply live without changing layout.
+  The single **Next card** / **Show answer** action follows the same style with
+  the theme accent and keeps its 504 × 45 geometry.
 - **Settings:** Appearance gains **Grading buttons** with a radio card and a
   four-chip preview for each style. Changes reach an open Review pane through
   the shared preference subscription.

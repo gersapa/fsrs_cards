@@ -34,6 +34,11 @@ test("the grading style defaults to soft wash and follows the profile setting", 
 
   await openActivityPanel(page, "Review", "Review", { keepSummary: true });
   const review = page.getByTestId("review-panel");
+  const actionBar = review.getByTestId("review-action-bar");
+  await expect(actionBar).toHaveAttribute(
+    "data-grading-style",
+    "tinted-outline",
+  );
   await review.getByTestId("review-summary-next").click();
   await review.getByRole("button", { name: "Show answer" }).click();
 

@@ -74,7 +74,6 @@ function deck(
     preset_id: "preset",
     retention_override: null,
     branch_importance: 5,
-    default_importance_tier: null,
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-01T00:00:00Z",
   } as unknown as DeckOut;

@@ -135,9 +135,6 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
   > | null>(null);
   const [deckRetention, setDeckRetention] = useState("");
   const [branchImportance, setBranchImportance] = useState("5.0");
-  const [defaultImportance, setDefaultImportance] = useState<
-    "" | "a" | "b" | "c"
-  >("");
   const [retentionScope, setRetentionScope] =
     useState<RetentionScope>("preset");
   const [limitScope, setLimitScope] = useState<LimitScope>("preset");
@@ -220,7 +217,6 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
         : String(Math.round(deck.retention_override * 100)),
     );
     setBranchImportance(deck.branch_importance.toFixed(1));
-    setDefaultImportance(deck.default_importance_tier ?? "");
     setDeckLimits(deckDraftFrom(deck));
     setDeckSettingsDirty(false);
     setTodayLimitsDirty(false);
@@ -469,7 +465,6 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
         reviews_per_day: parsedReviews.value,
         retention_override: retention,
         branch_importance: Math.max(1, Math.min(9.9, importance)),
-        default_importance_tier: defaultImportance === "" ? null : defaultImportance,
       });
       setDeckLimits(deckDraftFrom(updated));
       setDeckRetention(
@@ -478,7 +473,6 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
           : String(Math.round(updated.retention_override * 100)),
       );
       setBranchImportance(updated.branch_importance.toFixed(1));
-      setDefaultImportance(updated.default_importance_tier ?? "");
       setDeckSettingsDirty(false);
       setMessage("Saved deck settings.");
       events.emit("decks.changed", {});
@@ -1262,30 +1256,12 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
               }}
             />
           </label>
-          <label className={styles.row}>
-            <span>Default importance tier</span>
-            <select
-              value={defaultImportance}
-              onChange={(event) => {
-                setDefaultImportance(
-                  event.target.value as "" | "a" | "b" | "c",
-                );
-                setDeckSettingsDirty(true);
-              }}
-            >
-              <option value="">Inherit</option>
-              <option value="a">a — Vital</option>
-              <option value="b">b — High-Yield</option>
-              <option value="c">c — Testable</option>
-            </select>
-          </label>
           <p className={styles.note}>
             Saved by Save deck settings in the Daily Limits card. Branch
             importance is relative to sibling branches (5.0 is neutral) and
             only composes in single-deck sessions; filtered or multi-deck
-            sessions order by card importance alone. The default tier applies
-            to notes and cards without their own tier and inherits from the
-            nearest ancestor.
+            sessions order by card importance alone. Notes and cards without
+            their own tier fall back to the global c default.
           </p>
         </section>
 

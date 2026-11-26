@@ -204,7 +204,7 @@ test("the right-click menu acts on the selection", async ({ page, request }) => 
   await expect(menu).toHaveCount(0);
 });
 
-test("Review set now studies the selection as a filtered set", async ({
+test("Review now studies the selection without a session", async ({
   page,
   request,
 }) => {
@@ -218,17 +218,22 @@ test("Review set now studies the selection as a filtered set", async ({
     await rows.nth(1).click({ modifiers: ["Control"] });
     await rows.nth(1).click({ button: "right" });
     await expect(selectionText(page)).toContainText("2 of 4");
-    await menu.getByRole("menuitem", { name: "Review set now" }).click();
+    await menu
+      .getByRole("menuitem", { name: "Review now (standard)" })
+      .click();
 
-    // Starting the set focuses Review and shows its summary first.
+    // The ad-hoc queue focuses Review and shows its summary first.
     const review = page.getByTestId("review-panel");
     await expect(review).toBeVisible();
     await dismissReviewSummary(page);
-    await expect(review.getByRole("button", { name: "Pause" })).toBeVisible();
-    await expect(review.getByText(/2 remaining/)).toBeVisible();
+    await expect(review.getByTestId("review-adhoc-mode")).toContainText(
+      "Ad-hoc review",
+    );
+    await expect(review.getByRole("button", { name: "Pause" })).toHaveCount(0);
     await expect(
       review.getByText(new RegExp(`${deckName} [A-D]`)).first(),
     ).toBeVisible();
+    expect(await (await request.get("/v1/sessions")).json()).toEqual([]);
   } finally {
     await endAllSessions(request);
   }
@@ -247,7 +252,17 @@ test("the row menu opens and closes from the keyboard", async ({
   await page.keyboard.press("Shift+F10");
   await expect(menu).toBeVisible();
   await expect(
-    menu.getByRole("menuitem", { name: "Review set now" }),
+    menu.getByRole("menuitem", { name: "Review now (standard)" }),
+  ).toBeFocused();
+
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    menu.getByRole("menuitem", { name: "Forced review" }),
+  ).toBeFocused();
+
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    menu.getByRole("menuitem", { name: "Cram (practice)" }),
   ).toBeFocused();
 
   await page.keyboard.press("ArrowDown");

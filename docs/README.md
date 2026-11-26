@@ -63,7 +63,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 207 accepted records, numbered 0001–0207.
+- [ADR index](decisions/README.md) — 208 accepted records, numbered 0001–0207.
 
 ## Online help
 
@@ -99,6 +99,7 @@ authority.
 - [Review grading-button styles](tasks/slices/2026-11-26-review-grading-styles.md) — Settings → Appearance offers Tinted fill, Soft wash (default), and Tinted outline for the Review grading buttons; the choice is profile-local and independent of the theme.
 - [Promote the current note types to built-in formats](tasks/slices/2026-11-26-promote-builtin-note-types.md) — The active library's Basic family, Uworld family, custom helper Basic, and modified Multiple Choice become the shared built-in defaults; user copies are left intact.
 - [Escape after a grade returns to the Review summary](tasks/slices/2026-11-26-escape-after-grade-summary.md) — Escape during the graded pause applies the held queue and opens the summary, including after the last card, and the summary's Next card advances.
+- [Ad-hoc Standard, Forced, and Cram review](tasks/slices/2026-11-26-ad-hoc-review.md) — Replace browsing-triggered filtered sessions with a read-only Standard/Forced/Cram queue; Cram schedules only the first grade of a card per study day and keeps repeats practice-only.
 - [Review action bar and card-copy shortcut](tasks/slices/2026-11-25-review-action-bar.md) — One fixed Review action slot holds Next card, Show answer, or the four ratings; summary Enter/Space starts, and Ctrl+Alt+C copies the clicked card side.
 - [Default card face alignment](tasks/slices/2026-11-25-card-face-alignment.md) — No-CSS card faces start left aligned with a shared front/back first-line origin across the template editor, Review, and the editor previews; template CSS still overrides.
 - [Added study-day columns](tasks/slices/2026-11-25-added-study-day-columns.md) — Show created_day/updated_day in the Added and Edited Browse columns and card facts so the displayed date matches the date filter.

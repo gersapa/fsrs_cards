@@ -161,13 +161,43 @@ Ordinary review is sessionless:
   `normal` (untagged logs are added to the `normal` count).
 - `POST /v1/presentations` accepts `session_id: null`; the presentation links to the review
   log atomically through the same commit hook used by sessions.
-- Sessions remain for filtered, weighted, ahead, and explicit scoped sets (the Start
-  Session launcher). Study Now scopes the stream to a deck and does not create a session;
-  a query-scoped Study Now (a tag summary) starts a filtered session over the query with
-  New cards included and focuses Review (ADR 0057). A scoped Study Now first pauses the
+- Sessions remain for filtered, weighted, ahead, and explicit scoped sets started by the
+  Start Session launcher. Study Now scopes the stream to a deck and does not create a
+  session; a query-scoped Study Now (a tag summary) opens an ad-hoc queue over the query
+  (ADR 0204) and leaves a running set untouched. A deck-scoped Study Now first pauses the
   running set under the one-running-set rule below rather than refusing; the paused set
   stays resumable from Session History.
 - A paused session is not shown in Review; resume it from Session History.
+
+### Ad-hoc review modes (ADR 0204)
+
+Browsing and Quick Search review actions no longer create a filtered set. They use the
+read-only `POST /v1/review/queue` with the Start Session scope plus
+`mode: "standard" | "forced" | "cram"`:
+
+- **Standard** is the due stream: learning/relearning due now, review cards due for the
+  study day, and new cards within the daily/per-deck limits.
+- **Forced** adds every learning/relearning card not reviewed today (even with a future
+  step), every due/overdue review card, and every new card; it bypasses the review and new
+  limits. It does not add review cards that are not due yet.
+- **Cram** includes every active card in scope — new, learning, and review — regardless of
+  due date or today's reviews, with no limits.
+
+`POST /v1/reviews` gains `bypass_limits` for Forced; it is rejected with a non-null
+`session_id`. `POST /v1/reviews/cram` grades one Cram card:
+
+- The first grade of a card in the stored `study_day` is authoritative: a normal full
+  `review_logs` row and FSRS update, bypassing daily claims. The check counts logs from any
+  mode, so a card already reviewed today is practice-only.
+- Every later same-day Cram grade writes nothing: no log, no card update, no daily claim,
+  no statistics/optimizer/planner input. The response carries the FSRS preview for the
+  chosen rating.
+- The check and authoritative insert share one write transaction. Undoing the authoritative
+  log removes it, so the next Cram grade can become authoritative again.
+
+An ad-hoc action never pauses or creates a session. It takes over the Review panel
+temporarily and returns to the running set when the queue ends or is exited. The Cram queue
+is held locally so repeat passes do not depend on server state.
 
 ### Sets and session lifecycle (Slice 15, ADR 0045)
 

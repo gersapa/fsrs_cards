@@ -69,10 +69,10 @@ test("changing the note type on a saved note maps fields and rebuilds cards", as
   await expect(typeButton).toBeEnabled();
   await typeButton.click();
   const picker = notes.getByRole("dialog", { name: "Choose Note Type" });
-  await picker.getByRole("option", { name: /^Basic \(and reversed card\)/ }).click();
+  await picker.getByRole("option", { name: /^Basic \+ Reversed/ }).click();
   await picker.getByRole("button", { name: "Choose", exact: true }).click();
   await expect(picker).toHaveCount(0);
-  await expect(typeButton).toContainText("Basic (and reversed card)");
+  await expect(typeButton).toContainText("Basic + Reversed");
   await expectFieldValue(
     notes.getByRole("textbox", { name: /front/i }),
     "change me",
@@ -409,7 +409,7 @@ test("a saved Multiple Choice note explains a refused type change", async ({
   await expect(typeButton).toContainText("Multiple Choice");
   await typeButton.click();
   await picker
-    .getByRole("option", { name: /^Basic \(and reversed card\)/ })
+    .getByRole("option", { name: /^Basic \+ Reversed/ })
     .click();
   await picker.getByRole("button", { name: "Choose", exact: true }).click();
   const message = picker.getByRole("alertdialog", {

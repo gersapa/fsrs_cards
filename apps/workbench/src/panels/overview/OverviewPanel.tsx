@@ -12,7 +12,10 @@ import {
   subscribeOverviewScope,
   type OverviewScope,
 } from "../../shell/overviewScope";
-import type { AdHocReviewMode } from "../../shell/adHocReview";
+import {
+  setPendingAdHocReview,
+  type AdHocReviewMode,
+} from "../../shell/adHocReview";
 import { displayDeckPath } from "../../shell/deckPath";
 import { pauseRunningSet } from "../../shell/runningSession";
 import { useServices } from "../../shell/PanelServicesContext";
@@ -119,7 +122,7 @@ export function OverviewPanel({ instance }: PanelProps) {
       if (scope.query) {
         // A query/tag summary reviews ad hoc. No session is created and a
         // running set is left untouched.
-        events.emit("review.adHocRequested", {
+        const request = {
           mode,
           label: scope.label ?? "Filter",
           scope: {
@@ -131,7 +134,9 @@ export function OverviewPanel({ instance }: PanelProps) {
             include_new: true,
             query: scope.query,
           },
-        });
+        };
+        setPendingAdHocReview(request);
+        events.emit("review.adHocRequested", request);
         return;
       }
       // A deck/all-decks Study Now changes the normal stream scope; a running

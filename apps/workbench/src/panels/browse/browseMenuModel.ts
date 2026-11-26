@@ -54,7 +54,8 @@ export type BrowseMenuActionId =
   | "flags"
   | "importance"
   | "retention"
-  | "importance:clear"
+  | "importance:note:clear"
+  | "importance:card:clear"
   | "filters-toggle"
   | "collapse-sections"
   | "expand-sections"
@@ -122,7 +123,8 @@ export type BrowseMenuActionId =
   | "help-shortcuts"
   | "help-command-palette"
   | `flag:${number}`
-  | `importance:${ImportanceTier}`
+  | `importance:note:${ImportanceTier}`
+  | `importance:card:${ImportanceTier}`
   | `retention:${number | "inherit"}`
   | `column:${BrowseColumnId}`
   | `sort:${string}`
@@ -215,6 +217,8 @@ export interface BrowseMenuContext {
   importanceLabels: ImportanceLabelLike[];
   retentionOptions: number[];
   activeImportance: ImportanceTier | null;
+  /** The source that produced the row's resolved importance tier. */
+  activeImportanceSource?: "card" | "note" | "default" | null;
   activeRetention: number | null;
   hasFocusRow: boolean;
   focusAtStart: boolean;
@@ -552,7 +556,8 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
           submenu: "importance",
           disabled: !idle || cards === 0,
           hint:
-            context.activeImportance === null
+            context.activeImportance === null ||
+            context.activeImportanceSource === "default"
               ? undefined
               : context.activeImportance.toUpperCase(),
         }),
@@ -734,26 +739,52 @@ export function buildSubmenuEntries(
           checked: context.commonFlag === flag,
         }),
       );
-    case "importance":
+    case "importance": {
+      const tiers = [...context.importanceLabels].sort(
+        (left, right) => right.value - left.value,
+      );
+      const noteActive = context.activeImportanceSource === "note";
+      const cardActive = context.activeImportanceSource === "card";
       return [
-        ...[...context.importanceLabels]
-          .sort((left, right) => right.value - left.value)
-          .map((label) =>
-            item(
-              `importance:${label.tier}` as BrowseMenuActionId,
-              `${label.tier.toUpperCase()} — ${label.label}`,
-              {
-                radio: true,
-                checked: context.activeImportance === label.tier,
-                hint: label.value.toFixed(1),
-              },
-            ),
+        heading("Note importance"),
+        ...tiers.map((label) =>
+          item(
+            `importance:note:${label.tier}` as BrowseMenuActionId,
+            `${label.tier.toUpperCase()} — ${label.label}`,
+            {
+              radio: true,
+              checked: noteActive && context.activeImportance === label.tier,
+              hint: label.value.toFixed(1),
+              description:
+                "Sets the note's tier; all sibling cards inherit it.",
+            },
           ),
+        ),
+        item("importance:note:clear", "Clear note tier", {
+          description:
+            "Remove the note tier; cards fall back to the c default.",
+        }),
         separator,
-        item("importance:clear", "Clear override", {
-          description: "Remove the explicit card tier and inherit again.",
+        heading("Card importance"),
+        ...tiers.map((label) =>
+          item(
+            `importance:card:${label.tier}` as BrowseMenuActionId,
+            `${label.tier.toUpperCase()} — ${label.label}`,
+            {
+              radio: true,
+              checked: cardActive && context.activeImportance === label.tier,
+              hint: label.value.toFixed(1),
+              description:
+                "Overrides the note tier on the selected cards only.",
+            },
+          ),
+        ),
+        item("importance:card:clear", "Clear card overrides", {
+          description:
+            "Remove the selected cards' overrides; they inherit the note tier or the c default.",
         }),
       ];
+    }
     case "retention":
       return [
         item("retention:inherit", "Inherit", {

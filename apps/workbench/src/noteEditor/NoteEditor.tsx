@@ -744,9 +744,7 @@ export function NoteEditor({
   const selectedFontSize = focusedFieldDef?.font_size ?? 13;
   const importanceLabel = (() => {
     if (importance === null) {
-      return noteImportance
-        ? `${noteImportance.label} (${noteImportance.value.toFixed(1)}, ${noteImportance.source})`
-        : "Inherit";
+      return "Default (c)";
     }
     const entry = labels.find((label) => label.tier === importance);
     return entry ? `${entry.label} (${entry.value.toFixed(1)})` : importance;
@@ -1535,7 +1533,7 @@ export function NoteEditor({
           ...(supportsOptions ? { options: payloadOptions } : {}),
           tags: cleanTags,
           importance_tier: importance,
-          // An edit always applies the selector, including Inherit (null).
+          // An edit always applies the selector, including the default (null).
           change_importance: true,
           ...(retentionTouched ? { retention_override: retention } : {}),
         });
@@ -4067,11 +4065,11 @@ export function NoteEditor({
                         setOpenMenu(null);
                       }}
                     >
-                      <span>Inherit</span>
+                      <span>Default (c)</span>
                       <span className={styles.menuHint}>
                         {noteImportance
                           ? `${noteImportance.label} (${noteImportance.value.toFixed(1)})`
-                          : "deck default"}
+                          : "c — Testable"}
                       </span>
                     </button>
                     {[...labels]
@@ -4098,9 +4096,9 @@ export function NoteEditor({
                           </span>
                         </button>
                       ))}
-                    {importance === null && noteImportance ? (
+                    {importance === null ? (
                       <p className={styles.menuHint}>
-                        Inherited from {noteImportance.source}.
+                        Without a note tier, cards fall back to the c default.
                       </p>
                     ) : null}
                     {overridingCards > 0 ? (

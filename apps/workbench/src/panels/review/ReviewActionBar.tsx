@@ -6,6 +6,9 @@ export interface ReviewActionBarProps {
   primary: ReactNode;
   tools?: ReactNode;
   withSidebar?: boolean;
+  /** The selected grading style class, applied to the single-action slot. */
+  styleClassName?: string;
+  gradingStyle?: string;
 }
 
 /**
@@ -17,14 +20,20 @@ export function ReviewActionBar({
   primary,
   tools,
   withSidebar = false,
+  styleClassName = "",
+  gradingStyle,
 }: ReviewActionBarProps) {
   return (
     <div
       className={`${styles.actionBar} ${
         withSidebar ? styles.actionBarWithSidebar : ""
       }`}
+      data-testid="review-action-bar"
+      data-grading-style={gradingStyle}
     >
-      <div className={styles.actionPrimary}>{primary}</div>
+      <div className={`${styles.actionPrimary} ${styleClassName}`}>
+        {primary}
+      </div>
       {tools ? <div className={styles.actionTools}>{tools}</div> : null}
     </div>
   );

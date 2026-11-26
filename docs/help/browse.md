@@ -512,11 +512,13 @@ and right-clicking inside a multi-selection keeps that selection. A whole-match 
 kept too: bulk actions apply to every matching card, while single-row items such as **Edit**
 and **Card info** use the clicked row or stay disabled. Sections:
 
-- **Review set now** studies the selected cards as a bounded filtered set (ADR 0045):
-  Review opens with those cards, and the set can be resumed from Session History if you
-  leave it.
-  Suspended and buried cards are skipped; a selection made only of them reports that there
-  is nothing to review.
+- **Review now (standard)** opens the selected cards in the normal due queue without
+  creating a session. **Forced review** also includes all new cards and all learning not
+  reviewed today, ignoring the daily limits. **Cram (practice)** includes every selected
+  card regardless of due date; only the first grade of a card each study day changes its
+  schedule, and repeats are practice only. Suspended and buried cards are skipped; an
+  empty selection or scope reports that there is nothing to review. Leave Review with
+  **Exit**; there is no session to resume.
 - **Edit note** opens the embedded editor; **Edit in Notes panel** opens the full editor
   (one note).
 - **Suspend**, **Unsuspend**, **Bury**, and **Unbury** (an action is disabled when it would

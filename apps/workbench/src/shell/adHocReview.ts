@@ -24,6 +24,24 @@ export function reviewQueueBody(
   return { mode: request.mode, scope: request.scope };
 }
 
+// The request outlives the event when Review is not mounted yet: the shell
+// focuses Review, and the panel takes the pending request on mount.
+let pendingAdHocReview: AdHocReviewRequest | null = null;
+
+export function setPendingAdHocReview(request: AdHocReviewRequest): void {
+  pendingAdHocReview = request;
+}
+
+export function takePendingAdHocReview(): AdHocReviewRequest | null {
+  const request = pendingAdHocReview;
+  pendingAdHocReview = null;
+  return request;
+}
+
+export function clearPendingAdHocReview(): void {
+  pendingAdHocReview = null;
+}
+
 /** Which source the Review panel should render. */
 export function reviewLoadSource(
   adHoc: AdHocReviewRequest | null,

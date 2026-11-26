@@ -23,7 +23,10 @@ import {
   subscribeHoverPreviewOwner,
 } from "../../shell/hoverPreviewOwner";
 import { ownerWindowOf } from "../../shell/portalTarget";
-import type { AdHocReviewMode } from "../../shell/adHocReview";
+import {
+  setPendingAdHocReview,
+  type AdHocReviewMode,
+} from "../../shell/adHocReview";
 import { useServices } from "../../shell/PanelServicesContext";
 import { SearchFields } from "../../shell/SearchFields";
 import {
@@ -558,7 +561,7 @@ export function QuickSearchPanel(_props: PanelProps) {
         setError("No cards found for the selected results.");
         return;
       }
-      events.emit("review.adHocRequested", {
+      const request = {
         mode,
         label: `${cardIds.length} Quick Search card${
           cardIds.length === 1 ? "" : "s"
@@ -571,7 +574,9 @@ export function QuickSearchPanel(_props: PanelProps) {
           card_ids: cardIds,
           include_new: true,
         },
-      });
+      };
+      setPendingAdHocReview(request);
+      events.emit("review.adHocRequested", request);
     } catch (caught) {
       const message =
         caught instanceof Error ? caught.message : "Could not start the review.";

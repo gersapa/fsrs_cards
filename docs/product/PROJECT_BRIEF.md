@@ -437,14 +437,16 @@ be audited. Ordinary review does not create one.
 
 | Type | Fields | Cards generated |
 |---|---|---|
-| Basic | front, back | 1 |
-| Basic (and reversed card) | front, back | 2 (forward, reverse) |
+| Basic | front, back, source | 1 |
+| Basic + Reversed | front, back | 2 (forward, reverse) |
 | Basic (optional reversed card) | front, back, add_reverse | 1, plus the reverse card while `add_reverse` holds text |
 | Basic (type in the answer) | front, back | 1; Review shows a typed-answer input (ADR 0049) |
+| Basic with user and AI note field | front, back, source, User Note, AI Note | 1; the two note fields follow the answer |
 | Cloze | text with `{{c1::…}}` deletions and optional `{{c1::…::hint}}` hints, plus an optional `back_extra` shown below the revealed cloze | 1 per cloze ordinal |
-| Multiple Choice | front, choice_1…choice_12 (built-in six), correct | 1; choice_1 and choice_2 are required, up to 12 choices |
+| Multiple Choice | front, choice_1…choice_12 (built-in six), correct, explanation | 1; choice_1 and choice_2 are required, up to 12 choices |
 | Image Occlusion | occlusion (mask JSON), image, header, back_extra, comments | 1 per mask shape or grouped set; Hide All/Reveal All is 1 card (ADR 0108) |
 | Uworld Qbank | front, stem_media, choice_1…choice_12, correct, explanation, explanation_media, user_notes, agent_notes, source, question_id | 1 Multiple Choice card; choices are discovered from the `choice_n` fields; the back shows the correct answer, explanation, notes, and Subject/System/Topic from UWorld tags |
+| Uworld Tests | front, stem_media, choice_1…choice_12, correct, explanation, explanation_media, user_notes, agent_notes, source, question_id | 1 Multiple Choice card; the template lays out the question ID, question, media, choices, answer, explanation, notes, source, and question ID |
 
 Note types are managed in-app (ADR 0030): the Note Types panel's menu offers Clone,
 Rename, Delete, and Restore, and a user can add a type by cloning an existing one, rename

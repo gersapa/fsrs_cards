@@ -1172,7 +1172,7 @@ test("a saved Image Occlusion note explains a refused type change", async ({
   await typeButton.click();
   const picker = notes.getByRole("dialog", { name: "Choose Note Type" });
   const basic = picker.getByRole("option", {
-    name: /^Basic \(and reversed card\)/,
+    name: /^Basic \+ Reversed/,
   });
   await expect(basic).toBeEnabled();
   await expect(basic).not.toContainText(
@@ -1205,7 +1205,7 @@ test("a saved Image Occlusion note explains a refused type change", async ({
 
   // Enter from the filter and double-click reach the same message.
   const filter = picker.getByLabel("Filter note types");
-  await filter.fill("basic (and reversed");
+  await filter.fill("basic + reversed");
   await filter.press("Enter");
   await expect(message).toBeVisible();
   await page.keyboard.press("Escape");

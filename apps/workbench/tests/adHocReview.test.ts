@@ -12,15 +12,20 @@ import {
   streamWithoutCard,
   streamWithoutCards,
   type AdHocReviewRequest,
+  type AdHocReviewScope,
 } from "../src/shell/adHocReview";
 
 const SOURCE_ROOT = resolve(fileURLToPath(new URL("../src", import.meta.url)));
 
 function request(
   mode: AdHocReviewRequest["mode"],
-  scope: AdHocReviewRequest["scope"] = {},
+  scope: Partial<AdHocReviewScope> = {},
 ): AdHocReviewRequest {
-  return { mode, label: "Selection", scope };
+  return {
+    mode,
+    label: "Selection",
+    scope: { include_new: true, include_subdecks: false, ...scope },
+  };
 }
 
 function queue(): ReviewStreamOut {
@@ -40,7 +45,11 @@ describe("ad-hoc review helpers", () => {
   it("maps a request to the POST queue body", () => {
     expect(reviewQueueBody(request("forced", { card_ids: ["a"] }))).toEqual({
       mode: "forced",
-      scope: { card_ids: ["a"] },
+      scope: {
+        include_new: true,
+        include_subdecks: false,
+        card_ids: ["a"],
+      },
     });
   });
 

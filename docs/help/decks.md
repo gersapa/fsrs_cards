@@ -116,7 +116,9 @@ row and the Today buckets.
 
 - **New**, **Learn**, and **Due** start the corresponding queue in
   [Review](review.md).
-- **Overview → Study Now** starts the selected deck.
+- **Overview → Study Now** starts the selected deck. For a tag or query
+  summary, **Study Now**, **Forced**, and **Cram** review the matching cards ad
+  hoc without creating a session.
 - **Session history** lists paused and ended sets; open it from the Review
   sidebar to resume or inspect them.
 

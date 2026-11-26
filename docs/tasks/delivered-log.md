@@ -7,7 +7,7 @@ date: "2026-11-26"
 
 # Delivered Slice Log
 
-- **Status:** 77 delivery records; newest first.
+- **Status:** 78 delivery records; newest first.
 - **Date:** 2026-11-26
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
@@ -17,6 +17,7 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 | 2026-11-26 | [Review grading-button styles](slices/2026-11-26-review-grading-styles.md) | Delivered | 0200 | — |
 | 2026-11-26 | [Promote the current note types to built-in formats](slices/2026-11-26-promote-builtin-note-types.md) | Delivered | — | — |
 | 2026-11-26 | [Escape after a grade returns to the Review summary](slices/2026-11-26-escape-after-grade-summary.md) | Delivered | 0207 | — |
+| 2026-11-26 | [Ad-hoc Standard, Forced, and Cram review](slices/2026-11-26-ad-hoc-review.md) | Delivered | 0204 | — |
 | 2026-11-25 | [Review action bar and card-copy shortcut](slices/2026-11-25-review-action-bar.md) | Delivered | 0199, 0200 | — |
 | 2026-11-25 | [Default card face alignment](slices/2026-11-25-card-face-alignment.md) | Delivered | — | — |
 | 2026-11-25 | [Added study-day columns](slices/2026-11-25-added-study-day-columns.md) | Delivered | 0202 | — |

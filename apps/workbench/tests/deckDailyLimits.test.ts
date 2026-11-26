@@ -18,7 +18,6 @@ function deck(overrides: Partial<DeckOut> = {}): DeckOut {
     preset_id: "preset-1",
     retention_override: null,
     branch_importance: 5,
-    default_importance_tier: null,
     new_per_day: null,
     reviews_per_day: null,
     position: 0,

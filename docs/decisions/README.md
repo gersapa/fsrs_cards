@@ -7,7 +7,7 @@ date: "2026-11-26"
 
 # Architecture Decision Records
 
-- **Status:** 207 accepted records, numbered 0001–0207; this page indexes every ADR.
+- **Status:** 208 accepted records, numbered 0001–0207; this page indexes every ADR.
 - **Date:** 2026-11-26
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -221,6 +221,7 @@ authority for its decision, status, and supersession history.
 | 0201 | [Added date filter row](0201-added-date-filter-row.md) |
 | 0202 | [Added and Edited columns show the study day](0202-added-study-day-columns.md) |
 | 0203 | [Default card face alignment](0203-default-card-face-alignment.md) |
+| 0204 | [Ad-hoc Standard, Forced, and Cram review](0204-ad-hoc-sessionless-review.md) |
 | 0204 | [Promote the current note types to built-in formats](0204-promote-builtin-note-types.md) |
 | 0205 | [Importance tiers replacing card priority](0205-importance-tiers.md) |
 | 0206 | [Remove the deck/subtree default importance tier](0206-remove-deck-default-importance.md) |

@@ -76,9 +76,11 @@ export function GradingButtonSettingsSection() {
     <section className={styles.block} data-testid="grading-button-settings">
       <h2>Grading buttons</h2>
       <p className={styles.blockHint}>
-        How the four rating buttons use the Again/Hard/Good/Easy hues. The
-        choice is saved in your profile and is independent of the color theme;
-        the hues mix with the active theme surfaces.
+        How the four rating buttons use the Again/Hard/Good/Easy hues, and how
+        the single Next card / Show answer action follows the same treatment
+        with the theme accent. The choice is saved in your profile and is
+        independent of the color theme; the hues mix with the active theme
+        surfaces.
       </p>
       <div
         className={styles.gradingOptions}
@@ -118,6 +120,9 @@ export function GradingButtonSettingsSection() {
                   <small>{item.interval}</small>
                 </span>
               ))}
+              <span className={styles.gradingSingle} data-action="true">
+                <span>Show answer</span>
+              </span>
             </span>
           </label>
         ))}

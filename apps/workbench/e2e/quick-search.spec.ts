@@ -167,7 +167,7 @@ test("Quick Search settings drive rows and the hover preview", async ({
   await expect(preview).toHaveCount(0);
 });
 
-test("Quick Search selects a block and starts a filtered review", async ({
+test("Quick Search selects a block and reviews without a session", async ({
   page,
   request,
 }) => {
@@ -186,7 +186,11 @@ test("Quick Search selects a block and starts a filtered review", async ({
 
   await quick.getByRole("searchbox", { name: "Quick search", exact: true }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("review-panel")).toBeVisible();
+  const review = page.getByTestId("review-panel");
+  await expect(review).toBeVisible();
+  await expect(review.getByTestId("review-adhoc-mode")).toContainText(
+    "Ad-hoc review",
+  );
   await expect
     .poll(async () => {
       const active = await request.get(`/v1/sessions/active`);
@@ -194,20 +198,11 @@ test("Quick Search selects a block and starts a filtered review", async ({
         return null;
       }
       const state = (await active.json()) as {
-        session?: { mode: string };
-        items?: Array<{ content: { question: string } }>;
+        session?: { session_id: string };
       } | null;
-      return state?.session
-        ? {
-            mode: state.session.mode,
-            questions: state.items?.map((item) => item.content.question),
-          }
-        : null;
+      return state?.session?.session_id ?? null;
     })
-    .toEqual({
-      mode: "filtered",
-      questions: expect.arrayContaining([notes[0]!.front, notes[1]!.front]),
-    });
+    .toBeNull();
   await endActiveSession(request);
 
   // The right-click menu reviews the selected card too.
@@ -219,8 +214,16 @@ test("Quick Search selects a block and starts a filtered review", async ({
     .getByTestId("quick-search-result")
     .first()
     .click({ button: "right" });
-  await expect(page.getByRole("menuitem", { name: "Review" })).toBeVisible();
-  await page.getByRole("menuitem", { name: "Review" }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Review now (standard)" }),
+  ).toBeVisible();
+  await page
+    .getByRole("menuitem", { name: "Review now (standard)" })
+    .click();
+  await expect(page.getByTestId("review-panel")).toBeVisible();
+  await expect(
+    page.getByTestId("review-panel").getByTestId("review-adhoc-mode"),
+  ).toContainText("Ad-hoc review");
   await expect
     .poll(async () => {
       const active = await request.get(`/v1/sessions/active`);
@@ -228,11 +231,11 @@ test("Quick Search selects a block and starts a filtered review", async ({
         return null;
       }
       const state = (await active.json()) as {
-        session?: { mode: string };
+        session?: { session_id: string };
       } | null;
-      return state?.session?.mode ?? null;
+      return state?.session?.session_id ?? null;
     })
-    .toBe("filtered");
+    .toBeNull();
   await endActiveSession(request);
 });
 
@@ -350,7 +353,11 @@ test("the meaning field finds notes and reviews their cards", async ({
   await results.first().click();
   await quick.getByRole("searchbox", { name: "Quick search", exact: true }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("review-panel")).toBeVisible();
+  const review = page.getByTestId("review-panel");
+  await expect(review).toBeVisible();
+  await expect(review.getByTestId("review-adhoc-mode")).toContainText(
+    "Ad-hoc review",
+  );
   await expect
     .poll(async () => {
       const active = await request.get(`/v1/sessions/active`);
@@ -358,17 +365,11 @@ test("the meaning field finds notes and reviews their cards", async ({
         return null;
       }
       const state = (await active.json()) as {
-        session?: { mode: string };
-        items?: Array<{ content: { question: string } }>;
+        session?: { session_id: string };
       } | null;
-      return state?.session
-        ? {
-            mode: state.session.mode,
-            questions: state.items?.map((item) => item.content.question),
-          }
-        : null;
+      return state?.session?.session_id ?? null;
     })
-    .toEqual({ mode: "filtered", questions: [note!.front] });
+    .toBeNull();
   await endActiveSession(request);
 });
 

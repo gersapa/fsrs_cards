@@ -67,6 +67,7 @@ function context(patch: Partial<BrowseMenuContext> = {}): BrowseMenuContext {
     ],
     retentionOptions: [0.8, 0.85, 0.9],
     activeImportance: "b",
+    activeImportanceSource: "note",
     activeRetention: null,
     hasFocusRow: true,
     focusAtStart: false,
@@ -411,16 +412,34 @@ describe("browse menu model", () => {
 
     const importance = buildSubmenuEntries(
       "importance",
-      context({ activeImportance: "b" }),
+      context({ activeImportance: "b", activeImportanceSource: "note" }),
     );
     expect(itemIds(importance)).toEqual([
-      "importance:a",
-      "importance:b",
-      "importance:c",
-      "importance:clear",
+      "importance:note:a",
+      "importance:note:b",
+      "importance:note:c",
+      "importance:note:clear",
+      "importance:card:a",
+      "importance:card:b",
+      "importance:card:c",
+      "importance:card:clear",
     ]);
-    expect(findItem(importance, "importance:b")).toMatchObject({
+    expect(findItem(importance, "importance:note:b")).toMatchObject({
       checked: true,
+    });
+    expect(findItem(importance, "importance:card:b")).toMatchObject({
+      checked: false,
+    });
+
+    const cardImportance = buildSubmenuEntries(
+      "importance",
+      context({ activeImportance: "b", activeImportanceSource: "card" }),
+    );
+    expect(findItem(cardImportance, "importance:card:b")).toMatchObject({
+      checked: true,
+    });
+    expect(findItem(cardImportance, "importance:note:b")).toMatchObject({
+      checked: false,
     });
 
     const retention = buildSubmenuEntries(

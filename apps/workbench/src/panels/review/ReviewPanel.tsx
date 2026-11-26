@@ -63,10 +63,12 @@ import gradingStyles from "../../theme/gradingButtons.module.css";
 import type { DeckLabelLookup } from "../../shell/sessionLabel";
 import { setReviewCardDeck } from "../../shell/reviewCardScope";
 import {
+  clearPendingAdHocReview,
   reviewQueueBody,
   shouldReturnToSession,
   streamWithoutCard,
   streamWithoutCards,
+  takePendingAdHocReview,
   type AdHocReviewRequest,
 } from "../../shell/adHocReview";
 import type { PanelProps } from "../../shell/types";
@@ -481,6 +483,25 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     void load();
   }, [clearAdHoc, load]);
 
+  const applyAdHocRequest = useCallback(
+    (request: AdHocReviewRequest) => {
+      clearPendingAdHocReview();
+      adHocRef.current = request;
+      setAdHoc(request);
+      setCramPractice(null);
+      cramLoadedRef.current = false;
+      cramOriginalRef.current = null;
+      cramGradedIdsRef.current = new Set();
+      pendingCramCardIdRef.current = null;
+      adHocHadItemsRef.current = false;
+      adHocHadSessionRef.current = false;
+      setSummaryOpen(true);
+      summaryOpenRef.current = true;
+      void load();
+    },
+    [load],
+  );
+
   function finishAdHocQueue(queue: ReviewStreamOut | null) {
     const request = adHocRef.current;
     if (!request || !queue) {
@@ -542,20 +563,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         summaryOpenRef.current = true;
         clearAndReload();
       }),
-      events.on("review.adHocRequested", (request) => {
-        adHocRef.current = request;
-        setAdHoc(request);
-        setCramPractice(null);
-        cramLoadedRef.current = false;
-        cramOriginalRef.current = null;
-        cramGradedIdsRef.current = new Set();
-        pendingCramCardIdRef.current = null;
-        adHocHadItemsRef.current = false;
-        adHocHadSessionRef.current = false;
-        setSummaryOpen(true);
-        summaryOpenRef.current = true;
-        void load();
-      }),
+      events.on("review.adHocRequested", applyAdHocRequest),
       // A card action taken during the graded pause must not pull the queue
       // out from under the card on screen; the pause owns the transition.
       events.on("cards.changed", () => {
@@ -583,7 +591,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       ),
     ];
     return () => offs.forEach((off) => off());
-  }, [clearAdHoc, events, instance.id, load]);
+  }, [applyAdHocRequest, clearAdHoc, events, instance.id, load]);
+
+  // The request can arrive before this panel is mounted; take it on mount.
+  useEffect(() => {
+    const pending = takePendingAdHocReview();
+    if (pending) {
+      applyAdHocRequest(pending);
+    }
+  }, [applyAdHocRequest]);
 
   // Every time this pane becomes the active one, start again at the summary.
   useEffect(() => {
@@ -2988,12 +3004,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       className={`${styles.primary} ${styles.actionButton}`}
       type="button"
       data-testid="review-summary-next"
+      data-action="true"
       aria-keyshortcuts="Space Enter"
       title="Next card (Space or Enter)"
       disabled={busy}
       onClick={startFromSummary}
     >
-      Next card
+      <span>Next card</span>
     </button>
   ) : paused ? (
     <button
@@ -3001,12 +3018,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       className={`${styles.primary} ${styles.actionButton}`}
       type="button"
       data-testid="review-next"
+      data-action="true"
       aria-keyshortcuts="Space Enter"
       title="Next card (Space or Enter)"
       disabled={busy}
       onClick={() => void resumeFromPause()}
     >
-      Next card
+      <span>Next card</span>
     </button>
   ) : revealed ? (
     <div
@@ -3042,21 +3060,23 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       ref={showAnswerRef}
       className={`${styles.primary} ${styles.actionButton}`}
       type="button"
+      data-action="true"
       disabled={
         busy || selectedOptionIds.length === 0 || presentation === null
       }
       onClick={submitSelection}
     >
-      Show answer
+      <span>Show answer</span>
     </button>
   ) : (
     <button
       ref={showAnswerRef}
       className={`${styles.primary} ${styles.actionButton}`}
       type="button"
+      data-action="true"
       onClick={() => setRevealed(true)}
     >
-      Show answer
+      <span>Show answer</span>
     </button>
   );
 
@@ -3187,6 +3207,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       primary={primaryAction}
       tools={summaryOpen ? null : cardTools}
       withSidebar={statsOpen && !summaryOpen}
+      styleClassName={GRADING_STYLE_CLASS[gradingStyle]}
+      gradingStyle={gradingStyle}
     />
   );
 

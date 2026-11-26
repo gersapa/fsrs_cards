@@ -9,6 +9,30 @@ date: "2026-11-23"
 
 ## Current work — Importance tiers and optional optimizer improvements
 
+- **2026-11-26 — Ad-hoc Standard, Forced, and Cram review (ADR 0204).** Browser
+  selection and its row menu, Quick Search Review, and query/tag Study Now no longer start
+  a filtered session. They open the read-only `POST /v1/review/queue`: Standard is the due
+  stream; Forced adds all new cards and all learning not reviewed today and lifts the daily
+  limits; Cram includes every active card in scope regardless of due or today's reviews.
+  `POST /v1/reviews/cram` schedules only the first grade of a card per stored study day;
+  later same-day grades are practice-only (no log, card update, claim, statistics, optimizer,
+  or planner input) and return the FSRS preview. Review holds the queue temporarily and
+  leaves a running session active; `bypass_limits` on review submit is limited to
+  sessionless Forced. Traceability: ADR 0204 →
+  `modules/sessions/{api,service,schemas}.py`,
+  `modules/reviews/{api,service,schemas,models,errors}.py`,
+  `infrastructure/fsrs_adapter/repositories.py`,
+  `apps/workbench/src/shell/{adHocReview.ts,events.ts,Workbench.tsx}`,
+  `panels/{browse/BrowsePanel.tsx,browse/{browseMenuModel,rowMenuModel}.ts,quickSearch/QuickSearchPanel.tsx,overview/OverviewPanel.tsx,review/{ReviewPanel.tsx,reviewSummary.ts}}`,
+  `tests/{adHocReview.test.ts,browseInteraction.test.ts,reviewSummary.test.ts}`,
+  `e2e/ad-hoc-review.spec.ts`; docs `decisions/0204-*`,
+  `architecture/{scheduling,workbench}.md`, `testing.md`,
+  `help/{browse,review,decks}.md`. Evidence (2026-11-26): backend ad-hoc queue and Cram
+  suites pass with ruff and mypy; client typecheck/tests pass; affected workbench Vitest
+  and the four affected Playwright specs pass; full `ci:backend`/`ci:frontend` were not run
+  because unrelated uncommitted importance-tier work currently breaks the workbench
+  typecheck in `deckOptions`.
+
 - **2026-11-26 — Escape after a grade returns to the summary (ADR 0207).** During the
   graded pause, Escape applies the held queue exactly as **Next card** does and opens
   the summary; the grade stays written, and the last card now ends on the summary
@@ -20,7 +44,8 @@ date: "2026-11-23"
   buttons** offers **Tinted fill**, **Soft wash** (default), and **Tinted outline**. The
   choice is one profile-local value, independent of the color theme; fixed Again/Hard/
   Good/Easy hues mix with the active theme surfaces, labels and intervals are centered,
-  and the settings section previews each style with four chips. Record:
+  the single Next card / Show answer action follows the same style at its existing size,
+  and the settings section previews each style with four chips and the single action. Record:
   [2026-11-26-review-grading-styles](slices/2026-11-26-review-grading-styles.md).
 
 - **2026-11-25 — Review action bar and card-copy shortcut.** One fixed Review action slot

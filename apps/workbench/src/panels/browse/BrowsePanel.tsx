@@ -141,7 +141,10 @@ import {
   type FilterFragmentMatch,
   type FilterRow,
 } from "./elementFilter";
-import type { AdHocReviewMode } from "../../shell/adHocReview";
+import {
+  setPendingAdHocReview,
+  type AdHocReviewMode,
+} from "../../shell/adHocReview";
 import { loadFilterRowLimit } from "../../shell/filterRowLimit";
 import {
   defaultRsdDate,
@@ -3485,6 +3488,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       importanceLabels,
       retentionOptions,
       activeImportance: activeRow?.importance_tier ?? null,
+      activeImportanceSource: activeRow?.importance_source ?? null,
       activeRetention,
       hasFocusRow: focusIndex >= 0,
       focusAtStart: focusIndex <= 0,
@@ -3886,7 +3890,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     const cardIds = [...new Set(selectedRows.map((row) => row.card_id))];
     const matchSet = matchSelection !== null;
     const useQuery = matchSet && effectiveGrammar !== "";
-    events.emit("review.adHocRequested", {
+    const request = {
       mode,
       label: matchSet
         ? `All ${selectedRows.length} matching card${selectedRows.length === 1 ? "" : "s"}`
@@ -3901,7 +3905,9 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         query: useQuery ? effectiveGrammar : null,
         rsd: appliedRsd === null ? null : rsdToScope(appliedRsd),
       },
-    });
+    };
+    setPendingAdHocReview(request);
+    events.emit("review.adHocRequested", request);
   }
 
   function setFiltersVisiblePersisted(next: boolean) {
@@ -3994,22 +4000,49 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     void runCardAction(rowMenuContext.allBuried ? "unbury" : "bury");
   }
 
-  async function setImportanceForSelection(tier: ImportanceTier | null) {
-    const rows = selectedRows;
-    if (rows.length === 0) {
+  async function setImportanceForSelection(
+    scope: "note" | "card",
+    tier: ImportanceTier | null,
+  ) {
+    if (selectedRows.length === 0) {
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      for (const row of rows) {
-        await client.setCardImportance(row.card_id, { tier });
+      if (scope === "note") {
+        const noteIds = selectedNoteIds;
+        for (let start = 0; start < noteIds.length; start += 500) {
+          await client.bulkSetNoteImportance({
+            note_ids: noteIds.slice(start, start + 500),
+            tier,
+          });
+        }
+        showMessage(
+          tier === null
+            ? `Note importance cleared on ${noteIds.length} note${
+                noteIds.length === 1 ? "" : "s"
+              }; cards fall back to the c default.`
+            : `Note importance set to ${tier.toUpperCase()}; all sibling cards inherit it.`,
+        );
+      } else {
+        const cardIds = [...new Set(selectedRows.map((row) => row.card_id))];
+        for (let start = 0; start < cardIds.length; start += 500) {
+          await client.bulkSetCardImportance({
+            card_ids: cardIds.slice(start, start + 500),
+            tier,
+          });
+        }
+        showMessage(
+          tier === null
+            ? `Card importance overrides cleared on ${cardIds.length} selected card${
+                cardIds.length === 1 ? "" : "s"
+              }; they inherit the note tier.`
+            : `Card importance set to ${tier.toUpperCase()} on ${cardIds.length} selected card${
+                cardIds.length === 1 ? "" : "s"
+              }.`,
+        );
       }
-      showMessage(
-        tier === null
-          ? "Card importance override cleared."
-          : `Importance set to ${tier.toUpperCase()}.`,
-      );
       events.emit("cards.changed", {});
       reload();
     } catch (caught) {
@@ -4202,14 +4235,26 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       void applyFlag(Number(id.slice("flag:".length)));
       return;
     }
-    if (id === "importance:clear") {
-      void setImportanceForSelection(null);
+    if (id === "importance:note:clear") {
+      void setImportanceForSelection("note", null);
       return;
     }
-    if (id.startsWith("importance:")) {
-      const tier = id.slice("importance:".length);
+    if (id === "importance:card:clear") {
+      void setImportanceForSelection("card", null);
+      return;
+    }
+    if (
+      id.startsWith("importance:note:") ||
+      id.startsWith("importance:card:")
+    ) {
+      const scope: "note" | "card" = id.startsWith("importance:note:")
+        ? "note"
+        : "card";
+      const prefix =
+        scope === "note" ? "importance:note:" : "importance:card:";
+      const tier = id.slice(prefix.length);
       if (tier === "a" || tier === "b" || tier === "c") {
-        void setImportanceForSelection(tier);
+        void setImportanceForSelection(scope, tier);
       }
       return;
     }

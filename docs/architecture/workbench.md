@@ -499,10 +499,11 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   arrow browsing does not remount it per key, and a modifier-click never starts a drag.
   Right-click opens a portaled, viewport-clamped row menu whose roving focus supports
   arrows, Enter, Left/Right, and Escape, restoring focus to the row on Escape or an
-  in-browser action (ADR 0066). Its first entry, **Review set now**, starts a filtered set
-  over the selected cards (`POST /v1/sessions` with `filtered` and the card ids) and emits
-  `session.started`, so the shell focuses Review on that block (ADR 0045); suspended and
-  buried cards are skipped and an all-excluded selection reports an empty set. The action
+  in-browser action (ADR 0066). Its first entries are **Review now (standard)**,
+  **Forced review**, and **Cram (practice)**; they emit `review.adHocRequested` with the
+  selected card ids (or the effective match query and RSD condition) and never call
+  `POST /v1/sessions` (ADR 0204). Suspended and buried cards are skipped by the backend.
+  The action
   bar and row menu edit, suspend/
   unsuspend, bury, flag, set note importance (all sibling cards inherit) or set card
   importance (the selected cards override) with a/b/c, or clear the override, or delete
@@ -929,6 +930,17 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   (or “Nothing is due in <deck>”). Stream submissions send `session_id: null` and a stable
   client-generated `review_log_id` so retries are idempotent; card actions that remove the
   card refetch the queue. The Start Session launcher remains the explicit set entry point.
+- **Ad-hoc modes (ADR 0204):** the Browser selection and row menu, Quick Search Review
+  (Enter Standard, Shift+Enter Forced), and query/tag Study Now emit
+  `review.adHocRequested` instead of starting a set. The request is held in
+  `shell/adHocReview.ts` until Review mounts, so selecting in Browse still opens the
+  queue. Review loads the read-only `POST /v1/review/queue` as Standard, Forced, or Cram;
+  Standard/Forced refetch after each grade, while Cram keeps a local remaining list and
+  offers **Cram again** when it empties. Cram grades through `POST /v1/reviews/cram`: the
+  first grade of the card's study day schedules normally, later grades show
+  “Practice only — schedule unchanged” and expose no undo. The ad-hoc chip replaces the
+  scope chip; **Exit** returns to the active session, which is never paused by an ad-hoc
+  action.
 - **Review summary and Escape (ADR 0146):** every Review flow opens on a pre-flight
   summary: the stream, an explicit set, filtered/weighted sets, a resumed set, and a newly
   started set. It shows the scope/criteria, counts, available daily counts, session limits,
@@ -1052,7 +1064,8 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   Settings → Appearance → **Grading buttons** — **Tinted fill**, **Soft wash** (default), or
   **Tinted outline**. The fixed Again/Hard/Good/Easy hues mix with the active theme
   surfaces, so the choice is independent of the color theme; labels and intervals are
-  centered.
+  centered. The single **Next card** / **Show answer** slot follows the same style with the
+  theme accent and keeps its 504 × 45 geometry.
 - **Settings:** study timezone and day-start hour, default preset, preset retention/daily
   limits, card retention choices (one to five whole percentages 80–97; defaults 80, 85,
   90, 95, 97), and importance labels use the content APIs. The importance section edits the
@@ -1215,6 +1228,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - `review.scopeRequested` — Study Now asked the Review panel to show a deck-scoped stream;
   the shell stores the scope and focuses Review. `review.requested` resets the scope to all
   decks.
+- `review.adHocRequested` — a Browser/Quick Search/query Study Now action asked for a
+  sessionless Standard, Forced, or Cram queue; the shell focuses Review and the panel
+  applies the request without touching the running set (ADR 0204).
 - `library.changed` — an import or library refresh changed content; panels and the deck
   tree refresh.
 - `decks.changed` — a deck was created or updated; the deck tree refreshes.

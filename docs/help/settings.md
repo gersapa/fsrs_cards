@@ -28,7 +28,9 @@ guide.
 - **Grading buttons** — **Tinted fill**, **Soft wash** (default), or **Tinted
   outline**. The choice is saved in the active profile and is independent of the
   color theme; the fixed rating hues mix with the active theme surfaces. Rating
-  labels and intervals are centered.
+  labels and intervals are centered, and the single **Next card** / **Show
+  answer** action follows the same style using the theme accent without changing
+  its size.
 - **Review theater** — the scrim transparency (default 30%) and maximum width
   (default 60% of the screen) of Review's floating Theater window. The choice is
   stored in the active profile.

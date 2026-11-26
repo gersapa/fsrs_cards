@@ -22,10 +22,27 @@ saved session.
   attempts and the next planned cards. With **Exam queue refresh** enabled in
   Settings, the queue adopts a fresh plan every N attempts without ending the
   session or resetting its budget (see [Exam planner](exam-planner.md)).
-- **Overview:** **Study Now** starts the selected deck.
-- **Browse:** select cards and choose **Review set now**. The set can be resumed
-  later from Session History.
+- **Overview:** **Study Now** starts the selected deck. On a tag or query
+  summary, the **Forced** and **Cram** buttons review the matching cards ad hoc.
+- **Browse:** select cards and choose **Review now (standard)**, **Forced
+  review**, or **Cram (practice)**. These open a sessionless queue; no session
+  appears in Session History.
+- **Quick Search:** Enter reviews the selected results with Standard;
+  Shift+Enter uses Forced; the context menu offers all three.
 - **Command palette:** choose **Open Review**.
+
+## Ad-hoc review
+
+Ad-hoc actions leave a running session untouched. Review shows an **Ad-hoc
+review**, **Forced review**, or **Cram** chip; **Exit** returns to the session.
+
+- **Standard** uses today's due queue and the normal daily limits.
+- **Forced** also includes all new cards and all learning not reviewed today,
+  and bypasses the review and new limits.
+- **Cram** includes every card in scope, even one already reviewed today. Only
+  the first Cram grade of a card each study day updates the schedule; later
+  grades show **Practice only — schedule unchanged** and cannot be undone.
+  **Cram again** restarts the queue.
 
 If an exam-optimized session crosses the study-day boundary, a grade returns a
 day-change message; reopen **Exam optimized** in the Decks sidebar to roll over
@@ -93,7 +110,9 @@ controls sit beside it.
 
 The rating hues use the style chosen under **Settings → Appearance → Grading
 buttons** — **Tinted fill**, **Soft wash** (default), or **Tinted outline**. The
-choice is saved in your profile and is independent of the color theme.
+single **Next card** / **Show answer** action follows the same style with the
+theme accent, at the same size. The choice is saved in your profile and is
+independent of the color theme.
 
 ## Rating and undo
 
