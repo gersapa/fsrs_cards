@@ -178,28 +178,56 @@ class GraphicsStatisticsService:
     ) -> Sequence[ReviewBucket]:
         """Exact review aggregates for the graphics report.
 
-        Deck and query scopes, and a library with content in the Recycle Bin,
-        need per-card filtering and use the raw log. The unscoped case reads
-        the precomputed projection.
+        Deck and query scopes need per-card filtering and use the raw log. The
+        unscoped case reads the precomputed projection and subtracts the
+        grouped history of content without an active definition/note pair.
         """
-        if (
-            not filtered_scope
-            and not self._repository.has_deleted_review_history(user_id)
-        ):
-            return self._repository.list_review_buckets(
-                user_id,
-                since_day=since_day,
-            )
+        if not filtered_scope:
+            return self._unscoped_buckets(user_id, since_day)
         logs = tuple(
             log
             for log in self._repository.list_review_logs(
                 user_id,
-                card_ids if filtered_scope else None,
+                card_ids,
                 since_day=since_day,
             )
             if log.card_id in card_ids
         )
         return group_logs_into_buckets(logs)
+
+    def _unscoped_buckets(
+        self,
+        user_id: UserId,
+        since_day: date | None,
+    ) -> Sequence[ReviewBucket]:
+        """Projection aggregates minus history for soft-deleted content.
+
+        When the stored rule version does not match this build, the projection
+        describes rules that no longer apply, so the exact raw log is used
+        until ``scripts/recompute_statistics.py`` rebuilds it.
+        """
+        if not self._repository.projection_is_current(user_id):
+            return group_logs_into_buckets(
+                self._repository.list_review_logs(
+                    user_id,
+                    None,
+                    since_day=since_day,
+                )
+            )
+        projection = self._repository.list_review_buckets(
+            user_id,
+            since_day=since_day,
+        )
+        deleted_logs = self._repository.list_deleted_review_logs(
+            user_id,
+            since_day=since_day,
+        )
+        if not deleted_logs:
+            return projection
+        return _subtract_buckets(
+            projection,
+            group_logs_into_buckets(deleted_logs),
+        )
 
     def overview(
         self,
@@ -256,20 +284,7 @@ class GraphicsStatisticsService:
         )
         buckets: Sequence[ReviewBucket]
         if deck_id is None and not query:
-            if self._repository.has_deleted_review_history(user_id):
-                buckets = group_logs_into_buckets(
-                    tuple(
-                        self._repository.list_review_logs(
-                            user_id,
-                            since_day=since_day,
-                        )
-                    )
-                )
-            else:
-                buckets = self._repository.list_review_buckets(
-                    user_id,
-                    since_day=since_day,
-                )
+            buckets = self._unscoped_buckets(user_id, since_day)
         else:
             card_ids = {row.card_id for row in rows}
             buckets = group_logs_into_buckets(
@@ -347,6 +362,40 @@ class GraphicsStatisticsService:
 
 
 # -- Overview --------------------------------------------------------------
+
+
+def _subtract_buckets(
+    projection: Sequence[ReviewBucket],
+    deleted: Sequence[ReviewBucket],
+) -> tuple[ReviewBucket, ...]:
+    """Subtract soft-deleted history from the projection exactly.
+
+    Buckets share one dimension tuple, and the projection is the exact sum of
+    every stored log, so subtracting the deleted logs grouped the same way
+    leaves the same rows the raw active-log path would produce.
+    """
+    totals: dict[tuple[date, int, int, int, int], list[int]] = {}
+    for bucket in projection:
+        totals[bucket.key] = [bucket.count, bucket.duration_ms]
+    for bucket in deleted:
+        entry = totals.get(bucket.key)
+        if entry is None:
+            continue
+        entry[0] -= bucket.count
+        entry[1] -= bucket.duration_ms
+    return tuple(
+        ReviewBucket(
+            study_day=key[0],
+            hour=key[1],
+            rating=key[2],
+            state_before=key[3],
+            elapsed_bucket=key[4],
+            count=entry[0],
+            duration_ms=entry[1],
+        )
+        for key, entry in sorted(totals.items())
+        if entry[0] > 0
+    )
 
 
 def _descendant_deck_ids(decks: Sequence[Deck], root: UUID) -> set[UUID]:

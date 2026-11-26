@@ -23,8 +23,12 @@ blob-report/
 
 # Rust / Tauri
 target/
+.cargo-target/
 apps/desktop/src-tauri/gen/schemas/
 apps/desktop/src-tauri/backend-dist/
+
+# Dev launcher state (allocated ports, session logs, generated Tauri overrides)
+.dev/
 
 # Local configuration
 .env

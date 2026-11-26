@@ -7,13 +7,14 @@ date: "2026-11-26"
 
 # Delivered Slice Log
 
-- **Status:** 78 delivery records; newest first.
+- **Status:** 79 delivery records; newest first.
 - **Date:** 2026-11-26
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
 
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
+| 2026-11-26 | [Whole-repository audit follow-up](slices/2026-11-26-whole-repo-audit.md) | Delivered | 0209, 0210 | 60 |
 | 2026-11-26 | [Review grading-button styles](slices/2026-11-26-review-grading-styles.md) | Delivered | — | — |
 | 2026-11-26 | [Promote the current note types to built-in formats](slices/2026-11-26-promote-builtin-note-types.md) | Delivered | 0208 | 56 |
 | 2026-11-26 | [Escape after a grade returns to the Review summary](slices/2026-11-26-escape-after-grade-summary.md) | Delivered | 0207 | — |

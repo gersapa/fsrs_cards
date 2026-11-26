@@ -24,6 +24,20 @@ const READY_TIMEOUT: Duration = Duration::from_secs(900);
 const CORS_ORIGINS: &str = "http://tauri.localhost,https://tauri.localhost,tauri://localhost,\
      http://127.0.0.1:5173,http://localhost:5173";
 
+fn cors_origins() -> String {
+    // The dev launcher allocates a non-default Vite port, so the shell appends
+    // that origin for `tauri dev`. Production launches leave this unset.
+    let mut origins = String::from(CORS_ORIGINS);
+    if let Ok(extra) = std::env::var("FSRS_DEV_CORS_ORIGIN") {
+        let extra = extra.trim();
+        if !extra.is_empty() {
+            origins.push(',');
+            origins.push_str(extra);
+        }
+    }
+    origins
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BackendInfo {
@@ -830,7 +844,7 @@ fn launch(app: &AppHandle, state: &BackendState, paths: &ProfilePaths) -> Result
         .env("FSRS_PROFILE_NAME", &paths.profile.name)
         .env("FSRS_EMBEDDING_MODEL_DIR", &paths.model_dir)
         .env("FSRS_PROFILE_ARCHIVE_DIR", &paths.archive_dir)
-        .env("CORS_ORIGINS", CORS_ORIGINS)
+        .env("CORS_ORIGINS", cors_origins())
         .env_remove("DATABASE_URL")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

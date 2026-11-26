@@ -28,6 +28,12 @@ users = Table(
     Column("email", String(320), nullable=True),
     Column("password_hash", String(255), nullable=True),
     Column("is_active", Boolean, nullable=False, server_default=true()),
+    Column(
+        "statistics_rule_version",
+        Integer,
+        nullable=False,
+        server_default="1",
+    ),
     Column("created_at", UtcDateTime(), nullable=False),
     Column("updated_at", UtcDateTime(), nullable=False),
 )

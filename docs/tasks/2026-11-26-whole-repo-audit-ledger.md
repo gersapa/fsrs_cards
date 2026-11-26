@@ -158,10 +158,10 @@ Remaining measured costs (documented, not fixed in this pass):
 - Simulation (`SIM-01`), statistics (`STAT-01`), and retrieval (`RET-01`) have scale limits.
 
 The user authorized applying contract/schema performance changes after tests. The
-low-risk frontend changes above are applied and verified; the contract-level changes
+low-risk frontend changes above were applied and verified; the contract-level changes
 (slimmer queue payload, batch card-context endpoint, next-card delta, statistics
-projections) are scoped as the next performance slice in F-04 because they require an API
-shape change plus client migration and are higher risk than this pass.
+projections) followed as the performance slice and are recorded in F-10, including the
+schema-59 projection and the schema-60 rule-version follow-up.
 
 ## Sibling handouts
 
@@ -186,10 +186,10 @@ Neither sibling repository was modified; both working trees were clean at the en
 | `pnpm docs:generate` / `pnpm docs:check` | Current |
 | Documentation and help architecture tests | 18 passed |
 | Review + Overview E2E | 29 passed |
-| Hosted auth E2E | 1 passed (alternate ports; a stale local API held 8000) |
+| Hosted auth E2E | 2 passed (single-account and two-account; allocated ports) |
 | `pnpm ci:postgres` | Not run — `TEST_POSTGRES_URL` unset |
-| Alembic round-trip (upgrade → downgrade base → upgrade) | Passed; head `0061_statistics_projections`, schema 59 |
-| Statistics projection equivalence and migration 0061 | Passed |
+| Alembic round-trip (upgrade → downgrade base → upgrade) | Passed; head `0062_statistics_rule_version`, schema 60 |
+| Statistics projection equivalence, migration 0061/0062 | Passed (stale-version fallback, rebuild stamp, 0062 round-trip) |
 | Tauri `cargo check` | Passed with a separate target directory (the default target was locked by a stale desktop process) |
 | Sibling working trees | Clean and untouched |
 | Commits, tags, pushes | None |
@@ -205,9 +205,12 @@ Every row is `Done`, `Pending`, or `Needs future attention`.
 | F-03 | Correctness/security fixes | Done | app | All decided SEC/BUG fixes are delivered; partial scale items remain tracked in their own rows |
 | F-04 | Performance baseline and fixes | Done | app | PERF-01/02/03 delivered; F-10 covers the remaining API delta/projections |
 | F-05 | Sibling handouts | Done | app | No sibling-owned defect confirmed; candidates recorded in the handouts section |
-| F-06 | Full final gate | Done | app | `pnpm ci:backend` and `pnpm ci:frontend` passed; docs current; 27 review E2E + 1 auth E2E passed; Alembic round-trip and Tauri check passed |
-| F-07 | Hosted deployment review | Needs future attention | user | Resolve SEC-07/SEC-08 before any hosted multi-account release |
+| F-06 | Full final gate | Done | app | `pnpm ci:backend` and `pnpm ci:frontend` passed; docs current; 27 review E2E + 2 auth E2E passed; Alembic round-trip and Tauri check passed |
+| F-07 | Hosted deployment review | Done | app | Two-account review and sign-off in [Hosted Deployment Review](2026-11-26-hosted-deployment-review.md); scoped-browser-key residual is a product decision |
 | F-08 | Review transition flicker | Done | app | PERF-01/02 applied; before/after samples and 26 review E2E specs pass |
 | F-09 | Regression test for the transition | Done | app | `apps/workbench/e2e/review-transition.spec.ts` passes and fails if the graded front reappears without its answer |
 | F-10 | Contract-level performance work | Done | app | Batch card-context, stream queue limit, next-card delta, Overview all-time, and exact statistics projections delivered; both slices passed the gates |
 | F-11 | PostgreSQL gate | Needs future attention | CI | Set `TEST_POSTGRES_URL` and run `pnpm ci:postgres` before a hosted release |
+| F-12 | Statistics lifecycle (D-36, D-37) | Done | app | One rebuild per purge; deleted history subtracted at read time; schema 60 adds `users.statistics_rule_version`, stale reads fall back to the raw log, and `scripts/recompute_statistics.py` rebuilds (ADR 0210) |
+| F-13 | Collision-proof dev tooling (D-39) | Done | app | Launcher allocates every port, Cargo targets are per worktree, Playwright ports are dynamic, and two concurrent stacks passed `scripts/smoke_dev_stacks.py`; stopping stale processes still needs confirmation |
+| F-14 | Scoped browser keys after hosted sign-out | Needs future attention | user | Decide whether to purge scoped localStorage on sign-out (losing per-account provider key/history) or accept the devtools-only residual |

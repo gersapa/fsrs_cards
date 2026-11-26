@@ -168,8 +168,9 @@ D-22.
 
 Slices 0–11 are implemented and Slice 12 passed on 2026-11-26: backend and frontend
 gates, docs checks, 27 review E2E specs, the hosted auth E2E, the disposable Alembic
-round-trip, and the Tauri check. Schema version is now 58
-(migration `0060_local_profile_unique`).
+round-trip, and the Tauri check. Schema version is now 60
+(`0062_statistics_rule_version`, ADR 0210); the projection work landed as
+`0061_statistics_projections` (schema 59, ADR 0209) before it.
 
 Remaining after this pass:
 
@@ -177,6 +178,8 @@ Remaining after this pass:
 
 Completed after the first pass: D-30 desktop export streaming, D-31 chunked note-type
 edits, D-32 Overview 12-month default with an explicit all-time action and cache, D-33
-next-card delta, and D-34 exact statistics projections. All five passed the
-backend/frontend gates, docs checks, review/Overview E2E, the Alembic round-trip, and the
-Tauri check.
+next-card delta, D-34 exact statistics projections, D-35 hosted two-account review,
+D-36 one rebuild per purge, D-37 projection rule version and recompute, and D-39
+collision-proof dev tooling. D-38 is closed as superseded. Evidence is in the
+[follow-up plan](2026-11-26-post-audit-followup-plan.md) and the
+[audit ledger](2026-11-26-whole-repo-audit-ledger.md).

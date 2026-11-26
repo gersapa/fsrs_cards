@@ -12,6 +12,10 @@ date: "2026-11-26"
 - **Rule:** no fix is applied until its decision is recorded here. The interview proceeds one
   item at a time; the user may pause at any point. A plan is written for the decided items
   only after the interview ends or is paused.
+- **Delivery:** D-01–D-39 are delivered or closed except D-22 (PostgreSQL, deferred).
+  Evidence is in the [audit ledger](2026-11-26-whole-repo-audit-ledger.md), the
+  [decided-work plan](2026-11-26-audit-decided-work-plan.md), and the
+  [post-audit follow-up plan](2026-11-26-post-audit-followup-plan.md).
 
 ## Decisions
 

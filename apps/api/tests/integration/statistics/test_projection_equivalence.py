@@ -10,11 +10,13 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
+import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import insert, select
+from sqlalchemy import insert, select, update
 
 from fsrs_cards_api.app_factory import create_app
 from fsrs_cards_api.composition import AppContext, create_app_context
+from fsrs_cards_api.infrastructure.database.models import users
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards, review_logs
 from fsrs_cards_api.infrastructure.import_export.library import (
     export_library,
@@ -170,6 +172,18 @@ def _assert_buckets_match(context: AppContext, user: object) -> None:
     assert projection == raw
 
 
+def _assert_effective_buckets_match(context: AppContext, user: object) -> None:
+    """The read-time projection (minus binned history) equals the raw path."""
+    repository = SqlStatisticsRepository(context.session_factory)
+    raw = group_logs_into_buckets(
+        repository.list_review_logs(user)  # type: ignore[arg-type]
+    )
+    effective = context.statistics_service._unscoped_buckets(
+        user, None  # type: ignore[arg-type]
+    )
+    assert effective == raw
+
+
 def _dump(*models: object) -> list[dict]:
     output: list[dict] = []
     for model in models:
@@ -181,24 +195,71 @@ def _dump(*models: object) -> list[dict]:
     return output
 
 
+class _RawStatisticsRepository:
+    """Route an unscoped read through the raw active-log path.
+
+    ``list_review_buckets`` groups the active join instead of reading the
+    projection, and there is no deleted history to subtract. Comparing the
+    normal service against this wrapper is the exactness check.
+    """
+
+    def __init__(self, inner: SqlStatisticsRepository) -> None:
+        self._inner = inner
+
+    def projection_is_current(self, user_id: object) -> bool:
+        return True
+
+    def list_review_logs(
+        self,
+        user_id: object,
+        card_ids: object = None,
+        *,
+        since_day: date | None = None,
+    ) -> object:
+        return self._inner.list_review_logs(
+            user_id, card_ids, since_day=since_day  # type: ignore[arg-type]
+        )
+
+    def list_review_buckets(
+        self,
+        user_id: object,
+        *,
+        since_day: date | None = None,
+        until_day: date | None = None,
+    ) -> object:
+        return group_logs_into_buckets(
+            self._inner.list_review_logs(
+                user_id, since_day=since_day  # type: ignore[arg-type]
+            )
+        )
+
+    def list_deleted_review_logs(
+        self,
+        user_id: object,
+        *,
+        since_day: date | None = None,
+    ) -> tuple[object, ...]:
+        return ()
+
+
 def _assert_service_output_matches(
     context: AppContext,
     user: object,
 ) -> None:
     service = context.statistics_service
-    repository = service._repository
-    # Ensure the first pair uses the projection path.
-    repository.__dict__.pop("has_deleted_review_history", None)
+    original = service._repository
     projection_report = service.report(user, GraphicsStatsOptions())  # type: ignore[arg-type]
     service._overview_cache.clear()
     projection_overview = service.overview(user)  # type: ignore[arg-type]
-    repository.__dict__["has_deleted_review_history"] = lambda _user_id: True
+    service._repository = _RawStatisticsRepository(original)  # type: ignore[assignment]
     try:
+        service._overview_cache.clear()
         raw_report = service.report(user, GraphicsStatsOptions())  # type: ignore[arg-type]
         service._overview_cache.clear()
         raw_overview = service.overview(user)  # type: ignore[arg-type]
     finally:
-        repository.__dict__.pop("has_deleted_review_history", None)
+        service._repository = original
+        service._overview_cache.clear()
     _assert_mapping_equal(_dump(projection_report)[0], _dump(raw_report)[0])
     _assert_mapping_equal(_dump(projection_overview)[0], _dump(raw_overview)[0])
 
@@ -291,7 +352,7 @@ def test_projection_matches_raw_after_permanent_purge(
     assert repository.list_review_logs(user) == ()
 
 
-def test_soft_deleted_history_uses_the_raw_path(
+def test_soft_deleted_history_is_subtracted_from_the_projection(
     client: TestClient,
     context: AppContext,
 ) -> None:
@@ -302,10 +363,16 @@ def test_soft_deleted_history_uses_the_raw_path(
 
     user = context.local_profile_id()
     repository = SqlStatisticsRepository(context.session_factory)
-    # The projection still counts both logs...
+    # The projection still counts both logs; the deleted read supplies the
+    # exact complement to subtract at read time.
     assert sum(bucket.count for bucket in repository.list_review_buckets(user)) == 2
-    # ...but the raw path, and therefore the response, hides the binned note.
     assert client.delete(f"/v1/notes/{second['note_id']}").status_code == 204
+    deleted = repository.list_deleted_review_logs(user)
+    assert len(deleted) == 1
+    assert deleted[0].card_id == UUID(second["cards"][0]["card_id"])
+
+    _assert_effective_buckets_match(context, user)
+    _assert_service_output_matches(context, user)
     report = client.get("/v1/stats/overview").json()
     assert report["studied_cards"] == 1
     assert report["studied_time_ms"] == 1000
@@ -315,7 +382,116 @@ def test_soft_deleted_history_uses_the_raw_path(
         json={"note_ids": [second["note_id"]]},
     )
     assert restored.status_code == 200, restored.text
+    assert repository.list_deleted_review_logs(user) == ()
+    _assert_effective_buckets_match(context, user)
+    _assert_service_output_matches(context, user)
     assert client.get("/v1/stats/overview").json()["studied_cards"] == 2
+
+
+def test_deleted_content_without_history_uses_the_projection_path(
+    client: TestClient,
+    context: AppContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    kept = _create_basic(client, "Kept")
+    binned = _create_basic(client, "Unreviewed bin")
+    _review(client, kept["cards"][0]["card_id"], duration_ms=1500)
+    assert client.delete(f"/v1/notes/{binned['note_id']}").status_code == 204
+
+    user = context.local_profile_id()
+    repository = SqlStatisticsRepository(context.session_factory)
+    # Deleted content that was never reviewed must not force the raw path.
+    assert repository.list_deleted_review_logs(user) == ()
+
+    service = context.statistics_service
+    projection_report = service.report(user, GraphicsStatsOptions())  # type: ignore[arg-type]
+    service._overview_cache.clear()
+    projection_overview = service.overview(user)  # type: ignore[arg-type]
+
+    def _fail(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("the raw-log path was used")
+
+    monkeypatch.setattr(service._repository, "list_review_logs", _fail)
+    service._overview_cache.clear()
+    patched_report = service.report(user, GraphicsStatsOptions())  # type: ignore[arg-type]
+    service._overview_cache.clear()
+    patched_overview = service.overview(user)  # type: ignore[arg-type]
+    _assert_mapping_equal(_dump(projection_report)[0], _dump(patched_report)[0])
+    _assert_mapping_equal(_dump(projection_overview)[0], _dump(patched_overview)[0])
+
+
+def test_projection_matches_raw_after_delete_and_restore(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    note = _create_basic(client, "Round trip")
+    _review(client, note["cards"][0]["card_id"], duration_ms=2500)
+    user = context.local_profile_id()
+
+    assert client.delete(f"/v1/notes/{note['note_id']}").status_code == 204
+    _assert_effective_buckets_match(context, user)
+    _assert_service_output_matches(context, user)
+
+    restored = client.post(
+        "/v1/recycle-bin/notes/restore",
+        json={"note_ids": [note["note_id"]]},
+    )
+    assert restored.status_code == 200, restored.text
+    _assert_effective_buckets_match(context, user)
+    _assert_service_output_matches(context, user)
+
+
+def test_projection_matches_raw_after_deleted_content_is_purged(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    kept = _create_basic(client, "Kept after purge")
+    binned = _create_basic(client, "Purged")
+    _review(client, kept["cards"][0]["card_id"], duration_ms=1000)
+    _review(client, binned["cards"][0]["card_id"], duration_ms=4000)
+    user = context.local_profile_id()
+
+    assert client.delete(f"/v1/notes/{binned['note_id']}").status_code == 204
+    purged = client.post(
+        "/v1/recycle-bin/notes/purge",
+        json={"note_ids": [binned["note_id"]]},
+    )
+    assert purged.status_code == 200, purged.text
+    assert purged.json()["review_logs_deleted"] == 1
+
+    repository = SqlStatisticsRepository(context.session_factory)
+    assert repository.list_deleted_review_logs(user) == ()
+    _assert_effective_buckets_match(context, user)
+    _assert_service_output_matches(context, user)
+    report = client.get("/v1/stats/overview").json()
+    assert report["studied_cards"] == 1
+    assert report["studied_time_ms"] == 1000
+
+
+def test_stale_rule_version_uses_raw_history_until_rebuilt(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    note = _create_basic(client, "Rule version")
+    _review(client, note["cards"][0]["card_id"], duration_ms=1500)
+    user = context.local_profile_id()
+    with context.session_factory() as session:
+        session.execute(
+            update(users)
+            .where(users.c.user_id == user)
+            .values(statistics_rule_version=0)
+        )
+        session.commit()
+
+    repository = SqlStatisticsRepository(context.session_factory)
+    assert repository.projection_is_current(user) is False
+    _assert_effective_buckets_match(context, user)
+
+    with context.session_factory() as session:
+        rebuild_statistics_projections(session, user)
+        session.commit()
+    assert repository.projection_is_current(user) is True
+    _assert_buckets_match(context, user)
 
 
 def test_projection_rebuilt_after_import_restore(tmp_path) -> None:

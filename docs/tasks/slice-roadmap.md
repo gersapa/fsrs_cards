@@ -9,6 +9,19 @@ date: "2026-11-26"
 
 ## Current work — Review interaction and optional optimizer improvements
 
+- **2026-11-26 — Whole-repository audit follow-up (ADRs 0209–0210, schema 60).**
+  Documentation drift, confirmed correctness/security findings, scale limits, review
+  transition flicker, statistics projections, next-card review delta, desktop export
+  streaming, collision-proof dev tooling, and the hosted two-account review were delivered
+  from the [audit ledger](2026-11-26-whole-repo-audit-ledger.md). Schema 59 added
+  `statistics_review_buckets` (ADR 0209); schema 60 adds
+  `users.statistics_rule_version`, makes stale projections read the exact raw log, and adds
+  `scripts/recompute_statistics.py` (ADR 0210). D-22 (PostgreSQL) remains deferred.
+  Records: [decided-work plan](2026-11-26-audit-decided-work-plan.md),
+  [performance plan](2026-11-26-post-audit-performance-plan.md),
+  [follow-up plan](2026-11-26-post-audit-followup-plan.md), and
+  [hosted deployment review](2026-11-26-hosted-deployment-review.md).
+
 - **2026-11-26 — Ad-hoc Standard, Forced, and Cram review (ADR 0204).** Browser
   selection and its row menu, Quick Search Review, and query/tag Study Now no longer start
   a filtered session. They open the read-only `POST /v1/review/queue`: Standard is the due

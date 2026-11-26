@@ -15,6 +15,13 @@ from fsrs_cards_api.infrastructure.content.models import (
     notes,
 )
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards, review_logs
+from fsrs_cards_api.infrastructure.recycle_bin import (
+    repository as recycle_bin_repository,
+)
+from fsrs_cards_api.infrastructure.statistics.repository import (
+    SqlStatisticsRepository,
+)
+from fsrs_cards_api.modules.statistics.models import group_logs_into_buckets
 
 
 def _deck(client: TestClient) -> dict:
@@ -324,3 +331,98 @@ def test_restore_reports_missing_and_cross_batch_cards_stay_binned(
     assert remaining["entries"][0]["card_definition_id"] == first["card_definition_id"]
     assert remaining["entries"][0]["note_id"] == note["note_id"]
     assert second  # the batch card came back and is no longer an entry
+
+
+def _count_rebuilds(monkeypatch) -> list[object]:
+    """Record each statistics-projection rebuild performed by a purge."""
+    calls: list[object] = []
+    original = recycle_bin_repository.rebuild_statistics_projections
+
+    def counting(session, user_id):
+        calls.append(user_id)
+        original(session, user_id)
+
+    monkeypatch.setattr(
+        recycle_bin_repository, "rebuild_statistics_projections", counting
+    )
+    return calls
+
+
+def _reviewed_note(client: TestClient, front: str) -> dict:
+    note = _create_note(client, front=front)
+    _review(client, note["cards"][0]["card_id"])
+    return note
+
+
+def test_empty_rebuilds_projection_once_and_keeps_history_exact(
+    client: TestClient,
+    context: AppContext,
+    monkeypatch,
+) -> None:
+    binned = [
+        _reviewed_note(client, front)
+        for front in ("Bin one", "Bin two", "Bin three")
+    ]
+    kept = _reviewed_note(client, "Kept")
+    for note in binned:
+        assert client.delete(f"/v1/notes/{note['note_id']}").status_code == 204
+
+    calls = _count_rebuilds(monkeypatch)
+    emptied = client.post("/v1/recycle-bin/empty")
+    assert emptied.status_code == 200, emptied.text
+    assert emptied.json()["notes_purged"] == 3
+    # One rebuild for the whole operation, not one per purged note.
+    assert len(calls) == 1
+
+    user = context.local_profile_id()
+    repository = SqlStatisticsRepository(context.session_factory)
+    raw = group_logs_into_buckets(repository.list_review_logs(user))
+    assert repository.list_review_buckets(user) == raw
+    assert sum(bucket.count for bucket in raw) == 1
+    assert client.get(f"/v1/notes/{kept['note_id']}").status_code == 200
+
+
+def test_single_purge_rebuilds_projection_once(
+    client: TestClient,
+    context: AppContext,
+    monkeypatch,
+) -> None:
+    note = _reviewed_note(client, "Single")
+    assert client.delete(f"/v1/notes/{note['note_id']}").status_code == 204
+
+    calls = _count_rebuilds(monkeypatch)
+    purged = client.post(
+        "/v1/recycle-bin/notes/purge",
+        json={"note_ids": [note["note_id"]]},
+    )
+    assert purged.status_code == 200, purged.text
+    assert purged.json()["review_logs_deleted"] == 1
+    assert len(calls) == 1
+
+    repository = SqlStatisticsRepository(context.session_factory)
+    user = context.local_profile_id()
+    assert repository.list_review_logs(user) == ()
+    assert repository.list_review_buckets(user) == ()
+
+
+def test_batch_purge_rebuilds_projection_once(
+    client: TestClient,
+    context: AppContext,
+    monkeypatch,
+) -> None:
+    first = _reviewed_note(client, "Batch one")
+    second = _reviewed_note(client, "Batch two")
+    for note in (first, second):
+        assert client.delete(f"/v1/notes/{note['note_id']}").status_code == 204
+
+    calls = _count_rebuilds(monkeypatch)
+    purged = client.post(
+        "/v1/recycle-bin/notes/purge",
+        json={"note_ids": [first["note_id"], second["note_id"]]},
+    )
+    assert purged.status_code == 200, purged.text
+    assert purged.json()["review_logs_deleted"] == 2
+    assert len(calls) == 1
+
+    repository = SqlStatisticsRepository(context.session_factory)
+    assert repository.list_review_buckets(context.local_profile_id()) == ()

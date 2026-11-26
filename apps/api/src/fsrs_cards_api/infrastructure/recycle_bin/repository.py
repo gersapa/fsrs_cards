@@ -539,8 +539,6 @@ class SqlRecycleBinRepository:
                 notes.c.note_id == note_id,
             )
         )
-        if log_count:
-            rebuild_statistics_projections(self._session, user_id)
         return PurgeCounts(card_ids=card_ids, review_logs_deleted=log_count)
 
     def purge_card(
@@ -598,9 +596,11 @@ class SqlRecycleBinRepository:
             card_ids,
             user_id=user_id,
         )
-        if log_count:
-            rebuild_statistics_projections(self._session, user_id)
         return PurgeCounts(card_ids=card_ids, review_logs_deleted=log_count)
+
+    def rebuild_statistics(self, user_id: UserId) -> None:
+        """Recompute the projection once for the completed purge operation."""
+        rebuild_statistics_projections(self._session, user_id)
 
     def delete_orphaned_hidden_note_types(self, user_id: UserId) -> int:
         """Remove deleted custom types that no longer own any note or card.

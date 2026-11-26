@@ -20,7 +20,6 @@ from fsrs_cards_api.infrastructure.statistics.repository import (
 from fsrs_cards_api.modules.statistics.models import group_logs_into_buckets
 from tests.support import alembic_config, sqlite_url, upgrade
 
-HEAD = "0061_statistics_projections"
 PREVIOUS = "0060_local_profile_unique"
 
 
@@ -136,9 +135,10 @@ def test_migration_0061_backfills_and_downgrades(tmp_path: Path) -> None:
     command.upgrade(config, "head")
 
     with sqlite3.connect(tmp_path / "library.sqlite") as connection:
+        # Head is 0062, so the upgrade also applies the rule-version column.
         assert connection.execute(
             "select schema_version from library_meta"
-        ).fetchone()[0] == 59
+        ).fetchone()[0] == 60
         columns = {
             row[1]
             for row in connection.execute(

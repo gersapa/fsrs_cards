@@ -1,7 +1,7 @@
 ---
 title: "Post-Audit Performance Plan"
 summary: "Plan for the two remaining decisions: a next-card delta after grading and exact precomputed statistics projections with a reversible migration."
-status: "Planned"
+status: "Complete"
 date: "2026-11-26"
 ---
 
@@ -9,8 +9,10 @@ date: "2026-11-26"
 
 - **Date:** 2026-11-26
 - **Source:** [Audit Decision Register](2026-11-26-audit-decision-register.md)
-- **State:** D-30, D-31, and D-32 are delivered. This plan covers **D-33** and **D-34**
-  only; nothing here is implemented yet.
+- **State:** Complete. D-30, D-31, and D-32 were delivered earlier; this plan covered
+  **D-33** and **D-34**, both delivered and verified. The projection follow-up (rule
+  version, deleted-history subtraction, rebuild cadence) is in the
+  [follow-up plan](2026-11-26-post-audit-followup-plan.md).
 - **Rule:** one slice per approval. No commits, tags, or pushes unless the user asks.
 
 ## Slice A — D-33 next-card delta

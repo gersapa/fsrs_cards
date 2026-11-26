@@ -43,6 +43,8 @@ authority.
 - [AI Assistant Capability Plan and Roadmap](tasks/ai-assistant-roadmap.md) — The assistant is a browser-local chat with a bounded tool loop. It is not a backend service, and it has no write path.
 - [Audit Decided Work Plan](tasks/2026-11-26-audit-decided-work-plan.md) — Ordered delivery plan for the 29 recorded audit decisions: documentation, data-loss security, review and session correctness, performance, tooling, and exam accuracy.
 - [Audit Decision Register](tasks/2026-11-26-audit-decision-register.md) — One decision per audit follow-up: plain-language question, options, recommendation, and the user's recorded choice. Implementation starts only after the register is complete or paused.
+- [Hosted Deployment Review](tasks/2026-11-26-hosted-deployment-review.md) — Two-account hosted review: app-level data isolation, token revocation, backup unavailability, scoped provider keys, and residuals.
+- [Post-Audit Follow-Up Plan](tasks/2026-11-26-post-audit-followup-plan.md) — Plan for the remaining non-PostgreSQL decisions: statistics lifecycle, collision-proof dev tooling, and the hosted multi-account review.
 - [Post-Audit Performance Plan](tasks/2026-11-26-post-audit-performance-plan.md) — Plan for the two remaining decisions: a next-card delta after grading and exact precomputed statistics projections with a reversible migration.
 - [Whole-Repository Audit Ledger](tasks/2026-11-26-whole-repo-audit-ledger.md) — Documentation, code review, and performance audit of fsrs_cards: verified drift fixed, findings with suggested fixes, sibling handouts, and a done/pending/future-attention ledger.
 - [Exam optimizer completion — parallel delivery plan](tasks/exam-optimizer-parallel-plan.md) — Phase 0 contracts, four concurrent tracks, owned paths, shared files, and integration order for the optimizer cadence, planner controls, comparison, and calibration work.
@@ -67,7 +69,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 209 accepted records, numbered 0001–0209.
+- [ADR index](decisions/README.md) — 210 accepted records, numbered 0001–0210.
 
 ## Online help
 
@@ -100,6 +102,7 @@ authority.
 
 ## Slice records
 
+- [Whole-repository audit follow-up](tasks/slices/2026-11-26-whole-repo-audit.md) — Documentation truth, confirmed correctness/security fixes, scale and performance work, statistics projections and rule version, collision-proof dev tooling, and the hosted two-account review.
 - [Review grading-button styles](tasks/slices/2026-11-26-review-grading-styles.md) — Settings → Appearance offers Tinted fill, Soft wash (default), and Tinted outline for the Review grading buttons; the choice is profile-local and independent of the theme.
 - [Promote the current note types to built-in formats](tasks/slices/2026-11-26-promote-builtin-note-types.md) — The active library's Basic family, Uworld family, custom helper Basic, and modified Multiple Choice become the shared built-in defaults; user copies are left intact.
 - [Escape after a grade returns to the Review summary](tasks/slices/2026-11-26-escape-after-grade-summary.md) — Escape during the graded pause applies the held queue and opens the summary, including after the last card, and the summary's Next card advances.

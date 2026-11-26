@@ -58,6 +58,10 @@ class RecycleBinRepository(Protocol):
         self, user_id: UserId, definition_id: UUID
     ) -> PurgeCounts: ...
 
+    def rebuild_statistics(self, user_id: UserId) -> None:
+        """Rebuild the statistics projection once after a purge operation."""
+        ...
+
     def delete_orphaned_hidden_note_types(self, user_id: UserId) -> int:
         """Remove hidden custom types that no longer own a note or card."""
         ...

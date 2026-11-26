@@ -18,6 +18,12 @@ ReviewsMeasure = Literal["count", "time"]
 
 MATURE_THRESHOLD_DAYS = 21
 
+# Changing this threshold (or ``elapsed_bucket`` below) changes what the
+# projection stores. Bump ``STATISTICS_RULE_VERSION`` in
+# ``infrastructure/statistics/projections.py`` and run
+# ``scripts/recompute_statistics.py`` when you do; otherwise reads stay on the
+# exact raw-log fallback. See ADR 0210.
+
 # The projection table stores one elapsed dimension instead of the raw
 # ``elapsed_study_days``. The three values below are the only distinctions the
 # report makes: a same-day review (0), a young review (1..20 days), and a mature
@@ -106,6 +112,8 @@ class ReviewLogRecord:
 
 
 class StatisticsRepository(Protocol):
+    def projection_is_current(self, user_id: UserId) -> bool: ...
+
     def list_review_logs(
         self,
         user_id: UserId,
@@ -122,12 +130,17 @@ class StatisticsRepository(Protocol):
         until_day: date | None = None,
     ) -> Sequence[ReviewBucket]: ...
 
-    def has_deleted_review_history(self, user_id: UserId) -> bool:
-        """Whether any reviewed card currently sits in the Recycle Bin.
+    def list_deleted_review_logs(
+        self,
+        user_id: UserId,
+        *,
+        since_day: date | None = None,
+    ) -> Sequence[ReviewLogRecord]:
+        """Logs whose card has no active definition/note pair.
 
-        The raw-log path excludes soft-deleted content; the projection counts
-        every stored log. Callers fall back to the raw path while this is true,
-        which keeps the two populations identical.
+        The projection counts every stored log; an unscoped caller subtracts
+        these grouped buckets from it so soft-deleted history never reaches the
+        report.
         """
         ...
 

@@ -17,10 +17,17 @@ from uuid import UUID
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
+from fsrs_cards_api.infrastructure.database.models import users
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import review_logs
 from fsrs_cards_api.modules.statistics.models import elapsed_bucket, local_hour
 
 from .models import statistics_review_buckets
+
+# Bump this whenever a rule baked into the projection changes (the elapsed
+# bucket boundaries, the local-hour derivation, or the stored dimensions).
+# Reads fall back to the raw log for users whose stored version differs, and
+# ``scripts/recompute_statistics.py`` rebuilds and stamps the new version.
+STATISTICS_RULE_VERSION = 1
 
 _DEFAULT_BATCH_SIZE = 5000
 _DIMENSIONS = (
@@ -209,7 +216,9 @@ def rebuild_user(
     """Recompute one user's projection exactly from ``review_logs``.
 
     Runs inside the caller's transaction and in bounded keyset batches, so a
-    large library never loads the whole history at once.
+    large library never loads the whole history at once. On completion the
+    user's stored rule version matches ``STATISTICS_RULE_VERSION``, which makes
+    the projection eligible for reads again.
     """
     session.execute(
         delete(statistics_review_buckets).where(
@@ -235,7 +244,7 @@ def rebuild_user(
             statement.order_by(review_logs.c.log_id).limit(batch_size)
         ).all()
         if not rows:
-            return
+            break
         grouped: dict[tuple[date, int, int, int, int], list[int]] = {}
         for row in rows:
             key = (
@@ -267,9 +276,15 @@ def rebuild_user(
                 },
             )
         last = rows[-1].log_id
+    session.execute(
+        update(users)
+        .where(users.c.user_id == user_id)
+        .values(statistics_rule_version=STATISTICS_RULE_VERSION)
+    )
 
 
 __all__ = [
+    "STATISTICS_RULE_VERSION",
     "rebuild_user",
     "record_log",
     "record_review_log",

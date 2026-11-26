@@ -1,9 +1,15 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { allocatePortWithEnv } from "./playwright.ports";
+
 // Each Playwright worker starts its own API and temporary library in
 // e2e/fixtures/workerApi.ts. The browser is told that worker's API URL before
 // the app loads, so specs can run in parallel without sharing a profile.
-const webPort = process.env.E2E_WEB_PORT ?? "5173";
+//
+// The Vite port is allocated by binding port 0 (or taken from E2E_WEB_PORT), so
+// a stale dev server on 5173 can never be reused by mistake.
+const webPort = allocatePortWithEnv("E2E_WEB_PORT");
+process.env.E2E_WEB_PORT = String(webPort);
 
 export default defineConfig({
   testDir: "./e2e",
@@ -24,10 +30,10 @@ export default defineConfig({
   webServer: {
     command: `pnpm exec vite --port ${webPort} --strictPort`,
     url: `http://127.0.0.1:${webPort}`,
-    reuseExistingServer: true,
+    reuseExistingServer: false,
     timeout: 120_000,
     env: {
-      WORKBENCH_PORT: webPort,
+      WORKBENCH_PORT: String(webPort),
     },
   },
 });

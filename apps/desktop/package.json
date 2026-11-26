@@ -4,12 +4,12 @@
   "private": true,
   "scripts": {
     "tauri": "tauri",
-    "dev": "tauri dev",
-    "build": "tauri build --no-bundle",
-    "bundle": "tauri build",
+    "dev": "python ../../scripts/dev_launcher.py desktop",
+    "build": "python ../../scripts/cargo_target.py -- tauri build --no-bundle",
+    "bundle": "python ../../scripts/cargo_target.py -- tauri build",
     "backend:build": "python ../../scripts/build_desktop_backend.py",
     "smoke": "python ../../scripts/smoke_desktop_backend.py",
-    "check": "cargo check --manifest-path src-tauri/Cargo.toml"
+    "check": "python ../../scripts/cargo_target.py -- cargo check --manifest-path src-tauri/Cargo.toml"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.4"

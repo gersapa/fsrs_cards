@@ -15,6 +15,7 @@ from fsrs_cards_api.infrastructure.content.models import (
     card_definitions,
     notes,
 )
+from fsrs_cards_api.infrastructure.database.models import users
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards, review_logs
 from fsrs_cards_api.infrastructure.fsrs_adapter.review_order import (
     review_log_order,
@@ -23,6 +24,7 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.review_order import (
 from fsrs_cards_api.modules.statistics.models import ReviewBucket, ReviewLogRecord
 
 from .models import statistics_review_buckets
+from .projections import STATISTICS_RULE_VERSION
 
 _CHUNK_SIZE = 500
 
@@ -120,6 +122,15 @@ class SqlStatisticsRepository:
         )
         return tuple(records)
 
+    def projection_is_current(self, user_id: UserId) -> bool:
+        """Whether this user's projection was built with the current rules."""
+        statement = select(users.c.statistics_rule_version).where(
+            users.c.user_id == user_id
+        )
+        with self._session_factory() as session:
+            version = session.execute(statement).scalar_one_or_none()
+        return version == STATISTICS_RULE_VERSION
+
     def list_review_buckets(
         self,
         user_id: UserId,
@@ -165,17 +176,30 @@ class SqlStatisticsRepository:
                 for row in session.execute(statement).mappings()
             )
 
-    def has_deleted_review_history(self, user_id: UserId) -> bool:
-        """Whether a stored log belongs to content now in the Recycle Bin.
+    def list_deleted_review_logs(
+        self,
+        user_id: UserId,
+        *,
+        since_day: date | None = None,
+    ) -> Sequence[ReviewLogRecord]:
+        """Load logs whose card has no active definition/note pair.
 
-        The projection counts every stored log. Only logs without an active
-        note/definition pair need the raw path; deleted content that was never
-        reviewed must not disable the projection.
+        This is the complement of the active join used by an unscoped
+        ``list_review_logs`` read: soft-deleted notes and definitions, plus any
+        legacy log without a definition. The projection counts every stored
+        log, so an unscoped caller subtracts these grouped buckets from it
+        instead of falling back to the raw path.
         """
         active = (
             select(1)
             .select_from(
-                card_definitions.join(
+                cards.join(
+                    card_definitions,
+                    and_(
+                        card_definitions.c.user_id == cards.c.user_id,
+                        card_definitions.c.fsrs_card_id == cards.c.card_id,
+                    ),
+                ).join(
                     notes,
                     and_(
                         notes.c.user_id == card_definitions.c.user_id,
@@ -184,25 +208,36 @@ class SqlStatisticsRepository:
                 )
             )
             .where(
-                card_definitions.c.user_id == review_logs.c.user_id,
-                card_definitions.c.fsrs_card_id == review_logs.c.card_id,
+                cards.c.user_id == review_logs.c.user_id,
+                cards.c.card_id == review_logs.c.card_id,
                 card_definitions.c.deleted_at.is_(None),
                 notes.c.deleted_at.is_(None),
             )
             .correlate(review_logs)
             .exists()
         )
-        statement = (
-            select(1)
-            .select_from(review_logs)
-            .where(
-                review_logs.c.user_id == user_id,
-                ~active,
-            )
-            .limit(1)
+        statement = select(
+            review_logs.c.card_id,
+            review_logs.c.rating,
+            review_logs.c.review_time,
+            review_logs.c.sequence,
+            review_logs.c.log_id,
+            review_logs.c.study_day,
+            review_logs.c.utc_offset_minutes,
+            review_logs.c.state_before,
+            review_logs.c.elapsed_study_days,
+            review_logs.c.duration_ms,
+        ).where(
+            review_logs.c.user_id == user_id,
+            ~active,
         )
+        if since_day is not None:
+            statement = statement.where(review_logs.c.study_day >= since_day)
+        statement = statement.order_by(*review_log_order())
         with self._session_factory() as session:
-            return session.execute(statement).first() is not None
+            return tuple(
+                _record(row) for row in session.execute(statement).mappings()
+            )
 
 
 def _record(row: RowMapping) -> ReviewLogRecord:

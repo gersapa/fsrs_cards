@@ -240,6 +240,8 @@ class RecycleBinService:
             # A hidden custom type whose last deleted note is gone has nothing
             # left to preserve; free its name and remove the tombstone.
             uow.recycle_bin.delete_orphaned_hidden_note_types(user_id)
+            if logs:
+                uow.recycle_bin.rebuild_statistics(user_id)
             self._commit(uow)
         self._remove_vectors(user_id, purged)
         return PurgeOutcome(
@@ -274,6 +276,8 @@ class RecycleBinService:
                 logs += counts.review_logs_deleted
                 purged.append(definition_id)
             uow.recycle_bin.delete_orphaned_hidden_note_types(user_id)
+            if logs:
+                uow.recycle_bin.rebuild_statistics(user_id)
             self._commit(uow)
         return PurgeOutcome(
             purged=tuple(purged),
@@ -305,6 +309,8 @@ class RecycleBinService:
                     cards_purged += counts.cards_purged
                     logs += counts.review_logs_deleted
             uow.recycle_bin.delete_orphaned_hidden_note_types(user_id)
+            if logs:
+                uow.recycle_bin.rebuild_statistics(user_id)
             self._commit(uow)
         self._remove_vectors(user_id, note_ids)
         return EmptyOutcome(
