@@ -135,7 +135,7 @@ describe("browse menu model", () => {
     expect(findItem(notes, "notes-delete")).toMatchObject({ disabled: true });
 
     const cards = entriesOf("cards", empty);
-    expect(findItem(cards, "review-set")).toMatchObject({ disabled: true });
+    expect(findItem(cards, "review")).toMatchObject({ disabled: true });
     expect(findItem(cards, "suspend-toggle")).toMatchObject({ disabled: true });
 
     const go = entriesOf("go", empty);
@@ -250,7 +250,18 @@ describe("browse menu model", () => {
       disabled: false,
     });
     expect(findItem(cards, "reset-cards")).toMatchObject({ disabled: false });
-    expect(findItem(cards, "review-set")).toMatchObject({ disabled: false });
+    expect(findItem(cards, "review")).toMatchObject({
+      disabled: false,
+      submenu: "review",
+    });
+    const reviewModes = buildSubmenuEntries("review", match);
+    expect(reviewModes.map((entry) => entry.kind === "item" && entry.id)).toEqual(
+      ["review-set", "review-set-forced", "review-set-cram"],
+    );
+    expect(reviewModes[0]).toMatchObject({
+      label: "Standard",
+      disabled: false,
+    });
 
     expect(
       findItem(entriesOf("assistant", match), "assistant-related"),
@@ -504,7 +515,7 @@ describe("browse menu model", () => {
   it("skips headings, separators, and disabled items when moving focus", () => {
     const cards = entriesOf("cards", context({ cardCount: 1, noteCount: 1 }));
     const first = firstEnabledIndex(cards);
-    expect(cards[first]).toMatchObject({ id: "review-set" });
+    expect(cards[first]).toMatchObject({ id: "review" });
     const next = nextEnabledIndex(cards, first, 1);
     expect(next).toBeGreaterThan(first);
     expect(cards[next]?.kind).toBe("item");

@@ -214,11 +214,12 @@ test("Quick Search selects a block and reviews without a session", async ({
     .getByTestId("quick-search-result")
     .first()
     .click({ button: "right" });
-  await expect(
-    page.getByRole("menuitem", { name: "Review now (standard)" }),
-  ).toBeVisible();
+  const menu = page.getByTestId("quick-search-menu");
+  await expect(menu).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Review" }).click();
   await page
-    .getByRole("menuitem", { name: "Review now (standard)" })
+    .getByRole("menu", { name: "Review" })
+    .getByRole("menuitem", { name: "Standard" })
     .click();
   await expect(page.getByTestId("review-panel")).toBeVisible();
   await expect(

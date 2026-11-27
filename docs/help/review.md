@@ -24,9 +24,10 @@ saved session.
   session or resetting its budget (see [Exam planner](exam-planner.md)).
 - **Overview:** **Study Now** starts the selected deck. On a tag or query
   summary, the **Forced** and **Cram** buttons review the matching cards ad hoc.
-- **Browse:** select cards and choose **Review now (standard)**, **Forced
-  review**, or **Cram (practice)**. These open a sessionless queue; no session
-  appears in Session History.
+- **Browse:** select cards and choose **Review**, then **Standard**,
+  **Forced**, or **Cram (practice)**. The same submenu is on each Browser
+  filter-tree row and reviews only that row's set. These open a sessionless
+  queue; no session appears in Session History.
 - **Quick Search:** Enter reviews the selected results with Standard;
   Shift+Enter uses Forced; the context menu offers all three.
 - **Command palette:** choose **Open Review**.

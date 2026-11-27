@@ -512,13 +512,17 @@ and right-clicking inside a multi-selection keeps that selection. A whole-match 
 kept too: bulk actions apply to every matching card, while single-row items such as **Edit**
 and **Card info** use the clicked row or stay disabled. Sections:
 
-- **Review now (standard)** opens the selected cards in the normal due queue without
-  creating a session. **Forced review** also includes all new cards and all learning not
-  reviewed today, ignoring the daily limits. **Cram (practice)** includes every selected
-  card regardless of due date; only the first grade of a card each study day changes its
-  schedule, and repeats are practice only. Suspended and buried cards are skipped; an
-  empty selection or scope reports that there is nothing to review. Leave Review with
-  **Exit**; there is no session to resume.
+- **Review** opens a submenu with **Standard**, **Forced**, and **Cram (practice)**.
+  Standard opens the selected cards in the normal due queue without creating a session.
+  Forced also includes all new cards and all learning not reviewed today, ignoring the
+  daily limits. Cram includes every selected card regardless of due date; only the first
+  grade of a card each study day changes its schedule, and repeats are practice only.
+  Suspended and buried cards are skipped; an empty selection or scope reports that there is
+  nothing to review. Leave Review with **Exit**; there is no session to resume.
+- The same **Review** submenu is on every row of the Browser filter tree — Saved Searches,
+  Today, Flags, Card State, Decks, Note Types, and Tags. It reviews only that row's set, not
+  the current search, meaning, pin, or RSD. A saved search uses its grammar and its stored
+  RSD date. Suspended and Buried state rows are disabled because the queue skips them.
 - **Edit note** opens the embedded editor; **Edit in Notes panel** opens the full editor
   (one note).
 - **Suspend**, **Unsuspend**, **Bury**, and **Unbury** (an action is disabled when it would

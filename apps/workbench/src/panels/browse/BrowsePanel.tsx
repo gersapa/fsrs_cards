@@ -142,10 +142,18 @@ import {
   type FilterRow,
 } from "./elementFilter";
 import {
-  setPendingAdHocReview,
+  adHocCardScope,
+  adHocQueryScope,
+  adHocReviewRequest,
+  startAdHocReview,
   type AdHocReviewMode,
 } from "../../shell/adHocReview";
+import {
+  ContextMenu,
+  type ContextMenuCloseReason,
+} from "../../shell/ContextMenu";
 import { loadFilterRowLimit } from "../../shell/filterRowLimit";
+import { reviewContextMenuItem } from "../../shell/reviewMenu";
 import {
   defaultRsdDate,
   describeRsd,
@@ -154,6 +162,17 @@ import {
   type RsdCondition,
 } from "../../shell/rsd";
 import { BrowseRowPreview } from "./BrowseRowPreview";
+import {
+  deckReviewTarget,
+  flagReviewTarget,
+  noteTypeReviewTarget,
+  savedSearchReviewTarget,
+  stateReviewTarget,
+  tagReviewTarget,
+  todayReviewTarget,
+  untaggedReviewTarget,
+  type TreeReviewTarget,
+} from "./treeReviewTargets";
 import { buildDeckTree, type DeckTreeNode } from "./browseDeckTree";
 import {
   SemanticMatchCell,
@@ -552,6 +571,12 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     y: number;
     cardId: string;
   } | null>(null);
+  const [treeReviewMenu, setTreeReviewMenu] = useState<{
+    x: number;
+    y: number;
+    target: TreeReviewTarget;
+  } | null>(null);
+  const treeReviewTriggerRef = useRef<HTMLElement | null>(null);
   const [rescheduleCards, setRescheduleCards] = useState<
     RescheduleCard[] | null
   >(null);
@@ -793,6 +818,23 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     () => new Map(deckPaths.map((deck) => [deck.path, deck.id])),
     [deckPaths],
   );
+  /** Every real deck under each path, for synthetic deck parents. */
+  const deckSubtreeIds = useMemo(() => {
+    const byPath = new Map<string, string[]>();
+    for (const deck of deckPaths) {
+      const parts = deck.path.split("::");
+      for (let index = 1; index <= parts.length; index += 1) {
+        const path = parts.slice(0, index).join("::");
+        const ids = byPath.get(path);
+        if (ids) {
+          ids.push(deck.id);
+        } else {
+          byPath.set(path, [deck.id]);
+        }
+      }
+    }
+    return byPath;
+  }, [deckPaths]);
   const sidebarKnownValues = useMemo(
     () =>
       buildKnownValues({
@@ -2435,6 +2477,24 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       tagFilterRef.current(path, event),
     [],
   );
+  const tagContextRef = useRef<
+    (
+      path: string,
+      total: number,
+      event: ReactMouseEvent<HTMLButtonElement>,
+    ) => void
+  >(() => {});
+  tagContextRef.current = (path, total, event) => {
+    openTreeReviewMenu(event, tagReviewTarget({ path, total, busy }));
+  };
+  const handleTagContextMenu = useCallback(
+    (
+      path: string,
+      total: number,
+      event: ReactMouseEvent<HTMLButtonElement>,
+    ) => tagContextRef.current(path, total, event),
+    [],
+  );
   const tagToggleRef = useRef<(path: string) => void>(() => {});
   tagToggleRef.current = (path) => toggleTagNode(path);
   const handleTagToggle = useCallback(
@@ -2550,6 +2610,18 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
               }
               nearToggle
               onClick={(event) => applyFilterTarget(target, event)}
+              onContextMenu={(event) =>
+                openTreeReviewMenu(
+                  event,
+                  deckReviewTarget({
+                    path: node.path,
+                    deckId,
+                    subtreeIds: deckSubtreeIds.get(node.path) ?? [],
+                    count: counts?.decks[node.path],
+                    busy,
+                  }),
+                )
+              }
             />
           </div>
           {hasChildren && !collapsed
@@ -2705,6 +2777,17 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
               onDragLeave={(event) => leaveCardTarget(dropKey, event)}
               onDrop={(event) => dropCardsOnFlag(flag, event)}
               onClick={(event) => applyFilterTarget(target, event)}
+              onContextMenu={(event) =>
+                openTreeReviewMenu(
+                  event,
+                  flagReviewTarget(
+                    flag,
+                    entry.label,
+                    counts?.flags[entry.query.slice(5)],
+                    busy,
+                  ),
+                )
+              }
             />
           );
         });
@@ -2724,6 +2807,16 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                             highlight={revealing}
               dot={entry.dot}
               onClick={(event) => applyFilterTarget(target, event)}
+              onContextMenu={(event) =>
+                openTreeReviewMenu(
+                  event,
+                  stateReviewTarget(
+                    entry,
+                    counts?.states[entry.countKey],
+                    busy,
+                  ),
+                )
+              }
             />
           );
         });
@@ -2746,6 +2839,16 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
               selectionTarget={target}
                             highlight={revealing}
               onClick={(event) => applyFilterTarget(target, event)}
+              onContextMenu={(event) =>
+                openTreeReviewMenu(
+                  event,
+                  noteTypeReviewTarget(
+                    noteType.name,
+                    counts?.note_types[noteType.name],
+                    busy,
+                  ),
+                )
+              }
             />
           );
         });
@@ -2767,6 +2870,9 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                                 highlight={revealing && "untagged".includes(sidebarReveal)}
                 nearToggle
                 onClick={(event) => applyFilterTarget(untaggedTarget, event)}
+                onContextMenu={(event) =>
+                  openTreeReviewMenu(event, untaggedReviewTarget(busy))
+                }
               />
             </div>
             <BrowserTagTree
@@ -2780,6 +2886,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
               cardDrop={cardDrop}
               onToggle={handleTagToggle}
               onFilter={handleTagFilter}
+              onContextMenu={handleTagContextMenu}
               onDragOver={handleTagDragOver}
               onDragLeave={handleTagDragLeave}
               onDrop={handleTagDrop}
@@ -2997,6 +3104,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     } else {
       selectRow(row, "single");
     }
+    setTreeReviewMenu(null);
     setRowMenu({ x: event.clientX, y: event.clientY, cardId: row.card_id });
   }
 
@@ -3008,6 +3116,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       return;
     }
     setFocusedCardId(row.card_id);
+    setTreeReviewMenu(null);
     const rect = rowRefs.current.get(row.card_id)?.getBoundingClientRect();
     setRowMenu({
       x: rect ? rect.left + 24 : window.innerWidth / 2,
@@ -3023,6 +3132,43 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     if ((reason === "escape" || reason === "action") && cardId !== null) {
       window.requestAnimationFrame(() => focusRow(cardId));
     }
+  }
+
+  function openTreeReviewMenu(
+    event: ReactMouseEvent<HTMLElement>,
+    target: TreeReviewTarget,
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+    setRowMenu(null);
+    treeReviewTriggerRef.current = event.currentTarget;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX > 0 ? event.clientX : rect.left + 8;
+    const y = event.clientY > 0 ? event.clientY : rect.bottom;
+    setTreeReviewMenu({ x, y, target });
+  }
+
+  function closeTreeReviewMenu(reason?: ContextMenuCloseReason) {
+    setTreeReviewMenu(null);
+    if (reason === "escape") {
+      const trigger = treeReviewTriggerRef.current;
+      window.requestAnimationFrame(() => trigger?.focus({ preventScroll: true }));
+    }
+  }
+
+  function startTreeReview(mode: AdHocReviewMode) {
+    if (treeReviewMenu === null) {
+      return;
+    }
+    const request = adHocReviewRequest(
+      mode,
+      treeReviewMenu.target.label,
+      treeReviewMenu.target.scope,
+    );
+    setTreeReviewMenu(null);
+    startAdHocReview(request, (payload) => {
+      events.emit("review.adHocRequested", payload);
+    });
   }
 
   function handleTableKeyDown(event: ReactKeyboardEvent<HTMLTableElement>) {
@@ -3890,24 +4036,17 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     const cardIds = [...new Set(selectedRows.map((row) => row.card_id))];
     const matchSet = matchSelection !== null;
     const useQuery = matchSet && effectiveGrammar !== "";
-    const request = {
+    const rsd = appliedRsd === null ? null : rsdToScope(appliedRsd);
+    const request = adHocReviewRequest(
       mode,
-      label: matchSet
+      matchSet
         ? `All ${selectedRows.length} matching card${selectedRows.length === 1 ? "" : "s"}`
         : `${cardIds.length} selected card${cardIds.length === 1 ? "" : "s"}`,
-      scope: {
-        deck_ids: [],
-        include_subdecks: false,
-        tag: null,
-        group_id: null,
-        card_ids: useQuery ? [] : cardIds,
-        include_new: true,
-        query: useQuery ? effectiveGrammar : null,
-        rsd: appliedRsd === null ? null : rsdToScope(appliedRsd),
-      },
-    };
-    setPendingAdHocReview(request);
-    events.emit("review.adHocRequested", request);
+      useQuery ? adHocQueryScope(effectiveGrammar, rsd) : adHocCardScope(cardIds, rsd),
+    );
+    startAdHocReview(request, (payload) => {
+      events.emit("review.adHocRequested", payload);
+    });
   }
 
   function setFiltersVisiblePersisted(next: boolean) {
@@ -6082,6 +6221,12 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                               }
                               highlight={revealing}
                               onClick={() => applySavedSearch(search)}
+                              onContextMenu={(event) =>
+                                openTreeReviewMenu(
+                                  event,
+                                  savedSearchReviewTarget(search, busy),
+                                )
+                              }
                             />
                             <button
                               type="button"
@@ -6131,6 +6276,16 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                             highlight={revealing}
                             dot={entry.dot}
                             onClick={(event) => applyFilterTarget(target, event)}
+                            onContextMenu={(event) =>
+                              openTreeReviewMenu(
+                                event,
+                                todayReviewTarget(
+                                  entry,
+                                  counts?.today[entry.countKey],
+                                  busy,
+                                ),
+                              )
+                            }
                           />
                         );
                       })}
@@ -6792,6 +6947,25 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         />
       ) : null}
 
+      {treeReviewMenu ? (
+        <ContextMenu
+          x={treeReviewMenu.x}
+          y={treeReviewMenu.y}
+          label={`${treeReviewMenu.target.label} actions`}
+          testId="browse-filter-menu"
+          container={panelRef.current}
+          onClose={closeTreeReviewMenu}
+          items={[
+            reviewContextMenuItem({
+              testId: "browse-filter-review",
+              disabled: treeReviewMenu.target.disabled,
+              title: treeReviewMenu.target.title,
+              onSelect: startTreeReview,
+            }),
+          ]}
+        />
+      ) : null}
+
       {tagsDialog !== null ? (
         <BrowseTagsDialog
           mode={tagsDialog}
@@ -7218,6 +7392,7 @@ const BrowserTagRow = memo(function BrowserTagRow({
   isRealTag,
   onToggle,
   onFilter,
+  onContextMenu,
   onDragOver,
   onDragLeave,
   onDrop,
@@ -7225,6 +7400,11 @@ const BrowserTagRow = memo(function BrowserTagRow({
   onToggle: (path: string) => void;
   onFilter: (
     path: string,
+    event: ReactMouseEvent<HTMLButtonElement>,
+  ) => void;
+  onContextMenu: (
+    path: string,
+    total: number,
     event: ReactMouseEvent<HTMLButtonElement>,
   ) => void;
   onDragOver: (key: string, event: ReactDragEvent<HTMLElement>) => void;
@@ -7276,6 +7456,7 @@ const BrowserTagRow = memo(function BrowserTagRow({
         highlight={highlight}
         nearToggle
         onClick={(event) => onFilter(path, event)}
+        onContextMenu={(event) => onContextMenu(path, total, event)}
       />
     </div>
   );
@@ -7299,6 +7480,7 @@ const BrowserTagTree = memo(function BrowserTagTree({
   cardDrop,
   onToggle,
   onFilter,
+  onContextMenu,
   onDragOver,
   onDragLeave,
   onDrop,
@@ -7314,6 +7496,11 @@ const BrowserTagTree = memo(function BrowserTagTree({
   onToggle: (path: string) => void;
   onFilter: (
     path: string,
+    event: ReactMouseEvent<HTMLButtonElement>,
+  ) => void;
+  onContextMenu: (
+    path: string,
+    total: number,
     event: ReactMouseEvent<HTMLButtonElement>,
   ) => void;
   onDragOver: (key: string, event: ReactDragEvent<HTMLElement>) => void;
@@ -7373,6 +7560,7 @@ const BrowserTagTree = memo(function BrowserTagTree({
           {...row}
           onToggle={onToggle}
           onFilter={onFilter}
+          onContextMenu={onContextMenu}
           onDragOver={onDragOver}
           onDragLeave={onDragLeave}
           onDrop={onDrop}
@@ -7398,6 +7586,7 @@ function FilterButton({
   onDragLeave,
   onDrop,
   onClick,
+  onContextMenu,
 }: {
   label: string;
   query: string;
@@ -7420,6 +7609,7 @@ function FilterButton({
   onDragLeave?: (event: ReactDragEvent<HTMLButtonElement>) => void;
   onDrop?: (event: ReactDragEvent<HTMLButtonElement>) => void;
   onClick: (event: ReactMouseEvent<HTMLButtonElement>) => void;
+  onContextMenu?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
 }) {
   const selected = active || excluded;
   const baseTitle = title ?? query;
@@ -7453,6 +7643,7 @@ function FilterButton({
       onDragLeave={onDragLeave}
       onDrop={onDrop}
       onClick={onClick}
+      onContextMenu={onContextMenu}
     >
       {excluded ? (
         <span className={styles.excludedMark} aria-hidden="true">

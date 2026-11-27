@@ -6,9 +6,13 @@
  * here and unit tested without rendering.
  */
 
+import {
+  AD_HOC_REVIEW_MODE_INFOS,
+  type AdHocReviewMode,
+} from "../../shell/adHocReview";
 import { FLAG_LABELS } from "./browseUtils";
 
-export type RowMenuView = "main" | "flags" | "export";
+export type RowMenuView = "main" | "flags" | "export" | "review";
 
 export interface RowMenuContext {
   cardCount: number;
@@ -25,7 +29,14 @@ export interface RowMenuContext {
   busy: boolean;
 }
 
+const REVIEW_ACTION_BY_MODE: Record<AdHocReviewMode, RowMenuActionId> = {
+  standard: "review",
+  forced: "review-forced",
+  cram: "review-cram",
+};
+
 export type RowMenuActionId =
+  | "review-menu"
   | "review"
   | "review-forced"
   | "review-cram"
@@ -136,21 +147,30 @@ export function buildRowMenuItems(
     ];
   }
 
+  if (view === "review") {
+    return [
+      { kind: "heading", label: "Review" },
+      ...AD_HOC_REVIEW_MODE_INFOS.map((info) =>
+        item(REVIEW_ACTION_BY_MODE[info.mode], info.label, {
+          disabled: busy || cards === 0,
+          hint: info.hint,
+        }),
+      ),
+      { kind: "separator" },
+      item("back", "‹ Back"),
+    ];
+  }
+
   return [
     {
       kind: "heading",
       label: `${countLabel(cards, "card")} · ${countLabel(notes, "note")}`,
     },
-    // The primary action on a selection: study it as a filtered set. Suspended
-    // and buried cards are skipped by the backend, so an all-excluded selection
-    // reports an empty set instead of starting one.
-    item("review", "Review now (standard)", {
-      disabled: busy || cards === 0,
-    }),
-    item("review-forced", "Forced review", {
-      disabled: busy || cards === 0,
-    }),
-    item("review-cram", "Cram (practice)", {
+    // The primary action on a selection: one Review submenu with the three
+    // ad-hoc modes. Suspended and buried cards are skipped by the backend, so
+    // an all-excluded selection reports an empty set instead of starting one.
+    item("review-menu", "Review", {
+      hasSubmenu: true,
       disabled: busy || cards === 0,
     }),
     { kind: "separator" },

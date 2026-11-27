@@ -218,9 +218,8 @@ test("Review now studies the selection without a session", async ({
     await rows.nth(1).click({ modifiers: ["Control"] });
     await rows.nth(1).click({ button: "right" });
     await expect(selectionText(page)).toContainText("2 of 4");
-    await menu
-      .getByRole("menuitem", { name: "Review now (standard)" })
-      .click();
+    await menu.getByRole("menuitem", { name: "Review" }).click();
+    await menu.getByRole("menuitem", { name: "Standard" }).click();
 
     // The ad-hoc queue focuses Review and shows its summary first.
     const review = page.getByTestId("review-panel");
@@ -251,19 +250,21 @@ test("the row menu opens and closes from the keyboard", async ({
   await rows.nth(0).click();
   await page.keyboard.press("Shift+F10");
   await expect(menu).toBeVisible();
-  await expect(
-    menu.getByRole("menuitem", { name: "Review now (standard)" }),
-  ).toBeFocused();
+  await expect(menu.getByRole("menuitem", { name: "Review" })).toBeFocused();
+
+  await page.keyboard.press("ArrowRight");
+  await expect(menu.getByRole("menuitem", { name: "Standard" })).toBeFocused();
 
   await page.keyboard.press("ArrowDown");
-  await expect(
-    menu.getByRole("menuitem", { name: "Forced review" }),
-  ).toBeFocused();
+  await expect(menu.getByRole("menuitem", { name: "Forced" })).toBeFocused();
 
   await page.keyboard.press("ArrowDown");
   await expect(
     menu.getByRole("menuitem", { name: "Cram (practice)" }),
   ).toBeFocused();
+
+  await page.keyboard.press("ArrowLeft");
+  await expect(menu.getByRole("menuitem", { name: "Review" })).toBeFocused();
 
   await page.keyboard.press("ArrowDown");
   await expect(menu.getByRole("menuitem", { name: "Edit note" })).toBeFocused();

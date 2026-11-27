@@ -9,7 +9,6 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-import { createPortal } from "react-dom";
 
 import {
   getMatchCase,
@@ -24,9 +23,16 @@ import {
 } from "../../shell/hoverPreviewOwner";
 import { ownerWindowOf } from "../../shell/portalTarget";
 import {
-  setPendingAdHocReview,
+  adHocCardScope,
+  adHocReviewRequest,
+  startAdHocReview,
   type AdHocReviewMode,
 } from "../../shell/adHocReview";
+import {
+  ContextMenu,
+  type ContextMenuCloseReason,
+} from "../../shell/ContextMenu";
+import { reviewContextMenuItem } from "../../shell/reviewMenu";
 import { useServices } from "../../shell/PanelServicesContext";
 import { SearchFields } from "../../shell/SearchFields";
 import {
@@ -110,6 +116,7 @@ export function QuickSearchPanel(_props: PanelProps) {
   const [refreshToken, setRefreshToken] = useState(0);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
+  const menuTriggerRef = useRef<HTMLElement | null>(null);
 
   const semanticActive =
     meaningQuery.trim() !== "" && retrieval?.available === true;
@@ -410,33 +417,6 @@ export function QuickSearchPanel(_props: PanelProps) {
     retrieval?.available,
   ]);
 
-  useEffect(() => {
-    if (!menu) {
-      return;
-    }
-    const closeOnPointer = (event: PointerEvent) => {
-      if (
-        !(event.target as Element).closest("[data-quick-search-menu]")
-      ) {
-        setMenu(null);
-      }
-    };
-    const closeOnKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setMenu(null);
-      }
-    };
-    const close = () => setMenu(null);
-    document.addEventListener("pointerdown", closeOnPointer);
-    document.addEventListener("keydown", closeOnKey);
-    document.addEventListener("scroll", close, true);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnPointer);
-      document.removeEventListener("keydown", closeOnKey);
-      document.removeEventListener("scroll", close, true);
-    };
-  }, [menu]);
-
   function selectIndex(index: number, extend: boolean, toggle = false) {
     const result = results[index];
     if (!result) {
@@ -521,6 +501,7 @@ export function QuickSearchPanel(_props: PanelProps) {
       setActiveIndex(index);
       setAnchorIndex(index);
     }
+    menuTriggerRef.current = event.currentTarget;
     setMenu({
       x: Math.min(event.clientX, window.innerWidth - 140),
       y: Math.min(event.clientY, window.innerHeight - 56),
@@ -561,22 +542,16 @@ export function QuickSearchPanel(_props: PanelProps) {
         setError("No cards found for the selected results.");
         return;
       }
-      const request = {
+      const request = adHocReviewRequest(
         mode,
-        label: `${cardIds.length} Quick Search card${
+        `${cardIds.length} Quick Search card${
           cardIds.length === 1 ? "" : "s"
         }`,
-        scope: {
-          deck_ids: [],
-          include_subdecks: false,
-          tag: null,
-          group_id: null,
-          card_ids: cardIds,
-          include_new: true,
-        },
-      };
-      setPendingAdHocReview(request);
-      events.emit("review.adHocRequested", request);
+        adHocCardScope(cardIds),
+      );
+      startAdHocReview(request, (payload) => {
+        events.emit("review.adHocRequested", payload);
+      });
     } catch (caught) {
       const message =
         caught instanceof Error ? caught.message : "Could not start the review.";
@@ -786,51 +761,28 @@ export function QuickSearchPanel(_props: PanelProps) {
         />
       ) : null}
 
-      {menu
-        ? createPortal(
-            <div
-              className={styles.contextMenu}
-              role="menu"
-              data-quick-search-menu
-              style={{ left: menu.x, top: menu.y }}
-            >
-              <button
-                type="button"
-                role="menuitem"
-                className={styles.contextMenuItem}
-                onClick={() => {
-                  setMenu(null);
-                  void reviewSelection("standard");
-                }}
-              >
-                Review now (standard)
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className={styles.contextMenuItem}
-                onClick={() => {
-                  setMenu(null);
-                  void reviewSelection("forced");
-                }}
-              >
-                Forced review
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className={styles.contextMenuItem}
-                onClick={() => {
-                  setMenu(null);
-                  void reviewSelection("cram");
-                }}
-              >
-                Cram (practice)
-              </button>
-            </div>,
-            document.body,
-          )
-        : null}
+      {menu ? (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          label="Quick Search actions"
+          testId="quick-search-menu"
+          container={panelRef.current}
+          onClose={(reason?: ContextMenuCloseReason) => {
+            setMenu(null);
+            if (reason === "escape") {
+              menuTriggerRef.current?.focus({ preventScroll: true });
+            }
+          }}
+          items={[
+            reviewContextMenuItem({
+              testId: "quick-search-review",
+              disabled: busy || (selectedIds.size === 0 && activeIndex < 0),
+              onSelect: (mode) => void reviewSelection(mode),
+            }),
+          ]}
+        />
+      ) : null}
     </section>
   );
 }

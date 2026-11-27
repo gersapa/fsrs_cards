@@ -111,9 +111,7 @@ describe("browse row menu model", () => {
 
   it("builds the main sections in order", () => {
     expect(ids(buildRowMenuItems("main", context()))).toEqual([
-      "review",
-      "review-forced",
-      "review-cram",
+      "review-menu",
       "edit",
       "edit-notes",
       "change-note-type",
@@ -162,27 +160,37 @@ describe("browse row menu model", () => {
     expect(lookup.get("change-note-type")).toMatchObject({ disabled: false });
   });
 
-  it("offers Review set now as the first action of a selection", () => {
+  it("offers one Review submenu as the first action of a selection", () => {
     const lookup = byId(buildRowMenuItems("main", context({ cardCount: 3, noteCount: 2 })));
-    expect(lookup.get("review")).toMatchObject({
-      label: "Review now (standard)",
+    expect(lookup.get("review-menu")).toMatchObject({
+      label: "Review",
+      disabled: false,
+      hasSubmenu: true,
+    });
+    const review = byId(buildRowMenuItems("review", context({ cardCount: 3 })));
+    expect([...review.keys()]).toEqual([
+      "review",
+      "review-forced",
+      "review-cram",
+      "back",
+    ]);
+    expect(review.get("review")).toMatchObject({
+      label: "Standard",
       disabled: false,
     });
-    expect(lookup.get("review-forced")).toMatchObject({
-      label: "Forced review",
-      disabled: false,
-    });
-    expect(lookup.get("review-cram")).toMatchObject({
+    expect(review.get("review-forced")).toMatchObject({ label: "Forced" });
+    expect(review.get("review-cram")).toMatchObject({
       label: "Cram (practice)",
-      disabled: false,
     });
     expect(
       byId(buildRowMenuItems("main", context({ cardCount: 0, noteCount: 0 }))).get(
-        "review",
+        "review-menu",
       ),
     ).toMatchObject({ disabled: true });
     expect(
-      byId(buildRowMenuItems("main", context({ busy: true }))).get("review"),
+      byId(buildRowMenuItems("main", context({ busy: true }))).get(
+        "review-menu",
+      ),
     ).toMatchObject({ disabled: true });
   });
 
@@ -268,9 +276,9 @@ describe("browse row menu model", () => {
   it("skips separators and disabled items when moving menu focus", () => {
     const items = buildRowMenuItems("main", context());
     const first = firstEnabledMenuIndex(items);
-    expect(items[first]).toMatchObject({ id: "review" });
+    expect(items[first]).toMatchObject({ id: "review-menu" });
     expect(items[nextEnabledMenuIndex(items, first, 1)]).toMatchObject({
-      id: "review-forced",
+      id: "edit",
     });
     // Edit in Notes panel is disabled for two notes; bulk Change Note Type is
     // enabled, so focus lands there before Suspend.

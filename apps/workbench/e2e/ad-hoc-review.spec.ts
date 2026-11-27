@@ -35,10 +35,9 @@ test("ad-hoc review leaves a running session active", async ({
     const row = browse.locator("tbody tr").first();
     await row.click();
     await row.click({ button: "right" });
-    await page
-      .getByRole("menu", { name: "Card actions" })
-      .getByRole("menuitem", { name: "Review now (standard)" })
-      .click();
+    const menu = page.getByRole("menu", { name: "Card actions" });
+    await menu.getByRole("menuitem", { name: "Review" }).click();
+    await menu.getByRole("menuitem", { name: "Standard" }).click();
 
     const review = page.getByTestId("review-panel");
     await expect(review.getByTestId("review-adhoc-mode")).toContainText(
@@ -70,10 +69,9 @@ test("Cram schedules the first grade and repeats as practice", async ({
     const browse = await openDeckInBrowse(page, deck);
     const row = browse.locator("tbody tr").first();
     await row.click({ button: "right" });
-    await page
-      .getByRole("menu", { name: "Card actions" })
-      .getByRole("menuitem", { name: "Cram (practice)" })
-      .click();
+    const menu = page.getByRole("menu", { name: "Card actions" });
+    await menu.getByRole("menuitem", { name: "Review" }).click();
+    await menu.getByRole("menuitem", { name: "Cram (practice)" }).click();
 
     const review = page.getByTestId("review-panel");
     await expect(review.getByTestId("review-adhoc-mode")).toContainText("Cram");

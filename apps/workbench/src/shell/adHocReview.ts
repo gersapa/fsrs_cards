@@ -18,6 +18,92 @@ export interface AdHocReviewRequest {
   scope: AdHocReviewScope;
 }
 
+export interface AdHocReviewModeInfo {
+  mode: AdHocReviewMode;
+  label: string;
+  hint: string;
+  description: string;
+}
+
+/** The three modes in display order, shared by every Review menu. */
+export const AD_HOC_REVIEW_MODE_INFOS: readonly AdHocReviewModeInfo[] = [
+  {
+    mode: "standard",
+    label: "Standard",
+    hint: "due cards",
+    description: "Reviews the set's due cards within the normal daily limits.",
+  },
+  {
+    mode: "forced",
+    label: "Forced",
+    hint: "no limits",
+    description:
+      "Adds all new and learning cards not reviewed today plus due reviews, and bypasses the daily limits.",
+  },
+  {
+    mode: "cram",
+    label: "Cram (practice)",
+    hint: "practice",
+    description:
+      "Reviews every active card in the set; only the first grade per card each study day changes the schedule.",
+  },
+];
+
+/** A node-only queue scope: one grammar query, no current search or pin. */
+export function adHocQueryScope(
+  query: string,
+  rsd: AdHocReviewScope["rsd"] = null,
+): AdHocReviewScope {
+  return {
+    deck_ids: [],
+    include_subdecks: false,
+    tag: null,
+    group_id: null,
+    card_ids: [],
+    include_new: true,
+    query,
+    rsd,
+  };
+}
+
+/** A selection scope: explicit cards, optionally narrowed by the active RSD. */
+export function adHocCardScope(
+  cardIds: readonly string[],
+  rsd: AdHocReviewScope["rsd"] = null,
+): AdHocReviewScope {
+  return {
+    deck_ids: [],
+    include_subdecks: false,
+    tag: null,
+    group_id: null,
+    card_ids: [...cardIds],
+    include_new: true,
+    query: null,
+    rsd,
+  };
+}
+
+export function adHocReviewRequest(
+  mode: AdHocReviewMode,
+  label: string,
+  scope: AdHocReviewScope,
+): AdHocReviewRequest {
+  return { mode, label, scope };
+}
+
+/**
+ * Store the request for a Review panel that is not mounted yet, then emit it.
+ * The caller keeps the literal `review.adHocRequested` emission so the static
+ * no-session call-site test still sees it.
+ */
+export function startAdHocReview(
+  request: AdHocReviewRequest,
+  emit: (request: AdHocReviewRequest) => void,
+): void {
+  setPendingAdHocReview(request);
+  emit(request);
+}
+
 export function reviewQueueBody(
   request: AdHocReviewRequest,
 ): ReviewQueueRequest {

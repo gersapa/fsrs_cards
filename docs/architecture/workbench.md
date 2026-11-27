@@ -500,10 +500,15 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   arrow browsing does not remount it per key, and a modifier-click never starts a drag.
   Right-click opens a portaled, viewport-clamped row menu whose roving focus supports
   arrows, Enter, Left/Right, and Escape, restoring focus to the row on Escape or an
-  in-browser action (ADR 0066). Its first entries are **Review now (standard)**,
-  **Forced review**, and **Cram (practice)**; they emit `review.adHocRequested` with the
-  selected card ids (or the effective match query and RSD condition) and never call
-  `POST /v1/sessions` (ADR 0204). Suspended and buried cards are skipped by the backend.
+  in-browser action (ADR 0066). Its first entry is a **Review** submenu with
+  **Standard**, **Forced**, and **Cram (practice)**; it emits `review.adHocRequested` with
+  the selected card ids (or the effective match query and RSD condition) and never calls
+  `POST /v1/sessions` (ADR 0204). The Browser Cards menu and Quick Search use the same
+  submenu. Every Browser filter-tree row — Saved Searches, Today, Flags, Card State,
+  Decks, Note Types, Tags — also opens the shared `ContextMenu` Review submenu; it uses
+  only that row's set (deck ids or the facet query, plus a saved search's stored RSD, never
+  the current search/pin/RSD) and disables suspended/buried state rows. Suspended and
+  buried cards are skipped by the backend.
   The action
   bar and row menu edit, suspend/
   unsuspend, bury, flag, set note importance (all sibling cards inherit) or set card
@@ -1229,9 +1234,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - `review.scopeRequested` — Study Now asked the Review panel to show a deck-scoped stream;
   the shell stores the scope and focuses Review. `review.requested` resets the scope to all
   decks.
-- `review.adHocRequested` — a Browser/Quick Search/query Study Now action asked for a
-  sessionless Standard, Forced, or Cram queue; the shell focuses Review and the panel
-  applies the request without touching the running set (ADR 0204).
+- `review.adHocRequested` — a Browser row, Browser filter-tree row, Quick Search, or query
+  Study Now action asked for a sessionless Standard, Forced, or Cram queue; the shell
+  focuses Review and the panel applies the request without touching the running set
+  (ADR 0204).
 - `library.changed` — an import or library refresh changed content; panels and the deck
   tree refresh.
 - `decks.changed` — a deck was created or updated; the deck tree refreshes.

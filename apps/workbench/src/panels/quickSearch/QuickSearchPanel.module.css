@@ -140,38 +140,6 @@
   border-radius: var(--radius-sm);
 }
 
-.contextMenu {
-  position: fixed;
-  z-index: 80;
-  min-width: 130px;
-  padding: 4px;
-  background: var(--surface-2);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-overlay);
-}
-
-.contextMenuItem {
-  display: block;
-  width: 100%;
-  padding: 5px 8px;
-  font: inherit;
-  font-size: 12px;
-  color: var(--text-secondary);
-  text-align: left;
-  cursor: pointer;
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-sm);
-}
-
-.contextMenuItem:hover,
-.contextMenuItem:focus-visible {
-  color: var(--text-primary);
-  background: var(--surface-3);
-  outline: none;
-}
-
 /* Floating card-front thumbnail (portaled). */
 .preview {
   position: fixed;

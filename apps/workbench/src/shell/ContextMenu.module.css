@@ -38,6 +38,17 @@
   cursor: default;
 }
 
+.itemWithSubmenu {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.submenuArrow {
+  color: var(--text-muted);
+}
+
 .danger {
   color: var(--danger);
 }

@@ -133,8 +133,18 @@ export function BrowseRowMenu({
       setView("main");
       return;
     }
-    if (item.id === "flags" || item.id === "export") {
-      setView(item.id === "flags" ? "flags" : "export");
+    if (
+      item.id === "flags" ||
+      item.id === "export" ||
+      item.id === "review-menu"
+    ) {
+      setView(
+        item.id === "flags"
+          ? "flags"
+          : item.id === "export"
+            ? "export"
+            : "review",
+      );
       return;
     }
     onAction(item.id, view);

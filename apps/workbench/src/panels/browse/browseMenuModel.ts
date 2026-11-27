@@ -6,6 +6,7 @@
  * the menu component renders the result and BrowsePanel runs the actions.
  */
 
+import { AD_HOC_REVIEW_MODE_INFOS } from "../../shell/adHocReview";
 import {
   BROWSE_COLUMNS,
   FLAG_LABELS,
@@ -33,7 +34,8 @@ export type BrowseSubmenuId =
   | "export"
   | "flags"
   | "importance"
-  | "retention";
+  | "retention"
+  | "review";
 
 export type BrowseMenuActionId =
   | "undo"
@@ -94,6 +96,7 @@ export type BrowseMenuActionId =
   | "export-notes-table"
   | "export-cards-table"
   | "notes-delete"
+  | "review"
   | "review-set"
   | "review-set-forced"
   | "review-set-cram"
@@ -491,13 +494,8 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
       label: BROWSE_MENU_LABELS.cards,
       entries: [
         heading(counts(context)),
-        item("review-set", "Review Set Now (standard)", {
-          disabled: !idle || cards === 0,
-        }),
-        item("review-set-forced", "Forced Review (all new + learning)", {
-          disabled: !idle || cards === 0,
-        }),
-        item("review-set-cram", "Cram (practice)", {
+        item("review", "Review", {
+          submenu: "review",
           disabled: !idle || cards === 0,
         }),
         separator,
@@ -635,11 +633,25 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
   ];
 }
 
+const REVIEW_ACTION_BY_MODE = {
+  standard: "review-set",
+  forced: "review-set-forced",
+  cram: "review-set-cram",
+} as const;
+
 export function buildSubmenuEntries(
   submenu: BrowseSubmenuId,
   context: BrowseMenuContext,
 ): BrowseMenuEntry[] {
   switch (submenu) {
+    case "review":
+      return AD_HOC_REVIEW_MODE_INFOS.map((info) =>
+        item(REVIEW_ACTION_BY_MODE[info.mode], info.label, {
+          disabled: context.busy || context.cardCount === 0,
+          hint: info.hint,
+          description: info.description,
+        }),
+      );
     case "saved":
       return context.savedSearches.length === 0
         ? [heading("No saved searches yet")]

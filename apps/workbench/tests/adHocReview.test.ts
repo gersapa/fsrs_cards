@@ -6,11 +6,17 @@ import type { ReviewStreamOut } from "@fsrs-cards/api-client";
 import { describe, expect, it } from "vitest";
 
 import {
+  AD_HOC_REVIEW_MODE_INFOS,
+  adHocCardScope,
+  adHocQueryScope,
+  adHocReviewRequest,
   reviewLoadSource,
   reviewQueueBody,
   shouldReturnToSession,
+  startAdHocReview,
   streamWithoutCard,
   streamWithoutCards,
+  takePendingAdHocReview,
   type AdHocReviewRequest,
   type AdHocReviewScope,
 } from "../src/shell/adHocReview";
@@ -66,6 +72,55 @@ describe("ad-hoc review helpers", () => {
     expect(shouldReturnToSession(request("standard"), 1, true, true)).toBe(false);
     expect(shouldReturnToSession(request("standard"), 0, false, true)).toBe(false);
     expect(shouldReturnToSession(request("standard"), 0, true, false)).toBe(false);
+  });
+
+  it("defines the three modes in display order", () => {
+    expect(AD_HOC_REVIEW_MODE_INFOS.map((info) => info.mode)).toEqual([
+      "standard",
+      "forced",
+      "cram",
+    ]);
+    expect(AD_HOC_REVIEW_MODE_INFOS.map((info) => info.label)).toEqual([
+      "Standard",
+      "Forced",
+      "Cram (practice)",
+    ]);
+    for (const info of AD_HOC_REVIEW_MODE_INFOS) {
+      expect(info.hint).not.toBe("");
+      expect(info.description).not.toBe("");
+    }
+  });
+
+  it("builds node-only query and card scopes", () => {
+    expect(adHocQueryScope("tag:geo")).toEqual({
+      deck_ids: [],
+      include_subdecks: false,
+      tag: null,
+      group_id: null,
+      card_ids: [],
+      include_new: true,
+      query: "tag:geo",
+      rsd: null,
+    });
+    expect(adHocCardScope(["a", "b"])).toMatchObject({
+      card_ids: ["a", "b"],
+      query: null,
+      include_new: true,
+    });
+  });
+
+  it("stores the pending request before emitting it", () => {
+    const order: string[] = [];
+    const built = adHocReviewRequest(
+      "forced",
+      "Deck: Anatomy",
+      adHocQueryScope("deck:Anatomy"),
+    );
+    startAdHocReview(built, (payload) => {
+      order.push(takePendingAdHocReview() === payload ? "pending" : "missing");
+      order.push("emit");
+    });
+    expect(order).toEqual(["pending", "emit"]);
   });
 
   it("removes graded cards and recomputes the counts", () => {
