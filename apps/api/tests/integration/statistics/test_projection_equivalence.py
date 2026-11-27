@@ -233,6 +233,14 @@ class _RawStatisticsRepository:
             )
         )
 
+    def list_deleted_review_buckets(
+        self,
+        user_id: object,
+        *,
+        since_day: date | None = None,
+    ) -> tuple[object, ...]:
+        return ()
+
     def list_deleted_review_logs(
         self,
         user_id: object,
@@ -370,6 +378,9 @@ def test_soft_deleted_history_is_subtracted_from_the_projection(
     deleted = repository.list_deleted_review_logs(user)
     assert len(deleted) == 1
     assert deleted[0].card_id == UUID(second["cards"][0]["card_id"])
+    assert repository.list_deleted_review_buckets(user) == (
+        group_logs_into_buckets(deleted)
+    )
 
     _assert_effective_buckets_match(context, user)
     _assert_service_output_matches(context, user)

@@ -79,7 +79,13 @@ launcher-routed root scripts, and `scripts/smoke_dev_stacks.py`. The smoke test 
 two concurrent API/workbench stacks and both became ready (ports 59303/59304 and
 59314/59315, 8.4 s). The launcher allocates every port by binding to 0 and retries on a
 lost bind. Stale processes were **not** stopped; that step needs confirmation because a
-desktop window may be open.
+desktop window may be open. A real `pnpm desktop:dev` launch was verified: the launcher
+starts an API on an allocated port, points the Vite proxy at it, and the **FSRS Cards**
+window loaded and made successful API calls. The launch also exposed and fixed a missing
+`WORKBENCH_API_TARGET` in desktop mode. Launcher children are now in a kill-on-close job
+object, so a hard-killed launcher reaps them, and `pnpm dev:clean` /
+`python scripts/dev_launcher.py doctor --clean` stops only verified repository processes
+and removes stale state.
 
 ## Slice 3 — hosted multi-account review (D-35)
 

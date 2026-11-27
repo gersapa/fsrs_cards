@@ -66,27 +66,133 @@ def uv_cmd(*args: str) -> list[str]:
 def stop_process_tree(proc: subprocess.Popen[bytes] | subprocess.Popen[str]) -> None:
     if proc.poll() is not None:
         return
-    if os.name == "nt":
-        try:
-            subprocess.run(
-                ["taskkill", "/pid", str(proc.pid), "/T", "/F"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-            )
-        except OSError:
-            proc.kill()
-    else:
-        try:
+    if os.name != "nt":
+        with contextlib.suppress(OSError, AttributeError):
             os.killpg(os.getpgid(proc.pid), 15)  # type: ignore[attr-defined]
-        except (OSError, AttributeError):
-            proc.kill()
+    else:
+        stop_pid_tree(proc.pid)
     try:
         proc.wait(timeout=10)
     except subprocess.TimeoutExpired:
         proc.kill()
         with contextlib.suppress(subprocess.TimeoutExpired):
             proc.wait(timeout=5)
+
+
+def stop_pid_tree(pid: int) -> None:
+    """Stop a verified process and its descendants."""
+    if pid <= 0:
+        return
+    if os.name == "nt":
+        with contextlib.suppress(OSError):
+            subprocess.run(
+                ["taskkill", "/pid", str(pid), "/T", "/F"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+        return
+    with contextlib.suppress(OSError):
+        os.kill(pid, 15)
+
+
+_JOB_HANDLE: int | None = None
+
+
+def _kernel32():
+    import ctypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateJobObjectW.restype = ctypes.c_void_p
+    kernel.CreateJobObjectW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
+    kernel.SetInformationJobObject.restype = ctypes.c_int
+    kernel.SetInformationJobObject.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+    ]
+    kernel.AssignProcessToJobObject.restype = ctypes.c_int
+    kernel.AssignProcessToJobObject.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+    ]
+    return kernel
+
+
+def _job_handle() -> int | None:
+    """A kill-on-close job so hard-killing the launcher reaps its children."""
+    global _JOB_HANDLE
+    if os.name != "nt":
+        return None
+    if _JOB_HANDLE is not None:
+        return _JOB_HANDLE
+    import ctypes
+
+    class IoCounters(ctypes.Structure):
+        _fields_ = [
+            ("ReadOperationCount", ctypes.c_ulonglong),
+            ("WriteOperationCount", ctypes.c_ulonglong),
+            ("OtherOperationCount", ctypes.c_ulonglong),
+            ("ReadTransferCount", ctypes.c_ulonglong),
+            ("WriteTransferCount", ctypes.c_ulonglong),
+            ("OtherTransferCount", ctypes.c_ulonglong),
+        ]
+
+    class BasicLimits(ctypes.Structure):
+        _fields_ = [
+            ("PerProcessUserTimeLimit", ctypes.c_int64),
+            ("PerJobUserTimeLimit", ctypes.c_int64),
+            ("LimitFlags", ctypes.c_uint32),
+            ("MinimumWorkingSetSize", ctypes.c_size_t),
+            ("MaximumWorkingSetSize", ctypes.c_size_t),
+            ("ActiveProcessLimit", ctypes.c_uint32),
+            ("Affinity", ctypes.c_size_t),
+            ("PriorityClass", ctypes.c_uint32),
+            ("SchedulingClass", ctypes.c_uint32),
+        ]
+
+    class ExtendedLimits(ctypes.Structure):
+        _fields_ = [
+            ("BasicLimitInformation", BasicLimits),
+            ("IoInfo", IoCounters),
+            ("ProcessMemoryLimit", ctypes.c_size_t),
+            ("JobMemoryLimit", ctypes.c_size_t),
+            ("PeakProcessMemoryUsed", ctypes.c_size_t),
+            ("PeakJobMemoryUsed", ctypes.c_size_t),
+        ]
+
+    kernel = _kernel32()
+    handle = kernel.CreateJobObjectW(None, None)
+    if not handle:
+        return None
+    info = ExtendedLimits()
+    # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    info.BasicLimitInformation.LimitFlags = 0x2000
+    ok = kernel.SetInformationJobObject(
+        handle,
+        9,  # JobObjectExtendedLimitInformation
+        ctypes.byref(info),
+        ctypes.sizeof(info),
+    )
+    if not ok:
+        kernel.CloseHandle(handle)
+        return None
+    _JOB_HANDLE = int(handle)
+    return _JOB_HANDLE
+
+
+def _assign_to_job(proc: subprocess.Popen[str]) -> None:
+    if os.name != "nt":
+        return
+    handle = _job_handle()
+    if handle is None:
+        return
+    raw = getattr(proc, "_handle", None)
+    if raw is None:
+        return
+    with contextlib.suppress(Exception):
+        _kernel32().AssignProcessToJobObject(handle, raw)
 
 
 def spawn(
@@ -121,6 +227,7 @@ def spawn(
         text=True,
         **kwargs,  # type: ignore[arg-type]
     )
+    _assign_to_job(proc)
     if log_file is not None:
         # The child inherited the descriptor; the parent copy can close.
         log_file.close()
@@ -388,7 +495,7 @@ def load_state() -> list[dict[str, object]]:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if isinstance(data, dict):
+        if isinstance(data, dict) and isinstance(data.get("kind"), str):
             data["_file"] = str(path)
             states.append(data)
     return states

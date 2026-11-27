@@ -48,6 +48,7 @@ from dev_support import (
     process_name,
     run_checked,
     spawn,
+    stop_pid_tree,
     stop_process_tree,
     uv_cmd,
     wait_for_http,
@@ -264,7 +265,10 @@ def mode_stack(args: argparse.Namespace) -> int:
 
 
 def mode_desktop(args: argparse.Namespace) -> int:
-    port = free_port()
+    migrate()
+    api_proc, api_port = start_api(log_dir=args.log_dir)
+    api_origin = f"http://127.0.0.1:{api_port}"
+    port = free_port({api_port})
     target = cargo_target_dir(shared=args.shared_target)
     config_path = STATE_DIR / f"tauri-dev-{port}.json"
     STATE_DIR.mkdir(parents=True, exist_ok=True)
@@ -284,6 +288,7 @@ def mode_desktop(args: argparse.Namespace) -> int:
     )
     environment = {
         "WORKBENCH_PORT": str(port),
+        "WORKBENCH_API_TARGET": api_origin,
         "WORKBENCH_CACHE_DIR": str(STATE_DIR / "vite-cache" / f"desktop-{port}"),
         "FSRS_DEV_CORS_ORIGIN": origin,
         "CARGO_TARGET_DIR": str(target),
@@ -297,20 +302,26 @@ def mode_desktop(args: argparse.Namespace) -> int:
         "--config",
         str(config_path),
     )
-    log(f"Vite {origin}; Tauri config override {config_path}")
+    log(f"API {api_origin}; Vite {origin}; Tauri config override {config_path}")
     log(f"Cargo target {target}")
 
     def run() -> int:
         proc = spawn(command, cwd=ROOT, env=environment)
         try:
-            return _wait_until_exit([proc])
+            return _wait_until_exit([proc, api_proc])
         finally:
             stop_process_tree(proc)
+            stop_process_tree(api_proc)
 
-    if args.shared_target:
-        with BuildLock(target):
-            return run()
-    return run()
+    try:
+        if args.shared_target:
+            with BuildLock(target):
+                return run()
+        return run()
+    except BaseException:
+        if not args.shared_target:
+            stop_process_tree(api_proc)
+        raise
 
 
 def mode_hosted_e2e(args: argparse.Namespace) -> int:
@@ -363,7 +374,139 @@ def _cargo_processes() -> list[str]:
     return lines[:20]
 
 
-def mode_doctor(_args: argparse.Namespace) -> int:
+def _process_table() -> dict[int, tuple[int, str, str]]:
+    """Return {pid: (parent_pid, name, command_line)} for this machine."""
+    table: dict[int, tuple[int, str, str]] = {}
+    if os.name == "nt":
+        script = (
+            "Get-CimInstance Win32_Process | "
+            "ForEach-Object { \"$($_.ProcessId)`t$($_.ParentProcessId)`t"
+            "$($_.Name)`t$($_.CommandLine)\" }"
+        )
+        result = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", script],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        for line in result.stdout.splitlines():
+            parts = line.split("\t", 3)
+            if len(parts) != 4 or not parts[0].strip().isdigit():
+                continue
+            table[int(parts[0])] = (
+                int(parts[1]) if parts[1].strip().isdigit() else 0,
+                parts[2].strip(),
+                parts[3],
+            )
+    else:
+        result = subprocess.run(
+            ["ps", "-eo", "pid,ppid,comm,args"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        for line in result.stdout.splitlines()[1:]:
+            parts = line.split(maxsplit=3)
+            if len(parts) != 4 or not parts[0].isdigit():
+                continue
+            table[int(parts[0])] = (
+                int(parts[1]) if parts[1].isdigit() else 0,
+                parts[2],
+                parts[3],
+            )
+    return table
+
+
+def _repo_owned(command_line: str) -> bool:
+    text = command_line.lower()
+    return (
+        str(ROOT).lower() in text
+        or "fsrs_cards_api" in text
+        or "fsrs-cards/workbench" in text
+    )
+
+
+def _stopping_root(
+    pid: int, table: dict[int, tuple[int, str, str]]
+) -> int | None:
+    """Climb to the highest repo-owned ancestor so reloaders do not respawn."""
+    entry = table.get(pid)
+    if entry is None or not _repo_owned(entry[2]):
+        return None
+    root = pid
+    for _ in range(10):
+        parent = table.get(table[root][0])
+        if parent is None or not _repo_owned(parent[2]):
+            break
+        if parent[1].lower() in {"explorer.exe", "code.exe", "claude.exe"}:
+            break
+        root = table[root][0]
+    return root
+
+
+def _clean_processes(
+    states: list[dict[str, object]],
+    listeners: dict[int, int],
+    ports: set[int],
+    table: dict[int, tuple[int, str, str]],
+) -> int:
+    candidates: dict[int, str] = {}
+    dead_states: list[Path] = []
+    for state in states:
+        pids = [
+            state.get(key)
+            for key in ("pid", "api_pid", "web_pid")
+            if isinstance(state.get(key), int)
+        ]
+        if pids and not any(pid in table for pid in pids):
+            dead_states.append(Path(str(state.get("_file", ""))))
+        for key in ("pid", "api_pid", "web_pid"):
+            value = state.get(key)
+            if isinstance(value, int) and value in table:
+                candidates[value] = f"{state.get('kind')} session"
+    for path in dead_states:
+        if path.is_file():
+            print(f"  remove stale state {path.name}")
+            with contextlib.suppress(OSError):
+                path.unlink()
+    for port in ports:
+        pid = listeners.get(port)
+        if pid is not None:
+            candidates[pid] = f"listener on {port}"
+
+    stopped: list[int] = []
+    skipped: list[int] = []
+    for pid, reason in sorted(candidates.items()):
+        root = _stopping_root(pid, table)
+        if root is None:
+            skipped.append(pid)
+            continue
+        print(f"  stop {root} ({reason})")
+        stop_pid_tree(root)
+        stopped.append(root)
+
+    for path in sorted(STATE_DIR.glob("*.json")) if STATE_DIR.is_dir() else []:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict) or not isinstance(data.get("kind"), str):
+            continue
+        owned = any(
+            isinstance(data.get(key), int) and data[key] in stopped
+            for key in ("pid", "api_pid", "web_pid")
+        )
+        if owned:
+            with contextlib.suppress(OSError):
+                path.unlink()
+    print(
+        f"  cleaned {len(stopped)} process tree(s); "
+        f"skipped {len(skipped)} unverified process(es)"
+    )
+    return 0
+
+
+def mode_doctor(args: argparse.Namespace) -> int:
     print("== dev sessions ==")
     states = load_state()
     if not states:
@@ -420,6 +563,10 @@ def mode_doctor(_args: argparse.Namespace) -> int:
         print("  none")
     for line in processes:
         print(f"  {line}")
+
+    if args.clean:
+        print("\n== clean ==")
+        return _clean_processes(states, listeners, interesting, _process_table())
     return 0
 
 
@@ -444,6 +591,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="write child output to this directory instead of the console",
+    )
+    parser.add_argument(
+        "--clean",
+        action="store_true",
+        help="doctor: stop verified stale sessions and fixed-port holders",
     )
     return parser
 

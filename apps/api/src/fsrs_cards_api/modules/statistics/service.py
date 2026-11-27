@@ -218,16 +218,13 @@ class GraphicsStatisticsService:
             user_id,
             since_day=since_day,
         )
-        deleted_logs = self._repository.list_deleted_review_logs(
+        deleted = self._repository.list_deleted_review_buckets(
             user_id,
             since_day=since_day,
         )
-        if not deleted_logs:
+        if not deleted:
             return projection
-        return _subtract_buckets(
-            projection,
-            group_logs_into_buckets(deleted_logs),
-        )
+        return _subtract_buckets(projection, deleted)
 
     def overview(
         self,

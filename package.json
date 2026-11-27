@@ -13,6 +13,7 @@
     "api:dev": "python scripts/dev_launcher.py api",
     "dev:stack": "python scripts/dev_launcher.py stack",
     "dev:doctor": "python scripts/dev_launcher.py doctor",
+    "dev:clean": "python scripts/dev_launcher.py doctor --clean",
     "dev:smoke": "python scripts/smoke_dev_stacks.py",
     "api:test": "cd apps/api && uv run pytest",
     "api:lint": "cd apps/api && uv run ruff check .",

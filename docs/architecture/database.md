@@ -805,8 +805,9 @@ screens read exact aggregates instead of rescanning `review_logs`.
   retention, hourly, and answer-button sections read buckets. Deck- and
   query-scoped requests need per-card filtering and keep the raw-log path.
   Unscoped reads subtract the grouped history of content without an active
-  definition/note pair, so soft-deleted history stays excluded without a full
-  fallback.
+  definition/note pair; that complement is grouped in SQL, so a large Recycle
+  Bin returns one row per distinct dimension tuple rather than one row per
+  review.
 - **Rule version:** `users.statistics_rule_version` records the rule set the
   buckets were built with. When it differs from `STATISTICS_RULE_VERSION`
   (bumped whenever `elapsed_bucket`, `local_hour`, or the stored dimensions

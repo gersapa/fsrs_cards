@@ -38,8 +38,9 @@ every remaining item as Done, Pending, or Needs future attention.
 
 `pnpm ci:backend`, `pnpm ci:frontend`, docs generate/check, documentation and
 help tests, review and Overview E2E, both hosted auth specs, Alembic round-trip
-to `0062_statistics_rule_version`, and Tauri `cargo check`. D-22 (PostgreSQL)
-remains deferred.
+to `0062_statistics_rule_version`, Tauri `cargo check`, and a real `pnpm desktop:dev`
+launch that opened the app window and reached the API. D-22 (PostgreSQL) remains
+deferred.
 
 ## Decisions
 

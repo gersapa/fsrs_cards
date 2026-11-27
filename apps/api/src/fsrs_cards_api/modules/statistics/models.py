@@ -130,6 +130,13 @@ class StatisticsRepository(Protocol):
         until_day: date | None = None,
     ) -> Sequence[ReviewBucket]: ...
 
+    def list_deleted_review_buckets(
+        self,
+        user_id: UserId,
+        *,
+        since_day: date | None = None,
+    ) -> Sequence[ReviewBucket]: ...
+
     def list_deleted_review_logs(
         self,
         user_id: UserId,

@@ -7,9 +7,10 @@ from datetime import date
 from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
-from sqlalchemy import and_, select
+from sqlalchemy import Integer, and_, case, cast, func, select
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.sql.elements import ColumnElement
 
 from fsrs_cards_api.infrastructure.content.models import (
     card_definitions,
@@ -21,7 +22,14 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.review_order import (
     review_log_order,
     review_log_sort_key,
 )
-from fsrs_cards_api.modules.statistics.models import ReviewBucket, ReviewLogRecord
+from fsrs_cards_api.modules.statistics.models import (
+    ELAPSED_MATURE,
+    ELAPSED_SAME_DAY,
+    ELAPSED_YOUNG,
+    MATURE_THRESHOLD_DAYS,
+    ReviewBucket,
+    ReviewLogRecord,
+)
 
 from .models import statistics_review_buckets
 from .projections import STATISTICS_RULE_VERSION
@@ -186,36 +194,11 @@ class SqlStatisticsRepository:
 
         This is the complement of the active join used by an unscoped
         ``list_review_logs`` read: soft-deleted notes and definitions, plus any
-        legacy log without a definition. The projection counts every stored
-        log, so an unscoped caller subtracts these grouped buckets from it
-        instead of falling back to the raw path.
+        legacy log without a definition. Reports use the grouped variant
+        ``list_deleted_review_buckets``; this raw form stays for callers and
+        tests that need the individual records.
         """
-        active = (
-            select(1)
-            .select_from(
-                cards.join(
-                    card_definitions,
-                    and_(
-                        card_definitions.c.user_id == cards.c.user_id,
-                        card_definitions.c.fsrs_card_id == cards.c.card_id,
-                    ),
-                ).join(
-                    notes,
-                    and_(
-                        notes.c.user_id == card_definitions.c.user_id,
-                        notes.c.note_id == card_definitions.c.note_id,
-                    ),
-                )
-            )
-            .where(
-                cards.c.user_id == review_logs.c.user_id,
-                cards.c.card_id == review_logs.c.card_id,
-                card_definitions.c.deleted_at.is_(None),
-                notes.c.deleted_at.is_(None),
-            )
-            .correlate(review_logs)
-            .exists()
-        )
+        active = _active_review_log_exists()
         statement = select(
             review_logs.c.card_id,
             review_logs.c.rating,
@@ -238,6 +221,123 @@ class SqlStatisticsRepository:
             return tuple(
                 _record(row) for row in session.execute(statement).mappings()
             )
+
+    def list_deleted_review_buckets(
+        self,
+        user_id: UserId,
+        *,
+        since_day: date | None = None,
+    ) -> Sequence[ReviewBucket]:
+        """Group deleted history in SQL instead of loading every log.
+
+        Exact equivalent of grouping ``list_deleted_review_logs`` output: the
+        same active-definition complement and the same five projection
+        dimensions. A large Recycle Bin therefore returns one row per distinct
+        dimension tuple instead of one row per review.
+        """
+        active = _active_review_log_exists()
+        with self._session_factory() as session:
+            hour = _local_hour_expression(session.get_bind().dialect.name)
+            elapsed = case(
+                (
+                    review_logs.c.elapsed_study_days <= 0,
+                    ELAPSED_SAME_DAY,
+                ),
+                (
+                    review_logs.c.elapsed_study_days < MATURE_THRESHOLD_DAYS,
+                    ELAPSED_YOUNG,
+                ),
+                else_=ELAPSED_MATURE,
+            )
+            statement = (
+                select(
+                    review_logs.c.study_day,
+                    hour.label("local_hour"),
+                    review_logs.c.rating,
+                    review_logs.c.state_before,
+                    elapsed.label("elapsed_bucket"),
+                    func.count().label("review_count"),
+                    func.coalesce(
+                        func.sum(review_logs.c.duration_ms), 0
+                    ).label("duration_ms_sum"),
+                )
+                .where(
+                    review_logs.c.user_id == user_id,
+                    ~active,
+                )
+                .group_by(
+                    review_logs.c.study_day,
+                    hour,
+                    review_logs.c.rating,
+                    review_logs.c.state_before,
+                    elapsed,
+                )
+            )
+            if since_day is not None:
+                statement = statement.where(
+                    review_logs.c.study_day >= since_day
+                )
+            return tuple(
+                ReviewBucket(
+                    study_day=row["study_day"],
+                    hour=int(row["local_hour"]),
+                    rating=int(row["rating"]),
+                    state_before=int(row["state_before"]),
+                    elapsed_bucket=int(row["elapsed_bucket"]),
+                    count=int(row["review_count"]),
+                    duration_ms=int(row["duration_ms_sum"]),
+                )
+                for row in session.execute(statement).mappings()
+            )
+
+
+def _active_review_log_exists() -> ColumnElement[bool]:
+    """Correlated EXISTS for logs whose card still has an active content row."""
+    return (
+        select(1)
+        .select_from(
+            cards.join(
+                card_definitions,
+                and_(
+                    card_definitions.c.user_id == cards.c.user_id,
+                    card_definitions.c.fsrs_card_id == cards.c.card_id,
+                ),
+            ).join(
+                notes,
+                and_(
+                    notes.c.user_id == card_definitions.c.user_id,
+                    notes.c.note_id == card_definitions.c.note_id,
+                ),
+            )
+        )
+        .where(
+            cards.c.user_id == review_logs.c.user_id,
+            cards.c.card_id == review_logs.c.card_id,
+            card_definitions.c.deleted_at.is_(None),
+            notes.c.deleted_at.is_(None),
+        )
+        .correlate(review_logs)
+        .exists()
+    )
+
+
+def _local_hour_expression(dialect: str) -> ColumnElement[int]:
+    """Stored UTC timestamp plus the log's offset, as a 0-23 hour.
+
+    Mirrors ``local_hour`` in the statistics module. SQLite stores review times
+    as microseconds since the epoch; PostgreSQL stores a timestamptz.
+    """
+    offset_seconds = review_logs.c.utc_offset_minutes * 60
+    if dialect == "sqlite":
+        # Stored as microseconds; cast to a plain integer type so the
+        # arithmetic bind parameters do not inherit the timestamp type.
+        micros = cast(review_logs.c.review_time, Integer)
+        return cast(
+            (micros + offset_seconds * 1_000_000) / 3_600_000_000,
+            Integer,
+        ) % 24
+    seconds = func.extract("epoch", review_logs.c.review_time) + offset_seconds
+    return cast(func.floor(seconds / 3600), Integer) % 24
 
 
 def _record(row: RowMapping) -> ReviewLogRecord:
