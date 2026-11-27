@@ -54,6 +54,10 @@ export function CommandPalette({
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
+              // The focus trap restores focus to the trigger as this unmounts;
+              // without preventing the default action, the same Enter
+              // re-activates it and mounts a second empty palette.
+              event.preventDefault();
               run(filtered[0]);
             }
           }}
