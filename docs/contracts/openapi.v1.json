@@ -16642,6 +16642,24 @@
         "title": "StatsSummaryOut",
         "type": "object"
       },
+      "StorageKeyOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "version"
+        ],
+        "title": "StorageKeyOut",
+        "type": "object"
+      },
       "SubmitReviewOut": {
         "properties": {
           "card": {
@@ -18197,6 +18215,32 @@
           }
         },
         "summary": "Register",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/v1/auth/storage-key": {
+      "get": {
+        "operationId": "storage_key_v1_auth_storage_key_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageKeyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Storage Key",
         "tags": [
           "identity"
         ]

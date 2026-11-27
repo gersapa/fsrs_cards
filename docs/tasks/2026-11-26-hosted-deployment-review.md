@@ -22,6 +22,7 @@ date: "2026-11-26"
 | Hosted build has no usable bundled token | Passed — login is required; the session token only exists after sign-in |
 | Whole-library backup is unavailable in bearer mode | Passed — the maintenance endpoint reports `supported: false` |
 | Assistant/provider data is account-scoped | Passed — account B cannot read account A’s scoped key; A’s key returns after sign-in |
+| Scoped local data is sealed after sign-out | Passed — the plaintext key is gone and a versioned AES-GCM blob remains (ADR 0211) |
 | Legacy unscoped account keys are cleared on hosted sign-out | Passed |
 | Same-origin API access in the hosted E2E | Passed — the browser uses the workbench proxy, so the API is not exposed cross-origin |
 | Local-mode host/origin guard | Not applicable in bearer mode; covered by local-mode tests |
@@ -41,11 +42,11 @@ date: "2026-11-26"
 
 1. **App-level isolation passes.** Account data does not cross in the UI or through the
    API.
-2. **Physical browser storage retains scoped keys.** After A signs out, A’s scoped
-   localStorage keys remain under A’s prefix. B’s app does not read them, but someone with
-   browser devtools on a shared machine could. The legacy unscoped keys are already
-   purged. Purging scoped keys on sign-out would also delete A’s provider key and
-   assistant history, so this needs a product decision.
+2. **Physical browser storage is now sealed.** After A signs out, A’s scoped keys are
+   encrypted into one versioned AES-GCM blob and the plaintext is removed; signing back
+   in restores them (ADR 0211, D-40). Legacy unscoped keys are already purged. Hosted
+   deployments must set `STORAGE_KEY_SECRET`; without it the endpoint reports unavailable
+   and sign-out cannot seal local data.
 3. **CORS was verified by configuration, not a direct cross-origin browser probe.** The
    hosted E2E uses the same-origin workbench proxy; a deployment that points the browser
    directly at a different API origin should run a separate CORS probe.

@@ -157,7 +157,9 @@ Hosted users register with a unique normalized email and an Argon2id password
 user; logout revokes the current token. Login and registration are rate-limited in-process
 and return `429` with `Retry-After`. There is no email verification or email-based password
 reset; operators use `reset_password.py`. Local mode rejects login/register/logout and never
-shows the login screen. Hosted static hosting is a later deployment slice. See ADR 0023.
+shows the login screen. Hosted browsers seal account-scoped local data at sign-out with a
+server-derived per-account key (`STORAGE_KEY_SECRET`) and restore it after login
+(ADR 0211). Hosted static hosting is a later deployment slice. See ADR 0023.
 
 The desktop installer ships the Python backend as a PyInstaller one-dir resource. Rust
 launches it at `127.0.0.1:0`, reads the port from a stdout ready event, and exposes the base

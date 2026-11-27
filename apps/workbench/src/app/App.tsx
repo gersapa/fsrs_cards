@@ -20,6 +20,11 @@ import {
   migrateLegacyProfileStorage,
   setProfileStorageScope,
 } from "../shell/profileStorage";
+import {
+  clearHostedStorageKey,
+  sealHostedStorage,
+  unlockHostedStorage,
+} from "../shell/sealedStorage";
 import { resetOverviewScope } from "../shell/overviewScope";
 import { resetReviewScope } from "../shell/reviewScope";
 import type { PanelServices } from "../shell/types";
@@ -34,6 +39,19 @@ import { LoginScreen, type LoginValues } from "./LoginScreen";
 import { createPanelServices } from "./services";
 
 type Phase = "booting" | "profiles" | "locked" | "login" | "ready" | "error";
+
+async function unlockHostedAccount(
+  client: FsrsCardsClient,
+  userId: string,
+): Promise<void> {
+  try {
+    const stored = await client.getStorageKey();
+    await unlockHostedStorage(userId, stored.key);
+  } catch {
+    // No server key configured: the account still works, but sign-out cannot
+    // seal local data. The plaintext remains available for the next login.
+  }
+}
 
 interface AuthState {
   token: string | null;
@@ -60,12 +78,33 @@ export function App() {
   const [attempt, setAttempt] = useState(0);
   const configRef = useRef<AuthConfig | null>(null);
   const unauthorizedGuard = useRef(false);
+  const authRef = useRef<AuthState>(EMPTY_AUTH);
+  const servicesRef = useRef<PanelServices | null>(null);
+
+  useEffect(() => {
+    authRef.current = auth;
+  }, [auth]);
+
+  useEffect(() => {
+    servicesRef.current = services;
+  }, [services]);
 
   const handleUnauthorized = useCallback((): void => {
     if (unauthorizedGuard.current) {
       return;
     }
     unauthorizedGuard.current = true;
+    const user = authRef.current.user;
+    const client = servicesRef.current?.client;
+    if (user && !user.is_local && client) {
+      void (async () => {
+        if (!(await sealHostedStorage(user.user_id))) {
+          await unlockHostedAccount(client, user.user_id);
+          await sealHostedStorage(user.user_id);
+        }
+        clearHostedStorageKey();
+      })().catch(() => undefined);
+    }
     platform.setSessionToken(null);
     setProfileStorageScope(null, false);
     setServices(null);
@@ -213,18 +252,22 @@ export function App() {
           setProfileStorageScope(null, false);
         }
         setAuth({ token: selected.token, source: selected.source, user });
-        setServices(
-          createPanelServices(
-            { baseUrl: info.baseUrl, token: selected.token ?? undefined },
-            platform,
-            {
-              ...(selected.source === "session"
-                ? { onUnauthorized: handleUnauthorized }
-                : {}),
-              profilesManaged: info.profilesManaged ?? false,
-            },
-          ),
+        const panelServices = createPanelServices(
+          { baseUrl: info.baseUrl, token: selected.token ?? undefined },
+          platform,
+          {
+            ...(selected.source === "session"
+              ? { onUnauthorized: handleUnauthorized }
+              : {}),
+            profilesManaged: info.profilesManaged ?? false,
+          },
         );
+        if (!user.is_local) {
+          await unlockHostedAccount(panelServices.client, user.user_id);
+        } else {
+          clearHostedStorageKey();
+        }
+        setServices(panelServices);
         setPhase("ready");
       } catch (error) {
         if (cancelled) {
@@ -287,13 +330,21 @@ export function App() {
         source: "session",
         user: token.user,
       });
-      setServices(
-        createPanelServices(
-          { baseUrl: backend.baseUrl, token: token.access_token },
-          platform,
-          { onUnauthorized: handleUnauthorized },
-        ),
+      setProfileStorageScope(
+        token.user.is_local ? null : token.user.user_id,
+        !token.user.is_local,
       );
+      const panelServices = createPanelServices(
+        { baseUrl: backend.baseUrl, token: token.access_token },
+        platform,
+        { onUnauthorized: handleUnauthorized },
+      );
+      if (!token.user.is_local) {
+        await unlockHostedAccount(panelServices.client, token.user.user_id);
+      } else {
+        clearHostedStorageKey();
+      }
+      setServices(panelServices);
       setPhase("ready");
     } catch (error) {
       setLoginError(authErrorText(error));
@@ -305,6 +356,17 @@ export function App() {
   async function signOut(): Promise<void> {
     const client = services?.client;
     const hosted = auth.user !== null && !auth.user.is_local;
+    if (hosted && client && auth.user) {
+      // Fetch the key again while the token is still valid, then encrypt the
+      // account's local data before the session is cleared.
+      try {
+        await unlockHostedAccount(client, auth.user.user_id);
+        await sealHostedStorage(auth.user.user_id);
+      } catch {
+        // A sealing failure must not block sign-out; the plaintext fallback is
+        // documented for deployments without STORAGE_KEY_SECRET.
+      }
+    }
     if (client) {
       try {
         await client.logout();
@@ -316,6 +378,7 @@ export function App() {
     if (hosted) {
       clearUnscopedProfileStorage();
     }
+    clearHostedStorageKey();
     resetOverviewScope();
     resetReviewScope();
     setProfileStorageScope(null, false);

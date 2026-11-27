@@ -101,6 +101,7 @@ service is deferred.
 | `FSRS_EMBEDDING_CALIBRATE` | `1` (default; measure when the cache is missing/stale), `0` (use the cache or defaults without measuring), or `force` (re-measure now). |
 | `REGISTRATION_ENABLED` | `1` to allow self-service signup; code default is `0`. |
 | `AUTH_TOKEN_TTL_HOURS` | Login token lifetime (default 720). |
+| `STORAGE_KEY_SECRET` | 32+ random bytes used to derive each account’s browser-storage key. Without it, sign-out cannot seal local account data. |
 | `PASSWORD_MIN_LENGTH` | Minimum password length (default 12, minimum 8). |
 | `LOGIN_MAX_ATTEMPTS` / `LOGIN_WINDOW_MINUTES` | Login rate limit per IP and per IP+email (default 10 / 15). |
 | `REGISTER_MAX_ATTEMPTS` / `REGISTER_WINDOW_MINUTES` | Registration rate limit (default 5 / 60). |

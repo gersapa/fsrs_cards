@@ -153,7 +153,7 @@ def _known_revisions() -> set[str]:
     config = Config()
     config.set_main_option(
         "script_location",
-        str(Path(__file__).resolve().parents[2] / "migrations"),
+        str(migrations_dir()),
     )
     return {
         revision.revision

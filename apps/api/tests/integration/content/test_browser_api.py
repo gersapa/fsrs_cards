@@ -131,7 +131,9 @@ def test_tagexact_matches_only_the_exact_tag(client: TestClient) -> None:
     assert total("tagexact:heart::failure") == 1
 
 
-def test_browser_lists_one_row_per_card(client: TestClient) -> None:
+def test_browser_lists_one_row_per_card(
+    client: TestClient, context: AppContext
+) -> None:
     seeded = _seed(client)
     page = client.get("/v1/browser/cards").json()
     assert page["total"] == 3
@@ -165,8 +167,15 @@ def test_browser_lists_one_row_per_card(client: TestClient) -> None:
     assert basic["importance_breakdown"][0]["importance_value"] == 9.0
     assert basic["time_average_seconds"] is None
     assert basic["retrievability"] is None
-    assert basic["created_day"] == basic["created_at"][:10]
-    assert basic["updated_day"] == basic["updated_at"][:10]
+    calendar = context.content_service.get_settings(
+        context.local_profile_id()
+    ).calendar
+    assert basic["created_day"] == str(
+        calendar.study_day(datetime.fromisoformat(basic["created_at"]))
+    )
+    assert basic["updated_day"] == str(
+        calendar.study_day(datetime.fromisoformat(basic["updated_at"]))
+    )
     cloze = by_note[seeded["cloze"]["note_id"]]
     assert cloze["sort_field_name"] == "text"
     # Cloze's sort field is the cloze text, so the Answer column is Back Extra.

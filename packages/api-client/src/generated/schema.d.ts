@@ -294,6 +294,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/storage-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Storage Key */
+        get: operations["storage_key_v1_auth_storage_key_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/automation-tokens": {
         parameters: {
             query?: never;
@@ -9643,6 +9660,13 @@ export interface components {
             retention: components["schemas"]["fsrs_cards_api__modules__reviews__schemas__RetentionOut"];
             workload: components["schemas"]["WorkloadOut"];
         };
+        /** StorageKeyOut */
+        StorageKeyOut: {
+            /** Key */
+            key: string;
+            /** Version */
+            version: number;
+        };
         /** SubmitReviewOut */
         SubmitReviewOut: {
             card: components["schemas"]["ReviewCardOut"];
@@ -10438,6 +10462,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    storage_key_v1_auth_storage_key_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageKeyOut"];
                 };
             };
         };

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -49,6 +52,7 @@ class IdentitySettings:
     password_min_length: int
     login_policy: RateLimitPolicy
     register_policy: RateLimitPolicy
+    storage_key_secret: str | None = None
 
     def __post_init__(self) -> None:
         if self.auth_mode not in ("local", "bearer"):
@@ -79,6 +83,7 @@ class IdentitySettings:
                 )
                 * 60,
             ),
+            storage_key_secret=_env_storage_secret("STORAGE_KEY_SECRET"),
         )
 
 
@@ -119,8 +124,6 @@ class IdentityService:
         self._settings = settings
         self._limiter = limiter
 
-    # -- configuration -----------------------------------------------------
-
     def config(self) -> AuthConfig:
         login_enabled = self._settings.auth_mode == "bearer"
         return AuthConfig(
@@ -131,6 +134,22 @@ class IdentityService:
             ),
             password_min_length=self._settings.password_min_length,
         )
+
+    def storage_key(self, user_id: UserId) -> str | None:
+        """Per-account key for sealing browser storage; None when unconfigured.
+
+        Derived with HMAC-SHA256 so the server need not store a key per user.
+        The domain prefix keeps this derivation separate from token hashes.
+        """
+        secret = self._settings.storage_key_secret
+        if not secret:
+            return None
+        digest = hmac.new(
+            secret.encode("utf-8"),
+            f"browser-storage:{user_id}".encode("ascii"),
+            hashlib.sha256,
+        ).digest()
+        return base64.urlsafe_b64encode(digest).decode("ascii")
 
     # -- flows -------------------------------------------------------------
 
@@ -357,3 +376,12 @@ def _env_int(name: str, default: int, *, minimum: int) -> int:
     if parsed < minimum:
         raise ValueError(f"{name} must be at least {minimum}")
     return parsed
+
+
+def _env_storage_secret(name: str) -> str | None:
+    value = os.environ.get(name)
+    if not value:
+        return None
+    if len(value.encode("utf-8")) < 32:
+        raise ValueError(f"{name} must be at least 32 bytes")
+    return value

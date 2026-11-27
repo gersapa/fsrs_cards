@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from typing import Annotated, Literal, cast
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from fsrs_cards_api.modules.identity.schemas import (
     AuthConfigOut,
     AuthTokenOut,
     LoginSchema,
     RegisterSchema,
+    StorageKeyOut,
     UserOut,
 )
 from fsrs_cards_api.modules.identity.service import (
@@ -103,6 +104,22 @@ def login(
 @router.get("/me", response_model=UserOut)
 def me(user: CurrentUserDep, service: ServiceDep) -> UserOut:
     return _user_out(service.me(user))
+
+
+@router.get("/storage-key", response_model=StorageKeyOut)
+def storage_key(
+    user: CurrentUserDep,
+    service: ServiceDep,
+    response: Response,
+) -> StorageKeyOut:
+    response.headers["Cache-Control"] = "no-store"
+    key = service.storage_key(user)
+    if key is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="storage_key_unavailable",
+        )
+    return StorageKeyOut(key=key, version=1)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

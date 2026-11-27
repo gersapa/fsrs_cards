@@ -32,7 +32,8 @@ every remaining item as Done, Pending, or Needs future attention.
   are per worktree; Playwright ports are dynamic; a two-stack smoke test proves
   concurrent launches.
 - Hosted review: two-account isolation, token revocation, backup unavailability,
-  and scoped provider keys passed.
+  and scoped provider keys passed. Hosted sign-out seals account-scoped browser data
+  with a server-derived key and restores it on the next login (ADR 0211).
 
 ## Verification
 

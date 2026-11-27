@@ -266,6 +266,7 @@ export type FszcImportOptions = {
 export type AuthConfig = Schemas["AuthConfigOut"];
 export type AuthUser = Schemas["UserOut"];
 export type AuthToken = Schemas["AuthTokenOut"];
+export type StorageKey = Schemas["StorageKeyOut"];
 export type RegisterInput = Schemas["RegisterSchema"];
 export type LoginInput = Schemas["LoginSchema"];
 export type BackupOut = Schemas["BackupOut"];
@@ -464,6 +465,7 @@ export interface FsrsCardsClient {
   register(body: RegisterInput): Promise<AuthToken>;
   login(body: LoginInput): Promise<AuthToken>;
   me(): Promise<AuthUser>;
+  getStorageKey(): Promise<StorageKey>;
   logout(): Promise<void>;
 
   getProfileStatus(): Promise<ProfileStatusOut>;
@@ -1044,6 +1046,7 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     register: (body) => call<AuthToken>("/v1/auth/register", jsonBody("POST", body)),
     login: (body) => call<AuthToken>("/v1/auth/login", jsonBody("POST", body)),
     me: () => call<AuthUser>("/v1/auth/me"),
+    getStorageKey: () => call<StorageKey>("/v1/auth/storage-key"),
     logout: () => call<void>("/v1/auth/logout", { method: "POST" }),
 
     getProfileStatus: () => call<ProfileStatusOut>("/v1/profiles/status"),

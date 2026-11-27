@@ -186,7 +186,8 @@ Neither sibling repository was modified; both working trees were clean at the en
 | `pnpm docs:generate` / `pnpm docs:check` | Current |
 | Documentation and help architecture tests | 18 passed |
 | Review + Overview E2E | 29 passed |
-| Hosted auth E2E | 2 passed (single-account and two-account; allocated ports) |
+| Hosted auth E2E | 2 passed (single-account and two-account; allocated ports; sealing asserted) |
+| Storage-key and sealed storage | Identity 14 passed, workbench seal/unseal 2 passed, client contract 60 passed |
 | `pnpm ci:postgres` | Not run — `TEST_POSTGRES_URL` unset |
 | Alembic round-trip (upgrade → downgrade base → upgrade) | Passed; head `0062_statistics_rule_version`, schema 60 |
 | Statistics projection equivalence, migration 0061/0062 | Passed (stale-version fallback, rebuild stamp, 0062 round-trip) |
@@ -213,5 +214,6 @@ Every row is `Done`, `Pending`, or `Needs future attention`.
 | F-11 | PostgreSQL gate | Needs future attention | CI | Set `TEST_POSTGRES_URL` and run `pnpm ci:postgres` before a hosted release |
 | F-12 | Statistics lifecycle (D-36, D-37) | Done | app | One rebuild per purge; deleted history subtracted at read time; schema 60 adds `users.statistics_rule_version`, stale reads fall back to the raw log, and `scripts/recompute_statistics.py` rebuilds (ADR 0210) |
 | F-13 | Collision-proof dev tooling (D-39) | Done | app | Launcher allocates every port, Cargo targets are per worktree, Playwright ports are dynamic, two concurrent stacks passed `scripts/smoke_dev_stacks.py`, and a real `pnpm desktop:dev` launch opened the **FSRS Cards** window and reached the API; D-43 added job-object auto-reap, `doctor --clean`, and removed the 5.8 GB old target |
-| F-14 | Scoped browser keys after hosted sign-out | Pending | app | D-40 chose encrypted per-account local storage: seal scoped data on sign-out, drop the key, restore after login; implementation waits for the plan/go |
+| F-14 | Scoped browser keys after hosted sign-out | Done | app | D-40/ADR 0211: hosted sign-out seals scoped data into an AES-GCM blob with a server-derived key; sign-in restores it. Hosted auth E2E (2 specs), the seal/unseal unit test, the 1,292-test workbench suite, and the frontend build pass |
 | F-15 | Large-bin deleted-history subtraction | Done | app | D-41 measured 100,000 deleted logs at ~1.54 s added to Overview; D-42 grouped the deletion complement in SQL and cut it to ~86 ms (392 ms vs 307 ms) with identical buckets |
+| F-16 | Frozen desktop backend migration discovery | Done | app | `_known_revisions` now uses `migrations_dir()`, which finds `backend-dist/_internal/migrations`; desktop dev forces the Vite proxy instead of spawning a stale bundled backend (D-40 verification) |

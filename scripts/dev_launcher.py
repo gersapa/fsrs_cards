@@ -291,6 +291,7 @@ def mode_desktop(args: argparse.Namespace) -> int:
         "WORKBENCH_API_TARGET": api_origin,
         "WORKBENCH_CACHE_DIR": str(STATE_DIR / "vite-cache" / f"desktop-{port}"),
         "FSRS_DEV_CORS_ORIGIN": origin,
+        "FSRS_CARDS_SPAWN_BACKEND": "0",
         "CARGO_TARGET_DIR": str(target),
     }
     command = pnpm_cmd(
@@ -306,7 +307,12 @@ def mode_desktop(args: argparse.Namespace) -> int:
     log(f"Cargo target {target}")
 
     def run() -> int:
-        proc = spawn(command, cwd=ROOT, env=environment)
+        proc = spawn(
+            command,
+            cwd=ROOT,
+            env=environment,
+            unset=("FSRS_CARDS_API_URL", "FSRS_CARDS_API_TOKEN"),
+        )
         try:
             return _wait_until_exit([proc, api_proc])
         finally:

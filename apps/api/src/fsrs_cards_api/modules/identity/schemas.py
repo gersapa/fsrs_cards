@@ -39,3 +39,8 @@ class AuthConfigOut(BaseModel):
     login_enabled: bool
     registration_enabled: bool
     password_min_length: int
+
+
+class StorageKeyOut(BaseModel):
+    key: str
+    version: int

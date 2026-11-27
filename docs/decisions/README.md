@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0210."
+summary: "Index of every architecture decision record, numbered 0001–0211."
 status: "Active"
 date: "2026-11-26"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 210 accepted records, numbered 0001–0210; this page indexes every ADR.
+- **Status:** 211 accepted records, numbered 0001–0211; this page indexes every ADR.
 - **Date:** 2026-11-26
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -228,6 +228,7 @@ authority for its decision, status, and supersession history.
 | 0208 | [Promote the current note types to built-in formats](0208-promote-builtin-note-types.md) |
 | 0209 | [Exact precomputed statistics projections](0209-statistics-projections.md) |
 | 0210 | [Statistics projection rule version and recompute](0210-statistics-rule-version.md) |
+| 0211 | [Seal hosted browser storage on sign-out](0211-sealed-browser-storage.md) |
 
 ## Adding a decision
 

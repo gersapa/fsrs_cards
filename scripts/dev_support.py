@@ -200,10 +200,13 @@ def spawn(
     *,
     cwd: Path,
     env: dict[str, str] | None = None,
+    unset: tuple[str, ...] = (),
     log_path: Path | None = None,
 ) -> subprocess.Popen[str]:
     """Start a child that outlives a Ctrl+C handled by the launcher."""
     merged = os.environ.copy()
+    for name in unset:
+        merged.pop(name, None)
     if env:
         merged.update(env)
     kwargs: dict[str, object] = {}

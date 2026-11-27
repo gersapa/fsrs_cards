@@ -99,6 +99,22 @@ test("two hosted accounts cannot see each other's data", async ({
   );
 
   await signOut(page);
+  const plaintextAfterSignOut = await page.evaluate(
+    (key) => localStorage.getItem(key),
+    aKeyName,
+  );
+  expect(plaintextAfterSignOut).toBeNull();
+  const sealedA = await page.evaluate((prefix) => {
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (key !== null && key.startsWith(prefix)) {
+        return key;
+      }
+    }
+    return null;
+  }, `fsrs-cards.sealed.${meA.user_id}.`);
+  expect(sealedA).toBeTruthy();
+
   await register(page, emailB, "Account B");
   const tokenB = await token(page);
   expect(tokenB).not.toBe(tokenA);
@@ -130,7 +146,9 @@ test("two hosted accounts cannot see each other's data", async ({
     headers: headers(tokenA2),
   });
   expect(await aNotes.text()).toContain(secretFront);
-  expect(
-    await page.evaluate((key) => localStorage.getItem(key), aKeyName),
-  ).toBe("sk-a-secret");
+  await expect
+    .poll(() =>
+      page.evaluate((key) => localStorage.getItem(key), aKeyName),
+    )
+    .toBe("sk-a-secret");
 });

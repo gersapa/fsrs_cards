@@ -16,7 +16,8 @@ date: "2026-11-26"
   from the [audit ledger](2026-11-26-whole-repo-audit-ledger.md). Schema 59 added
   `statistics_review_buckets` (ADR 0209); schema 60 adds
   `users.statistics_rule_version`, makes stale projections read the exact raw log, and adds
-  `scripts/recompute_statistics.py` (ADR 0210). D-22 (PostgreSQL) remains deferred.
+  `scripts/recompute_statistics.py` (ADR 0210). Hosted sign-out seals account-scoped
+  browser data with a per-account key (ADR 0211). D-22 (PostgreSQL) remains deferred.
   Records: [decided-work plan](2026-11-26-audit-decided-work-plan.md),
   [performance plan](2026-11-26-post-audit-performance-plan.md),
   [follow-up plan](2026-11-26-post-audit-followup-plan.md), and

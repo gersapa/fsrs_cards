@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import base64
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from fsrs_core.kernel.ids import UserId
 from sqlalchemy import update
@@ -49,6 +51,7 @@ def _settings(
     login_max: int = 100,
     register_max: int = 100,
     min_length: int = 12,
+    storage_key_secret: str | None = None,
 ) -> IdentitySettings:
     return IdentitySettings(
         auth_mode=auth_mode,
@@ -57,6 +60,7 @@ def _settings(
         password_min_length=min_length,
         login_policy=RateLimitPolicy(login_max, 900),
         register_policy=RateLimitPolicy(register_max, 3600),
+        storage_key_secret=storage_key_secret,
     )
 
 
@@ -405,3 +409,57 @@ def test_password_reset_primitives_revoke_all_tokens(database_url: str) -> None:
         )
     finally:
         context.dispose()
+
+
+def test_storage_key_is_stable_and_account_scoped(database_url: str) -> None:
+    context, client, _clock = _client(
+        database_url,
+        settings=_settings(storage_key_secret="s" * 40),
+    )
+    try:
+        first = _register(client, "first@example.com")
+        second = _register(client, "second@example.com")
+        first_token = str(first["access_token"])
+        second_token = str(second["access_token"])
+
+        first_key = client.get(
+            "/v1/auth/storage-key", headers=_bearer(first_token)
+        )
+        assert first_key.status_code == 200, first_key.text
+        assert first_key.headers["cache-control"] == "no-store"
+        body = first_key.json()
+        assert body["version"] == 1
+        raw = base64.urlsafe_b64decode(body["key"])
+        assert len(raw) == 32
+        assert (
+            client.get("/v1/auth/storage-key", headers=_bearer(first_token)).json()[
+                "key"
+            ]
+            == body["key"]
+        )
+        second_body = client.get(
+            "/v1/auth/storage-key", headers=_bearer(second_token)
+        ).json()
+        assert second_body["key"] != body["key"]
+    finally:
+        context.dispose()
+
+
+def test_storage_key_is_unavailable_without_a_secret(database_url: str) -> None:
+    context, client, _clock = _client(database_url, settings=_settings())
+    try:
+        registered = _register(client)
+        token = str(registered["access_token"])
+        response = client.get("/v1/auth/storage-key", headers=_bearer(token))
+        assert response.status_code == 503
+        assert response.json()["error"]["message"] == "storage_key_unavailable"
+    finally:
+        context.dispose()
+
+
+def test_short_storage_secret_is_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("STORAGE_KEY_SECRET", "too-short")
+    with pytest.raises(ValueError, match="at least 32 bytes"):
+        IdentitySettings.from_env("bearer")

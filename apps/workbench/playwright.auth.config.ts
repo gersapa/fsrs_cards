@@ -42,6 +42,7 @@ export default defineConfig({
         APP_ENV: "test",
         PASSWORD_MIN_LENGTH: "12",
         AUTH_TOKEN_TTL_HOURS: "720",
+        STORAGE_KEY_SECRET: "e2e-storage-key-secret-0123456789abcdef",
       },
     },
     {

@@ -95,8 +95,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   device-level size-only keys. The first migrated `Default` profile receives the old
   unscoped values once; a new profile never inherits another person's assistant keys,
   conversations, or saved searches. A source-usage test allows raw `localStorage` only in
-  device-level modules and the storage seam. Hosted/browser mode keeps the unscoped
-  behavior.
+  device-level modules and the storage seam. Hosted/browser mode scopes keys by account
+  and seals them on sign-out with a server-derived per-account key (ADR 0211); local
+  desktop profiles remain unscoped.
 
 ## Panel catalog
 
