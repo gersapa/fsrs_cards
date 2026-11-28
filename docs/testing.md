@@ -40,9 +40,9 @@ date: "2026-11-12"
 
 ## Local gates
 
-The canonical gate commands live in [CLAUDE.md](../CLAUDE.md#commands). This page describes
-what those gates cover. The retrieval benchmark stays here because it is a testing tool, not
-a gate:
+The everyday gate commands are in [CLAUDE.md §Commands](../CLAUDE.md#commands); the full
+list is [below](#command-reference). This page describes what the gates cover. The retrieval
+benchmark stays here because it is a testing tool, not a gate:
 
 ```powershell
 cd apps/api; uv run python scripts/benchmark_retrieval.py --notes 10000 --queries 20
@@ -58,6 +58,57 @@ sidecar to log `boot_phase` JSON lines to its stderr (the Rust shell appends the
 --exe <frozen backend> --model-dir <model-dir> --repeats 5 --out <result.json>` measures
 launch-to-`ready` on a copy of a real profile, per phase, and nulls the copied backup
 destinations so it can never write to a real backup folder.
+
+## Command reference
+
+`CLAUDE.md` repeats the everyday subset for convenience; this section is the canonical full
+list.
+
+Backend, from `apps/api` (Python 3.11 pinned in `.python-version`, managed with `uv`):
+
+```powershell
+uv sync                                       # backend + both editable siblings
+uv sync --group build                         # add PyInstaller for the desktop backend
+uv run alembic upgrade head                   # create/upgrade data/library.sqlite
+uv run alembic downgrade base                 # migration round-trip (then upgrade again)
+uv run pytest                                 # full backend suite
+uv run pytest tests/test_health.py            # one file
+uv run ruff check .
+uv run mypy src
+uv run uvicorn fsrs_cards_api.main:app --reload --port 8000
+# hosted/PostgreSQL work, also from apps/api
+uv sync --extra postgres
+$env:TEST_POSTGRES_URL = "postgresql+psycopg://user:pass@127.0.0.1:5432/fsrs_cards_test"
+uv run pytest tests/integration/postgres
+python ../../scripts/prepare_deploy_context.py      # stage Docker build context
+docker compose -f ../../deploy/docker-compose.yml up --build -d
+```
+
+Root orchestration (`pnpm`; pnpm 10 is required because Node 26 does not bundle Corepack):
+
+```powershell
+pnpm install
+pnpm ci:backend         # local PR gate: ruff + mypy + pytest
+pnpm ci:frontend        # local PR gate: client/workbench typecheck + tests + build
+pnpm ci:postgres        # gated PostgreSQL suite; needs TEST_POSTGRES_URL
+pnpm api:dev            # alembic upgrade head, then uvicorn on 127.0.0.1:8000
+pnpm openapi:export     # write docs/contracts/openapi.v1.json
+pnpm client:generate    # openapi-typescript -> generated schema.d.ts
+pnpm client:typecheck
+pnpm client:test
+pnpm workbench:dev      # Vite on 127.0.0.1:5173, /api proxied to 8000
+pnpm workbench:test     # Vitest
+pnpm workbench:typecheck
+pnpm workbench:build
+pnpm workbench:e2e      # Playwright local-mode flows; install Chromium once
+pnpm workbench:e2e:auth # Playwright hosted register/login
+pnpm desktop:dev        # Tauri window (starts the workbench dev server; API first)
+pnpm desktop:check      # cargo check
+pnpm desktop:build      # tauri build --no-bundle (compile check only)
+pnpm desktop:backend:build  # PyInstaller one-dir backend
+pnpm desktop:smoke      # frozen backend: readiness, token, schema, shutdown
+pnpm desktop:bundle     # workbench + backend + unsigned per-user NSIS installer
+```
 
 ## Contract changes
 

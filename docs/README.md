@@ -37,7 +37,7 @@ authority.
 - [Software Development Lifecycle Governance](SDLC-GOVERNANCE.md) — Process authority: roles, slices, quality gates, evidence, change control, releases, and risk.
 - [Project Initialization Report](PROJECT-INITIALIZATION-REPORT.md) — FSRS Cards is a feature-complete v1, not a prototype. Slices 0–12 delivered content authoring, FSRS scheduling, every session mode with daily accounting,…
 - [Testing and Verification](testing.md) — Test layers, local gates, per-area expectations, E2E operations, and reporting.
-- [Slice Roadmap and Handoff](tasks/slice-roadmap.md) — Current work, delivery log, resume instructions, and verification commands for fsrs_cards.
+- [Slice Roadmap and Handoff](tasks/slice-roadmap.md) — Current work, resume instructions, planned slices, guardrails, and the link to the delivered-history archive.
 - [Workstream Ownership](tasks/ownership.md) — This document is the mechanism behind SDLC governance §15. A slice is the unit of delivery. A workstream is one session working one slice with declared owned…
 - [Delivered Slice Log](tasks/delivered-log.md) — Append-only delivery records for work delivered under the workstream policy.
 - [AI Assistant Capability Plan and Roadmap](tasks/ai-assistant-roadmap.md) — The assistant is a browser-local chat with a bounded tool loop. It is not a backend service, and it has no write path.
@@ -54,6 +54,7 @@ authority.
 - [Optimizer-side handoff for real fitting](tasks/optimizer-side-handoff.md) — Read-only sibling boundary, the missing license decision, optimizer CI and pin, the real-fitting acceptance checklist, owner decisions, and the app follow-up after SLICE-07B.
 - [Parallel delivery program report](tasks/parallel-delivery-program-report.md) — Status, problems, diagnostics, plan, results, benchmarks, hardware scaling, and a reusable playbook from the parallel-delivery program.
 - [RSD delivery plan](tasks/rsd-delivery-plan.md) — Executable slice plan for the RSD Browser column and derived scope filter, with ordered workstreams, file maps, gates, and handoff instructions.
+- [Slice Roadmap Archive](tasks/slice-roadmap-archive.md) — Delivered slices and historical program records moved out of the active slice roadmap.
 
 ## Architecture
 

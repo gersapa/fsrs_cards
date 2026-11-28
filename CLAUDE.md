@@ -13,14 +13,16 @@ The desktop UI is a VS Code-like React workbench shared with a future webapp; th
 FastAPI modular monolith over a portable SQLite library pair (PostgreSQL when hosted).
 
 This is a fresh repository: do not import or copy code from the sibling `learning-app`;
-reuse its proven patterns only. Current state and completed slices are tracked in the
-[roadmap](docs/tasks/slice-roadmap.md) and [delivery log](docs/tasks/delivered-log.md);
+reuse its proven patterns only. Current state is in the [roadmap](docs/tasks/slice-roadmap.md);
+completed slices are in the [delivery log](docs/tasks/delivered-log.md) and [archive](docs/tasks/slice-roadmap-archive.md);
 schema versions are in [Database](docs/architecture/database.md) and decisions in the [ADR index](docs/decisions/README.md).
 
 ## Read before you work
 
-Every substantial session reads this file, [docs/SDLC-GOVERNANCE.md](docs/SDLC-GOVERNANCE.md),
-[docs/tasks/ownership.md](docs/tasks/ownership.md), and [docs/tasks/slice-roadmap.md](docs/tasks/slice-roadmap.md). Then route by task:
+Read this file, then only the section that governs the task: the current-work section of
+the [roadmap](docs/tasks/slice-roadmap.md), the matching workstream in
+[Ownership](docs/tasks/ownership.md), and the relevant part of [SDLC governance](docs/SDLC-GOVERNANCE.md).
+Never load those documents end to end. Then route by task:
 
 | Task area | Read first | Key ADRs |
 |---|---|---|
@@ -76,84 +78,46 @@ and storage detail: [Scheduling](docs/architecture/scheduling.md),
 
 ## Sibling dependencies (read-only)
 
-From `apps/api`: `../../../Kuremo/fsrs-full` (`fsrs_core`) and
-`../../../fsrs-exam-optimizer` (`fsrs_exam_optimizer`). Reading list and boundaries:
+`fsrs-full` (`fsrs_core`) and `fsrs-exam-optimizer` are editable path dependencies from
+`apps/api`; never edit them. Paths and reading list:
 [Overview §Sibling library references](docs/architecture/overview.md).
 
 ## Commands
 
-Backend, from `apps/api` (Python 3.11 pinned in `.python-version`, managed with `uv`):
+Everyday loop, from `apps/api` (Python 3.11, managed with `uv`):
 
 ```powershell
-uv sync                                       # backend + both editable siblings
-uv sync --group build                         # add PyInstaller for the desktop backend
-uv run alembic upgrade head                   # create/upgrade data/library.sqlite
-uv run alembic downgrade base                 # migration round-trip (then upgrade again)
-uv run pytest                                 # full backend suite
-uv run pytest tests/test_health.py            # one file
+uv sync                                   # backend + both editable siblings
+uv run pytest                             # full backend suite
+uv run pytest tests/test_health.py        # one file
 uv run ruff check .
 uv run mypy src
 uv run uvicorn fsrs_cards_api.main:app --reload --port 8000
-# hosted/PostgreSQL work, also from apps/api
-uv sync --extra postgres
-$env:TEST_POSTGRES_URL = "postgresql+psycopg://user:pass@127.0.0.1:5432/fsrs_cards_test"
-uv run pytest tests/integration/postgres
-python ../../scripts/prepare_deploy_context.py      # stage Docker build context
-docker compose -f ../../deploy/docker-compose.yml up --build -d
 ```
 
-Root orchestration (`pnpm`; pnpm 10 is required because Node 26 does not bundle Corepack):
+From the repository root:
 
 ```powershell
 pnpm install
 pnpm ci:backend         # local PR gate: ruff + mypy + pytest
-pnpm ci:frontend        # local PR gate: client/workbench typecheck + tests + build
-pnpm ci:postgres        # gated PostgreSQL suite; needs TEST_POSTGRES_URL
+pnpm ci:frontend        # local PR gate: typecheck + tests + build
 pnpm api:dev            # alembic upgrade head, then uvicorn on 127.0.0.1:8000
-pnpm openapi:export     # write docs/contracts/openapi.v1.json
-pnpm client:generate    # openapi-typescript -> generated schema.d.ts
-pnpm client:typecheck
-pnpm client:test
 pnpm workbench:dev      # Vite on 127.0.0.1:5173, /api proxied to 8000
-pnpm workbench:test     # Vitest
-pnpm workbench:typecheck
-pnpm workbench:build
-pnpm workbench:e2e      # Playwright local-mode flows; install Chromium once
-pnpm workbench:e2e:auth # Playwright hosted register/login
-pnpm desktop:dev        # Tauri window (starts the workbench dev server; API first)
-pnpm desktop:check      # cargo check
-pnpm desktop:build      # tauri build --no-bundle (compile check only)
-pnpm desktop:backend:build  # PyInstaller one-dir backend
-pnpm desktop:smoke      # frozen backend: readiness, token, schema, shutdown
-pnpm desktop:bundle     # workbench + backend + unsigned per-user NSIS installer
 ```
+
+Full reference — migrations, PostgreSQL, deployment, E2E, desktop build/smoke/bundle:
+[Testing §Command reference](docs/testing.md#command-reference).
 
 Contract change order: edit the API → `pnpm openapi:export` → `pnpm client:generate` →
 `pnpm client:typecheck` → `pnpm client:test`. A backend test fails when the committed
-snapshot is stale. Never hand-edit `packages/api-client/src/generated/schema.d.ts`.
-Hosted environment variables, E2E ports, and Chromium installation are in
-[Testing](docs/testing.md) and [`deploy/README.md`](deploy/README.md).
+snapshot is stale; never hand-edit `generated/schema.d.ts`. Details:
+[Testing §Contract changes](docs/testing.md#contract-changes).
 
 ## Repository layout
 
 ```text
-apps/api/          FastAPI backend
-  src/fsrs_cards_api/  main.py, app_factory.py, desktop.py, composition.py
-    shared/            dependencies, error envelope, HTTPBearer principal
-    infrastructure/    database; fsrs_adapter; exam_optimizer; content/session/review/
-                       statistics/import_export/assistant/retrieval; identity; backups; media; recycle_bin; exam_planning
-    modules/           health, identity, maintenance, content, sessions, reviews,
-                       statistics, simulation, import_export, assistant, retrieval, bridge, profiles, media, recycle_bin, exam_planning, exam_compare
-  migrations/          Alembic migrations
-  scripts/             OpenAPI export, admin, embedding model, MCP bridge, deploy
-  tests/               unit/integration/architecture/postgres
-apps/workbench/    React/Vite/Dockview workbench
-  src/app/           composition, auth gate/login, services
-  src/shell/         Workbench, panel registry, events, layout, activity bar, sidebar
-  src/noteEditor/    shared NoteEditor (Notes panel + browser embedded editor)
-  src/panels/        one directory per panel
-  src/platform/      browser/Tauri adapters, backend resolution, session/backup restore
-  public/            popout.html; src/styles/ holds tokens.css (authoritative)
+apps/api/          FastAPI backend (src/fsrs_cards_api, migrations, scripts, tests)
+apps/workbench/    React/Vite/Dockview workbench (app, shell, noteEditor, panels, platform)
 apps/desktop/      thin Tauri 2 shell (backend spec, src-tauri, icons)
 packages/api-client/ generated OpenAPI types + hand-written client
 docs/              governance, brief, architecture, ADRs, contracts, roadmap, help
@@ -165,20 +129,17 @@ boilerplate.
 
 ## Target architecture
 
-One React workbench (browser and Tauri), one FastAPI backend, one database, with
-`fsrs_core` and `fsrs_exam_optimizer` linked as libraries. No microservices, no second UI, no
-background worker until a feature needs one, and no ADR-free architecture change. Modules
-talk through typed interfaces, never each other's tables. The Tauri shell is thin: it
-supervises the bundled PyInstaller backend and exposes its loopback URL plus a per-launch
-token; no scheduling or content logic moves into Rust. Details:
-[Overview](docs/architecture/overview.md), [Workbench](docs/architecture/workbench.md).
+One workbench, one FastAPI backend, one database, with `fsrs_core` and
+`fsrs_exam_optimizer` as libraries. No microservices, second UI, or ADR-free architecture
+change; modules use typed interfaces, never each other's tables; the Tauri shell stays thin.
+Details: [Overview](docs/architecture/overview.md), [Workbench](docs/architecture/workbench.md).
 
 ## Verification gate
 
-A workstream runs the scoped checks for its owned paths
-([Ownership](docs/tasks/ownership.md#scoped-verification-matrix)). `pnpm ci:backend` and
-`pnpm ci:frontend` are the integration gate; the full release sequence — migration round-trip,
-desktop build/smoke/bundle, both E2E suites, Rust tests — is in [Slice roadmap](docs/tasks/slice-roadmap.md).
+Run the scoped checks for your owned paths
+([Ownership §Scoped verification matrix](docs/tasks/ownership.md#scoped-verification-matrix));
+`pnpm ci:backend` and `pnpm ci:frontend` are the integration gate. The release sequence is in
+[Slice roadmap §Full baseline](docs/tasks/slice-roadmap.md#full-baseline-ci-nightly-release).
 After documentation changes run `uv run pytest tests/architecture/test_documentation.py -q`
 from `apps/api`. Report what was tested and what remains unimplemented.
 
@@ -197,4 +158,27 @@ from `apps/api`. Report what was tested and what remains unimplemented.
   `docs/help/<topic>.md`.
 - Runtime artifacts (`__pycache__`, `.venv`, `node_modules`, `dist`, caches, `data/`) are
   not source. Lockfiles are committed and updated only by the package managers.
-- Keep agent context lean: cap command results at ~40 lines with `rg`/`head`/`tail`, use `Read` with offset/limit, never re-read files already in context, and check the exit code when piping so failures stay visible. The `/context` total is cumulative; docs do not shrink an active session.
+
+## Context budget
+
+- Read a section, not a document: `rg` first, then `Read` with offset/limit; never read a
+  `docs/` file over ~20 KB end to end. Delivered history is in the
+  [archive](docs/tasks/slice-roadmap-archive.md).
+- Run one combined gate; cap output with `head`/`tail`, keep the exit code visible.
+- Batch independent tool calls, and send broad searches and log triage to a subagent.
+- Start a fresh session or `/clear` per slice; don't resume a session above ~200k tokens.
+  Every turn re-reads the conversation; write the handoff before clearing.
+
+## Compact Instructions
+
+When compacting, preserve:
+
+- The current slice objective and acceptance criteria, plus the next concrete step.
+- Architectural decisions and their ADRs, schema/migration numbers, and contract changes.
+- Modified files, relevant function names, interfaces, and integration requirements.
+- Unresolved bugs, risks, and outstanding tasks.
+- Test commands and results, including what remains unrun or unverified.
+- User decisions and preferences that shaped the work.
+
+Deprioritize redundant file contents, superseded attempts, verbose logs, completed searches,
+and repeated explanations. Keep the hard boundaries if they shaped the work.
