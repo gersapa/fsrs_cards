@@ -181,7 +181,7 @@ Neither sibling repository was modified; both working trees were clean at the en
 
 | Check | Result |
 |---|---|
-| `pnpm ci:backend` | Passed (ruff, mypy, full pytest: 1,476 passed, 7 skipped, 20m43s) |
+| `pnpm ci:backend` | Passed on final commit `1f98957` (ruff, mypy, full pytest: 1,479 passed, 7 skipped, 23m48s); after the template-database fixture (F-19) the same gate runs in 7m56s with ruff mypy clean |
 | `pnpm ci:frontend` | Passed (client/workbench typecheck, Vitest, build) |
 | `pnpm docs:generate` / `pnpm docs:check` | Current |
 | Documentation and help architecture tests | 18 passed |
@@ -206,7 +206,7 @@ Every row is `Done`, `Pending`, or `Needs future attention`.
 | F-03 | Correctness/security fixes | Done | app | All decided SEC/BUG fixes are delivered; partial scale items remain tracked in their own rows |
 | F-04 | Performance baseline and fixes | Done | app | PERF-01/02/03 delivered; F-10 covers the remaining API delta/projections |
 | F-05 | Sibling handouts | Done | app | No sibling-owned defect confirmed; candidates recorded in the handouts section |
-| F-06 | Full final gate | Done | app | `pnpm ci:backend` passed (1,476 passed, 7 skipped) and `pnpm ci:frontend` passed (1,290 tests + build); docs current; 27 review E2E + 2 auth E2E passed; Alembic round-trip and Tauri check passed |
+| F-06 | Full final gate | Done | app | `pnpm ci:backend` passed on final commit `1f98957` (1,479 passed, 7 skipped) and `pnpm ci:frontend` passed (1,290 tests + build); docs current; 27 review E2E + 2 auth E2E passed; Alembic round-trip and Tauri check passed |
 | F-07 | Hosted deployment review | Done | app | Two-account review and sign-off in [Hosted Deployment Review](2026-11-26-hosted-deployment-review.md); scoped-browser-key residual is a product decision |
 | F-08 | Review transition flicker | Done | app | PERF-01/02 applied; before/after samples and 26 review E2E specs pass |
 | F-09 | Regression test for the transition | Done | app | `apps/workbench/e2e/review-transition.spec.ts` passes and fails if the graded front reappears without its answer |
@@ -218,3 +218,5 @@ Every row is `Done`, `Pending`, or `Needs future attention`.
 | F-15 | Large-bin deleted-history subtraction | Done | app | D-41 measured 100,000 deleted logs at ~1.54 s added to Overview; D-42 grouped the deletion complement in SQL and cut it to ~86 ms (392 ms vs 307 ms) with identical buckets |
 | F-16 | Frozen desktop backend migration discovery | Done | app | `_known_revisions` now uses `migrations_dir()`, which finds `backend-dist/_internal/migrations`; desktop dev forces the Vite proxy instead of spawning a stale bundled backend (D-40 verification) |
 | F-17 | Command palette reopens after Enter | Done | app | The focus trap restored focus to the Commands trigger during the Enter keydown; the input now prevents that default action. Regression: `e2e/command-palette.spec.ts` |
+| F-18 | Search equivalence test duration | Done | app | Replaced the 74×28×2 cross-product with every query × six representative sorts and every sort × six representative queries; 50.2s → 11.2s, all queries/sorts still covered |
+| F-19 | Per-test Alembic setup cost | Done | app | `tests/conftest.py` migrates one session-scoped template and copies it with SQLite `backup()` per test (~14 ms vs ~1.55 s). Full `pnpm ci:backend` gate: 1,479 passed, 7 skipped in 7m56s vs 23m48s baseline |

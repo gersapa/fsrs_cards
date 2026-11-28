@@ -50,6 +50,26 @@ MIXED_SORTS = frozenset(
     }
 )
 
+# Every query runs against these sorts, and every sort runs against these
+# queries. The cross-product otherwise repeats the same parser and evaluator
+# paths thousands of times for a four-card corpus.
+REPRESENTATIVE_SORTS = (
+    "none",
+    "sort_field",
+    "due",
+    "interval",
+    "retention",
+    "tags",
+)
+REPRESENTATIVE_QUERIES = (
+    "",
+    "paris",
+    "(capital or science) -tag:geography",
+    "deck:Default::Spanish",
+    "cap*",
+    "prop:due<=0 -is:new -is:suspended -is:buried",
+)
+
 
 def _page(
     service: ContentService,
@@ -84,48 +104,55 @@ def test_sql_and_python_paths_agree(
         browser_search_backend="python",
     )
     sql_service = context.content_service
+    def compare(
+        query: str,
+        sort: str,
+        direction: str,
+        *,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> None:
+        expected = _page(
+            python_service,
+            user,
+            query=query,
+            sort=sort,
+            direction=direction,
+            limit=limit,
+            offset=offset,
+        )
+        actual = _page(
+            sql_service,
+            user,
+            query=query,
+            sort=sort,
+            direction=direction,
+            limit=limit,
+            offset=offset,
+        )
+        assert actual == expected, (query, sort, direction, limit, offset)
+
+    # Every query against the representative sorts.
     for query in QUERIES:
-        for sort in SORTS:
+        for sort in REPRESENTATIVE_SORTS:
             for direction in ("asc", "desc"):
-                expected = _page(
-                    python_service,
-                    user,
-                    query=query,
-                    sort=sort,
-                    direction=direction,
-                    limit=100,
-                    offset=0,
-                )
-                actual = _page(
-                    sql_service,
-                    user,
-                    query=query,
-                    sort=sort,
-                    direction=direction,
-                    limit=100,
-                    offset=0,
-                )
-                assert actual == expected, (query, sort, direction)
+                compare(query, sort, direction)
         for offset, limit in ((1, 2), (2, 1)):
-            expected = _page(
-                python_service,
-                user,
-                query=query,
-                sort="sort_field",
-                direction="asc",
+            compare(
+                query,
+                "sort_field",
+                "asc",
                 limit=limit,
                 offset=offset,
             )
-            actual = _page(
-                sql_service,
-                user,
-                query=query,
-                sort="sort_field",
-                direction="asc",
-                limit=limit,
-                offset=offset,
-            )
-            assert actual == expected, (query, offset, limit)
+
+    # Every remaining sort against the representative queries.
+    for sort in SORTS:
+        if sort in REPRESENTATIVE_SORTS:
+            continue
+        for query in REPRESENTATIVE_QUERIES:
+            for direction in ("asc", "desc"):
+                compare(query, sort, direction)
 
 
 def test_missing_values_sort_last_and_agree(

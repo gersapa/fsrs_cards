@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -13,11 +14,24 @@ from fsrs_cards_api.composition import AppContext, create_app_context
 from tests.support import sqlite_url, upgrade
 
 
+@pytest.fixture(scope="session")
+def migrated_library_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """One fully migrated library, copied per test instead of re-migrating."""
+    path = tmp_path_factory.mktemp("migrated") / "library.sqlite"
+    upgrade(sqlite_url(path))
+    return path
+
+
 @pytest.fixture
-def database_url(tmp_path: Path) -> str:
-    url = sqlite_url(tmp_path / "library.sqlite")
-    upgrade(url)
-    return url
+def database_url(
+    tmp_path: Path,
+    migrated_library_template: Path,
+) -> str:
+    target = tmp_path / "library.sqlite"
+    with sqlite3.connect(migrated_library_template) as source:
+        with sqlite3.connect(target) as destination:
+            source.backup(destination)
+    return sqlite_url(target)
 
 
 @pytest.fixture
