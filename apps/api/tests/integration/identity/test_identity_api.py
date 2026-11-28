@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import logging
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -463,3 +464,18 @@ def test_short_storage_secret_is_rejected(
     monkeypatch.setenv("STORAGE_KEY_SECRET", "too-short")
     with pytest.raises(ValueError, match="at least 32 bytes"):
         IdentitySettings.from_env("bearer")
+
+
+def test_bearer_mode_warns_when_storage_secret_is_unset(
+    database_url: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.WARNING, logger="fsrs_cards_api.composition")
+    context, _client_, _clock = _client(database_url, settings=_settings())
+    try:
+        assert any(
+            "STORAGE_KEY_SECRET is unset" in record.getMessage()
+            for record in caplog.records
+        )
+    finally:
+        context.dispose()

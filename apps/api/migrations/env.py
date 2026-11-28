@@ -30,7 +30,9 @@ from fsrs_cards_api.infrastructure.sessions import models as session_models  # n
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Migrations run in-process at desktop startup; do not silence the app's
+    # loggers when the ini logging config is applied.
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = metadata
 

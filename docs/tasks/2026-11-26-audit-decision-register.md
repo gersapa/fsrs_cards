@@ -12,7 +12,8 @@ date: "2026-11-26"
 - **Rule:** no fix is applied until its decision is recorded here. The interview proceeds one
   item at a time; the user may pause at any point. A plan is written for the decided items
   only after the interview ends or is paused.
-- **Delivery:** D-01–D-39 are delivered or closed except D-22 (PostgreSQL, deferred).
+- **Delivery:** D-01–D-39 are delivered or closed except D-22 (PostgreSQL), which stays a
+  future job that needs revision before the first hosted release.
   Evidence is in the [audit ledger](2026-11-26-whole-repo-audit-ledger.md), the
   [decided-work plan](2026-11-26-audit-decided-work-plan.md), and the
   [post-audit follow-up plan](2026-11-26-post-audit-followup-plan.md).
@@ -42,7 +43,7 @@ date: "2026-11-26"
 | D-19 | Hardening | Tooling opens the live library during tests/export, plus smaller auth, URL, event, focus, and local-profile guard issues. | Fix tooling and the small guards; tooling only; defer. | All. | **a — fix the live-library tooling issue and all small guards.** |
 | D-20 | Performance | The remaining speed work changes the API: smaller queue payloads, one batch request instead of eight per card, and a next-card delta. | Do all three plus statistics projections; batch context only; slimmer payload only; defer. | All three, statistics later. | **a — all three API changes, statistics projections as a follow-up.** |
 | D-21 | Testing | Keep a permanent test that catches the old question reappearing during a card transition. | Add it; skip. | Add it. | **a — add the regression test.** |
-| D-22 | Testing | The hosted PostgreSQL suite was not run because no test database is configured. | Run it in CI when available; skip until release. | Run in CI. | **b — skip until a release is being prepared.** |
+| D-22 | Testing | The hosted PostgreSQL suite was not run because no test database is configured. | Run it in CI when available; skip until release. | Run in CI. | **b — skip until a release is being prepared. Future job; the choice needs revision (re-confirm scope, test database, and CI wiring) before the first hosted release.** |
 | D-23 | Correctness | Emptying the recycle bin at the same time as a restore can delete live content; “delete unused media” ignores notes still in the recycle bin, so restoring them later loses their images. | Fix both; fix the recycle race only; fix media usage only; defer. | Both. | **a — fix both.** |
 | D-24 | Durability | Downgrading the database can leave notes pointing at deleted note types; a backup with no library identity is accepted as valid. | Fix both; migration only; backup identity only; defer. | Both. | **a — fix both.** |
 | D-25 | Performance | Four smaller scale/robustness items remain: sparse simulation paging, graphics deck validation, retrieval error mapping, and plan read cost. | Fix all four; fix a subset; defer. | All four. | **a — fix all four.** |

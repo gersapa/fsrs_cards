@@ -238,6 +238,11 @@ def create_app_context(
     if mode not in ("local", "bearer"):
         raise ValueError("AUTH_MODE must be 'local' or 'bearer'")
     settings = identity_settings or IdentitySettings.from_env(mode)
+    if mode == "bearer" and settings.storage_key_secret is None:
+        logger.warning(
+            "STORAGE_KEY_SECRET is unset; hosted accounts cannot seal browser "
+            "storage on sign-out. Set 32+ random bytes before deployment."
+        )
     token = (
         local_api_token
         if local_api_token is not None
