@@ -149,7 +149,9 @@ note. Deleting a note moves it to the Recycle Bin. **Reschedule** is disabled fo
 new cards because the new-card limit introduces them.
 
 **Alt+B** buries the current card without opening the menu; it does the same as
-**Bury card** and advances the queue. **E** opens the current note in the Notes
+**Bury card** and advances the queue. It works on the question side, the answer
+side, and the graded **Next card** pause; a text field, an open menu or dialog,
+and another panel's focus keep the key. **E** opens the current note in the Notes
 editor, like **Edit note**; if a rating key is set to E, that key rates the card
 on the answer side instead. See [Keyboard shortcuts](keyboard-shortcuts.md) for
 the other keys.

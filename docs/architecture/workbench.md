@@ -997,6 +997,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   side except text inputs, dialogs, and menus. On the answer side each rating's configured
   key (defaults 1/2/3/4, edited in Settings and stored per profile) submits it, and Space
   or Enter submit Good; inputs, focused buttons, dialogs, and menus keep their keys.
+  Alt+B buries the current card on the question side, the answer side, and the graded
+  pause; it is matched by physical key in the capture phase so a card media player cannot
+  swallow it, and revealing an answer restores focus to the review surface after the Show
+  answer button unmounts.
   Preview and card
   history live in a right side pane toggled by the
   `Stats` button next to Skip (`aria-pressed`, active styling); the pane defaults closed

@@ -87,6 +87,7 @@ import {
 } from "./reviewPresentation";
 import { ReviewActionBar } from "./ReviewActionBar";
 import { ReviewPresentationSurface } from "./ReviewPresentationSurface";
+import { resolveReviewBuryShortcut } from "./reviewShortcuts";
 import {
   buildReviewSummary,
   emptySummaryMessage,
@@ -1103,6 +1104,26 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     }
   }, [focusEpoch, typedAnswer]);
 
+  // Show answer unmounts the focused button, which leaves focus on the body or
+  // the host element; keep it on the Review surface so review chords (Alt+B
+  // and the rating keys) still resolve inside this pane. Focus the section,
+  // not a rating button, so Space/Enter keep rating Good instead of activating
+  // whichever button happened to be first.
+  useEffect(() => {
+    if (!active || summaryOpen || paused || !revealed) {
+      return;
+    }
+    const root = reviewRootRef.current;
+    if (!root) {
+      return;
+    }
+    const focused = root.ownerDocument.activeElement;
+    if (focused !== null && root.contains(focused)) {
+      return;
+    }
+    root.focus({ preventScroll: true });
+  }, [active, paused, revealed, summaryOpen]);
+
   // The card info dialog owns Escape first; the Review hierarchy must not
   // abandon the card behind it.
   useEffect(() => {
@@ -1595,8 +1616,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [busy, deckOptionsOpen, paused, summaryOpen]);
 
-  // Alt+B buries the current card, matching the card actions menu. Overlays,
-  // text targets, another pane's focus, and a busy action keep the key.
+  // Alt+B buries the current card on every face of the repetition: the
+  // question side, the answer side, and the graded pause. It runs in the
+  // capture phase so a card media player or any other child handler cannot
+  // swallow the chord, and the physical key is matched too so layouts that do
+  // not report "b" still work. Text/media targets, open dialogs and menus,
+  // another pane's focus, the summary, and a busy action keep the key.
   buryShortcutRef.current = () => {
     if (cardId) {
       void applyAction(() => client.buryCard(cardId), { skipCurrent: true });
@@ -1606,17 +1631,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     if (!active || summaryOpen) {
       return;
     }
+    const root = reviewRootRef.current;
+    const win = root?.ownerDocument.defaultView ?? window;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key.toLowerCase() !== "b" ||
-        !event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.shiftKey ||
-        event.repeat
-      ) {
-        return;
-      }
       if (
         busy ||
         actionBusy ||
@@ -1627,24 +1644,44 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       ) {
         return;
       }
-      const targetNode = event.target instanceof Node ? event.target : null;
-      const root = reviewRootRef.current;
-      if (!root || !targetNode) {
-        return;
-      }
-      const owner = root.ownerDocument;
+      const target =
+        event.target !== null &&
+        typeof (event.target as Element).closest === "function"
+          ? (event.target as Element)
+          : null;
       if (
-        !root.contains(targetNode) &&
-        targetNode !== owner.body &&
-        targetNode !== owner.documentElement
+        !resolveReviewBuryShortcut({
+          key: event.key,
+          code: event.code,
+          altKey: event.altKey,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          shiftKey: event.shiftKey,
+          repeat: event.repeat,
+          isComposing: event.isComposing,
+          altGraph: event.getModifierState("AltGraph"),
+          target,
+        })
       ) {
         return;
       }
-      const target = targetNode instanceof HTMLElement ? targetNode : null;
+      const owner = root?.ownerDocument ?? document;
+      const targetNode = event.target instanceof Node ? event.target : null;
+      // Theater renders the surface inside a floating window; include its
+      // chrome. body/documentElement cover the moment after the Show answer
+      // button unmounts and focus has not yet been restored.
+      const interactionRoot =
+        root === null
+          ? null
+          : presentationMode === "theater"
+            ? root.closest('[data-floating-window="true"]') ?? root
+            : root;
       if (
-        target?.closest(
-          "input, textarea, select, audio, video, [contenteditable='true'], [role='dialog'], [role='menu']",
-        )
+        targetNode !== null &&
+        targetNode !== owner &&
+        targetNode !== owner.body &&
+        targetNode !== owner.documentElement &&
+        (interactionRoot === null || !interactionRoot.contains(targetNode))
       ) {
         return;
       }
@@ -1654,8 +1691,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       event.preventDefault();
       buryShortcutRef.current();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    win.addEventListener("keydown", onKeyDown, true);
+    return () => win.removeEventListener("keydown", onKeyDown, true);
   }, [
     actionBusy,
     active,
@@ -1663,6 +1700,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     cardId,
     cardInfo,
     deckOptionsOpen,
+    presentationMode,
     rescheduleCard,
     summaryOpen,
   ]);
@@ -2447,6 +2485,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         }
         setRevealed(false);
       } else if (options.skipCurrent) {
+        // An undone/forced card must not stay on screen after it is buried.
+        setForcedCardId(null);
         if (pending) {
           // The graded card already left the queue; the pause simply ends.
           await resumeFromPause();

@@ -311,9 +311,12 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
 - **Keyboard shortcuts:** `tests/keyboardShortcuts.test.ts` covers the grouped active
   bindings (including Alt+B for Bury card), the configured rating keys, and the
   placeholder classification of the card, note, deck/media, and assistant menu actions.
-  Playwright `e2e/review-shortcuts.spec.ts` checks the rating-key bindings and
-  Space/Enter, **Alt+B** burying the current card and advancing the queue (verified
-  through the card's burial endpoint), **E** opening the current note in the Notes
+  `tests/reviewShortcuts.test.ts` covers the bury resolver: key and physical-code matching,
+  modifier/AltGraph/IME rejection, and text, media, dialog, and menu targets keeping the
+  key. Playwright `e2e/review-shortcuts.spec.ts` checks the rating-key bindings and
+  Space/Enter, **Alt+B** burying on the front, after **Show answer**, and during the
+  paused **Next card** step (verified through the card's burial endpoint, with reveal
+  restoring focus to the review surface), **E** opening the current note in the Notes
   editor with a rating key set to E winning on the answer side, and Settings →
   Keyboard shortcuts listing the active keys and the "Not assigned" placeholders in
   titled sections.
