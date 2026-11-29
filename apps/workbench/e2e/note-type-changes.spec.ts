@@ -109,8 +109,10 @@ test("changing to a type with a different field count warns first", async ({
 
   const warning = notes.getByRole("alertdialog", { name: "Change note type" });
   await expect(warning).toBeVisible();
-  await expect(warning.getByText(/\(2 fields\)/)).toBeVisible();
+  // Stock types now carry the source field after back: the custom Basic copy
+  // has three fields and the optional-reversed target has four.
   await expect(warning.getByText(/\(3 fields\)/)).toBeVisible();
+  await expect(warning.getByText(/\(4 fields\)/)).toBeVisible();
   await warning.getByRole("button", { name: "Cancel" }).click();
   await expect(warning).toHaveCount(0);
   await expect(typeButton).toContainText(noteType);

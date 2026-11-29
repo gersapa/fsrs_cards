@@ -606,7 +606,11 @@ test("the editor links selected field text to a library image", async ({
   await notes.getByRole("button", { name: "New", exact: true }).click();
   await notes.getByRole("button", { name: "Note type" }).click();
   const typePicker = notes.getByRole("dialog", { name: "Choose Note Type" });
-  await typePicker.getByRole("option", { name: /^Basic(?! \()/ }).click();
+  // The option's accessible name appends the note count, so anchor the stock
+  // Basic name and let its count follow.
+  await typePicker
+    .getByRole("option", { name: /^Basic \d+ notes?$/ })
+    .click();
   await typePicker
     .getByRole("button", { name: "Choose", exact: true })
     .click();
