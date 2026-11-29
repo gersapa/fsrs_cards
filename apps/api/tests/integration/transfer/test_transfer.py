@@ -828,7 +828,7 @@ def test_library_json_export_round_trip(
     payload = transfer.export_json(user)  # type: ignore[arg-type]
     assert payload["format"] == "fsrs-cards"
     assert payload["format_version"] == 3
-    assert payload["schema_version"] == 60
+    assert payload["schema_version"] == 63
     exported_deck = next(
         item for item in payload["decks"] if item["deck_id"] == str(deck.id)
     )
@@ -1068,6 +1068,7 @@ def test_csv_export_is_note_per_row_and_round_trips(
     assert rows[0] == [
         "front",
         "back",
+        "source",
         "note_guid",
         "tags",
         "importance",
@@ -1082,11 +1083,11 @@ def test_csv_export_is_note_per_row_and_round_trips(
             content=exported,
             note_type="basic_reversed",
             deck_id=deck.id,
-            field_columns=(0, 1),
-            guid_column=2,
-            tags_column=3,
-            importance_column=4,
-            retention_column=5,
+            field_columns=(0, 1, 2),
+            guid_column=3,
+            tags_column=4,
+            importance_column=5,
+            retention_column=6,
         ),
     )
     assert (report.added, report.updated, report.unchanged) == (0, 0, 1)

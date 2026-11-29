@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Protocol, Self
 from uuid import UUID
@@ -168,76 +167,8 @@ class PresentationLinkRepository(Protocol):
     ) -> tuple[UUID, ...]: ...
 
 
-@dataclass(frozen=True, slots=True)
-class OptimizerQueue:
-    """Today's validated optimizer queue, independent of the plan store."""
-
-    plan_id: UUID | None
-    card_ids: tuple[CardId, ...]
-    attempt_cap: int | None
-    attempts_used: int
-    plan_created_at: datetime | None
-    snapshot_fingerprint: str | None
-    study_day: StudyDay | None
-    completed_reviews: int
-    fallback_reason: str | None
-
-
-@dataclass(frozen=True, slots=True)
-class OptimizerReplanOptions:
-    """Bounded rolling-replan compute options chosen by the session caller."""
-
-    evaluation_rollouts: int = 10
-    search_rollouts: int = 1
-    search_seed: int | None = None
-    evaluation_seed: int = 0
-
-
-@dataclass(frozen=True, slots=True)
-class OptimizerQueuePlan:
-    """A fresh plan built from a session's budget anchor.
-
-    ``reason`` is set when no usable plan could be produced. ``plan_id`` and
-    ``created_at`` identify the saved row; ``card_ids`` is today's action order
-    before session-level eligibility and budget filtering.
-    """
-
-    plan_id: UUID | None
-    created_at: datetime | None
-    status: str | None
-    snapshot_fingerprint: str | None
-    card_ids: tuple[CardId, ...]
-    attempt_cap: int | None
-    reason: str | None
-
-
-class OptimizerPlanReader(Protocol):
-    def today_queue(
-        self,
-        user_id: UserId,
-        *,
-        plan_id: UUID | None,
-    ) -> OptimizerQueue: ...
-
-    def build_live_replan(
-        self,
-        user_id: UserId,
-        *,
-        anchor_plan_id: UUID,
-        options: OptimizerReplanOptions,
-    ) -> OptimizerQueuePlan: ...
-
-
 class SessionReviewLogRepository(ReviewLogRepository, Protocol):
-    """The fsrs review-log port plus the optimizer and undo helpers."""
-
-    def count_attempts(
-        self,
-        user_id: UserId,
-        *,
-        study_day: StudyDay,
-        since: datetime,
-    ) -> int: ...
+    """The fsrs review-log port plus the undo and sequence helpers."""
 
     def latest_sequence(self, user_id: UserId, card_id: CardId) -> int | None: ...
 

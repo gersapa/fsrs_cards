@@ -416,6 +416,24 @@ class CardDefinitionRepository(Protocol):
         card_id: UUID,
     ) -> bool: ...
 
+    def list_for_note(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+        *,
+        include_deleted: bool = False,
+    ) -> Sequence[CardDefinition]:
+        """Card bindings for one note, optionally including soft-deleted ones."""
+        ...
+
+    def template_names_for_note(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+    ) -> Mapping[UUID, str]:
+        """Template name for every template referenced by the note's bindings."""
+        ...
+
     def list_active_for_note(
         self,
         user_id: UserId,

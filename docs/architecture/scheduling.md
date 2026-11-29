@@ -23,10 +23,10 @@ date: "2026-11-23"
 2. **Incremental reading** — not implemented and out of scope. There is no article or
    extract scheduler in this product.
 
-Exam planning was removed with the `exam_revision` integration (ADR 0172).
-`fsrs-exam-optimizer` has a read-only app adapter with `/v1/exam-plans` create/latest/replan,
-the advisory `exam_plans` store, the Exam planner pane, and a read-only comparison route
-(ADRs 0174–0178, 0183). Real reviews still go through `ReviewService`.
+The old exam planner was removed (ADRs 0172, 0215). `fsrs-exam-optimizer` 0.3.0 is used
+only by the Revision Simulator: synthetic tiers and an FSRS preset are simulated in a child
+process, and the result is returned as JSON. No plan is stored, no session is created, and
+real reviews still go through `ReviewService`.
 
 ## Memory scheduling
 
@@ -238,73 +238,9 @@ is held locally so repeat passes do not depend on server state.
   allowances and the statistics kind breakdown afterward. Deleted sessions are frozen: the
   bin read skips reconciliation. There is no automatic purge.
 
-Still pending: group/session retention precedence. The Decks sidebar's **Exam optimized**
-Study Mode is available when an exam plan exists; a start performs at most one rolling replan
-when the plan is stale, has no today action, or is out of budget, then starts or falls back
-(ADRs 0179, 0181). A study-day change ends the session with `optimizer_rollover`, and the next
-start uses the refreshed plan.
-
-### Optimizer sessions (ADR 0179)
-
-- `StartSession` accepts `optimizer` (latest plan) or `optimizer_plan_id` (explicit plan).
-  The mode is `optimizer`, items are tagged `source_kind='optimizer'`, and the queue is
-  today's plan action order after re-validating cards against the current snapshot.
-  Plan order is authoritative; the normal ordering/randomization functions are not applied.
-  The plan action field is **`plan_order`**; the read-only adapter reads the sibling's
-  `priority` and accepts a legacy stored `priority` when `plan_order` is absent. The snapshot
-  passes the resolved importance tier (1–3) as `user_priority`, scope metadata only.
-- The queue is trimmed to the plan's remaining attempt cap after subtracting attempts used
-  since plan creation. Metadata is stored in `settings_json['optimizer']` so submission can
-  enforce it without reading the plan tables.
-- A missing latest plan, stale fingerprint, non-`feasible`/`partial` status, absent today
-  day, empty eligible set, or exhausted cap falls back to a normal due session and records
-  `coverage_json['optimizer_fallback']`. An explicit unknown plan is a 404.
-- Optimizer sessions never combine with `filtered`, weights, or ahead options.
-- The session summary exposes `optimizer_budget` (`plan_id`, `study_day`, `attempt_cap`,
-  `attempts_used`, `remaining`). The commit hook updates
-  `settings_json['optimizer']['attempts_used']` after each real review, so the Study Mode
-  header counts down without reading the plan tables.
-- The four-policy comparison (`compare_for_user`) is exposed read-only by
-  `POST /v1/exam-plans/compare`; it never persists a plan or writes cards, `due`, or review
-  logs (ADR 0183).
-- A policy-backed plan stores `policy` and its sampling options in `request_json` and sets
-  `optimizer` to the policy id. Replan and rolling replan re-evaluate the stored policy;
-  `NO_REVIEWS` and non-feasible/partial results are rejected (ADR 0185). No schema change.
-- An opt-in profile setting can roll over an expired optimizer session during review: the
-  shell ends it with `optimizer_rollover`, refreshes once for stale or empty plans (never an
-  exhausted budget), and starts today's session. The backend is unchanged (ADR 0186).
-- An opt-in profile setting can also refresh the running queue in place
-  (`POST /v1/sessions/{id}/optimizer-replan`, ADR 0195). Every N attempts, or after the queue
-  plan is 20 minutes old, the backend builds a plan from the session's immutable budget anchor,
-  follows the current chain tip with a compare-and-set, and reconciles pending items in one
-  locked transaction. Reviewed items are immutable, skipped items are never resurrected, the
-  first planned item is protected, and the budget cap and cumulative used count never reset.
-  Expected failures are typed `unchanged` outcomes; the session id does not change.
-- Plans and comparisons accept `personalized_model` (default `false`). The adapter reads the
-  user's reset-safe observations, calls the optimizer's `select_grade_model`, and passes the
-  selected model to `optimize_schedule`, `compare_policies`, or the rolling replan. The
-  response carries the full selection disclosure (`mode`, `personalized`, sufficiency
-  reasons, calibration report, warnings). A plan persists it in its result snapshot, stores
-  the flag in its request payload so Replan and Rolling replan reuse it, and stamps the
-  grade model's id, version, source, artifact hash, calibration label, and `personalized`
-  flag in dedicated columns so replaying a plan does not depend on the JSON shape (migration
-  `0053_exam_plan_grade_model_provenance`, ADRs 0188/0190). Personalized fitting is opt-in
-  and sample-gated; the generic preset remains the default. Both engines consume the selected
-  model: since the optimizer's `greedy_v2` engine (ADR 0193), a greedy plan ranks by expected
-  gain over the same grade model as Monte Carlo, so the old greedy-ignores-personalization
-  warning is gone. The snapshot supplies each LEARNING/RELEARNING card's latest submitted
-  rating as `last_rating` (from the canonical review-log order); without it the library warns
-  and falls back to the model's Again-conditioned row. Greedy results now report
-  `engine_id="greedy_v2"`, `estimate_kind="expected_gain_proxy"`, and changed predicted
-  recall, priorities, and run ids; historical `greedy_v1` results are not reproducible.
-- A local profile can load a previously exported observations artifact at
-  `POST /v1/exam-plans/grade-models`. The adapter validates the export, checks it belongs to
-  the caller, fits `select_grade_model(..., personalized_opt_in=True)`, and discards the
-  review rows. Only the aggregate model (probabilities/counts), disclosure, and content-free
-  export metadata are stored in `exam_grade_models`; plans and comparisons select one with
-  `grade_model_artifact_id` and reuse it without refitting. The endpoint returns 403
-  `local_only` in bearer/hosted mode, and a stored model takes precedence over the live-history
-  checkbox (ADRs 0187/0191).
+Study Mode is **SRS optimized** only. The former Exam optimized session, its attempt budget,
+rolling replan, and opt-in rollover were removed with the Exam planner (ADR 0215). Normal,
+weighted, filtered, and ahead paths are unchanged.
 
 ### Importance ordering (ADR 0205)
 

@@ -44,6 +44,8 @@ import {
 } from "../src/panels/browse/columnWidths";
 import {
   BROWSE_CARD_DRAG_TYPE,
+  BULK_REQUEST_LIMIT,
+  chunkBulk,
   dragPayloadForRow,
   dragPayloadForRows,
   dragRowsFor,
@@ -62,7 +64,9 @@ import {
   deckActionFrom,
   flagActionFrom,
   forwardRequest,
+  forwardRequests,
   inverseRequest,
+  inverseRequests,
   peekRedo,
   peekUndo,
   recordDragAction,
@@ -973,16 +977,16 @@ function fakeTransfer(initial: Record<string, string> = {}): DataTransfer {
 }
 
 describe("drag confirmation preferences", () => {
-  it("starts with deck moves only, at ten cards", () => {
+  it("starts with deck moves only, at fifty cards", () => {
     expect(DEFAULT_DRAG_CONFIRM).toEqual({
       deck: true,
       tags: false,
       flags: false,
-      minCards: 10,
+      minCards: 50,
     });
     const settings = DEFAULT_DRAG_CONFIRM;
-    expect(shouldConfirmDrag("deck", 9, settings)).toBe(false);
-    expect(shouldConfirmDrag("deck", 10, settings)).toBe(true);
+    expect(shouldConfirmDrag("deck", 49, settings)).toBe(false);
+    expect(shouldConfirmDrag("deck", 50, settings)).toBe(true);
     expect(shouldConfirmDrag("tags", 100, settings)).toBe(false);
     expect(shouldConfirmDrag("flags", 100, settings)).toBe(false);
     expect(
@@ -1005,7 +1009,7 @@ describe("drag confirmation preferences", () => {
     ).toEqual({ ...DEFAULT_DRAG_CONFIRM, tags: true, minCards: 1 });
     expect(
       normalizeDragConfirmSettings({ minCards: 9999 }).minCards,
-    ).toBe(500);
+    ).toBe(2000);
     expect(
       normalizeDragConfirmSettings({ minCards: 12.6 }).minCards,
     ).toBe(13);
@@ -1207,5 +1211,58 @@ describe("browse drag action builders", () => {
       body: { note_ids: ["n1"], tags: ["basic"] },
     });
     expect(tagActionFrom(["basic"], [])).toBeNull();
+  });
+
+  it("chunks undo and redo requests at the API's bulk id cap", () => {
+    expect(BULK_REQUEST_LIMIT).toBe(500);
+    expect(chunkBulk([1, 2, 3])).toEqual([[1, 2, 3]]);
+    const ids = Array.from(
+      { length: BULK_REQUEST_LIMIT + 1 },
+      (_, index) => `c${index}`,
+    );
+    expect(chunkBulk(ids).map((part) => part.length)).toEqual([500, 1]);
+
+    const flag = flagActionFrom(
+      4,
+      "Blue",
+      ids.map((cardId) => ({ card_id: cardId, previous_flag: 1 })),
+    )!;
+    const flagUndo = inverseRequests(flag);
+    expect(flagUndo.map((request) => request.kind)).toEqual(["flag", "flag"]);
+    expect(flagUndo.map((request) => request.body.items.length)).toEqual([
+      500, 1,
+    ]);
+    expect(
+      forwardRequests(flag).map((request) =>
+        request.kind === "flag" ? request.body.card_ids.length : -1,
+      ),
+    ).toEqual([500, 1]);
+
+    const deck = deckActionFrom(
+      "deck-b",
+      "B",
+      ids.map((noteId) => ({ note_id: noteId, previous_deck_id: "deck-a" })),
+    )!;
+    expect(
+      inverseRequests(deck).map((request) => request.body.items.length),
+    ).toEqual([500, 1]);
+    expect(
+      forwardRequests(deck).map((request) =>
+        request.kind === "deck" ? request.body.note_ids.length : -1,
+      ),
+    ).toEqual([500, 1]);
+
+    const tag = tagActionFrom(
+      ["basic"],
+      ids.map((noteId) => ({ note_id: noteId, added: ["basic"] })),
+    )!;
+    expect(
+      inverseRequests(tag).map((request) => request.body.items.length),
+    ).toEqual([500, 1]);
+    expect(
+      forwardRequests(tag).map((request) =>
+        request.kind === "tag" ? request.body.note_ids.length : -1,
+      ),
+    ).toEqual([500, 1]);
   });
 });

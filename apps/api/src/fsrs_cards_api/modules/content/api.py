@@ -832,7 +832,7 @@ def browse_cards(
     query: str = "",
     sort: str = "sort_field",
     direction: Literal["asc", "desc"] = "asc",
-    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
     note_ids: Annotated[list[UUID] | None, Query(max_length=200)] = None,
     case_sensitive: bool = False,

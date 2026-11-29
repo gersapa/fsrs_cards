@@ -26,7 +26,7 @@ from .models import (
     TemplateSegment,
 )
 from .multiple_choice import choice_spec
-from .note_types import CLOZE_PATTERN
+from .note_types import CLOZE_PATTERN, SOURCE_FIELD
 from .occlusion import (
     MODE_HIDE_ALL_REVEAL_ALL,
     card_groups,
@@ -45,6 +45,13 @@ from .template_language import (
 # comparison and the cards-table export see just the answer content.
 ANSWER_SEPARATOR = re.compile(
     r"<hr\b[^>]*\bid\s*=\s*[\"']?answer[\"']?[^>]*>", re.IGNORECASE
+)
+
+# The stock back templates append the source after the answer. The source is
+# presentation metadata, so the answer-only render (typed comparison and the
+# cards-table export) drops it.
+SOURCE_SUFFIX = re.compile(
+    rf"\n*\{{\{{\s*{re.escape(SOURCE_FIELD)}\s*\}}\}}\s*$"
 )
 
 _FIELD_TOKEN = re.compile(r"\{\{([^{}]+?)\}\}")
@@ -236,6 +243,13 @@ def build_card_content(
         answer = header
         if back_extra:
             answer = f"{answer}<br>\n{back_extra}" if answer else back_extra
+        occlusion_answer_only = answer
+        source = fields.get(SOURCE_FIELD, "").strip()
+        if source:
+            back_extra = f"{back_extra}\n\n{source}" if back_extra else source
+            answer = header
+            if back_extra:
+                answer = f"{answer}<br>\n{back_extra}" if answer else back_extra
         return CardContent(
             card_id=definition.fsrs_card_id,
             card_definition_id=definition.id,
@@ -247,6 +261,7 @@ def build_card_content(
             ordinal=definition.ordinal,
             question=header,
             answer=answer,
+            answer_only=occlusion_answer_only,
             kind="image_occlusion",
             allows_multiple_correct=False,
             css=str(template.render.get("css", "")),
@@ -289,6 +304,10 @@ def build_card_content(
                 # Anki's stock Cloze template appends Back Extra below the
                 # revealed text: ``{{cloze:Text}}<br>\n{{Back Extra}}``.
                 answer = f"{answer}<br>\n{extra}"
+        cloze_answer_only = answer
+        source = fields.get(SOURCE_FIELD, "").strip()
+        if source:
+            answer = f"{answer}\n\n{source}"
         return CardContent(
             card_id=definition.fsrs_card_id,
             card_definition_id=definition.id,
@@ -300,6 +319,7 @@ def build_card_content(
             ordinal=definition.ordinal,
             question=question,
             answer=answer,
+            answer_only=cloze_answer_only,
             kind="cloze",
             allows_multiple_correct=note_type.allows_multiple_correct,
             css=str(template.render.get("css", "")),
@@ -381,13 +401,20 @@ def build_card_content(
         front_segments = _segments_from_runs(front_runs)
         answer_segments = _first_choices(_segments_from_runs(answer_runs))
         question = language_runs_text(front_runs)
-        answer = language_runs_text(answer_runs)
-        # The answer without FrontSide is the answer a learner types or an
-        # export shows; the rendered answer may repeat the question.
+        # The stock back ends with an empty source line when the field is
+        # blank; presentation should not carry the trailing blank lines.
+        answer = language_runs_text(answer_runs).rstrip()
+        # The answer without FrontSide or the appended source is the answer a
+        # learner types or an export shows; the rendered answer may repeat the
+        # question and still ends with the source line.
         answer_only = ANSWER_SEPARATOR.sub(
             "",
             language_runs_text(
-                _render_runs(answer_template, fields, specials=specials)
+                _render_runs(
+                    SOURCE_SUFFIX.sub("", answer_template),
+                    fields,
+                    specials=specials,
+                )
             ),
         ).strip()
         if answer_mode == "typed":

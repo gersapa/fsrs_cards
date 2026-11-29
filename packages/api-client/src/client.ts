@@ -172,8 +172,6 @@ export type EndSession = Schemas["EndSessionSchema"];
 export type SessionSummaryOut = Schemas["SessionSummaryOut"];
 export type SessionStateOut = Schemas["SessionStateOut"];
 export type SessionDeltaOut = Schemas["SessionDeltaOut"];
-export type OptimizerReplanOut = Schemas["OptimizerReplanOut"];
-export type OptimizerReplan = Schemas["OptimizerReplanSchema"];
 export type SessionItemOut = Schemas["SessionItemOut"];
 export type SessionCardContentOut = Schemas["SessionCardContentOut"];
 export type ReviewStreamOut = Schemas["ReviewStreamOut"];
@@ -199,16 +197,16 @@ export type GraphicsStatsOut = Schemas["GraphicsStatsOut"];
 export type OverviewStatsOut = Schemas["OverviewStatsOut"];
 export type SimulationForecastRequest = Schemas["SimulationForecastRequest"];
 export type SimulationForecastOut = Schemas["SimulationForecastOut"];
+export type RevisionSimulationAcceptedOut =
+  Schemas["RevisionSimulationAcceptedOut"];
+export type RevisionSimulationJobOut = Schemas["RevisionSimulationJobOut"];
+export type RevisionSimulationDefaultsOut =
+  Schemas["RevisionSimulationDefaultsOut"];
+/** The synthetic revision request is validated by the backend against the
+ * library contract; the workbench keeps its own typed builder. */
+export type RevisionSimulationRequest = Record<string, unknown>;
 export type SimulationRetentionRequest = Schemas["SimulationRetentionRequest"];
 export type SimulationRetentionOut = Schemas["SimulationRetentionOut"];
-export type ExamPlanScope = Schemas["ExamPlanScopeSchema"];
-export type CreateExamPlan = Schemas["CreateExamPlanSchema"];
-export type RollingReplan = Schemas["RollingReplanSchema"];
-export type ExamPlanOut = Schemas["ExamPlanOut"];
-export type CompareExamPolicies = Schemas["CompareExamPoliciesSchema"];
-export type CreateExamPlanFromPolicy = Schemas["CreateExamPlanFromPolicySchema"];
-export type PolicyComparisonOut = Schemas["PolicyComparisonOut"];
-export type GradeModelArtifactOut = Schemas["GradeModelArtifactOut"];
 export type PresentationOut = Schemas["PresentationOut"];
 export type ServePresentation = Schemas["ServePresentationSchema"];
 export type AnswerPresentation = Schemas["AnswerPresentationSchema"];
@@ -732,11 +730,6 @@ export interface FsrsCardsClient {
   purgeSession(sessionId: string): Promise<void>;
   skipSessionItem(itemId: string): Promise<SessionStateOut>;
   addAhead(sessionId: string, body: AddAhead): Promise<SessionStateOut>;
-  replanOptimizerSession(
-    sessionId: string,
-    body?: Partial<OptimizerReplan>,
-  ): Promise<OptimizerReplanOut>;
-
   getReviewQueue(options?: {
     deckId?: string | null;
     includeNew?: boolean;
@@ -767,21 +760,12 @@ export interface FsrsCardsClient {
     body: SimulationRetentionRequest,
   ): Promise<SimulationRetentionOut>;
 
-  createExamPlan(body: CreateExamPlan): Promise<ExamPlanOut>;
-  getLatestExamPlan(): Promise<ExamPlanOut | null>;
-  getExamPlan(planId: string): Promise<ExamPlanOut>;
-  replanExamPlan(planId: string): Promise<ExamPlanOut>;
-  rollingReplanExamPlan(
-    planId: string,
-    body?: Partial<RollingReplan>,
-  ): Promise<ExamPlanOut>;
-  compareExamPolicies(body: CompareExamPolicies): Promise<PolicyComparisonOut>;
-  createExamPlanFromPolicy(
-    body: CreateExamPlanFromPolicy,
-  ): Promise<ExamPlanOut>;
-  listExamGradeModels(): Promise<GradeModelArtifactOut[]>;
-  getExamGradeModel(artifactId: string): Promise<GradeModelArtifactOut>;
-  createExamGradeModel(file: File): Promise<GradeModelArtifactOut>;
+  createRevisionSimulation(
+    body: RevisionSimulationRequest,
+    workers?: number,
+  ): Promise<RevisionSimulationAcceptedOut>;
+  getRevisionSimulation(jobId: string): Promise<RevisionSimulationJobOut>;
+  getRevisionSimulationDefaults(): Promise<RevisionSimulationDefaultsOut>;
 
   servePresentation(body: ServePresentation): Promise<PresentationOut>;
   getPresentation(presentationId: string): Promise<PresentationOut>;
@@ -1683,12 +1667,6 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         `/v1/sessions/${sessionId}/ahead`,
         jsonBody("POST", body),
       ),
-    replanOptimizerSession: (sessionId, body = {}) =>
-      call<OptimizerReplanOut>(
-        `/v1/sessions/${sessionId}/optimizer-replan`,
-        jsonBody("POST", body),
-      ),
-
     getReviewQueue: (options = {}) => {
       const params = new URLSearchParams();
       if (options.deckId) {
@@ -1803,48 +1781,15 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         jsonBody("POST", body),
       ),
 
-    createExamPlan: (body) =>
-      call<ExamPlanOut>("/v1/exam-plans", jsonBody("POST", body)),
-    getLatestExamPlan: () => call<ExamPlanOut | null>("/v1/exam-plans/latest"),
-    getExamPlan: (planId) => call<ExamPlanOut>(`/v1/exam-plans/${planId}`),
-    replanExamPlan: (planId) =>
-      call<ExamPlanOut>(`/v1/exam-plans/${planId}/replan`, {
-        method: "POST",
-      }),
-    rollingReplanExamPlan: (planId, body = {}) =>
-      call<ExamPlanOut>(
-        `/v1/exam-plans/${planId}/rolling-replan`,
-        jsonBody("POST", {
-          evaluation_rollouts: body.evaluation_rollouts ?? 10,
-          evaluation_seed: body.evaluation_seed ?? 0,
-          search_rollouts: body.search_rollouts ?? 1,
-          search_seed: body.search_seed ?? null,
-        }),
-      ),
-    compareExamPolicies: (body) =>
-      call<PolicyComparisonOut>(
-        "/v1/exam-plans/compare",
+    createRevisionSimulation: (body, workers = 8) =>
+      call<RevisionSimulationAcceptedOut>(
+        `/v1/revision-simulations?workers=${workers}`,
         jsonBody("POST", body),
       ),
-    createExamPlanFromPolicy: (body) =>
-      call<ExamPlanOut>(
-        "/v1/exam-plans/from-policy",
-        jsonBody("POST", body),
-      ),
-    listExamGradeModels: () =>
-      call<GradeModelArtifactOut[]>("/v1/exam-plans/grade-models"),
-    getExamGradeModel: (artifactId) =>
-      call<GradeModelArtifactOut>(
-        `/v1/exam-plans/grade-models/${artifactId}`,
-      ),
-    createExamGradeModel: (file) => {
-      const form = new FormData();
-      form.append("file", file, file.name || "calibration.json");
-      return call<GradeModelArtifactOut>("/v1/exam-plans/grade-models", {
-        method: "POST",
-        body: form,
-      });
-    },
+    getRevisionSimulation: (jobId) =>
+      call<RevisionSimulationJobOut>(`/v1/revision-simulations/${jobId}`),
+    getRevisionSimulationDefaults: () =>
+      call<RevisionSimulationDefaultsOut>("/v1/revision-simulations/defaults"),
 
     servePresentation: (body) =>
       call<PresentationOut>("/v1/presentations", jsonBody("POST", body)),

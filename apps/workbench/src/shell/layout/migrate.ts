@@ -49,6 +49,9 @@ export function defaultLayout(): Layout {
  *          the Home activity (the Note Editor shortcut still opens Notes)
  *   v9 → v10 removes the Planner activity and panel; a layout saved on it falls
  *          back to Home and drops the planner panel and its Dockview tree
+ *   v10 → v11 replaces the Exam planner activity/panel with the Revision
+ *          Simulator; an old planner panel is converted in place and the
+ *          Dockview tree is rebuilt because the panel type changed
  * Malformed values and unknown versions/fields fall back to the default layout at the
  * call site.
  */
@@ -204,7 +207,7 @@ export function migrateLayout(raw: unknown): Layout | null {
     ) as { id: string } | undefined;
     candidate = {
       ...candidate,
-      version: LAYOUT_VERSION,
+      version: 10,
       panels: kept,
       activePanelId:
         removed && !activeStillPresent ? (first?.id ?? null) : activeId,
@@ -212,6 +215,74 @@ export function migrateLayout(raw: unknown): Layout | null {
       shell: {
         ...(shell as Record<string, unknown>),
         activity: activity === "planner" ? "home" : activity,
+      },
+    };
+  }
+
+  if (candidate.version === 10) {
+    const shell = candidate.shell;
+    if (typeof shell !== "object" || shell === null) {
+      return null;
+    }
+    const panels = Array.isArray(candidate.panels) ? candidate.panels : [];
+    let changed = false;
+    const converted = panels.map((panel) => {
+      if (
+        typeof panel === "object" &&
+        panel !== null &&
+        (panel as { type?: unknown }).type === "exam-planner"
+      ) {
+        changed = true;
+        return {
+          ...(panel as Record<string, unknown>),
+          type: "revision-simulator",
+          title: "Revision simulator",
+          config: { kind: "revision-simulator" },
+        };
+      }
+      return panel;
+    });
+    const activity = (shell as { activity?: unknown }).activity;
+    const activityChanged = activity === "examPlanner";
+    if (activityChanged) {
+      changed = true;
+    }
+    let nextPanels = converted;
+    if (nextPanels.length === 0) {
+      nextPanels = [
+        {
+          id: crypto.randomUUID(),
+          type: "welcome",
+          title: "Welcome",
+          config: { kind: "welcome" },
+        },
+      ];
+      changed = true;
+    }
+    const activeId = candidate.activePanelId;
+    const activeStillPresent =
+      typeof activeId === "string" &&
+      nextPanels.some(
+        (panel) =>
+          typeof panel === "object" &&
+          panel !== null &&
+          (panel as { id?: unknown }).id === activeId,
+      );
+    const first = nextPanels.find(
+      (panel) =>
+        typeof panel === "object" &&
+        panel !== null &&
+        typeof (panel as { id?: unknown }).id === "string",
+    ) as { id: string } | undefined;
+    candidate = {
+      ...candidate,
+      version: 11,
+      panels: nextPanels,
+      activePanelId: activeStillPresent ? activeId : (first?.id ?? null),
+      dockview: changed ? null : candidate.dockview,
+      shell: {
+        ...(shell as Record<string, unknown>),
+        activity: activityChanged ? "revisionSimulator" : activity,
       },
     };
   }

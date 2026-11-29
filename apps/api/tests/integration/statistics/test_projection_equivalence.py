@@ -220,6 +220,17 @@ class _RawStatisticsRepository:
             user_id, card_ids, since_day=since_day  # type: ignore[arg-type]
         )
 
+    def list_review_logs_for_notes(
+        self,
+        user_id: object,
+        note_ids: object,
+        *,
+        since_day: date | None = None,
+    ) -> object:
+        return self._inner.list_review_logs_for_notes(
+            user_id, note_ids, since_day=since_day  # type: ignore[arg-type]
+        )
+
     def list_review_buckets(
         self,
         user_id: object,
@@ -397,6 +408,45 @@ def test_soft_deleted_history_is_subtracted_from_the_projection(
     _assert_effective_buckets_match(context, user)
     _assert_service_output_matches(context, user)
     assert client.get("/v1/stats/overview").json()["studied_cards"] == 2
+
+
+def test_note_type_change_keeps_history_in_collection_statistics(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    note = _create_basic(client, "Convert me")
+    old_card_id = note["cards"][0]["card_id"]
+    _review(client, old_card_id, duration_ms=1500)
+
+    changed = client.patch(
+        f"/v1/notes/{note['note_id']}",
+        json={"note_type": "basic_optional_reversed"},
+    )
+    assert changed.status_code == 200, changed.text
+    new_card_id = changed.json()["cards"][0]["card_id"]
+    assert new_card_id == old_card_id
+
+    user = context.local_profile_id()
+    repository = SqlStatisticsRepository(context.session_factory)
+    # The matched card is rebound to the target template, so its log stays.
+    assert [log.card_id for log in repository.list_review_logs(user)] == [
+        UUID(old_card_id)
+    ]
+    _assert_effective_buckets_match(context, user)
+    _assert_service_output_matches(context, user)
+
+    overview = client.get("/v1/stats/overview").json()
+    assert overview["studied_cards"] == 1
+    assert overview["studied_time_ms"] == 1500
+
+    # Deck scope resolves history through the note, not the current card id.
+    deck_id = client.get("/v1/decks").json()[0]["deck_id"]
+    scoped = client.get(
+        "/v1/stats/graphics",
+        params={"deck_id": deck_id},
+    ).json()
+    assert scoped["today_stats"]["total"] == 1
+    assert scoped["today_stats"]["time_ms"] == 1500
 
 
 def test_deleted_content_without_history_uses_the_projection_path(

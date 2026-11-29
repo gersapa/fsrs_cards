@@ -274,6 +274,66 @@ describe("layout persistence", () => {
     expect(migrated?.dockview).toBeNull();
   });
 
+  it("migrates a version 10 Exam planner panel to the Revision simulator", () => {
+    const layout = defaultLayout();
+    const planner = {
+      id: "exam-planner-1",
+      type: "exam-planner",
+      title: "Exam planner",
+      config: { kind: "exam-planner" },
+    };
+    const notes = {
+      id: "notes-1",
+      type: "notes",
+      title: "Notes",
+      config: { kind: "notes" },
+    };
+    const legacy = {
+      ...layout,
+      version: 10,
+      panels: [planner, notes],
+      activePanelId: "exam-planner-1",
+      dockview: { grid: {}, panels: {} },
+      shell: { ...layout.shell, activity: "examPlanner" },
+    };
+
+    const migrated = migrateLayout(legacy);
+
+    expect(migrated?.version).toBe(LAYOUT_VERSION);
+    expect(migrated?.panels).toHaveLength(2);
+    expect(migrated?.panels[0]?.type).toBe("revision-simulator");
+    expect(migrated?.panels[0]?.title).toBe("Revision simulator");
+    expect(migrated?.panels[1]?.type).toBe("notes");
+    expect(migrated?.shell.activity).toBe("revisionSimulator");
+    expect(migrated?.activePanelId).toBe("exam-planner-1");
+    expect(migrated?.dockview).toBeNull();
+  });
+
+  it("migrates a version 9 layout through both the planner and simulator steps", () => {
+    const layout = defaultLayout();
+    const examPlanner = {
+      id: "exam-planner-1",
+      type: "exam-planner",
+      title: "Exam planner",
+      config: { kind: "exam-planner" },
+    };
+    const legacy = {
+      ...layout,
+      version: 9,
+      panels: [examPlanner],
+      activePanelId: "exam-planner-1",
+      dockview: { grid: {}, panels: {} },
+      shell: { ...layout.shell, activity: "examPlanner" },
+    };
+
+    const migrated = migrateLayout(legacy);
+
+    expect(migrated?.version).toBe(LAYOUT_VERSION);
+    expect(migrated?.panels[0]?.type).toBe("revision-simulator");
+    expect(migrated?.shell.activity).toBe("revisionSimulator");
+    expect(migrated?.activePanelId).toBe("exam-planner-1");
+  });
+
   it("migrates a version 6 layout to one tab-free panel", () => {
     const layout = defaultLayout();
     const first = layout.panels[0];

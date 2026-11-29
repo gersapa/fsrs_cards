@@ -16,6 +16,18 @@ export interface CardDragPayload {
 /** The only row fields a drag needs; real BrowserRowOut rows satisfy it. */
 type DragRow = Pick<BrowserRowOut, "card_id" | "note_id">;
 
+/** The API's per-request cap for bulk card and note id lists. */
+export const BULK_REQUEST_LIMIT = 500;
+
+/** Split ids or changes into request-sized parts; a whole-match drag can exceed one. */
+export function chunkBulk<T>(items: readonly T[]): T[][] {
+  const parts: T[][] = [];
+  for (let start = 0; start < items.length; start += BULK_REQUEST_LIMIT) {
+    parts.push(items.slice(start, start + BULK_REQUEST_LIMIT));
+  }
+  return parts;
+}
+
 /**
  * Anki-style source selection: dragging a row that is already selected drags
  * the whole selection, otherwise only that row.

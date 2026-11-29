@@ -47,12 +47,17 @@ UWORLD_TESTS_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000002001")
 
 # The stock Basic back repeats the question side and then the answer. The UI
 # never adds the front itself: templates that want it opt in with FrontSide.
-BASIC_BACK_TEMPLATE = "{{FrontSide}}\n\n<hr id=answer>\n\n{{back}}"
-BASIC_REVERSE_BACK_TEMPLATE = "{{FrontSide}}\n\n<hr id=answer>\n\n{{front}}"
+# Every stock back ends with the note's source, separated by a blank line.
+BASIC_BACK_TEMPLATE = "{{FrontSide}}\n\n<hr id=answer>\n\n{{back}}\n\n{{source}}"
+BASIC_REVERSE_BACK_TEMPLATE = (
+    "{{FrontSide}}\n\n<hr id=answer>\n\n{{front}}\n\n{{source}}"
+)
 BASIC_USER_AI_BACK_TEMPLATE = (
     "{{FrontSide}}\n\n\n<hr id=answer>\n\n"
-    "{{back}}\n{{User Note}}\n{{AI Note}}"
+    "{{back}}\n{{User Note}}\n{{AI Note}}\n\n{{source}}"
 )
+
+SOURCE_FIELD = "source"
 
 CLOZE_PATTERN = re.compile(
     r"\{\{c(\d+)::(.+?)(?:::(.+?))?\}\}",
@@ -169,7 +174,9 @@ UWORLD_QBANK_BACK_TEMPLATE = """{{FrontSide}}
   <dt>System:</dt><dd>{{tag:uworld::system}}</dd>
   <dt>Topic:</dt><dd>{{tag:uworld::topic}}</dd>
 </dl>
-{{/Tags}}"""
+{{/Tags}}
+
+{{source}}"""
 
 UWORLD_QBANK_CSS = """/* UWorld QBank card - front + back layout pass (2026-11-20). */
 
@@ -337,8 +344,9 @@ Explanation:
 {{explanation_media}}
 {{user_notes}}
 {{agent_notes}}
-{{source}}
-{{question_id}}"""
+{{question_id}}
+
+{{source}}"""
 
 
 BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
@@ -369,6 +377,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
         fields=(
             BuiltinField("front", "text", True),
             BuiltinField("back", "text", False),
+            BuiltinField(SOURCE_FIELD, "text", False),
         ),
         templates=(
             BuiltinTemplate(
@@ -394,6 +403,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
         fields=(
             BuiltinField("front", "text", True),
             BuiltinField("back", "text", False),
+            BuiltinField(SOURCE_FIELD, "text", False),
             BuiltinField(OPTIONAL_REVERSE_FIELD, "text", False),
         ),
         templates=(
@@ -425,6 +435,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
         fields=(
             BuiltinField("front", "text", True),
             BuiltinField("back", "text", False),
+            BuiltinField(SOURCE_FIELD, "text", False),
         ),
         templates=(
             BuiltinTemplate(
@@ -449,6 +460,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
         fields=(
             BuiltinField("text", "text", True),
             BuiltinField(CLOZE_BACK_EXTRA_FIELD, "text", False),
+            BuiltinField(SOURCE_FIELD, "text", False),
         ),
         templates=(
             BuiltinTemplate(
@@ -484,6 +496,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
                 exclude_from_search=True,
             ),
             _ui_field("explanation", "text", False),
+            _ui_field(SOURCE_FIELD, "text", False),
         ),
         templates=(
             BuiltinTemplate(
@@ -497,6 +510,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
                     "answer": (
                         "{{front}}\n{{choices}}\n"
                         "Correct answer(s): {{correct_answers}}\n{{explanation}}"
+                        "\n\n{{source}}"
                     ),
                     "choice_fields": [
                         "choice_1",
@@ -522,6 +536,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
             BuiltinField("header", "text", False),
             BuiltinField("back_extra", "text", False),
             BuiltinField("comments", "text", False),
+            BuiltinField(SOURCE_FIELD, "text", False),
         ),
         templates=(
             BuiltinTemplate(

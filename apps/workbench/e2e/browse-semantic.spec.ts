@@ -225,6 +225,11 @@ test("the meaning field indexes, filters the table, and leaves the sidebar live"
     .click();
   await openPanelFromSidebar(page, "Browse");
   const browse = page.getByTestId("browse-panel");
+  // New notes sort last in the shared library; narrow the list so the rendered
+  // window contains this test's pair.
+  const search = browse.getByLabel("Search cards");
+  await search.fill(`front:${stamp}`);
+  await search.press("Enter");
   await expect(browse.locator("tbody tr", { hasText: targetFront })).toHaveCount(
     1,
   );
@@ -269,6 +274,9 @@ test("the meaning field indexes, filters the table, and leaves the sidebar live"
 
   await browse.getByRole("button", { name: "Clear", exact: true }).click();
   await expect(meaning).toHaveValue("");
+  // Clearing restores the whole library; narrow again to render this note.
+  await search.fill(`front:${stamp}`);
+  await search.press("Enter");
   await expect(browse.locator("tbody tr", { hasText: otherFront })).toHaveCount(
     1,
   );

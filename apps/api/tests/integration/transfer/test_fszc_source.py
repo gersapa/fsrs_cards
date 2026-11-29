@@ -137,9 +137,35 @@ def _add_field(
 
 def _qbank_type(content: ContentService, user: UserId) -> str:
     note_type = content.create_note_type(user, "FSZC source test", "multiple_choice")
-    updated = _add_field(content, user, note_type.id, "source")
-    updated = _add_field(content, user, updated.id, "question_id")
+    # Multiple Choice ships with the source field; only the question id is
+    # specific to this fixture.
+    updated = _add_field(content, user, note_type.id, "question_id")
     return updated.key
+
+
+def _without_source(
+    content: ContentService,
+    user: UserId,
+    note_type_id,
+):
+    note_type = content.get_note_type(user, note_type_id)
+    edits = [
+        NoteTypeFieldEdit(
+            name=field.name,
+            original_name=field.name,
+            collapsed=field.collapsed,
+            exclude_from_search=field.exclude_from_search,
+        )
+        for field in note_type.fields
+        if field.name != "source"
+    ]
+    edits.append(NoteTypeFieldEdit(name="question_id"))
+    return content.update_note_type_fields(
+        user,
+        note_type.id,
+        fields=edits,
+        sort_field_index=0,
+    )
 
 
 def _options(
@@ -273,7 +299,7 @@ def test_target_without_a_source_field_ignores_the_option(
     transfer: TransferService,
 ) -> None:
     note_type = content.create_note_type(user, "Plain MC", "multiple_choice")
-    note_type = _add_field(content, user, note_type.id, "question_id")
+    note_type = _without_source(content, user, note_type.id)
     report, counts = _import(
         transfer,
         user,

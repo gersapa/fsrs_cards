@@ -54,7 +54,7 @@ BROWSER_SORTS = frozenset(
         "relevance",
     }
 )
-BROWSER_MAX_LIMIT = 500
+BROWSER_MAX_LIMIT = 1000
 
 
 def is_browser_sort(sort: str) -> bool:

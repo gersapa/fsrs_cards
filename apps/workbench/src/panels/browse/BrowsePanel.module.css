@@ -1291,6 +1291,23 @@
   background: var(--surface-1);
 }
 
+/* Virtualization spacers: height only, never a target or a hover surface. */
+.spacerRow {
+  pointer-events: none;
+}
+
+.table tbody tr.spacerRow:hover {
+  background: transparent;
+}
+
+.spacerRow td {
+  padding: 0;
+  border: 0;
+  font-size: 0;
+  line-height: 0;
+  background: transparent;
+}
+
 .table tbody tr:focus-visible {
   outline: 1px solid var(--focus);
   outline-offset: -1px;
@@ -1593,7 +1610,8 @@
 /* Scaled row thumbnail (portaled, pointer-events none). No paint/layout
    containment: a fixed layer with a transform-scaled child can leave stale
    composited tiles when the thumbnail is replaced or its pane unmounts;
-   overflow: hidden already clips the content. */
+   overflow: hidden already clips the content. Dismissal keeps the layer
+   mounted with display:none for one painted frame before it is removed. */
 .hoverPreview {
   position: fixed;
   z-index: 70;

@@ -122,6 +122,20 @@ class StatisticsRepository(Protocol):
         since_day: date | None = None,
     ) -> Sequence[ReviewLogRecord]: ...
 
+    def list_review_logs_for_notes(
+        self,
+        user_id: UserId,
+        note_ids: Collection[UUID],
+        *,
+        since_day: date | None = None,
+    ) -> Sequence[ReviewLogRecord]:
+        """Logs for every card binding of the selected live notes.
+
+        A note-type change soft-deletes the old bindings, so scoped reads must
+        resolve history through the note rather than the current card ids.
+        """
+        ...
+
     def list_review_buckets(
         self,
         user_id: UserId,
@@ -143,11 +157,12 @@ class StatisticsRepository(Protocol):
         *,
         since_day: date | None = None,
     ) -> Sequence[ReviewLogRecord]:
-        """Logs whose card has no active definition/note pair.
+        """Logs whose note is no longer in the collection.
 
         The projection counts every stored log; an unscoped caller subtracts
-        these grouped buckets from it so soft-deleted history never reaches the
-        report.
+        these grouped buckets from it so history for notes in the Recycle Bin
+        never reaches the report. History for a soft-deleted card binding whose
+        note is still live stays included.
         """
         ...
 

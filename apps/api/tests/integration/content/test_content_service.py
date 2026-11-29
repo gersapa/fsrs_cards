@@ -104,6 +104,7 @@ def test_builtin_note_types_are_seeded(content: ContentService, user: UserId) ->
     assert [field.name for field in note_types["cloze"].fields] == [
         "text",
         "back_extra",
+        "source",
     ]
     assert note_types["basic"].quick_add is True
     assert note_types["cloze"].quick_add is True
@@ -254,13 +255,15 @@ def test_cloze_answer_appends_back_extra(
             fields={
                 "text": "The {{c1::heart}} pumps blood",
                 "back_extra": "**Note**",
+                "source": "Gray's",
             },
         ),
     )
     card_id = note.cards[0].card.id
     rendered = content.card_contents(user, (card_id,))[card_id]
     assert rendered.question == "The [...] pumps blood"
-    assert rendered.answer == "The heart pumps blood<br>\n**Note**"
+    assert rendered.answer == "The heart pumps blood<br>\n**Note**\n\nGray's"
+    assert rendered.answer_only == "The heart pumps blood<br>\n**Note**"
 
     updated = content.update_note(
         user,
@@ -400,6 +403,32 @@ def test_image_occlusion_generates_one_card_per_group(
     content_value = content.card_contents(user, (reveal.card.id,))[reveal.card.id]
     assert content_value.occlusion is not None
     assert content_value.occlusion.target_group == ""
+
+
+def test_image_occlusion_appends_source_after_the_back(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = content.create_note(
+        user,
+        CreateNoteCommand(
+            note_type_key="image_occlusion",
+            deck_id=_deck_id(content, user),
+            fields={
+                "occlusion": _occlusion(),
+                "image": MEDIA_REF,
+                "header": "Cell",
+                "back_extra": "Mitochondria",
+                "source": "Histology atlas",
+            },
+        ),
+    )
+    card_id = note.cards[0].card.id
+    rendered = content.card_contents(user, (card_id,))[card_id]
+    assert rendered.answer == "Cell<br>\nMitochondria\n\nHistology atlas"
+    assert rendered.answer_only == "Cell<br>\nMitochondria"
+    assert rendered.occlusion is not None
+    assert rendered.occlusion.back_extra == "Mitochondria\n\nHistology atlas"
 
 
 def test_image_occlusion_annotations_render_without_cards(

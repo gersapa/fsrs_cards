@@ -50,12 +50,15 @@ export function BrowseRowPreview({
   row,
   pointer,
   owner,
+  dismissed,
   noteTypes,
   container,
 }: {
   row: BrowserRowOut;
   pointer: PreviewPoint;
   owner: HoverPreviewOwner;
+  /** Hidden for one painted frame before the panel removes the portal. */
+  dismissed: boolean;
   noteTypes: NoteTypeOut[];
   container: HTMLElement | null;
 }) {
@@ -164,8 +167,11 @@ export function BrowseRowPreview({
   }));
 
   // Render-time gate: only the current owner may paint a portal, so two panes
-  // can never leave two thumbnails on screen.
-  if (!owned) {
+  // can never leave two thumbnails on screen. A dismissed preview keeps
+  // rendering, hidden, so its layer is painted away before the panel removes
+  // it; detaching a layer that was last drawn in the same frame can leave a
+  // stale composited tile on screen.
+  if (!owned && !dismissed) {
     return null;
   }
 
@@ -178,9 +184,13 @@ export function BrowseRowPreview({
         style={{
           width,
           height,
-          visibility: placement ? "visible" : "hidden",
-          ...(placement ? { left: placement.left, top: placement.top } : {}),
+          display: dismissed ? "none" : undefined,
+          visibility: dismissed || !placement ? "hidden" : "visible",
+          ...(placement && !dismissed
+            ? { left: placement.left, top: placement.top }
+            : {}),
         }}
+        aria-hidden={dismissed || undefined}
         role="tooltip"
         data-testid="browse-row-preview"
         data-placement={placement?.placement}

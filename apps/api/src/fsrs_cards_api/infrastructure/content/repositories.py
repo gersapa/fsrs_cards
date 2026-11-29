@@ -1992,23 +1992,58 @@ class SqlCardDefinitionRepository:
             )
         )
 
+    def list_for_note(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+        *,
+        include_deleted: bool = False,
+    ) -> Sequence[CardDefinition]:
+        statement = self._select().where(
+            card_definitions.c.user_id == user_id,
+            card_definitions.c.note_id == note_id,
+        )
+        if not include_deleted:
+            statement = statement.where(card_definitions.c.deleted_at.is_(None))
+        rows = self._session.execute(
+            statement.order_by(
+                card_definitions.c.deleted_at,
+                card_definitions.c.ordinal,
+                card_definitions.c.template_id,
+            )
+        ).mappings()
+        return tuple(
+            card_definition_from_row(row, str(row["key"])) for row in rows
+        )
+
     def list_active_for_note(
         self,
         user_id: UserId,
         note_id: UUID,
     ) -> Sequence[CardDefinition]:
+        return self.list_for_note(user_id, note_id)
+
+    def template_names_for_note(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+    ) -> Mapping[UUID, str]:
         rows = self._session.execute(
-            self._select()
+            select(card_templates.c.template_id, card_templates.c.name)
+            .select_from(
+                card_definitions.join(
+                    card_templates,
+                    card_templates.c.template_id
+                    == card_definitions.c.template_id,
+                )
+            )
             .where(
                 card_definitions.c.user_id == user_id,
                 card_definitions.c.note_id == note_id,
-                card_definitions.c.deleted_at.is_(None),
             )
-            .order_by(card_definitions.c.ordinal, card_definitions.c.template_id)
-        ).mappings()
-        return tuple(
-            card_definition_from_row(row, str(row["key"])) for row in rows
-        )
+            .distinct()
+        ).all()
+        return {template_id: name for template_id, name in rows}
 
     def list_active_for_notes(
         self,

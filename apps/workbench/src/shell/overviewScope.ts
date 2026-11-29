@@ -56,6 +56,26 @@ export function resetOverviewScope(): void {
   setOverviewScope(ALL_DECKS_SCOPE);
 }
 
+/**
+ * Drop a deck scope whose deck no longer exists.
+ *
+ * Deleting the deck that is currently scoped leaves the Overview pointing at a
+ * missing ID, and its next refresh fails with "Deck not found". Call this
+ * whenever the live deck list loads so the Overview falls back to All Decks.
+ */
+export function reconcileOverviewScope(deckIds: Iterable<string>): void {
+  const deckId = currentScope.deckId;
+  if (deckId === null) {
+    return;
+  }
+  for (const known of deckIds) {
+    if (known === deckId) {
+      return;
+    }
+  }
+  setOverviewScope(ALL_DECKS_SCOPE);
+}
+
 export function subscribeOverviewScope(listener: () => void): () => void {
   listeners.add(listener);
   return () => {

@@ -405,8 +405,9 @@ interval, fuzz, and daily limits. Presets are owned by `fsrs-full`.
 **Review log** — an append-only record of a real review. Logs are the replay source of
 truth for rescheduling and statistics.
 
-**Plan** — an immutable advisory forecast produced by `fsrs-exam-optimizer` and stored in
-`exam_plans`. A plan never modifies cards, `due`, or review logs.
+**Revision simulation** — a synthetic forecast produced by `fsrs-exam-optimizer` from
+tier counts, an FSRS preset, and an exam window. It is computed in memory, stored nowhere,
+and never modifies cards, `due`, or review logs.
 
 **Importance** — an app-owned ordering value expressed as three tiers: **a** (Vital, 9.0),
 **b** (High-Yield, 5.0), and **c** (Testable, 2.0, the default). Labels and values are global
@@ -438,15 +439,21 @@ be audited. Ordinary review does not create one.
 | Type | Fields | Cards generated |
 |---|---|---|
 | Basic | front, back, source | 1 |
-| Basic + Reversed | front, back | 2 (forward, reverse) |
-| Basic (optional reversed card) | front, back, add_reverse | 1, plus the reverse card while `add_reverse` holds text |
-| Basic (type in the answer) | front, back | 1; Review shows a typed-answer input (ADR 0049) |
+| Basic + Reversed | front, back, source | 2 (forward, reverse) |
+| Basic (optional reversed card) | front, back, source, add_reverse | 1, plus the reverse card while `add_reverse` holds text |
+| Basic (type in the answer) | front, back, source | 1; Review shows a typed-answer input (ADR 0049) |
 | Basic with user and AI note field | front, back, source, User Note, AI Note | 1; the two note fields follow the answer |
-| Cloze | text with `{{c1::…}}` deletions and optional `{{c1::…::hint}}` hints, plus an optional `back_extra` shown below the revealed cloze | 1 per cloze ordinal |
-| Multiple Choice | front, choice_1…choice_12 (built-in six), correct, explanation | 1; choice_1 and choice_2 are required, up to 12 choices |
-| Image Occlusion | occlusion (mask JSON), image, header, back_extra, comments | 1 per mask shape or grouped set; Hide All/Reveal All is 1 card (ADR 0108) |
+| Cloze | text with `{{c1::…}}` deletions and optional `{{c1::…::hint}}` hints, plus an optional `back_extra` shown below the revealed cloze, and source | 1 per cloze ordinal |
+| Multiple Choice | front, choice_1…choice_12 (built-in six), correct, explanation, source | 1; choice_1 and choice_2 are required, up to 12 choices |
+| Image Occlusion | occlusion (mask JSON), image, header, back_extra, comments, source | 1 per mask shape or grouped set; Hide All/Reveal All is 1 card (ADR 0108) |
 | Uworld Qbank | front, stem_media, choice_1…choice_12, correct, explanation, explanation_media, user_notes, agent_notes, source, question_id | 1 Multiple Choice card; choices are discovered from the `choice_n` fields; the back shows the correct answer, explanation, notes, and Subject/System/Topic from UWorld tags |
 | Uworld Tests | front, stem_media, choice_1…choice_12, correct, explanation, explanation_media, user_notes, agent_notes, source, question_id | 1 Multiple Choice card; the template lays out the question ID, question, media, choices, answer, explanation, notes, source, and question ID |
+
+Every built-in back ends with the note's `source`, separated from the answer by a
+blank line; the cloze and image-occlusion renderers append it after the generated
+answer. Basic's `source` sits immediately after `back` (and `add_reverse` follows
+it in Basic (optional reversed card)) so positional note-type conversion keeps
+source aligned (ADR 0213).
 
 Note types are managed in-app (ADR 0030): the Note Types panel's menu offers Clone,
 Rename, Delete, and Restore, and a user can add a type by cloning an existing one, rename
@@ -609,43 +616,19 @@ Multiple Choice rules (ADRs 0046, 0050, and 0128):
   history stays append-only except the one-step undo (REQ-SESS-015) and the user-confirmed
   Recycle Bin purge (REQ-CONTENT-006); v1 uses soft deletion for content.
 
-## 6. Exam optimization (advisory)
+## 6. Revision simulator (advisory)
 
-`fsrs-exam-optimizer` owns deadline planning through a read-only adapter (ADR 0174). The app
-stores immutable advisory `exam_plans` snapshots (`/v1/exam-plans`, ADR 0175), supports
-manual and rolling replan (ADR 0176), staleness re-validation (ADR 0177), advisory fallback
-(ADR 0178), and an explicit optimizer session (ADR 0179). The planner controls cover
-per-date and total attempt caps, allowed and blackout study dates, and a no-new-cards policy
-(ADR 0182); review-time caps remain unsupported (optimizer ADR-0015/0034). A read-only
-four-policy comparison is available (ADR 0183), as is a read-only calibration readiness
-report (ADR 0184). No plan, comparison, or calibration path writes cards, `due`, or review
-logs.
+`fsrs-exam-optimizer` 0.3.0 owns synthetic deadline planning through a read-only adapter
+(ADR 0174). The Revision Simulator page posts a `revision_simulation_request` to an
+in-memory job (`POST /v1/revision-simulations`, `GET /v1/revision-simulations/{job_id}`) and
+renders the returned payload. It covers three priority tiers, the profile's FSRS-6 preset
+(falling back to the generic preset), an exam window with off days and per-day caps, four
+forward strategies, five backward-search goals, exam-day recall projections, sampled
+per-card timelines, and provenance. Jobs use 1, 4, or 8 workers and never write the database;
+settings and results can be imported and exported per profile (ADR 0215).
 
-### Simulation and forecasting
-
-A read-only Simulation panel projects daily workload and compares retention choices over
-the active, non-suspended, non-buried cards. It never schedules a card, writes a review
-log, changes a preset or setting, or persists a forecast.
-
-- **REQ-SIM-001 — Workload forecast.** Choose a horizon, outcome mode (Good or seeded
-  Profile), engine (Schedule by default, Upstream separately), and an optional deck-subtree
-  or Browser-query scope. Show per-day new/learning/review workload, totals, mean and peak,
-  overloaded days, and truncation/backlog/pending-new warnings. Acceptance: the chart and
-  totals match the response; suspended, buried, and soft-deleted cards are excluded; the
-  engine and assumptions are labelled; a truncated horizon is visibly not feasible.
-- **REQ-SIM-002 — Retention comparison.** Choose a retention grid and a daily budget
-  (minutes and/or reviews). Show workload per retention, feasibility, and the highest
-  feasible retention; when none fits, show the lowest-work point and say so. Acceptance:
-  points match the server grid; feasibility is false for a truncated point; the
-  recommendation never labels an infeasible point feasible.
-- **REQ-SIM-003 — Read-only and honest.** The Schedule and Upstream engines are labelled
-  separately and never averaged. Backlog and pending new cards are always surfaced. The
-  request is bounded by horizon, replicates, retention points, and card-days. Acceptance:
-  no card, review-log, preset, or settings version changes; an oversized request is
-  rejected with the standard error envelope.
-
-Deferred: persisted scenarios, the what-if scenario-comparison UI, synthetic-history UI,
-the official `optimal_retention` action, and tag/group/saved-search scopes.
+The synthetic inputs are labelled as such. Their forecasts are not a measured claim about
+the learner's real collection, and the page never presents a simulation as a study plan.
 
 ## 7. Import and export
 
@@ -789,15 +772,11 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
   Acceptance: pinning a deck shows it in the section; expanding shows every pin;
   reload restores pins and the expanded state; unpinning or deleting a deck removes its
   row; Undo restores an accidental unpin and Redo removes it again.
-- **REQ-SHELL-006 — Study Mode selector.** The Decks sidebar header shows the active
-  Study Mode and opens a menu headed STUDY MODE with **SRS optimized** (default, always
-  available) and **Exam optimized** (enabled when an exam plan exists). Choosing Exam starts
-  or resumes an optimizer session from today's plan; the first start performs at most one
-  rolling replan when the plan is stale, empty for today, or out of budget, shows
-  used/allowed attempts, and rolls over on a study-day change. A failed refresh falls back to
-  the normal queue. The selection persists in the browser profile.
-  Acceptance: SRS is the default; Exam is enabled with a plan and explains the fallback when
-  refreshed; the header shows the budget; reload restores the selection.
+- **REQ-SHELL-006 — Study Mode label.** The Decks sidebar header shows **SRS optimized**.
+  FSRS due-based queues are the only scheduling mode; there is no Exam optimized session,
+  attempt budget, live replan, or rollover. Exam planning is the separate, read-only
+  Revision Simulator (section 6).
+  Acceptance: the header shows SRS optimized and offers no session-mode switch.
 - **REQ-SHELL-007 — Decks action list and resizable sections.** The Decks sidebar presents
   **All decks**, **Browser**, **Search**, and a disabled placeholder, followed by four
   vertically stacked sections: Pinned and Decks (mandatory), Tags and Today (configurable,

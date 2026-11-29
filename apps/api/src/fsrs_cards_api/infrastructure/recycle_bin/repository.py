@@ -8,7 +8,7 @@ from typing import Any
 from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
-from sqlalchemy import delete, func, literal, or_, select, union_all
+from sqlalchemy import delete, exists, func, literal, or_, select, union_all
 from sqlalchemy.orm import Session
 
 from fsrs_cards_api.infrastructure.content.mappers import (
@@ -263,6 +263,7 @@ class SqlRecycleBinRepository:
                 )
 
         if definition_ids:
+            active_binding = card_definitions.alias("active_binding")
             card_rows = self._session.execute(
                 select(
                     card_definitions.c.card_definition_id,
@@ -278,6 +279,19 @@ class SqlRecycleBinRepository:
                     notes.c.fields,
                     note_types.c.name.label("note_type_name"),
                     note_type_fields.c.name.label("sort_field_name"),
+                    exists(
+                        select(literal(1)).where(
+                            active_binding.c.user_id
+                            == card_definitions.c.user_id,
+                            active_binding.c.note_id
+                            == card_definitions.c.note_id,
+                            active_binding.c.template_id
+                            == card_definitions.c.template_id,
+                            active_binding.c.ordinal
+                            == card_definitions.c.ordinal,
+                            active_binding.c.deleted_at.is_(None),
+                        )
+                    ).label("has_active_binding"),
                 )
                 .join(
                     notes,
@@ -318,6 +332,10 @@ class SqlRecycleBinRepository:
                     blocked = "template_removed"
                 elif deck_id in deleted_decks:
                     blocked = "deck_deleted"
+                elif row["has_active_binding"]:
+                    # A type conversion recreated this card's binding while the
+                    # deleted card waited in the bin.
+                    blocked = "card_exists"
                 entries[("card", row["card_definition_id"])] = RecycleBinEntry(
                     kind="card",
                     entry_id=row["card_definition_id"],
@@ -429,6 +447,29 @@ class SqlRecycleBinRepository:
         if row is None:
             return None
         return row[0], row[1]
+
+    def has_active_binding(
+        self,
+        user_id: UserId,
+        *,
+        note_id: UUID,
+        template_id: UUID,
+        ordinal: int,
+    ) -> bool:
+        return (
+            self._session.execute(
+                select(card_definitions.c.card_definition_id)
+                .where(
+                    card_definitions.c.user_id == user_id,
+                    card_definitions.c.note_id == note_id,
+                    card_definitions.c.template_id == template_id,
+                    card_definitions.c.ordinal == ordinal,
+                    card_definitions.c.deleted_at.is_(None),
+                )
+                .limit(1)
+            ).first()
+            is not None
+        )
 
     def lock_note(self, user_id: UserId, note_id: UUID) -> None:
         self._session.execute(

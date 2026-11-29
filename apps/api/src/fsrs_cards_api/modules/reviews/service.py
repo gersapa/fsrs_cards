@@ -33,16 +33,10 @@ from fsrs_cards_api.modules.content.errors import (
 )
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.sessions.errors import (
-    OptimizerBudgetExhausted,
-    OptimizerSessionExpired,
     SessionItemNotFound,
     SessionItemNotPlanned,
     SessionNotActive,
     SessionNotFound,
-)
-from fsrs_cards_api.modules.sessions.models import (
-    OptimizerBudget,
-    optimizer_budget,
 )
 from fsrs_cards_api.modules.sessions.ports import (
     SessionReviewFactory,
@@ -129,7 +123,7 @@ class ReviewSubmissionService:
         user_id: UserId,
         session_id: UUID,
         command: SubmitReviewCommand,
-    ) -> tuple[bool, ReviewLogId, str, OptimizerBudget | None]:
+    ) -> tuple[bool, ReviewLogId, str]:
         with self._session_uow() as uow:
             session = uow.sessions.get(user_id, session_id)
             if session is None:
@@ -159,8 +153,7 @@ class ReviewSubmissionService:
                 if uow.review_logs.get(user_id, supplied_log) is not None:
                     raise DuplicateReview(supplied_log)
             source_kind = item.source_kind
-            budget = optimizer_budget(session)
-        return retry, supplied_log or ReviewLogId(uuid4()), source_kind, budget
+        return retry, supplied_log or ReviewLogId(uuid4()), source_kind
 
     def _validate_presentation(
         self,
@@ -206,7 +199,7 @@ class ReviewSubmissionService:
         *,
         session_id: UUID,
     ) -> ReviewSubmission:
-        _retry, log_id, source_kind, optimizer = self._preflight(
+        _retry, log_id, source_kind = self._preflight(
             user_id,
             session_id,
             command,
@@ -245,23 +238,6 @@ class ReviewSubmissionService:
                 reviewed_at=review_at,
             ):
                 raise SessionItemNotPlanned(item.id)
-            optimizer_used: int | None = None
-            if optimizer is not None and not _retry:
-                settings = uow.settings.get(user_id)
-                if settings is None:
-                    raise SessionNotActive("user settings are missing")
-                if settings.calendar.study_day(review_at) != optimizer.study_day:
-                    raise OptimizerSessionExpired()
-                used = cast(
-                    SessionReviewLogRepository, uow.review_logs
-                ).count_attempts(
-                    user_id,
-                    study_day=optimizer.study_day,
-                    since=optimizer.plan_created_at,
-                )
-                if used > optimizer.attempt_cap:
-                    raise OptimizerBudgetExhausted()
-                optimizer_used = used
             if command.presentation_id is not None and not (
                 uow.presentation_links.link_review_log(
                     user_id,
@@ -271,42 +247,20 @@ class ReviewSubmissionService:
                 )
             ):
                 raise PresentationConflict("presentation could not be linked")
-            session = uow.sessions.get(
-                user_id,
-                session_id,
-                for_update=optimizer is not None,
-            )
+            session = uow.sessions.get(user_id, session_id)
             if session is not None and session.status == "active":
-                settings_json = session.settings_json
-                attempts_updated = False
-                if optimizer_used is not None:
-                    # Keep the typed session budget's used counter current; the
-                    # cap check above remains the only enforcement point.
-                    updated_settings = dict(session.settings_json)
-                    raw = updated_settings.get("optimizer")
-                    if isinstance(raw, dict):
-                        metadata = dict(raw)
-                        metadata["attempts_used"] = optimizer_used
-                        updated_settings["optimizer"] = metadata
-                        settings_json = updated_settings
-                        attempts_updated = True
                 completed = uow.session_items.counts(user_id, session_id).planned == 0
-                if attempts_updated or completed:
+                if completed:
                     uow.sessions.save(
                         user_id,
                         replace(
                             session,
-                            settings_json=settings_json,
                             status="ended" if completed else session.status,
                             ended_reason=(
                                 "completed" if completed else session.ended_reason
                             ),
                             ended_at=review_at if completed else session.ended_at,
-                            updated_at=(
-                                review_at
-                                if completed or attempts_updated
-                                else session.updated_at
-                            ),
+                            updated_at=review_at,
                         ),
                     )
 

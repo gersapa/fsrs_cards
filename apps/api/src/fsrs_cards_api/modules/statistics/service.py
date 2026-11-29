@@ -124,12 +124,12 @@ class GraphicsStatisticsService:
             deck_id=options.deck_id,
             search=options.search,
         )
-        card_ids = {row.card_id for row in rows}
+        note_ids = {row.note_id for row in rows}
         filtered_scope = options.deck_id is not None or options.search != ""
         since_day = _graphics_since_day(options, today)
         buckets = self._graphics_buckets(
             user_id,
-            card_ids=card_ids,
+            note_ids=note_ids,
             filtered_scope=filtered_scope,
             since_day=since_day,
         )
@@ -172,28 +172,27 @@ class GraphicsStatisticsService:
         self,
         user_id: UserId,
         *,
-        card_ids: set[UUID],
+        note_ids: set[UUID],
         filtered_scope: bool,
         since_day: date | None,
     ) -> Sequence[ReviewBucket]:
         """Exact review aggregates for the graphics report.
 
-        Deck and query scopes need per-card filtering and use the raw log. The
-        unscoped case reads the precomputed projection and subtracts the
-        grouped history of content without an active definition/note pair.
+        Deck and query scopes need per-note filtering and use the raw log. The
+        scope resolves through the note, so history recorded before a
+        note-type change keeps counting. The unscoped case reads the
+        precomputed projection and subtracts the grouped history of notes that
+        are no longer in the collection.
         """
         if not filtered_scope:
             return self._unscoped_buckets(user_id, since_day)
-        logs = tuple(
-            log
-            for log in self._repository.list_review_logs(
+        return group_logs_into_buckets(
+            self._repository.list_review_logs_for_notes(
                 user_id,
-                card_ids,
+                note_ids,
                 since_day=since_day,
             )
-            if log.card_id in card_ids
         )
-        return group_logs_into_buckets(logs)
 
     def _unscoped_buckets(
         self,
@@ -283,16 +282,12 @@ class GraphicsStatisticsService:
         if deck_id is None and not query:
             buckets = self._unscoped_buckets(user_id, since_day)
         else:
-            card_ids = {row.card_id for row in rows}
+            note_ids = {row.note_id for row in rows}
             buckets = group_logs_into_buckets(
-                tuple(
-                    log
-                    for log in self._repository.list_review_logs(
-                        user_id,
-                        card_ids,
-                        since_day=since_day,
-                    )
-                    if log.card_id in card_ids
+                self._repository.list_review_logs_for_notes(
+                    user_id,
+                    note_ids,
+                    since_day=since_day,
                 )
             )
         if deck_id is None and query:
@@ -819,9 +814,19 @@ def _card_category(row: StatisticsCard) -> str:
 
 
 def _card_counts(rows: Sequence[StatisticsCard]) -> CardCountsOut:
-    active = [row for row in rows if not row.suspended and not row.buried]
-    counts = Counter(_card_category(row) for row in active)
-    total = len(active)
+    """Compose the current cards, keeping buried cards in the pie.
+
+    Suspended cards stay out of the state slices (the toggle can show them as
+    one separate slice). Buried cards stay in their state slices by default;
+    ``buried_slices`` carries their distribution so the same toggle can pull
+    them out into a separate Buried slice without double counting.
+    """
+    suspended = [row for row in rows if row.suspended]
+    buried = [row for row in rows if row.buried and not row.suspended]
+    visible = [row for row in rows if not row.suspended]
+    counts = Counter(_card_category(row) for row in visible)
+    buried_counts = Counter(_card_category(row) for row in buried)
+    total = len(visible)
     labels = {
         "new": "New",
         "learning": "Learning",
@@ -829,19 +834,28 @@ def _card_counts(rows: Sequence[StatisticsCard]) -> CardCountsOut:
         "young": "Young",
         "mature": "Mature",
     }
-    slices = [
-        CardCountSliceOut(
-            key=key,
-            label=labels[key],
-            count=counts[key],
-            percentage=(counts[key] / total * 100) if total else 0.0,
-        )
-        for key in ("new", "learning", "relearning", "young", "mature")
-    ]
+
+    def slices(
+        source: Counter[str],
+        denominator: int,
+    ) -> list[CardCountSliceOut]:
+        return [
+            CardCountSliceOut(
+                key=key,
+                label=labels[key],
+                count=source[key],
+                percentage=(
+                    source[key] / denominator * 100 if denominator else 0.0
+                ),
+            )
+            for key in ("new", "learning", "relearning", "young", "mature")
+        ]
+
     return CardCountsOut(
-        slices=slices,
-        suspended=sum(1 for row in rows if row.suspended),
-        buried=sum(1 for row in rows if row.buried),
+        slices=slices(counts, total),
+        buried_slices=slices(buried_counts, len(rows)),
+        suspended=len(suspended),
+        buried=len(buried),
         total=total,
         cards=len(rows),
         young_threshold_days=MATURE_THRESHOLD_DAYS,

@@ -934,21 +934,6 @@
         "title": "Body_commit_set_import_v1_import_set__set_id__commit_post",
         "type": "object"
       },
-      "Body_create_grade_model_v1_exam_plans_grade_models_post": {
-        "properties": {
-          "file": {
-            "contentMediaType": "application/octet-stream",
-            "description": "Calibration observations export",
-            "title": "File",
-            "type": "string"
-          }
-        },
-        "required": [
-          "file"
-        ],
-        "title": "Body_create_grade_model_v1_exam_plans_grade_models_post",
-        "type": "object"
-      },
       "Body_import_fsz_v1_import_fsz_post": {
         "properties": {
           "file": {
@@ -2518,6 +2503,13 @@
             "title": "Buried",
             "type": "integer"
           },
+          "buried_slices": {
+            "items": {
+              "$ref": "#/components/schemas/CardCountSliceOut"
+            },
+            "title": "Buried Slices",
+            "type": "array"
+          },
           "cards": {
             "title": "Cards",
             "type": "integer"
@@ -2544,6 +2536,7 @@
         },
         "required": [
           "slices",
+          "buried_slices",
           "suspended",
           "buried",
           "total",
@@ -3150,178 +3143,6 @@
         "title": "CollectionScope",
         "type": "object"
       },
-      "CompareExamPoliciesSchema": {
-        "description": "The plan request fields the comparison supports, plus sampling.\n\nReview-time caps are unsupported by the optimizer contract (ADR-0015/0034),\nso the comparison request deliberately omits them.",
-        "properties": {
-          "allowed_study_dates": {
-            "anyOf": [
-              {
-                "items": {
-                  "format": "date",
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Allowed Study Dates"
-          },
-          "blackout_dates": {
-            "items": {
-              "format": "date",
-              "type": "string"
-            },
-            "title": "Blackout Dates",
-            "type": "array"
-          },
-          "daily_attempt_cap": {
-            "anyOf": [
-              {
-                "maximum": 10000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": 500,
-            "title": "Daily Attempt Cap"
-          },
-          "daily_attempt_caps": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "integer"
-                },
-                "propertyNames": {
-                  "format": "date"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Daily Attempt Caps"
-          },
-          "evaluation_rollouts": {
-            "default": 10,
-            "maximum": 1000.0,
-            "minimum": 1.0,
-            "title": "Evaluation Rollouts",
-            "type": "integer"
-          },
-          "evaluation_seed": {
-            "default": 0,
-            "minimum": 0.0,
-            "title": "Evaluation Seed",
-            "type": "integer"
-          },
-          "exam_at": {
-            "format": "date-time",
-            "title": "Exam At",
-            "type": "string"
-          },
-          "grade_model_artifact_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Grade Model Artifact Id"
-          },
-          "optimizer": {
-            "default": "greedy",
-            "enum": [
-              "greedy",
-              "monte_carlo"
-            ],
-            "title": "Optimizer",
-            "type": "string"
-          },
-          "personalized_model": {
-            "default": false,
-            "title": "Personalized Model",
-            "type": "boolean"
-          },
-          "plan_start_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Plan Start At"
-          },
-          "policies": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Policies",
-            "type": "array"
-          },
-          "scenario_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scenario Id"
-          },
-          "scope": {
-            "$ref": "#/components/schemas/ExamPlanScopeSchema"
-          },
-          "search_rollouts": {
-            "default": 1,
-            "maximum": 20.0,
-            "minimum": 1.0,
-            "title": "Search Rollouts",
-            "type": "integer"
-          },
-          "search_seed": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Search Seed"
-          },
-          "total_attempt_cap": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Total Attempt Cap"
-          }
-        },
-        "required": [
-          "exam_at"
-        ],
-        "title": "CompareExamPoliciesSchema",
-        "type": "object"
-      },
       "CramGradeOut": {
         "properties": {
           "card": {
@@ -3468,309 +3289,6 @@
           "decks"
         ],
         "title": "CreateDeckProposalSchema",
-        "type": "object"
-      },
-      "CreateExamPlanFromPolicySchema": {
-        "description": "Plan creation from one evaluated strategy result (ADR 0185).",
-        "properties": {
-          "allowed_study_dates": {
-            "anyOf": [
-              {
-                "items": {
-                  "format": "date",
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Allowed Study Dates"
-          },
-          "blackout_dates": {
-            "items": {
-              "format": "date",
-              "type": "string"
-            },
-            "title": "Blackout Dates",
-            "type": "array"
-          },
-          "daily_attempt_cap": {
-            "anyOf": [
-              {
-                "maximum": 10000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": 500,
-            "title": "Daily Attempt Cap"
-          },
-          "daily_attempt_caps": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "integer"
-                },
-                "propertyNames": {
-                  "format": "date"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Daily Attempt Caps"
-          },
-          "evaluation_rollouts": {
-            "default": 10,
-            "maximum": 1000.0,
-            "minimum": 1.0,
-            "title": "Evaluation Rollouts",
-            "type": "integer"
-          },
-          "evaluation_seed": {
-            "default": 0,
-            "minimum": 0.0,
-            "title": "Evaluation Seed",
-            "type": "integer"
-          },
-          "exam_at": {
-            "format": "date-time",
-            "title": "Exam At",
-            "type": "string"
-          },
-          "grade_model_artifact_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Grade Model Artifact Id"
-          },
-          "optimizer": {
-            "default": "greedy",
-            "enum": [
-              "greedy",
-              "monte_carlo"
-            ],
-            "title": "Optimizer",
-            "type": "string"
-          },
-          "personalized_model": {
-            "default": false,
-            "title": "Personalized Model",
-            "type": "boolean"
-          },
-          "plan_start_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Plan Start At"
-          },
-          "policy": {
-            "minLength": 1,
-            "title": "Policy",
-            "type": "string"
-          },
-          "scenario_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scenario Id"
-          },
-          "scope": {
-            "$ref": "#/components/schemas/ExamPlanScopeSchema"
-          },
-          "search_rollouts": {
-            "default": 1,
-            "maximum": 20.0,
-            "minimum": 1.0,
-            "title": "Search Rollouts",
-            "type": "integer"
-          },
-          "search_seed": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Search Seed"
-          },
-          "total_attempt_cap": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Total Attempt Cap"
-          }
-        },
-        "required": [
-          "exam_at",
-          "policy"
-        ],
-        "title": "CreateExamPlanFromPolicySchema",
-        "type": "object"
-      },
-      "CreateExamPlanSchema": {
-        "properties": {
-          "allowed_study_dates": {
-            "anyOf": [
-              {
-                "items": {
-                  "format": "date",
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Allowed Study Dates"
-          },
-          "blackout_dates": {
-            "items": {
-              "format": "date",
-              "type": "string"
-            },
-            "title": "Blackout Dates",
-            "type": "array"
-          },
-          "daily_attempt_cap": {
-            "anyOf": [
-              {
-                "maximum": 10000.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": 500,
-            "title": "Daily Attempt Cap"
-          },
-          "daily_attempt_caps": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "integer"
-                },
-                "propertyNames": {
-                  "format": "date"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Daily Attempt Caps"
-          },
-          "exam_at": {
-            "format": "date-time",
-            "title": "Exam At",
-            "type": "string"
-          },
-          "grade_model_artifact_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Grade Model Artifact Id"
-          },
-          "optimizer": {
-            "default": "greedy",
-            "enum": [
-              "greedy",
-              "monte_carlo"
-            ],
-            "title": "Optimizer",
-            "type": "string"
-          },
-          "personalized_model": {
-            "default": false,
-            "title": "Personalized Model",
-            "type": "boolean"
-          },
-          "plan_start_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Plan Start At"
-          },
-          "scenario_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scenario Id"
-          },
-          "scope": {
-            "$ref": "#/components/schemas/ExamPlanScopeSchema"
-          },
-          "total_attempt_cap": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Total Attempt Cap"
-          }
-        },
-        "required": [
-          "exam_at"
-        ],
-        "title": "CreateExamPlanSchema",
         "type": "object"
       },
       "CreateMoveProposalSchema": {
@@ -5254,423 +4772,6 @@
         "title": "EndSessionSchema",
         "type": "object"
       },
-      "ExamPlanActionOut": {
-        "properties": {
-          "card_id": {
-            "title": "Card Id",
-            "type": "string"
-          },
-          "estimated_marginal_gain": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Estimated Marginal Gain"
-          },
-          "plan_order": {
-            "title": "Plan Order",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "card_id",
-          "plan_order",
-          "estimated_marginal_gain"
-        ],
-        "title": "ExamPlanActionOut",
-        "type": "object"
-      },
-      "ExamPlanBudgetOut": {
-        "properties": {
-          "attempts_allowed": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Attempts Allowed"
-          },
-          "attempts_used": {
-            "title": "Attempts Used",
-            "type": "integer"
-          },
-          "completed_reviews": {
-            "title": "Completed Reviews",
-            "type": "integer"
-          },
-          "remaining": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Remaining"
-          },
-          "study_date": {
-            "title": "Study Date",
-            "type": "string"
-          }
-        },
-        "required": [
-          "study_date",
-          "attempts_used",
-          "attempts_allowed",
-          "remaining",
-          "completed_reviews"
-        ],
-        "title": "ExamPlanBudgetOut",
-        "type": "object"
-      },
-      "ExamPlanDayOut": {
-        "properties": {
-          "actions": {
-            "items": {
-              "$ref": "#/components/schemas/ExamPlanActionOut"
-            },
-            "title": "Actions",
-            "type": "array"
-          },
-          "attempt_cap": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Attempt Cap"
-          },
-          "expected_attempts": {
-            "title": "Expected Attempts",
-            "type": "integer"
-          },
-          "remaining_budget": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Remaining Budget"
-          },
-          "study_date": {
-            "title": "Study Date",
-            "type": "string"
-          }
-        },
-        "required": [
-          "study_date",
-          "actions",
-          "expected_attempts",
-          "attempt_cap",
-          "remaining_budget"
-        ],
-        "title": "ExamPlanDayOut",
-        "type": "object"
-      },
-      "ExamPlanNextActionOut": {
-        "properties": {
-          "card_id": {
-            "title": "Card Id",
-            "type": "string"
-          },
-          "due_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Due At"
-          },
-          "estimated_marginal_gain": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Estimated Marginal Gain"
-          },
-          "plan_order": {
-            "title": "Plan Order",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "card_id",
-          "plan_order",
-          "estimated_marginal_gain",
-          "due_at"
-        ],
-        "title": "ExamPlanNextActionOut",
-        "type": "object"
-      },
-      "ExamPlanOut": {
-        "properties": {
-          "advisory_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Advisory Reason"
-          },
-          "budget": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ExamPlanBudgetOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "daily_attempt_cap": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Daily Attempt Cap"
-          },
-          "days": {
-            "items": {
-              "$ref": "#/components/schemas/ExamPlanDayOut"
-            },
-            "title": "Days",
-            "type": "array"
-          },
-          "engine_id": {
-            "title": "Engine Id",
-            "type": "string"
-          },
-          "engine_version": {
-            "title": "Engine Version",
-            "type": "string"
-          },
-          "exam_at": {
-            "format": "date-time",
-            "title": "Exam At",
-            "type": "string"
-          },
-          "grade_model": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Grade Model"
-          },
-          "memory_model_id": {
-            "title": "Memory Model Id",
-            "type": "string"
-          },
-          "memory_model_version": {
-            "title": "Memory Model Version",
-            "type": "string"
-          },
-          "next_action": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ExamPlanNextActionOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "optimizer": {
-            "title": "Optimizer",
-            "type": "string"
-          },
-          "plan_id": {
-            "format": "uuid",
-            "title": "Plan Id",
-            "type": "string"
-          },
-          "plan_start_at": {
-            "format": "date-time",
-            "title": "Plan Start At",
-            "type": "string"
-          },
-          "predictions": {
-            "additionalProperties": true,
-            "title": "Predictions",
-            "type": "object"
-          },
-          "request": {
-            "additionalProperties": true,
-            "title": "Request",
-            "type": "object"
-          },
-          "snapshot_fingerprint": {
-            "title": "Snapshot Fingerprint",
-            "type": "string"
-          },
-          "stale": {
-            "default": false,
-            "title": "Stale",
-            "type": "boolean"
-          },
-          "stale_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Stale Reason"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          },
-          "superseded_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Superseded At"
-          },
-          "supersedes_plan_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Supersedes Plan Id"
-          },
-          "time_zone": {
-            "title": "Time Zone",
-            "type": "string"
-          },
-          "warnings": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Warnings",
-            "type": "array"
-          }
-        },
-        "required": [
-          "plan_id",
-          "status",
-          "exam_at",
-          "plan_start_at",
-          "time_zone",
-          "optimizer",
-          "daily_attempt_cap",
-          "snapshot_fingerprint",
-          "engine_id",
-          "engine_version",
-          "memory_model_id",
-          "memory_model_version",
-          "created_at",
-          "superseded_at",
-          "supersedes_plan_id",
-          "days",
-          "predictions",
-          "warnings",
-          "request"
-        ],
-        "title": "ExamPlanOut",
-        "type": "object"
-      },
-      "ExamPlanScopeSchema": {
-        "properties": {
-          "card_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "title": "Card Ids",
-            "type": "array"
-          },
-          "deck_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "title": "Deck Ids",
-            "type": "array"
-          },
-          "exclude_card_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "title": "Exclude Card Ids",
-            "type": "array"
-          },
-          "include_new_cards": {
-            "default": false,
-            "title": "Include New Cards",
-            "type": "boolean"
-          },
-          "preset_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "title": "Preset Ids",
-            "type": "array"
-          },
-          "tags": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Tags",
-            "type": "array"
-          }
-        },
-        "title": "ExamPlanScopeSchema",
-        "type": "object"
-      },
       "ExportBackupSchema": {
         "properties": {
           "destination": {
@@ -6809,84 +5910,6 @@
           "window_end"
         ],
         "title": "FutureDueOut",
-        "type": "object"
-      },
-      "GradeModelArtifactOut": {
-        "description": "A stored fitted model; aggregate data only, never review rows.",
-        "properties": {
-          "artifact_hash": {
-            "title": "Artifact Hash",
-            "type": "string"
-          },
-          "artifact_id": {
-            "format": "uuid",
-            "title": "Artifact Id",
-            "type": "string"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "export": {
-            "additionalProperties": true,
-            "title": "Export",
-            "type": "object"
-          },
-          "grade_model": {
-            "additionalProperties": true,
-            "title": "Grade Model",
-            "type": "object"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "model_id": {
-            "title": "Model Id",
-            "type": "string"
-          },
-          "model_version": {
-            "title": "Model Version",
-            "type": "string"
-          },
-          "personalized": {
-            "title": "Personalized",
-            "type": "boolean"
-          },
-          "source": {
-            "title": "Source",
-            "type": "string"
-          },
-          "sufficient": {
-            "title": "Sufficient",
-            "type": "boolean"
-          },
-          "test_observations": {
-            "title": "Test Observations",
-            "type": "integer"
-          },
-          "total_observations": {
-            "title": "Total Observations",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "artifact_id",
-          "created_at",
-          "model_id",
-          "model_version",
-          "source",
-          "label",
-          "artifact_hash",
-          "personalized",
-          "sufficient",
-          "total_observations",
-          "test_observations",
-          "export",
-          "grade_model"
-        ],
-        "title": "GradeModelArtifactOut",
         "type": "object"
       },
       "GraphicsStatsOut": {
@@ -11405,166 +10428,6 @@
         "title": "OcclusionShapeOut",
         "type": "object"
       },
-      "OptimizerReplanOut": {
-        "properties": {
-          "outcome": {
-            "enum": [
-              "replanned",
-              "unchanged"
-            ],
-            "title": "Outcome",
-            "type": "string"
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
-          },
-          "session": {
-            "$ref": "#/components/schemas/SessionStateOut"
-          }
-        },
-        "required": [
-          "outcome",
-          "reason",
-          "session"
-        ],
-        "title": "OptimizerReplanOut",
-        "type": "object"
-      },
-      "OptimizerReplanSchema": {
-        "description": "Bounded compute options for one in-place queue refresh (ADR 0195).",
-        "properties": {
-          "evaluation_rollouts": {
-            "default": 10,
-            "maximum": 100.0,
-            "minimum": 1.0,
-            "title": "Evaluation Rollouts",
-            "type": "integer"
-          },
-          "evaluation_seed": {
-            "default": 0,
-            "minimum": 0.0,
-            "title": "Evaluation Seed",
-            "type": "integer"
-          },
-          "expected_queue_revision": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expected Queue Revision"
-          },
-          "search_rollouts": {
-            "default": 1,
-            "maximum": 10.0,
-            "minimum": 1.0,
-            "title": "Search Rollouts",
-            "type": "integer"
-          },
-          "search_seed": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Search Seed"
-          }
-        },
-        "title": "OptimizerReplanSchema",
-        "type": "object"
-      },
-      "OptimizerSessionBudgetOut": {
-        "description": "The typed attempt budget an optimizer session enforces.",
-        "properties": {
-          "attempt_cap": {
-            "title": "Attempt Cap",
-            "type": "integer"
-          },
-          "attempts_since_replan": {
-            "default": 0,
-            "title": "Attempts Since Replan",
-            "type": "integer"
-          },
-          "attempts_used": {
-            "title": "Attempts Used",
-            "type": "integer"
-          },
-          "plan_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Plan Id"
-          },
-          "queue_plan_created_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Queue Plan Created At"
-          },
-          "queue_plan_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Queue Plan Id"
-          },
-          "queue_revision": {
-            "default": 0,
-            "title": "Queue Revision",
-            "type": "integer"
-          },
-          "remaining": {
-            "title": "Remaining",
-            "type": "integer"
-          },
-          "study_day": {
-            "title": "Study Day",
-            "type": "string"
-          }
-        },
-        "required": [
-          "plan_id",
-          "study_day",
-          "attempt_cap",
-          "attempts_used",
-          "remaining"
-        ],
-        "title": "OptimizerSessionBudgetOut",
-        "type": "object"
-      },
       "OptionInputSchema": {
         "properties": {
           "is_correct": {
@@ -11821,73 +10684,6 @@
           "heatmap"
         ],
         "title": "OverviewStatsOut",
-        "type": "object"
-      },
-      "PolicyComparisonOut": {
-        "properties": {
-          "grade_model": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Grade Model"
-          },
-          "payload": {
-            "additionalProperties": true,
-            "title": "Payload",
-            "type": "object"
-          },
-          "policies": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Policies",
-            "type": "array"
-          },
-          "primary_comparison": {
-            "title": "Primary Comparison",
-            "type": "string"
-          },
-          "run_id": {
-            "title": "Run Id",
-            "type": "string"
-          },
-          "scenario_id": {
-            "title": "Scenario Id",
-            "type": "string"
-          },
-          "snapshot_fingerprint": {
-            "title": "Snapshot Fingerprint",
-            "type": "string"
-          },
-          "source_fingerprint": {
-            "title": "Source Fingerprint",
-            "type": "string"
-          },
-          "warnings": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Warnings",
-            "type": "array"
-          }
-        },
-        "required": [
-          "run_id",
-          "scenario_id",
-          "snapshot_fingerprint",
-          "source_fingerprint",
-          "policies",
-          "primary_comparison",
-          "warnings",
-          "payload"
-        ],
-        "title": "PolicyComparisonOut",
         "type": "object"
       },
       "PrepareProfileDeleteSchema": {
@@ -13334,7 +12130,8 @@
             "enum": [
               "deck_deleted",
               "template_removed",
-              "note_deleted"
+              "note_deleted",
+              "card_exists"
             ],
             "title": "Reason",
             "type": "string"
@@ -13420,7 +12217,8 @@
                 "enum": [
                   "deck_deleted",
                   "template_removed",
-                  "note_deleted"
+                  "note_deleted",
+                  "card_exists"
                 ],
                 "type": "string"
               },
@@ -14660,42 +13458,152 @@
         "title": "ReviewsOut",
         "type": "object"
       },
-      "RollingReplanSchema": {
+      "RevisionSimulationAcceptedOut": {
         "properties": {
-          "evaluation_rollouts": {
-            "default": 10,
-            "maximum": 1000.0,
-            "minimum": 1.0,
-            "title": "Evaluation Rollouts",
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "RevisionSimulationAcceptedOut",
+        "type": "object"
+      },
+      "RevisionSimulationDefaultsOut": {
+        "properties": {
+          "default_workers": {
+            "title": "Default Workers",
             "type": "integer"
           },
-          "evaluation_seed": {
-            "default": 0,
-            "minimum": 0.0,
-            "title": "Evaluation Seed",
+          "request": {
+            "additionalProperties": true,
+            "title": "Request",
+            "type": "object"
+          },
+          "workers": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Workers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "request",
+          "workers",
+          "default_workers"
+        ],
+        "title": "RevisionSimulationDefaultsOut",
+        "type": "object"
+      },
+      "RevisionSimulationErrorOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "RevisionSimulationErrorOut",
+        "type": "object"
+      },
+      "RevisionSimulationJobOut": {
+        "properties": {
+          "completed": {
+            "title": "Completed",
             "type": "integer"
           },
-          "search_rollouts": {
-            "default": 1,
-            "maximum": 20.0,
-            "minimum": 1.0,
-            "title": "Search Rollouts",
-            "type": "integer"
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
           },
-          "search_seed": {
+          "error": {
             "anyOf": [
               {
-                "minimum": 0.0,
-                "type": "integer"
+                "$ref": "#/components/schemas/RevisionSimulationErrorOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "phase": {
+            "title": "Phase",
+            "type": "string"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Search Seed"
+            "title": "Progress"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "workers": {
+            "title": "Workers",
+            "type": "integer"
           }
         },
-        "title": "RollingReplanSchema",
+        "required": [
+          "job_id",
+          "status",
+          "phase",
+          "completed",
+          "total",
+          "progress",
+          "workers",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "RevisionSimulationJobOut",
         "type": "object"
       },
       "RsdScopeSchema": {
@@ -15541,16 +14449,6 @@
           "mode": {
             "title": "Mode",
             "type": "string"
-          },
-          "optimizer_budget": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/OptimizerSessionBudgetOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "queue_as_of": {
             "format": "date-time",
@@ -16519,29 +15417,6 @@
             "default": false,
             "title": "Filtered",
             "type": "boolean"
-          },
-          "optimizer": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Optimizer"
-          },
-          "optimizer_plan_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Optimizer Plan Id"
           },
           "scope": {
             "$ref": "#/components/schemas/ScopeSchema"
@@ -19011,7 +17886,7 @@
             "required": false,
             "schema": {
               "default": 100,
-              "maximum": 500,
+              "maximum": 1000,
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
@@ -20742,461 +19617,6 @@
         "summary": "Move Deck",
         "tags": [
           "content"
-        ]
-      }
-    },
-    "/v1/exam-plans": {
-      "post": {
-        "operationId": "create_exam_plan_v1_exam_plans_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateExamPlanSchema"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExamPlanOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Create Exam Plan",
-        "tags": [
-          "exam-planning"
-        ]
-      }
-    },
-    "/v1/exam-plans/compare": {
-      "post": {
-        "operationId": "compare_exam_policies_v1_exam_plans_compare_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CompareExamPoliciesSchema"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PolicyComparisonOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Compare Exam Policies",
-        "tags": [
-          "exam-compare"
-        ]
-      }
-    },
-    "/v1/exam-plans/from-policy": {
-      "post": {
-        "operationId": "create_exam_plan_from_policy_v1_exam_plans_from_policy_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateExamPlanFromPolicySchema"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExamPlanOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Create Exam Plan From Policy",
-        "tags": [
-          "exam-planning"
-        ]
-      }
-    },
-    "/v1/exam-plans/grade-models": {
-      "get": {
-        "operationId": "list_grade_models_v1_exam_plans_grade_models_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/GradeModelArtifactOut"
-                  },
-                  "title": "Response List Grade Models V1 Exam Plans Grade Models Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "List Grade Models",
-        "tags": [
-          "exam-planning"
-        ]
-      },
-      "post": {
-        "operationId": "create_grade_model_v1_exam_plans_grade_models_post",
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_create_grade_model_v1_exam_plans_grade_models_post"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GradeModelArtifactOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Create Grade Model",
-        "tags": [
-          "exam-planning"
-        ]
-      }
-    },
-    "/v1/exam-plans/grade-models/{artifact_id}": {
-      "get": {
-        "operationId": "get_grade_model_v1_exam_plans_grade_models__artifact_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "artifact_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Artifact Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GradeModelArtifactOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Get Grade Model",
-        "tags": [
-          "exam-planning"
-        ]
-      }
-    },
-    "/v1/exam-plans/latest": {
-      "get": {
-        "operationId": "latest_exam_plan_v1_exam_plans_latest_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ExamPlanOut"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ],
-                  "title": "Response Latest Exam Plan V1 Exam Plans Latest Get"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Latest Exam Plan",
-        "tags": [
-          "exam-planning"
-        ]
-      }
-    },
-    "/v1/exam-plans/{plan_id}": {
-      "get": {
-        "operationId": "get_exam_plan_v1_exam_plans__plan_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Plan Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExamPlanOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Get Exam Plan",
-        "tags": [
-          "exam-planning"
-        ]
-      }
-    },
-    "/v1/exam-plans/{plan_id}/replan": {
-      "post": {
-        "operationId": "replan_exam_plan_v1_exam_plans__plan_id__replan_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Plan Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExamPlanOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Replan Exam Plan",
-        "tags": [
-          "exam-planning"
-        ]
-      }
-    },
-    "/v1/exam-plans/{plan_id}/rolling-replan": {
-      "post": {
-        "operationId": "rolling_replan_exam_plan_v1_exam_plans__plan_id__rolling_replan_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "plan_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Plan Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/RollingReplanSchema"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Payload"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExamPlanOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Rolling Replan Exam Plan",
-        "tags": [
-          "exam-planning"
         ]
       }
     },
@@ -27865,6 +26285,142 @@
         ]
       }
     },
+    "/v1/revision-simulations": {
+      "post": {
+        "description": "Start one synthetic revision simulation in a dedicated worker process.",
+        "operationId": "create_v1_revision_simulations_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workers",
+            "required": false,
+            "schema": {
+              "default": 8,
+              "title": "Workers",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSimulationAcceptedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create",
+        "tags": [
+          "revision-simulator"
+        ]
+      }
+    },
+    "/v1/revision-simulations/defaults": {
+      "get": {
+        "description": "The starting request built from the profile's preset and calendar settings.",
+        "operationId": "defaults_v1_revision_simulations_defaults_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSimulationDefaultsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Defaults",
+        "tags": [
+          "revision-simulator"
+        ]
+      }
+    },
+    "/v1/revision-simulations/{job_id}": {
+      "get": {
+        "description": "Poll a job; a failed job still returns 200 with a sanitized error.",
+        "operationId": "get_v1_revision_simulations__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSimulationJobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get",
+        "tags": [
+          "revision-simulator"
+        ]
+      }
+    },
     "/v1/session-items/{item_id}/skip": {
       "post": {
         "operationId": "skip_item_v1_session_items__item_id__skip_post",
@@ -28263,64 +26819,6 @@
           }
         ],
         "summary": "End Session",
-        "tags": [
-          "sessions"
-        ]
-      }
-    },
-    "/v1/sessions/{session_id}/optimizer-replan": {
-      "post": {
-        "operationId": "replan_optimizer_session_v1_sessions__session_id__optimizer_replan_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "session_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Session Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OptimizerReplanSchema"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OptimizerReplanOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Replan Optimizer Session",
         "tags": [
           "sessions"
         ]

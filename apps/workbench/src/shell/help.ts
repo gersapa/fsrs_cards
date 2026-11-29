@@ -23,7 +23,7 @@ export type HelpTopic =
   | "media"
   | "profiles"
   | "simulation"
-  | "exam-planner"
+  | "revision-simulator"
   | "backups"
   | "recycle-bin"
   | "capture-shortcuts"

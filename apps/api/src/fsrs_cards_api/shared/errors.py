@@ -63,11 +63,6 @@ from fsrs_cards_api.modules.content.errors import (
     TagChangeConflict,
     WeightProfileNotFound,
 )
-from fsrs_cards_api.modules.exam_planning.errors import (
-    ExamPlanningError,
-    ExamPlanNotFound,
-    ExamPlanRequestInvalid,
-)
 from fsrs_cards_api.modules.import_export.errors import (
     ArchiveCancelled,
     ArchiveFormatError,
@@ -129,14 +124,19 @@ from fsrs_cards_api.modules.reviews.errors import (
     ReviewUndoSessionClosed,
     ReviewUndoUnavailable,
 )
+from fsrs_cards_api.modules.revision_simulator.errors import (
+    RevisionJobActive,
+    RevisionJobNotFound,
+    RevisionSimulationRequestInvalid,
+    RevisionSimulatorError,
+    RevisionSimulatorUnavailable,
+)
 from fsrs_cards_api.modules.sessions.errors import (
     EmptyAheadHorizon,
     EmptySessionScope,
     InvalidScope,
     InvalidSessionSettings,
     NoActiveSession,
-    OptimizerBudgetExhausted,
-    OptimizerSessionExpired,
     ScheduledAheadNotAllowed,
     SessionConflict,
     SessionError,
@@ -269,8 +269,6 @@ def install_error_handlers(app: FastAPI) -> None:
         (EmptySessionScope, 422, "empty_session"),
         (EmptyAheadHorizon, 422, "empty_ahead_horizon"),
         (ScheduledAheadNotAllowed, 409, "ahead_not_allowed"),
-        (OptimizerBudgetExhausted, 409, "optimizer_budget_exhausted"),
-        (OptimizerSessionExpired, 409, "optimizer_session_expired"),
         (InvalidScope, 422, "validation_error"),
         (InvalidSessionSettings, 422, "validation_error"),
         (SessionError, 422, "session_error"),
@@ -288,9 +286,11 @@ def install_error_handlers(app: FastAPI) -> None:
         (ReviewUndoConflict, 409, "review_undo_conflict"),
         (ReviewUndoSessionClosed, 409, "review_undo_session_closed"),
         (ReviewUndoError, 409, "review_undo_error"),
-        (ExamPlanNotFound, 404, "not_found"),
-        (ExamPlanRequestInvalid, 422, "validation_error"),
-        (ExamPlanningError, 422, "exam_planning_error"),
+        (RevisionJobNotFound, 404, "revision_job_not_found"),
+        (RevisionJobActive, 409, "revision_job_active"),
+        (RevisionSimulationRequestInvalid, 422, "revision_request_invalid"),
+        (RevisionSimulatorUnavailable, 503, "revision_simulator_unavailable"),
+        (RevisionSimulatorError, 500, "revision_simulator_error"),
         (LibraryNotEmpty, 409, "library_not_empty"),
         (UnsupportedFormatVersion, 422, "unsupported_format_version"),
         (UnsupportedContainerVersion, 422, "unsupported_container_version"),

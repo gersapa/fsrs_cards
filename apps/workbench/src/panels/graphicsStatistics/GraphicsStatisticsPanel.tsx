@@ -1296,34 +1296,45 @@ function CardCountsCard({ report }: { report: Report }) {
     suspended: BAR_COLORS.muted,
     buried: BAR_COLORS.purple,
   };
-  const slices = report.card_counts.slices.map((slice) => ({
-    label: slice.label,
-    count: slice.count,
-    color: colors[slice.key] ?? BAR_COLORS.blue,
-    percentage: percentValue(slice.percentage),
-  }));
+  const counts = report.card_counts;
+  const denominator = separate ? counts.cards : counts.total;
+  const buriedByKey = new Map(
+    (counts.buried_slices ?? []).map((slice) => [slice.key, slice.count]),
+  );
+  const slices = counts.slices.map((slice) => {
+    const count = separate
+      ? slice.count - (buriedByKey.get(slice.key) ?? 0)
+      : slice.count;
+    return {
+      key: slice.key,
+      label: slice.label,
+      count,
+      color: colors[slice.key] ?? BAR_COLORS.blue,
+      percentage: percentValue(
+        denominator ? (count / denominator) * 100 : 0,
+      ),
+    };
+  });
   if (separate) {
-    if (report.card_counts.suspended > 0) {
+    if (counts.suspended > 0) {
       slices.push({
+        key: "suspended",
         label: "Suspended",
-        count: report.card_counts.suspended,
+        count: counts.suspended,
         color: colors.suspended ?? BAR_COLORS.muted,
         percentage: percentValue(
-          report.card_counts.cards
-            ? (report.card_counts.suspended / report.card_counts.cards) * 100
-            : 0,
+          counts.cards ? (counts.suspended / counts.cards) * 100 : 0,
         ),
       });
     }
-    if (report.card_counts.buried > 0) {
+    if (counts.buried > 0) {
       slices.push({
+        key: "buried",
         label: "Buried",
-        count: report.card_counts.buried,
+        count: counts.buried,
         color: colors.buried ?? BAR_COLORS.purple,
         percentage: percentValue(
-          report.card_counts.cards
-            ? (report.card_counts.buried / report.card_counts.cards) * 100
-            : 0,
+          counts.cards ? (counts.buried / counts.cards) * 100 : 0,
         ),
       });
     }
@@ -1336,7 +1347,7 @@ function CardCountsCard({ report }: { report: Report }) {
       footer={
         <>
           <span>Total</span>
-          <span>{number(report.card_counts.total)}</span>
+          <span>{number(denominator)}</span>
         </>
       }
       controls={

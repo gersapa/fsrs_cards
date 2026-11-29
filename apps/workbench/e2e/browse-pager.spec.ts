@@ -112,12 +112,21 @@ test("the pager lives in the top toolbar and moves pages", async ({
   const next = pager.getByRole("button", { name: "Next" });
   await expect(previous).toBeDisabled();
 
+  // The grid reports the whole page but only mounts the visible window.
+  const table = browse.locator("table");
+  await expect(table).toHaveAttribute("aria-rowcount", "51");
+  const rendered = browse.locator("tbody tr[data-card-id]");
+  await expect.poll(() => rendered.count()).toBeGreaterThan(0);
+  expect(await rendered.count()).toBeLessThan(50);
+
   await next.click();
   await expect(browse).toContainText("51–100 of 120");
   await expect(previous).toBeEnabled();
 
   await next.click();
   await expect(browse).toContainText("101–120 of 120");
+  await expect(table).toHaveAttribute("aria-rowcount", "21");
+  expect(await rendered.count()).toBeLessThanOrEqual(20);
   await expect(next).toBeDisabled();
 });
 

@@ -92,6 +92,7 @@ describe("recycle bin model", () => {
     expect(blockedLabel("deck_deleted")).toContain("deck was deleted");
     expect(blockedLabel("template_removed")).toContain("card type was removed");
     expect(blockedLabel("note_deleted")).toContain("note is still");
+    expect(blockedLabel("card_exists")).toContain("already has a card");
     expect(blockedLabel(null)).toBeNull();
     expect(pruneSelection([note], [entryKey(note), entryKey(card)])).toEqual([
       entryKey(note),

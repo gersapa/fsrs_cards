@@ -51,7 +51,7 @@ routing row instead.
   `fsrs_core._native` or py-fsrs, use `Card.to_dict`/`from_dict`, call
   `Scheduler.reschedule_card`, or bump versions by hand.
 - `fsrs_exam_optimizer` may be imported only from `infrastructure/exam_optimizer/`. The
-  adapter is read-only; a plan never writes cards, `due`, or review logs.
+  adapter is read-only; a Revision Simulator run never writes cards, `due`, or review logs.
 - Store UTC instants plus the stored `study_day`; never re-derive timezone or day-start
   rules in SQL or the frontend.
 - Review logs are append-only. One UnitOfWork per review; card and log commit atomically;

@@ -35,6 +35,13 @@ def _seed_old_library(path: Path) -> tuple[str, str]:
     note_id = uuid4().hex
     with sqlite3.connect(path) as connection:
         mc_id = MC_ID.hex
+        # Revision 0042 predates the built-in source field; a fresh database
+        # built by the current seed constants still carries it.
+        connection.execute(
+            "delete from note_type_fields "
+            "where note_type_id = ? and name = 'source'",
+            (mc_id,),
+        )
         connection.execute(
             "update note_type_fields set ordinal = 9 "
             "where note_type_id = ? and name = 'correct'",

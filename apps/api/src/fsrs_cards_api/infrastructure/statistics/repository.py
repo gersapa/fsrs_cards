@@ -17,7 +17,7 @@ from fsrs_cards_api.infrastructure.content.models import (
     notes,
 )
 from fsrs_cards_api.infrastructure.database.models import users
-from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards, review_logs
+from fsrs_cards_api.infrastructure.fsrs_adapter.models import review_logs
 from fsrs_cards_api.infrastructure.fsrs_adapter.review_order import (
     review_log_order,
     review_log_sort_key,
@@ -40,9 +40,13 @@ _CHUNK_SIZE = 500
 class SqlStatisticsRepository:
     """Load the review-log slice the report needs.
 
-    The caller passes the active card ids selected by deck and search so logs for
-    deleted cards never enter the report. When the scope is the whole collection,
-    a join keeps the same guarantee without a large ``IN`` list.
+    Review history belongs to the *note*, not to the card binding that was
+    active when it was written. A note-type change soft-deletes the old
+    bindings and creates fresh cards, so scoping by active card ids alone would
+    hide every repetition recorded before the conversion. Deck and search
+    scopes therefore pass the selected note ids, and the unscoped path keeps
+    history while the note is still in the collection. Only a deleted note (or
+    a legacy log with no binding) leaves the collection figures.
     """
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
@@ -74,35 +78,8 @@ class SqlStatisticsRepository:
                 review_logs.c.study_day >= since_day
             )
         if card_ids is None:
-            statement = (
-                statement.select_from(
-                    review_logs.join(
-                        cards,
-                        and_(
-                            cards.c.user_id == review_logs.c.user_id,
-                            cards.c.card_id == review_logs.c.card_id,
-                        ),
-                    )
-                    .join(
-                        card_definitions,
-                        and_(
-                            card_definitions.c.user_id == cards.c.user_id,
-                            card_definitions.c.fsrs_card_id == cards.c.card_id,
-                        ),
-                    )
-                    .join(
-                        notes,
-                        and_(
-                            notes.c.user_id == card_definitions.c.user_id,
-                            notes.c.note_id == card_definitions.c.note_id,
-                        ),
-                    )
-                )
-                .where(
-                    card_definitions.c.deleted_at.is_(None),
-                    notes.c.deleted_at.is_(None),
-                )
-                .order_by(*review_log_order())
+            statement = statement.where(_live_review_log_exists()).order_by(
+                *review_log_order()
             )
             with self._session_factory() as session:
                 return tuple(
@@ -119,6 +96,59 @@ class SqlStatisticsRepository:
                     statement.where(review_logs.c.card_id.in_(chunk)).order_by(
                         *review_log_order()
                     )
+                ).mappings()
+                records.extend(_record(row) for row in rows)
+        records.sort(
+            key=lambda record: review_log_sort_key(
+                record.review_time,
+                record.sequence,
+                record.log_id,
+            )
+        )
+        return tuple(records)
+
+    def list_review_logs_for_notes(
+        self,
+        user_id: UserId,
+        note_ids: Collection[UUID],
+        *,
+        since_day: date | None = None,
+    ) -> Sequence[ReviewLogRecord]:
+        """Load logs for every card binding of the selected live notes.
+
+        Deck and search scopes select notes through their current cards; the
+        same note may have older, soft-deleted bindings whose review logs are
+        still part of its history.
+        """
+        if not note_ids:
+            return ()
+        columns = (
+            review_logs.c.card_id,
+            review_logs.c.rating,
+            review_logs.c.review_time,
+            review_logs.c.sequence,
+            review_logs.c.log_id,
+            review_logs.c.study_day,
+            review_logs.c.utc_offset_minutes,
+            review_logs.c.state_before,
+            review_logs.c.elapsed_study_days,
+            review_logs.c.duration_ms,
+        )
+        records: list[ReviewLogRecord] = []
+        identifiers = tuple(note_ids)
+        with self._session_factory() as session:
+            for offset in range(0, len(identifiers), _CHUNK_SIZE):
+                chunk = identifiers[offset : offset + _CHUNK_SIZE]
+                statement = select(*columns).where(
+                    review_logs.c.user_id == user_id,
+                    _review_log_for_notes_exists(chunk),
+                )
+                if since_day is not None:
+                    statement = statement.where(
+                        review_logs.c.study_day >= since_day
+                    )
+                rows = session.execute(
+                    statement.order_by(*review_log_order())
                 ).mappings()
                 records.extend(_record(row) for row in rows)
         records.sort(
@@ -190,15 +220,17 @@ class SqlStatisticsRepository:
         *,
         since_day: date | None = None,
     ) -> Sequence[ReviewLogRecord]:
-        """Load logs whose card has no active definition/note pair.
+        """Load logs whose note is no longer in the collection.
 
-        This is the complement of the active join used by an unscoped
-        ``list_review_logs`` read: soft-deleted notes and definitions, plus any
-        legacy log without a definition. Reports use the grouped variant
+        This is the complement of the live-note join used by an unscoped
+        ``list_review_logs`` read: soft-deleted notes, plus any legacy log
+        without a definition. A soft-deleted card binding whose note is still
+        live is *not* deleted history; its reviews stay in the collection
+        figures. Reports use the grouped variant
         ``list_deleted_review_buckets``; this raw form stays for callers and
         tests that need the individual records.
         """
-        active = _active_review_log_exists()
+        active = _live_review_log_exists()
         statement = select(
             review_logs.c.card_id,
             review_logs.c.rating,
@@ -231,11 +263,11 @@ class SqlStatisticsRepository:
         """Group deleted history in SQL instead of loading every log.
 
         Exact equivalent of grouping ``list_deleted_review_logs`` output: the
-        same active-definition complement and the same five projection
-        dimensions. A large Recycle Bin therefore returns one row per distinct
-        dimension tuple instead of one row per review.
+        same live-note complement and the same five projection dimensions. A
+        large Recycle Bin therefore returns one row per distinct dimension
+        tuple instead of one row per review.
         """
-        active = _active_review_log_exists()
+        active = _live_review_log_exists()
         with self._session_factory() as session:
             hour = _local_hour_expression(session.get_bind().dialect.name)
             elapsed = case(
@@ -291,18 +323,18 @@ class SqlStatisticsRepository:
             )
 
 
-def _active_review_log_exists() -> ColumnElement[bool]:
-    """Correlated EXISTS for logs whose card still has an active content row."""
+def _live_review_log_exists() -> ColumnElement[bool]:
+    """Correlated EXISTS for logs whose note is still in the collection.
+
+    The card binding may be soft-deleted: changing a note type replaces the
+    bindings but keeps the live note and its append-only review history. A
+    deleted note (Recycle Bin) removes that history from the collection
+    figures until it is restored.
+    """
     return (
         select(1)
         .select_from(
-            cards.join(
-                card_definitions,
-                and_(
-                    card_definitions.c.user_id == cards.c.user_id,
-                    card_definitions.c.fsrs_card_id == cards.c.card_id,
-                ),
-            ).join(
+            card_definitions.join(
                 notes,
                 and_(
                     notes.c.user_id == card_definitions.c.user_id,
@@ -311,9 +343,34 @@ def _active_review_log_exists() -> ColumnElement[bool]:
             )
         )
         .where(
-            cards.c.user_id == review_logs.c.user_id,
-            cards.c.card_id == review_logs.c.card_id,
-            card_definitions.c.deleted_at.is_(None),
+            card_definitions.c.user_id == review_logs.c.user_id,
+            card_definitions.c.fsrs_card_id == review_logs.c.card_id,
+            notes.c.deleted_at.is_(None),
+        )
+        .correlate(review_logs)
+        .exists()
+    )
+
+
+def _review_log_for_notes_exists(
+    note_ids: Collection[UUID],
+) -> ColumnElement[bool]:
+    """Correlated EXISTS for logs on any binding of the selected live notes."""
+    return (
+        select(1)
+        .select_from(
+            card_definitions.join(
+                notes,
+                and_(
+                    notes.c.user_id == card_definitions.c.user_id,
+                    notes.c.note_id == card_definitions.c.note_id,
+                ),
+            )
+        )
+        .where(
+            card_definitions.c.user_id == review_logs.c.user_id,
+            card_definitions.c.fsrs_card_id == review_logs.c.card_id,
+            card_definitions.c.note_id.in_(note_ids),
             notes.c.deleted_at.is_(None),
         )
         .correlate(review_logs)

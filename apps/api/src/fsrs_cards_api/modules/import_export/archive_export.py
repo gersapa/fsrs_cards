@@ -51,7 +51,6 @@ from fsrs_cards_api.infrastructure.content.models import (
     weight_profile_decks,
     weight_profiles,
 )
-from fsrs_cards_api.infrastructure.exam_planning.models import exam_plans
 from fsrs_cards_api.infrastructure.fsrs_adapter.mappers import (
     card_to_values,
     preset_from_row,
@@ -132,7 +131,6 @@ _DIRECT_TABLES = {
     "assistant_proposal_batches": assistant_proposal_batches,
     "assistant_proposal_items": assistant_proposal_items,
     "assistant_proposal_events": assistant_proposal_events,
-    "exam_plans": exam_plans,
     "retention_options": retention_options,
     "review_rating_keys": review_rating_keys,
     "browser_settings": browser_settings,
@@ -643,10 +641,6 @@ def _section_rows(
             ),
             referenced,
         )
-
-    if name == "exam_plans" and selection is not None:
-        # Plans are user-global, not scoped to a deck/notes selection.
-        return iter(()), referenced
 
     table = _DIRECT_TABLES.get(name)
     if table is None:

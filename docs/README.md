@@ -70,7 +70,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 211 accepted records, numbered 0001–0211.
+- [ADR index](decisions/README.md) — 220 accepted records, numbered 0001–0220.
 
 ## Online help
 
@@ -80,7 +80,6 @@ authority.
 - [Capture shortcuts](help/capture-shortcuts.md) — Type ==answer|hint== for a cloze and question::answer for two fields in Fast Add and the note editor.
 - [Templates and card types](help/card-types.md) — A note type presents a note's content through one or more templates. Each template creates one card type — the presentation shape you review, such as Forward,…
 - [Decks](help/decks.md) — The Decks sidebar is the study home: All decks, Browser, Search, Study Mode, New/Learn/Due counts, pinned decks, Today buckets, and the deck actions menu.
-- [Exam planner](help/exam-planner.md) — Build a read-only advisory exam plan from the current library with fsrs-exam-optimizer; plans never change due dates, cards, or review logs.
 - [Fast Add](help/fast-add.md) — Fast Add is the quick-note window: type the fields, pick a deck, add tags, and save with Ctrl/Cmd+Enter, with capture shortcuts and image paste/drop.
 - [Graphics Statistics](help/graphics-statistics.md) — The Graphics Statistics window shows the same review history as Anki's graphs. Select Graphics statistics on the fixed activity bar, then choose Open Graphics…
 - [Session history](help/history.md) — Session history lists past and paused review sets, with Resume, Pause, End, Delete, and a Recycle Bin for deleted sets.
@@ -91,6 +90,7 @@ authority.
 - [Profiles](help/profiles.md) — A profile is a separate learner's library on this computer. Each profile has its own cards, notes, decks, review history, statistics, settings, media, and…
 - [Recycle Bin](help/recycle-bin.md) — Deleted notes and cards wait in a separate Recycle Bin panel, where they can be restored or permanently erased with their review history.
 - [Review](help/review.md) — Review is the card-by-card study screen: show the answer, rate with 1–4, undo a grade, and use the card actions menu for flags, bury, suspend, reschedule, importance, and retention.
+- [Revision simulator](help/revision-simulator.md) — The Revision simulator runs a synthetic exam-revision plan and shows simulated exam-day recall, card traces, and backward-search candidates. It is read-only and never touches your library.
 - [Settings](help/settings.md) — Settings is the program's configuration index: theme, study calendar, presets, review shortcuts, search, automation, backups, and the desktop profile.
 - [Simulation](help/simulation.md) — The Simulation panel forecasts how much reviewing your current cards will cost and compares retention choices. It is read-only: it never schedules a card,…
 - [Statistics](help/statistics.md) — Statistics is the library summary: retention, again and lapse rates, reviews logged, the next seven days, recent workload, and the interval distribution.
@@ -103,6 +103,7 @@ authority.
 
 ## Slice records
 
+- [Source field on every built-in and after the back](tasks/slices/2026-11-29-source-field-after-back.md) — Every built-in note type gains an optional source field and ends its back with the source after a blank line; the answer-only render strips it for typed answers and exports.
 - [Whole-repository audit follow-up](tasks/slices/2026-11-26-whole-repo-audit.md) — Documentation truth, confirmed correctness/security fixes, scale and performance work, statistics projections and rule version, collision-proof dev tooling, and the hosted two-account review.
 - [Review grading-button styles](tasks/slices/2026-11-26-review-grading-styles.md) — Settings → Appearance offers Tinted fill, Soft wash (default), and Tinted outline for the Review grading buttons; the choice is profile-local and independent of the theme.
 - [Promote the current note types to built-in formats](tasks/slices/2026-11-26-promote-builtin-note-types.md) — The active library's Basic family, Uworld family, custom helper Basic, and modified Multiple Choice become the shared built-in defaults; user copies are left intact.

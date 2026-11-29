@@ -18,9 +18,6 @@ from fsrs_cards_api.infrastructure.backup import models as backup_models  # noqa
 from fsrs_cards_api.infrastructure.content import models as content_models  # noqa: F401
 from fsrs_cards_api.infrastructure.database import models  # noqa: F401
 from fsrs_cards_api.infrastructure.database.base import metadata
-from fsrs_cards_api.infrastructure.exam_planning import (  # noqa: F401
-    models as exam_planning_models,
-)
 from fsrs_cards_api.infrastructure.fsrs_adapter import models as fsrs_models  # noqa: F401
 from fsrs_cards_api.infrastructure.identity import tokens as identity_tokens  # noqa: F401
 from fsrs_cards_api.infrastructure.retrieval import models as retrieval_models  # noqa: F401

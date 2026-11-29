@@ -1,5 +1,4 @@
 import {
-  FsrsCardsApiError,
   type CardImportanceOut,
   type CardRetentionOut,
   type DeckOut,
@@ -37,8 +36,7 @@ import { scopedCss } from "../../noteTypes/scopedCss";
 import { useServices } from "../../shell/PanelServicesContext";
 import { FloatingWindow } from "../../shell/FloatingWindow";
 import { HelpButton } from "../../shell/HelpButton";
-import { getOptimizerAutoRollover } from "../../shell/optimizerRolloverPreference";
-import { shouldRequestRollover } from "../../shell/optimizerRollover";
+
 import { deckDisplayPath } from "../../shell/deckPath";
 import { RescheduleDialog } from "../../shell/reschedule/RescheduleDialog";
 import type { RescheduleCard } from "../../shell/reschedule/rescheduleMath";
@@ -296,7 +294,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [pendingAdvance, setPendingAdvance] = useState<PendingAdvance | null>(null);
   const pendingAdvanceRef = useRef<PendingAdvance | null>(null);
   // Set when a live queue refresh arrives while the graded pause is showing.
-  const queueRefreshPendingRef = useRef(false);
   const [revealed, setRevealed] = useState(false);
   const revealedRef = useRef(false);
   const [presetOptions, setPresetOptions] = useState<PresetOptionsOut | null>(null);
@@ -548,14 +545,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       events.on("session.ended", reload),
       events.on("session.deleted", reload),
       events.on("session.restored", reload),
-      // A live queue refresh keeps the card on screen until Next card.
-      events.on("session.queueReplanned", () => {
-        if (pendingAdvanceRef.current === null) {
-          void load();
-        } else {
-          queueRefreshPendingRef.current = true;
-        }
-      }),
       events.on("review.scopeRequested", () => {
         setSummaryOpen(true);
         summaryOpenRef.current = true;
@@ -949,7 +938,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     const cramCardId = pendingCramCardIdRef.current;
     pendingCramCardIdRef.current = null;
     if (adHocRef.current?.mode === "cram" && cramCardId !== null) {
-      queueRefreshPendingRef.current = false;
       setCramPractice(null);
       setStream((current) =>
         current ? streamWithoutCard(current, cramCardId) : current,
@@ -957,13 +945,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       return;
     }
     try {
-      if (queueRefreshPendingRef.current) {
-        // The queue changed while the graded card was paused; the held state
-        // is stale, so read the refreshed queue instead.
-        queueRefreshPendingRef.current = false;
-        await load();
-        return;
-      }
       if (pending.sessionState) {
         setState(pending.sessionState);
         if (pending.ended) {
@@ -2025,7 +2006,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     const durationMs =
       maxSeconds > 0 ? Math.min(elapsed, maxSeconds * 1000) : elapsed;
     const currentSessionId = sessionId;
-    const currentSessionMode = state?.session.mode ?? null;
     const logId = displayKey !== null ? streamLogId(displayKey) : undefined;
     const adHocRequest = adHocRef.current;
     setBusy(true);
@@ -2053,9 +2033,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             cardId: item.cardId,
             rating,
             sessionId: null,
-            attemptsUsed: null,
-            attemptsSinceReplan: null,
-            queueRevision: null,
           });
         } else {
           setLastGrade(null);
@@ -2106,15 +2083,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         sessionId: currentSessionId,
       });
       setForcedCardId(null);
-      const optimizerBudget = nextState?.session.optimizer_budget ?? null;
       events.emit("review.submitted", {
         cardId: item.cardId,
         rating,
         sessionId: currentSessionId,
-        attemptsUsed: optimizerBudget?.attempts_used ?? null,
-        attemptsSinceReplan:
-          optimizerBudget?.attempts_since_replan ?? null,
-        queueRevision: optimizerBudget?.queue_revision ?? null,
       });
       if (nextCardEnabledRef.current) {
         // Leave the graded card on screen with its back showing and hold the
@@ -2172,33 +2144,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         }
       }
     } catch (caught) {
-      if (
-        caught instanceof FsrsCardsApiError &&
-        caught.code === "optimizer_session_expired"
-      ) {
-        if (
-          currentSessionId !== null &&
-          shouldRequestRollover({
-            code: caught.code,
-            enabled: getOptimizerAutoRollover(),
-            sessionMode: currentSessionMode,
-            sessionId: currentSessionId,
-          })
-        ) {
-          events.emit("session.rolloverRequested", {
-            sessionId: currentSessionId,
-            panelId: instance.id,
-            reason: "optimizer_session_expired",
-          });
-          events.emit("status.hint", {
-            text: "The study day changed. Rolling over…",
-          });
-        } else {
-          events.emit("status.hint", {
-            text: "The study day changed. Reopen Exam optimized to roll over.",
-          });
-        }
-      }
       setError(caught instanceof Error ? caught.message : "Could not submit the review.");
     } finally {
       setBusy(false);

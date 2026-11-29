@@ -17,7 +17,7 @@ import {
   validateWindow,
   weekdayOf,
   weekendsOff,
-} from "../src/panels/examPlanner/examCalendarMath";
+} from "../src/panels/revisionSimulator/examCalendarMath";
 
 describe("exam calendar date math", () => {
   it("validates ISO dates", () => {

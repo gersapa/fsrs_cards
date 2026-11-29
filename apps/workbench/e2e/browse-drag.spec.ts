@@ -407,3 +407,137 @@ test("drag confirmation, undo, redo, and keyboard history", async ({
   );
 });
 
+test("a whole-match selection drags every matching note to a deck", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const stamp = Date.now();
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
+    deck_id: string;
+    name: string;
+    preset_id: string;
+  }>;
+  const defaultDeck = decks.find((deck) => deck.name === "Default") ?? decks[0]!;
+  const targetName = `Match drag target ${stamp}`;
+  const targetDeck = await request.post(`/v1/decks`, {
+    data: { name: targetName, preset_id: defaultDeck.preset_id },
+  });
+  expect(targetDeck.ok()).toBeTruthy();
+  const targetDeckId = ((await targetDeck.json()) as { deck_id: string })
+    .deck_id;
+  const tag = `matchdrag${stamp}`;
+
+  const noteIds: string[] = [];
+  for (let index = 0; index < 51; index += 1) {
+    const created = await request.post(`/v1/notes`, {
+      data: {
+        note_type: "basic",
+        deck_id: defaultDeck.deck_id,
+        fields: { front: `MD ${stamp} ${index}`, back: "Drag answer" },
+        tags: [tag],
+      },
+    });
+    expect(created.ok()).toBeTruthy();
+    noteIds.push(((await created.json()) as { note_id: string }).note_id);
+  }
+
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "fsrs-cards.search.v1",
+      JSON.stringify({ pageSize: 50 }),
+    );
+  });
+
+  await page.goto("/");
+  await openActivityPanel(page, "Browse", "Browse");
+  const browse = page.getByTestId("browse-panel");
+  const search = browse.getByLabel("Search cards");
+  await search.fill(`tag:${tag}`);
+  await search.press("Enter");
+  await expect(browse).toContainText("1–50 of 51");
+  await expect(browse.locator("table")).toHaveAttribute("aria-rowcount", "51");
+
+  await browse.getByTestId("browse-select-matching").click();
+  await expect(browse.getByTestId("browse-selection-count")).toHaveText(
+    "All 51 matching cards selected",
+  );
+
+  const dragTo = async (source: Locator, target: Locator) => {
+    await source.evaluate((node) => {
+      const transfer = new DataTransfer();
+      (window as unknown as { __testDrag?: DataTransfer }).__testDrag =
+        transfer;
+      node.dispatchEvent(
+        new DragEvent("dragstart", { bubbles: true, dataTransfer: transfer }),
+      );
+    });
+    await page.waitForTimeout(50);
+    await target.evaluate((node) => {
+      const transfer = (window as unknown as { __testDrag?: DataTransfer })
+        .__testDrag;
+      node.dispatchEvent(
+        new DragEvent("dragover", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: transfer,
+        }),
+      );
+    });
+    await page.waitForTimeout(50);
+    await target.evaluate((node) => {
+      const transfer = (window as unknown as { __testDrag?: DataTransfer })
+        .__testDrag;
+      node.dispatchEvent(
+        new DragEvent("drop", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: transfer,
+        }),
+      );
+    });
+    await source.evaluate((node) => {
+      node.dispatchEvent(new DragEvent("dragend", { bubbles: true }));
+    });
+  };
+
+  await dragTo(
+    browse.locator("tbody tr[data-card-id]").first(),
+    browse.locator(`[data-deck-path="${targetName}"]`),
+  );
+  const dialog = browse.getByTestId("browse-drag-confirm");
+  await expect(dialog).toContainText(
+    `Move 51 cards (51 notes) to “${targetName}”?`,
+  );
+  await dialog.getByRole("button", { name: "Move cards" }).click();
+  await expect(
+    browse.getByText(`Moved 51 notes to ${targetName}.`),
+  ).toBeVisible();
+  await expect(browse.getByTestId("browse-selection-count")).toHaveText(
+    "0 of 51 cards selected",
+  );
+
+  const moved: string[] = [];
+  for (const noteId of noteIds) {
+    const note = (await (await request.get(`/v1/notes/${noteId}`)).json()) as {
+      deck_id: string;
+    };
+    if (note.deck_id === targetDeckId) {
+      moved.push(noteId);
+    }
+  }
+  expect(moved).toHaveLength(51);
+
+  // Undo reverses every chunked request, not only the first 500 ids.
+  await browse.getByTestId("browse-undo").click();
+  await expect(
+    browse.getByText(`Undid: Move 51 notes to ${targetName}.`),
+  ).toBeVisible();
+  for (const noteId of noteIds) {
+    const note = (await (await request.get(`/v1/notes/${noteId}`)).json()) as {
+      deck_id: string;
+    };
+    expect(note.deck_id).toBe(defaultDeck.deck_id);
+  }
+});
+

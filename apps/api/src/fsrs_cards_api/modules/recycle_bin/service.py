@@ -195,6 +195,18 @@ class RecycleBinService:
                         )
                     )
                     continue
+                if uow.recycle_bin.has_active_binding(
+                    user_id,
+                    note_id=definition.note_id,
+                    template_id=definition.template_id,
+                    ordinal=definition.ordinal,
+                ):
+                    blocked.append(
+                        BlockedEntry(
+                            entry_id=definition_id, reason="card_exists"
+                        )
+                    )
+                    continue
                 uow.card_definitions.save(
                     user_id,
                     replace(

@@ -82,6 +82,33 @@ def test_graphics_stats_reports_every_section(client: TestClient) -> None:
     }
 
 
+def test_card_counts_keep_buried_cards_and_hide_suspended_ones(
+    client: TestClient,
+) -> None:
+    buried = _create_basic(client, "Buried")
+    suspended = _create_basic(client, "Suspended")
+    _create_basic(client, "Visible")
+
+    assert (
+        client.post(f"/v1/cards/{buried['cards'][0]['card_id']}/bury").status_code
+        == 204
+    )
+    assert (
+        client.post(
+            f"/v1/cards/{suspended['cards'][0]['card_id']}/suspend"
+        ).status_code
+        == 204
+    )
+
+    counts = client.get("/v1/stats/graphics").json()["card_counts"]
+    assert counts["cards"] == 3
+    assert counts["total"] == 2
+    assert counts["suspended"] == 1
+    assert counts["buried"] == 1
+    assert sum(slice_["count"] for slice_ in counts["slices"]) == 2
+    assert sum(slice_["count"] for slice_ in counts["buried_slices"]) == 1
+
+
 def test_graphics_stats_filters_by_search_and_deck(client: TestClient) -> None:
     first = _create_basic(client, "Alpha question")
     _create_basic(client, "Beta question")

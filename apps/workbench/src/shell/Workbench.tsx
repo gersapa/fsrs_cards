@@ -51,8 +51,6 @@ import {
 } from "./browseNotesIntent";
 import { setPendingSemanticIndexIntent } from "./semanticIndexIntent";
 import { useSemanticIndex } from "./SemanticIndexProvider";
-import { useOptimizerRollover } from "./useOptimizerRollover";
-import { useOptimizerLiveReplan } from "./useOptimizerLiveReplan";
 import {
   setPendingBrowseSearchIntent,
   type BrowseSearchIntent,
@@ -189,7 +187,7 @@ const dockviewComponents: Record<PanelType, typeof PanelHost> = {
   "graphics-statistics": PanelHost,
   settings: PanelHost,
   weighted: PanelHost,
-  "exam-planner": PanelHost,
+  "revision-simulator": PanelHost,
   transfer: PanelHost,
   "deck-summary": PanelHost,
   "deck-options": PanelHost,
@@ -227,8 +225,6 @@ export function Workbench({
   onSignOut?: () => void;
 }) {
   const semanticIndex = useSemanticIndex();
-  useOptimizerRollover(services);
-  useOptimizerLiveReplan(services);
   const apiRef = useRef<DockviewApi | null>(null);
   const panelsRef = useRef<PanelInstance[]>([]);
   const activePanelRef = useRef<string | null>(null);
@@ -1728,10 +1724,10 @@ export function Workbench({
         run: () => openPanelOfType("simulation"),
       },
       {
-        id: "panel.add.exam-planner",
-        label: "Open Exam Planner panel",
+        id: "panel.add.revision-simulator",
+        label: "Open Revision Simulator panel",
         group: "Panels",
-        run: () => openPanelOfType("exam-planner"),
+        run: () => openPanelOfType("revision-simulator"),
       },
       {
         id: "panel.add.transfer",

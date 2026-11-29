@@ -10,7 +10,9 @@ from pydantic import BaseModel, Field
 
 EntryKind = Literal["note", "card"]
 KindFilter = Literal["all", "notes", "cards"]
-BlockedReason = Literal["deck_deleted", "template_removed", "note_deleted"]
+BlockedReason = Literal[
+    "deck_deleted", "template_removed", "note_deleted", "card_exists"
+]
 
 
 class RecycleBinEntryOut(BaseModel):

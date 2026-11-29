@@ -3,7 +3,10 @@ import type {
   BrowserPageOut,
   BrowserRowOut,
   BrowserSort,
+  CardBulkFlagOut,
   DeckOut,
+  NoteBulkDeckOut,
+  NoteBulkTagsOut,
   NoteTypeOut,
   RetrievalHitOut,
   RetrievalStatusOut,
@@ -250,6 +253,8 @@ import {
   toggleId,
   type NavigationMode,
 } from "./browseNavigation";
+import { DEFAULT_ROW_HEIGHT, rovingIndexForWindow } from "./rowWindow";
+import { useRowWindow } from "./useRowWindow";
 import {
   commonFlag,
   type RowMenuActionId,
@@ -257,6 +262,7 @@ import {
   type RowMenuView,
 } from "./rowMenuModel";
 import {
+  chunkBulk,
   dragPayloadForRow,
   isCardDrag,
   planDeckDrop,
@@ -274,8 +280,8 @@ import {
   discardRedo,
   discardUndo,
   flagActionFrom,
-  forwardRequest,
-  inverseRequest,
+  forwardRequests,
+  inverseRequests,
   peekRedo,
   peekUndo,
   recordDragAction,
@@ -363,15 +369,21 @@ const EDITOR_PREVIEW_DELAY_MS = 250;
 /** Hover dwell before the scaled row thumbnail appears. */
 const ROW_PREVIEW_DELAY_MS = 800;
 
-/** The largest Browser page the API accepts; page-size settings stop at 200. */
-const BROWSER_PAGE_MAX = 200;
+/** Coalesce column-width rescans while scrolling the virtualized table. */
+const CONTENT_SCAN_DELAY_MS = 100;
+
+/**
+ * The page size used while resolving a whole-match selection. The API accepts
+ * up to 1,000 rows per request; 200 keeps each response small.
+ */
+const MATCH_FETCH_PAGE = 200;
 
 /**
  * The most rows "Select all matching" will fetch across pages. This keeps the
  * cross-page selection bounded while covering ordinary filtered sets; larger
  * sets stay available to Transfer's unbounded Search scope.
  */
-const MATCH_SELECTION_MAX = 2000;
+const MATCH_SELECTION_MAX = 5000;
 
 /** A drop waiting in the confirmation dialog. */
 interface PendingDrop {
@@ -565,6 +577,8 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   const [focusedCardId, setFocusedCardId] = useState<string | null>(null);
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
   const tableWrapRef = useRef<HTMLDivElement | null>(null);
+  /** Row to focus once the window has revealed and mounted it. */
+  const pendingFocusRef = useRef<string | null>(null);
   const editorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [rowMenu, setRowMenu] = useState<{
     x: number;
@@ -646,10 +660,18 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   const [rowPreview, setRowPreview] = useState<{
     row: BrowserRowOut;
     pointer: PreviewPoint;
+    /** Dismissed but still mounted for one painted frame before removal. */
+    dismissed: boolean;
   } | null>(null);
   const previewTimerRef = useRef<number | null>(null);
   /** Latest pointer position inside the hovered row; read when the timer fires. */
   const previewPointerRef = useRef<PreviewPoint | null>(null);
+  /** True while a preview portal is mounted, including its hidden last frame. */
+  const previewPortalRef = useRef(false);
+  /** Invalidates a deferred removal when a newer preview or dismissal wins. */
+  const previewTokenRef = useRef(0);
+  const previewRemovalFrameRef = useRef<number | null>(null);
+  const previewUnmountedRef = useRef(false);
   /** The row element captured at pointerenter, validated when the timer fires. */
   const previewRowRef = useRef<{
     row: BrowserRowOut;
@@ -1130,6 +1152,95 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     };
   }, [appliedRsd, client, effectiveGrammar, matchCase, refreshToken]);
 
+  /**
+   * The row window needs a fixed row height and the sticky header's height.
+   * Both are measured from the live table; a page or column change can alter
+   * either, and the ResizeObserver catches pane resizes in between.
+   */
+  const [tableMetrics, setTableMetrics] = useState({
+    headerHeight: 0,
+    rowHeight: DEFAULT_ROW_HEIGHT,
+  });
+  useLayoutEffect(() => {
+    const wrap = tableWrapRef.current;
+    if (!wrap) {
+      return;
+    }
+    const measure = () => {
+      const header =
+        wrap.querySelector("thead")?.getBoundingClientRect().height ?? 0;
+      const row =
+        wrap
+          .querySelector<HTMLTableRowElement>("tbody tr[data-card-id]")
+          ?.getBoundingClientRect().height ?? 0;
+      const nextRow = row > 0 ? row : DEFAULT_ROW_HEIGHT;
+      setTableMetrics((current) => {
+        const headerHeight =
+          Math.abs(current.headerHeight - header) > 0.5
+            ? header
+            : current.headerHeight;
+        const rowHeight =
+          Math.abs(current.rowHeight - nextRow) > 0.5
+            ? nextRow
+            : current.rowHeight;
+        return headerHeight === current.headerHeight &&
+          rowHeight === current.rowHeight
+          ? current
+          : { headerHeight, rowHeight };
+      });
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(wrap);
+    const table = wrap.querySelector("table");
+    if (table) {
+      observer.observe(table);
+    }
+    return () => observer.disconnect();
+  }, [page, shownCellKeys, loading]);
+
+  const tableRowCount = page?.items.length ?? 0;
+  /** A native drag holds the window still so its source row cannot unmount. */
+  const [dragging, setDragging] = useState(false);
+  const rowWindow = useRowWindow({
+    wrapRef: tableWrapRef,
+    count: tableRowCount,
+    rowHeight: tableMetrics.rowHeight,
+    headerHeight: tableMetrics.headerHeight,
+    frozen: dragging,
+  });
+
+  /**
+   * A new result set starts at the top. A background refresh keeps the
+   * position, so `refreshToken` is deliberately absent.
+   */
+  useEffect(() => {
+    const wrap = tableWrapRef.current;
+    if (wrap) {
+      wrap.scrollTop = 0;
+    }
+    rowWindow.syncScrollTop();
+    // The hook reads metrics from the DOM; its identity is not a trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    effectiveGrammar,
+    effectiveMeaning,
+    appliedRsd,
+    sort,
+    direction,
+    offset,
+    pageSize,
+    matchCase,
+    noteIdScope,
+    semanticActive,
+    searchPrefs.semanticLimit,
+    searchPrefs.minSimilarity,
+  ]);
+
   useEffect(() => {
     let mounted = true;
     const controller = new AbortController();
@@ -1430,102 +1541,157 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
    * The clones live off-screen and copy the cell's computed font, so the
    * measurement never depends on the table's current widths (no layout loop).
    * Sort Field is skipped: it keeps its 12ch floor and fills the pane instead.
+   *
+   * Only rendered rows are scanned, so minima accumulate as the window
+   * reaches longer content. The accumulator resets when the page, the visible
+   * columns, or the importance labels change; an empty window keeps what it
+   * already measured instead of wiping the widths.
    */
+  const contentScanRef = useRef<{
+    page: BrowserPageOut | null;
+    keys: BrowseCellKey[];
+    labels: typeof importanceLabels;
+    widest: Map<BrowseCellKey, number>;
+  } | null>(null);
+
   useLayoutEffect(() => {
     const layer = measureLayerRef.current;
     const wrap = tableWrapRef.current;
-    if (!layer) {
+    if (!layer || !wrap || shownCellKeys.length === 0) {
       return;
     }
     const keys = shownCellKeys;
-    const rows = wrap
-      ? Array.from(
-          wrap.querySelectorAll<HTMLTableRowElement>("tbody tr"),
-        )
-      : [];
-    if (rows.length === 0 || keys.length === 0) {
-      layer.replaceChildren();
-      setContentMinWidths((current) =>
-        Object.keys(current).length === 0 ? current : {},
-      );
-      return;
-    }
-    const win = ownerWindowOf(panelRef.current);
-    const doc = win.document;
     const items = page?.items ?? [];
-    const probes: Array<{ key: BrowseCellKey; probe: HTMLElement }> = [];
-    const columnStyles = new Map<BrowseCellKey, CSSStyleDeclaration>();
-    layer.replaceChildren();
-    for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
-      const row = rows[rowIndex]!;
-      const item = items[rowIndex];
-      const cells = row.cells;
-      for (let index = 0; index < cells.length; index += 1) {
-        const key = keys[index];
-        const cell = cells[index];
-        if (!key || key === "sort_field" || !cell) {
+    const itemsById = new Map(items.map((item) => [item.card_id, item]));
+
+    const scan = () => {
+      const rows = Array.from(
+        wrap.querySelectorAll<HTMLTableRowElement>("tbody tr[data-card-id]"),
+      );
+      let state = contentScanRef.current;
+      if (
+        state === null ||
+        state.page !== page ||
+        state.keys !== keys ||
+        state.labels !== importanceLabels
+      ) {
+        state = {
+          page,
+          keys,
+          labels: importanceLabels,
+          widest: new Map(),
+        };
+        contentScanRef.current = state;
+      }
+      layer.replaceChildren();
+      if (rows.length === 0) {
+        // Loading or an empty window: keep the accumulated minima.
+        return;
+      }
+      const win = ownerWindowOf(panelRef.current);
+      const doc = win.document;
+      const probes: Array<{ key: BrowseCellKey; probe: HTMLElement }> = [];
+      const columnStyles = new Map<BrowseCellKey, CSSStyleDeclaration>();
+      for (const row of rows) {
+        const id = row.getAttribute("data-card-id");
+        const item = id === null ? undefined : itemsById.get(id);
+        if (!item) {
           continue;
         }
-        // Every cell in a column shares the same computed font (classes are
-        // per column, and only the content spans change colour), so resolve it
-        // once per column instead of once per cell.
-        let style = columnStyles.get(key);
-        if (style === undefined) {
-          style = win.getComputedStyle(cell);
-          columnStyles.set(key, style);
-        }
-        const font = style;
-        const makeProbe = (text?: string) => {
-          const probe = doc.createElement("span");
-          probe.style.display = "inline-block";
-          probe.style.padding = "0";
-          probe.style.whiteSpace = "nowrap";
-          probe.style.fontFamily = font.fontFamily;
-          probe.style.fontSize = font.fontSize;
-          probe.style.fontWeight = font.fontWeight;
-          probe.style.fontStyle = font.fontStyle;
-          probe.style.letterSpacing = font.letterSpacing;
-          probe.style.fontVariantNumeric = font.fontVariantNumeric;
-          probe.style.textTransform = font.textTransform;
-          if (text === undefined) {
-            for (const node of Array.from(cell.childNodes)) {
-              probe.appendChild(node.cloneNode(true));
-            }
-          } else {
-            probe.textContent = text;
+        const cells = row.cells;
+        for (let index = 0; index < cells.length; index += 1) {
+          const key = keys[index];
+          const cell = cells[index];
+          if (!key || key === "sort_field" || !cell) {
+            continue;
           }
-          layer.appendChild(probe);
-          probes.push({ key, probe });
-        };
-        if (key === "due" && item) {
-          // Measure both representations so switching the display mode never
-          // changes the column's measured minimum (and therefore its width).
-          makeProbe(formatDueDisplay(item, "date"));
-          makeProbe(formatDueDisplay(item, "days"));
-        } else if (key === "importance" && item) {
-          // Labels are the default and the wider form; keep their width even
-          // while the values mode is active.
-          makeProbe(importanceCell(item, "labels", importanceLabels));
-          makeProbe(importanceCell(item, "values"));
-        } else {
-          makeProbe();
+          // Every cell in a column shares the same computed font (classes are
+          // per column, and only the content spans change colour), so resolve
+          // it once per column instead of once per cell.
+          let style = columnStyles.get(key);
+          if (style === undefined) {
+            style = win.getComputedStyle(cell);
+            columnStyles.set(key, style);
+          }
+          const font = style;
+          const makeProbe = (text?: string) => {
+            const probe = doc.createElement("span");
+            probe.style.display = "inline-block";
+            probe.style.padding = "0";
+            probe.style.whiteSpace = "nowrap";
+            probe.style.fontFamily = font.fontFamily;
+            probe.style.fontSize = font.fontSize;
+            probe.style.fontWeight = font.fontWeight;
+            probe.style.fontStyle = font.fontStyle;
+            probe.style.letterSpacing = font.letterSpacing;
+            probe.style.fontVariantNumeric = font.fontVariantNumeric;
+            probe.style.textTransform = font.textTransform;
+            if (text === undefined) {
+              for (const node of Array.from(cell.childNodes)) {
+                probe.appendChild(node.cloneNode(true));
+              }
+            } else {
+              probe.textContent = text;
+            }
+            layer.appendChild(probe);
+            probes.push({ key, probe });
+          };
+          if (key === "due") {
+            // Measure both representations so switching the display mode
+            // never changes the column's measured minimum (and its width).
+            makeProbe(formatDueDisplay(item, "date"));
+            makeProbe(formatDueDisplay(item, "days"));
+          } else if (key === "importance") {
+            // Labels are the default and the wider form; keep their width
+            // even while the values mode is active.
+            makeProbe(importanceCell(item, "labels", importanceLabels));
+            makeProbe(importanceCell(item, "values"));
+          } else {
+            makeProbe();
+          }
         }
       }
-    }
-    const widest = new Map<BrowseCellKey, number>();
-    for (const { key, probe } of probes) {
-      const width = Math.ceil(probe.getBoundingClientRect().width);
-      if (width > (widest.get(key) ?? 0)) {
-        widest.set(key, width);
+      for (const { key, probe } of probes) {
+        const width = Math.ceil(probe.getBoundingClientRect().width);
+        if (width > (state.widest.get(key) ?? 0)) {
+          state.widest.set(key, width);
+        }
       }
+      layer.replaceChildren();
+      const next: Partial<Record<BrowseCellKey, number>> = {};
+      for (const [key, width] of state.widest) {
+        next[key] = width + 2 * CELL_PADDING_X + 2;
+      }
+      setContentMinWidths((current) => {
+        const currentKeys = Object.keys(current);
+        const nextKeys = Object.keys(next);
+        if (
+          currentKeys.length === nextKeys.length &&
+          nextKeys.every(
+            (key) =>
+              current[key as BrowseCellKey] === next[key as BrowseCellKey],
+          )
+        ) {
+          return current;
+        }
+        return next;
+      });
+    };
+
+    const changedResult =
+      contentScanRef.current === null ||
+      contentScanRef.current.page !== page ||
+      contentScanRef.current.keys !== keys ||
+      contentScanRef.current.labels !== importanceLabels;
+    // Scan immediately for a new result set or column layout; coalesce the
+    // rescans that scrolling would otherwise cause.
+    if (changedResult) {
+      scan();
+      return;
     }
-    layer.replaceChildren();
-    const next: Partial<Record<BrowseCellKey, number>> = {};
-    for (const [key, width] of widest) {
-      next[key] = width + 2 * CELL_PADDING_X + 2;
-    }
-    setContentMinWidths(next);
-  }, [page, importanceLabels, shownCellKeys]);
+    const timer = window.setTimeout(scan, CONTENT_SCAN_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [page, importanceLabels, shownCellKeys, rowWindow.start, rowWindow.end]);
 
   /** A pending or visible preview is valid only while its row is still live. */
   const previewRowIsLive = useCallback(
@@ -1573,7 +1739,35 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     previewPointerRef.current = null;
     previewRowRef.current = null;
     releaseHoverPreviewOwner(previewOwner);
-    setRowPreview(null);
+    // Paint the layer away before removing it. A fixed layer with a
+    // transform-scaled child can leave a stale composited tile when it is
+    // detached in the same frame it was last drawn; rendering it with
+    // display:none for one full frame makes the compositor damage and repaint
+    // the area underneath, so the eventual removal cannot ghost.
+    setRowPreview((current) =>
+      current === null || current.dismissed
+        ? current
+        : { ...current, dismissed: true },
+    );
+    if (!previewPortalRef.current || previewUnmountedRef.current) {
+      return;
+    }
+    const token = ++previewTokenRef.current;
+    const win = ownerWindowOf(panelRef.current);
+    if (previewRemovalFrameRef.current !== null) {
+      win.cancelAnimationFrame(previewRemovalFrameRef.current);
+    }
+    previewRemovalFrameRef.current = win.requestAnimationFrame(() => {
+      // The second frame guarantees the hidden layer was painted first.
+      previewRemovalFrameRef.current = win.requestAnimationFrame(() => {
+        previewRemovalFrameRef.current = null;
+        if (previewTokenRef.current !== token) {
+          return;
+        }
+        previewPortalRef.current = false;
+        setRowPreview(null);
+      });
+    });
   }, [previewOwner]);
 
   const scheduleRowPreview = useCallback(
@@ -1600,13 +1794,33 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         // Claim before rendering so another pane cannot paint its own preview
         // in the same commit; the state update follows immediately.
         claimHoverPreviewOwner(previewOwner);
-        setRowPreview({ row: pending.row, pointer: latest });
+        previewTokenRef.current += 1;
+        previewPortalRef.current = true;
+        setRowPreview({
+          row: pending.row,
+          pointer: latest,
+          dismissed: false,
+        });
       }, ROW_PREVIEW_DELAY_MS);
     },
     [clearRowPreview, previewOwner, previewRowIsLive],
   );
 
-  useEffect(() => () => clearRowPreview(), [clearRowPreview]);
+  useEffect(() => {
+    // StrictMode's simulated remount runs the cleanup below; reset the flag so
+    // the deferred removal is not silently disabled for the live instance.
+    previewUnmountedRef.current = false;
+    return () => {
+      previewUnmountedRef.current = true;
+      clearRowPreview();
+      if (previewRemovalFrameRef.current !== null) {
+        ownerWindowOf(panelRef.current).cancelAnimationFrame(
+          previewRemovalFrameRef.current,
+        );
+        previewRemovalFrameRef.current = null;
+      }
+    };
+  }, [clearRowPreview]);
 
   useEffect(() => {
     clearRowPreview();
@@ -1636,6 +1850,20 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     wrap.addEventListener("scroll", dismiss, { passive: true });
     return () => wrap.removeEventListener("scroll", dismiss);
   }, [clearRowPreview]);
+
+  // A preview whose row leaves the rendered window is no longer anchored.
+  useEffect(() => {
+    const previewed = previewRowRef.current?.row ?? rowPreview?.row ?? null;
+    if (previewed === null) {
+      return;
+    }
+    const index = (page?.items ?? []).findIndex(
+      (row) => row.card_id === previewed.card_id,
+    );
+    if (index >= 0 && (index < rowWindow.start || index >= rowWindow.end)) {
+      clearRowPreview();
+    }
+  }, [clearRowPreview, page, rowPreview, rowWindow.start, rowWindow.end]);
 
   /** One thumbnail app-wide, across split panes and detached windows. */
   useEffect(
@@ -1891,7 +2119,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
           noteIds,
           sort: effectiveSort,
           direction,
-          limit: BROWSER_PAGE_MAX,
+          limit: MATCH_FETCH_PAGE,
           offset,
           caseSensitive: matchCase,
           rsd: appliedRsd === null ? null : rsdToClient(appliedRsd),
@@ -3017,9 +3245,40 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     }, EDITOR_PREVIEW_DELAY_MS);
   }
 
+  /**
+   * Focus a row. A row outside the rendered window is revealed first; the
+   * pending focus lands in a layout effect once React has mounted it.
+   */
   function focusRow(cardId: string) {
-    rowRefs.current.get(cardId)?.focus({ preventScroll: true });
+    const element = rowRefs.current.get(cardId);
+    if (element) {
+      pendingFocusRef.current = null;
+      element.focus({ preventScroll: true });
+      return;
+    }
+    const index = (page?.items ?? []).findIndex(
+      (row) => row.card_id === cardId,
+    );
+    if (index < 0) {
+      return;
+    }
+    pendingFocusRef.current = cardId;
+    rowWindow.scrollToRow(index, "nearest");
   }
+
+  // Focus a row that `focusRow` had to reveal first.
+  useLayoutEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (pending === null) {
+      return;
+    }
+    const element = rowRefs.current.get(pending);
+    if (!element) {
+      return;
+    }
+    pendingFocusRef.current = null;
+    element.focus({ preventScroll: true });
+  }, [page, rowWindow.start, rowWindow.end]);
 
   function selectRow(
     row: BrowserRowOut,
@@ -3076,14 +3335,10 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     if (!wrap) {
       return 10;
     }
-    const head =
-      wrap.querySelector("thead")?.getBoundingClientRect().height ?? 0;
-    const focused = focusedCardId
-      ? rowRefs.current.get(focusedCardId)
-      : undefined;
-    const first = focused ?? rowRefs.current.values().next().value;
-    const rowHeight = first?.getBoundingClientRect().height ?? 0;
-    return pageStep(wrap.clientHeight - head, rowHeight);
+    return pageStep(
+      wrap.clientHeight - tableMetrics.headerHeight,
+      tableMetrics.rowHeight,
+    );
   }
 
   function rowContextMenu(event: ReactMouseEvent, row: BrowserRowOut) {
@@ -3110,19 +3365,54 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
 
   function openRowMenuAtFocusedRow() {
     const items = page?.items ?? [];
-    const row =
-      items.find((item) => item.card_id === focusedCardId) ?? items[0];
+    const focusedIndex = focusedCardId
+      ? items.findIndex((item) => item.card_id === focusedCardId)
+      : -1;
+    const index = focusedIndex >= 0 ? focusedIndex : 0;
+    const row = items[index];
     if (!row) {
       return;
     }
     setFocusedCardId(row.card_id);
     setTreeReviewMenu(null);
-    const rect = rowRefs.current.get(row.card_id)?.getBoundingClientRect();
-    setRowMenu({
-      x: rect ? rect.left + 24 : window.innerWidth / 2,
-      y: rect ? rect.bottom : window.innerHeight / 2,
-      cardId: row.card_id,
-    });
+    const position = () => {
+      const wrap = tableWrapRef.current;
+      const rect = rowRefs.current.get(row.card_id)?.getBoundingClientRect();
+      if (rect) {
+        setRowMenu({
+          x: rect.left + 24,
+          y: rect.bottom,
+          cardId: row.card_id,
+        });
+        return;
+      }
+      if (!wrap) {
+        setRowMenu({
+          x: window.innerWidth / 2,
+          y: window.innerHeight / 2,
+          cardId: row.card_id,
+        });
+        return;
+      }
+      // The row is outside the window; anchor where it will sit once the
+      // reveal has been applied.
+      const wrapRect = wrap.getBoundingClientRect();
+      setRowMenu({
+        x: wrapRect.left + 24,
+        y:
+          wrapRect.top +
+          tableMetrics.headerHeight +
+          (index + 1) * tableMetrics.rowHeight -
+          wrap.scrollTop,
+        cardId: row.card_id,
+      });
+    };
+    if (rowRefs.current.has(row.card_id)) {
+      position();
+      return;
+    }
+    rowWindow.scrollToRow(index, "nearest");
+    ownerWindowOf(panelRef.current).requestAnimationFrame(position);
   }
 
   /** `action` is internal: the menu closed because one of its items ran. */
@@ -3171,7 +3461,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     });
   }
 
-  function handleTableKeyDown(event: ReactKeyboardEvent<HTMLTableElement>) {
+  function handleTableKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
     const target = event.target as HTMLElement | null;
     if (event.altKey || event.nativeEvent.isComposing) {
       return;
@@ -3280,8 +3570,55 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     if (focusedCardId === null) {
       return;
     }
-    rowRefs.current.get(focusedCardId)?.scrollIntoView({ block: "nearest" });
+    const index = (page?.items ?? []).findIndex(
+      (row) => row.card_id === focusedCardId,
+    );
+    if (index >= 0) {
+      rowWindow.scrollToRow(index, "nearest");
+    }
+    // Only a logical focus change scrolls; wheel-scrolling must not snap back.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusedCardId]);
+
+  /**
+   * Wheel-scrolling can unmount the focused row and drop DOM focus to the
+   * body. Keep `focusedCardId` as the logical focus and give the scroll
+   * container the caret so arrows continue from that row.
+   */
+  const previousWindowRef = useRef<{ start: number; end: number } | null>(
+    null,
+  );
+  useEffect(() => {
+    const previous = previousWindowRef.current;
+    previousWindowRef.current = {
+      start: rowWindow.start,
+      end: rowWindow.end,
+    };
+    const wrap = tableWrapRef.current;
+    if (!wrap || focusedCardId === null || previous === null) {
+      return;
+    }
+    const index = (page?.items ?? []).findIndex(
+      (row) => row.card_id === focusedCardId,
+    );
+    if (index < 0) {
+      return;
+    }
+    const wasInside = index >= previous.start && index < previous.end;
+    const isInside = index >= rowWindow.start && index < rowWindow.end;
+    if (!wasInside || isInside) {
+      return;
+    }
+    const active = ownerWindowOf(wrap).document.activeElement;
+    if (
+      active === null ||
+      active === wrap ||
+      active.nodeName === "BODY" ||
+      active === ownerWindowOf(wrap).document.documentElement
+    ) {
+      wrap.focus({ preventScroll: true });
+    }
+  }, [focusedCardId, page, rowWindow.start, rowWindow.end]);
 
   useEffect(() => {
     return () => {
@@ -3559,6 +3896,19 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     }
     return items[0]?.card_id ?? null;
   }, [page, focusedCardId, activeRow]);
+
+  /** Exactly one rendered row is a tab stop, even if the roving row scrolled away. */
+  const renderedRoving = rovingIndexForWindow({
+    rovingIndex:
+      rovingCardId === null
+        ? -1
+        : (page?.items ?? []).findIndex(
+            (row) => row.card_id === rovingCardId,
+          ),
+    start: rowWindow.start,
+    end: rowWindow.end,
+    count: tableRowCount,
+  });
 
   const allowHistoryReschedule =
     schedulingTools.tools.reschedule && schedulingTools.scopes.selected;
@@ -4026,7 +4376,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
 
   /**
    * Opens a sessionless ad-hoc review of the current selection. A match set
-   * sends its grammar (and RSD condition) so a 2,000-row selection stays out of
+   * sends its grammar (and RSD condition) so a 5,000-row selection stays out of
    * the URL; a page selection sends the card ids.
    */
   function requestAdHoc(mode: AdHocReviewMode) {
@@ -4844,20 +5194,12 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       event.preventDefault();
       return;
     }
-    // A drag is a row gesture; do not drag an unseen match set by accident.
-    const wasMatchSelection = matchSelection !== null;
-    if (wasMatchSelection) {
-      matchRequestRef.current += 1;
-      matchAbortRef.current?.abort();
-      matchAbortRef.current = null;
-      setMatchSelection(null);
-      setSelected([row.card_id]);
-    }
-    const payload = dragPayloadForRow(
-      row,
-      wasMatchSelection ? [row] : selectedRows,
-    );
+    // A row inside the selection drags the whole selection, including a
+    // whole-match set resolved across pages; an unselected row drags alone.
+    const payload = dragPayloadForRow(row, selectedRows);
     cardDragRef.current = payload;
+    // Freeze the window: the source row must stay mounted for the gesture.
+    setDragging(true);
     event.dataTransfer.effectAllowed = "copyMove";
     writeCardDrag(event.dataTransfer, payload);
   }
@@ -4865,6 +5207,8 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   function endCardDrag() {
     cardDragRef.current = null;
     setCardDrop(null);
+    setDragging(false);
+    rowWindow.syncScrollTop();
   }
 
   function dragOverCardTarget(
@@ -4942,39 +5286,49 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   }
 
   async function performInverse(action: DragAction) {
-    const request = inverseRequest(action);
-    if (request.kind === "flag") {
-      await client.restoreCardFlags(request.body);
-    } else if (request.kind === "deck") {
-      await client.restoreNotesDeck(request.body);
-    } else {
-      await client.removeTagsFromNotes(request.body);
+    for (const request of inverseRequests(action)) {
+      if (request.kind === "flag") {
+        await client.restoreCardFlags(request.body);
+      } else if (request.kind === "deck") {
+        await client.restoreNotesDeck(request.body);
+      } else {
+        await client.removeTagsFromNotes(request.body);
+      }
     }
   }
 
   async function performForward(
     action: DragAction,
   ): Promise<DragAction | null> {
-    const request = forwardRequest(action);
-    if (request.kind === "flag") {
-      if (action.kind !== "flag") {
-        return null;
+    const requests = forwardRequests(action);
+    if (action.kind === "flag") {
+      const changes: CardBulkFlagOut["changes"] = [];
+      for (const request of requests) {
+        if (request.kind !== "flag") {
+          continue;
+        }
+        changes.push(...(await client.setCardFlags(request.body)).changes);
       }
-      const result = await client.setCardFlags(request.body);
-      return flagActionFrom(action.flag, action.flagLabel, result.changes);
+      return flagActionFrom(action.flag, action.flagLabel, changes);
     }
-    if (request.kind === "deck") {
-      if (action.kind !== "deck") {
-        return null;
+    if (action.kind === "deck") {
+      const changes: NoteBulkDeckOut["changes"] = [];
+      for (const request of requests) {
+        if (request.kind !== "deck") {
+          continue;
+        }
+        changes.push(...(await client.moveNotesToDeck(request.body)).changes);
       }
-      const result = await client.moveNotesToDeck(request.body);
-      return deckActionFrom(action.deckId, action.deckPath, result.changes);
+      return deckActionFrom(action.deckId, action.deckPath, changes);
     }
-    if (action.kind !== "tag") {
-      return null;
+    const changes: NoteBulkTagsOut["changes"] = [];
+    for (const request of requests) {
+      if (request.kind !== "tag") {
+        continue;
+      }
+      changes.push(...(await client.addTagsToNotes(request.body)).changes);
     }
-    const result = await client.addTagsToNotes(request.body);
-    return tagActionFrom(action.tags, result.changes);
+    return tagActionFrom(action.tags, changes);
   }
 
   async function executeHistory(direction: "undo" | "redo") {
@@ -5076,12 +5430,20 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     void executeHistory(undo ? "undo" : "redo");
   }
 
+  /**
+   * The rows a drop is planned against: a whole-match selection spans pages,
+   * so planning from the visible page alone would miss most of it.
+   */
+  function dropSourceRows(): readonly BrowserRowOut[] {
+    return matchSelection?.rows ?? page?.items ?? [];
+  }
+
   function dropCardsOnFlag(flag: number, event: ReactDragEvent<HTMLElement>) {
     const payload = droppedCards(event);
     if (payload === null || busy) {
       return;
     }
-    const plan = planFlagDrop(page?.items ?? [], payload, flag);
+    const plan = planFlagDrop(dropSourceRows(), payload, flag);
     const flagLabel = FLAG_LABELS[flag] ?? `Flag ${flag}`;
     if (plan.cardCount === 0) {
       showMessage(
@@ -5103,13 +5465,16 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       confirmLabel: flag === 0 ? "Clear flag" : "Set flag",
       run: () =>
         executeBulk(async () => {
-          const result = await client.setCardFlags({
-            card_ids: plan.cardIds,
-            flag,
-          });
+          const changes: CardBulkFlagOut["changes"] = [];
+          let cards = 0;
+          for (const cardIds of chunkBulk(plan.cardIds)) {
+            const result = await client.setCardFlags({ card_ids: cardIds, flag });
+            cards += result.cards;
+            changes.push(...result.changes);
+          }
           return {
-            text: `Flag set on ${result.cards} card${result.cards === 1 ? "" : "s"}.`,
-            action: flagActionFrom(flag, flagLabel, result.changes),
+            text: `Flag set on ${cards} card${cards === 1 ? "" : "s"}.`,
+            action: flagActionFrom(flag, flagLabel, changes),
           };
         }),
     });
@@ -5124,7 +5489,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     if (payload === null || busy) {
       return;
     }
-    const plan = planDeckDrop(page?.items ?? [], payload, deckId);
+    const plan = planDeckDrop(dropSourceRows(), payload, deckId);
     if (plan.noteCount === 0) {
       showMessage(`These notes are already in ${deckPath}.`);
       return;
@@ -5140,16 +5505,22 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       confirmLabel: "Move cards",
       run: () =>
         executeBulk(async () => {
-          const result = await client.moveNotesToDeck({
-            note_ids: plan.noteIds,
-            deck_id: deckId,
-          });
+          const changes: NoteBulkDeckOut["changes"] = [];
+          let notes = 0;
+          for (const noteIds of chunkBulk(plan.noteIds)) {
+            const result = await client.moveNotesToDeck({
+              note_ids: noteIds,
+              deck_id: deckId,
+            });
+            notes += result.notes;
+            changes.push(...result.changes);
+          }
           return {
             text:
-              result.notes === 0
+              notes === 0
                 ? `These notes are already in ${deckPath}.`
-                : `Moved ${result.notes} note${result.notes === 1 ? "" : "s"} to ${deckPath}.`,
-            action: deckActionFrom(deckId, deckPath, result.changes),
+                : `Moved ${notes} note${notes === 1 ? "" : "s"} to ${deckPath}.`,
+            action: deckActionFrom(deckId, deckPath, changes),
           };
         }),
     });
@@ -5160,7 +5531,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     if (payload === null || busy) {
       return;
     }
-    const plan = planTagDrop(page?.items ?? [], payload, tag);
+    const plan = planTagDrop(dropSourceRows(), payload, tag);
     if (plan.noteCount === 0) {
       showMessage(`Every selected note already has “${tag}”.`);
       return;
@@ -5176,16 +5547,22 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       confirmLabel: "Add tag",
       run: () =>
         executeBulk(async () => {
-          const result = await client.addTagsToNotes({
-            note_ids: plan.noteIds,
-            tags: [tag],
-          });
+          const changes: NoteBulkTagsOut["changes"] = [];
+          let notes = 0;
+          for (const noteIds of chunkBulk(plan.noteIds)) {
+            const result = await client.addTagsToNotes({
+              note_ids: noteIds,
+              tags: [tag],
+            });
+            notes += result.notes;
+            changes.push(...result.changes);
+          }
           return {
             text:
-              result.notes === 0
+              notes === 0
                 ? `Every selected note already has “${tag}”.`
-                : `Added “${tag}” to ${result.notes} note${result.notes === 1 ? "" : "s"}.`,
-            action: tagActionFrom([tag], result.changes),
+                : `Added “${tag}” to ${notes} note${notes === 1 ? "" : "s"}.`,
+            action: tagActionFrom([tag], changes),
           };
         }),
     });
@@ -5337,9 +5714,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     }
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
-        const row = rowRefs.current.get(cardId);
-        row?.scrollIntoView({ block: "nearest" });
-        row?.focus({ preventScroll: true });
+        focusRow(cardId);
       });
     });
   }
@@ -6329,7 +6704,15 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
             ref={workspaceRef}
           >
             <div className={styles.tableSection}>
-          <div className={styles.tableWrap} ref={tableWrapRef}>
+          <div
+            className={styles.tableWrap}
+            ref={tableWrapRef}
+            data-testid="browse-table-wrap"
+            // The wrap keeps keyboard browsing alive when the focused row
+            // scrolls out of the window.
+            tabIndex={-1}
+            onKeyDown={handleTableKeyDown}
+          >
             {shownColumns.length === 0 && !showMatchColumn ? (
               <div className={styles.noColumns}>
                 <p>No columns selected.</p>
@@ -6351,7 +6734,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
               aria-label="Cards"
               aria-busy={loading}
               aria-multiselectable="true"
-              onKeyDown={handleTableKeyDown}
+              aria-rowcount={tableRowCount + 1}
             >
               <colgroup>
                 {showMatchColumn ? (
@@ -6375,7 +6758,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                 ))}
               </colgroup>
               <thead>
-                <tr role="row">
+                <tr role="row" aria-rowindex={1}>
                   {showMatchColumn ? (
                     <th
                       role="columnheader"
@@ -6550,10 +6933,25 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                 </tr>
               </thead>
               <tbody>
-                {(page?.items ?? []).map((row) => (
+                {rowWindow.topPad > 0 ? (
+                  <tr
+                    aria-hidden="true"
+                    role="presentation"
+                    className={styles.spacerRow}
+                  >
+                    <td
+                      colSpan={shownCellKeys.length}
+                      style={{ height: rowWindow.topPad }}
+                    />
+                  </tr>
+                ) : null}
+                {(page?.items ?? [])
+                  .slice(rowWindow.start, rowWindow.end)
+                  .map((row, sliceIndex) => (
                   <tr
                     key={row.card_id}
                     role="row"
+                    aria-rowindex={rowWindow.start + sliceIndex + 2}
                     ref={(node) => {
                       if (node) {
                         rowRefs.current.set(row.card_id, node);
@@ -6576,7 +6974,9 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                     aria-selected={selectionIdSet.has(row.card_id)}
                     data-card-id={row.card_id}
                     draggable={!busy}
-                    tabIndex={row.card_id === rovingCardId ? 0 : -1}
+                    tabIndex={
+                      rowWindow.start + sliceIndex === renderedRoving ? 0 : -1
+                    }
                     onFocus={(event) => {
                       if (event.target === event.currentTarget) {
                         setFocusedCardId(row.card_id);
@@ -6689,6 +7089,18 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                     ))}
                   </tr>
                 ))}
+                {rowWindow.bottomPad > 0 ? (
+                  <tr
+                    aria-hidden="true"
+                    role="presentation"
+                    className={styles.spacerRow}
+                  >
+                    <td
+                      colSpan={shownCellKeys.length}
+                      style={{ height: rowWindow.bottomPad }}
+                    />
+                  </tr>
+                ) : null}
               </tbody>
             </table>
             )}
@@ -6914,12 +7326,16 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       ) : null}
 
       {rowPreview &&
-      page?.items.some((item) => item.card_id === rowPreview.row.card_id) ? (
+      (rowPreview.dismissed ||
+        page?.items.some(
+          (item) => item.card_id === rowPreview.row.card_id,
+        )) ? (
         <BrowseRowPreview
           key={rowPreview.row.card_id}
           owner={previewOwner}
           row={rowPreview.row}
           pointer={rowPreview.pointer}
+          dismissed={rowPreview.dismissed}
           noteTypes={noteTypes}
           container={tableWrapRef.current}
         />

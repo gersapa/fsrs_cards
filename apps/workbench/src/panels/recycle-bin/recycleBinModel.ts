@@ -105,6 +105,9 @@ export function blockedLabel(reason: string | null): string | null {
   if (reason === "note_deleted") {
     return "Restore blocked: its note is still in the bin.";
   }
+  if (reason === "card_exists") {
+    return "Restore blocked: the note already has a card of this type.";
+  }
   return null;
 }
 

@@ -47,6 +47,7 @@ def test_default_note_types_carry_fields_options_and_counts(client: TestClient) 
     assert [field["name"] for field in types["basic_optional_reversed"]["fields"]] == [
         "front",
         "back",
+        "source",
         "add_reverse",
     ]
     assert len(types["basic_reversed"]["templates"]) == 2
@@ -177,12 +178,13 @@ def test_deleting_a_type_after_moving_its_notes_hides_it(
     assert source["key"] in after_move
     assert after_move[source["key"]]["note_count"] == 0
 
-    # The source has no notes now, but its soft-deleted card definitions still
-    # reference its template. Deleting it must hide it, not fail on the FK.
+    # The conversion rebinds the note's card to the target type, so the source
+    # type keeps neither notes nor card definitions. Deleting it removes it
+    # outright instead of leaving a hidden row behind.
     deleted = client.delete(f"/v1/note-types/{source['note_type_id']}")
     assert deleted.status_code == 204, deleted.text
     assert source["key"] not in _by_key(client)
-    assert UUID(source["note_type_id"]) in {
+    assert UUID(source["note_type_id"]) not in {
         note_type.id
         for note_type in content.list_note_types(user, include_hidden=True)
     }
@@ -314,14 +316,18 @@ def test_optional_reverse_and_typed_answer_note_types(
         json={
             "note_type": "basic_type_in_answer",
             "deck_id": deck["deck_id"],
-            "fields": {"front": "Capital of France?", "back": "Paris"},
+            "fields": {
+                "front": "Capital of France?",
+                "back": "Paris",
+                "source": "Atlas",
+            },
         },
     )
     assert typed.status_code == 201, typed.text
     card_id = typed.json()["cards"][0]["card_id"]
     rendered = content.card_contents(user, (UUID(card_id),))[UUID(card_id)]
     assert rendered.question == "Capital of France?"
-    assert rendered.answer == "Capital of France?\n\n<hr id=answer>\n\nParis"
+    assert rendered.answer == "Capital of France?\n\n<hr id=answer>\n\nParis\n\nAtlas"
     assert rendered.typed_answer == "Paris"
     assert rendered.answer_only == "Paris"
     assert rendered.answer_mode == "typed"
@@ -603,6 +609,118 @@ def test_card_types_can_be_added_renamed_reordered_and_removed(
     assert remaining["cards"][0]["template"] == "basic_forward"
 
 
+def test_readding_a_template_restores_its_card_scheduling(
+    client: TestClient,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "hola", "back": "hello"},
+        },
+    ).json()
+    basic = _by_key(client)["basic"]
+    url = f"/v1/note-types/{basic['note_type_id']}/templates"
+    added = client.put(
+        url,
+        json={
+            "templates": [
+                {
+                    "name": "Forward",
+                    "original_key": "basic_forward",
+                    "question": "{{front}}",
+                    "answer": "{{back}}",
+                },
+                {
+                    "name": "Reverse",
+                    "question": "{{back}}",
+                    "answer": "{{front}}",
+                },
+            ]
+        },
+    )
+    assert added.status_code == 200, added.text
+    note_type = added.json()
+    reverse_key = note_type["templates"][1]["key"]
+    url = f"/v1/note-types/{note_type['note_type_id']}/templates"
+    reverse_card = next(
+        card
+        for card in client.get(f"/v1/notes/{note['note_id']}").json()["cards"]
+        if card["template"] == reverse_key
+    )
+    card_id = reverse_card["card_id"]
+    started = client.post(
+        "/v1/sessions",
+        json={"settings": {"randomization_mode": "off"}, "seed": 7},
+    )
+    assert started.status_code == 201
+    assert client.post(
+        "/v1/reviews",
+        json={
+            "session_id": started.json()["session"]["session_id"],
+            "card_id": card_id,
+            "rating": 3,
+            "review_log_id": str(uuid4()),
+            "duration_ms": 1000,
+        },
+    ).status_code == 200
+    before = next(
+        card
+        for card in client.get(f"/v1/notes/{note['note_id']}").json()["cards"]
+        if card["template"] == reverse_key
+    )
+
+    removed = client.put(
+        url,
+        json={
+            "templates": [
+                {
+                    "name": "Forward",
+                    "original_key": "basic_forward",
+                    "question": "{{front}}",
+                    "answer": "{{back}}",
+                }
+            ]
+        },
+    )
+    assert removed.status_code == 200, removed.text
+    assert len(client.get(f"/v1/notes/{note['note_id']}").json()["cards"]) == 1
+
+    readded = client.put(
+        url,
+        json={
+            "templates": [
+                {
+                    "name": "Forward",
+                    "original_key": "basic_forward",
+                    "question": "{{front}}",
+                    "answer": "{{back}}",
+                },
+                {
+                    "name": "Reverse",
+                    "question": "{{back}}",
+                    "answer": "{{front}}",
+                },
+            ]
+        },
+    )
+    assert readded.status_code == 200, readded.text
+    new_reverse_key = readded.json()["templates"][1]["key"]
+    after = next(
+        card
+        for card in client.get(f"/v1/notes/{note['note_id']}").json()["cards"]
+        if card["template"] == new_reverse_key
+    )
+    assert after["card_id"] == card_id
+    assert after["state"] == before["state"]
+    assert after["due"] == before["due"]
+    assert after["reps"] == before["reps"]
+    assert after["stability"] == before["stability"]
+    assert after["difficulty"] == before["difficulty"]
+
+
 def test_card_type_validation_and_typed_answers(
     client: TestClient,
     content: ContentService,
@@ -701,7 +819,7 @@ def test_changing_a_note_type_maps_fields_and_rebuilds_cards(client: TestClient)
     assert changed.status_code == 200, changed.text
     updated = changed.json()
     assert updated["note_type"] == "basic_reversed"
-    assert updated["fields"] == {"front": "hola", "back": "hello"}
+    assert updated["fields"] == {"front": "hola", "back": "hello", "source": ""}
     assert len(updated["cards"]) == 2
     assert {card["importance_tier"] for card in updated["cards"]} == {"a"}
     assert {card["importance_source"] for card in updated["cards"]} == {"note"}
@@ -719,12 +837,250 @@ def test_changing_a_note_type_maps_fields_and_rebuilds_cards(client: TestClient)
     assert optional.json()["fields"] == {
         "front": "hola",
         "back": "hello",
+        "source": "",
         "add_reverse": "",
     }
     assert len(optional.json()["cards"]) == 1
 
     unknown = client.patch(url, json={"note_type": "mystery_type"})
     assert unknown.status_code == 404
+
+
+def test_changing_note_type_keeps_the_matched_card_scheduling(
+    client: TestClient,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "hola", "back": "hello"},
+        },
+    ).json()
+    card_id = note["cards"][0]["card_id"]
+    started = client.post(
+        "/v1/sessions",
+        json={"settings": {"randomization_mode": "off"}, "seed": 7},
+    )
+    assert started.status_code == 201, started.text
+    reviewed = client.post(
+        "/v1/reviews",
+        json={
+            "session_id": started.json()["session"]["session_id"],
+            "card_id": card_id,
+            "rating": 3,
+            "review_log_id": str(uuid4()),
+            "duration_ms": 1000,
+        },
+    )
+    assert reviewed.status_code == 200, reviewed.text
+    before = client.get(f"/v1/notes/{note['note_id']}").json()["cards"][0]
+
+    changed = client.patch(
+        f"/v1/notes/{note['note_id']}",
+        json={"note_type": "basic_type_in_answer"},
+    )
+    assert changed.status_code == 200, changed.text
+    after = changed.json()["cards"][0]
+    # The target template has a different key, so the fallback pairing must
+    # reuse the primary card instead of minting a new one.
+    assert after["card_id"] == card_id
+    assert after["template"] == "basic_type_answer"
+    assert after["state"] == before["state"]
+    assert after["due"] == before["due"]
+    assert after["reps"] == before["reps"]
+    assert after["stability"] == before["stability"]
+    assert after["difficulty"] == before["difficulty"]
+
+
+def test_adding_a_raw_template_keeps_the_forward_card(
+    client: TestClient,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "hola", "back": "hello"},
+        },
+    ).json()
+    card_id = note["cards"][0]["card_id"]
+    started = client.post(
+        "/v1/sessions",
+        json={"settings": {"randomization_mode": "off"}, "seed": 7},
+    )
+    assert started.status_code == 201
+    assert client.post(
+        "/v1/reviews",
+        json={
+            "session_id": started.json()["session"]["session_id"],
+            "card_id": card_id,
+            "rating": 3,
+            "review_log_id": str(uuid4()),
+            "duration_ms": 1000,
+        },
+    ).status_code == 200
+    before = client.get(f"/v1/notes/{note['note_id']}").json()["cards"][0]
+
+    changed = client.patch(
+        f"/v1/notes/{note['note_id']}",
+        json={"note_type": "basic_reversed"},
+    )
+    assert changed.status_code == 200, changed.text
+    cards = changed.json()["cards"]
+    assert len(cards) == 2
+    forward = next(card for card in cards if card["card_id"] == card_id)
+    assert forward["template"] == "basic_forward"
+    assert forward["reps"] == before["reps"]
+    reverse = next(card for card in cards if card["card_id"] != card_id)
+    assert reverse["state"] == 0
+    assert reverse["reps"] == 0
+
+
+def test_round_trip_restores_a_dropped_card_scheduling(
+    client: TestClient,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic_reversed",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "hola", "back": "hello"},
+        },
+    ).json()
+    reverse_id = note["cards"][1]["card_id"]
+    started = client.post(
+        "/v1/sessions",
+        json={"settings": {"randomization_mode": "off"}, "seed": 7},
+    )
+    assert started.status_code == 201
+    assert client.post(
+        "/v1/reviews",
+        json={
+            "session_id": started.json()["session"]["session_id"],
+            "card_id": reverse_id,
+            "rating": 3,
+            "review_log_id": str(uuid4()),
+            "duration_ms": 1000,
+        },
+    ).status_code == 200
+    before = client.get(f"/v1/notes/{note['note_id']}").json()["cards"][1]
+
+    dropped = client.patch(
+        f"/v1/notes/{note['note_id']}",
+        json={"note_type": "basic"},
+    )
+    assert dropped.status_code == 200, dropped.text
+    assert len(dropped.json()["cards"]) == 1
+
+    restored = client.patch(
+        f"/v1/notes/{note['note_id']}",
+        json={"note_type": "basic_reversed"},
+    )
+    assert restored.status_code == 200, restored.text
+    after = next(
+        card
+        for card in restored.json()["cards"]
+        if card["template"] == "basic_reverse"
+    )
+    assert after["card_id"] == reverse_id
+    assert after["state"] == before["state"]
+    assert after["due"] == before["due"]
+    assert after["reps"] == before["reps"]
+    assert after["stability"] == before["stability"]
+    assert after["difficulty"] == before["difficulty"]
+
+
+def test_cloze_deletion_round_trip_keeps_the_card_scheduling(
+    client: TestClient,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "cloze",
+            "deck_id": deck["deck_id"],
+            "fields": {"text": "{{c1::one}} {{c2::two}}"},
+        },
+    ).json()
+    first_card = next(card for card in note["cards"] if card["ordinal"] == 1)
+    card_id = first_card["card_id"]
+    started = client.post(
+        "/v1/sessions",
+        json={"settings": {"randomization_mode": "off"}, "seed": 7},
+    )
+    assert started.status_code == 201
+    assert client.post(
+        "/v1/reviews",
+        json={
+            "session_id": started.json()["session"]["session_id"],
+            "card_id": card_id,
+            "rating": 3,
+            "review_log_id": str(uuid4()),
+            "duration_ms": 1000,
+        },
+    ).status_code == 200
+    before = next(
+        card
+        for card in client.get(f"/v1/notes/{note['note_id']}").json()["cards"]
+        if card["ordinal"] == 1
+    )
+
+    dropped = client.patch(
+        f"/v1/notes/{note['note_id']}",
+        json={"fields": {"text": "{{c2::two}}"}},
+    )
+    assert dropped.status_code == 200, dropped.text
+    assert [card["ordinal"] for card in dropped.json()["cards"]] == [2]
+
+    restored = client.patch(
+        f"/v1/notes/{note['note_id']}",
+        json={"fields": {"text": "{{c1::one}} {{c2::two}}"}},
+    )
+    assert restored.status_code == 200, restored.text
+    after = next(
+        card for card in restored.json()["cards"] if card["ordinal"] == 1
+    )
+    assert after["card_id"] == card_id
+    assert after["state"] == before["state"]
+    assert after["due"] == before["due"]
+    assert after["reps"] == before["reps"]
+    assert after["stability"] == before["stability"]
+    assert after["difficulty"] == before["difficulty"]
+
+
+def test_changing_a_note_type_back_to_an_earlier_type(
+    client: TestClient,
+) -> None:
+    """A soft-deleted binding must not block a return to a used type."""
+    deck = client.get("/v1/decks").json()[0]
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "hola", "back": "hello"},
+            "importance_tier": "a",
+        },
+    ).json()
+    url = f"/v1/notes/{note['note_id']}"
+
+    forward = client.patch(url, json={"note_type": "basic_optional_reversed"})
+    assert forward.status_code == 200, forward.text
+
+    # The first binding for (note, basic template, ordinal 0) is soft-deleted
+    # here; the new card must still be created instead of tripping the key.
+    back = client.patch(url, json={"note_type": "basic"})
+    assert back.status_code == 200, back.text
+    assert back.json()["note_type"] == "basic"
+    assert len(back.json()["cards"]) == 1
+
+    again = client.patch(url, json={"note_type": "basic_optional_reversed"})
+    assert again.status_code == 200, again.text
+    assert len(again.json()["cards"]) == 1
 
 
 def test_changing_note_type_maps_fields_by_position_not_name(

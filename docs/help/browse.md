@@ -153,8 +153,8 @@ their text does not affect semantic matches; `field:name` in the grammar can sti
 them explicitly.
 
 The number of notes to return (1–100, default 40), the minimum similarity, cards per page
-(50/100/200, default 100), and whether the index updates automatically are in Settings →
-**Browser search**. When the limit truncates the result, the bar below the toolbar says
+(50/100/200/400/1000, default 400), and whether the index updates automatically are in
+Settings → **Browser search**. When the limit truncates the result, the bar below the toolbar says
 “Showing the closest N of M notes”. The left filter tree stays live in every search state
 and edits the grammar layer only. Use the grammar field or the tree to narrow the
 candidates; the old Scope control is gone.
@@ -474,7 +474,7 @@ for marked notes, matching Anki's precedence.
 Click a row to select it, Ctrl-click (Cmd-click on macOS) to add or remove a separated row,
 and Shift-click to extend the selection from the last clicked row to this one. **Select
 all** selects the current page. When the result spans more than one page, **Select all N
-matching** selects every matching card (up to 2,000) without changing the table's page; the
+matching** selects every matching card (up to 5,000) without changing the table's page; the
 result remains one page, but every action applies to the whole selection and the pager keeps
 it while moving, and the top bar's result count adds **· all N selected**. **Select none**
 clears either kind. Changing the search, clearing it, or refreshing the table drops a
@@ -607,9 +607,12 @@ pane is open and returns when the pane is hidden:
 **Change Note Type…** in the row menu, or in the Notes menu, converts every selected note
 to one target type. Values map by position (field 1 to field 1, and so on); the dialog
 lists values that will be dropped and refuses Image Occlusion or Multiple Choice changes
-the target forbids. Cards are regenerated from the target templates; review history stays
-append-only. This is the fastest way to move a whole imported set from a duplicate type
-(such as “Uworld Qbank (imported 2)”) to the type you want.
+the target forbids. Cards that match a target template keep their due date, FSRS state,
+suspension, and review history; only card types the target adds start fresh. A card type
+that drops out and later comes back — a round-trip conversion, or a template whose
+conditional starts generating its card again — also restores its previous scheduling. This
+is the fastest way to move a whole imported set from a duplicate type (such as “Uworld
+Qbank (imported 2)”) to the type you want.
 
 The card editor below or beside the table edits the first selected card's note, including
 its fields, tags, preview, type, deck, retention, and importance.
@@ -617,7 +620,8 @@ its fields, tags, preview, type, deck, retention, and importance.
 ## Dragging cards
 
 Drag a row that is part of the selection — or any unselected row on its own — onto a
-sidebar row to update the whole selection:
+sidebar row to update the whole selection. A whole-match selection drags every matching
+card, including rows on other pages; large drops are sent in parts of 500 ids.
 
 - **Flags** sets that flag on every dragged card. Dropping on **No flag** clears it.
 - **Decks** moves the affected notes to that exact deck, not its subdecks.
@@ -629,11 +633,11 @@ Flags apply per card; deck and tags belong to the note, so every card of the aff
 notes changes too. Dropping on **Today**, **Card State**, **Note Types**, **Saved
 Searches**, a section title, or anywhere else does nothing.
 
-By default a deck move asks first when it affects 10 or more cards: **Move 20 cards
+By default a deck move asks first when it affects 50 or more cards: **Move 60 cards
 (12 notes) to “Embriology”?** Choose **Move cards** to apply or **Cancel** to leave
 everything unchanged. The Settings panel's **Drag and drop** section changes which drops
-ask (deck moves, tag adds, flag changes) and the minimum number of cards. Drops that would
-change nothing are skipped without a request.
+ask (deck moves, tag adds, flag changes) and the minimum number of cards (1–2,000). Drops
+that would change nothing are skipped without a request.
 
 Every drag update can be undone. The Browse toolbar's **Undo** and **Redo** buttons sit
 next to the search controls, and the message after a drop carries an **Undo** link; after
@@ -644,11 +648,14 @@ the editor.
 
 ## Paging
 
-The browser shows one page at a time: **50**, **100**, or **200** cards, chosen in
-Settings → **Browser search** → **Cards per page** (default 100). When a result has more
-than one page, the top bar's result count reads a range such as **1–100 of 240**, and
-**Previous** and **Next** beside it move through the result. With a single page the count
-shows the total, such as **72 cards**. The pager keeps a whole-match selection intact, and
-the table still shows one page. **Select all matching** is capped at 2,000 cards; for a
-larger set, use Transfer → Export → **Search** scope, which resolves the whole result
-without loading it into the table.
+The browser shows one page at a time: **50**, **100**, **200**, **400**, or **1000** cards,
+chosen in Settings → **Browser search** → **Cards per page** (default 400). When a result
+has more than one page, the top bar's result count reads a range such as **1–400 of 1,240**,
+and **Previous** and **Next** beside it move through the result. With a single page the
+count shows the total, such as **372 cards**. The pager keeps a whole-match selection
+intact, and the table still shows one page. **Select all matching** is capped at 5,000
+cards; for a larger set, use Transfer → Export → **Search** scope, which resolves the whole
+result without loading it into the table. Only the rows visible in the table are drawn at a
+time, so a large page stays responsive; scrolling draws the next rows. Keyboard movement,
+selection, drag, and the hover preview work the same, and changing the page, sort, or
+search returns the table to the top.

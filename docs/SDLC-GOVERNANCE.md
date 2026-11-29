@@ -87,8 +87,8 @@ All decisions support these objectives:
   scope until a separate decision.
 - `fsrs-full` (import package `fsrs_core`) is the authoritative FSRS-6 scheduler and
   parameter optimizer. It may not be modified from this repository or reimplemented here.
-  The advisory exam planner and read-only comparison use `fsrs-exam-optimizer` through a
-  read-only adapter.
+  The Revision Simulator uses `fsrs-exam-optimizer` 0.3.0 through a read-only adapter; its
+  synthetic forecasts never write cards, `due`, or review logs.
 - `learning-app` is an unrelated sibling. Never import or copy it; only proven patterns may
   be reused.
 
@@ -384,12 +384,11 @@ not in a checked-in file. The frozen desktop backend must be rebuilt so its `_na
 extension includes the current native functions.
 
 The current `fsrs-exam-optimizer` pin is
-`8ac6ed0ed0077622bb276a8be1cae03d88f792fb` (0.2.0 release validation: SLICE-07B real per-user calibration, ANKI-03 duration
-model, REAL-SENSITIVITY-01, explicit personalization opt-in with the sufficiency guardrail,
-the `exam_calibration_observations/1` export loader/learning curve, expected-value `greedy_v2`
-with optional `last_rating`, and the ADR-0042 GATE-1B runtime envelope;
-`fsrs-full>=0.4.1,<0.5`; `py.typed` since SLICE-10B). Always verify
-`import fsrs_exam_optimizer` against the pinned commit before moving this variable.
+`8ac6ed0ed0077622bb276a8be1cae03d88f792fb` (0.2.0). The Revision Simulator requires the
+uncommitted 0.3.0 revision engine (`run_revision_simulation`, `RevisionRequest`,
+`RevisionSimulationResult`); replace this pin with the 0.3.0 tag's commit SHA before release
+and re-run the backend suite. Always verify `import fsrs_exam_optimizer` against the pinned
+commit before moving this variable.
 
 The app's own floor in `apps/api/pyproject.toml` matches the optimizer:
 `fsrs-full>=0.4.1,<0.5`. `apps/api/uv.lock` resolves 0.4.1. Move the lockfile and both
