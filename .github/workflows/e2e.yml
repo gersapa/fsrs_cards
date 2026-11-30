@@ -36,7 +36,7 @@ jobs:
           fsrs_full_repository: ${{ vars.FSRS_FULL_REPOSITORY }}
           fsrs_full_ref: ${{ vars.FSRS_FULL_REF }}
           fsrs_exam_optimizer_repository: ${{ vars.FSRS_EXAM_OPTIMIZER_REPOSITORY }}
-          fsrs_exam_optimizer_ref: ${{ vars.FSRS_EXAM_OPTIMIZER_REF }}
+          fsrs_exam_optimizer_ref: 80b88760b9980dd045d496a6245185c92ba3febc
           token: ${{ secrets.SIBLING_REPOS_TOKEN }}
 
       - name: Set up uv
