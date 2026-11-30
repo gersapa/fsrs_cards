@@ -118,7 +118,9 @@ conditional (the reverse card type of Basic (optional reversed card) requires
 `add_reverse`), front conditionals gate generation the same way, `answer_mode: "typed"`
 marks a typed-answer card type unless the template uses `{{type:…}}`, and a cloze
 template's `extra_field` names the field appended below the revealed cloze on the answer
-(the built-in Cloze's `back_extra`, ADR 0106). An Image Occlusion template names its mask
+(the built-in Cloze's `back_extra`, ADR 0106). The stock built-ins append the note's
+`source` after a blank line following the answer; the cloze and image-occlusion
+renderers append it after the generated back (ADR 0213). An Image Occlusion template names its mask
 document (`field`), image (`image_field`), header (`header_field`), and answer extra
 (`extra_field`) and emits one card per mask group; text and arrow shapes are annotations
 that never generate cards (ADR 0108). A field-based
@@ -336,15 +338,18 @@ the client places the virtual token blocks in the template order (ADR 0050).
 NoteType ─► Note ─────────────► Card (card_definitions) ─► FSRS Card ─► ReviewLog
     │                              ▲
     └──────► Template ─► Card type ┘
-
-ExamPlan (exam_plans) ──(card ids, study dates)──► Card
 ```
 
 - Creating a note creates all cards its templates generate in one transaction.
 - Editing note fields never touches FSRS state. Changing the note type maps fields
-  positionally, replaces the card bindings (soft delete), and creates fresh cards from the
-  target templates. The editor stages the change locally and applies it on Save (ADR 0047);
-  saved MC notes may only move within the MC family and never from multi- to single-answer.
+  positionally, rebinds each matched card to the target template while keeping its FSRS
+  state and review history, and creates fresh cards only for target templates with no
+  match (ADR 0218); unmatched old bindings are soft-deleted. A binding that was dropped
+  earlier and matches again — a converted-back note type, or a template whose conditional
+  starts generating its card again — is reactivated with the same card state. Bindings the
+  learner deleted (`user`/`undo`) are never reactivated; they wait in the Recycle Bin. The editor
+  stages the change locally and applies it on Save (ADR 0047); saved MC notes may only
+  move within the MC family and never from multi- to single-answer.
 - A review writes exactly one card update and one log in one UnitOfWork.
 - An advisory exam plan is an immutable snapshot that references cards by ID and study day
   only; it never references a review log row or mutates scheduling state.
@@ -395,8 +400,8 @@ ExamPlan (exam_plans) ──(card ids, study dates)──► Card
 17. Ahead/filtered logs are excluded from normal daily allowances at the claim level, but
     remain real logs for replay, statistics, and capacity.
 18. Randomization changes order only; it never changes the selected set.
-19. Exam planning is advisory. An optimizer plan is stored as an immutable `exam_plans`
-    snapshot and never writes cards, `due`, or review logs.
+19. Exam planning is a read-only synthetic simulation. A Revision Simulator run stores no
+    plan, reads no cards, and never writes cards, `due`, or review logs.
 20. Weighted-review weights are integer tenths; allocation never exceeds per-preset due
     allowances and redistributes only after deck/preset caps.
 21. Shared built-in note types never change per profile: the first field edit copies the

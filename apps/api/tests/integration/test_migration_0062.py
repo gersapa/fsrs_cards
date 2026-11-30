@@ -43,7 +43,7 @@ def test_rule_version_column_round_trips(tmp_path: Path) -> None:
         assert "statistics_rule_version" in _columns(connection, "users")
         assert connection.execute(
             "select schema_version from library_meta"
-        ).fetchone()[0] == 60
+        ).fetchone()[0] == 63
         assert connection.execute(
             "select statistics_rule_version from users"
         ).fetchall() == [(1,)]
@@ -60,4 +60,4 @@ def test_rule_version_column_round_trips(tmp_path: Path) -> None:
         assert "statistics_rule_version" in _columns(connection, "users")
         assert connection.execute(
             "select schema_version from library_meta"
-        ).fetchone()[0] == 60
+        ).fetchone()[0] == 63

@@ -117,14 +117,18 @@ token into a template to use it.
 
 | Type | Fields | Card types created |
 | Basic | front, back, source | one forward card |
-| Basic + Reversed | front, back | forward and reverse |
-| Basic (optional reversed card) | front, back, add_reverse | forward, plus reverse when add_reverse has text |
-| Basic (type in the answer) | front, back | one card with a typed-answer box |
+| Basic + Reversed | front, back, source | forward and reverse |
+| Basic (optional reversed card) | front, back, source, add_reverse | forward, plus reverse when add_reverse has text |
+| Basic (type in the answer) | front, back, source | one card with a typed-answer box |
 | Basic with user and AI note field | front, back, source, User Note, AI Note | one forward card; the two note fields follow the answer |
-| Cloze | text, back_extra | one card per `{{cN::…}}` deletion (hints allowed); back_extra, when filled, follows the revealed text on the answer |
-| Multiple Choice | front, choice_1…choice_12 (built-in six), correct, explanation | one card; at least two choices, up to twelve; explanation optional; templates may use the generated `{{choices}}`/`{{correct_answers}}` tokens |
-| Image Occlusion | occlusion, image, header, back_extra, comments | one card per mask shape or grouped set; Hide All/Reveal All is one card; text and arrow annotations never create cards; the image is a `media:` reference and masks are drawn, colored, and rotated in the editor |
+| Cloze | text, back_extra, source | one card per `{{cN::…}}` deletion (hints allowed); back_extra, when filled, follows the revealed text on the answer |
+| Multiple Choice | front, choice_1…choice_12 (built-in six), correct, explanation, source | one card; at least two choices, up to twelve; explanation optional; templates may use the generated `{{choices}}`/`{{correct_answers}}` tokens |
+| Image Occlusion | occlusion, image, header, back_extra, comments, source | one card per mask shape or grouped set; Hide All/Reveal All is one card; text and arrow annotations never create cards; the image is a `media:` reference and masks are drawn, colored, and rotated in the editor |
 | Uworld Qbank | front, stem_media, choice_1…choice_12, correct, explanation, explanation_media, user_notes, agent_notes, source, question_id | one Multiple Choice card; the back shows the correct answer, explanation, notes, and Subject/System/Topic read from `uworld::subject`, `uworld::system`, and `uworld::topic` tags |
 | Uworld Tests | front, stem_media, choice_1…choice_12, correct, explanation, explanation_media, user_notes, agent_notes, source, question_id | one Multiple Choice card; the question ID, question, media, choices, correct answer, explanation, notes, source, and question ID are laid out by the template |
+
+Every built-in back ends with the note's `source`, separated from the answer by a
+blank line; the cloze and image-occlusion renderers append it after the generated
+answer. An empty source adds nothing.
 
 Renaming a built-in note type and deleting it affect only your profile.

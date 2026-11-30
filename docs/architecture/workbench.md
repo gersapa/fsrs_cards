@@ -115,7 +115,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
-| Exam planner | Advisory optimizer plan and read-only four-policy comparison: revision start date and exam instant, a whole-window heatmap that paints off days (click, drag, shift-range, weekday rows, presets, undo), green first-day and red exam markers, adaptive cell size, daily/weekday/day attempt caps expanded into a complete per-date map, total attempt cap, a twelve-month horizon, optimizer/deck/preset/tag/card scope, create/replan/rolling replan, stale banner, next recommended card and today's budget, daily actions and attempts (the action field is **Plan order**), recall predictions, warnings, an on-demand comparison with uncertainty and evaluation time, and use of a compared strategy as the active plan; never changes queues or scheduling state (ADRs 0175–0178, 0182–0183, 0185, 0192, 0205) | implemented |
+| Revision simulator | Read-only synthetic revision planner: three priority tiers, the profile FSRS-6 preset, an exam window with an off-day calendar, forward strategy comparison (no reviews, regular FSRS, hybrid, fully optimized), a backward search over daily caps/days/new-card caps, exam-day recall projections, sampled per-card timelines, provenance, settings/result import and export, and a 1/4/8 worker setting (one worker in the desktop build); never reads cards or writes scheduling state (ADR 0215) | implemented |
 | Settings | category navigation, color themes, study days, presets, daily limits, importance labels, randomization defaults, capture shortcuts, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Media Library tag-suggestion controls, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
 | Import / Export | One file-first Import surface for auto-detected Tab/Pipe-delimited text, collection `.fsz`, deck `.fszd`, split sets, and UWorld `.fszc` v2, with preflight, destination, options, shared positional mapping, comma tag lists with quoting, source fill, staged atomic set import, progress/cancel, and a unified New/Updated/Skipped/Failed report with full-log download and Show in Browser; one five-format Export surface (`.fsz`, `.fszd`, notes table, cards table, `.fszc`) with a shared scope, format-specific options, live summary, save/progress/cancel, and a result banner | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
@@ -146,7 +146,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   title, the error message, and **Retry** inside that pane instead of blanking the whole
   workbench.
 - Activities: Home, Browse, Decks, Note types, Review, Statistics, Graphics
-  statistics, Simulation, Exam planner. Activity icons only select or collapse/expand the contextual
+  statistics, Simulation, Revision simulator. Activity icons only select or collapse/expand the contextual
   sidebar; they never open or replace a middle pane. Each activity sidebar has an
   explicit **Open <panel> panel** action (Decks puts **Open Overview panel** in its `⋯`
   menu). The Note types activity's action opens the `note-types` panel: a filterable
@@ -228,8 +228,8 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   index while idle in bounded automatic batches, pauses for active reviews, and requires an
   explicit build for a 1,000-note backlog or a changed model; there is no server worker.
   Search preferences (semantic result count, minimum similarity, cards per page
-  50/100/200, automatic maintenance) persist under `fsrs-cards.search.v1` and are edited in
-  Settings → **Browser search**.
+  50/100/200/400/1000 with a 400 default, automatic maintenance) persist under
+  `fsrs-cards.search.v1` and are edited in Settings → **Browser search**.
   The **pin** (chip; persisted under `fsrs-cards.browse.pinned-search.v2`) commits the
   whole search as `{ grammar, meaning }`; a pre-v2 `pinned-filter.v1` string migrates to
   `{ grammar: old, meaning: "" }`. Pinning snapshots the effective search and clears both
@@ -413,7 +413,16 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   SQLite/PostgreSQL and SQL/Python disagreement for mixed libraries and page windows.
   Retrievability is
   display-only because it changes with the clock; every other column sorts server-side
-  and pages 50, 100, or 200 rows at a time (default 100). Hovering a row for 800 ms shows a portaled scaled replica
+  and pages 50, 100, 200, 400, or 1000 rows at a time (default 400). The table is windowed
+  (ADR 0220): only the rows inside the scroll viewport are mounted, and `aria-hidden`
+  spacer rows above and below preserve the page's scroll height. Row height is measured
+  from the first rendered row and the sticky header's height offsets the row area; four
+  rows of overscan each side cover fast scrolling. The grid reports the whole page with
+  `aria-rowcount` and page-global `aria-rowindex`, and exactly one rendered row is a tab
+  stop. Changing the query, sort, page, or page size scrolls back to the top; a background
+  refresh keeps the position. Selection, whole-match actions, and paging act on
+  `page.items`, never on the rendered window. Column minima accumulate from rendered rows
+  and may grow slightly as longer content scrolls in. Hovering a row for 800 ms shows a portaled scaled replica
   of the review show-answer face, anchored 20 px to the right of the pointer and
   top-aligned to it (vertically clamped). The frame is at most 450 px wide (capped to the
   viewport) and shrinks to the card content, never taller than 4:3 (height = width × 3/4
@@ -425,7 +434,11 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   pointer-down or click, opening or retargeting the card editor (click, Enter, row menu,
   toolbar, or the floating window), a table or pane resize, window blur or hiding, Escape,
   a page reload or delete, and pane unmount all dismiss it and cancel a pending reveal.
-  Before revealing, the panel revalidates the card against the current page, the captured
+  Dismissal first renders the layer hidden (`display: none`) for one painted frame and
+  only then removes the portal, because detaching a fixed layer with a transform-scaled
+  child in the frame it was last drawn can leave a stale composited tile on screen until
+  a full repaint. Before revealing, the panel revalidates the card against the current
+  page, the captured
   row's DOM identity, the panel's visibility, and the element under the pointer. A
   module-level owner registry (`shell/hoverPreviewOwner.ts`) is claimed before the preview
   state is set, and the preview component renders only while it is the current owner, so
@@ -485,7 +498,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   extends from the anchor, Ctrl/Cmd moves focus only, Space toggles, Enter opens the editor,
   Escape clears, Ctrl/Cmd+A selects the page, Delete moves the selected notes to the Recycle Bin, and Shift+F10 or the Menu key
   opens the row menu. When the result spans pages, **Select all N matching** loads the
-  whole match set page by page (up to 2,000 rows) into the action selection while the table
+  whole match set page by page (up to 5,000 rows) into the action selection while the table
   keeps showing one page (ADR 0158). The pager and the right-click row menu preserve that
   selection, and view/search changes, a table refresh, or **Select none** drop it.
   Row-scoped actions (edit, card info, importance, retention) are disabled for a whole-match
@@ -515,24 +528,26 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   importance (the selected cards override) with a/b/c, or clear the override, or delete
   the selected cards (note deletion is confirmed); card is the direct/default scope. A
   whole-match selection applies every
-  bulk action to all matching cards.
+  bulk action to all matching cards and also travels as one drag (ADR 0214).
   Dragging a row that is part of the selection (or any unselected row on its own) onto a
   **Flags** row sets that flag on every dragged card (**No flag** clears), onto a **Decks**
   tree row moves the affected notes to that exact deck, and onto a **Tags** tree row adds
   that exact tag to every affected note (add-only; an existing tag is left alone). Only
   real tag rows are targets, never synthetic `::` parents; Today, Card State, Note Types,
   Saved Searches, and section headers ignore the drop (ADR 0063). Flag is per card while
-  deck and tag are per note, so a deck or tag drop updates every card of those notes. Each
-  drop is one bulk request, shows an inline message, emits `cards.changed`, and reloads the
+  deck and tag are per note, so a deck or tag drop updates every card of those notes. A
+  whole-match drag plans against the resolved match rows, not the visible page, and each
+  drop issues one bulk request per 500 ids (undo and redo split the same way); it shows an
+  inline message, emits `cards.changed`, and reloads the
   table and filter lists. Drops that would change nothing skip the request. By default a
-  **deck** drop asks first when it affects 10 or more cards (`Move 20 cards (12 notes) to
+  **deck** drop asks first when it affects 50 or more cards (`Move 60 cards (12 notes) to
   “Parent::Embriology”?`); tag and flag confirmations are off, and Settings → **Drag and
-  drop** controls all three plus the shared card threshold in this browser profile
-  (ADR 0065). The toolbar's Undo/Redo buttons (after the search spacer, before the card
-  count) and an inline Undo/Redo link keep a bounded in-memory history of drag updates:
-  undo issues one atomic inverse command, redo reissues the forward command over the items
-  that changed, and Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, and Ctrl/Cmd+Y work while the table has
-  focus. The history covers drag drops only and resets with the panel or the window.
+  drop** controls all three plus the shared card threshold (1–2,000) in this browser
+  profile (ADR 0065). The toolbar's Undo/Redo buttons (after the search spacer, before the
+  card count) and an inline Undo/Redo link keep a bounded in-memory history of drag
+  updates: undo issues inverse commands in 500-id parts, redo reissues the forward command
+  over the items that changed, and Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, and Ctrl/Cmd+Y work while
+  the table has focus. The history covers drag drops only and resets with the panel or the window.
   Double-click or Enter loads the row into the embedded **card editor** pane (ADR 0039):
   the shared `noteEditor/NoteEditor`, mounted through `panels/browse/BrowserEditCard.tsx`,
   starts open at 60% docked at the bottom and can be docked right (fields above a stacked
@@ -656,7 +671,8 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   editor's actual tags, deck path, flag, and card id (sample values elsewhere).
   The stock Basic back templates include `{{FrontSide}}` at the top; the back face
   itself renders only the answer template, so removing that token shows only the
-  answer. `{{hint:…}}`/`{{type:…}}`
+  answer. Every stock back ends with `{{source}}` after a blank line; the cloze and
+  image-occlusion renderers append it after the generated answer. `{{hint:…}}`/`{{type:…}}`
   render collapsed hints and inline typed boxes in both preview and Review. The top bar orders Note type, Card type (a compact card
   selector that drives the preview), Deck | the pane-layout icon; ⋯ menus beside those
   three controls open Fields…, Card types…, and a New deck window.
@@ -981,6 +997,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   side except text inputs, dialogs, and menus. On the answer side each rating's configured
   key (defaults 1/2/3/4, edited in Settings and stored per profile) submits it, and Space
   or Enter submit Good; inputs, focused buttons, dialogs, and menus keep their keys.
+  Alt+B buries the current card on the question side, the answer side, and the graded
+  pause; it is matched by physical key in the capture phase so a card media player cannot
+  swallow it, and revealing an answer restores focus to the review surface after the Show
+  answer button unmounts.
   Preview and card
   history live in a right side pane toggled by the
   `Stats` button next to Skip (`aria-pressed`, active styling); the pane defaults closed
@@ -1220,15 +1240,11 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   unless another is resumed.
 - `session.ended` — a set ended manually, completed, or was abandoned; an ended set cannot
   be resumed.
-- `session.queueReplanned` — an active optimizer session adopted a fresh queue plan without
-  changing its id or budget window; the Review panel reloads (or defers while a graded card is
-  paused) and the Study Mode header refreshes its budget preview (ADR 0195).
 - `session.deleted` — a set moved to the recycle bin (an active set is paused first).
 - `session.restored` — a recycle-bin set returned to history with its previous status.
 - `session.purged` — a recycle-bin set was permanently removed.
-- `review.submitted` — a rating was persisted; statistics and history refresh. The event also
-  carries the optional session id, cumulative attempts, attempts since the last live replan,
-  and queue revision so the shell can decide whether to refresh an exam queue (ADR 0195).
+- `review.submitted` — a rating was persisted; statistics and history refresh. The event
+  carries the card, rating, and optional session id.
 - `review.undone` — the latest rating was undone and removed; the same panels refresh
   against the restored card (ADR 0164).
 - `review.scopeRequested` — Study Now asked the Review panel to show a deck-scoped stream;
@@ -1335,7 +1351,7 @@ payloads carry IDs; panels fetch through their services.
 
 - Activity bar: 44px icon rail with accessible labels, `aria-current`, `aria-expanded`,
   and keyboard focus. It has Home, Browse, Decks, Review, Statistics, Graphics statistics,
-  Note types, Simulation, and Exam planner. Clicking an icon only selects/switches the contextual sidebar
+  Note types, Simulation, and Revision simulator. Clicking an icon only selects/switches the contextual sidebar
   or, when it is already active, collapses/expands that sidebar. It never opens, focuses,
   replaces, or re-scopes a middle pane; scope changes stay on explicit controls such as
   **All decks**, overview **← All Decks**, and review setup. The active icon keeps
@@ -1364,19 +1380,12 @@ payloads carry IDs; panels fetch through their services.
   (stacked), detaches the active group into its own popout window (`public/popout.html`)
   for a second monitor, or closes the active pane. Starting a session focuses Review.
 - Decks activity: the sidebar is a Study Mode header, a ChatGPT-style action list, and
-  four sections in a vertical resizable accordion. The header shows the active mode only
+  four sections in a vertical resizable accordion. The header shows the active mode
   (`SRS optimized`) with the deck `⋯` menu
   (Open Overview panel, New deck, Organize decks, Collapse all sections, Expand all
-  sections, New/Learn/Due column toggles) on its right. Its menu is headed
-  `STUDY MODE`; selecting a mode stores it under `fsrs-cards.study-mode.v1`. Exam mode is
-  enabled when an exam plan exists; choosing it resumes an active session or starts one from
-  the plan. On start it performs at most one rolling replan when the plan is stale, empty for
-  today, or out of budget, then starts; it shows used/allowed attempts and the next planned
-  cards, ends the session with `optimizer_rollover` when the study day changes, and falls
-  back to the normal queue with a status hint when the refresh fails (ADRs 0179, 0181). An
-  opt-in profile setting adds an always-mounted controller that performs the same rollover
-  for a mid-review expiry without replaying the rejected grade (ADR 0186). The
-  action list has
+  sections, New/Learn/Due column toggles) on its right. FSRS due-based queues are the only
+  scheduling mode; the former Exam optimized session and its budget were removed with the
+  Exam planner (ADR 0215). The action list has
   **All decks** (whole-collection Overview, clears deck/tag selection), **Browser**
   (focus/open the Browser), **Search** (focus/open the Quick Search panel), and a disabled
   placeholder.
@@ -1452,7 +1461,9 @@ focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-cli
   mode makes rows draggable, shows insertion lines and the Top level zone, and its Undo
   reverses the last move. Self/descendant moves are rejected and the tree plus Notes deck
   paths refresh via `decks.changed`. Clicking a deck scopes the Overview (rolled-up counts,
-  maturity from review stability, and Study Now scoping the sessionless stream). Summary
+  maturity from review stability, and Study Now scoping the sessionless stream). Deleting
+  the scoped deck, or any deck that disappears from the live list, drops the scope back to
+  All Decks so the Overview never requests a missing deck. Summary
   titles use ` > ` breadcrumbs; paths deeper than four levels keep the first three and the
   leaf. Selecting the Decks activity does not open a dockview panel; use its
   **Open Overview panel** menu item or click a deck/tag/Today row.

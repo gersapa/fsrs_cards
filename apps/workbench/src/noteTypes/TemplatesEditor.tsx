@@ -44,8 +44,9 @@ const FILTER_TOKENS = [
   "kanji",
 ] as const;
 const MC_FACTORY_QUESTION = "{{front}}\n{{choices}}";
-const MC_FACTORY_ANSWER =
+const MC_FACTORY_ANSWER_NO_SOURCE =
   "{{front}}\n{{choices}}\nCorrect answer(s): {{correct_answers}}\n{{explanation}}";
+const MC_FACTORY_ANSWER = `${MC_FACTORY_ANSWER_NO_SOURCE}\n\n{{source}}`;
 
 function templateTokens(source: string): string[] {
   return [...source.matchAll(TEMPLATE_TOKEN)].map((match) =>
@@ -377,9 +378,10 @@ export function TemplatesEditor({
     if (!selected) {
       return;
     }
+    const hasSource = noteType.fields.some((field) => field.name === "source");
     update(index, {
       question: MC_FACTORY_QUESTION,
-      answer: MC_FACTORY_ANSWER,
+      answer: hasSource ? MC_FACTORY_ANSWER : MC_FACTORY_ANSWER_NO_SOURCE,
     });
     setNotice("Restored the factory Multiple Choice template.");
   }

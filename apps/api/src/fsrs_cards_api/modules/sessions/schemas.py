@@ -15,14 +15,11 @@ from fsrs_cards_api.modules.content.schemas import (
     RsdScopeSchema,
 )
 
-from .errors import InvalidSessionSettings
 from .models import (
     ReviewSession,
     ReviewStream,
     SessionQueueItem,
     SessionState,
-    optimizer_budget,
-    optimizer_queue_metadata,
 )
 
 
@@ -64,8 +61,6 @@ class StartSessionSchema(BaseModel):
     settings: SessionSettingsSchema = Field(default_factory=SessionSettingsSchema)
     seed: int | None = None
     filtered: bool = False
-    optimizer: bool | None = None
-    optimizer_plan_id: UUID | None = None
     target_count: int | None = Field(default=None, ge=0)
     weight_profile_id: UUID | None = None
     weights: dict[UUID, int] | None = None
@@ -91,36 +86,6 @@ class EndSessionSchema(BaseModel):
     reason: str = Field(default="manual", min_length=1, max_length=32)
 
 
-class OptimizerSessionBudgetOut(BaseModel):
-    """The typed attempt budget an optimizer session enforces."""
-
-    plan_id: UUID | None
-    study_day: str
-    attempt_cap: int
-    attempts_used: int
-    remaining: int
-    queue_plan_id: UUID | None = None
-    queue_plan_created_at: datetime | None = None
-    queue_revision: int = 0
-    attempts_since_replan: int = 0
-
-
-class OptimizerReplanSchema(BaseModel):
-    """Bounded compute options for one in-place queue refresh (ADR 0195)."""
-
-    evaluation_rollouts: int = Field(default=10, ge=1, le=100)
-    search_rollouts: int = Field(default=1, ge=1, le=10)
-    search_seed: int | None = Field(default=None, ge=0)
-    evaluation_seed: int = Field(default=0, ge=0)
-    expected_queue_revision: int | None = Field(default=None, ge=0)
-
-
-class OptimizerReplanOut(BaseModel):
-    outcome: Literal["replanned", "unchanged"]
-    reason: str | None
-    session: SessionStateOut
-
-
 class SessionSummaryOut(BaseModel):
     session_id: UUID
     mode: str
@@ -131,8 +96,6 @@ class SessionSummaryOut(BaseModel):
     coverage: dict[str, Any]
     scope: dict[str, Any]
     settings: dict[str, Any]
-    # Typed mirror of ``settings["optimizer"]``; ``None`` for every other mode.
-    optimizer_budget: OptimizerSessionBudgetOut | None = None
     queue_as_of: datetime
     created_at: datetime
     updated_at: datetime
@@ -353,43 +316,6 @@ def card_content_out(content: CardContent) -> SessionCardContentOut:
     )
 
 
-def optimizer_budget_out(
-    session: ReviewSession,
-) -> OptimizerSessionBudgetOut | None:
-    """Read the stored optimizer budget; malformed metadata stays untyped."""
-    if session.mode != "optimizer":
-        return None
-    raw = session.settings_json.get("optimizer")
-    if not isinstance(raw, dict):
-        return None
-    try:
-        budget = optimizer_budget(session)
-    except InvalidSessionSettings:
-        return None
-    if budget is None:
-        return None
-    try:
-        attempts_used = int(raw.get("attempts_used", 0))
-    except (TypeError, ValueError):
-        attempts_used = 0
-    try:
-        queue = optimizer_queue_metadata(session)
-    except InvalidSessionSettings:
-        queue = None
-    attempts_base = 0 if queue is None else queue.attempts_base
-    return OptimizerSessionBudgetOut(
-        plan_id=budget.plan_id,
-        study_day=budget.study_day.value.isoformat(),
-        attempt_cap=budget.attempt_cap,
-        attempts_used=attempts_used,
-        remaining=max(0, budget.attempt_cap - attempts_used),
-        queue_plan_id=None if queue is None else queue.plan_id,
-        queue_plan_created_at=None if queue is None else queue.created_at,
-        queue_revision=0 if queue is None else queue.revision,
-        attempts_since_replan=max(0, attempts_used - attempts_base),
-    )
-
-
 def session_to_summary(session: ReviewSession) -> SessionSummaryOut:
     return SessionSummaryOut(
         session_id=session.id,
@@ -401,7 +327,6 @@ def session_to_summary(session: ReviewSession) -> SessionSummaryOut:
         coverage=dict(session.coverage_json),
         scope=dict(session.scope_json),
         settings=dict(session.settings_json),
-        optimizer_budget=optimizer_budget_out(session),
         queue_as_of=session.queue_as_of,
         created_at=session.created_at,
         updated_at=session.updated_at,

@@ -372,8 +372,8 @@ export function BrowseNoteTypeDialog({
           </p>
         ) : null}
         <p className={styles.modalHint}>
-          Cards are regenerated from the target templates; review history stays
-          append-only. The card editor closes after the change.
+          Matching cards keep their scheduling and review history; card types
+          the target adds start fresh. The card editor closes after the change.
         </p>
         <div className={styles.modalActions}>
           <button

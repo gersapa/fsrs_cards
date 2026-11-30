@@ -61,8 +61,10 @@ in this browser profile.
 | Answer Buttons | Again/Hard/Good/Easy presses for Learning, Young, and Mature cards. | 1 month / 3 months / 1 year |
 | Added | Cards added over time. | 1 month / 3 months / 1 year / all |
 
-Suspended and buried cards stay out of the Future Due schedule and Card Counts
-categories; the Card Counts toggle shows their totals as separate slices.
+Suspended cards stay out of the Future Due schedule and the Card Counts pie;
+buried cards remain in their New/Learning/Young/Mature slices. The Card Counts
+toggle moves both suspended and buried cards into their own slices, and the
+footer total then covers every current card.
 
 ## Choosing graphs
 

@@ -83,14 +83,9 @@ test("the decks sidebar exposes Study Mode and its action list", async ({
     (await header.locator("span").count()) - 1,
   );
 
-  const mode = sidebar.getByTestId("study-mode-button");
-  await expect(mode).toContainText("SRS optimized");
-  await mode.click();
-  await expect(sidebar.getByTestId("study-mode-menu")).toBeVisible();
-  await expect(
-    sidebar.getByRole("menuitemradio", { name: /SRS optimized/ }),
-  ).toHaveAttribute("aria-checked", "true");
-  await page.keyboard.press("Escape");
+  await expect(sidebar.getByTestId("study-mode-label")).toContainText(
+    "SRS optimized",
+  );
 
   // Both the action-list button and the virtual row return the Overview to the
   // whole collection.
@@ -149,30 +144,6 @@ test("the decks sidebar exposes Study Mode and its action list", async ({
 
   // The fourth action is a disabled placeholder.
   await expect(sidebar.getByTestId("decks-action-more")).toBeDisabled();
-});
-
-test("Study Mode explains the missing exam plan and keeps SRS available", async ({
-  page,
-}) => {
-  const planRequests: string[] = [];
-  page.on("request", (request) => {
-    if (request.url().includes("/v1/exam-plans/latest")) {
-      planRequests.push(request.url());
-    }
-  });
-
-  const sidebar = await openDecks(page);
-  const mode = sidebar.getByTestId("study-mode-button");
-  await mode.click();
-  const exam = sidebar.getByTestId("study-mode-exam");
-  await expect(exam).toBeDisabled();
-  await expect(sidebar.getByTestId("study-mode-menu")).toContainText(
-    "Create an exam plan first.",
-  );
-  await expect.poll(() => planRequests.length).toBeGreaterThan(0);
-
-  await sidebar.getByRole("menuitemradio", { name: /SRS optimized/ }).click();
-  await expect(mode).toContainText("SRS optimized");
 });
 
 test("the sidebar sections collapse, resize, and remember their state", async ({

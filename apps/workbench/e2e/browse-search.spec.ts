@@ -89,7 +89,10 @@ test("the browse panel lists, searches, and filters cards", { tag: "@smoke" }, a
   // note produces one card regardless of what ran earlier on this worker.
   await notes.getByRole("button", { name: "Note type" }).click();
   const picker = notes.getByRole("dialog", { name: "Choose Note Type" });
-  await picker.getByRole("option", { name: /^Basic(?! \()/ }).click();
+  // Several stock types start with "Basic "; match only the plain Basic type.
+  await picker
+    .getByRole("option", { name: /^Basic (?!\+|with|\()/ })
+    .click();
   await picker.getByRole("button", { name: "Choose", exact: true }).click();
   await notes.getByRole("textbox", { name: /front/i }).fill(front);
   await notes.getByRole("textbox", { name: /back/i }).fill("Browse answer");
@@ -101,11 +104,27 @@ test("the browse panel lists, searches, and filters cards", { tag: "@smoke" }, a
   await openActivityPanel(page, "Browse", "Browse");
   const browse = page.getByTestId("browse-panel");
   await expect(browse).toBeVisible();
+  // Only the rendered window is in the DOM, so locate the new note by
+  // searching for it instead of scanning the whole first page.
+  const search = browse.getByLabel("Search cards");
+  await search.fill(`front:${stamp}`);
+  await search.press("Enter");
   const row = browse.locator("tbody tr", { hasText: front });
   await expect(row).toBeVisible();
 
+  /** The newest note sorts last; scroll the window to the end to render it. */
+  const revealRow = async () => {
+    await expect(async () => {
+      await browse
+        .getByTestId("browse-table-wrap")
+        .evaluate((node) => {
+          node.scrollTop = node.scrollHeight;
+        });
+      await expect(row).toBeVisible();
+    }).toPass({ timeout: 15_000 });
+  };
+
   // Search by tag, then by field text, and show the empty state.
-  const search = browse.getByLabel("Search cards");
   await search.fill(`tag:${tag}`);
   await search.press("Enter");
   await expect(browse.locator("tbody tr", { hasText: front })).toHaveCount(1);
@@ -118,7 +137,7 @@ test("the browse panel lists, searches, and filters cards", { tag: "@smoke" }, a
   await search.press("Enter");
   await expect(browse.getByText("No cards match this search.")).toBeVisible();
   await browse.getByRole("button", { name: "Clear search" }).click();
-  await expect(browse.locator("tbody tr", { hasText: front })).toBeVisible();
+  await revealRow();
 
   // The sidebar deck filter writes the same query language.
   await browse
@@ -126,7 +145,7 @@ test("the browse panel lists, searches, and filters cards", { tag: "@smoke" }, a
     .first()
     .click();
   await expect(browse.getByLabel("Search cards")).toHaveValue("deck:Default");
-  await expect(browse.locator("tbody tr", { hasText: front })).toBeVisible();
+  await revealRow();
 
   // The editor starts hidden; selecting a row loads the note, and the toolbar
   // toggle reveals the pane.
@@ -485,9 +504,21 @@ test("live search is an opt-in type-ahead mode", async ({ page }) => {
   const live = browse.getByRole("button", { name: "Live search" });
   const row = browse.locator("tbody tr", { hasText: front });
 
+  /** The newest note sorts last; scroll the window to the end to render it. */
+  const revealRow = async () => {
+    await expect(async () => {
+      await browse
+        .getByTestId("browse-table-wrap")
+        .evaluate((node) => {
+          node.scrollTop = node.scrollHeight;
+        });
+      await expect(row).toBeVisible();
+    }).toPass({ timeout: 15_000 });
+  };
+
   // Live is off by default: typing alone changes nothing until Enter.
   await expect(live).toHaveAttribute("aria-pressed", "false");
-  await expect(row).toBeVisible();
+  await revealRow();
   await search.fill("no-such-card-anywhere");
   await page.waitForTimeout(500);
   await expect(row).toBeVisible();
@@ -505,7 +536,7 @@ test("live search is an opt-in type-ahead mode", async ({ page }) => {
   await live.click();
   await expect(live).toHaveAttribute("aria-pressed", "false");
   await browse.getByRole("button", { name: "Clear search" }).click();
-  await expect(row).toBeVisible();
+  await revealRow();
   await search.fill("no-such-card-anywhere");
   await page.waitForTimeout(500);
   await expect(row).toBeVisible();

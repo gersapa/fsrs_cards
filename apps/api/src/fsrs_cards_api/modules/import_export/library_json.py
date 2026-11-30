@@ -100,7 +100,6 @@ def parse_library_json(content: str) -> dict[str, Any]:
 
 
 def library_is_empty(session: Session, user_id: UserId) -> bool:
-    from fsrs_cards_api.infrastructure.exam_planning.models import exam_plans
     from fsrs_cards_api.modules.content.importance import (
         DEFAULT_IMPORTANCE_LABELS,
     )
@@ -112,7 +111,6 @@ def library_is_empty(session: Session, user_id: UserId) -> bool:
         review_sessions,
         groups,
         weight_profiles,
-        exam_plans,
         tags,
     ):
         count = session.execute(

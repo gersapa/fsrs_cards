@@ -181,6 +181,7 @@ def test_upgrade_seeds_the_builtin_and_downgrade_removes_it(
             (2, "header", False, False),
             (3, "back_extra", False, False),
             (4, "comments", False, False),
+            (5, "source", False, False),
         ]
         templates = connection.execute(
             sa.select(tables["templates"].c.key, tables["templates"].c.render)

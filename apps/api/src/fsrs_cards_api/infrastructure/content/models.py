@@ -23,6 +23,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    text,
 )
 
 from fsrs_cards_api.infrastructure.database.base import UtcDateTime, metadata
@@ -545,14 +546,22 @@ card_definitions = Table(
         "fsrs_card_id",
         name="uq_card_definitions_user_id_fsrs_card_id",
     ),
-    UniqueConstraint(
-        "user_id",
-        "note_id",
-        "template_id",
-        "ordinal",
-        name="uq_card_definitions_user_id_note_id_template_id_ordinal",
-    ),
     CheckConstraint("ordinal >= 0", name="ck_card_definitions_ordinal"),
+)
+
+# Only active bindings are unique per note/template/ordinal. A note-type
+# conversion soft-deletes the old binding and creates a new card for the same
+# key, so a full constraint would reject changing a note back to a type it has
+# used before (and restoring a deleted card would collide the same way).
+Index(
+    "uq_card_definitions_user_id_note_id_template_id_ordinal",
+    card_definitions.c.user_id,
+    card_definitions.c.note_id,
+    card_definitions.c.template_id,
+    card_definitions.c.ordinal,
+    unique=True,
+    sqlite_where=text("deleted_at IS NULL"),
+    postgresql_where=text("deleted_at IS NULL"),
 )
 
 Index(

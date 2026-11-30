@@ -106,7 +106,7 @@ pnpm desktop:dev        # Tauri window (starts the workbench dev server; API fir
 pnpm desktop:check      # cargo check
 pnpm desktop:build      # tauri build --no-bundle (compile check only)
 pnpm desktop:backend:build  # PyInstaller one-dir backend
-pnpm desktop:smoke      # frozen backend: readiness, token, schema, shutdown
+pnpm desktop:smoke      # frozen backend: readiness, token, schema, revision simulation, shutdown
 pnpm desktop:bundle     # workbench + backend + unsigned per-user NSIS installer
 ```
 
@@ -160,8 +160,8 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   deck summary** reaches `deck-summary`. Playwright coverage lives in `shell.spec.ts`,
   `browse.spec.ts`, and the shared `e2e/support/activity.ts` helpers.
 - **Decks sidebar and query scopes:** stack defaults, persistence, caps/redistribution,
-  mandatory sections, and the one-open invariant; Study Mode default, Exam-option
-  availability, one-refresh start, day rollover, budget display, and persistence; Browse search intent take-once; tag tree counts; Overview query counts,
+  mandatory sections, and the one-open invariant; the SRS-only Study Mode label; Browse
+  search intent take-once; tag tree counts; Overview query counts,
   log/heatmap scoping, no-match and invalid-query cases; descendant-tag ad-hoc queues
   versus exact `scope.tag`; the virtual **All decks** row's placement, totals, active
   state, real-deck deselection, tag/Today non-highlight, reload default, and exclusion
@@ -271,6 +271,17 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   cancelling a pending reveal with Escape or a keyboard activity switch, and closing the
   pane all dismiss the thumbnail; Quick Search checks click and Review dismissal.
   The Review card menu exposes Reschedule and keeps it disabled for new cards.
+- **Browse table virtualization (ADR 0220):** `tests/rowWindow.test.ts` covers the pure
+  window math — zero/NaN/negative input, empty pages, pages shorter than the viewport,
+  fractional row heights, overscan clamping, the top/bottom spacer invariant, reveal
+  above/below/inside, short-content clamping, and the roving fallback when the logical
+  row leaves the window. Playwright `e2e/browse-virtualization.spec.ts` mocks a 1,000-row
+  page and asserts a bounded rendered `tbody tr[data-card-id]` count with
+  `aria-rowcount=1,001`, scrolling changing the first rendered id, Home/End/PageDown
+  revealing and focusing the expected `aria-rowindex`, right-click, hover preview, a drag
+  from a scrolled row, `Select all` over the whole page, and the toolbar count. Pager,
+  drag, note-type, quick-search, and search specs use the windowed DOM
+  (`tbody tr[data-card-id]`, `aria-rowcount`, pager text) instead of counting rows.
 - **Review card actions and floating Deck Options:** `tests/cardActionsMenu.test.ts`
   covers the Card/Note/Deck/Media tab order and keyboard wrap, and
   `tests/floatingWindowGeometry.test.ts` covers initial placement, minimum sizes, and
@@ -300,9 +311,12 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
 - **Keyboard shortcuts:** `tests/keyboardShortcuts.test.ts` covers the grouped active
   bindings (including Alt+B for Bury card), the configured rating keys, and the
   placeholder classification of the card, note, deck/media, and assistant menu actions.
-  Playwright `e2e/review-shortcuts.spec.ts` checks the rating-key bindings and
-  Space/Enter, **Alt+B** burying the current card and advancing the queue (verified
-  through the card's burial endpoint), **E** opening the current note in the Notes
+  `tests/reviewShortcuts.test.ts` covers the bury resolver: key and physical-code matching,
+  modifier/AltGraph/IME rejection, and text, media, dialog, and menu targets keeping the
+  key. Playwright `e2e/review-shortcuts.spec.ts` checks the rating-key bindings and
+  Space/Enter, **Alt+B** burying on the front, after **Show answer**, and during the
+  paused **Next card** step (verified through the card's burial endpoint, with reveal
+  restoring focus to the review surface), **E** opening the current note in the Notes
   editor with a rating key set to E winning on the answer side, and Settings →
   Keyboard shortcuts listing the active keys and the "Not assigned" placeholders in
   titled sections.
@@ -653,8 +667,18 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   new, retention grid feasibility and recommendation, and no card/review-log/settings
   version changes. Vitest covers the pure request/chart/summary/stale-signature model;
   `e2e/simulation.spec.ts` covers activity and command-palette entry, the auto-run
+  new, retention grid feasibility and recommendation, and no card/review-log/settings
+  version changes. Vitest covers the pure request/chart/summary/stale-signature model;
+  `e2e/simulation.spec.ts` covers activity and command-palette entry, the auto-run
   forecast, the stale marker after a horizon change, the retention table and
   recommendation, and reload restoration.
+- **Revision simulator:** adapter validation (tier rules, deck weights, schema version,
+  window/rollout/search bounds), the in-memory one-job-per-user registry, child-process
+  progress/error mapping, the real one-worker forward and backward runs, byte-identical
+  repeat results, defaults from the profile preset/timezone/day start, and settings/result
+  export-import round trips. Vitest covers request building, form defaults, layout
+  v10 → v11 conversion, and result import; `e2e/decks-sidebar.spec.ts` covers the SRS-only
+  header.
 
 ## E2E operations
 

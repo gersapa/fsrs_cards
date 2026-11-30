@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
-import type { APIRequestContext } from "./fixtures/test";
+import type { APIRequestContext, Page } from "./fixtures/test";
 
 
 interface DeckRow {
@@ -22,12 +22,13 @@ async function createCard(
   request: APIRequestContext,
   deckId: string,
   front: string,
+  back = "Shortcut answer",
 ): Promise<{ noteId: string; cardId: string }> {
   const created = await request.post(`/v1/notes`, {
     data: {
       note_type: "basic",
       deck_id: deckId,
-      fields: { front, back: "Shortcut answer" },
+      fields: { front, back },
     },
   });
   expect(created.ok()).toBeTruthy();
@@ -49,6 +50,17 @@ async function startSession(request: APIRequestContext, deckId: string): Promise
     },
   });
   expect(started.ok()).toBeTruthy();
+}
+
+/** Keep the graded card on screen until Next card, like the pause e2e. */
+async function enableReviewPause(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const toggle = page
+    .getByTestId("settings-panel")
+    .getByTestId("review-next-card-toggle");
+  await expect(toggle).toBeVisible();
+  await toggle.check();
+  await expect(toggle).toBeChecked();
 }
 
 async function latestRating(request: APIRequestContext, cardId: string): Promise<number> {
@@ -188,6 +200,107 @@ test("Alt+B buries the current card and advances the queue", async ({
   expect(((await burial.json()) as { buried: boolean }).buried).toBe(true);
 });
 
+test("Alt+B buries after Show answer and advances the queue", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Bury answer deck ${stamp}`);
+  const firstFront = `Bury answer first ${stamp}`;
+  const secondFront = `Bury answer second ${stamp}`;
+  const first = await createCard(request, deckId, firstFront, `Back A ${stamp}`);
+  const second = await createCard(
+    request,
+    deckId,
+    secondFront,
+    `Back B ${stamp}`,
+  );
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect
+    .poll(
+      async () =>
+        (await review.getByText(firstFront).count()) +
+        (await review.getByText(secondFront).count()),
+    )
+    .toBe(1);
+  const shownFirst = (await review.getByText(firstFront).count()) === 1;
+  const shown = shownFirst ? first : second;
+  const shownBack = shownFirst ? `Back A ${stamp}` : `Back B ${stamp}`;
+  const hiddenFront = shownFirst ? secondFront : firstFront;
+
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await expect(review.getByTestId("review-ratings")).toBeVisible();
+  await expect(review.getByText(shownBack)).toBeVisible();
+  // Show answer unmounts the focused button; focus must return to the Review
+  // surface for the chord to resolve inside this pane on the desktop shell.
+  await expect
+    .poll(async () =>
+      review.evaluate((root) => root.contains(document.activeElement)),
+    )
+    .toBe(true);
+
+  await page.keyboard.press("Alt+b");
+  await expect(review.getByText(hiddenFront)).toBeVisible();
+  await expect(review.getByTestId("review-ratings")).toHaveCount(0);
+
+  const burial = await request.get(`/v1/cards/${shown.cardId}/burial`);
+  expect(burial.ok()).toBeTruthy();
+  expect(((await burial.json()) as { buried: boolean }).buried).toBe(true);
+});
+
+test("Alt+B buries the graded card during the Next card pause", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Bury pause deck ${stamp}`);
+  const firstFront = `Bury pause first ${stamp}`;
+  const secondFront = `Bury pause second ${stamp}`;
+  const first = await createCard(request, deckId, firstFront, `Back A ${stamp}`);
+  const second = await createCard(
+    request,
+    deckId,
+    secondFront,
+    `Back B ${stamp}`,
+  );
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await enableReviewPause(page);
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect
+    .poll(
+      async () =>
+        (await review.getByText(firstFront).count()) +
+        (await review.getByText(secondFront).count()),
+    )
+    .toBe(1);
+  const shownFirst = (await review.getByText(firstFront).count()) === 1;
+  const shown = shownFirst ? first : second;
+  const shownBack = shownFirst ? `Back A ${stamp}` : `Back B ${stamp}`;
+  const hiddenFront = shownFirst ? secondFront : firstFront;
+
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("button", { name: /Good/ }).click();
+  await expect(review.getByTestId("review-next")).toBeVisible();
+  await expect(review.getByTestId("review-next")).toBeFocused();
+  await expect(review.getByText(shownBack)).toBeVisible();
+
+  await page.keyboard.press("Alt+b");
+  await expect(review.getByTestId("review-next")).toHaveCount(0);
+  await expect(review.getByText(hiddenFront)).toBeVisible();
+  await expect(review.getByText(shownBack)).toHaveCount(0);
+
+  const burial = await request.get(`/v1/cards/${shown.cardId}/burial`);
+  expect(burial.ok()).toBeTruthy();
+  expect(((await burial.json()) as { buried: boolean }).buried).toBe(true);
+});
+
 test("Settings lists the active keys and classified placeholders", async ({
   page,
 }) => {
@@ -203,7 +316,7 @@ test("Settings lists the active keys and classified placeholders", async ({
     pane.getByTestId("shortcut-group-review").getByText("Alt+B"),
   ).toBeVisible();
   await expect(
-    pane.getByTestId("shortcut-group-review").getByText("Cancel the repetition"),
+    pane.getByTestId("shortcut-group-review").getByText("Review navigation"),
   ).toBeVisible();
   const card = pane.getByTestId("shortcut-group-card");
   await expect(card.getByText("Delete card")).toBeVisible();

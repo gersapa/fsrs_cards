@@ -1,14 +1,14 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0211."
+summary: "Index of every architecture decision record, numbered 0001–0220."
 status: "Active"
-date: "2026-11-26"
+date: "2026-11-29"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 211 accepted records, numbered 0001–0211; this page indexes every ADR.
-- **Date:** 2026-11-26
+- **Status:** 220 accepted records, numbered 0001–0220; this page indexes every ADR.
+- **Date:** 2026-11-29
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -229,6 +229,15 @@ authority for its decision, status, and supersession history.
 | 0209 | [Exact precomputed statistics projections](0209-statistics-projections.md) |
 | 0210 | [Statistics projection rule version and recompute](0210-statistics-rule-version.md) |
 | 0211 | [Seal hosted browser storage on sign-out](0211-sealed-browser-storage.md) |
+| 0212 | [Active-only uniqueness for card bindings](0212-active-only-card-binding-uniqueness.md) |
+| 0213 | [Every built-in note type carries and shows source](0213-source-field-after-back.md) |
+| 0214 | [A drag applies the whole-match selection](0214-drag-whole-match-selection.md) |
+| 0215 | [Replace the Exam planner with the Revision Simulator](0215-revision-simulator-replaces-exam-planner.md) |
+| 0216 | [Larger Browser pages, match sets, and drag confirmation thresholds](0216-browser-page-and-selection-caps.md) |
+| 0217 | [Statistics count history through the note, not the card binding](0217-statistics-history-across-card-regeneration.md) |
+| 0218 | [Change Note Type keeps matched card scheduling](0218-note-type-change-preserves-scheduling.md) |
+| 0219 | [Repair reviewed bindings reset by a legacy conversion](0219-legacy-reviewed-binding-repair.md) |
+| 0220 | [Windowed rows in the Browser table](0220-browser-table-virtualization.md) |
 
 ## Adding a decision
 

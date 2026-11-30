@@ -36,7 +36,8 @@ The Notes panel is a create/edit window, not a library list.
   save, and opening another card (New, a different note, Card type, or Note type) starts
   on Front again. The Back tab shows only what the note type's back template renders.
   The stock Basic back templates start with `{{FrontSide}}`, which repeats the question,
-  then the answer; remove `{{FrontSide}}` to show only the answer. Multiple Choice shows
+  then the answer and the note's `source` after a blank line; remove `{{FrontSide}}` to
+  show only the answer. Multiple Choice shows
   the revealed result, and Image Occlusion shows the unmasked image. The pane applies the
   card type's template CSS. An empty front or back says so in place of its content.
   The **Card type** selector in the top bar switches between the cards the note generates.

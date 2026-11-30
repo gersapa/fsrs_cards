@@ -45,8 +45,6 @@ import { QuickSearchSettingsSection } from "./QuickSearchSettingsSection";
 import { ProfileSettingsSection } from "./ProfileSettingsSection";
 import { ReviewNextCardSettingsSection } from "./ReviewNextCardSettingsSection";
 import { ReviewTheaterSettingsSection } from "./ReviewTheaterSettingsSection";
-import { OptimizerRolloverSettingsSection } from "./OptimizerRolloverSettingsSection";
-import { OptimizerLiveReplanSettingsSection } from "./OptimizerLiveReplanSettingsSection";
 import { SchedulingToolsSettingsSection } from "./SchedulingToolsSettingsSection";
 import { SuggestionSettingsSection } from "./SuggestionSettingsSection";
 import { TagSuggestionSettingsSection } from "./TagSuggestionSettingsSection";
@@ -640,8 +638,6 @@ export function SettingsPanel({ instance }: PanelProps) {
 
             <SettingsCategory category={SETTINGS_CATEGORIES[1]}>
               <ReviewNextCardSettingsSection />
-              <OptimizerRolloverSettingsSection />
-              <OptimizerLiveReplanSettingsSection />
 
               <CaptureSettingsSection />
 
@@ -1085,7 +1081,7 @@ export function SettingsPanel({ instance }: PanelProps) {
                   <input
                     type="number"
                     min={1}
-                    max={500}
+                    max={2000}
                     step={1}
                     value={dragConfirm.minCards}
                     onChange={(event) =>

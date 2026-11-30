@@ -9,6 +9,22 @@ date: "2026-11-28"
 
 ## Current work — Review interaction and optional optimizer improvements
 
+- **2026-11-29 — Revision Simulator replaces the Exam planner (ADR 0215, schema 63).**
+  `fsrs-exam-optimizer` 0.3.0 is synthetic-only, so the real-library planner, `Exam
+  optimized` sessions, live replan, rollover, the optimizer settings, and the stored
+  `exam_plans`/`exam_grade_models` tables are removed. A new read-only Revision
+  Simulator posts a `revision_simulation_request`, runs it in a dedicated child process
+  (1/4/8 workers), and renders forward strategies, card traces, and backward searches.
+  Migration `0065_retire_exam_planner` deletes optimizer sessions/items, drops both tables,
+  and bumps the schema to 63; review logs remain. The page starts from the profile preset,
+  timezone, and day-start hour and supports per-profile settings/result export and import.
+  Traceability: ADR 0215; `modules/revision_simulator/`,
+  `infrastructure/{exam_optimizer,revision_simulator}/`,
+  `apps/workbench/src/panels/revisionSimulator/`, `docs/help/revision-simulator.md`.
+  Open items: pin the committed 0.3.0 SHA, strengthen the upstream nested JSON schemas, and
+  verify nested spawn in the frozen desktop build.
+
+
 - **2026-11-26 — Whole-repository audit follow-up (ADRs 0209–0210, schema 60).**
   Documentation drift, confirmed correctness/security findings, scale limits, review
   transition flicker, statistics projections, next-card review delta, desktop export

@@ -786,31 +786,6 @@ class SqlReviewLogRepository:
             ).scalar_one()
         )
 
-    def count_attempts(
-        self,
-        user_id: UserId,
-        *,
-        study_day: StudyDay,
-        since: datetime,
-    ) -> int:
-        """Every attempt on a study day since a plan was created.
-
-        Optimizer sessions enforce the plan's all-attempt budget with this count;
-        it deliberately includes learning and relearning attempts, which the
-        per-preset NEW/REVIEW claims do not see.
-        """
-        return int(
-            self._session.execute(
-                select(func.count())
-                .select_from(review_logs)
-                .where(
-                    review_logs.c.user_id == user_id,
-                    review_logs.c.study_day == study_day.value,
-                    review_logs.c.review_time >= since,
-                )
-            ).scalar_one()
-        )
-
     def _tagged_session_log(self) -> Any:
         # Session slice extension point (ADR 0018): normal/weighted claims exclude
         # logs tagged ``ahead``/``filtered`` through ``review_session_items``.

@@ -28,9 +28,10 @@ date: "2026-11-24"
   inside `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/`. The
   `calibrate_exam_model.py` CLI imports only the app adapter, never the sibling
   directly.
-- The app pin is the audited commit in `FSRS_EXAM_OPTIMIZER_REF`; see
-  [SDLC governance](../SDLC-GOVERNANCE.md) §9.2 and the sibling checkout action.
-  Move it only deliberately, with the new SHA recorded.
+- The app pin is the audited commit in the `fsrs_exam_optimizer_ref` default of
+  `.github/actions/checkout-siblings/action.yml`; see
+  [SDLC governance](../SDLC-GOVERNANCE.md) §9.2. Move it only deliberately, with the
+  new SHA recorded.
 - The app now selects the fallback or a real in-memory fit per request through
   `select_grade_model` (ADR 0188). The exported observations artifact is still
   written but not consumed by a loader, and no model artifact is persisted.
@@ -50,9 +51,10 @@ date: "2026-11-24"
   (`-m gate1b`) are explicit release checks, not part of the standard gate.
 - Any real-fitting work must add its tests to the fast layer (or a clearly
   named marker) so the app's pinned commit exercises them.
-- After the change lands, update `vars.FSRS_EXAM_OPTIMIZER_REF` to the new
-  audited commit, refresh `apps/api/uv.lock` deliberately, and re-run the app's
-  scoped checks against the new pin.
+- After the change lands, set the `fsrs_exam_optimizer_ref` default in
+  `.github/actions/checkout-siblings/action.yml` to the verified SHA, refresh
+  `apps/api/uv.lock` if dependency metadata changes, and rerun the app checks
+  against the new pin.
 
 ## Real fitting acceptance checklist
 

@@ -26,11 +26,13 @@ Yes/No toggle; the three-line menu at the left of the template tabs mirrors Anki
 
 - **Restore to Default** discards your edits to the selected card type.
 - **Add Card Type…** copies the selected template and appends it. Saving creates its card
-  for every existing note whose fields satisfy it.
+  for every existing note whose fields satisfy it; a card type whose name was removed
+  earlier brings its old cards' scheduling back.
 - **Rename Card Type…** changes the name only.
-- **Remove Card Type…** is refused when only one card type remains. Confirming deletes
-  that card type's cards from every note; the notes and their other cards stay, and the
-  review history is kept.
+- **Remove Card Type…** is refused when only one card type remains. Confirming removes
+  that card type's cards from every note; the notes, their other cards, and the review
+  history stay. Adding the card type back with the same name restores the dropped cards'
+  due dates and FSRS state.
 - **Reposition Card Type…** moves it to the position you enter.
 - **Copy Info to Clipboard** copies the selected card type's front and back text.
 - **Deck Override…(off)** and **Browser Appearance…** are placeholders.

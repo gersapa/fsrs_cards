@@ -104,7 +104,7 @@ test("the notes editor previews fields and edits card options", async ({ page })
     .getByRole("tab", { name: "Back" })
     .click();
   await expect(cardsDialog.getByRole("textbox", { name: "Back template" })).toHaveValue(
-    "{{FrontSide}}\n\n<hr id=answer>\n\n{{back}}",
+    "{{FrontSide}}\n\n<hr id=answer>\n\n{{back}}\n\n{{source}}",
   );
   await cardsDialog.getByRole("button", { name: "Close card types dialog" }).click();
 

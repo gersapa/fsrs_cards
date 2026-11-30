@@ -87,8 +87,8 @@ All decisions support these objectives:
   scope until a separate decision.
 - `fsrs-full` (import package `fsrs_core`) is the authoritative FSRS-6 scheduler and
   parameter optimizer. It may not be modified from this repository or reimplemented here.
-  The advisory exam planner and read-only comparison use `fsrs-exam-optimizer` through a
-  read-only adapter.
+  The Revision Simulator uses `fsrs-exam-optimizer` 0.3.0 through a read-only adapter; its
+  synthetic forecasts never write cards, `due`, or review logs.
 - `learning-app` is an unrelated sibling. Never import or copy it; only proven patterns may
   be reused.
 
@@ -369,7 +369,6 @@ CI uses two sibling repositories. In the `fsrs_cards` GitHub repository set:
 | `FSRS_FULL_REPOSITORY` | variable | `gersapa/fsrs-full` |
 | `FSRS_FULL_REF` | variable | `5e3910e8d16143b6b9ff1358a2f7f4c55102a27b` (2026-11-23) |
 | `FSRS_EXAM_OPTIMIZER_REPOSITORY` | variable | `gersapa/fsrs-exam-optimizer` |
-| `FSRS_EXAM_OPTIMIZER_REF` | variable | `8ac6ed0ed0077622bb276a8be1cae03d88f792fb` (2026-11-24) |
 | `SIBLING_REPOS_TOKEN` | secret | fine-grained PAT with **Contents: Read** on both siblings |
 
 The pinned SHAs are the audited commits. Update them deliberately and record the new values
@@ -383,18 +382,15 @@ the injected `fuzz_draw` landing; CHANGE-04). The read-only Simulation slice was
 not in a checked-in file. The frozen desktop backend must be rebuilt so its `_native`
 extension includes the current native functions.
 
-The current `fsrs-exam-optimizer` pin is
-`8ac6ed0ed0077622bb276a8be1cae03d88f792fb` (0.2.0 release validation: SLICE-07B real per-user calibration, ANKI-03 duration
-model, REAL-SENSITIVITY-01, explicit personalization opt-in with the sufficiency guardrail,
-the `exam_calibration_observations/1` export loader/learning curve, expected-value `greedy_v2`
-with optional `last_rating`, and the ADR-0042 GATE-1B runtime envelope;
-`fsrs-full>=0.4.1,<0.5`; `py.typed` since SLICE-10B). Always verify
-`import fsrs_exam_optimizer` against the pinned commit before moving this variable.
+CI and E2E use `fsrs-exam-optimizer` commit
+`80b88760b9980dd045d496a6245185c92ba3febc` (0.3.0). To update the pin, change the default
+`fsrs_exam_optimizer_ref` in `.github/actions/checkout-siblings/action.yml` and rerun the
+backend and E2E checks.
 
 The app's own floor in `apps/api/pyproject.toml` matches the optimizer:
-`fsrs-full>=0.4.1,<0.5`. `apps/api/uv.lock` resolves 0.4.1. Move the lockfile and both
-repository variables together: CI runs `uv sync --frozen`, so a new lock paired with an old
-`FSRS_FULL_REF` cannot resolve.
+`fsrs-full>=0.4.1,<0.5`. `apps/api/uv.lock` resolves 0.4.1. Move the lockfile and the
+sibling dependency pins together: CI runs `uv sync --frozen`, so a new lock paired with an
+old `FSRS_FULL_REF` cannot resolve.
 
 The workflow checks the main repository out into `fsrs_cards/`, `fsrs-full` into
 `Kuremo/fsrs-full`, and `fsrs-exam-optimizer` into `fsrs-exam-optimizer/` so the

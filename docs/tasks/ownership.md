@@ -111,6 +111,37 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-11-29-revision-simulator
+
+- **Slice:** Replace the Exam planner with the Revision Simulator (ADR 0215)
+- **Owner:** fsrs-cards-revision-simulator
+- **Status:** closed
+- **Integrator:** fsrs-cards-revision-simulator
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/modules/revision_simulator/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/{exam_optimizer,revision_simulator}/`
+  - `apps/api/migrations/versions/0065_retire_exam_planner.py`
+  - `apps/workbench/src/panels/revisionSimulator/`
+  - `apps/api/tests/{unit,integration}/revision_simulator/`
+  - `docs/decisions/0215-revision-simulator-replaces-exam-planner.md`
+  - `docs/help/revision-simulator.md`
+- **Shared files needed (no write):**
+  - `apps/api/src/fsrs_cards_api/{composition,app_factory}.py` — integrator: fsrs-cards-revision-simulator
+  - `apps/api/src/fsrs_cards_api/shared/errors.py` — integrator: fsrs-cards-revision-simulator
+  - `apps/api/src/fsrs_cards_api/infrastructure/database/schema.py` — integrator: fsrs-cards-revision-simulator
+  - `apps/workbench/src/shell/{activities,ActivityBar,ContextualSidebar,Workbench,help}.tsx` — integrator: fsrs-cards-revision-simulator
+  - `apps/workbench/src/shell/layout/{schema,migrate}.ts` — integrator: fsrs-cards-revision-simulator
+  - `packages/api-client/src/client.ts` — integrator: fsrs-cards-revision-simulator
+  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-revision-simulator
+  - `docs/tasks/{slice-roadmap,ownership}.md` — integrator: fsrs-cards-revision-simulator
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/unit/revision_simulator tests/integration/revision_simulator tests/integration/test_migration_0065.py tests/architecture -q`
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `pnpm client:typecheck && pnpm workbench:typecheck && pnpm workbench:test`
+- **Integration request:** Delivered 2026-11-29; migration 0065, the simulator API, the page,
+  and the planner removal are covered by the scoped suites and the frontend gate.
+
+
 ### WS-2026-11-26-ad-hoc-review
 
 - **Slice:** Ad-hoc Standard/Forced/Cram review without automatic sessions (ADR 0204)

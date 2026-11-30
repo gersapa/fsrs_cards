@@ -78,7 +78,7 @@ optional password hash. Nothing is shared between profiles at the data level.
   refused by `library_meta.library_id`, and a backup whose library identity cannot be
   proven is not accepted. Copying a profile folder duplicates its library identity and is
   unsupported.
-- **Schema:** profiles add no tables and no migration; the main schema is **60** and the
+- **Schema:** profiles add no tables and no migration; the main schema is **63** and the
   media companion schema is **6**.
 
 ## Companion media store
@@ -215,6 +215,18 @@ state is machine-local and is not part of Library JSON.
   content-addressed and must not be edited. Hosted PostgreSQL backups remain
   `pg_dump`/`pg_restore` operations.
 
+### One-off data repairs
+
+Libraries written before ADR 0218 can be repaired with
+`apps/api/scripts/restore_reviewed_bindings.py`. It finds reviewed bindings that the old
+note-type conversion soft-deleted, parks the fresh binding holding the same note, template
+name, and ordinal, and reactivates the reviewed one in place. Card rows and review logs are
+never written, so due dates, FSRS state, and history return unchanged. The script reports
+by default; `--apply` takes a `pre-restore` snapshot, checks integrity, revalidates each
+pair, and writes both phases in one transaction. A fresh binding that gained reviews or
+side rows after the conversion is skipped, and unreviewed bindings are ignored. The
+statistics projection needs no rebuild because it is derived per review log (ADR 0219).
+
 ## Connection settings
 
 Every application connection sets:
@@ -327,7 +339,7 @@ custom note types are `note_types` rows owned by one profile (ADR 0030).
 | Fast Add suggestions | `suggestion_settings` (one row per user; `max_tags` 4–10 default 7, `tag_min_similarity` 0.20–1.00 default 0.30, `max_decks` 2–8 default 4, `deck_min_similarity` 0.20–1.00 default 0.30). Missing rows use service defaults; not exported. |
 | Browser panel | `browser_settings` (one row per user; `editor_open` default false). Missing rows use the service default; not exported. Dock and size stay browser-local. |
 | Note types | `note_types` (`user_id` NULL for built-ins, `sort_field_ordinal`, `allows_multiple_correct`, `quick_add`), `note_type_fields` (name, type, required, description, font, size, and the five field flags), `card_templates` (render spec JSON, soft-deletable templates), `note_type_user_prefs` (per-user name/LaTeX overrides, hidden flag, multi-answer and quick-add overrides). |
-| Authoring | `notes` (versioned `fields` JSON; a stable `guid` unique per user — UUID v7 for new notes; a canonical SHA-256 `content_hash` and master `revision`; Multiple Choice uses `front`, `choice_1…choice_12`, `correct`), `note_options` (a synchronized mirror for Multiple Choice, one row per non-empty choice field with an immutable number-based position), `card_definitions` (the card's content binding: note + template + ordinal, linked to its FSRS card; `notes` and `card_definitions` carry nullable `deleted_reason` and `deletion_batch_id` for the content Recycle Bin, and both have a `(user_id, deleted_at)` index), `tags` (normalized full names; `::` encodes tag hierarchy; `name` is `String(512)` and `name_fold` is `Text`; a tag is at most 512 characters, a note at most 1,000 tags and 64 KiB of tags), `note_tags`. Migration `0044_long_note_tags` (schema 42) widened both tag columns. |
+| Authoring | `notes` (versioned `fields` JSON; a stable `guid` unique per user — UUID v7 for new notes; a canonical SHA-256 `content_hash` and master `revision`; Multiple Choice uses `front`, `choice_1…choice_12`, `correct`), `note_options` (a synchronized mirror for Multiple Choice, one row per non-empty choice field with an immutable number-based position), `card_definitions` (the card's content binding: note + template + ordinal, linked to its FSRS card; one active binding per note/template/ordinal is enforced by a partial unique index over non-deleted rows, so a converted note may keep earlier soft-deleted bindings; `notes` and `card_definitions` carry nullable `deleted_reason` and `deletion_batch_id` for the content Recycle Bin, and both have a `(user_id, deleted_at)` index), `tags` (normalized full names; `::` encodes tag hierarchy; `name` is `String(512)` and `name_fold` is `Text`; a tag is at most 512 characters, a note at most 1,000 tags and 64 KiB of tags), `note_tags`. Migration `0044_long_note_tags` (schema 42) widened both tag columns. |
 | Taxonomy | `decks` (self-referencing hierarchy via `parent_id`, single-segment `name`, `position` for sibling order, preset, nullable retention override, branch importance in integer tenths 10–99 (1.0–9.9) default 50, nullable `new_per_day`/`reviews_per_day` overrides, soft delete). Notes always point at a real deck; the tree root is grouping only. The UI resolves `Parent::Child` input paths into parent rows. |
 | Deck daily limits | `decks.new_per_day` / `decks.reviews_per_day` are persistent overrides (NULL = inherit the deck's preset). `deck_daily_limits_today` stores ephemeral per-deck caps keyed by `(user_id, deck_id, study_day)` with nullable new/review values; rows are ignored after the day advances and are not exported. The deck's preset is `decks.preset_id`, which may differ from an individual card's preset. |
 | Importance | `importance_labels` (one row per `(user_id, tier)` with label up to 40 characters and value in integer tenths 1–99; checks for tier 1–3, value, and non-empty label; defaults Vital 90, High-Yield 50, Testable 20), `card_importance` (explicit card overrides only; PK `(user_id, card_id)`, tier 1–3), `notes.importance` (nullable tier 1–3). |
@@ -422,12 +434,9 @@ Rules enforced by the module:
   `claim_daily_slot`; normal/weighted claims exclude logs whose session item kind is
   `ahead`/`filtered` through `NOT EXISTS`, so early/filtered work never consumes the normal
   allowance.
-- Optimizer sessions use `mode='optimizer'` and `source_kind='optimizer'`. Their plan id,
-  plan creation time, plan study day, attempt cap, attempts used, and snapshot fingerprint
-  live in `settings_json['optimizer']`; `coverage_json` records the queue counts and the
-  fallback reason when the normal queue was used instead. Optimizer logs are not excluded
-  from preset claims. Migration `0052_optimizer_session_mode` widens both CHECK constraints
-  and rebuilds the tables on SQLite while preserving the partial active-session index.
+- `mode='optimizer'` and `source_kind='optimizer'` remain valid CHECK values for read
+  compatibility (migration `0052`), but no code path creates them; migration `0065` deletes
+  every existing optimizer row. Normal, weighted, filtered, and ahead sessions are unchanged.
 - Starting a filtered session pauses the active session; filtered sessions cover every
   matching card except NEW by default. Ahead eligibility is `now < due < end_of_local_day`
   and never includes overdue cards.
@@ -456,43 +465,15 @@ Rules:
   presentation to the review log in the same transaction as the card update.
 - Correctness never selects a rating; the learner still rates AGAIN/HARD/GOOD/EASY.
 
-## Exam plan snapshots
+## Retired exam planner tables
 
-Migration `0051_exam_plans` adds `exam_plans`, one immutable advisory result per row:
-status, exam/start instants, timezone, optimizer, request JSON, full result JSON, snapshot
-fingerprint, engine/memory provenance, created time, `superseded_at`, and
-`supersedes_plan_id`. A replan inserts a new row and marks the previous row superseded; no
-row is rewritten. Plans never write cards, `due`, or review logs (ADR 0175).
-
-Migration `0053_exam_plan_grade_model_provenance` adds nullable
-`grade_model_id`, `grade_model_version`, `grade_model_source`,
-`grade_model_artifact_hash`, and `grade_model_label` columns plus a non-null
-`grade_model_personalized` flag (default false for existing rows). They are the
-immutable grade-model stamp for a plan: the generic preset records
-`source="fallback"` with no artifact hash, while an opted-in fit records the
-calibration report's source, `personalized_calibration` label, and model
-artifact hash. The result JSON still carries the full disclosure; the columns
-make provenance queryable without parsing JSON (ADR 0190).
-
-Migration `0052_optimizer_session_mode` adds no table. It widens
-`review_sessions.mode` with `optimizer` and `review_session_items.source_kind` with
-`optimizer`. SQLite has no `ALTER ... CHECK`, so the migration rebuilds both tables from
-their stored DDL, copies every row, replays every index (including the partial active-session
-index), and verifies foreign keys; PostgreSQL drops and recreates the named checks. A
-downgrade maps optimizer rows to `normal` before narrowing the checks (ADR 0179).
-
-### Stored grade models
-
-Migration `0054_exam_grade_models` adds `exam_grade_models`, one immutable
-aggregate model per fitted calibration export. Each row stores the user,
-model id/version, source, calibration label, model artifact hash,
-`personalized`, sufficiency counts, the fitted probabilities/counts JSON, the
-selection disclosure JSON, and the loader's content-free export metadata. The
-raw export (per-review rows, card ids, exported user id) is never stored; the
-upload is processed in memory and discarded. A unique `(user_id,
-artifact_hash)` key makes an identical re-upload reuse the row. Plans and
-comparisons reference a row by `grade_model_artifact_id` in their request JSON
-(ADR 0191). Loading is available only in local mode.
+Migrations `0051`–`0054` created `exam_plans` and `exam_grade_models` for the old exam
+planner. Migration `0065_retire_exam_planner` deletes every optimizer session and its items,
+drops `exam_grade_models` then `exam_plans`, and bumps `library_meta.schema_version` to
+**63**. Review logs and every normal/weighted/filtered session remain. The widened
+`review_sessions.mode` / `review_session_items.source_kind` checks from `0052` are kept:
+rebuilding the tables to narrow them would be destructive for a cosmetic change. The
+Revision Simulator stores no plan or job in the database (ADR 0215).
 
 ## Slice 9 auth table
 
@@ -735,7 +716,7 @@ request body only, never in a table. No schema change is required: the main sche
   `note_type_fields` and active `card_templates` in one unit of work. It always creates a
   custom type, never changes an existing row, and resolves a taken name with an
   `(imported)` suffix. Soft-deleted templates are not exported. No notes, cards, media,
-  decks, or review history travel, and there is no schema change (main schema 60).
+  decks, or review history travel, and there is no schema change (main schema 63).
   The schema itself stays directly readable by other applications.
 
 ## Derived browser read model
@@ -803,11 +784,12 @@ screens read exact aggregates instead of rescanning `review_logs`.
   from `review_logs` in bounded batches, in the same transaction.
 - **Reads:** the unscoped Overview and the graphics daily, calendar, reviews,
   retention, hourly, and answer-button sections read buckets. Deck- and
-  query-scoped requests need per-card filtering and keep the raw-log path.
-  Unscoped reads subtract the grouped history of content without an active
-  definition/note pair; that complement is grouped in SQL, so a large Recycle
-  Bin returns one row per distinct dimension tuple rather than one row per
-  review.
+  query-scoped requests resolve the selected notes and keep the raw-log path.
+  History is scoped by the live note, not the active card binding: a note-type
+  conversion soft-deletes the old binding but keeps its reviews
+  (ADR 0217). Unscoped reads subtract the grouped history of logs whose note is
+  no longer live; that complement is grouped in SQL, so a large Recycle Bin
+  returns one row per distinct dimension tuple rather than one row per review.
 - **Rule version:** `users.statistics_rule_version` records the rule set the
   buckets were built with. When it differs from `STATISTICS_RULE_VERSION`
   (bumped whenever `elapsed_bucket`, `local_hour`, or the stored dimensions
@@ -925,11 +907,24 @@ single local profile, and bumps to **58**. `0061_statistics_projections` adds th
 bumps to **59** (ADR 0209); the downgrade drops the table and restores **58**.
 `0062_statistics_rule_version` adds `users.statistics_rule_version` (default 1)
 and bumps to **60** (ADR 0210); the downgrade drops the column and restores
-**59**.
+**59**. `0063_card_definition_active_unique` replaces the full
+`(user_id, note_id, template_id, ordinal)` uniqueness of `card_definitions`
+with a partial unique index over active rows, so a note-type conversion can
+return to a type it has used before, and bumps to **61** (ADR 0212); the
+downgrade keeps one binding per key (active first, then the newest) and
+restores the full constraint. `0064_source_field_after_back` adds the optional
+`source` field to every shared built-in that lacks it, places it after `back`
+(and before `add_reverse` in Basic (optional reversed card)), appends
+`{{source}}` to the shared back templates, and bumps to **62** (ADR 0213); the
+cloze and image-occlusion renderers append the source after the generated
+answer. User-owned copies are not rewritten. The downgrade removes the added
+fields and restores the previous template text. `0065_retire_exam_planner` deletes
+optimizer sessions and drops both planner tables, and bumps to **63** (ADR 0215); the
+downgrade recreates the empty tables.
 Each downgrade reverses its changes and restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 60);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 63);
 that constant must be bumped with each schema version. The desktop fast path additionally
 compares `alembic_version.version_num` with `EXPECTED_ALEMBIC_REVISION`, so that constant
 must be bumped with **every** revision, including data-only ones that do not change the

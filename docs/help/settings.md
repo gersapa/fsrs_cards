@@ -41,9 +41,6 @@ guide.
   its answer and statistics until **Next card** (or Space/Enter) shows the
   following card.
 - **Review shortcuts** — the single keys that rate a card during review.
-- **Exam queue refresh** — keep an Exam optimized queue aligned with the latest plan while you
-  review, every N attempts or after the current plan ages out. Off by default; the session's
-  attempt budget and used count never reset. See [Exam planner](exam-planner.md).
 
 ## Keyboard shortcuts
 
@@ -53,9 +50,6 @@ guide.
 - **Placeholders** — the card, note, deck/media, and assistant actions that have
   no binding yet, grouped by title and shown as **Not assigned**. See
   [Keyboard shortcuts](keyboard-shortcuts.md).
-- **Exam session rollover** — opt in to ending an expired exam session, refreshing
-  the plan once, and starting today's session while reviewing. See
-  [Exam planner](exam-planner.md).
 - **Capture shortcuts** — the two Fast Add/editor shortcuts and their toggles.
   See [Capture shortcuts](capture-shortcuts.md).
 - **Study calendar** — timezone, day-start hour, default preset, and the card

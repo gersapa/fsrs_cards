@@ -22,7 +22,7 @@ PANEL_TOPICS: dict[str, str] = {
     "browser": "browse",
     "deckOptions": "decks",
     "deckSummary": "decks",
-    "examPlanner": "exam-planner",
+    "revisionSimulator": "revision-simulator",
     "graphicsStatistics": "graphics-statistics",
     "history": "history",
     "media": "media",
@@ -63,7 +63,6 @@ MENU_TOPICS: dict[str, str] = {
     "noteEditor/ImageOcclusionEditor.tsx": "note-editor",
     "noteEditor/NoteEditor.tsx": "note-editor",
     "shell/FlagButton.tsx": "review",
-    "shell/sidebar/StudyModeHeader.tsx": "decks",
 }
 
 # Shared menu primitives that carry no help of their own; each caller supplies
@@ -83,7 +82,6 @@ MENU_COVERED_BY: dict[str, str] = {
     "noteTypes/FieldsEditor.tsx": "panels/noteTypes/NoteTypesPanel.tsx",
     "noteTypes/TemplatesEditor.tsx": "panels/noteTypes/NoteTypesPanel.tsx",
     "shell/FlagButton.tsx": "panels/review/ReviewPanel.tsx",
-    "shell/sidebar/StudyModeHeader.tsx": "shell/ContextualSidebar.tsx",
 }
 
 

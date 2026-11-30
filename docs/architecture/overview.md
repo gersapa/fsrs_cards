@@ -39,9 +39,9 @@ fsrs_cards ─────► fsrs-exam-optimizer ─────► fsrs-full
 - `fsrs-full` (import package `fsrs_core`) is authoritative for FSRS-6 scheduling and
   parameter optimization. This repository never reimplements, copies, or patches that
   math, and never edits the sibling package.
-- `fsrs-exam-optimizer` owns exam planning. It is a read-only planning library that works
-  directly with `fsrs-full`; the app imports it only through
-  `infrastructure/exam_optimizer/` (ADR 0174). It does not write cards, `due`, or logs.
+- `fsrs-exam-optimizer` 0.3.0 owns the synthetic revision engine. The app imports it only
+  through `infrastructure/exam_optimizer/` (ADR 0174) and uses `run_revision_simulation`
+  behind the Revision Simulator. It does not write cards, `due`, or logs (ADR 0215).
 - `learning-app` is an unrelated sibling. This repository must not import it or share
   its database.
 
@@ -51,8 +51,8 @@ Both are editable path dependencies from `apps/api`:
 
 - `../../../Kuremo/fsrs-full` — package `fsrs_core`, authoritative FSRS-6 scheduling,
   parameter optimization, and persistence ports.
-- `../../../fsrs-exam-optimizer` — package `fsrs_exam_optimizer`, read-only exam planning
-  over `fsrs-full`.
+- `../../../fsrs-exam-optimizer` — package `fsrs_exam_optimizer`, the synthetic revision
+  planner over `fsrs-full`.
 
 Read before scheduling or planning work (paths are relative to the repository root):
 
@@ -60,13 +60,15 @@ Read before scheduling or planning work (paths are relative to the repository ro
   `../Kuremo/fsrs-full/docs/db-contract.md`, `../Kuremo/fsrs-full/docs/optimization.md`,
   `../Kuremo/fsrs-full/docs/simulation.md`
 - `../fsrs-exam-optimizer/CLAUDE.md`,
-  `../fsrs-exam-optimizer/docs/architecture/01_ARCHITECTURE.md`,
-  `../fsrs-exam-optimizer/docs/architecture/02_CONTRACTS.md`,
-  `../fsrs-exam-optimizer/docs/tasks/transition-plan.md`
+  `../fsrs-exam-optimizer/docs/architecture/12_REVISION_PLANNER.md`,
+  `../fsrs-exam-optimizer/docs/decisions/0044-revision-planning-engine.md`,
+  `../fsrs-exam-optimizer/docs/tasks/REVISION-SIMULATOR-HANDOFF.md`
 
-CI checks out both siblings at the SHAs pinned by `FSRS_FULL_REF` and
-`FSRS_EXAM_OPTIMIZER_REF`; see [SDLC governance](../SDLC-GOVERNANCE.md) §9.2. Never
-modify either sibling from this repository.
+CI checks out `fsrs-full` at the SHA pinned by `FSRS_FULL_REF` and
+`fsrs-exam-optimizer` at the `fsrs_exam_optimizer_ref` default in
+`.github/actions/checkout-siblings/action.yml`; see
+[SDLC governance](../SDLC-GOVERNANCE.md) §9.2. Never modify either sibling from this
+repository.
 
 ## Backend modules
 
@@ -76,14 +78,13 @@ Modules are created only when a slice uses them:
 |---|---|
 | `health` | Liveness plus dependency/database versions (implemented). |
 | `fsrs_adapter` (infrastructure) | SQLite implementation of the `fsrs_core` persistence ports (implemented). |
-| `exam_optimizer` (infrastructure) | Read-only snapshot/scenario/result adapter, four-policy comparison view, and reset-safe calibration observations over `fsrs_exam_optimizer` (implemented, ADRs 0174, 0183–0184). |
-| `exam_planning` | Advisory exam-plan service, `/v1/exam-plans` API, app-owned `exam_plans` snapshot store, manual and live rolling replans, per-date/total attempt caps and date scope, and policy-backed active plans; the pane is read-only (implemented, ADRs 0175–0178, 0182, 0185, 0195). |
-| `exam_compare` | Read-only four-policy comparison endpoint over the current snapshot; never persists or schedules (implemented, ADR 0183). |
+| `exam_optimizer` (infrastructure) | The only package that imports `fsrs_exam_optimizer`; parses and bounds one synthetic revision request, runs it in a dedicated child process, and maps library validation failures to typed app errors (implemented, ADR 0215). |
+| `revision_simulator` | `/v1/revision-simulations` defaults/create/poll endpoints, an in-memory one-job-per-user registry, the profile-derived default request, and the Revision Simulator panel; jobs never touch the database (implemented, ADR 0215). |
 | `content` | Note types, notes, card bindings (`card_definitions`), decks, importance tiers, groups, retention overrides, weight profiles (implemented). |
 | `recycle_bin` | Content Recycle Bin over soft-deleted notes and cards: filtered/paged listing, batch restore by deletion batch, and the user-confirmed permanent purge that also erases review history (implemented, ADR 0152). |
 | `media` | `library.media.sqlite` metadata plus the content-addressed `library.media/` blob folder: image/video/audio signature validation and metadata probing, per-user SHA-256 dedupe, friendly storage names and index, authenticated content bytes, note usage and used-by references via the content service, filtered/sorted/paged library listing, and unused-only deletion (implemented, ADRs 0105/0110/0116/0129). |
-| `sessions` | Session scopes, modes (normal/weighted/filtered/optimizer), ordering, randomization, weighted allocation, ahead/filtered composition, the optimizer session budget and day rollover, the read-only review stream (`stream_queue`), and `SessionQueueService` (implemented). |
-| `reviews` | Review submission (session or sessionless stream), previews, statistics, daily-limit accounting, optimizer all-attempt budget enforcement and session budget counter, session tagging, and multiple-choice presentations (implemented). |
+| `sessions` | Session scopes, modes (normal/weighted/filtered), ordering, randomization, weighted allocation, ahead/filtered composition, the read-only review stream (`stream_queue`), and `SessionQueueService` (implemented). |
+| `reviews` | Review submission (session or sessionless stream), previews, statistics, daily-limit accounting, session tagging, and multiple-choice presentations (implemented). |
 | `statistics` | Read-only Anki-style graphics report over active cards, deck/search scope, review logs, maturity, and FSRS memory state; the collection overview endpoint behind the Decks Overview panel (implemented). |
 | `simulation` | Read-only workload forecasts and retention comparisons through the app-owned scoped fsrs unit of work; Schedule/Upstream engines, deck/query scope, and the Simulation panel (implemented, ADR 0109). |
 | `import_export` | File-first import with manifest-authoritative inspection for Tab/Pipe-delimited text, Library JSON, `.fsz`/`.fszd` archives, and `.fszc` v2 containers; a shared positional delimited engine for mixed note types and decks, one-transaction delimited imports, comma tag lists with quoting, source fill, a bounded import report registry with full-log CSV, notes/cards table exports, full/fresh `.fsz` and `.fszd` export, UWorld v2 export, and staged atomic split-set import with an in-archive set block (implemented, ADRs 0156–0157, 0160). |

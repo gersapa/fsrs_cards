@@ -9,7 +9,9 @@ from uuid import UUID
 
 EntryKind = Literal["note", "card"]
 KindFilter = Literal["all", "notes", "cards"]
-BlockedReason = Literal["deck_deleted", "template_removed", "note_deleted"]
+BlockedReason = Literal[
+    "deck_deleted", "template_removed", "note_deleted", "card_exists"
+]
 
 
 @dataclass(frozen=True, slots=True)

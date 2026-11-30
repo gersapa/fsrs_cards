@@ -81,6 +81,7 @@ class CardCountSliceOut(BaseModel):
 
 class CardCountsOut(BaseModel):
     slices: list[CardCountSliceOut]
+    buried_slices: list[CardCountSliceOut]
     suspended: int
     buried: int
     total: int

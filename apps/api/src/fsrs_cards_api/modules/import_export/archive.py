@@ -91,7 +91,6 @@ SECTION_NAMES: tuple[str, ...] = (
     "assistant_proposal_batches",
     "assistant_proposal_items",
     "assistant_proposal_events",
-    "exam_plans",
     "retention_options",
     "review_rating_keys",
     "browser_settings",
@@ -127,7 +126,7 @@ REQUIRED_FULL_SECTIONS: tuple[str, ...] = (
 # Sections that only v1/v2 archives contain. They are parsed so those archives
 # stay readable, but their priority rows are discarded and reset to tier c.
 LEGACY_SECTION_NAMES: frozenset[str] = frozenset(
-    {"card_priorities", "priority_labels"}
+    {"card_priorities", "priority_labels", "exam_plans"}
 )
 
 # Columns that are rebuilt from source data and must never be exported.

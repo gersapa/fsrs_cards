@@ -19,6 +19,11 @@ import {
   reconcileExpandedDecks,
   saveExpandedDecks,
 } from "../deckExpansion";
+import {
+  getOverviewScope,
+  reconcileOverviewScope,
+  resetOverviewScope,
+} from "../overviewScope";
 import { usePlatform, useServices } from "../PanelServicesContext";
 import { helpUrl } from "../help";
 import { createDeckPath, deckPathLabel, parseDeckPath } from "../deckPath";
@@ -331,6 +336,16 @@ export function DeckTreeProvider({
       setSelectionAnchor(live[0] ?? null);
     }
   }, [decks, selectedDeckId, selectedDeckIds, selectionAnchor]);
+
+  useEffect(() => {
+    if (status !== "ready") {
+      return;
+    }
+    // A deck that vanishes from the live list (deleted, or dropped by a
+    // library change) must not stay the Overview scope: its next refresh
+    // would fail with "Deck not found".
+    reconcileOverviewScope(decks.map((deck) => deck.deck_id));
+  }, [decks, status]);
 
   useEffect(() => {
     // The All decks action and the Overview's "← All Decks" shortcut both ask for
@@ -907,6 +922,11 @@ export function DeckTreeProvider({
     void client
       .deleteDeck(deck.deck_id)
       .then(() => {
+        // Reset before `decks.changed` fires so the Overview's refresh does not
+        // request the deck that was just deleted.
+        if (getOverviewScope().deckId === deck.deck_id) {
+          resetOverviewScope();
+        }
         if (selectedDeckIds.has(deck.deck_id)) {
           const next = new Set(selectedDeckIds);
           next.delete(deck.deck_id);

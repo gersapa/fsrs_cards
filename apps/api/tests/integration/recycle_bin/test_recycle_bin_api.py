@@ -128,6 +128,46 @@ def test_one_card_of_a_multi_card_note_is_its_own_entry(
     assert client.get(f"/v1/notes/{note['note_id']}").status_code == 200
 
 
+def test_restoring_a_card_recreated_by_a_type_change_is_blocked(
+    client: TestClient,
+) -> None:
+    note = _create_note(client, note_type="basic_reversed", front="Rebuilt")
+    assert len(note["cards"]) == 2
+    removed = note["cards"][0]
+    assert client.delete(f"/v1/cards/{removed['card_id']}").status_code == 204
+
+    url = f"/v1/notes/{note['note_id']}"
+    forward = client.patch(url, json={"note_type": "basic"})
+    assert forward.status_code == 200, forward.text
+    back = client.patch(url, json={"note_type": "basic_reversed"})
+    assert back.status_code == 200, back.text
+
+    page = client.get("/v1/recycle-bin?kind=cards").json()
+    assert page["counts"] == {"notes": 0, "cards": 1, "total": 1}
+    entry = page["entries"][0]
+    assert entry["card_definition_id"] == removed["card_definition_id"]
+    assert entry["blocked_reason"] == "card_exists"
+
+    restored = client.post(
+        "/v1/recycle-bin/cards/restore",
+        json={"card_definition_ids": [removed["card_definition_id"]]},
+    )
+    assert restored.status_code == 200, restored.text
+    assert restored.json() == {
+        "restored": [],
+        "blocked": [
+            {"id": removed["card_definition_id"], "reason": "card_exists"}
+        ],
+        "missing": [],
+        "restored_cards": 0,
+    }
+    fetched = client.get(url).json()
+    assert len(fetched["cards"]) == 2
+    assert removed["card_id"] not in {
+        card["card_id"] for card in fetched["cards"]
+    }
+
+
 def test_removing_the_last_definition_bins_the_note(client: TestClient) -> None:
     note = _create_note(client, front="Last card")
     definition_id = note["cards"][0]["card_definition_id"]

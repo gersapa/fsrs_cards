@@ -71,7 +71,7 @@ test("a note type exports to .fsznt and imports as a suffixed copy", async ({
       dialog.getByRole("textbox", { name: "Imported note type name" }),
     ).toHaveValue(`${source.name} (imported)`);
     await expect(
-      dialog.getByText("Basic · 2 fields · 1 card type"),
+      dialog.getByText("Basic · 3 fields · 1 card type"),
     ).toBeVisible();
     await dialog.getByRole("button", { name: "Import", exact: true }).click();
     await expect(page.getByText(`Imported “${source.name} (imported)”`)).toBeVisible();

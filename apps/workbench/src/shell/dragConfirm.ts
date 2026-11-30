@@ -23,11 +23,11 @@ export const DEFAULT_DRAG_CONFIRM: DragConfirmSettings = {
   deck: true,
   tags: false,
   flags: false,
-  minCards: 10,
+  minCards: 50,
 };
 
 export const MIN_DRAG_CONFIRM_CARDS = 1;
-export const MAX_DRAG_CONFIRM_CARDS = 500;
+export const MAX_DRAG_CONFIRM_CARDS = 2000;
 
 const STORAGE_KEY = "fsrs-cards.drag-confirm.v1";
 

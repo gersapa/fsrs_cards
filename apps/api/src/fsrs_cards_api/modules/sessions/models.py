@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -182,84 +182,6 @@ class ReviewSession:
 
 
 @dataclass(frozen=True, slots=True)
-class OptimizerBudget:
-    """The plan snapshot an optimizer session enforces at submission time."""
-
-    plan_id: UUID
-    study_day: StudyDay
-    plan_created_at: datetime
-    attempt_cap: int
-
-
-def optimizer_budget(session: ReviewSession) -> OptimizerBudget | None:
-    if session.mode != "optimizer":
-        return None
-    raw = session.settings_json.get("optimizer")
-    if not isinstance(raw, dict):
-        raise InvalidSessionSettings("optimizer session metadata is missing")
-    cap = raw.get("attempt_cap")
-    if cap is None:
-        return None
-    try:
-        return OptimizerBudget(
-            plan_id=UUID(str(raw["plan_id"])),
-            study_day=StudyDay.from_date(date.fromisoformat(str(raw["study_day"]))),
-            plan_created_at=datetime.fromisoformat(str(raw["plan_created_at"])),
-            attempt_cap=int(cap),
-        )
-    except (KeyError, TypeError, ValueError) as exc:
-        raise InvalidSessionSettings("optimizer session metadata is invalid") from exc
-
-
-@dataclass(frozen=True, slots=True)
-class OptimizerQueueMetadata:
-    """The plan currently shaping the session queue (ADR 0195).
-
-    The budget anchor above is immutable; this metadata moves on every live
-    replan. ``revision`` is the optimistic concurrency token used by the
-    workbench, and ``attempts_base`` is the cumulative attempt count when the
-    queue plan was adopted.
-    """
-
-    plan_id: UUID
-    created_at: datetime
-    revision: int
-    attempts_base: int
-    snapshot_fingerprint: str | None
-
-
-def optimizer_queue_metadata(
-    session: ReviewSession,
-) -> OptimizerQueueMetadata | None:
-    if session.mode != "optimizer":
-        return None
-    raw = session.settings_json.get("optimizer")
-    if not isinstance(raw, dict):
-        raise InvalidSessionSettings("optimizer session metadata is missing")
-    try:
-        plan_id = UUID(str(raw.get("queue_plan_id") or raw["plan_id"]))
-        created_at = datetime.fromisoformat(
-            str(raw.get("queue_plan_created_at") or raw["plan_created_at"])
-        )
-        revision_raw = raw.get("queue_revision", 0)
-        revision = 0 if revision_raw is None else int(revision_raw)
-        base_raw = raw.get("queue_plan_attempts_base")
-        if base_raw is None:
-            base_raw = raw.get("attempts_used", 0)
-        attempts_base = 0 if base_raw is None else int(base_raw)
-    except (KeyError, TypeError, ValueError) as exc:
-        raise InvalidSessionSettings("optimizer queue metadata is invalid") from exc
-    fingerprint = raw.get("queue_snapshot_fingerprint")
-    return OptimizerQueueMetadata(
-        plan_id=plan_id,
-        created_at=created_at,
-        revision=revision,
-        attempts_base=attempts_base,
-        snapshot_fingerprint=None if fingerprint is None else str(fingerprint),
-    )
-
-
-@dataclass(frozen=True, slots=True)
 class SessionItem:
     id: UUID
     user_id: UserId
@@ -361,8 +283,6 @@ class StartSessionCommand:
     settings: SessionSettings = field(default_factory=SessionSettings)
     seed: int | None = None
     filtered: bool = False
-    optimizer: bool = False
-    optimizer_plan_id: UUID | None = None
     target_count: int | None = None
     weight_profile_id: UUID | None = None
     weights: Mapping[UUID, int] | None = None

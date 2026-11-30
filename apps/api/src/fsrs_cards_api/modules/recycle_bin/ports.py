@@ -46,6 +46,17 @@ class RecycleBinRepository(Protocol):
         """Return ``(note_type_id, deleted_at)`` for a template."""
         ...
 
+    def has_active_binding(
+        self,
+        user_id: UserId,
+        *,
+        note_id: UUID,
+        template_id: UUID,
+        ordinal: int,
+    ) -> bool:
+        """Whether an active card already owns this note/template/ordinal."""
+        ...
+
     def lock_note(self, user_id: UserId, note_id: UUID) -> None: ...
 
     def lock_definition(

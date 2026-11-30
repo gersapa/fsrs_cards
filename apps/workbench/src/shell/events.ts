@@ -41,18 +41,6 @@ export interface WorkbenchEventMap {
   "session.paused": { sessionId: string };
   // A set ended or completed; it cannot be resumed.
   "session.ended": { sessionId: string; status: string };
-  // A live queue refresh was adopted in place; IDs and counters only.
-  "session.queueReplanned": {
-    sessionId: string;
-    queueRevision: number;
-    queuePlanId: string;
-  };
-  // A review hit the study-day boundary; the opt-in controller rolls over.
-  "session.rolloverRequested": {
-    sessionId: string;
-    panelId: string;
-    reason: "optimizer_session_expired";
-  };
   // A set moved to the recycle bin (an active set is paused first).
   "session.deleted": { sessionId: string };
   // A recycle-bin set returned to history with its previous status.
@@ -63,9 +51,6 @@ export interface WorkbenchEventMap {
     cardId: string;
     rating: number;
     sessionId?: string | null;
-    attemptsUsed?: number | null;
-    attemptsSinceReplan?: number | null;
-    queueRevision?: number | null;
   };
   // The latest review was undone; the review no longer counts anywhere.
   "review.undone": {

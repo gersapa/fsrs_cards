@@ -198,7 +198,7 @@ test("the Cards window offers the generated tokens and a factory reset", async (
     panel.getByRole("textbox", { name: "Back template" }),
   ).toHaveValue(
     "{{front}}\n{{choices}}\n" +
-      "Correct answer(s): {{correct_answers}}\n{{explanation}}",
+      "Correct answer(s): {{correct_answers}}\n{{explanation}}\n\n{{source}}",
   );
   const generated = panel.getByTestId("generated-tokens");
   await expect(

@@ -1021,160 +1021,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/exam-plans": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create Exam Plan */
-        post: operations["create_exam_plan_v1_exam_plans_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/exam-plans/compare": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Compare Exam Policies */
-        post: operations["compare_exam_policies_v1_exam_plans_compare_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/exam-plans/from-policy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create Exam Plan From Policy */
-        post: operations["create_exam_plan_from_policy_v1_exam_plans_from_policy_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/exam-plans/grade-models": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Grade Models */
-        get: operations["list_grade_models_v1_exam_plans_grade_models_get"];
-        put?: never;
-        /** Create Grade Model */
-        post: operations["create_grade_model_v1_exam_plans_grade_models_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/exam-plans/grade-models/{artifact_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Grade Model */
-        get: operations["get_grade_model_v1_exam_plans_grade_models__artifact_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/exam-plans/latest": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Latest Exam Plan */
-        get: operations["latest_exam_plan_v1_exam_plans_latest_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/exam-plans/{plan_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Exam Plan */
-        get: operations["get_exam_plan_v1_exam_plans__plan_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/exam-plans/{plan_id}/replan": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Replan Exam Plan */
-        post: operations["replan_exam_plan_v1_exam_plans__plan_id__replan_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/exam-plans/{plan_id}/rolling-replan": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Rolling Replan Exam Plan */
-        post: operations["rolling_replan_exam_plan_v1_exam_plans__plan_id__rolling_replan_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/export/cards-table": {
         parameters: {
             query?: never;
@@ -3196,6 +3042,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/revision-simulations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create
+         * @description Start one synthetic revision simulation in a dedicated worker process.
+         */
+        post: operations["create_v1_revision_simulations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/revision-simulations/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Defaults
+         * @description The starting request built from the profile's preset and calendar settings.
+         */
+        get: operations["defaults_v1_revision_simulations_defaults_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/revision-simulations/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get
+         * @description Poll a job; a failed job still returns 200 with a sanitized error.
+         */
+        get: operations["get_v1_revision_simulations__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/session-items/{item_id}/skip": {
         parameters: {
             query?: never;
@@ -3294,23 +3200,6 @@ export interface paths {
         put?: never;
         /** End Session */
         post: operations["end_session_v1_sessions__session_id__end_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/sessions/{session_id}/optimizer-replan": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Replan Optimizer Session */
-        post: operations["replan_optimizer_session_v1_sessions__session_id__optimizer_replan_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3884,14 +3773,6 @@ export interface components {
             options: string;
             /** Progress Id */
             progress_id?: string | null;
-        };
-        /** Body_create_grade_model_v1_exam_plans_grade_models_post */
-        Body_create_grade_model_v1_exam_plans_grade_models_post: {
-            /**
-             * File
-             * @description Calibration observations export
-             */
-            file: string;
         };
         /** Body_import_fsz_v1_import_fsz_post */
         Body_import_fsz_v1_import_fsz_post: {
@@ -4514,6 +4395,8 @@ export interface components {
         CardCountsOut: {
             /** Buried */
             buried: number;
+            /** Buried Slices */
+            buried_slices: components["schemas"]["CardCountSliceOut"][];
             /** Cards */
             cards: number;
             /** Slices */
@@ -4774,72 +4657,6 @@ export interface components {
              */
             kind: "collection";
         };
-        /**
-         * CompareExamPoliciesSchema
-         * @description The plan request fields the comparison supports, plus sampling.
-         *
-         *     Review-time caps are unsupported by the optimizer contract (ADR-0015/0034),
-         *     so the comparison request deliberately omits them.
-         */
-        CompareExamPoliciesSchema: {
-            /** Allowed Study Dates */
-            allowed_study_dates?: string[] | null;
-            /** Blackout Dates */
-            blackout_dates?: string[];
-            /**
-             * Daily Attempt Cap
-             * @default 500
-             */
-            daily_attempt_cap: number | null;
-            /** Daily Attempt Caps */
-            daily_attempt_caps?: {
-                [key: string]: number;
-            } | null;
-            /**
-             * Evaluation Rollouts
-             * @default 10
-             */
-            evaluation_rollouts: number;
-            /**
-             * Evaluation Seed
-             * @default 0
-             */
-            evaluation_seed: number;
-            /**
-             * Exam At
-             * Format: date-time
-             */
-            exam_at: string;
-            /** Grade Model Artifact Id */
-            grade_model_artifact_id?: string | null;
-            /**
-             * Optimizer
-             * @default greedy
-             * @enum {string}
-             */
-            optimizer: "greedy" | "monte_carlo";
-            /**
-             * Personalized Model
-             * @default false
-             */
-            personalized_model: boolean;
-            /** Plan Start At */
-            plan_start_at?: string | null;
-            /** Policies */
-            policies?: string[];
-            /** Scenario Id */
-            scenario_id?: string | null;
-            scope?: components["schemas"]["ExamPlanScopeSchema"];
-            /**
-             * Search Rollouts
-             * @default 1
-             */
-            search_rollouts: number;
-            /** Search Seed */
-            search_seed?: number | null;
-            /** Total Attempt Cap */
-            total_attempt_cap?: number | null;
-        };
         /** CramGradeOut */
         CramGradeOut: {
             card: components["schemas"]["ReviewCardOut"];
@@ -4881,110 +4698,6 @@ export interface components {
             decks: components["schemas"]["NewDeckSchema"][];
             /** Title */
             title?: string | null;
-        };
-        /**
-         * CreateExamPlanFromPolicySchema
-         * @description Plan creation from one evaluated strategy result (ADR 0185).
-         */
-        CreateExamPlanFromPolicySchema: {
-            /** Allowed Study Dates */
-            allowed_study_dates?: string[] | null;
-            /** Blackout Dates */
-            blackout_dates?: string[];
-            /**
-             * Daily Attempt Cap
-             * @default 500
-             */
-            daily_attempt_cap: number | null;
-            /** Daily Attempt Caps */
-            daily_attempt_caps?: {
-                [key: string]: number;
-            } | null;
-            /**
-             * Evaluation Rollouts
-             * @default 10
-             */
-            evaluation_rollouts: number;
-            /**
-             * Evaluation Seed
-             * @default 0
-             */
-            evaluation_seed: number;
-            /**
-             * Exam At
-             * Format: date-time
-             */
-            exam_at: string;
-            /** Grade Model Artifact Id */
-            grade_model_artifact_id?: string | null;
-            /**
-             * Optimizer
-             * @default greedy
-             * @enum {string}
-             */
-            optimizer: "greedy" | "monte_carlo";
-            /**
-             * Personalized Model
-             * @default false
-             */
-            personalized_model: boolean;
-            /** Plan Start At */
-            plan_start_at?: string | null;
-            /** Policy */
-            policy: string;
-            /** Scenario Id */
-            scenario_id?: string | null;
-            scope?: components["schemas"]["ExamPlanScopeSchema"];
-            /**
-             * Search Rollouts
-             * @default 1
-             */
-            search_rollouts: number;
-            /** Search Seed */
-            search_seed?: number | null;
-            /** Total Attempt Cap */
-            total_attempt_cap?: number | null;
-        };
-        /** CreateExamPlanSchema */
-        CreateExamPlanSchema: {
-            /** Allowed Study Dates */
-            allowed_study_dates?: string[] | null;
-            /** Blackout Dates */
-            blackout_dates?: string[];
-            /**
-             * Daily Attempt Cap
-             * @default 500
-             */
-            daily_attempt_cap: number | null;
-            /** Daily Attempt Caps */
-            daily_attempt_caps?: {
-                [key: string]: number;
-            } | null;
-            /**
-             * Exam At
-             * Format: date-time
-             */
-            exam_at: string;
-            /** Grade Model Artifact Id */
-            grade_model_artifact_id?: string | null;
-            /**
-             * Optimizer
-             * @default greedy
-             * @enum {string}
-             */
-            optimizer: "greedy" | "monte_carlo";
-            /**
-             * Personalized Model
-             * @default false
-             */
-            personalized_model: boolean;
-            /** Plan Start At */
-            plan_start_at?: string | null;
-            /** Scenario Id */
-            scenario_id?: string | null;
-            scope?: components["schemas"]["ExamPlanScopeSchema"];
-            /** Total Attempt Cap */
-            total_attempt_cap?: number | null;
         };
         /** CreateMoveProposalSchema */
         CreateMoveProposalSchema: {
@@ -5448,142 +5161,6 @@ export interface components {
              */
             reason: string;
         };
-        /** ExamPlanActionOut */
-        ExamPlanActionOut: {
-            /** Card Id */
-            card_id: string;
-            /** Estimated Marginal Gain */
-            estimated_marginal_gain: number | null;
-            /** Plan Order */
-            plan_order: number;
-        };
-        /** ExamPlanBudgetOut */
-        ExamPlanBudgetOut: {
-            /** Attempts Allowed */
-            attempts_allowed: number | null;
-            /** Attempts Used */
-            attempts_used: number;
-            /** Completed Reviews */
-            completed_reviews: number;
-            /** Remaining */
-            remaining: number | null;
-            /** Study Date */
-            study_date: string;
-        };
-        /** ExamPlanDayOut */
-        ExamPlanDayOut: {
-            /** Actions */
-            actions: components["schemas"]["ExamPlanActionOut"][];
-            /** Attempt Cap */
-            attempt_cap: number | null;
-            /** Expected Attempts */
-            expected_attempts: number;
-            /** Remaining Budget */
-            remaining_budget: number | null;
-            /** Study Date */
-            study_date: string;
-        };
-        /** ExamPlanNextActionOut */
-        ExamPlanNextActionOut: {
-            /** Card Id */
-            card_id: string;
-            /** Due At */
-            due_at: string | null;
-            /** Estimated Marginal Gain */
-            estimated_marginal_gain: number | null;
-            /** Plan Order */
-            plan_order: number;
-        };
-        /** ExamPlanOut */
-        ExamPlanOut: {
-            /** Advisory Reason */
-            advisory_reason?: string | null;
-            budget?: components["schemas"]["ExamPlanBudgetOut"] | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Daily Attempt Cap */
-            daily_attempt_cap: number | null;
-            /** Days */
-            days: components["schemas"]["ExamPlanDayOut"][];
-            /** Engine Id */
-            engine_id: string;
-            /** Engine Version */
-            engine_version: string;
-            /**
-             * Exam At
-             * Format: date-time
-             */
-            exam_at: string;
-            /** Grade Model */
-            grade_model?: {
-                [key: string]: unknown;
-            } | null;
-            /** Memory Model Id */
-            memory_model_id: string;
-            /** Memory Model Version */
-            memory_model_version: string;
-            next_action?: components["schemas"]["ExamPlanNextActionOut"] | null;
-            /** Optimizer */
-            optimizer: string;
-            /**
-             * Plan Id
-             * Format: uuid
-             */
-            plan_id: string;
-            /**
-             * Plan Start At
-             * Format: date-time
-             */
-            plan_start_at: string;
-            /** Predictions */
-            predictions: {
-                [key: string]: unknown;
-            };
-            /** Request */
-            request: {
-                [key: string]: unknown;
-            };
-            /** Snapshot Fingerprint */
-            snapshot_fingerprint: string;
-            /**
-             * Stale
-             * @default false
-             */
-            stale: boolean;
-            /** Stale Reason */
-            stale_reason?: string | null;
-            /** Status */
-            status: string;
-            /** Superseded At */
-            superseded_at: string | null;
-            /** Supersedes Plan Id */
-            supersedes_plan_id: string | null;
-            /** Time Zone */
-            time_zone: string;
-            /** Warnings */
-            warnings: string[];
-        };
-        /** ExamPlanScopeSchema */
-        ExamPlanScopeSchema: {
-            /** Card Ids */
-            card_ids?: string[];
-            /** Deck Ids */
-            deck_ids?: string[];
-            /** Exclude Card Ids */
-            exclude_card_ids?: string[];
-            /**
-             * Include New Cards
-             * @default false
-             */
-            include_new_cards: boolean;
-            /** Preset Ids */
-            preset_ids?: string[];
-            /** Tags */
-            tags?: string[];
-        };
         /** ExportBackupSchema */
         ExportBackupSchema: {
             /** Destination */
@@ -6014,48 +5591,6 @@ export interface components {
              * Format: date
              */
             window_end: string;
-        };
-        /**
-         * GradeModelArtifactOut
-         * @description A stored fitted model; aggregate data only, never review rows.
-         */
-        GradeModelArtifactOut: {
-            /** Artifact Hash */
-            artifact_hash: string;
-            /**
-             * Artifact Id
-             * Format: uuid
-             */
-            artifact_id: string;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Export */
-            export: {
-                [key: string]: unknown;
-            };
-            /** Grade Model */
-            grade_model: {
-                [key: string]: unknown;
-            };
-            /** Label */
-            label: string;
-            /** Model Id */
-            model_id: string;
-            /** Model Version */
-            model_version: string;
-            /** Personalized */
-            personalized: boolean;
-            /** Source */
-            source: string;
-            /** Sufficient */
-            sufficient: boolean;
-            /** Test Observations */
-            test_observations: number;
-            /** Total Observations */
-            total_observations: number;
         };
         /** GraphicsStatsOut */
         GraphicsStatsOut: {
@@ -7685,72 +7220,6 @@ export interface components {
             /** Text */
             text?: string | null;
         };
-        /** OptimizerReplanOut */
-        OptimizerReplanOut: {
-            /**
-             * Outcome
-             * @enum {string}
-             */
-            outcome: "replanned" | "unchanged";
-            /** Reason */
-            reason: string | null;
-            session: components["schemas"]["SessionStateOut"];
-        };
-        /**
-         * OptimizerReplanSchema
-         * @description Bounded compute options for one in-place queue refresh (ADR 0195).
-         */
-        OptimizerReplanSchema: {
-            /**
-             * Evaluation Rollouts
-             * @default 10
-             */
-            evaluation_rollouts: number;
-            /**
-             * Evaluation Seed
-             * @default 0
-             */
-            evaluation_seed: number;
-            /** Expected Queue Revision */
-            expected_queue_revision?: number | null;
-            /**
-             * Search Rollouts
-             * @default 1
-             */
-            search_rollouts: number;
-            /** Search Seed */
-            search_seed?: number | null;
-        };
-        /**
-         * OptimizerSessionBudgetOut
-         * @description The typed attempt budget an optimizer session enforces.
-         */
-        OptimizerSessionBudgetOut: {
-            /** Attempt Cap */
-            attempt_cap: number;
-            /**
-             * Attempts Since Replan
-             * @default 0
-             */
-            attempts_since_replan: number;
-            /** Attempts Used */
-            attempts_used: number;
-            /** Plan Id */
-            plan_id: string | null;
-            /** Queue Plan Created At */
-            queue_plan_created_at?: string | null;
-            /** Queue Plan Id */
-            queue_plan_id?: string | null;
-            /**
-             * Queue Revision
-             * @default 0
-             */
-            queue_revision: number;
-            /** Remaining */
-            remaining: number;
-            /** Study Day */
-            study_day: string;
-        };
         /** OptionInputSchema */
         OptionInputSchema: {
             /**
@@ -7856,31 +7325,6 @@ export interface components {
             today: string;
             /** Total Time Ms */
             total_time_ms: number;
-        };
-        /** PolicyComparisonOut */
-        PolicyComparisonOut: {
-            /** Grade Model */
-            grade_model?: {
-                [key: string]: unknown;
-            } | null;
-            /** Payload */
-            payload: {
-                [key: string]: unknown;
-            };
-            /** Policies */
-            policies: string[];
-            /** Primary Comparison */
-            primary_comparison: string;
-            /** Run Id */
-            run_id: string;
-            /** Scenario Id */
-            scenario_id: string;
-            /** Snapshot Fingerprint */
-            snapshot_fingerprint: string;
-            /** Source Fingerprint */
-            source_fingerprint: string;
-            /** Warnings */
-            warnings: string[];
         };
         /** PrepareProfileDeleteSchema */
         PrepareProfileDeleteSchema: {
@@ -8365,7 +7809,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "deck_deleted" | "template_removed" | "note_deleted";
+            reason: "deck_deleted" | "template_removed" | "note_deleted" | "card_exists";
         };
         /** RecycleBinCardDefinitionIdsSchema */
         RecycleBinCardDefinitionIdsSchema: {
@@ -8393,7 +7837,7 @@ export interface components {
         /** RecycleBinEntryOut */
         RecycleBinEntryOut: {
             /** Blocked Reason */
-            blocked_reason: ("deck_deleted" | "template_removed" | "note_deleted") | null;
+            blocked_reason: ("deck_deleted" | "template_removed" | "note_deleted" | "card_exists") | null;
             /** Card Count */
             card_count: number;
             /** Card Definition Id */
@@ -8867,25 +8311,63 @@ export interface components {
             /** Total Time Ms */
             total_time_ms: number;
         };
-        /** RollingReplanSchema */
-        RollingReplanSchema: {
+        /** RevisionSimulationAcceptedOut */
+        RevisionSimulationAcceptedOut: {
+            /** Job Id */
+            job_id: string;
+        };
+        /** RevisionSimulationDefaultsOut */
+        RevisionSimulationDefaultsOut: {
+            /** Default Workers */
+            default_workers: number;
+            /** Request */
+            request: {
+                [key: string]: unknown;
+            };
+            /** Workers */
+            workers: number[];
+        };
+        /** RevisionSimulationErrorOut */
+        RevisionSimulationErrorOut: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** RevisionSimulationJobOut */
+        RevisionSimulationJobOut: {
+            /** Completed */
+            completed: number;
             /**
-             * Evaluation Rollouts
-             * @default 10
+             * Created At
+             * Format: date-time
              */
-            evaluation_rollouts: number;
+            created_at: string;
+            error?: components["schemas"]["RevisionSimulationErrorOut"] | null;
+            /** Job Id */
+            job_id: string;
+            /** Phase */
+            phase: string;
+            /** Progress */
+            progress: number | null;
+            /** Result */
+            result?: {
+                [key: string]: unknown;
+            } | null;
             /**
-             * Evaluation Seed
-             * @default 0
+             * Status
+             * @enum {string}
              */
-            evaluation_seed: number;
+            status: "queued" | "running" | "succeeded" | "failed";
+            /** Total */
+            total: number;
             /**
-             * Search Rollouts
-             * @default 1
+             * Updated At
+             * Format: date-time
              */
-            search_rollouts: number;
-            /** Search Seed */
-            search_seed?: number | null;
+            updated_at: string;
+            /** Workers */
+            workers: number;
         };
         /**
          * RsdScopeSchema
@@ -9259,7 +8741,6 @@ export interface components {
             ended_reason: string | null;
             /** Mode */
             mode: string;
-            optimizer_budget?: components["schemas"]["OptimizerSessionBudgetOut"] | null;
             /**
              * Queue As Of
              * Format: date-time
@@ -9627,10 +9108,6 @@ export interface components {
              * @default false
              */
             filtered: boolean;
-            /** Optimizer */
-            optimizer?: boolean | null;
-            /** Optimizer Plan Id */
-            optimizer_plan_id?: string | null;
             scope?: components["schemas"]["ScopeSchema"];
             /** Seed */
             seed?: number | null;
@@ -12023,306 +11500,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeckOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_exam_plan_v1_exam_plans_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateExamPlanSchema"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExamPlanOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    compare_exam_policies_v1_exam_plans_compare_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CompareExamPoliciesSchema"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PolicyComparisonOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_exam_plan_from_policy_v1_exam_plans_from_policy_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateExamPlanFromPolicySchema"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExamPlanOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_grade_models_v1_exam_plans_grade_models_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GradeModelArtifactOut"][];
-                };
-            };
-        };
-    };
-    create_grade_model_v1_exam_plans_grade_models_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_create_grade_model_v1_exam_plans_grade_models_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GradeModelArtifactOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_grade_model_v1_exam_plans_grade_models__artifact_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                artifact_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GradeModelArtifactOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    latest_exam_plan_v1_exam_plans_latest_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExamPlanOut"] | null;
-                };
-            };
-        };
-    };
-    get_exam_plan_v1_exam_plans__plan_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                plan_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExamPlanOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    replan_exam_plan_v1_exam_plans__plan_id__replan_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                plan_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExamPlanOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    rolling_replan_exam_plan_v1_exam_plans__plan_id__rolling_replan_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                plan_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["RollingReplanSchema"] | null;
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExamPlanOut"];
                 };
             };
             /** @description Validation Error */
@@ -16715,6 +15892,94 @@ export interface operations {
             };
         };
     };
+    create_v1_revision_simulations_post: {
+        parameters: {
+            query?: {
+                workers?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionSimulationAcceptedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    defaults_v1_revision_simulations_defaults_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionSimulationDefaultsOut"];
+                };
+            };
+        };
+    };
+    get_v1_revision_simulations__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionSimulationJobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     skip_item_v1_session_items__item_id__skip_post: {
         parameters: {
             query?: never;
@@ -16950,41 +16215,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionStateOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    replan_optimizer_session_v1_sessions__session_id__optimizer_replan_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                session_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OptimizerReplanSchema"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OptimizerReplanOut"];
                 };
             };
             /** @description Validation Error */

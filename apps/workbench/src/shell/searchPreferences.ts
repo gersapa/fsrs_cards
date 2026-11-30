@@ -11,14 +11,14 @@ import { profileStorage } from "./profileStorage";
 
 export const SEARCH_PREFERENCES_STORAGE = "fsrs-cards.search.v1";
 
-export const PAGE_SIZE_OPTIONS = [50, 100, 200] as const;
+export const PAGE_SIZE_OPTIONS = [50, 100, 200, 400, 1000] as const;
 
 export interface SearchPrefs {
   /** Semantic notes the Browser requests from retrieval (1–100). */
   semanticLimit: number;
   /** Minimum cosine similarity percentage; 0 turns the threshold off (0–90). */
   minSimilarity: number;
-  /** Cards per Browser table page (50, 100, or 200). */
+  /** Cards per Browser table page: 50, 100, 200, 400, or 1000. */
   pageSize: number;
   /** Keep the semantic index current while the app is idle. */
   autoIndexEnabled: boolean;
@@ -27,7 +27,7 @@ export interface SearchPrefs {
 export const DEFAULT_SEARCH_PREFS: SearchPrefs = {
   semanticLimit: 40,
   minSimilarity: 0,
-  pageSize: 100,
+  pageSize: 400,
   autoIndexEnabled: true,
 };
 
@@ -47,12 +47,12 @@ export function normalizeSearchPrefs(value: unknown): SearchPrefs {
     typeof value === "object" && value !== null
       ? (value as Record<string, unknown>)
       : {};
-  const pageSize = clampInteger(record.pageSize, 50, 200, 100);
+  const pageSize = clampInteger(record.pageSize, 50, 1000, 400);
   const allowedPageSize = (PAGE_SIZE_OPTIONS as readonly number[]).includes(
     pageSize,
   )
     ? pageSize
-    : 100;
+    : 400;
   return {
     semanticLimit: clampInteger(record.semanticLimit, 1, 100, 40),
     minSimilarity: clampInteger(record.minSimilarity, 0, 90, 0),

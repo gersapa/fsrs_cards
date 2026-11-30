@@ -110,13 +110,17 @@ test("the row menu keeps a whole-match selection for bulk actions", async ({
   await browse.getByLabel("Search cards").fill(`tag:${tag}`);
   await browse.getByLabel("Search cards").press("Enter");
   await expect(browse).toContainText("1–50 of 51");
+  await expect(browse.locator("table")).toHaveAttribute("aria-rowcount", "51");
 
   await browse.getByTestId("browse-select-matching").click();
   await expect(browse.getByTestId("browse-selection-count")).toHaveText(
     "All 51 matching cards selected",
   );
 
-  await browse.locator("tbody tr").first().click({ button: "right" });
+  await browse
+    .locator("tbody tr[data-card-id]")
+    .first()
+    .click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Card actions" });
   // The row menu now reflects the whole match selection, not the clicked row.
   await expect(menu.getByText("51 cards · 51 notes")).toBeVisible();

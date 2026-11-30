@@ -27,13 +27,13 @@ describe("search preferences", () => {
     vi.unstubAllGlobals();
   });
 
-  it("defaults to 40 notes, no threshold, 100 cards, and auto indexing on", () => {
+  it("defaults to 40 notes, no threshold, 400 cards, and auto indexing on", () => {
     vi.stubGlobal("localStorage", fakeStorage());
     expect(loadSearchPrefs()).toEqual(DEFAULT_SEARCH_PREFS);
     expect(DEFAULT_SEARCH_PREFS).toEqual({
       semanticLimit: 40,
       minSimilarity: 0,
-      pageSize: 100,
+      pageSize: 400,
       autoIndexEnabled: true,
     });
   });
@@ -45,14 +45,14 @@ describe("search preferences", () => {
     const saved = saveSearchPrefs({
       semanticLimit: 75,
       minSimilarity: 40,
-      pageSize: 200,
+      pageSize: 1000,
       autoIndexEnabled: false,
     });
 
     expect(saved).toEqual({
       semanticLimit: 75,
       minSimilarity: 40,
-      pageSize: 200,
+      pageSize: 1000,
       autoIndexEnabled: false,
     });
     expect(JSON.parse(storage.values.get(SEARCH_PREFERENCES_STORAGE) ?? ""))
@@ -70,7 +70,7 @@ describe("search preferences", () => {
     ).toEqual({
       semanticLimit: 1,
       minSimilarity: 0,
-      pageSize: 100,
+      pageSize: 400,
       autoIndexEnabled: true,
     });
     expect(
@@ -85,6 +85,8 @@ describe("search preferences", () => {
       pageSize: 200,
       autoIndexEnabled: true,
     });
+    expect(normalizeSearchPrefs({ pageSize: 600 }).pageSize).toBe(400);
+    expect(normalizeSearchPrefs({ pageSize: 5000 }).pageSize).toBe(1000);
     expect(normalizeSearchPrefs({ semanticLimit: 30.6 })).toEqual({
       ...DEFAULT_SEARCH_PREFS,
       semanticLimit: 31,

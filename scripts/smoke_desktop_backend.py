@@ -80,6 +80,20 @@ def post_json(
         return error.code, error.read()
 
 
+def wait_for_job(
+    base: str, job_id: str, timeout: float = 120.0
+) -> dict[str, object]:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        status, body = request(f"{base}/v1/revision-simulations/{job_id}", TOKEN)
+        assert status == 200, (status, body)
+        job: dict[str, object] = json.loads(body)
+        if job["status"] in ("succeeded", "failed"):
+            return job
+        time.sleep(0.2)
+    raise RuntimeError(f"revision simulation {job_id} did not finish")
+
+
 def wait_for_ready(child: subprocess.Popen[str], timeout: float) -> int:
     stdout = child.stdout
     if stdout is None:
@@ -214,6 +228,54 @@ def main() -> int:
                 assert backup_name in names
                 assert (temp / "backups" / backup_name).is_file()
 
+                status, body = request(
+                    f"{base}/v1/revision-simulations/defaults", TOKEN
+                )
+                assert status == 200, (status, body)
+                defaults = json.loads(body)
+                allowed_workers = defaults["workers"]
+                assert allowed_workers, defaults
+                payload = defaults["request"]
+                for tier in payload["collection"]["tiers"]:
+                    tier["studied"] = 2
+                    tier["unseen"] = 0
+                payload["options"]["search_rollouts"] = 1
+                payload["options"]["validation_rollouts"] = 1
+                payload["card_sample_per_tier"] = 1
+                payload["reverse"] = None
+                results: list[object] = []
+                for workers in allowed_workers:
+                    status, body = post_json(
+                        f"{base}/v1/revision-simulations?workers={workers}",
+                        payload,
+                        TOKEN,
+                    )
+                    assert status == 202, (status, body)
+                    job = wait_for_job(base, json.loads(body)["job_id"], timeout=60)
+                    assert job["status"] == "succeeded", job
+                    results.append(job["result"])
+                assert all(result == results[0] for result in results), (
+                    "worker count changed the result"
+                )
+                payload["strategies"] = []
+                payload["card_sample_per_tier"] = 0
+                payload["reverse"] = {
+                    "goal": "workload",
+                    "daily_caps": [2],
+                    "days_before_exam": [1, 2],
+                    "new_caps": [0],
+                    "pre_revision": "no_study",
+                }
+                status, body = post_json(
+                    f"{base}/v1/revision-simulations?workers={allowed_workers[-1]}",
+                    payload,
+                    TOKEN,
+                )
+                assert status == 202, (status, body)
+                job = wait_for_job(base, json.loads(body)["job_id"], timeout=60)
+                assert job["status"] == "succeeded", job
+                assert job["result"]["reverse"] is not None, job
+
                 connection = sqlite3.connect(library)
                 try:
                     version = connection.execute(
@@ -229,7 +291,14 @@ def main() -> int:
                 assert child.returncode == 0, child.returncode
             except BaseException:
                 if child.poll() is None:
-                    child.kill()
+                    if os.name == "nt":
+                        subprocess.run(
+                            ["taskkill", "/F", "/T", "/PID", str(child.pid)],
+                            capture_output=True,
+                            check=False,
+                        )
+                    else:
+                        child.kill()
                     child.wait(timeout=10)
                 stderr_file.flush()
                 print(stderr_path.read_text(encoding="utf-8", errors="replace"))

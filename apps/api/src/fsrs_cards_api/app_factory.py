@@ -21,8 +21,6 @@ from fsrs_cards_api.modules.assistant.api import router as assistant_router
 from fsrs_cards_api.modules.assistant.tokens_api import router as tokens_router
 from fsrs_cards_api.modules.bridge.api import router as bridge_router
 from fsrs_cards_api.modules.content.api import router as content_router
-from fsrs_cards_api.modules.exam_compare.api import router as exam_compare_router
-from fsrs_cards_api.modules.exam_planning.api import router as exam_planning_router
 from fsrs_cards_api.modules.health.api import router as health_router
 from fsrs_cards_api.modules.identity.api import router as identity_router
 from fsrs_cards_api.modules.import_export.api import router as transfer_router
@@ -32,6 +30,7 @@ from fsrs_cards_api.modules.profiles.api import router as profiles_router
 from fsrs_cards_api.modules.recycle_bin.api import router as recycle_bin_router
 from fsrs_cards_api.modules.retrieval.api import router as retrieval_router
 from fsrs_cards_api.modules.reviews.api import router as reviews_router
+from fsrs_cards_api.modules.revision_simulator.api import router as revision_simulator_router
 from fsrs_cards_api.modules.sessions.api import router as sessions_router
 from fsrs_cards_api.modules.simulation.api import router as simulation_router
 from fsrs_cards_api.modules.statistics.api import router as statistics_router
@@ -107,8 +106,7 @@ def create_app(context: AppContext | None = None) -> FastAPI:
     application.include_router(reviews_router)
     application.include_router(statistics_router)
     application.include_router(simulation_router)
-    application.include_router(exam_planning_router)
-    application.include_router(exam_compare_router)
+    application.include_router(revision_simulator_router)
     application.include_router(transfer_router)
     install_error_handlers(application)
     return application

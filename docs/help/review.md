@@ -14,14 +14,9 @@ saved session.
 ## Starting a review
 
 - **Decks sidebar:** click a deck's New, Learn, or Due count to start studying
-  that queue. The sidebar's Study Mode control offers **SRS optimized** and, when
-  an exam plan exists, **Exam optimized**. The first start refreshes a stale or
-  empty plan once and then begins; the exam mode builds its queue from today's
-  plan and counts every attempt toward the plan's daily cap; the normal preset
-  limits still apply. While it is active, the header shows used / allowed
-  attempts and the next planned cards. With **Exam queue refresh** enabled in
-  Settings, the queue adopts a fresh plan every N attempts without ending the
-  session or resetting its budget (see [Exam planner](exam-planner.md)).
+  that queue. Study Mode is **SRS optimized**: FSRS due-based queues with the
+  normal preset limits. Exam planning is a separate, read-only simulation:
+  see [Revision simulator](revision-simulator.md).
 - **Overview:** **Study Now** starts the selected deck. On a tag or query
   summary, the **Forced** and **Cram** buttons review the matching cards ad hoc.
 - **Browse:** select cards and choose **Review**, then **Standard**,
@@ -45,10 +40,6 @@ review**, **Forced review**, or **Cram** chip; **Exit** returns to the session.
   grades show **Practice only — schedule unchanged** and cannot be undone.
   **Cram again** restarts the queue.
 
-If an exam-optimized session crosses the study-day boundary, a grade returns a
-day-change message; reopen **Exam optimized** in the Decks sidebar to roll over
-into the new day's plan.
-
 A session can be **paused** or **ended** from the Review header. Paused and ended
 sets are listed in [Session history](history.md). The full review summary shows
 the counts and a **Next card** button before the first card.
@@ -62,7 +53,8 @@ the counts and a **Next card** button before the first card.
   statistics — until **Next card** (or Space/Enter) shows the following card.
   There is no blank screen between cards. The answer side shows only what the note
   type's back template renders. The stock Basic back templates repeat the question
-  through `{{FrontSide}}`; remove it from the template to show only the answer.
+  through `{{FrontSide}}`, then show the answer and the note's `source` after a blank
+  line; remove `{{FrontSide}}` to show only the answer.
   **Ctrl/Cmd + +**, **Ctrl/Cmd + -**, or **Ctrl/Cmd + wheel** scales the card text
   (25%–400%); **Ctrl/Cmd + 0** resets it. The starting size is also in
   **Settings → Appearance → Card text size** and is remembered per profile. A note
@@ -157,7 +149,9 @@ note. Deleting a note moves it to the Recycle Bin. **Reschedule** is disabled fo
 new cards because the new-card limit introduces them.
 
 **Alt+B** buries the current card without opening the menu; it does the same as
-**Bury card** and advances the queue. **E** opens the current note in the Notes
+**Bury card** and advances the queue. It works on the question side, the answer
+side, and the graded **Next card** pause; a text field, an open menu or dialog,
+and another panel's focus keep the key. **E** opens the current note in the Notes
 editor, like **Edit note**; if a rating key is set to E, that key rates the card
 on the answer side instead. See [Keyboard shortcuts](keyboard-shortcuts.md) for
 the other keys.

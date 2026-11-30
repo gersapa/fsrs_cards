@@ -548,7 +548,7 @@ def test_rendering_for_each_note_type(
         CreateNoteCommand(
             note_type_key="basic_reversed",
             deck_id=_deck_id(content, user),  # type: ignore[arg-type]
-            fields={"front": "Front", "back": "Back"},
+            fields={"front": "Front", "back": "Back", "source": "Chapter 1"},
         ),
     )
     contents = content.card_contents(
@@ -563,8 +563,8 @@ def test_rendering_for_each_note_type(
         for card in reversed_note.cards
     }
     assert pairs == {
-        ("Front", "Front\n\n<hr id=answer>\n\nBack"),
-        ("Back", "Back\n\n<hr id=answer>\n\nFront"),
+        ("Front", "Front\n\n<hr id=answer>\n\nBack\n\nChapter 1"),
+        ("Back", "Back\n\n<hr id=answer>\n\nFront\n\nChapter 1"),
     }
 
     multiple_choice = content.create_note(
@@ -577,6 +577,7 @@ def test_rendering_for_each_note_type(
                 "choice_1": "2",
                 "choice_2": "4",
                 "correct": "a",
+                "source": "OpenStax",
             },
         ),
     )
@@ -588,7 +589,8 @@ def test_rendering_for_each_note_type(
     assert [option.text for option in content_view.options] == ["2", "4"]
     assert content_view.allows_multiple_correct is False
     assert content_view.multiple_correct_answers is False
-    assert content_view.answer == "Which is prime?\n\nCorrect answer(s):"
+    assert content_view.answer.startswith("Which is prime?\n\nCorrect answer(s):")
+    assert content_view.answer.rstrip().endswith("\n\nOpenStax")
     assert [segment.kind for segment in content_view.front_segments] == [
         "text",
         "choices",

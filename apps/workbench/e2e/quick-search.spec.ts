@@ -396,7 +396,7 @@ test("Quick Search shows ten rows, expands, and hands off to the Browser", async
   await expect(browserSection.getByLabel("Minimum similarity (%)")).toHaveValue(
     "0",
   );
-  await expect(browserSection.getByLabel("Cards per page")).toHaveValue("100");
+  await expect(browserSection.getByLabel("Cards per page")).toHaveValue("400");
   await expect(
     browserSection.getByLabel(
       "Keep the semantic index updated automatically",
@@ -433,5 +433,9 @@ test("Quick Search shows ten rows, expands, and hands off to the Browser", async
   const browse = page.getByTestId("browse-panel");
   await expect(browse).toBeVisible();
   await expect(browse.getByLabel("Search cards")).toHaveValue(token);
-  await expect(browse.locator("tbody tr")).toHaveCount(25);
+  // The grid counts every match but only mounts the visible window.
+  await expect(browse.locator("table")).toHaveAttribute("aria-rowcount", "26");
+  const rendered = browse.locator("tbody tr[data-card-id]");
+  await expect.poll(() => rendered.count()).toBeGreaterThan(0);
+  expect(await rendered.count()).toBeLessThan(26);
 });

@@ -57,16 +57,6 @@ class ScheduledAheadNotAllowed(SessionError):
         super().__init__("Ahead review is not enabled for this session")
 
 
-class OptimizerBudgetExhausted(SessionError):
-    def __init__(self) -> None:
-        super().__init__("Today's optimizer attempt budget is used")
-
-
-class OptimizerSessionExpired(SessionError):
-    def __init__(self) -> None:
-        super().__init__("The optimizer session's plan day has ended")
-
-
 class InvalidScope(SessionError, ValueError):
     """The scope payload is invalid."""
 

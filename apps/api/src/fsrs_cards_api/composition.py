@@ -25,7 +25,6 @@ from fsrs_cards_api.infrastructure.content.unit_of_work import (
 )
 from fsrs_cards_api.infrastructure.database.engine import create_db_engine
 from fsrs_cards_api.infrastructure.database.session import create_session_factory
-from fsrs_cards_api.infrastructure.exam_planning import SqlExamPlanRepository
 from fsrs_cards_api.infrastructure.fsrs_adapter.unit_of_work import (
     SqlUnitOfWorkFactory,
 )
@@ -62,7 +61,6 @@ from fsrs_cards_api.modules.assistant.automation_service import AutomationTokenS
 from fsrs_cards_api.modules.assistant.service import ProposalService
 from fsrs_cards_api.modules.content.media_usage import ContentMediaUsageService
 from fsrs_cards_api.modules.content.service import ContentService
-from fsrs_cards_api.modules.exam_planning.service import ExamPlanService
 from fsrs_cards_api.modules.identity.service import IdentityService, IdentitySettings
 from fsrs_cards_api.modules.import_export.progress import ImportProgressRegistry
 from fsrs_cards_api.modules.import_export.service import TransferService
@@ -76,6 +74,9 @@ from fsrs_cards_api.modules.retrieval.ports import RetrievalStore, TextEmbedder
 from fsrs_cards_api.modules.retrieval.service import RetrievalService
 from fsrs_cards_api.modules.reviews.presentation_service import PresentationService
 from fsrs_cards_api.modules.reviews.service import ReviewSubmissionService
+from fsrs_cards_api.modules.revision_simulator.service import (
+    RevisionSimulationService,
+)
 from fsrs_cards_api.modules.sessions.service import SessionService
 from fsrs_cards_api.modules.simulation.service import SimulationService
 from fsrs_cards_api.modules.statistics.service import GraphicsStatisticsService
@@ -129,7 +130,7 @@ class AppContext:
     statistics_service: GraphicsStatisticsService
     transfer_service: TransferService
     simulation_service: SimulationService
-    exam_plan_service: ExamPlanService
+    revision_simulation_service: RevisionSimulationService
     identity_settings: IdentitySettings
     identity_service: IdentityService
     media_store: MediaStore
@@ -158,6 +159,7 @@ class AppContext:
         return self.local_profile_lock.user_id()
 
     def dispose(self) -> None:
+        self.revision_simulation_service.dispose()
         self.db_engine.dispose()
         if self.media_store.owns_engine:
             self.media_store.engine.dispose()
@@ -339,9 +341,8 @@ def create_app_context(
         fsrs_engine,
         simulation_engine=RustSimulationEngine(),
     )
-    exam_plan_service = ExamPlanService(
+    revision_simulation_service = RevisionSimulationService(
         session_factory,
-        SqlExamPlanRepository(session_factory),
         app_clock,
     )
     media_uow_factory = SqlMediaUnitOfWorkFactory(
@@ -402,7 +403,6 @@ def create_app_context(
         session_uow_factory,
         content_service,
         app_clock,
-        optimizer_reader=exam_plan_service,
     )
     presentation_service = PresentationService(
         SqlPresentationUnitOfWorkFactory(session_factory),
@@ -455,7 +455,7 @@ def create_app_context(
         statistics_service=statistics_service,
         transfer_service=transfer_service,
         simulation_service=simulation_service,
-        exam_plan_service=exam_plan_service,
+        revision_simulation_service=revision_simulation_service,
         identity_settings=settings,
         identity_service=identity_service,
         media_store=media_store,

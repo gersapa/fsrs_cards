@@ -10,6 +10,8 @@ import type {
   NoteTagsRemove,
 } from "@fsrs-cards/api-client";
 
+import { chunkBulk } from "./cardDrag";
+
 /**
  * The Browse panel's in-memory undo/redo history for drag drops.
  *
@@ -189,6 +191,44 @@ export function forwardRequest(action: DragAction): ForwardRequest {
           tags: action.tags,
         },
       };
+  }
+}
+
+/**
+ * A whole-match drag can record more changes than one bulk request accepts, so
+ * undo and redo split by the API's id cap and issue one request per part.
+ */
+export function inverseRequests(action: DragAction): InverseRequest[] {
+  switch (action.kind) {
+    case "flag":
+      return chunkBulk(action.changes).map((changes) =>
+        inverseRequest({ ...action, changes }),
+      );
+    case "deck":
+      return chunkBulk(action.changes).map((changes) =>
+        inverseRequest({ ...action, changes }),
+      );
+    case "tag":
+      return chunkBulk(action.changes).map((changes) =>
+        inverseRequest({ ...action, changes }),
+      );
+  }
+}
+
+export function forwardRequests(action: DragAction): ForwardRequest[] {
+  switch (action.kind) {
+    case "flag":
+      return chunkBulk(action.changes).map((changes) =>
+        forwardRequest({ ...action, changes }),
+      );
+    case "deck":
+      return chunkBulk(action.changes).map((changes) =>
+        forwardRequest({ ...action, changes }),
+      );
+    case "tag":
+      return chunkBulk(action.changes).map((changes) =>
+        forwardRequest({ ...action, changes }),
+      );
   }
 }
 

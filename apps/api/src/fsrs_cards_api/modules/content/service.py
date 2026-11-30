@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Any, Literal, cast
@@ -79,7 +79,7 @@ from .daily_limits import (
     DeckTodayLimits,
     resolve_deck_limits,
 )
-from .deletion import SYSTEM, USER, new_deletion_batch
+from .deletion import SYSTEM, UNDO, USER, new_deletion_batch
 from .errors import (
     CardDefinitionNotFound,
     ContentEditConflict,
@@ -316,6 +316,35 @@ def normalize_guid(value: str | None) -> str:
     if len(guid) > 64:
         raise InvalidNote("note guid must be at most 64 characters")
     return guid
+
+
+def _take_deleted_binding(
+    candidates: list[CardDefinition],
+    names: Mapping[UUID, str],
+    *,
+    template_key: str,
+    template_name: str,
+    ordinal: int,
+) -> CardDefinition | None:
+    """Pop a soft-deleted binding that matches a generated card.
+
+    Exact template-key matches win. A template removed and added again keeps
+    its name but gets a new key, so a name match restores that card too.
+    """
+    for index, definition in enumerate(candidates):
+        if (
+            definition.template_key == template_key
+            and definition.ordinal == ordinal
+        ):
+            return candidates.pop(index)
+    folded = template_name.casefold()
+    for index, definition in enumerate(candidates):
+        if (
+            names.get(definition.template_id, "").casefold() == folded
+            and definition.ordinal == ordinal
+        ):
+            return candidates.pop(index)
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -2781,49 +2810,98 @@ class ContentService:
             (definition.template_key, definition.ordinal): definition
             for definition in active
         }
+        deleted_candidates: list[CardDefinition] | None = None
+        deleted_names: Mapping[UUID, str] = {}
         kept: set[UUID] = set()
         for template_key, ordinal in specs:
             template = note_type.template(template_key)
             current = by_key.get((template_key, ordinal))
             if current is None:
-                self._create_generated_card(
-                    uow,
-                    user_id,
-                    note.id,
-                    template,
-                    ordinal,
-                    preset_id,
-                    now,
-                    retention_override,
+                if deleted_candidates is None:
+                    deleted_candidates = sorted(
+                        (
+                            definition
+                            for definition in uow.card_definitions.list_for_note(
+                                user_id,
+                                note.id,
+                                include_deleted=True,
+                            )
+                            if definition.deleted_at is not None
+                            and definition.deleted_reason not in (USER, UNDO)
+                        ),
+                        key=lambda definition: (
+                            definition.updated_at,
+                            str(definition.id),
+                        ),
+                        reverse=True,
+                    )
+                    deleted_names = (
+                        uow.card_definitions.template_names_for_note(
+                            user_id, note.id
+                        )
+                    )
+                deleted = _take_deleted_binding(
+                    deleted_candidates,
+                    deleted_names,
+                    template_key=template_key,
+                    template_name=template.name,
+                    ordinal=ordinal,
                 )
-            else:
-                kept.add(current.id)
-                card = (
-                    cards_by_id.get(current.fsrs_card_id)
-                    if cards_by_id is not None
-                    else uow.cards.get(user_id, current.fsrs_card_id)
+                if deleted is None:
+                    self._create_generated_card(
+                        uow,
+                        user_id,
+                        note.id,
+                        template,
+                        ordinal,
+                        preset_id,
+                        now,
+                        retention_override,
+                    )
+                    continue
+                # The same template generated this card before. Reactivating
+                # the binding keeps the card id, due date, and FSRS state
+                # instead of minting a fresh card.
+                current = replace(
+                    deleted,
+                    template_id=template.id,
+                    template_key=template.key,
+                    ordinal=ordinal,
+                    deleted_at=None,
+                    deleted_reason=None,
+                    deletion_batch_id=None,
+                    updated_at=now,
                 )
-                if card is not None:
-                    updated_card = card
-                    if card.preset_id != preset_id:
-                        updated_card = replace(
-                            updated_card,
-                            preset_id=PresetId(preset_id),
-                        )
-                    if (
-                        apply_retention
-                        and updated_card.retention_override != retention_override
-                    ):
-                        updated_card = replace(
-                            updated_card,
-                            retention_override=retention_override,
-                        )
-                    if updated_card is not card:
-                        uow.cards.save(
-                            user_id,
-                            replace(updated_card, updated_at=now),
-                            expected_version=card.version,
-                        )
+                uow.card_definitions.save(user_id, current)
+            kept.add(current.id)
+            card = (
+                cards_by_id.get(current.fsrs_card_id)
+                if cards_by_id is not None
+                else None
+            )
+            if card is None:
+                card = uow.cards.get(user_id, current.fsrs_card_id)
+            if card is not None:
+                updated_card = card
+                if card.preset_id != preset_id:
+                    updated_card = replace(
+                        updated_card,
+                        preset_id=PresetId(preset_id),
+                    )
+                if (
+                    apply_retention
+                    and updated_card.retention_override != retention_override
+                ):
+                    updated_card = replace(
+                        updated_card,
+                        retention_override=retention_override,
+                    )
+                if updated_card is not card:
+                    uow.cards.save(
+                        user_id,
+                        replace(updated_card, updated_at=now),
+                        expected_version=card.version,
+                    )
         removed = [
             replace(
                 definition,
@@ -2974,28 +3052,72 @@ class ContentService:
         now: datetime,
         command: UpdateNoteCommand,
     ) -> None:
-        """Replace a note's cards after a note-type change.
+        """Rebind a note's cards after a note-type change.
 
-        Old card bindings are soft-deleted so review history stays append-only;
-        new cards start fresh from the target templates (Anki's Change Note Type
-        also creates new cards).
+        Matched cards keep their FSRS state: the old binding is rebound to the
+        target template, so due dates, memory state, suspension, flags, and
+        review history all carry over. A soft-deleted binding from an earlier
+        conversion is reactivated when it matches again. Cards the target adds
+        beyond the old set start fresh. An unmatched active card is
+        soft-deleted; its review history stays append-only and still counts for
+        the live note.
         """
-        definitions = list(uow.card_definitions.list_active_for_note(user_id, note.id))
+        definitions = list(
+            uow.card_definitions.list_for_note(
+                user_id,
+                note.id,
+                include_deleted=True,
+            )
+        )
+        active = [
+            definition
+            for definition in definitions
+            if definition.deleted_at is None
+        ]
+        cards_by_id = {
+            definition.fsrs_card_id: uow.cards.get(
+                user_id, definition.fsrs_card_id
+            )
+            for definition in definitions
+        }
         retention = command.retention_override if command.change_retention else None
         if not command.change_retention:
-            overrides = {
-                card.retention_override
-                for card in (
-                    uow.cards.get(user_id, definition.fsrs_card_id)
-                    for definition in definitions
-                )
-                if card is not None
-            }
+            overrides: set[float] = set()
+            for definition in active:
+                card = cards_by_id.get(definition.fsrs_card_id)
+                if card is not None and card.retention_override is not None:
+                    overrides.add(card.retention_override)
             if len(overrides) == 1:
                 retention = next(iter(overrides))
         tags = tuple(uow.tags.list_for_note(user_id, note.id))
         specs = self._generation_specs(target, values, tags=tags)
+        source = uow.note_types.get_by_key(user_id, note.note_type_key)
+        reusable = [
+            definition
+            for definition in definitions
+            if definition.deleted_at is None
+            or definition.deleted_reason not in (USER, UNDO)
+        ]
+        matches = {
+            index: definition
+            for index, definition in self._match_conversion_cards(
+                reusable,
+                specs,
+                source=source,
+                target=target,
+            ).items()
+            if cards_by_id.get(definition.fsrs_card_id) is not None
+        }
+        matched_specs = {
+            definition.id: (target.template(specs[index][0]), specs[index][1])
+            for index, definition in matches.items()
+        }
+        # Park every active binding first. Matched bindings are reactivated
+        # with their target template below; doing this in two phases keeps
+        # swaps (A -> B, B -> A) from tripping the active-binding unique index.
         for definition in definitions:
+            if definition.deleted_at is not None:
+                continue
             uow.card_definitions.save(
                 user_id,
                 replace(
@@ -3006,7 +3128,47 @@ class ContentService:
                     updated_at=now,
                 ),
             )
-        for template_key, ordinal in specs:
+        for definition in definitions:
+            target_spec = matched_specs.get(definition.id)
+            if target_spec is None:
+                continue
+            template, ordinal = target_spec
+            uow.card_definitions.save(
+                user_id,
+                replace(
+                    definition,
+                    template_id=template.id,
+                    template_key=template.key,
+                    ordinal=ordinal,
+                    deleted_at=None,
+                    deleted_reason=None,
+                    deletion_batch_id=None,
+                    updated_at=now,
+                ),
+            )
+            card = cards_by_id[definition.fsrs_card_id]
+            if card is None:  # pragma: no cover - guarded by ``matches``
+                continue
+            updated = card
+            if updated.preset_id != preset_id:
+                updated = replace(updated, preset_id=PresetId(preset_id))
+            if (
+                command.change_retention
+                and updated.retention_override != command.retention_override
+            ):
+                updated = replace(
+                    updated,
+                    retention_override=command.retention_override,
+                )
+            if updated is not card:
+                uow.cards.save(
+                    user_id,
+                    replace(updated, updated_at=now),
+                    expected_version=card.version,
+                )
+        for index, (template_key, ordinal) in enumerate(specs):
+            if index in matches:
+                continue
             self._create_generated_card(
                 uow,
                 user_id,
@@ -3017,6 +3179,96 @@ class ContentService:
                 now,
                 retention,
             )
+
+    def _match_conversion_cards(
+        self,
+        definitions: Sequence[CardDefinition],
+        specs: Sequence[tuple[str, int]],
+        *,
+        source: NoteType | None,
+        target: NoteType,
+    ) -> dict[int, CardDefinition]:
+        """Pair old card bindings with the target's generated cards.
+
+        Exact template-key matches win, then template-name matches, then the
+        remaining *active* cards are paired in source/target order. A
+        soft-deleted binding may match by key or name so a conversion back
+        restores its scheduling; unmatched deleted bindings stay untouched.
+        A Basic note converted to a one-card type keeps its primary card;
+        adding a reverse template keeps the forward card and starts the
+        reverse fresh.
+        """
+        source_templates = (
+            {template.key: template for template in source.templates}
+            if source is not None
+            else {}
+        )
+        source_order = (
+            {template.key: index for index, template in enumerate(source.templates)}
+            if source is not None
+            else {}
+        )
+        remaining = sorted(
+            definitions,
+            key=lambda definition: (
+                definition.deleted_at is not None,
+                source_order.get(definition.template_key, len(source_order)),
+                definition.ordinal,
+                str(definition.id),
+            ),
+        )
+        matches: dict[int, CardDefinition] = {}
+
+        def take(
+            index: int,
+            predicate: Callable[[CardDefinition], bool],
+        ) -> None:
+            for definition in remaining:
+                if predicate(definition):
+                    matches[index] = definition
+                    remaining.remove(definition)
+                    return
+
+        for index, (template_key, ordinal) in enumerate(specs):
+            def exact(
+                definition: CardDefinition,
+                key: str = template_key,
+                value: int = ordinal,
+            ) -> bool:
+                return (
+                    definition.template_key == key
+                    and definition.ordinal == value
+                )
+
+            take(index, exact)
+        for index, (template_key, ordinal) in enumerate(specs):
+            if index in matches:
+                continue
+            target_name = target.template(template_key).name.casefold()
+
+            def same_name(
+                definition: CardDefinition,
+                name: str = target_name,
+                value: int = ordinal,
+            ) -> bool:
+                template = source_templates.get(definition.template_key)
+                return (
+                    template is not None
+                    and template.name.casefold() == name
+                    and definition.ordinal == value
+                )
+
+            take(index, same_name)
+        active_remaining = [
+            definition
+            for definition in remaining
+            if definition.deleted_at is None
+        ]
+        for index in range(len(specs)):
+            if index in matches or not active_remaining:
+                continue
+            matches[index] = active_remaining.pop(0)
+        return matches
 
     def update_note(
         self,

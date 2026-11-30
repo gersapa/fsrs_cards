@@ -1,5 +1,4 @@
 import {
-  FsrsCardsApiError,
   type CardImportanceOut,
   type CardRetentionOut,
   type DeckOut,
@@ -37,8 +36,7 @@ import { scopedCss } from "../../noteTypes/scopedCss";
 import { useServices } from "../../shell/PanelServicesContext";
 import { FloatingWindow } from "../../shell/FloatingWindow";
 import { HelpButton } from "../../shell/HelpButton";
-import { getOptimizerAutoRollover } from "../../shell/optimizerRolloverPreference";
-import { shouldRequestRollover } from "../../shell/optimizerRollover";
+
 import { deckDisplayPath } from "../../shell/deckPath";
 import { RescheduleDialog } from "../../shell/reschedule/RescheduleDialog";
 import type { RescheduleCard } from "../../shell/reschedule/rescheduleMath";
@@ -89,6 +87,7 @@ import {
 } from "./reviewPresentation";
 import { ReviewActionBar } from "./ReviewActionBar";
 import { ReviewPresentationSurface } from "./ReviewPresentationSurface";
+import { resolveReviewBuryShortcut } from "./reviewShortcuts";
 import {
   buildReviewSummary,
   emptySummaryMessage,
@@ -296,7 +295,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [pendingAdvance, setPendingAdvance] = useState<PendingAdvance | null>(null);
   const pendingAdvanceRef = useRef<PendingAdvance | null>(null);
   // Set when a live queue refresh arrives while the graded pause is showing.
-  const queueRefreshPendingRef = useRef(false);
   const [revealed, setRevealed] = useState(false);
   const revealedRef = useRef(false);
   const [presetOptions, setPresetOptions] = useState<PresetOptionsOut | null>(null);
@@ -548,14 +546,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       events.on("session.ended", reload),
       events.on("session.deleted", reload),
       events.on("session.restored", reload),
-      // A live queue refresh keeps the card on screen until Next card.
-      events.on("session.queueReplanned", () => {
-        if (pendingAdvanceRef.current === null) {
-          void load();
-        } else {
-          queueRefreshPendingRef.current = true;
-        }
-      }),
       events.on("review.scopeRequested", () => {
         setSummaryOpen(true);
         summaryOpenRef.current = true;
@@ -949,7 +939,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     const cramCardId = pendingCramCardIdRef.current;
     pendingCramCardIdRef.current = null;
     if (adHocRef.current?.mode === "cram" && cramCardId !== null) {
-      queueRefreshPendingRef.current = false;
       setCramPractice(null);
       setStream((current) =>
         current ? streamWithoutCard(current, cramCardId) : current,
@@ -957,13 +946,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       return;
     }
     try {
-      if (queueRefreshPendingRef.current) {
-        // The queue changed while the graded card was paused; the held state
-        // is stale, so read the refreshed queue instead.
-        queueRefreshPendingRef.current = false;
-        await load();
-        return;
-      }
       if (pending.sessionState) {
         setState(pending.sessionState);
         if (pending.ended) {
@@ -1121,6 +1103,26 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       reviewRootRef.current?.focus({ preventScroll: true });
     }
   }, [focusEpoch, typedAnswer]);
+
+  // Show answer unmounts the focused button, which leaves focus on the body or
+  // the host element; keep it on the Review surface so review chords (Alt+B
+  // and the rating keys) still resolve inside this pane. Focus the section,
+  // not a rating button, so Space/Enter keep rating Good instead of activating
+  // whichever button happened to be first.
+  useEffect(() => {
+    if (!active || summaryOpen || paused || !revealed) {
+      return;
+    }
+    const root = reviewRootRef.current;
+    if (!root) {
+      return;
+    }
+    const focused = root.ownerDocument.activeElement;
+    if (focused !== null && root.contains(focused)) {
+      return;
+    }
+    root.focus({ preventScroll: true });
+  }, [active, paused, revealed, summaryOpen]);
 
   // The card info dialog owns Escape first; the Review hierarchy must not
   // abandon the card behind it.
@@ -1614,8 +1616,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [busy, deckOptionsOpen, paused, summaryOpen]);
 
-  // Alt+B buries the current card, matching the card actions menu. Overlays,
-  // text targets, another pane's focus, and a busy action keep the key.
+  // Alt+B buries the current card on every face of the repetition: the
+  // question side, the answer side, and the graded pause. It runs in the
+  // capture phase so a card media player or any other child handler cannot
+  // swallow the chord, and the physical key is matched too so layouts that do
+  // not report "b" still work. Text/media targets, open dialogs and menus,
+  // another pane's focus, the summary, and a busy action keep the key.
   buryShortcutRef.current = () => {
     if (cardId) {
       void applyAction(() => client.buryCard(cardId), { skipCurrent: true });
@@ -1625,17 +1631,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     if (!active || summaryOpen) {
       return;
     }
+    const root = reviewRootRef.current;
+    const win = root?.ownerDocument.defaultView ?? window;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key.toLowerCase() !== "b" ||
-        !event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.shiftKey ||
-        event.repeat
-      ) {
-        return;
-      }
       if (
         busy ||
         actionBusy ||
@@ -1646,24 +1644,44 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       ) {
         return;
       }
-      const targetNode = event.target instanceof Node ? event.target : null;
-      const root = reviewRootRef.current;
-      if (!root || !targetNode) {
-        return;
-      }
-      const owner = root.ownerDocument;
+      const target =
+        event.target !== null &&
+        typeof (event.target as Element).closest === "function"
+          ? (event.target as Element)
+          : null;
       if (
-        !root.contains(targetNode) &&
-        targetNode !== owner.body &&
-        targetNode !== owner.documentElement
+        !resolveReviewBuryShortcut({
+          key: event.key,
+          code: event.code,
+          altKey: event.altKey,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          shiftKey: event.shiftKey,
+          repeat: event.repeat,
+          isComposing: event.isComposing,
+          altGraph: event.getModifierState("AltGraph"),
+          target,
+        })
       ) {
         return;
       }
-      const target = targetNode instanceof HTMLElement ? targetNode : null;
+      const owner = root?.ownerDocument ?? document;
+      const targetNode = event.target instanceof Node ? event.target : null;
+      // Theater renders the surface inside a floating window; include its
+      // chrome. body/documentElement cover the moment after the Show answer
+      // button unmounts and focus has not yet been restored.
+      const interactionRoot =
+        root === null
+          ? null
+          : presentationMode === "theater"
+            ? root.closest('[data-floating-window="true"]') ?? root
+            : root;
       if (
-        target?.closest(
-          "input, textarea, select, audio, video, [contenteditable='true'], [role='dialog'], [role='menu']",
-        )
+        targetNode !== null &&
+        targetNode !== owner &&
+        targetNode !== owner.body &&
+        targetNode !== owner.documentElement &&
+        (interactionRoot === null || !interactionRoot.contains(targetNode))
       ) {
         return;
       }
@@ -1673,8 +1691,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       event.preventDefault();
       buryShortcutRef.current();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    win.addEventListener("keydown", onKeyDown, true);
+    return () => win.removeEventListener("keydown", onKeyDown, true);
   }, [
     actionBusy,
     active,
@@ -1682,6 +1700,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     cardId,
     cardInfo,
     deckOptionsOpen,
+    presentationMode,
     rescheduleCard,
     summaryOpen,
   ]);
@@ -2025,7 +2044,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     const durationMs =
       maxSeconds > 0 ? Math.min(elapsed, maxSeconds * 1000) : elapsed;
     const currentSessionId = sessionId;
-    const currentSessionMode = state?.session.mode ?? null;
     const logId = displayKey !== null ? streamLogId(displayKey) : undefined;
     const adHocRequest = adHocRef.current;
     setBusy(true);
@@ -2053,9 +2071,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             cardId: item.cardId,
             rating,
             sessionId: null,
-            attemptsUsed: null,
-            attemptsSinceReplan: null,
-            queueRevision: null,
           });
         } else {
           setLastGrade(null);
@@ -2106,15 +2121,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         sessionId: currentSessionId,
       });
       setForcedCardId(null);
-      const optimizerBudget = nextState?.session.optimizer_budget ?? null;
       events.emit("review.submitted", {
         cardId: item.cardId,
         rating,
         sessionId: currentSessionId,
-        attemptsUsed: optimizerBudget?.attempts_used ?? null,
-        attemptsSinceReplan:
-          optimizerBudget?.attempts_since_replan ?? null,
-        queueRevision: optimizerBudget?.queue_revision ?? null,
       });
       if (nextCardEnabledRef.current) {
         // Leave the graded card on screen with its back showing and hold the
@@ -2172,33 +2182,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         }
       }
     } catch (caught) {
-      if (
-        caught instanceof FsrsCardsApiError &&
-        caught.code === "optimizer_session_expired"
-      ) {
-        if (
-          currentSessionId !== null &&
-          shouldRequestRollover({
-            code: caught.code,
-            enabled: getOptimizerAutoRollover(),
-            sessionMode: currentSessionMode,
-            sessionId: currentSessionId,
-          })
-        ) {
-          events.emit("session.rolloverRequested", {
-            sessionId: currentSessionId,
-            panelId: instance.id,
-            reason: "optimizer_session_expired",
-          });
-          events.emit("status.hint", {
-            text: "The study day changed. Rolling over…",
-          });
-        } else {
-          events.emit("status.hint", {
-            text: "The study day changed. Reopen Exam optimized to roll over.",
-          });
-        }
-      }
       setError(caught instanceof Error ? caught.message : "Could not submit the review.");
     } finally {
       setBusy(false);
@@ -2502,6 +2485,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         }
         setRevealed(false);
       } else if (options.skipCurrent) {
+        // An undone/forced card must not stay on screen after it is buried.
+        setForcedCardId(null);
         if (pending) {
           // The graded card already left the queue; the pause simply ends.
           await resumeFromPause();
