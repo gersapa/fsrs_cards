@@ -25,7 +25,7 @@ export type SimulatorTab = "forward" | "backward";
 
 export const WORKER_CHOICES: SimulatorWorkers[] = [1, 4, 8];
 export const DEFAULT_WORKERS: SimulatorWorkers = 8;
-export const MAX_WINDOW_DAYS = 90;
+export const MAX_WINDOW_DAYS = 365;
 export const MAX_COLLECTION_SIZE = 200_000;
 export const STRATEGY_IDS = [
   "NO_REVIEWS",
@@ -546,9 +546,6 @@ export function buildRequest(
     if (value.studied < 0 || value.unseen < 0) {
       errors.push(`Tier ${index + 1} counts must be non-negative.`);
     }
-    if (value.unseen > value.studied) {
-      errors.push(`Tier ${index + 1} unseen cards cannot exceed studied cards.`);
-    }
   });
   if (form.tiers[0].studied < 1) {
     errors.push("Tier A must contain studied cards.");
@@ -630,23 +627,31 @@ export function buildRequest(
     if (reverse.daily_caps.length === 0) {
       errors.push("Add at least one reverse daily cap.");
     }
-    if (
-      (reverse.goal === "start" || reverse.goal === "frontier") &&
-      reverse.days_before_exam.some((value) => value < 1)
-    ) {
-      errors.push("Days before the exam must be at least one.");
+    if (reverse.goal === "start" || reverse.goal === "frontier") {
+      if (
+        reverse.days_before_exam.length === 0 ||
+        reverse.days_before_exam.some((value) => value < 1 || value > MAX_WINDOW_DAYS)
+      ) {
+        errors.push(`Days before the exam must be between 1 and ${MAX_WINDOW_DAYS}.`);
+      }
     }
     if (reverse.goal === "intake" && form.allowedNewTiers.length === 0) {
       errors.push("Enable new starts for at least one tier before searching intake.");
     }
   }
   const offDays = new Set(form.offDays);
-  const allowedStudyDates =
-    offDays.size === 0
-      ? null
-      : windowDates(form.startDay, form.examDay).filter(
-          (day) => !offDays.has(day),
-        );
+  const hasDailyCaps = Object.keys(dailyCaps).length > 0;
+  if (hasDailyCaps && errors.length === 0) {
+    const testsStartDates =
+      tab === "backward" && (reverse.goal === "start" || reverse.goal === "frontier");
+    const earliestCandidate = testsStartDates
+      ? addDays(form.examDay, -Math.max(...reverse.days_before_exam))
+      : form.startDay;
+    const calendarStart = earliestCandidate < form.startDay ? earliestCandidate : form.startDay;
+    for (const day of windowDates(calendarStart, form.examDay)) {
+      if (!offDays.has(day)) dailyCaps[day] ??= form.dailyAttemptCap;
+    }
+  }
   const request: Record<string, unknown> = {
     schema_version: "0.1.0",
     scenario: {
@@ -660,12 +665,10 @@ export function buildRequest(
       ),
       time_zone: form.timeZone,
       day_start_hour: form.dayStartHour,
-      allowed_study_dates: allowedStudyDates,
-      blackout_dates: [],
-      daily_attempt_cap:
-        Object.keys(dailyCaps).length === 0 ? form.dailyAttemptCap : null,
-      daily_attempt_caps:
-        Object.keys(dailyCaps).length === 0 ? null : dailyCaps,
+      allowed_study_dates: null,
+      blackout_dates: [...offDays],
+      daily_attempt_cap: hasDailyCaps ? null : form.dailyAttemptCap,
+      daily_attempt_caps: hasDailyCaps ? dailyCaps : null,
       total_attempt_cap: null,
       daily_time_cap_seconds: null,
       total_time_cap_seconds: null,

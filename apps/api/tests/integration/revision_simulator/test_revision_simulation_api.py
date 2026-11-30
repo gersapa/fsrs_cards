@@ -166,9 +166,30 @@ def test_a_backward_search_returns_candidates(client: TestClient) -> None:
     assert body["result"]["reverse"] is not None
 
 
+def test_backward_start_can_test_365_days_in_a_31_day_scenario(client: TestClient) -> None:
+    request = _request()
+    request["scenario"]["plan_start_at"] = "2027-03-01T04:00:00+00:00"
+    request["scenario"]["exam_at"] = "2027-04-01T04:00:00+00:00"
+    request["scenario"]["daily_attempt_cap"] = 0
+    request["collection"]["tiers"][2]["unseen"] = 9
+    request["strategies"] = []
+    request["card_sample_per_tier"] = 0
+    request["reverse"] = {
+        "goal": "start",
+        "daily_caps": [0],
+        "days_before_exam": [31, 365],
+        "new_caps": [0],
+        "pre_revision": "no_study",
+    }
+    body = _run(client, request)
+    assert body["status"] == "succeeded", body
+    points = body["result"]["reverse"]["search"]["points"]
+    assert [point["calendar_days_before_exam"] for point in points] == [31, 365]
+
+
 def test_an_invalid_request_uses_the_error_envelope(client: TestClient) -> None:
     request = _request()
-    request["collection"]["tiers"][2]["unseen"] = 9
+    request["collection"]["tiers"][2]["unseen"] = -1
     response = client.post("/v1/revision-simulations", json=request)
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "revision_request_invalid"

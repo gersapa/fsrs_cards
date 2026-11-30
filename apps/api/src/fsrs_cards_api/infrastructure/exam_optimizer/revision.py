@@ -19,14 +19,14 @@ from fsrs_exam_optimizer import (
     RevisionSimulationResult,
     run_revision_simulation,
 )
-from fsrs_exam_optimizer.adapters.fsrs import default_fsrs6_preset
+from fsrs_exam_optimizer.adapters.fsrs import FsrsCalendar, default_fsrs6_preset
 
 ProgressCallback = Callable[[str, int, int], None]
 
 ALLOWED_WORKERS: tuple[int, ...] = (1, 4, 8)
 DEFAULT_WORKERS = 8
 MAX_COLLECTION_SIZE = 200_000
-MAX_WINDOW_DAYS = 90
+MAX_WINDOW_DAYS = 365
 MAX_ROLLOUTS = 20
 MAX_SEARCH_GRID = 12
 MAX_DAILY_CAP = 5_000
@@ -50,7 +50,9 @@ class RevisionRequestInvalid(ValueError):
 
 def generic_preset() -> dict[str, object]:
     """The library's generic FSRS-6 preset, used when a profile has none."""
-    return default_fsrs6_preset(GENERIC_PRESET_ID, enable_fuzzing=False).to_dict()
+    return default_fsrs6_preset(
+        GENERIC_PRESET_ID, desired_retention=0.9, enable_fuzzing=False
+    ).to_dict()
 
 
 def _mapping(value: object, label: str) -> Mapping[str, object]:
@@ -112,10 +114,6 @@ def _validate_tiers(value: object) -> int:
         unseen = _integer(
             tier.get("unseen", 0), f"tier {index} unseen", 0, MAX_COLLECTION_SIZE
         )
-        if unseen > studied:
-            raise RevisionRequestInvalid(
-                f"tier {index} unseen cards must not outnumber studied cards"
-            )
         total += studied + unseen
     if total > MAX_COLLECTION_SIZE:
         raise RevisionRequestInvalid(
@@ -128,8 +126,18 @@ def _validate_scenario(value: object) -> None:
     scenario = _mapping(value, "scenario")
     plan_start = _instant(scenario.get("plan_start_at"), "scenario.plan_start_at")
     exam_at = _instant(scenario.get("exam_at"), "scenario.exam_at")
-    window = exam_at - plan_start
-    if window.days > MAX_WINDOW_DAYS:
+    time_zone = scenario.get("time_zone")
+    if not isinstance(time_zone, str):
+        raise RevisionRequestInvalid("scenario.time_zone must be a time zone name")
+    boundary = _integer(scenario.get("day_start_hour", 4), "scenario.day_start_hour", 0, 23)
+    try:
+        calendar = FsrsCalendar(time_zone, boundary)
+        days = (calendar.study_day(exam_at) - calendar.study_day(plan_start)).days
+    except (InvalidScenario, ValueError) as exc:
+        raise RevisionRequestInvalid(str(exc)) from exc
+    if days < 1:
+        raise RevisionRequestInvalid("the revision window must be at least one study day")
+    if days > MAX_WINDOW_DAYS:
         raise RevisionRequestInvalid(
             f"the revision window must not exceed {MAX_WINDOW_DAYS} days"
         )
@@ -163,6 +171,10 @@ def _validate_reverse(value: object) -> None:
     goal = reverse.get("goal", "workload")
     if goal not in _SEARCH_GOALS:
         raise RevisionRequestInvalid("reverse.goal is not a supported search goal")
+    if goal in ("start", "frontier"):
+        offsets = _sequence(reverse.get("days_before_exam"), "reverse.days_before_exam")
+        for offset in offsets:
+            _integer(offset, "days before the exam", 1, MAX_WINDOW_DAYS)
     for name in ("daily_caps", "days_before_exam", "new_caps"):
         grid = _optional_sequence(reverse.get(name), f"reverse.{name}")
         if grid is None:
@@ -251,7 +263,10 @@ def run_revision_request(
     require_worker_count(workers)
     data = _mapping(payload, "revision request")
     try:
-        request = RevisionRequest.from_dict(data)
+        scenario = _mapping(data.get("scenario"), "scenario")
+        if "new_card_policy" not in scenario:
+            scenario = {**scenario, "new_card_policy": {"mode": "none"}}
+        request = RevisionRequest.from_dict({**data, "scenario": scenario})
     except (InvalidScenario, ValueError, TypeError, IndexError) as exc:
         raise RevisionRequestInvalid(_safe_message(exc)) from exc
     try:

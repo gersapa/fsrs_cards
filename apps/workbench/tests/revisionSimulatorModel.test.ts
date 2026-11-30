@@ -93,15 +93,38 @@ describe("revision simulator model", () => {
     const scenario = buildRequest(form, "forward").request
       .scenario as Record<string, unknown>;
     expect(scenario.plan_start_at).toBe("2027-03-01T05:00:00.000Z");
-    expect(scenario.allowed_study_dates).not.toBeNull();
-    expect(scenario.allowed_study_dates as string[]).not.toContain("2027-03-10");
+    expect(scenario.allowed_study_dates).toBeNull();
+    expect(scenario.blackout_dates).toEqual(["2027-03-10"]);
   });
 
-  it("rejects unseen cards above studied cards", () => {
+  it("accepts unseen cards above studied cards", () => {
     const form = defaultForm();
     form.tiers[1] = { ...form.tiers[1], unseen: form.tiers[1].studied + 1 };
     const built = buildRequest(form, "forward");
-    expect(built.errors.some((error) => error.includes("Tier 2 unseen"))).toBe(true);
+    expect(built.errors).toEqual([]);
+  });
+
+  it.each(["start", "frontier"] as const)("accepts 365-day %s candidates in a 31-day scenario", (goal) => {
+    const form = defaultForm();
+    form.startDay = "2027-03-01";
+    form.examDay = "2027-04-01";
+    form.reverse.goal = goal;
+    form.reverse.daysBeforeExam = "31,365";
+    form.dayCaps = { "2027-03-01": "8" };
+    form.offDays = ["2027-03-10"];
+    const built = buildRequest(form, "backward");
+    expect(built.errors).toEqual([]);
+    expect(built.request.reverse).toMatchObject({ days_before_exam: [31, 365] });
+    const scenario = built.request.scenario as Record<string, unknown>;
+    expect(scenario.daily_attempt_caps).toMatchObject({
+      "2026-04-01": form.dailyAttemptCap,
+      "2027-03-01": 8,
+    });
+    expect(scenario.blackout_dates).toEqual(["2027-03-10"]);
+    form.reverse.daysBeforeExam = "366";
+    expect(buildRequest(form, "backward").errors).toContain(
+      "Days before the exam must be between 1 and 365.",
+    );
   });
 
   it("rejects an FSRS preset without 21 parameters", () => {
@@ -131,11 +154,11 @@ describe("revision simulator model", () => {
     ).toBe(true);
   });
 
-  it("rejects a revision window longer than 90 days", () => {
+  it("rejects a revision window longer than 365 days", () => {
     const form = defaultForm();
     form.examDay = "2099-01-01";
     const built = buildRequest(form, "forward");
-    expect(built.errors.some((error) => error.includes("90 days"))).toBe(true);
+    expect(built.errors.some((error) => error.includes("365 days"))).toBe(true);
   });
 
   it("builds a backward request without forward strategies", () => {

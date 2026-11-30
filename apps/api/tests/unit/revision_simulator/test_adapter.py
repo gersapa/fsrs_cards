@@ -62,11 +62,11 @@ def test_validate_payload_accepts_a_bounded_request() -> None:
     validate_payload(_request())
 
 
-def test_validate_payload_rejects_unseen_above_studied_in_any_tier() -> None:
+@pytest.mark.parametrize("tier", [0, 1, 2])
+def test_validate_payload_accepts_unseen_above_studied(tier: int) -> None:
     payload = _request()
-    payload["collection"]["tiers"][2]["unseen"] = 5
-    with pytest.raises(RevisionRequestInvalid, match="tier 3"):
-        validate_payload(payload)
+    payload["collection"]["tiers"][tier]["unseen"] = 5
+    validate_payload(payload)
 
 
 def test_validate_payload_rejects_short_deck_weights() -> None:
@@ -92,8 +92,20 @@ def test_validate_payload_requires_recall_at() -> None:
 
 def test_validate_payload_rejects_a_long_revision_window() -> None:
     payload = _request()
-    payload["scenario"]["exam_at"] = "2027-06-05T04:00:00+00:00"
-    with pytest.raises(RevisionRequestInvalid, match="90 days"):
+    payload["scenario"]["exam_at"] = "2028-02-29T04:00:00+00:00"
+    validate_payload(payload)
+    payload["scenario"]["exam_at"] = "2028-03-01T04:00:00+00:00"
+    with pytest.raises(RevisionRequestInvalid, match="365 days"):
+        validate_payload(payload)
+
+
+@pytest.mark.parametrize("goal", ["start", "frontier"])
+def test_start_offset_uses_the_365_day_app_limit(goal: str) -> None:
+    payload = _request()
+    payload["reverse"] = {"goal": goal, "days_before_exam": [31, 365]}
+    validate_payload(payload)
+    payload["reverse"]["days_before_exam"] = [366]
+    with pytest.raises(RevisionRequestInvalid, match="between 1 and 365"):
         validate_payload(payload)
 
 
