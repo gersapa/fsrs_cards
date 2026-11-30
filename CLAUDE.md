@@ -101,8 +101,8 @@ From the repository root:
 pnpm install
 pnpm ci:backend         # local PR gate: ruff + mypy + pytest
 pnpm ci:frontend        # local PR gate: typecheck + tests + build
-pnpm api:dev            # alembic upgrade head, then uvicorn on 127.0.0.1:8000
-pnpm workbench:dev      # Vite on 127.0.0.1:5173, /api proxied to 8000
+pnpm api:dev            # alembic upgrade head, then uvicorn on an allocated port
+pnpm workbench:dev      # Vite on an allocated port, /api proxied to the dev API
 ```
 
 Full reference — migrations, PostgreSQL, deployment, E2E, desktop build/smoke/bundle:

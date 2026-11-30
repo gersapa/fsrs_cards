@@ -1,8 +1,9 @@
 """Shared helpers for the collision-proof dev launcher and its smoke test.
 
 Everything here is stdlib-only, cross-platform, and deliberately small: allocate
-loopback ports by binding to port 0, resolve a per-worktree Cargo target with an
-optional exclusive build lock, and start/stop child process trees.
+loopback ports by binding to port 0 (or derive a worktree-stable one for the
+desktop webview), resolve a per-worktree Cargo target with an optional exclusive
+build lock, and start/stop child process trees.
 """
 
 from __future__ import annotations
@@ -45,6 +46,37 @@ def free_port(exclude: set[int] | None = None) -> int:
         if port not in exclude:
             return port
     raise RuntimeError("could not allocate a free loopback port")
+
+
+# Desktop dev keeps one web origin across launches. WebView2 scopes
+# localStorage by origin, so a freshly allocated Vite port means an empty
+# profile: assistant keys, saved searches, and layout all disappear. The port
+# is derived from the worktree path instead, which stays stable across
+# restarts while separate worktrees still get separate origins. The range sits
+# below the Windows ephemeral range (49152-65535), so OS allocations never
+# collide with it.
+STABLE_PORT_BASE = 20000
+STABLE_PORT_SPAN = 20000
+STABLE_PORT_ATTEMPTS = 64
+
+
+def stable_port(kind: str, exclude: set[int] | None = None) -> int:
+    """A worktree-stable loopback port, falling back to an OS-allocated one."""
+    excluded = set(exclude or ()) | LEGACY_FIXED_PORTS
+    top = _git("rev-parse", "--show-toplevel") or str(ROOT)
+    seed = f"{Path(top).resolve()}:{kind}".lower().encode("utf-8")
+    first = STABLE_PORT_BASE + int.from_bytes(
+        hashlib.sha1(seed).digest()[:2], "big"
+    ) % STABLE_PORT_SPAN
+    listeners = listener_table()
+    for offset in range(STABLE_PORT_ATTEMPTS):
+        candidate = first + offset
+        if candidate > 65535:
+            break
+        if candidate in excluded or candidate in listeners:
+            continue
+        return candidate
+    return free_port(excluded)
 
 
 def _resolve(command: str) -> str:

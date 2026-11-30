@@ -91,12 +91,12 @@ pnpm install
 pnpm ci:backend         # local PR gate: ruff + mypy + pytest
 pnpm ci:frontend        # local PR gate: client/workbench typecheck + tests + build
 pnpm ci:postgres        # gated PostgreSQL suite; needs TEST_POSTGRES_URL
-pnpm api:dev            # alembic upgrade head, then uvicorn on 127.0.0.1:8000
+pnpm api:dev            # alembic upgrade head, then uvicorn on an allocated port
 pnpm openapi:export     # write docs/contracts/openapi.v1.json
 pnpm client:generate    # openapi-typescript -> generated schema.d.ts
 pnpm client:typecheck
 pnpm client:test
-pnpm workbench:dev      # Vite on 127.0.0.1:5173, /api proxied to 8000
+pnpm workbench:dev      # Vite on an allocated port, /api proxied to the dev API
 pnpm workbench:test     # Vitest
 pnpm workbench:typecheck
 pnpm workbench:build
@@ -109,6 +109,13 @@ pnpm desktop:backend:build  # PyInstaller one-dir backend
 pnpm desktop:smoke      # frozen backend: readiness, token, schema, revision simulation, shutdown
 pnpm desktop:bundle     # workbench + backend + unsigned per-user NSIS installer
 ```
+
+The dev launcher prints the URLs it chose. API, workbench, and stack modes allocate
+ports by binding to 0, but desktop dev derives its web port from the worktree path:
+WebView2 scopes `localStorage` by origin, so a fresh port on every launch would wipe
+browser-local state, including assistant API keys, layout, and saved searches. A
+worktree therefore keeps one desktop origin across restarts; a second concurrent
+launch falls back to a free port.
 
 ## Contract changes
 

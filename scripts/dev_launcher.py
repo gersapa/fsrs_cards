@@ -48,6 +48,7 @@ from dev_support import (
     process_name,
     run_checked,
     spawn,
+    stable_port,
     stop_pid_tree,
     stop_process_tree,
     uv_cmd,
@@ -268,7 +269,10 @@ def mode_desktop(args: argparse.Namespace) -> int:
     migrate()
     api_proc, api_port = start_api(log_dir=args.log_dir)
     api_origin = f"http://127.0.0.1:{api_port}"
-    port = free_port({api_port})
+    # A worktree-stable web port keeps the WebView2 origin, and therefore
+    # browser-local state (assistant API keys, layout, saved searches), alive
+    # across launcher restarts.
+    port = stable_port("desktop-web", exclude={api_port})
     target = cargo_target_dir(shared=args.shared_target)
     config_path = STATE_DIR / f"tauri-dev-{port}.json"
     STATE_DIR.mkdir(parents=True, exist_ok=True)
