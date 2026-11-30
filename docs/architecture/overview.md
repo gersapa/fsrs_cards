@@ -64,9 +64,11 @@ Read before scheduling or planning work (paths are relative to the repository ro
   `../fsrs-exam-optimizer/docs/decisions/0044-revision-planning-engine.md`,
   `../fsrs-exam-optimizer/docs/tasks/REVISION-SIMULATOR-HANDOFF.md`
 
-CI checks out both siblings at the SHAs pinned by `FSRS_FULL_REF` and
-`FSRS_EXAM_OPTIMIZER_REF`; see [SDLC governance](../SDLC-GOVERNANCE.md) §9.2. Never
-modify either sibling from this repository.
+CI checks out `fsrs-full` at the SHA pinned by `FSRS_FULL_REF` and
+`fsrs-exam-optimizer` at the `fsrs_exam_optimizer_ref` default in
+`.github/actions/checkout-siblings/action.yml`; see
+[SDLC governance](../SDLC-GOVERNANCE.md) §9.2. Never modify either sibling from this
+repository.
 
 ## Backend modules
 
