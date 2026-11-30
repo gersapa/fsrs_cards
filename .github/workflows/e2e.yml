@@ -91,7 +91,16 @@ jobs:
         working-directory: fsrs_cards
         env:
           DATABASE_URL: sqlite+pysqlite:///${{ runner.temp }}/e2e-library.sqlite
-        run: pnpm workbench:e2e
+        run: pnpm --filter @fsrs-cards/workbench exec playwright test --trace retain-on-failure
+
+      - name: Upload Playwright test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: fsrs_cards/apps/workbench/test-results
+          retention-days: 7
+          if-no-files-found: warn
 
       - name: Hosted-auth Playwright
         working-directory: fsrs_cards
