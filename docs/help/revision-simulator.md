@@ -22,8 +22,7 @@ or saves a plan.
 1. Open **Revision simulator** from the activity bar, or run **Open Revision Simulator
    panel** in the command palette.
 2. Adjust the **collection**: Tier A is always protected, Tier B for every mode except
-   A-only, and Tier C only when it has a recall target. Unseen cards cannot outnumber
-   studied cards in a tier.
+   A-only, and Tier C only when it has a recall target. Studied and unseen counts are independent within the collection total.
 3. Adjust the **FSRS preset**. It starts from the profile's default preset (or the library's
    generic FSRS-6 preset when the profile has none). The 21 FSRS-6 parameters are editable.
 4. Choose the **exam window**, the day-start hour, the daily attempt cap, and any off days.
@@ -52,7 +51,10 @@ are profile-local JSON and are never uploaded.
 
 ## Limits
 
-- The revision window is capped at 90 days and the synthetic collection at 200,000 cards.
+- Revision windows span 1 to 365 days. The synthetic collection is capped at 200,000 cards.
+- Latest tested start and start/workload searches accept candidates 1 to 365 days
+  before the exam regardless of the configured revision window. Earlier candidates
+  move the common synthetic snapshot earlier. Off days still apply.
 - Jobs live in memory. They disappear when the backend restarts; export a result you want to
   keep.
 - There is no cancel button; stopping the backend or starting a new run ends the old child

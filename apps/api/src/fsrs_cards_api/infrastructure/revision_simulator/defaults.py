@@ -156,7 +156,6 @@ def build_default_request(
             "search_rollouts": 2,
             "validation_rollouts": 8,
             "seed": 193,
-            "protect_c": False,
             "additional_new_tiers": [],
             "regular_new_per_day": 0,
             "new_minimum_recalls": [0.0, 0.0, 0.0],

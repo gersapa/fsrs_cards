@@ -12,6 +12,7 @@ from sqlalchemy import delete, insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from fsrs_cards_api.infrastructure.database.models import users
+from fsrs_cards_api.infrastructure.statistics.models import statistics_review_buckets
 
 from .models import cards, presets, review_logs, user_settings
 from .unit_of_work import SqlUnitOfWork
@@ -32,6 +33,9 @@ class SqlStoreHarness:
     def reset(self) -> None:
         with self._session_factory() as session:
             # Children first; foreign keys are enforced on every connection.
+            # Appended reviews maintain the statistics projection, so its
+            # buckets must clear before the user they belong to.
+            session.execute(delete(statistics_review_buckets))
             session.execute(delete(review_logs))
             session.execute(delete(cards))
             session.execute(delete(user_settings))
