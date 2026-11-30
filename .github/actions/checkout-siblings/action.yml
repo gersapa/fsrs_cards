@@ -15,7 +15,8 @@ inputs:
     required: true
   fsrs_exam_optimizer_ref:
     description: Commit SHA to check out for fsrs-exam-optimizer.
-    required: true
+    required: false
+    default: "80b88760b9980dd045d496a6245185c92ba3febc"
   token:
     description: Read-only token with access to the private sibling repositories.
     required: true
