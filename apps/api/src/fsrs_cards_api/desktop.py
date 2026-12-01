@@ -589,17 +589,7 @@ def _run_profile_admin(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    # The Revision Simulator launches this executable with a hidden flag; the
-    # frozen build cannot use multiprocessing spawn, so the job runs as a
-    # plain child process. Handle it before any server setup.
     multiprocessing.freeze_support()
-    effective = list(sys.argv[1:] if argv is None else argv)
-    if effective[:1] == ["--revision-job"]:
-        from fsrs_cards_api.infrastructure.exam_optimizer.revision_job import (
-            main as revision_job_main,
-        )
-
-        return revision_job_main(effective[1:])
     parser = argparse.ArgumentParser(prog="fsrs-cards-api")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=0)

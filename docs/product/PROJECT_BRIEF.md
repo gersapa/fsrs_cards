@@ -624,19 +624,23 @@ Multiple Choice rules (ADRs 0046, 0050, and 0128):
   history stays append-only except the one-step undo (REQ-SESS-015) and the user-confirmed
   Recycle Bin purge (REQ-CONTENT-006); v1 uses soft deletion for content.
 
-## 6. Revision simulator (advisory)
+## 6. Exam surface (rebuild in progress)
 
-`fsrs-exam-optimizer` 0.3.0 owns synthetic deadline planning through a read-only adapter
-(ADR 0174). The Revision Simulator page posts a `revision_simulation_request` to an
-in-memory job (`POST /v1/revision-simulations`, `GET /v1/revision-simulations/{job_id}`) and
-renders the returned payload. It covers three priority tiers, the profile's FSRS-6 preset
-(falling back to the generic preset), an exam window with off days and per-day caps, four
-forward strategies, five backward-search goals, exam-day recall projections, sampled
-per-card timelines, and provenance. Jobs use 1, 4, or 8 workers and never write the database;
-settings and results can be imported and exported per profile (ADR 0215).
+The optimizer library was reset to a blank scaffold (ADR 0223), so the former synthetic
+revision-simulation backend (`POST /v1/revision-simulations`) and its adapter were retired.
+The app now exposes a single **Exam** activity with two windows:
 
-The synthetic inputs are labelled as such. Their forecasts are not a measured claim about
-the learner's real collection, and the page never presents a simulation as a study plan.
+- **Revision Simulator** — will explore forward and backward revision scenarios.
+- **Revision Scheduler** — will turn a scenario into a dated study plan; its contract is
+  still being designed.
+
+Both panes are shell-only placeholders in this slice. They never read cards or write
+scheduling state, and no simulated result is presented as a study plan.
+
+The previous read-only synthetic planner is preserved in git history and in the library's
+`archive/pre-reset-0.3.0` tag; its documented behaviour (three tiers, FSRS-6 preset, exam
+window, four strategies, five backward goals, sampled timelines, 1/4/8 workers) describes
+the archived implementation, not current app behaviour.
 
 ## 7. Import and export
 
@@ -782,8 +786,8 @@ the learner's real collection, and the page never presents a simulation as a stu
   row; Undo restores an accidental unpin and Redo removes it again.
 - **REQ-SHELL-006 — Study Mode label.** The Decks sidebar header shows **SRS optimized**.
   FSRS due-based queues are the only scheduling mode; there is no Exam optimized session,
-  attempt budget, live replan, or rollover. Exam planning is the separate, read-only
-  Revision Simulator (section 6).
+  attempt budget, live replan, or rollover. Exam planning lives in the separate Exam
+  activity (section 6).
   Acceptance: the header shows SRS optimized and offers no session-mode switch.
 - **REQ-SHELL-007 — Decks action list and resizable sections.** The Decks sidebar presents
   **All decks**, **Browser**, **Search**, and a disabled placeholder, followed by four

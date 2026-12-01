@@ -59,10 +59,8 @@ Read before scheduling or planning work (paths are relative to the repository ro
 - `../Kuremo/fsrs-full/AGENTS.md`, `../Kuremo/fsrs-full/docs/architecture.md`,
   `../Kuremo/fsrs-full/docs/db-contract.md`, `../Kuremo/fsrs-full/docs/optimization.md`,
   `../Kuremo/fsrs-full/docs/simulation.md`
-- `../fsrs-exam-optimizer/CLAUDE.md`,
-  `../fsrs-exam-optimizer/docs/architecture/12_REVISION_PLANNER.md`,
-  `../fsrs-exam-optimizer/docs/decisions/0044-revision-planning-engine.md`,
-  `../fsrs-exam-optimizer/docs/tasks/REVISION-SIMULATOR-HANDOFF.md`
+- `../fsrs-exam-optimizer/CLAUDE.md` (blank rebuild; the 0.3.0 design docs are preserved at
+  the `archive/pre-reset-0.3.0` tag)
 
 CI checks out `fsrs-full` at the SHA pinned by `FSRS_FULL_REF` and
 `fsrs-exam-optimizer` at the `fsrs_exam_optimizer_ref` default in
@@ -78,8 +76,8 @@ Modules are created only when a slice uses them:
 |---|---|
 | `health` | Liveness plus dependency/database versions (implemented). |
 | `fsrs_adapter` (infrastructure) | SQLite implementation of the `fsrs_core` persistence ports (implemented). |
-| `exam_optimizer` (infrastructure) | The only package that imports `fsrs_exam_optimizer`; parses and bounds one synthetic revision request, runs it in a dedicated child process, and maps library validation failures to typed app errors (implemented, ADR 0215). |
-| `revision_simulator` | `/v1/revision-simulations` defaults/create/poll endpoints, an in-memory one-job-per-user registry, the profile-derived default request, and the Revision Simulator panel; jobs never touch the database (implemented, ADR 0215). |
+| `exam_optimizer` (infrastructure) | Retired with the optimizer reset (ADR 0223). The app no longer imports `fsrs_exam_optimizer`; the adapter and child-process job entry point were removed. | removed |
+| `revision_simulator` | Retired with the optimizer reset (ADR 0223): the `/v1/revision-simulations` endpoints, in-memory job registry, and default-request builder were removed. The Exam activity now opens placeholder Simulator/Scheduler panes. | removed |
 | `content` | Note types, notes, card bindings (`card_definitions`), decks, importance tiers, groups, retention overrides, weight profiles (implemented). |
 | `recycle_bin` | Content Recycle Bin over soft-deleted notes and cards: filtered/paged listing, batch restore by deletion batch, and the user-confirmed permanent purge that also erases review history (implemented, ADR 0152). |
 | `media` | `library.media.sqlite` metadata plus the content-addressed `library.media/` blob folder: image/video/audio signature validation and metadata probing, per-user SHA-256 dedupe, friendly storage names and index, authenticated content bytes, note usage and used-by references via the content service, filtered/sorted/paged library listing, and unused-only deletion (implemented, ADRs 0105/0110/0116/0129). |

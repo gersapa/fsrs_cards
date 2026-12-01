@@ -111,6 +111,27 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-11-30-exam-shell
+
+- **Slice:** Optimizer reset and Exam activity shell (ADR 0223)
+- **Owner:** fsrs-cards-exam-shell
+- **Status:** closed
+- **Integrator:** fsrs-cards-exam-shell
+- **Owned paths (write):**
+  - `apps/workbench/src/shell/{activities.ts,ActivityBar.tsx,ContextualSidebar.tsx,Workbench.tsx}`
+  - `apps/workbench/src/shell/layout/{schema,migrate}.ts`
+  - `apps/workbench/src/panels/{revisionScheduler,revisionSimulator}/`
+  - `apps/workbench/e2e/{exam.spec.ts,support/activity.ts}`
+  - `apps/api/src/fsrs_cards_api/{app_factory,composition,desktop}.py`, `shared/errors.py`
+  - `apps/api/tests/architecture/test_help_coverage.py`
+  - `docs/{architecture/{workbench,overview}.md,product/PROJECT_BRIEF.md,testing.md,SDLC-GOVERNANCE.md,help/revision-simulator.md}`
+- **Scoped verification:**
+  - `pnpm workbench:typecheck`
+  - `pnpm --filter @fsrs-cards/workbench exec vitest run tests/{layout,registry,panelImports,activity,sidebarSelection,sidebarOrder,sidebarStack}.test.ts`
+  - `cd apps/api && uv run pytest`
+  - `pnpm openapi:export && pnpm client:generate`
+- **Integration request:** `feat/exam-shell`; library reset pushed at `d01c614`; docs regenerated.
+
 ### WS-2026-11-29-revision-simulator
 
 - **Slice:** Replace the Exam planner with the Revision Simulator (ADR 0215)

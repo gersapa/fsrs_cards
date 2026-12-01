@@ -23,10 +23,9 @@ date: "2026-11-23"
 2. **Incremental reading** — not implemented and out of scope. There is no article or
    extract scheduler in this product.
 
-The old exam planner was removed (ADRs 0172, 0215). `fsrs-exam-optimizer` 0.3.0 is used
-only by the Revision Simulator: synthetic tiers and an FSRS preset are simulated in a child
-process, and the result is returned as JSON. No plan is stored, no session is created, and
-real reviews still go through `ReviewService`.
+The old exam planner was removed (ADRs 0172, 0215, 0216). `fsrs-exam-optimizer` is being
+rebuilt from a blank scaffold; until its new API lands, the app's Exam windows are
+placeholders with no simulation backend. Real reviews still go through `ReviewService`.
 
 ## Memory scheduling
 

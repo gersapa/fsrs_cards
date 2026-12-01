@@ -683,13 +683,10 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   `e2e/simulation.spec.ts` covers activity and command-palette entry, the auto-run
   forecast, the stale marker after a horizon change, the retention table and
   recommendation, and reload restoration.
-- **Revision simulator:** adapter validation (tier rules, deck weights, schema version,
-  window/rollout/search bounds), the in-memory one-job-per-user registry, child-process
-  progress/error mapping, the real one-worker forward and backward runs, byte-identical
-  repeat results, defaults from the profile preset/timezone/day start, and settings/result
-  export-import round trips. Vitest covers request building, form defaults, layout
-  v10 → v11 conversion, and result import; `e2e/decks-sidebar.spec.ts` covers the SRS-only
-  header.
+- **Exam shell:** Vitest covers the layout v11 → v12 activity migration and panel-schema
+  parity; `e2e/exam.spec.ts` covers the Exam sidebar's two windows, the Simulator opening by
+  default, Scheduler persistence, and a seeded v11 layout. The revision-simulation backend
+  tests were removed with the module (ADR 0223).
 
 ## E2E operations
 

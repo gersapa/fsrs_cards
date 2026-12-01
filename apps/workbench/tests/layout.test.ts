@@ -304,7 +304,7 @@ describe("layout persistence", () => {
     expect(migrated?.panels[0]?.type).toBe("revision-simulator");
     expect(migrated?.panels[0]?.title).toBe("Revision simulator");
     expect(migrated?.panels[1]?.type).toBe("notes");
-    expect(migrated?.shell.activity).toBe("revisionSimulator");
+    expect(migrated?.shell.activity).toBe("exam");
     expect(migrated?.activePanelId).toBe("exam-planner-1");
     expect(migrated?.dockview).toBeNull();
   });
@@ -330,8 +330,63 @@ describe("layout persistence", () => {
 
     expect(migrated?.version).toBe(LAYOUT_VERSION);
     expect(migrated?.panels[0]?.type).toBe("revision-simulator");
-    expect(migrated?.shell.activity).toBe("revisionSimulator");
+    expect(migrated?.shell.activity).toBe("exam");
     expect(migrated?.activePanelId).toBe("exam-planner-1");
+  });
+
+  it("renames the revisionSimulator activity to exam without touching the dockview", () => {
+    const layout = defaultLayout();
+    const simulator = {
+      id: "revision-simulator-1",
+      type: "revision-simulator",
+      title: "Revision simulator",
+      config: { kind: "revision-simulator" },
+    };
+    const notes = {
+      id: "notes-1",
+      type: "notes",
+      title: "Notes",
+      config: { kind: "notes" },
+    };
+    const dockview = { grid: {}, panels: {} };
+    const legacy = {
+      ...layout,
+      version: 11,
+      panels: [simulator, notes],
+      activePanelId: "revision-simulator-1",
+      dockview,
+      shell: { ...layout.shell, activity: "revisionSimulator" },
+    };
+
+    const migrated = migrateLayout(legacy);
+
+    expect(migrated?.version).toBe(LAYOUT_VERSION);
+    expect(migrated?.shell.activity).toBe("exam");
+    expect(migrated?.panels.map((panel) => panel.type)).toEqual([
+      "revision-simulator",
+      "notes",
+    ]);
+    expect(migrated?.activePanelId).toBe("revision-simulator-1");
+    expect(migrated?.dockview).toEqual(dockview);
+  });
+
+  it("accepts the revision-scheduler panel", () => {
+    const layout = defaultLayout();
+    const scheduler = {
+      id: "revision-scheduler-1",
+      type: "revision-scheduler" as const,
+      title: "Revision scheduler",
+      config: { kind: "revision-scheduler" as const },
+    };
+
+    const migrated = migrateLayout({
+      ...layout,
+      panels: [scheduler],
+      activePanelId: scheduler.id,
+      dockview: null,
+    });
+
+    expect(migrated?.panels[0]?.type).toBe("revision-scheduler");
   });
 
   it("migrates a version 6 layout to one tab-free panel", () => {

@@ -188,6 +188,7 @@ const dockviewComponents: Record<PanelType, typeof PanelHost> = {
   settings: PanelHost,
   weighted: PanelHost,
   "revision-simulator": PanelHost,
+  "revision-scheduler": PanelHost,
   transfer: PanelHost,
   "deck-summary": PanelHost,
   "deck-options": PanelHost,
@@ -862,8 +863,9 @@ export function Workbench({
         sidebarRef.current,
         next,
       );
-      // Activity icons only manage the contextual sidebar. They never open,
-      // focus, replace, or re-scope a middle pane.
+      // Activity icons manage the contextual sidebar and otherwise never open,
+      // focus, replace, or re-scope a middle pane. Exam is the one exception:
+      // selecting it opens the Simulator window unless an Exam window is active.
       if (action.kind === "collapse") {
         setSidebarOpen(false);
         scheduleSave();
@@ -871,9 +873,20 @@ export function Workbench({
       }
       setActivity(action.activity);
       setSidebarOpen(true);
+      if (action.activity === "exam") {
+        const current = panelsRef.current.find(
+          (panel) => panel.id === activePanelRef.current,
+        );
+        if (
+          current?.type !== "revision-simulator" &&
+          current?.type !== "revision-scheduler"
+        ) {
+          openPanelOfType("revision-simulator");
+        }
+      }
       scheduleSave();
     },
-    [scheduleSave, setActivity, setSidebarOpen],
+    [openPanelOfType, scheduleSave, setActivity, setSidebarOpen],
   );
 
   const beginSidebarResize = useCallback(
@@ -1730,6 +1743,12 @@ export function Workbench({
         run: () => openPanelOfType("revision-simulator"),
       },
       {
+        id: "panel.add.revision-scheduler",
+        label: "Open Revision Scheduler panel",
+        group: "Panels",
+        run: () => openPanelOfType("revision-scheduler"),
+      },
+      {
         id: "panel.add.transfer",
         label: "Open Import / Export panel",
         group: "Panels",
@@ -2003,6 +2022,7 @@ export function Workbench({
         />
         <ContextualSidebar
           activity={activity}
+          activePanelType={activePanel?.type ?? null}
           width={sidebarWidth}
           hidden={!sidebarOpen}
           deckColumns={deckColumns}

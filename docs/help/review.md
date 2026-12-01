@@ -15,8 +15,8 @@ saved session.
 
 - **Decks sidebar:** click a deck's New, Learn, or Due count to start studying
   that queue. Study Mode is **SRS optimized**: FSRS due-based queues with the
-  normal preset limits. Exam planning is a separate, read-only simulation:
-  see [Revision simulator](revision-simulator.md).
+  normal preset limits. Exam planning is a separate activity; see
+  [Exam](revision-simulator.md). Its windows are placeholders while the optimizer is rebuilt.
 - **Overview:** **Study Now** starts the selected deck. On a tag or query
   summary, the **Forced** and **Cram** buttons review the matching cards ad hoc.
 - **Browse:** select cards and choose **Review**, then **Standard**,

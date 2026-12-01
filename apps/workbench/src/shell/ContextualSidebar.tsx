@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { ACTIVITY_PANEL, ACTIVITY_TITLE } from "./activities";
+import { ACTIVITY_PANEL, ACTIVITY_TITLE, ACTIVITY_WINDOWS } from "./activities";
 import { columnHiddenByWidth, effectiveDeckColumns } from "./deckColumns";
 import { PANEL_REGISTRY } from "./panelRegistry";
 import { DecksPane } from "./deckTree/DecksPane";
@@ -24,6 +24,7 @@ import styles from "./ContextualSidebar.module.css";
 
 export function ContextualSidebar({
   activity,
+  activePanelType,
   hidden,
   width,
   deckColumns,
@@ -32,6 +33,7 @@ export function ContextualSidebar({
   onOpenPalette,
 }: {
   activity: ActivityId;
+  activePanelType: PanelType | null;
   hidden: boolean;
   width: number;
   deckColumns: DeckColumns;
@@ -309,6 +311,22 @@ export function ContextualSidebar({
             />
           </DeckTreeProvider>
         </section>
+      ) : activity === "exam" ? (
+        <section className={styles.section}>
+          <h2 className={styles.heading}>{ACTIVITY_TITLE[activity]}</h2>
+          {ACTIVITY_WINDOWS.exam?.map((window) => (
+            <button
+              key={window.type}
+              className={styles.action}
+              type="button"
+              data-testid={`exam-window-${window.type}`}
+              aria-pressed={activePanelType === window.type}
+              onClick={() => onOpenPanel(window.type)}
+            >
+              {window.label}
+            </button>
+          ))}
+        </section>
       ) : panelType ? (
         <section className={styles.section}>
           <h2 className={styles.heading}>{ACTIVITY_TITLE[activity]}</h2>
@@ -338,9 +356,6 @@ Start a session
           </button>
           <button className={styles.action} type="button" onClick={() => onOpenPanel("weighted")}>
             Weighted review
-          </button>
-          <button className={styles.action} type="button" onClick={() => onOpenPanel("revision-simulator")}>
-            Revision simulator
           </button>
           <button className={styles.action} type="button" onClick={() => onOpenPanel("settings")}>
             Settings
