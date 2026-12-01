@@ -13458,6 +13458,280 @@
         "title": "ReviewsOut",
         "type": "object"
       },
+      "RevisionSimulationAcceptedOut": {
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "RevisionSimulationAcceptedOut",
+        "type": "object"
+      },
+      "RevisionSimulationCreate": {
+        "properties": {
+          "request": {
+            "additionalProperties": true,
+            "title": "Request",
+            "type": "object"
+          },
+          "source": {
+            "default": "synthetic",
+            "enum": [
+              "profile",
+              "synthetic"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "workers": {
+            "default": 8,
+            "minimum": 1.0,
+            "title": "Workers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "title": "RevisionSimulationCreate",
+        "type": "object"
+      },
+      "RevisionSimulationDefaultsOut": {
+        "properties": {
+          "choices": {
+            "additionalProperties": {
+              "items": {},
+              "type": "array"
+            },
+            "title": "Choices",
+            "type": "object"
+          },
+          "default": {
+            "additionalProperties": true,
+            "title": "Default",
+            "type": "object"
+          },
+          "default_scenario": {
+            "additionalProperties": true,
+            "title": "Default Scenario",
+            "type": "object"
+          },
+          "default_scoring_workers": {
+            "title": "Default Scoring Workers",
+            "type": "integer"
+          },
+          "observed_at": {
+            "title": "Observed At",
+            "type": "string"
+          },
+          "profile": {
+            "additionalProperties": true,
+            "title": "Profile",
+            "type": "object"
+          },
+          "profile_available": {
+            "title": "Profile Available",
+            "type": "boolean"
+          },
+          "profile_notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Notice"
+          },
+          "profile_summary": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Summary"
+          },
+          "provenance": {
+            "title": "Provenance",
+            "type": "string"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "scoring_workers": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Scoring Workers",
+            "type": "array"
+          },
+          "settings": {
+            "additionalProperties": true,
+            "title": "Settings",
+            "type": "object"
+          },
+          "source": {
+            "enum": [
+              "profile",
+              "synthetic"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "synthetic": {
+            "additionalProperties": true,
+            "title": "Synthetic",
+            "type": "object"
+          }
+        },
+        "required": [
+          "schema_version",
+          "provenance",
+          "settings",
+          "default",
+          "default_scenario",
+          "choices",
+          "synthetic",
+          "profile",
+          "profile_available",
+          "profile_notice",
+          "profile_summary",
+          "scoring_workers",
+          "default_scoring_workers",
+          "source",
+          "observed_at"
+        ],
+        "title": "RevisionSimulationDefaultsOut",
+        "type": "object"
+      },
+      "RevisionSimulationErrorOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "RevisionSimulationErrorOut",
+        "type": "object"
+      },
+      "RevisionSimulationJobOut": {
+        "properties": {
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RevisionSimulationErrorOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "phase": {
+            "title": "Phase",
+            "type": "string"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "workers": {
+            "title": "Workers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id",
+          "status",
+          "phase",
+          "completed",
+          "total",
+          "progress",
+          "message",
+          "workers",
+          "source",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "RevisionSimulationJobOut",
+        "type": "object"
+      },
       "RsdScopeSchema": {
         "description": "The optional RSD condition carried by session and export scopes.",
         "properties": {
@@ -26134,6 +26408,128 @@
         "summary": "Undo Review",
         "tags": [
           "reviews"
+        ]
+      }
+    },
+    "/v1/revision-simulations": {
+      "post": {
+        "description": "Start one revision simulation in a dedicated worker process.",
+        "operationId": "create_v1_revision_simulations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevisionSimulationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSimulationAcceptedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create",
+        "tags": [
+          "revision-simulator"
+        ]
+      }
+    },
+    "/v1/revision-simulations/defaults": {
+      "get": {
+        "description": "Defaults for both the profile and the shipped synthetic collection.",
+        "operationId": "defaults_v1_revision_simulations_defaults_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSimulationDefaultsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Defaults",
+        "tags": [
+          "revision-simulator"
+        ]
+      }
+    },
+    "/v1/revision-simulations/{job_id}": {
+      "get": {
+        "description": "Poll a job; a failed job still returns 200 with a sanitized error.",
+        "operationId": "get_v1_revision_simulations__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSimulationJobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get",
+        "tags": [
+          "revision-simulator"
         ]
       }
     },

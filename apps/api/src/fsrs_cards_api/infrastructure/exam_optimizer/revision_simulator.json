@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "provenance": "settings copied from FSRS2000-Simulator simulator/simulator_settings.json; default copied from simulator/revision_simulation.py DEFAULT",
+  "settings": {
+    "default_unseen_percent": 50,
+    "scenario": {
+      "collection_size": {"min": 1, "max": 200000, "default": 20000},
+      "exam": {"default": "2027-10-14T08:30"},
+      "days": {"min": 1, "max": 365, "default": 10},
+      "cap": {"min": 0, "default": 200},
+      "total": {"min": 0, "default": 0},
+      "minutes": {"min": 0, "max": 1440, "default": 0},
+      "duration": {"min": 1, "max": 300, "default": 12},
+      "blackout": {"min": 0, "max": 365, "default": 0},
+      "sunday": {"default": false},
+      "dates": {"default": ""},
+      "overrides": {"default": ""},
+      "mode": {"default": "protect_ab_maximize_c"},
+      "admit": {"default": "optimizer_decides"},
+      "new_cap": {"min": 0, "default": 0},
+      "regular_new": {"min": 0, "default": 50},
+      "protection_timing": {"default": "planner"},
+      "timing_search": {"default": "soo"},
+      "reserve": {"min": 0, "max": 100, "default": 100},
+      "strategies": {"default": ["no_reviews", "regular_fsrs", "fsrs_plus_optimized", "fully_optimized"]},
+      "missed_mode": {"default": "days"},
+      "missed": {"min": 0, "max": 90, "default": 0},
+      "missed_percent": {"min": 0, "max": 100, "default": 0},
+      "pattern": {"default": "both"},
+      "rollouts": {"min": 1, "max": 20, "default": 1},
+      "required_success": {"min": 1, "max": 100, "default": 100},
+      "scoring_workers": {"default": 8},
+      "seed": {"min": 0, "max": 4294967295, "default": 194},
+      "vital_relearning_after": {"min": 0, "default": 0},
+      "high_yield_relearning_after": {"min": 0, "default": 0},
+      "recall_at": {"default": ""}
+    },
+    "tiers": {
+      "floor": {"min": 0, "max": 100, "default": [95, 85, null]},
+      "new_goal": {"min": 0, "max": 200000, "default": [0, 0, 0]},
+      "coverage": {"min": 0, "max": 200000, "default": [0, 0, 0]},
+      "extra": {"default": [false, false, true]}
+    },
+    "backward": {
+      "goal": {"default": "workload"},
+      "workload_search": {"default": "automatic"},
+      "workload_min": {"min": 0, "default": 0},
+      "workload_max": {"min": 0, "default": 200},
+      "start_search": {"default": "automatic"},
+      "frontier_mode": {"default": "fixed_start"},
+      "start_min": {"min": 1, "max": 365, "default": 1},
+      "start_max": {"min": 1, "max": 365, "default": 30},
+      "daily_caps": {"min": 0, "default": [100, 200, 400]},
+      "days_before_exam": {"min": 1, "max": 365, "default": [2, 4, 6]},
+      "pre_revision": {"default": "no_study"},
+      "as_of": {"default": ""},
+      "missed_dates": {"default": []},
+      "intake_search": {"default": "automatic"},
+      "intake_min": {"min": 0, "default": 0},
+      "intake_max": {"min": 0, "default": 50},
+      "new_caps": {"min": 0, "default": [0, 25, 50]}
+    }
+  },
+  "default": {
+    "zone": "America/Denver",
+    "retention": 80,
+    "model": "profile",
+    "learning": "10m, 2h",
+    "relearning": "10m",
+    "branch_one": 5,
+    "branch_two": 5,
+    "tiers": [
+      {"weight": 9, "stability": 135, "difficulty": 5},
+      {"weight": 5, "stability": 120, "difficulty": 5},
+      {"weight": 2, "stability": 105, "difficulty": 5}
+    ]
+  }
+}

@@ -39,9 +39,11 @@ fsrs_cards ─────► fsrs-exam-optimizer ─────► fsrs-full
 - `fsrs-full` (import package `fsrs_core`) is authoritative for FSRS-6 scheduling and
   parameter optimization. This repository never reimplements, copies, or patches that
   math, and never edits the sibling package.
-- `fsrs-exam-optimizer` 0.3.0 owns the synthetic revision engine. The app imports it only
-  through `infrastructure/exam_optimizer/` (ADR 0174) and uses `run_revision_simulation`
-  behind the Revision Simulator. It does not write cards, `due`, or logs (ADR 0215).
+- `fsrs-exam-optimizer` ships the **Revision Planner 0.1.0** (import package
+  `revision_planner`). The app imports it only through `infrastructure/exam_optimizer/`
+  (ADR 0174) and uses it behind the Revision Simulator for forward strategies and all five
+  backward goals, on either a synthetic collection or the profile's own cards. It never
+  writes cards, `due`, logs, or presets (ADR 0225).
 - `learning-app` is an unrelated sibling. This repository must not import it or share
   its database.
 
@@ -51,16 +53,17 @@ Both are editable path dependencies from `apps/api`:
 
 - `../../../Kuremo/fsrs-full` — package `fsrs_core`, authoritative FSRS-6 scheduling,
   parameter optimization, and persistence ports.
-- `../../../fsrs-exam-optimizer` — package `fsrs_exam_optimizer`, the synthetic revision
-  planner over `fsrs-full`.
+- `../../../fsrs-exam-optimizer` — package `revision_planner`, the Revision Planner 0.1.0
+  over `fsrs-full`.
 
 Read before scheduling or planning work (paths are relative to the repository root):
 
 - `../Kuremo/fsrs-full/AGENTS.md`, `../Kuremo/fsrs-full/docs/architecture.md`,
   `../Kuremo/fsrs-full/docs/db-contract.md`, `../Kuremo/fsrs-full/docs/optimization.md`,
   `../Kuremo/fsrs-full/docs/simulation.md`
-- `../fsrs-exam-optimizer/CLAUDE.md` (blank rebuild; the 0.3.0 design docs are preserved at
-  the `archive/pre-reset-0.3.0` tag)
+- `../fsrs-exam-optimizer/CLAUDE.md` and `docs/{API,INTEGRATION,ARCHITECTURE}.md` for the
+  Revision Planner API (the 0.3.0 design docs are preserved at the
+  `archive/pre-reset-0.3.0` tag)
 
 CI checks out `fsrs-full` at the SHA pinned by `FSRS_FULL_REF` and
 `fsrs-exam-optimizer` at the `fsrs_exam_optimizer_ref` default in
@@ -76,8 +79,8 @@ Modules are created only when a slice uses them:
 |---|---|
 | `health` | Liveness plus dependency/database versions (implemented). |
 | `fsrs_adapter` (infrastructure) | SQLite implementation of the `fsrs_core` persistence ports (implemented). |
-| `exam_optimizer` (infrastructure) | Retired with the optimizer reset (ADR 0223). The app no longer imports `fsrs_exam_optimizer`; the adapter and child-process job entry point were removed. | removed |
-| `revision_simulator` | Retired with the optimizer reset (ADR 0223): the `/v1/revision-simulations` endpoints, in-memory job registry, and default-request builder were removed. The Exam activity now opens placeholder Simulator/Scheduler panes. | removed |
+| `exam_optimizer` (infrastructure) | Read-only adapter over `revision_planner` 0.1.0: defaults document, synthetic and profile snapshots, scenario mapping, forward/backward runner, card comparison, and the child-process job entry point (implemented, ADR 0225). | implemented |
+| `revision_simulator` | In-memory job registry and `/v1/revision-simulations` endpoints (defaults, create, poll) that run the adapter in a dedicated worker process (implemented, ADR 0225). | implemented |
 | `content` | Note types, notes, card bindings (`card_definitions`), decks, importance tiers, groups, retention overrides, weight profiles (implemented). |
 | `recycle_bin` | Content Recycle Bin over soft-deleted notes and cards: filtered/paged listing, batch restore by deletion batch, and the user-confirmed permanent purge that also erases review history (implemented, ADR 0152). |
 | `media` | `library.media.sqlite` metadata plus the content-addressed `library.media/` blob folder: image/video/audio signature validation and metadata probing, per-user SHA-256 dedupe, friendly storage names and index, authenticated content bytes, note usage and used-by references via the content service, filtered/sorted/paged library listing, and unused-only deletion (implemented, ADRs 0105/0110/0116/0129). |

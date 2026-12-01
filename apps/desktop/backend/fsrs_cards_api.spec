@@ -13,7 +13,7 @@ ROOT = Path(SPECPATH).resolve().parents[2]
 API_ROOT = ROOT / "apps" / "api"
 KUREMO = ROOT.parent / "Kuremo"
 FSRS_FULL = KUREMO / "fsrs-full"
-FSRS_EXAM_OPTIMIZER = ROOT.parent / "fsrs-exam-optimizer"
+REVISION_PLANNER = ROOT.parent / "fsrs-exam-optimizer"
 
 MIGRATIONS = API_ROOT / "migrations"
 datas = [
@@ -27,6 +27,20 @@ datas = [
     and path.suffix not in {".pyc", ".pyo"}
 ]
 datas += collect_data_files("tzdata")
+# The Revision Simulator reads its shipped defaults beside the adapter module.
+datas.append(
+    (
+        str(
+            API_ROOT
+            / "src"
+            / "fsrs_cards_api"
+            / "infrastructure"
+            / "exam_optimizer"
+            / "revision_simulator.json"
+        ),
+        "fsrs_cards_api/infrastructure/exam_optimizer",
+    )
+)
 
 # Local embedding runtime. The model asset itself is downloaded beside the
 # library on first use; only the native runtime and tokenizer code are bundled.
@@ -42,7 +56,7 @@ hiddenimports = (
         "fsrs_core",
         filter=lambda name: not name.endswith("reference_engine"),
     )
-    + collect_submodules("fsrs_exam_optimizer")
+    + collect_submodules("revision_planner")
     + [
         "sqlalchemy.dialects.sqlite",
         "sqlalchemy.dialects.sqlite.pysqlite",
@@ -75,7 +89,7 @@ a = Analysis(
     pathex=[
         str(API_ROOT / "src"),
         str(FSRS_FULL / "src"),
-        str(FSRS_EXAM_OPTIMIZER / "src"),
+        str(REVISION_PLANNER / "src"),
     ],
     binaries=binaries,
     datas=datas,

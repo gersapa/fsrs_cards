@@ -1,0 +1,180 @@
+"""Revision Simulator job API: defaults, create, poll, and failures."""
+
+from __future__ import annotations
+
+import time
+from typing import Any
+
+from fastapi.testclient import TestClient
+
+from fsrs_cards_api.composition import AppContext
+from fsrs_cards_api.infrastructure.exam_optimizer.config import default_config
+from fsrs_cards_api.modules.reviews.models import SubmitReviewCommand
+from fsrs_cards_api.modules.sessions.models import (
+    SessionScope,
+    SessionSettings,
+    StartSessionCommand,
+)
+
+
+def _tiny_request(**overrides: Any) -> dict[str, Any]:
+    config = default_config()
+    config.update(
+        collection_size=24,
+        days=2,
+        cap=50,
+        strategies=["regular_fsrs"],
+        scoring_workers=1,
+        rollouts=1,
+        seed=7,
+        exam="2026-12-10T08:30",
+    )
+    for tier, size in zip(config["tiers"], (4, 8, 12), strict=True):
+        tier["size"] = size
+        tier["unseen_count"] = 0
+    config.update(overrides)
+    return config
+
+
+def _wait(client: TestClient, job_id: str, timeout: float = 120.0) -> dict[str, Any]:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        response = client.get(f"/v1/revision-simulations/{job_id}")
+        assert response.status_code == 200, response.text
+        body = response.json()
+        if body["status"] in ("succeeded", "failed"):
+            return body
+        time.sleep(0.2)
+    raise AssertionError(f"Job {job_id} did not finish within {timeout} seconds")
+
+
+def test_defaults_serves_both_sources(client: TestClient) -> None:
+    response = client.get("/v1/revision-simulations/defaults")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["schema_version"] == 1
+    assert body["settings"]["default_unseen_percent"] == 50
+    assert body["synthetic"]["collection_size"] == 20000
+    assert body["profile"]["source"] == "profile"
+    assert body["profile_available"] is False
+    assert "Simulator defaults" in body["profile_notice"]
+    assert body["source"] == "synthetic"
+    assert body["scoring_workers"] == [1, 4, 8]
+
+
+def test_create_runs_synthetic_job(client: TestClient) -> None:
+    created = client.post(
+        "/v1/revision-simulations",
+        json={
+            "source": "synthetic",
+            "request": _tiny_request(),
+            "workers": 1,
+        },
+    )
+
+    assert created.status_code == 202, created.text
+    job = _wait(client, created.json()["job_id"])
+    assert job["status"] == "succeeded", job
+    assert job["source"] == "synthetic"
+    assert job["progress"] == 1.0
+    result = job["result"]
+    assert result["source"] == "synthetic"
+    assert result["requested_source"] == "synthetic"
+    assert result["synthetic"] is True
+    assert set(result["results"]) == {"regular_fsrs"}
+    assert result["snapshot_fingerprint"]
+
+
+def test_profile_without_cards_falls_back_to_synthetic(client: TestClient) -> None:
+    created = client.post(
+        "/v1/revision-simulations",
+        json={
+            "source": "profile",
+            "request": _tiny_request(),
+            "workers": 1,
+        },
+    )
+
+    assert created.status_code == 202, created.text
+    job = _wait(client, created.json()["job_id"])
+    assert job["status"] == "succeeded", job
+    assert job["source"] == "profile"
+    result = job["result"]
+    assert result["requested_source"] == "profile"
+    assert result["source"] == "synthetic"
+    assert result["synthetic"] is True
+    assert "no active cards" in result["notice"]
+
+
+def test_invalid_request_is_rejected(client: TestClient) -> None:
+    response = client.post(
+        "/v1/revision-simulations",
+        json={
+            "source": "synthetic",
+            "request": _tiny_request(zone="Not/AZone"),
+            "workers": 1,
+        },
+    )
+
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "revision_request_invalid"
+
+
+def test_unknown_job_is_not_found(client: TestClient) -> None:
+    response = client.get("/v1/revision-simulations/missing")
+
+    assert response.status_code == 404, response.text
+    assert response.json()["error"]["code"] == "revision_job_not_found"
+
+
+def test_profile_run_uses_the_library(
+    client: TestClient, context: AppContext
+) -> None:
+    decks = client.get("/v1/decks").json()
+    created = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": decks[0]["deck_id"],
+            "fields": {"front": "Question", "back": "Answer"},
+            "importance_tier": "a",
+        },
+    )
+    assert created.status_code == 201, created.text
+    user = context.local_profile_id()
+    state = context.session_service.start_session(
+        user,
+        StartSessionCommand(
+            scope=SessionScope(),
+            settings=SessionSettings(randomization_mode="off"),
+            seed=42,
+        ),
+    )
+    item = state.next_item
+    assert item is not None
+    context.review_service.submit(
+        user,
+        SubmitReviewCommand(
+            session_id=state.session.id,
+            card_id=item.card.id,
+            rating=3,
+            expected_version=item.card.version,
+            review_log_id=None,
+        ),
+    )
+    request = _tiny_request(exam="2026-12-10T08:30", mode="protect_a")
+    response = client.post(
+        "/v1/revision-simulations",
+        json={"source": "profile", "request": request, "workers": 1},
+    )
+
+    assert response.status_code == 202, response.text
+    job = _wait(client, response.json()["job_id"])
+    assert job["status"] == "succeeded", job.get("error")
+    result = job["result"]
+    assert result["requested_source"] == "profile"
+    assert result["source"] == "profile"
+    assert result["synthetic"] is False
+    assert result["initial"][0]["existing"] == 1
+    assert set(result["results"]) == {"regular_fsrs"}

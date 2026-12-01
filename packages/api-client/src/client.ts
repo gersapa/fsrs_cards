@@ -199,6 +199,13 @@ export type SimulationForecastRequest = Schemas["SimulationForecastRequest"];
 export type SimulationForecastOut = Schemas["SimulationForecastOut"];
 export type SimulationRetentionRequest = Schemas["SimulationRetentionRequest"];
 export type SimulationRetentionOut = Schemas["SimulationRetentionOut"];
+export type RevisionSimulationCreate = Schemas["RevisionSimulationCreate"];
+export type RevisionSimulationAcceptedOut =
+  Schemas["RevisionSimulationAcceptedOut"];
+export type RevisionSimulationJobOut = Schemas["RevisionSimulationJobOut"];
+export type RevisionSimulationDefaultsOut =
+  Schemas["RevisionSimulationDefaultsOut"];
+export type RevisionSimulationErrorOut = Schemas["RevisionSimulationErrorOut"];
 export type PresentationOut = Schemas["PresentationOut"];
 export type ServePresentation = Schemas["ServePresentationSchema"];
 export type AnswerPresentation = Schemas["AnswerPresentationSchema"];
@@ -751,6 +758,12 @@ export interface FsrsCardsClient {
   simulationRetention(
     body: SimulationRetentionRequest,
   ): Promise<SimulationRetentionOut>;
+
+  getRevisionSimulationDefaults(): Promise<RevisionSimulationDefaultsOut>;
+  createRevisionSimulation(
+    body: RevisionSimulationCreate,
+  ): Promise<RevisionSimulationAcceptedOut>;
+  getRevisionSimulation(jobId: string): Promise<RevisionSimulationJobOut>;
 
   servePresentation(body: ServePresentation): Promise<PresentationOut>;
   getPresentation(presentationId: string): Promise<PresentationOut>;
@@ -1765,6 +1778,16 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         "/v1/simulation/retention",
         jsonBody("POST", body),
       ),
+
+    getRevisionSimulationDefaults: () =>
+      call<RevisionSimulationDefaultsOut>("/v1/revision-simulations/defaults"),
+    createRevisionSimulation: (body) =>
+      call<RevisionSimulationAcceptedOut>(
+        "/v1/revision-simulations",
+        jsonBody("POST", body),
+      ),
+    getRevisionSimulation: (jobId) =>
+      call<RevisionSimulationJobOut>(`/v1/revision-simulations/${jobId}`),
 
     servePresentation: (body) =>
       call<PresentationOut>("/v1/presentations", jsonBody("POST", body)),

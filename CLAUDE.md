@@ -8,7 +8,7 @@ read the owning document before changing a subject.
 
 `fsrs_cards` is a local-first, card-only spaced-repetition application. It keeps Anki's
 note/card separation, uses `fsrs-full` (import package `fsrs_core`) as the authoritative
-FSRS-6 scheduler and preset optimizer, and has a read-only `fsrs-exam-optimizer` adapter.
+FSRS-6 scheduler and preset optimizer, and has a read-only `revision_planner` adapter.
 The desktop UI is a VS Code-like React workbench shared with a future webapp; the backend is a
 FastAPI modular monolith over a portable SQLite library pair (PostgreSQL when hosted).
 
@@ -79,7 +79,8 @@ and storage detail: [Scheduling](docs/architecture/scheduling.md),
 
 ## Sibling dependencies (read-only)
 
-`fsrs-full` (`fsrs_core`) and `fsrs-exam-optimizer` are editable path dependencies from
+`fsrs-full` (`fsrs_core`) and `fsrs-exam-optimizer` (package `revision_planner`) are editable path
+dependencies from
 `apps/api`; never edit them. Paths and reading list:
 [Overview §Sibling library references](docs/architecture/overview.md).
 

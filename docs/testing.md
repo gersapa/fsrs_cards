@@ -106,7 +106,7 @@ pnpm desktop:dev        # Tauri window (starts the workbench dev server; API fir
 pnpm desktop:check      # cargo check
 pnpm desktop:build      # tauri build --no-bundle (compile check only)
 pnpm desktop:backend:build  # PyInstaller one-dir backend
-pnpm desktop:smoke      # frozen backend: readiness, token, schema, revision simulation, shutdown
+pnpm desktop:smoke      # frozen backend: readiness, token, schema, revision simulator job, shutdown
 pnpm desktop:bundle     # workbench + backend + unsigned per-user NSIS installer
 ```
 
@@ -415,9 +415,12 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   limit (ADR 0084);
   bulk-job cursor, sizing, persistence, and cancellation boundaries; the on-demand
   `get_current_card` read (tool schema and bounds, consent-off absence, the no-card error,
-  and owner isolation in `reviewCardScope.ts`); and Playwright flows for Explain, Ask
-  assistant, the on-screen card read in plain chat, Related, rewrite → approve, deck
-  proposal → approve, and a multi-batch bulk job. `scripts/benchmark_retrieval.py` records ranking latency at 10k and
+  and owner isolation in `reviewCardScope.ts`); the on-demand `get_editing_note` read
+  (field names, the save-first warning, the no-note error, owner isolation in
+  `editingNoteScope.ts`, and a Playwright flow that edits a `basic_user_ai_note` note and
+  verifies the drafted `AI Note` proposal); and Playwright flows for Explain, Ask assistant,
+  the on-screen card read in plain chat, Related, rewrite → approve, deck proposal →
+  approve, and a multi-batch bulk job. `scripts/benchmark_retrieval.py` records ranking latency at 10k and
   50k notes; it is not part of the gate. The adaptive policy is covered by
   `tests/unit/retrieval/test_policy.py`: provider margins, hardware-fingerprint changes,
   cache round-trip/corruption/version refusal, calibration budgets and GPU failure,
@@ -683,10 +686,13 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   `e2e/simulation.spec.ts` covers activity and command-palette entry, the auto-run
   forecast, the stale marker after a horizon change, the retention table and
   recommendation, and reload restoration.
-- **Exam shell:** Vitest covers the layout v11 → v12 activity migration and panel-schema
-  parity; `e2e/exam.spec.ts` covers the Exam sidebar's two windows, the Simulator opening by
-  default, Scheduler persistence, and a seeded v11 layout. The revision-simulation backend
-  tests were removed with the module (ADR 0223).
+- **Revision Simulator:** backend unit tests cover the shipped defaults document, request
+  normalization (including profile future-only starts and planned future misses), the
+  synthetic generator, and the profile snapshot; integration tests cover `/defaults`,
+  create/poll, the empty-profile fallback, invalid requests, and the read-only profile
+  snapshot. Vitest covers the form/request/import model; `e2e/revision-simulator.spec.ts`
+  runs a small synthetic scenario and checks the empty-profile notice and source switch;
+  `e2e/exam.spec.ts` still covers the Exam sidebar and the Scheduler placeholder (ADR 0225).
 
 ## E2E operations
 

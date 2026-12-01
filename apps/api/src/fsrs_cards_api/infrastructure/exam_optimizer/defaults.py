@@ -1,0 +1,101 @@
+"""Build the Revision Simulator defaults served to the pane."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, cast
+from uuid import UUID
+
+from sqlalchemy.orm import Session
+
+from fsrs_cards_api.infrastructure.exam_optimizer.config import default_config
+from fsrs_cards_api.infrastructure.exam_optimizer.profile import (
+    build_profile_defaults,
+)
+from fsrs_cards_api.infrastructure.exam_optimizer.settings import settings_document
+
+SCORING_WORKERS = (1, 4, 8)
+DEFAULT_SCORING_WORKERS = 8
+
+
+def format_steps(seconds: object) -> str:
+    if not isinstance(seconds, list) or not seconds:
+        return ""
+    parts: list[str] = []
+    for value in seconds:
+        if type(value) is not int or value <= 0:
+            continue
+        if value % 3600 == 0:
+            parts.append(f"{value // 3600}h")
+        elif value % 60 == 0:
+            parts.append(f"{value // 60}m")
+        else:
+            parts.append(f"{value}s")
+    return ", ".join(parts)
+
+
+def _profile_config(summary: dict[str, Any]) -> dict[str, Any]:
+    config = default_config()
+    counts = cast(list[dict[str, int]], summary["tier_counts"])
+    means = cast(list[float], summary["stability_means"])
+    difficulties = cast(list[float], summary["difficulty_means"])
+    preset = cast(dict[str, Any], summary["preset"])
+    tiers = cast(list[dict[str, Any]], config["tiers"])
+    for index, tier in enumerate(tiers):
+        tier["size"] = counts[index]["existing"]
+        tier["unseen_count"] = counts[index]["unseen"]
+        tier["stability"] = means[index] or 0.0
+        tier["difficulty"] = difficulties[index] or 5.0
+    config["collection_size"] = sum(
+        counts[index]["existing"] + counts[index]["unseen"] for index in range(3)
+    )
+    config["zone"] = summary["time_zone"]
+    config["day_start_hour"] = summary["day_start_hour"]
+    config["exam"] = summary["default_exam"]
+    config["retention"] = round(float(preset["desired_retention"]) * 100, 4)
+    config["learning"] = format_steps(preset["learning_steps_seconds"])
+    config["relearning"] = format_steps(preset["relearning_steps_seconds"])
+    config["source"] = "profile"
+    return config
+
+
+def build_defaults(
+    session: Session,
+    user_id: UUID,
+    observed_at: datetime,
+) -> dict[str, Any]:
+    document = settings_document()
+    synthetic = default_config()
+    synthetic["observed_at"] = observed_at.isoformat()
+    profile_summary = build_profile_defaults(session, user_id, observed_at)
+    if profile_summary is None:
+        profile = default_config()
+        profile["source"] = "profile"
+        profile["observed_at"] = observed_at.isoformat()
+        notice = (
+            "The profile has no active cards or usable preset. "
+            "Simulator defaults will be used."
+        )
+        available = False
+    else:
+        profile = _profile_config(cast(dict[str, Any], profile_summary["summary"]))
+        profile["observed_at"] = observed_at.isoformat()
+        notice = None
+        available = True
+    return {
+        **document,
+        "synthetic": synthetic,
+        "profile": profile,
+        "profile_available": available,
+        "profile_notice": notice,
+        "profile_summary": (
+            profile_summary["summary"] if profile_summary is not None else None
+        ),
+        "scoring_workers": list(SCORING_WORKERS),
+        "default_scoring_workers": DEFAULT_SCORING_WORKERS,
+        "source": "profile" if available else "synthetic",
+        "observed_at": observed_at.isoformat(),
+    }
+
+
+__all__ = ["DEFAULT_SCORING_WORKERS", "SCORING_WORKERS", "build_defaults", "format_steps"]

@@ -135,6 +135,111 @@ export function BarChart({
   );
 }
 
+export interface LinePoint {
+  at: string;
+  value: number;
+}
+
+export interface LineSeries {
+  label: string;
+  color: string;
+  dashed?: boolean;
+  points: LinePoint[];
+  attempts?: LinePoint[];
+}
+
+/**
+ * Two-or-more-series timeline. The x axis is time between the revision start
+ * and the exam; the y axis is modeled recall from 0% to 100%. Attempt markers
+ * show where the simulator actually scheduled a review.
+ */
+export function LineChart({
+  start,
+  end,
+  series,
+  height = 215,
+  startLabel = "Revision start",
+  endLabel = "Exam",
+}: {
+  start: string;
+  end: string;
+  series: LineSeries[];
+  height?: number;
+  startLabel?: string;
+  endLabel?: string;
+}) {
+  const width = 600;
+  const left = 44;
+  const right = width - 12;
+  const top = 12;
+  const bottom = height - 28;
+  const startAt = Date.parse(start);
+  const endAt = Date.parse(end);
+  const span = Math.max(1, endAt - startAt);
+  const x = (at: string) => left + ((Date.parse(at) - startAt) / span) * (right - left);
+  const y = (value: number) => bottom - value * (bottom - top);
+  const ticks = [0, 0.25, 0.5, 0.75, 1];
+  return (
+    <div className={styles.lineFrame}>
+      <svg
+        className={styles.lineChart}
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label="Projected recall over time. Attempt markers are listed in the table below."
+      >
+        {ticks.map((tick) => (
+          <g key={tick}>
+            <line
+              x1={left}
+              x2={right}
+              y1={y(tick)}
+              y2={y(tick)}
+              className={styles.lineGrid}
+            />
+            <text x={left - 6} y={y(tick) + 4} textAnchor="end" className={styles.lineAxis}>
+              {Math.round(tick * 100)}%
+            </text>
+          </g>
+        ))}
+        <text x={left} y={height - 6} className={styles.lineAxis}>
+          {startLabel}
+        </text>
+        <text x={right} y={height - 6} textAnchor="end" className={styles.lineAxis}>
+          {endLabel}
+        </text>
+        {series.map((item) => (
+          <g key={item.label}>
+            <polyline
+              points={item.points.map((point) => `${x(point.at)},${y(point.value)}`).join(" ")}
+              fill="none"
+              stroke={item.color}
+              strokeWidth={2}
+              strokeDasharray={item.dashed ? "6 4" : undefined}
+              vectorEffect="non-scaling-stroke"
+            />
+            {(item.attempts ?? []).map((attempt, index) => (
+              <circle
+                key={index}
+                cx={x(attempt.at)}
+                cy={y(attempt.value)}
+                r={3.5}
+                fill={item.color}
+                stroke="var(--surface-0)"
+                strokeWidth={1}
+              >
+                <title>
+                  {item.label}: {Math.round(attempt.value * 1000) / 10}% at{" "}
+                  {attempt.at.slice(0, 16).replace("T", " ")}
+                </title>
+              </circle>
+            ))}
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
 export interface PieSlice {
   label: string;
   count: number;

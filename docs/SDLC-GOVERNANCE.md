@@ -385,9 +385,11 @@ not in a checked-in file. The frozen desktop backend must be rebuilt so its `_na
 extension includes the current native functions.
 
 CI and E2E use `fsrs-exam-optimizer` commit
-`d01c61436e49cd7f6519f01a92d3e10f47a842c6` (blank 0.1.0 scaffold; ADR 0223). To update the
-pin, change the default `fsrs_exam_optimizer_ref` in
-`.github/actions/checkout-siblings/action.yml` and rerun the backend and E2E checks.
+`959de903d8268e51127eee06b31d9ccd8ad43cde` (Revision Planner 0.1.0; ADR 0225). The
+distribution is `revision-planner` and the import package is `revision_planner`; the app
+requires `revision-planner==0.1.0`. To update the pin, change the default
+`fsrs_exam_optimizer_ref` in `.github/actions/checkout-siblings/action.yml` and rerun the
+backend and E2E checks.
 
 The app's own floor in `apps/api/pyproject.toml` matches the optimizer:
 `fsrs-full>=0.4.1,<0.5`. `apps/api/uv.lock` resolves 0.4.1. Move the lockfile and the

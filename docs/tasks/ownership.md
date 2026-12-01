@@ -111,6 +111,34 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-11-30-revision-planner-simulator
+
+- **Slice:** Revision Simulator on Revision Planner 0.1.0 (ADR 0225)
+- **Owner:** fsrs-cards-revision-simulator
+- **Status:** closed
+- **Integrator:** fsrs-cards-revision-simulator
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/`
+  - `apps/api/src/fsrs_cards_api/modules/revision_simulator/`
+  - `apps/api/tests/{unit/exam_optimizer,integration/revision_simulator}/`
+  - `apps/api/{pyproject.toml,uv.lock}`, `apps/desktop/backend/fsrs_cards_api.spec`
+  - `scripts/prepare_deploy_context.py`
+  - `apps/workbench/src/{panels/revisionSimulator/,charts/charts.tsx,charts/charts.module.css}`
+  - `apps/workbench/tests/revisionSimulatorModel.test.ts`, `apps/workbench/e2e/revision-simulator.spec.ts`
+  - `packages/api-client/src/client.ts`, `docs/contracts/openapi.v1.json`
+  - `docs/{help/revision-simulator.md,decisions/0225-*.md}`
+  - `docs/tasks/{slice-roadmap,ownership}.md`
+- **Shared files (integrator):** `apps/api/src/fsrs_cards_api/{app_factory,composition,desktop,shared/errors}.py`,
+  `apps/api/tests/architecture/test_import_boundaries.py`,
+  `docs/architecture/{workbench,overview}.md`, `docs/testing.md`
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/unit/exam_optimizer tests/integration/revision_simulator tests/architecture -q`
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `pnpm --filter @fsrs-cards/workbench typecheck && pnpm --filter @fsrs-cards/workbench exec vitest run tests/revisionSimulatorModel.test.ts`
+  - `pnpm --filter @fsrs-cards/workbench exec playwright test e2e/revision-simulator.spec.ts`
+  - `pnpm openapi:export && pnpm client:generate && pnpm client:typecheck && pnpm client:test`
+- **Integration request:** none yet.
+
 ### WS-2026-11-30-exam-shell
 
 - **Slice:** Optimizer reset and Exam activity shell (ADR 0223)

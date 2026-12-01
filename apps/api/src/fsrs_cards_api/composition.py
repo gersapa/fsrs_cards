@@ -74,6 +74,9 @@ from fsrs_cards_api.modules.retrieval.ports import RetrievalStore, TextEmbedder
 from fsrs_cards_api.modules.retrieval.service import RetrievalService
 from fsrs_cards_api.modules.reviews.presentation_service import PresentationService
 from fsrs_cards_api.modules.reviews.service import ReviewSubmissionService
+from fsrs_cards_api.modules.revision_simulator.service import (
+    RevisionSimulationService,
+)
 from fsrs_cards_api.modules.sessions.service import SessionService
 from fsrs_cards_api.modules.simulation.service import SimulationService
 from fsrs_cards_api.modules.statistics.service import GraphicsStatisticsService
@@ -127,6 +130,7 @@ class AppContext:
     statistics_service: GraphicsStatisticsService
     transfer_service: TransferService
     simulation_service: SimulationService
+    revision_simulation_service: RevisionSimulationService
     identity_settings: IdentitySettings
     identity_service: IdentityService
     media_store: MediaStore
@@ -155,6 +159,7 @@ class AppContext:
         return self.local_profile_lock.user_id()
 
     def dispose(self) -> None:
+        self.revision_simulation_service.dispose()
         self.db_engine.dispose()
         if self.media_store.owns_engine:
             self.media_store.engine.dispose()
@@ -336,6 +341,11 @@ def create_app_context(
         fsrs_engine,
         simulation_engine=RustSimulationEngine(),
     )
+    revision_simulation_service = RevisionSimulationService(
+        session_factory,
+        app_clock,
+        url,
+    )
     media_uow_factory = SqlMediaUnitOfWorkFactory(
         media_store.session_factory,
         media_store.blob_store,
@@ -446,6 +456,7 @@ def create_app_context(
         statistics_service=statistics_service,
         transfer_service=transfer_service,
         simulation_service=simulation_service,
+        revision_simulation_service=revision_simulation_service,
         identity_settings=settings,
         identity_service=identity_service,
         media_store=media_store,

@@ -124,6 +124,13 @@ from fsrs_cards_api.modules.reviews.errors import (
     ReviewUndoSessionClosed,
     ReviewUndoUnavailable,
 )
+from fsrs_cards_api.modules.revision_simulator.errors import (
+    RevisionJobActive,
+    RevisionJobNotFound,
+    RevisionSimulationRequestInvalid,
+    RevisionSimulatorError,
+    RevisionSimulatorUnavailable,
+)
 from fsrs_cards_api.modules.sessions.errors import (
     EmptyAheadHorizon,
     EmptySessionScope,
@@ -329,6 +336,11 @@ def install_error_handlers(app: FastAPI) -> None:
         (RetrievalBusy, 409, "retrieval_busy"),
         (RetrievalError, 422, "retrieval_error"),
         (SimulationRequestTooLarge, 422, "simulation_too_large"),
+        (RevisionJobNotFound, 404, "revision_job_not_found"),
+        (RevisionJobActive, 409, "revision_job_active"),
+        (RevisionSimulationRequestInvalid, 422, "revision_request_invalid"),
+        (RevisionSimulatorUnavailable, 503, "revision_simulator_unavailable"),
+        (RevisionSimulatorError, 422, "revision_simulator_error"),
     ]
     for error_type, status, code in mappings:
         app.add_exception_handler(error_type, _domain_handler(status, code))

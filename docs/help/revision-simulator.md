@@ -1,34 +1,96 @@
 ---
 title: "Exam"
-summary: "The Exam activity holds two windows: Revision Simulator and Revision Scheduler. Both are placeholders while the optimizer library is rebuilt; neither runs a simulation or writes your library."
+summary: "The Exam activity holds the read-only Revision Simulator and the placeholder Revision Scheduler. The Simulator plans against your profile or a synthetic collection."
 status: "Active"
 date: "2026-11-30"
 ---
 
 # Exam
 
-The **Exam** activity replaces the former Revision simulator icon. Its sidebar lists two
-windows:
+The **Exam** activity's sidebar lists two windows:
 
-- **Revision Simulator** — will explore forward and backward revision scenarios against an
-  exam date.
-- **Revision Scheduler** — will turn a scenario into a dated study plan.
+- **Revision Simulator** — estimates exam-day recall and searches for a revision plan.
+- **Revision Scheduler** — will turn a plan into dated study work. It is still a
+  placeholder and does nothing yet.
 
-Selecting Exam opens the Simulator window by default. Use the sidebar buttons to switch to
-the Scheduler.
+Selecting Exam opens the Simulator by default. Use the sidebar buttons to switch windows.
+
+## Data sources
+
+The Simulator has one switch at the top of the pane:
+
+- **My profile** — reads this profile's active cards, decks, presets, retention chain, and
+  deck importance. Counts, tier statistics, time zone, study-day boundary, retention, and
+  steps start from the library and are read-only where they describe the collection.
+- **Simulator defaults** — uses the shipped FSRS2000 assumptions: 20,000 cards in a 1:3:4
+  split, 50% unseen, America/Denver, 80% retention, and the mock deck weights.
+
+Each source keeps its own edits. Switching re-seeds the form from that source; the last
+completed result stays available from **Show last completed results**. If the profile has
+no active cards or no usable preset, the pane falls back to the synthetic collection and
+says so in the result.
+
+## Forward Planning
+
+Forward Planning builds the scenario you describe and reports the exam-day forecast:
+
+- three priority tiers (A Vital, B High-Yield, C Testable) with studied and unseen counts,
+  recall targets, importance weights, and typical stability and difficulty;
+- the exam date, revision window, blackouts, daily and total caps, and time limits;
+- protection mode, new-card intake, protection timing, and the four strategies
+  (no revision, regular FSRS, regular plus optimized spare capacity, fully optimized);
+- absence allowances and the number of paired simulations;
+- the FSRS scheduling target, grade model, learning and relearning steps;
+- for the synthetic source only, two mock deck weights.
+
+The result shows the starting snapshot, a no-study projection, strategy comparison, tier
+cohorts, expected recall for cards already in study, the final outlook, and **Card
+Comparison**. Card Comparison samples cards per tier and draws each sampled card's modeled
+recall over time, with markers for the attempts the simulator scheduled.
+
+## Backward Planning
+
+Backward Planning searches for a plan that meets your recall targets. Pick one goal:
+
+- **Lowest daily cap** — the smallest workload that still meets the goals.
+- **Latest revision start** — the shortest revision window that still meets the goals.
+- **Catch-up workload** — replay regular FSRS on elapsed days except the dates you missed,
+  then measure the remaining workload.
+- **Maximum new-card intake** — the most new cards that fit the workload.
+- **Start-date and workload tradeoff** — fix either the start date or the daily cap and
+  search the other.
+
+Each goal can search automatically, compare the candidates you enter, or scan a range.
+
+In **My profile** mode the library cannot rewind cards, so backward planning only tests
+revision starts from today onward, and **catch-up** means planned future misses: the
+re-plan date and every missed date must be today or later. The pane explains this; the
+backend enforces it. Synthetic mode keeps FSRS2000's full one-to-365-day range.
+
+## Import, export, and provenance
+
+**Export settings** and **Import settings** move a scenario as JSON. **Export results**
+and **Import results** move a completed forecast or search, so a run can be kept outside
+the pane. A run records its effective inputs, snapshot fingerprint, engine version, grade
+model, seed, and whether the collection was the profile or synthetic, under **Inputs used
+for this run**.
+
+## What a run never does
+
+The Simulator is read-only. A run never writes a card, due date, review log, preset, or
+session. Long runs execute in a separate worker process; a finished job is kept briefly
+in memory, and results you want to keep should be exported.
+
+## Limits
+
+- Revision windows are 1–365 days; collections are 1–200,000 cards.
+- Very large collections, many rollouts, and policy search take minutes. Progress is shown
+  while the worker runs.
+- Profile runs use the whole library. A deck-subtree picker and a settings UI for editing
+  the shipped defaults are later slices.
 
 ## Current status
 
-Both windows are placeholders. The optimizer library was reset to a blank scaffold (ADR
-0216), so the previous synthetic simulator backend was retired. Nothing runs yet, and
-neither window reads your cards, writes a review, changes a due date, or saves a plan.
-
-The Scheduler's behaviour is still being designed. When the new library API lands, this page
-will describe the inputs, the results, and their limits.
-
-## Archived behaviour
-
-The previous Revision Simulator (three priority tiers, the profile's FSRS-6 preset, an exam
-window with off days and daily caps, four forward strategies, five backward goals, sampled
-card timelines, and 1/4/8 workers) is documented in ADR 0215 and preserved in the library's
-`archive/pre-reset-0.3.0` tag. That description is history, not current app behaviour.
+The Revision Scheduler window is a placeholder. It does not read your library or save a
+plan. The Simulator's earlier pre-reset behaviour is historical and documented in ADR 0215
+and ADR 0225.

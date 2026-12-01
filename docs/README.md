@@ -70,7 +70,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 223 accepted records, numbered 0001–0223.
+- [ADR index](decisions/README.md) — 225 accepted records, numbered 0001–0225.
 
 ## Online help
 
@@ -90,7 +90,7 @@ authority.
 - [Profiles](help/profiles.md) — A profile is a separate learner's library on this computer. Each profile has its own cards, notes, decks, review history, statistics, settings, media, and…
 - [Recycle Bin](help/recycle-bin.md) — Deleted notes and cards wait in a separate Recycle Bin panel, where they can be restored or permanently erased with their review history.
 - [Review](help/review.md) — Review is the card-by-card study screen: show the answer, rate with 1–4, undo a grade, and use the card actions menu for flags, bury, suspend, reschedule, importance, and retention.
-- [Exam](help/revision-simulator.md) — The Exam activity holds two windows: Revision Simulator and Revision Scheduler. Both are placeholders while the optimizer library is rebuilt; neither runs a simulation or writes your library.
+- [Exam](help/revision-simulator.md) — The Exam activity holds the read-only Revision Simulator and the placeholder Revision Scheduler. The Simulator plans against your profile or a synthetic collection.
 - [Settings](help/settings.md) — Settings is the program's configuration index: theme, study calendar, presets, review shortcuts, search, automation, backups, and the desktop profile.
 - [Simulation](help/simulation.md) — The Simulation panel forecasts how much reviewing your current cards will cost and compares retention choices. It is read-only: it never schedules a card,…
 - [Statistics](help/statistics.md) — Statistics is the library summary: retention, again and lapse rates, reviews logged, the next seven days, recent workload, and the interval distribution.
@@ -103,6 +103,7 @@ authority.
 
 ## Slice records
 
+- [Assistant reads the note open in the Notes editor](tasks/slices/2026-11-30-assistant-editor-note.md) — Consent-gated get_editing_note reads the saved note open in Notes, including its field names and dirty flag, and drafts an AI Inbox update confined to that note.
 - [Assistant reads the on-screen review card on demand](tasks/slices/2026-11-30-assistant-current-card.md) — The built-in assistant gains a consent-gated get_current_card read tool; Review publishes the visible card subject and the chat reads it when asked, with a lookup receipt and no stored turn context.
 - [Source field on every built-in and after the back](tasks/slices/2026-11-29-source-field-after-back.md) — Every built-in note type gains an optional source field and ends its back with the source after a blank line; the answer-only render strips it for typed answers and exports.
 - [Whole-repository audit follow-up](tasks/slices/2026-11-26-whole-repo-audit.md) — Documentation truth, confirmed correctness/security fixes, scale and performance work, statistics projections and rule version, collision-proof dev tooling, and the hosted two-account review.

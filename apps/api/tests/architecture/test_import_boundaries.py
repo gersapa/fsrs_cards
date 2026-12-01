@@ -56,8 +56,8 @@ def test_desktop_imports_alembic_lazily() -> None:
 def test_exam_optimizer_stays_inside_the_adapter() -> None:
     """The optimizer may be imported only by its app-owned adapter package.
 
-    The composition root and tests are the deliberate exceptions; R2a does not
-    wire the optimizer into any module or route yet.
+    The adapter is the single boundary described by ADR 0174; modules and routes
+    consume its neutral entry points, never ``revision_planner`` directly.
     """
     adapter = SRC / "infrastructure" / "exam_optimizer"
     violations: list[tuple[Path, str]] = []
@@ -65,8 +65,8 @@ def test_exam_optimizer_stays_inside_the_adapter() -> None:
         if path.is_relative_to(adapter):
             continue
         for module in imported_modules(path):
-            if module == "fsrs_exam_optimizer" or module.startswith(
-                "fsrs_exam_optimizer."
+            if module == "revision_planner" or module.startswith(
+                "revision_planner."
             ):
                 violations.append((path.relative_to(SRC), module))
     assert not violations, f"optimizer imports outside its adapter: {violations}"

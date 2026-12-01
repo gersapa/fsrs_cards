@@ -9,6 +9,25 @@ date: "2026-11-28"
 
 ## Current work — Review interaction and optional optimizer improvements
 
+- **2026-11-30 — Revision Simulator rebuilt on Revision Planner 0.1.0 (ADR 0225).**
+  `fsrs-exam-optimizer` ships distribution `revision-planner` / package
+  `revision_planner`; the app's dependency, lockfile, PyInstaller spec, deploy staging,
+  and import-boundary test are renamed. A read-only adapter builds either a synthetic
+  collection from the shipped FSRS2000 defaults JSON or a snapshot of the profile's own
+  cards, decks, presets, and retention chain. The job API (`/v1/revision-simulations`
+  defaults/create/poll) runs each request in a child process. The pane has a global
+  profile/synthetic switch, Forward Planning, all five Backward goals, Card Comparison
+  with a timeline chart, progress, import/export, and provenance. Profile-mode backward
+  starts are future-only and catch-up means planned future misses. No card, due date,
+  review log, or preset is written. Traceability: ADR 0225;
+  `apps/api/src/fsrs_cards_api/{infrastructure/exam_optimizer,modules/revision_simulator}/`,
+  `apps/workbench/src/{panels/revisionSimulator,charts/charts.tsx}`,
+  `packages/api-client/src/client.ts`, `apps/api/tests/{unit,integration}/exam_optimizer`,
+  `apps/workbench/tests/revisionSimulatorModel.test.ts`,
+  `e2e/revision-simulator.spec.ts`; docs `architecture/{workbench,overview}.md`,
+  `help/revision-simulator.md`, `testing.md`. Open items: Revision Scheduler contract,
+  deck-subtree picker, and a UI for editing the shipped defaults JSON.
+
 - **2026-11-30 — Assistant reads the on-screen review card on demand (ADR 0222).** The
   built-in assistant gains a consent-gated `get_current_card` read tool. Review publishes
   the visible card subject to `shell/reviewCardScope.ts`; the tool reads the rendered
@@ -18,6 +37,16 @@ date: "2026-11-28"
   `apps/workbench/src/shell/{reviewCardScope.ts,assistant.ts,AssistantChat.tsx}`,
   `panels/review/ReviewPanel.tsx`,
   `tests/{assistant.test.ts,reviewCardScope.test.ts}`, `e2e/assistant-chat.spec.ts`; docs
+  `architecture/assistant.md`, `help/assistant.md`, `testing.md`.
+
+- **2026-11-30 — Assistant reads the note open in the Notes editor (ADR 0224).** The Notes
+  panel publishes the saved note it is editing to `shell/editingNoteScope.ts`; the
+  consent-gated `get_editing_note` tool returns the note type, real field names, saved
+  fields, and a save-first dirty flag. The assistant's `propose_updates` draft is confined
+  to the open note and waits in the AI Inbox. Embedded Browser editors do not publish.
+  Traceability: ADR 0224;
+  `apps/workbench/src/{shell/editingNoteScope.ts,shell/assistant.ts,shell/AssistantChat.tsx,noteEditor/NoteEditor.tsx,panels/notes/NotesPanel.tsx}`,
+  `tests/{assistant.test.ts,editingNoteScope.test.ts}`, `e2e/assistant-chat.spec.ts`; docs
   `architecture/assistant.md`, `help/assistant.md`, `testing.md`.
 
 - **2026-11-30 — Optimizer reset and Exam activity shell (ADR 0223).**

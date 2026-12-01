@@ -3042,6 +3042,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/revision-simulations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create
+         * @description Start one revision simulation in a dedicated worker process.
+         */
+        post: operations["create_v1_revision_simulations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/revision-simulations/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Defaults
+         * @description Defaults for both the profile and the shipped synthetic collection.
+         */
+        get: operations["defaults_v1_revision_simulations_defaults_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/revision-simulations/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get
+         * @description Poll a job; a failed job still returns 200 with a sanitized error.
+         */
+        get: operations["get_v1_revision_simulations__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/session-items/{item_id}/skip": {
         parameters: {
             query?: never;
@@ -8250,6 +8310,125 @@ export interface components {
             total_reviews: number;
             /** Total Time Ms */
             total_time_ms: number;
+        };
+        /** RevisionSimulationAcceptedOut */
+        RevisionSimulationAcceptedOut: {
+            /** Job Id */
+            job_id: string;
+        };
+        /** RevisionSimulationCreate */
+        RevisionSimulationCreate: {
+            /** Request */
+            request: {
+                [key: string]: unknown;
+            };
+            /**
+             * Source
+             * @default synthetic
+             * @enum {string}
+             */
+            source: "profile" | "synthetic";
+            /**
+             * Workers
+             * @default 8
+             */
+            workers: number;
+        };
+        /** RevisionSimulationDefaultsOut */
+        RevisionSimulationDefaultsOut: {
+            /** Choices */
+            choices: {
+                [key: string]: unknown[];
+            };
+            /** Default */
+            default: {
+                [key: string]: unknown;
+            };
+            /** Default Scenario */
+            default_scenario: {
+                [key: string]: unknown;
+            };
+            /** Default Scoring Workers */
+            default_scoring_workers: number;
+            /** Observed At */
+            observed_at: string;
+            /** Profile */
+            profile: {
+                [key: string]: unknown;
+            };
+            /** Profile Available */
+            profile_available: boolean;
+            /** Profile Notice */
+            profile_notice: string | null;
+            /** Profile Summary */
+            profile_summary: {
+                [key: string]: unknown;
+            } | null;
+            /** Provenance */
+            provenance: string;
+            /** Schema Version */
+            schema_version: number;
+            /** Scoring Workers */
+            scoring_workers: number[];
+            /** Settings */
+            settings: {
+                [key: string]: unknown;
+            };
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "profile" | "synthetic";
+            /** Synthetic */
+            synthetic: {
+                [key: string]: unknown;
+            };
+        };
+        /** RevisionSimulationErrorOut */
+        RevisionSimulationErrorOut: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** RevisionSimulationJobOut */
+        RevisionSimulationJobOut: {
+            /** Completed */
+            completed: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            error?: components["schemas"]["RevisionSimulationErrorOut"] | null;
+            /** Job Id */
+            job_id: string;
+            /** Message */
+            message: string;
+            /** Phase */
+            phase: string;
+            /** Progress */
+            progress: number | null;
+            /** Result */
+            result?: {
+                [key: string]: unknown;
+            } | null;
+            /** Source */
+            source: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "succeeded" | "failed";
+            /** Total */
+            total: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Workers */
+            workers: number;
         };
         /**
          * RsdScopeSchema
@@ -15761,6 +15940,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UndoReviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_v1_revision_simulations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionSimulationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionSimulationAcceptedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    defaults_v1_revision_simulations_defaults_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionSimulationDefaultsOut"];
+                };
+            };
+        };
+    };
+    get_v1_revision_simulations__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionSimulationJobOut"];
                 };
             };
             /** @description Validation Error */

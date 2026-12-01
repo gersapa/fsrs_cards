@@ -590,6 +590,14 @@ def _run_profile_admin(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     multiprocessing.freeze_support()
+    effective = list(sys.argv[1:] if argv is None else argv)
+    if effective[:1] == ["--revision-job"]:
+        # The frozen build reuses this entry point for the simulation worker.
+        from fsrs_cards_api.infrastructure.exam_optimizer.worker import (
+            main as revision_job_main,
+        )
+
+        return revision_job_main(effective[1:])
     parser = argparse.ArgumentParser(prog="fsrs-cards-api")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=0)

@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0223."
+summary: "Index of every architecture decision record, numbered 0001–0225."
 status: "Active"
 date: "2026-11-30"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 223 accepted records, numbered 0001–0223; this page indexes every ADR.
+- **Status:** 225 accepted records, numbered 0001–0225; this page indexes every ADR.
 - **Date:** 2026-11-30
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -241,6 +241,8 @@ authority for its decision, status, and supersession history.
 | 0221 | [Browser hover preview shows the answer side with a configurable delay](0221-browser-hover-preview-answer-side.md) |
 | 0222 | [Assistant reads the on-screen review card on demand](0222-assistant-current-card-tool.md) |
 | 0223 | [Reset the optimizer and add the Exam activity shell](0223-exam-activity-and-scheduler-shell.md) |
+| 0224 | [Assistant reads the open note in the Notes editor on demand](0224-assistant-editor-note-tool.md) |
+| 0225 | [Revision Simulator on Revision Planner 0.1.0](0225-revision-simulator-profile-and-synthetic.md) |
 
 ## Adding a decision
 

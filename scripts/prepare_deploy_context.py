@@ -1,9 +1,8 @@
 """Stage a build context for the hosted Docker image.
 
-The image needs this repository plus its read-only fsrs-full and
-fsrs-exam-optimizer siblings. Docker cannot copy files outside the build context,
-so this script copies all three and rewrites their path dependencies into the
-staged tree.
+The image needs this repository plus its read-only fsrs-full and revision-planner
+siblings. Docker cannot copy files outside the build context, so this script copies
+all three and rewrites their path dependencies into the staged tree.
 """
 
 from __future__ import annotations
@@ -78,8 +77,8 @@ def main() -> int:
         text,
     )
     text = re.sub(
-        r'fsrs-exam-optimizer = \{ path = "[^"]+", editable = true \}',
-        'fsrs-exam-optimizer = { path = "../../deps/fsrs-exam-optimizer", editable = true }',
+        r'revision-planner = \{ path = "[^"]+", editable = true \}',
+        'revision-planner = { path = "../../deps/fsrs-exam-optimizer", editable = true }',
         text,
     )
     pyproject.write_text(text, encoding="utf-8")

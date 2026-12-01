@@ -289,3 +289,27 @@
     height: 7px;
   }
 }
+
+.lineFrame {
+  width: 100%;
+  min-width: 0;
+}
+
+.lineChart {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.lineGrid {
+  stroke: var(--border);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.lineAxis {
+  fill: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}

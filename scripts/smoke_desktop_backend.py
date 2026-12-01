@@ -113,6 +113,49 @@ def wait_for_ready(child: subprocess.Popen[str], timeout: float) -> int:
     raise RuntimeError(f"backend did not become ready within {timeout}s")
 
 
+def check_revision_simulator(base: str, token: str) -> None:
+    """Run one tiny synthetic job through the frozen worker entry point."""
+    status, body = request(f"{base}/v1/revision-simulations/defaults", token)
+    assert status == 200, (status, body)
+    defaults = json.loads(body)
+    assert defaults["schema_version"] == 1, defaults
+    config = dict(defaults["synthetic"])
+    config.update(
+        collection_size=24,
+        days=2,
+        cap=50,
+        strategies=["regular_fsrs"],
+        scoring_workers=1,
+        rollouts=1,
+        seed=7,
+    )
+    tiers = [dict(tier) for tier in config["tiers"]]
+    for tier, size in zip(tiers, (4, 8, 12), strict=True):
+        tier["size"] = size
+        tier["unseen_count"] = 0
+    config["tiers"] = tiers
+    status, body = post_json(
+        f"{base}/v1/revision-simulations",
+        {"source": "synthetic", "request": config, "workers": 1},
+        token,
+    )
+    assert status == 202, (status, body)
+    job_id = json.loads(body)["job_id"]
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline:
+        status, body = request(f"{base}/v1/revision-simulations/{job_id}", token)
+        assert status == 200, (status, body)
+        job = json.loads(body)
+        if job["status"] == "succeeded":
+            assert job["result"]["source"] == "synthetic", job
+            assert "regular_fsrs" in job["result"]["results"], job
+            return
+        if job["status"] == "failed":
+            raise AssertionError(job.get("error"))
+        time.sleep(0.25)
+    raise AssertionError("revision simulator job did not finish")
+
+
 def main() -> int:
     if not EXE.is_file():
         raise SystemExit(f"missing backend executable: {EXE} (run desktop:backend:build)")
@@ -195,6 +238,8 @@ def main() -> int:
                     assert search["items"] == [], search
                     assert search["total"] == 0, search
 
+                check_revision_simulator(base, TOKEN)
+
                 status, body = request(f"{base}/v1/maintenance/backups", TOKEN)
                 assert status == 200, (status, body)
                 assert json.loads(body)["supported"] is True
@@ -206,6 +251,8 @@ def main() -> int:
                 )
                 assert status == 201, (status, body)
                 backup_name = json.loads(body)["name"]
+                check_revision_simulator(base, TOKEN)
+
                 status, body = request(f"{base}/v1/maintenance/backups", TOKEN)
                 assert status == 200, (status, body)
                 names = {

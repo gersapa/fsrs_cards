@@ -1,0 +1,216 @@
+import type { RevisionSimulationDefaultsOut } from "@fsrs-cards/api-client";
+import { describe, expect, it } from "vitest";
+
+import {
+  buildRequest,
+  defaultForm,
+  formFromConfig,
+  formatNumber,
+  formatPercent,
+  parseResultImport,
+  parseSettingsImport,
+  redistributeTiers,
+  reverseRequest,
+  tierSplit,
+} from "../src/panels/revisionSimulator/revisionSimulatorModel";
+
+function defaults(): RevisionSimulationDefaultsOut {
+  return {
+    schema_version: 1,
+    provenance: "FSRS2000",
+    settings: {
+      default_unseen_percent: 50,
+      scenario: {},
+      tiers: {},
+      backward: {},
+    },
+    default: {},
+    default_scenario: {},
+    choices: {},
+    synthetic: {
+      collection_size: 20000,
+      exam: "2027-10-14T08:30",
+      zone: "America/Denver",
+      days: 10,
+      cap: 200,
+      total: 0,
+      minutes: 0,
+      duration: 12,
+      blackout: 0,
+      sunday: false,
+      dates: "",
+      overrides: "",
+      mode: "protect_ab_maximize_c",
+      admit: "optimizer_decides",
+      new_cap: 0,
+      regular_new: 50,
+      protection_timing: "planner",
+      timing_search: "soo",
+      reserve: 100,
+      strategies: ["no_reviews", "regular_fsrs", "fsrs_plus_optimized", "fully_optimized"],
+      missed_mode: "days",
+      missed: 0,
+      missed_percent: 0,
+      pattern: "both",
+      rollouts: 1,
+      required_success: 100,
+      scoring_workers: 8,
+      seed: 194,
+      vital_relearning_after: 0,
+      high_yield_relearning_after: 0,
+      recall_at: "",
+      retention: 80,
+      model: "profile",
+      learning: "10m, 2h",
+      relearning: "10m",
+      branch_one: 5,
+      branch_two: 5,
+      tiers: [
+        { size: 1250, unseen_count: 1250, floor: 95, weight: 9, stability: 135, difficulty: 5, new_goal: 0, coverage: 0, extra: false },
+        { size: 3750, unseen_count: 3750, floor: 85, weight: 5, stability: 120, difficulty: 5, new_goal: 0, coverage: 0, extra: false },
+        { size: 5000, unseen_count: 5000, floor: null, weight: 2, stability: 105, difficulty: 5, new_goal: 0, coverage: 0, extra: true },
+      ],
+    },
+    profile: {
+      collection_size: 24,
+      exam: "2026-12-30T08:30",
+      zone: "Europe/Lisbon",
+      day_start_hour: 5,
+      retention: 90,
+      tiers: [
+        { size: 4, unseen_count: 2, floor: 95, weight: 9, stability: 40, difficulty: 4, new_goal: 0, coverage: 0, extra: false },
+        { size: 8, unseen_count: 2, floor: 85, weight: 5, stability: 35, difficulty: 5, new_goal: 0, coverage: 0, extra: false },
+        { size: 6, unseen_count: 2, floor: null, weight: 2, stability: 30, difficulty: 6, new_goal: 0, coverage: 0, extra: true },
+      ],
+    },
+    profile_available: true,
+    profile_notice: null,
+    profile_summary: null,
+    scoring_workers: [1, 4, 8],
+    default_scoring_workers: 8,
+    source: "profile",
+    observed_at: "2026-11-30T12:00:00+00:00",
+  };
+}
+
+describe("revision simulator model", () => {
+  it("seeds the synthetic form from the shipped FSRS2000 defaults", () => {
+    const form = defaultForm(defaults(), "synthetic");
+
+    expect(form.collection_size).toBe(20000);
+    expect(form.zone).toBe("America/Denver");
+    expect(form.strategies).toHaveLength(4);
+    expect(form.tiers[2].floor).toBeNull();
+    expect(form.workers).toBe(8);
+  });
+
+  it("seeds the profile form from derived library values", () => {
+    const form = defaultForm(defaults(), "profile");
+
+    expect(form.collection_size).toBe(24);
+    expect(form.zone).toBe("Europe/Lisbon");
+    expect(form.retention).toBe(90);
+    expect(form.tiers[0].size).toBe(4);
+    expect(form.tiers[1].unseen_count).toBe(2);
+  });
+
+  it("builds a forward request with the FSRS2000 key names", () => {
+    const form = defaultForm(defaults(), "synthetic");
+    const request = buildRequest(form, "forward");
+
+    expect(request.collection_size).toBe(20000);
+    expect(request.tiers).toHaveLength(3);
+    expect(request.strategies).toContain("fully_optimized");
+    expect(request.reverse).toBeUndefined();
+    expect((request.tiers[0] as Record<string, unknown>).unseen_count).toBe(1250);
+  });
+
+  it("rejects a tier total that does not match the collection", () => {
+    const form = defaultForm(defaults(), "synthetic");
+    form.tiers[0].size += 1;
+
+    expect(() => buildRequest(form, "forward")).toThrow(/must add to/);
+  });
+
+  it("builds each backward goal", () => {
+    const form = defaultForm(defaults(), "synthetic");
+    form.reverse.goal = "workload";
+    form.reverse.workload_search = "manual";
+    form.reverse.daily_caps = "100, 200";
+    expect(reverseRequest(form).daily_caps).toEqual([100, 200]);
+
+    form.reverse.goal = "start";
+    form.reverse.start_search = "manual";
+    form.reverse.days_before_exam = "2 4 6";
+    expect(reverseRequest(form).days_before_exam).toEqual([2, 4, 6]);
+
+    form.reverse.goal = "catch_up";
+    form.reverse.as_of = "2026-12-05";
+    form.reverse.missed_dates = "2026-12-02";
+    expect(reverseRequest(form).missed_dates).toEqual(["2026-12-02"]);
+
+    form.reverse.goal = "intake";
+    form.reverse.intake_search = "full_scan";
+    form.reverse.intake_min = 0;
+    form.reverse.intake_max = 50;
+    expect(reverseRequest(form).intake_max).toBe(50);
+
+    form.reverse.goal = "frontier";
+    form.reverse.frontier_mode = "fixed_start";
+    form.reverse.frontier_date = "2026-12-01";
+    expect(reverseRequest(form).frontier_date).toBe("2026-12-01");
+  });
+
+  it("rejects malformed candidate lists", () => {
+    const form = defaultForm(defaults(), "synthetic");
+    form.reverse.goal = "workload";
+    form.reverse.workload_search = "manual";
+    form.reverse.daily_caps = "100, x";
+
+    expect(() => reverseRequest(form)).toThrow(/whole numbers/);
+  });
+
+  it("splits a collection one-three-four with half-even unseen rounding", () => {
+    expect(tierSplit(20000, 50)).toEqual([
+      { size: 1250, unseen_count: 1250 },
+      { size: 3750, unseen_count: 3750 },
+      { size: 5000, unseen_count: 5000 },
+    ]);
+    const form = redistributeTiers(defaultForm(defaults(), "synthetic"), 50);
+    expect(form.tiers.reduce((sum, tier) => sum + tier.size + tier.unseen_count, 0)).toBe(20000);
+  });
+
+  it("formats numbers and shares", () => {
+    expect(formatNumber(1234.56)).toBe("1,234.6");
+    expect(formatPercent(0.9512)).toBe("95.120%");
+  });
+
+  it("validates imported settings and results", () => {
+    const form = defaultForm(defaults(), "synthetic");
+    const exported = buildRequest(form, "forward");
+    expect(parseSettingsImport(JSON.stringify(exported)).tiers).toHaveLength(3);
+    expect(() => parseSettingsImport(JSON.stringify({ tiers: [] }))).toThrow(
+      /Invalid settings file/,
+    );
+
+    const forward = {
+      config: exported,
+      study_days: ["2026-12-08"],
+      results: { regular_fsrs: { forecasts: [] } },
+    };
+    expect(parseResultImport(JSON.stringify(forward))).toMatchObject({
+      study_days: ["2026-12-08"],
+    });
+    const reverse = { config: exported, goal: "workload", searches: [{ points: [] }] };
+    expect(parseResultImport(JSON.stringify(reverse))).toMatchObject({ goal: "workload" });
+    expect(() => parseResultImport(JSON.stringify({}))).toThrow(/results JSON/);
+  });
+
+  it("reads a stored config back into a form", () => {
+    const form = formFromConfig(
+      { ...defaults().synthetic, reverse: { goal: "start" } },
+      "synthetic",
+    );
+    expect(form.reverse.goal).toBe("start");
+  });
+});
