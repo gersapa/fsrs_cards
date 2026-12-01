@@ -197,14 +197,6 @@ export type GraphicsStatsOut = Schemas["GraphicsStatsOut"];
 export type OverviewStatsOut = Schemas["OverviewStatsOut"];
 export type SimulationForecastRequest = Schemas["SimulationForecastRequest"];
 export type SimulationForecastOut = Schemas["SimulationForecastOut"];
-export type RevisionSimulationAcceptedOut =
-  Schemas["RevisionSimulationAcceptedOut"];
-export type RevisionSimulationJobOut = Schemas["RevisionSimulationJobOut"];
-export type RevisionSimulationDefaultsOut =
-  Schemas["RevisionSimulationDefaultsOut"];
-/** The synthetic revision request is validated by the backend against the
- * library contract; the workbench keeps its own typed builder. */
-export type RevisionSimulationRequest = Record<string, unknown>;
 export type SimulationRetentionRequest = Schemas["SimulationRetentionRequest"];
 export type SimulationRetentionOut = Schemas["SimulationRetentionOut"];
 export type PresentationOut = Schemas["PresentationOut"];
@@ -759,13 +751,6 @@ export interface FsrsCardsClient {
   simulationRetention(
     body: SimulationRetentionRequest,
   ): Promise<SimulationRetentionOut>;
-
-  createRevisionSimulation(
-    body: RevisionSimulationRequest,
-    workers?: number,
-  ): Promise<RevisionSimulationAcceptedOut>;
-  getRevisionSimulation(jobId: string): Promise<RevisionSimulationJobOut>;
-  getRevisionSimulationDefaults(): Promise<RevisionSimulationDefaultsOut>;
 
   servePresentation(body: ServePresentation): Promise<PresentationOut>;
   getPresentation(presentationId: string): Promise<PresentationOut>;
@@ -1780,16 +1765,6 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         "/v1/simulation/retention",
         jsonBody("POST", body),
       ),
-
-    createRevisionSimulation: (body, workers = 8) =>
-      call<RevisionSimulationAcceptedOut>(
-        `/v1/revision-simulations?workers=${workers}`,
-        jsonBody("POST", body),
-      ),
-    getRevisionSimulation: (jobId) =>
-      call<RevisionSimulationJobOut>(`/v1/revision-simulations/${jobId}`),
-    getRevisionSimulationDefaults: () =>
-      call<RevisionSimulationDefaultsOut>("/v1/revision-simulations/defaults"),
 
     servePresentation: (body) =>
       call<PresentationOut>("/v1/presentations", jsonBody("POST", body)),

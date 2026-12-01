@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const LAYOUT_VERSION = 11 as const;
+export const LAYOUT_VERSION = 12 as const;
 
 export const DEFAULT_SIDEBAR_WIDTH = 310;
 export const DEFAULT_SECONDARY_SIDEBAR_WIDTH = 280;
@@ -59,7 +59,7 @@ export const ACTIVITY_IDS = [
   "statistics",
   "graphics",
   "simulation",
-  "revisionSimulator",
+  "exam",
   "noteTypes",
   "recycleBin",
 ] as const;
@@ -155,6 +155,10 @@ const simulationPanelConfigSchema = z.strictObject({
 
 const revisionSimulatorPanelConfigSchema = z.strictObject({
   kind: z.literal("revision-simulator").optional(),
+});
+
+const revisionSchedulerPanelConfigSchema = z.strictObject({
+  kind: z.literal("revision-scheduler").optional(),
 });
 
 const recycleBinPanelConfigSchema = z.strictObject({
@@ -275,6 +279,11 @@ export const panelInstanceSchema = z.discriminatedUnion("type", [
     ...panelBase,
     type: z.literal("revision-simulator"),
     config: revisionSimulatorPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("revision-scheduler"),
+    config: revisionSchedulerPanelConfigSchema,
   }),
   z.strictObject({
     ...panelBase,

@@ -20,6 +20,18 @@ date: "2026-11-28"
   `tests/{assistant.test.ts,reviewCardScope.test.ts}`, `e2e/assistant-chat.spec.ts`; docs
   `architecture/assistant.md`, `help/assistant.md`, `testing.md`.
 
+- **2026-11-30 — Optimizer reset and Exam activity shell (ADR 0223).**
+  `fsrs-exam-optimizer` is reset to a blank scaffold; 0.3.0 is archived at
+  `archive/pre-reset-0.3.0`. The app retires the live revision-simulation backend (module,
+  adapter, desktop job dispatch, routes, client types) and replaces the `revisionSimulator`
+  rail activity with `exam`, whose sidebar lists the Revision Simulator and Revision
+  Scheduler windows. Both panels are shell-only placeholders; layout v11 → v12 renames the
+  activity. Traceability: ADR 0223;
+  `apps/workbench/src/{shell/activities.ts,shell/ActivityBar.tsx,shell/ContextualSidebar.tsx,shell/layout/{schema,migrate}.ts,panels/revisionScheduler/}`,
+  `e2e/exam.spec.ts`, `docs/help/revision-simulator.md`.
+  Open items: design the Scheduler contract; rebuild the library API and rewire both windows;
+  update the app's optimizer pin and add back contract tests.
+
 - **2026-11-29 — Revision Simulator replaces the Exam planner (ADR 0215, schema 63).**
   `fsrs-exam-optimizer` 0.3.0 is synthetic-only, so the real-library planner, `Exam
   optimized` sessions, live replan, rollover, the optimizer settings, and the stored

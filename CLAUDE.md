@@ -50,8 +50,9 @@ routing row instead.
 - Submit reviews only through `ReviewService`. Never reimplement FSRS math, import
   `fsrs_core._native` or py-fsrs, use `Card.to_dict`/`from_dict`, call
   `Scheduler.reschedule_card`, or bump versions by hand.
-- `fsrs_exam_optimizer` may be imported only from `infrastructure/exam_optimizer/`. The
-  adapter is read-only; a Revision Simulator run never writes cards, `due`, or review logs.
+- `fsrs_exam_optimizer` is not imported by the app today: the library was reset to a blank
+  scaffold (ADR 0223). When reintroduced, import it only from `infrastructure/exam_optimizer/`,
+  and keep every forecast read-only: never write cards, `due`, or review logs.
 - Store UTC instants plus the stored `study_day`; never re-derive timezone or day-start
   rules in SQL or the frontend.
 - Review logs are append-only. One UnitOfWork per review; card and log commit atomically;

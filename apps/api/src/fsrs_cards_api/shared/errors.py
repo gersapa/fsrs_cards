@@ -124,13 +124,6 @@ from fsrs_cards_api.modules.reviews.errors import (
     ReviewUndoSessionClosed,
     ReviewUndoUnavailable,
 )
-from fsrs_cards_api.modules.revision_simulator.errors import (
-    RevisionJobActive,
-    RevisionJobNotFound,
-    RevisionSimulationRequestInvalid,
-    RevisionSimulatorError,
-    RevisionSimulatorUnavailable,
-)
 from fsrs_cards_api.modules.sessions.errors import (
     EmptyAheadHorizon,
     EmptySessionScope,
@@ -286,11 +279,6 @@ def install_error_handlers(app: FastAPI) -> None:
         (ReviewUndoConflict, 409, "review_undo_conflict"),
         (ReviewUndoSessionClosed, 409, "review_undo_session_closed"),
         (ReviewUndoError, 409, "review_undo_error"),
-        (RevisionJobNotFound, 404, "revision_job_not_found"),
-        (RevisionJobActive, 409, "revision_job_active"),
-        (RevisionSimulationRequestInvalid, 422, "revision_request_invalid"),
-        (RevisionSimulatorUnavailable, 503, "revision_simulator_unavailable"),
-        (RevisionSimulatorError, 500, "revision_simulator_error"),
         (LibraryNotEmpty, 409, "library_not_empty"),
         (UnsupportedFormatVersion, 422, "unsupported_format_version"),
         (UnsupportedContainerVersion, 422, "unsupported_container_version"),

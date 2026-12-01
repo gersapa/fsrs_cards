@@ -287,6 +287,22 @@ export function migrateLayout(raw: unknown): Layout | null {
     };
   }
 
+  if (candidate.version === 11) {
+    const shell = candidate.shell;
+    if (typeof shell !== "object" || shell === null) {
+      return null;
+    }
+    const activity = (shell as { activity?: unknown }).activity;
+    candidate = {
+      ...candidate,
+      version: 12,
+      shell: {
+        ...(shell as Record<string, unknown>),
+        activity: activity === "revisionSimulator" ? "exam" : activity,
+      },
+    };
+  }
+
   const result = layoutSchema.safeParse(candidate);
   if (!result.success) {
     return null;

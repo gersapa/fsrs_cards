@@ -400,8 +400,9 @@ NoteType ─► Note ─────────────► Card (card_defin
 17. Ahead/filtered logs are excluded from normal daily allowances at the claim level, but
     remain real logs for replay, statistics, and capacity.
 18. Randomization changes order only; it never changes the selected set.
-19. Exam planning is a read-only synthetic simulation. A Revision Simulator run stores no
-    plan, reads no cards, and never writes cards, `due`, or review logs.
+19. Exam planning is read-only. The retired Revision Simulator stored no plan, read no cards,
+    and never wrote cards, `due`, or review logs (ADR 0215); the current Exam windows are
+    placeholders with no backend (ADR 0223).
 20. Weighted-review weights are integer tenths; allocation never exceeds per-preset due
     allowances and redistributes only after deck/preset caps.
 21. Shared built-in note types never change per profile: the first field edit copies the

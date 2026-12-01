@@ -87,8 +87,10 @@ All decisions support these objectives:
   scope until a separate decision.
 - `fsrs-full` (import package `fsrs_core`) is the authoritative FSRS-6 scheduler and
   parameter optimizer. It may not be modified from this repository or reimplemented here.
-  The Revision Simulator uses `fsrs-exam-optimizer` 0.3.0 through a read-only adapter; its
-  synthetic forecasts never write cards, `due`, or review logs.
+  `fsrs-exam-optimizer` was reset to a blank scaffold (ADR 0223); the app no longer
+  imports it and exposes an Exam activity with placeholder Simulator/Scheduler windows.
+  When it is reintroduced, forecasts must remain read-only and never write cards, `due`, or
+  review logs.
 - `learning-app` is an unrelated sibling. Never import or copy it; only proven patterns may
   be reused.
 
@@ -383,9 +385,9 @@ not in a checked-in file. The frozen desktop backend must be rebuilt so its `_na
 extension includes the current native functions.
 
 CI and E2E use `fsrs-exam-optimizer` commit
-`80b88760b9980dd045d496a6245185c92ba3febc` (0.3.0). To update the pin, change the default
-`fsrs_exam_optimizer_ref` in `.github/actions/checkout-siblings/action.yml` and rerun the
-backend and E2E checks.
+`d01c61436e49cd7f6519f01a92d3e10f47a842c6` (blank 0.1.0 scaffold; ADR 0223). To update the
+pin, change the default `fsrs_exam_optimizer_ref` in
+`.github/actions/checkout-siblings/action.yml` and rerun the backend and E2E checks.
 
 The app's own floor in `apps/api/pyproject.toml` matches the optimizer:
 `fsrs-full>=0.4.1,<0.5`. `apps/api/uv.lock` resolves 0.4.1. Move the lockfile and the

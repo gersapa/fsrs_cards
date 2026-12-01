@@ -21,8 +21,9 @@ deck.
 ## Study Mode
 
 The label above the deck tree is **SRS optimized**: every queue follows the
-FSRS due schedule and the normal preset limits. Exam planning is a separate,
-read-only simulation on the [Revision simulator](revision-simulator.md).
+FSRS due schedule and the normal preset limits. Exam planning is a separate
+[Exam](revision-simulator.md) activity; its windows are placeholders while the optimizer is
+rebuilt.
 
 ## Deck table
 

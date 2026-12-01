@@ -70,7 +70,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 222 accepted records, numbered 0001–0222.
+- [ADR index](decisions/README.md) — 223 accepted records, numbered 0001–0223.
 
 ## Online help
 
@@ -90,7 +90,7 @@ authority.
 - [Profiles](help/profiles.md) — A profile is a separate learner's library on this computer. Each profile has its own cards, notes, decks, review history, statistics, settings, media, and…
 - [Recycle Bin](help/recycle-bin.md) — Deleted notes and cards wait in a separate Recycle Bin panel, where they can be restored or permanently erased with their review history.
 - [Review](help/review.md) — Review is the card-by-card study screen: show the answer, rate with 1–4, undo a grade, and use the card actions menu for flags, bury, suspend, reschedule, importance, and retention.
-- [Revision simulator](help/revision-simulator.md) — The Revision simulator runs a synthetic exam-revision plan and shows simulated exam-day recall, card traces, and backward-search candidates. It is read-only and never touches your library.
+- [Exam](help/revision-simulator.md) — The Exam activity holds two windows: Revision Simulator and Revision Scheduler. Both are placeholders while the optimizer library is rebuilt; neither runs a simulation or writes your library.
 - [Settings](help/settings.md) — Settings is the program's configuration index: theme, study calendar, presets, review shortcuts, search, automation, backups, and the desktop profile.
 - [Simulation](help/simulation.md) — The Simulation panel forecasts how much reviewing your current cards will cost and compares retention choices. It is read-only: it never schedules a card,…
 - [Statistics](help/statistics.md) — Statistics is the library summary: retention, again and lapse rates, reviews logged, the next seven days, recent workload, and the interval distribution.

@@ -43,9 +43,9 @@ const ACTIVITIES: Array<{ id: ActivityId; label: string; path: string }> = [
     path: "M4 20V4m0 16h16M7 15l3-4 3 3 4-6m0 0h-3m3 0v3",
   },
   {
-    id: "revisionSimulator",
-    label: "Revision simulator",
-    path: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm3 8h3v3H8v-3Z",
+    id: "exam",
+    label: "Exam",
+    path: "M3 9.5 12 5l9 4.5-9 4.5-9-4.5Zm3 2.8V16c2.1 1.2 3.9 1.8 6 1.8s3.9-.6 6-1.8v-3.7M21 9.5V15",
   },
   {
     id: "recycleBin",

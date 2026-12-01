@@ -115,7 +115,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
-| Revision simulator | Read-only synthetic revision planner: three priority tiers, the profile FSRS-6 preset, an exam window with an off-day calendar, forward strategy comparison (no reviews, regular FSRS, hybrid, fully optimized), a backward search over daily caps/days/new-card caps, exam-day recall projections, sampled per-card timelines, provenance, settings/result import and export, and a 1/4/8 worker setting (one worker in the desktop build); never reads cards or writes scheduling state (ADR 0215) | implemented |
+| Exam | Rail activity with two windows, **Revision Simulator** and **Revision Scheduler**. Both are placeholder panes in this slice; the previous live simulator backend was retired when the optimizer library was reset (ADR 0223) | shell only |
 | Settings | category navigation, color themes, study days, presets, daily limits, importance labels, randomization defaults, capture shortcuts, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Media Library tag-suggestion controls, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
 | Import / Export | One file-first Import surface for auto-detected Tab/Pipe-delimited text, collection `.fsz`, deck `.fszd`, split sets, and UWorld `.fszc` v2, with preflight, destination, options, shared positional mapping, comma tag lists with quoting, source fill, staged atomic set import, progress/cancel, and a unified New/Updated/Skipped/Failed report with full-log download and Show in Browser; one five-format Export surface (`.fsz`, `.fszd`, notes table, cards table, `.fszc`) with a shared scope, format-specific options, live summary, save/progress/cancel, and a result banner | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
@@ -146,8 +146,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   title, the error message, and **Retry** inside that pane instead of blanking the whole
   workbench.
 - Activities: Home, Browse, Decks, Note types, Review, Statistics, Graphics
-  statistics, Simulation, Revision simulator. Activity icons only select or collapse/expand the contextual
-  sidebar; they never open or replace a middle pane. Each activity sidebar has an
+  statistics, Simulation, Exam. Activity icons only select or collapse/expand the contextual
+  sidebar; they never open or replace a middle pane, except Exam, which opens its
+  Simulator window by default. Each activity sidebar has an
   explicit **Open <panel> panel** action (Decks puts **Open Overview panel** in its `⋯`
   menu). The Note types activity's action opens the `note-types` panel: a filterable
   note-type list with a
@@ -1356,8 +1357,9 @@ payloads carry IDs; panels fetch through their services.
 
 - Activity bar: 44px icon rail with accessible labels, `aria-current`, `aria-expanded`,
   and keyboard focus. It has Home, Browse, Decks, Review, Statistics, Graphics statistics,
-  Note types, Simulation, and Revision simulator. Clicking an icon only selects/switches the contextual sidebar
-  or, when it is already active, collapses/expands that sidebar. It never opens, focuses,
+  Note types, Simulation, and Exam. Clicking an icon only selects/switches the contextual sidebar
+  or, when it is already active, collapses/expands that sidebar. Exam is the one exception:
+  selecting it opens the Simulator window by default. Otherwise an icon never opens, focuses,
   replaces, or re-scopes a middle pane; scope changes stay on explicit controls such as
   **All decks**, overview **← All Decks**, and review setup. The active icon keeps
   `aria-current="page"` and its accent highlight while the sidebar is collapsed, with

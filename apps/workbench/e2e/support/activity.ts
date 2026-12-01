@@ -5,7 +5,8 @@ import { dismissReviewSummary } from "./review";
 /**
  * Selects an activity without accidentally collapsing its sidebar when it is
  * already active. Activity icons only manage the sidebar; they never open the
- * activity's middle pane.
+ * activity's middle pane. Exam is the exception: selecting it opens the
+ * Simulator window unless an Exam window is already active.
  */
 export async function selectActivity(page: Page, label: string): Promise<void> {
   const bar = page.getByTestId("activity-bar");
@@ -47,6 +48,18 @@ export async function openActivityPanel(
   if (panelTitle === "Review" && !options.keepSummary) {
     await dismissReviewSummary(page);
   }
+}
+
+/** Clicks one of the Exam sidebar's two window buttons. */
+export async function openExamWindow(
+  page: Page,
+  label: "Revision Simulator" | "Revision Scheduler",
+): Promise<void> {
+  const type =
+    label === "Revision Simulator"
+      ? "revision-simulator"
+      : "revision-scheduler";
+  await page.getByTestId(`exam-window-${type}`).click();
 }
 
 /** Opens Overview from the Decks sidebar's ⋯ menu without changing its scope. */
