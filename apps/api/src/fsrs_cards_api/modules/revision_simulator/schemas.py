@@ -41,6 +41,21 @@ class RevisionSimulationJobOut(BaseModel):
     error: RevisionSimulationErrorOut | None = None
 
 
+class RevisionSimulationDefaultSave(BaseModel):
+    request: dict[str, Any]
+
+
+class RevisionSimulationSavedSourceOut(BaseModel):
+    configured: bool
+    applied: bool
+    updated_at: str | None
+
+
+class RevisionSimulationSavedOut(BaseModel):
+    profile: RevisionSimulationSavedSourceOut
+    synthetic: RevisionSimulationSavedSourceOut
+
+
 class RevisionSimulationDefaultsOut(BaseModel):
     schema_version: int
     provenance: str
@@ -57,12 +72,17 @@ class RevisionSimulationDefaultsOut(BaseModel):
     default_scoring_workers: int
     source: Literal["profile", "synthetic"]
     observed_at: str
+    saved: RevisionSimulationSavedOut
+    saved_notice: str | None
 
 
 __all__ = [
     "RevisionSimulationAcceptedOut",
     "RevisionSimulationCreate",
+    "RevisionSimulationDefaultSave",
     "RevisionSimulationDefaultsOut",
     "RevisionSimulationErrorOut",
     "RevisionSimulationJobOut",
+    "RevisionSimulationSavedOut",
+    "RevisionSimulationSavedSourceOut",
 ]

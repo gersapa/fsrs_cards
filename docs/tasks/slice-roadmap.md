@@ -9,6 +9,25 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, and optimizer follow-ups
 
+- **2026-12-01 — Revision Simulator saved defaults (ADR 0226).** The pane gains **Save as
+  default** and **Clear saved default**. The backend stores one normalized scenario per
+  user and data source in `revision_simulator_defaults` (schema 64) and folds it into
+  `GET /defaults`: a profile saved default supplies only editable values while collection
+  counts, tier statistics, collection size, and the study-day boundary stay live, and a
+  synthetic saved default replaces the shipped scenario. Reset returns to the saved
+  default; unsupported or stale rows are ignored with a notice. Browser drafts remain the
+  fallback when nothing is saved. No card, due date, review log, preset, session, or plan
+  is written. Traceability: ADR 0226;
+  `apps/api/src/fsrs_cards_api/{infrastructure/exam_optimizer,infrastructure/content,modules/revision_simulator}/`,
+  `apps/api/migrations/versions/0066_revision_simulator_defaults.py`,
+  `apps/workbench/src/panels/revisionSimulator/`,
+  `packages/api-client/src/client.ts`,
+  `apps/api/tests/{unit/exam_optimizer,integration/revision_simulator}/`,
+  `apps/workbench/tests/revisionSimulatorModel.test.ts`,
+  `e2e/revision-simulator.spec.ts`; docs `architecture/{database,overview}.md`,
+  `help/revision-simulator.md`. Open items: Revision Scheduler contract, deck-subtree
+  picker, and the settings editor for the shipped defaults JSON.
+
 - **2026-11-30 — Revision Simulator rebuilt on Revision Planner 0.1.0 (ADR 0225).**
   `fsrs-exam-optimizer` ships distribution `revision-planner` / package
   `revision_planner`; the app's dependency, lockfile, PyInstaller spec, deploy staging,

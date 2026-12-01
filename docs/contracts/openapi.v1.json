@@ -13500,6 +13500,20 @@
         "title": "RevisionSimulationCreate",
         "type": "object"
       },
+      "RevisionSimulationDefaultSave": {
+        "properties": {
+          "request": {
+            "additionalProperties": true,
+            "title": "Request",
+            "type": "object"
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "title": "RevisionSimulationDefaultSave",
+        "type": "object"
+      },
       "RevisionSimulationDefaultsOut": {
         "properties": {
           "choices": {
@@ -13564,6 +13578,20 @@
             "title": "Provenance",
             "type": "string"
           },
+          "saved": {
+            "$ref": "#/components/schemas/RevisionSimulationSavedOut"
+          },
+          "saved_notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Notice"
+          },
           "schema_version": {
             "title": "Schema Version",
             "type": "integer"
@@ -13609,7 +13637,9 @@
           "scoring_workers",
           "default_scoring_workers",
           "source",
-          "observed_at"
+          "observed_at",
+          "saved",
+          "saved_notice"
         ],
         "title": "RevisionSimulationDefaultsOut",
         "type": "object"
@@ -13730,6 +13760,52 @@
           "updated_at"
         ],
         "title": "RevisionSimulationJobOut",
+        "type": "object"
+      },
+      "RevisionSimulationSavedOut": {
+        "properties": {
+          "profile": {
+            "$ref": "#/components/schemas/RevisionSimulationSavedSourceOut"
+          },
+          "synthetic": {
+            "$ref": "#/components/schemas/RevisionSimulationSavedSourceOut"
+          }
+        },
+        "required": [
+          "profile",
+          "synthetic"
+        ],
+        "title": "RevisionSimulationSavedOut",
+        "type": "object"
+      },
+      "RevisionSimulationSavedSourceOut": {
+        "properties": {
+          "applied": {
+            "title": "Applied",
+            "type": "boolean"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "configured",
+          "applied",
+          "updated_at"
+        ],
+        "title": "RevisionSimulationSavedSourceOut",
         "type": "object"
       },
       "RsdScopeSchema": {
@@ -26480,6 +26556,118 @@
           }
         ],
         "summary": "Defaults",
+        "tags": [
+          "revision-simulator"
+        ]
+      }
+    },
+    "/v1/revision-simulations/defaults/{source}": {
+      "delete": {
+        "description": "Drop the saved scenario for one data source; missing rows succeed.",
+        "operationId": "clear_default_v1_revision_simulations_defaults__source__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "enum": [
+                "profile",
+                "synthetic"
+              ],
+              "title": "Source",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSimulationDefaultsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Clear Default",
+        "tags": [
+          "revision-simulator"
+        ]
+      },
+      "put": {
+        "description": "Validate and store the scenario used the next time the pane opens.",
+        "operationId": "save_default_v1_revision_simulations_defaults__source__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "enum": [
+                "profile",
+                "synthetic"
+              ],
+              "title": "Source",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevisionSimulationDefaultSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSimulationDefaultsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Save Default",
         "tags": [
           "revision-simulator"
         ]

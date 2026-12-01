@@ -10,6 +10,17 @@ from typing import Any, Literal
 from uuid import UUID
 
 JobStatus = Literal["queued", "running", "succeeded", "failed"]
+SimulatorSource = Literal["profile", "synthetic"]
+
+SAVED_DEFAULT_SCHEMA_VERSION = 1
+
+
+@dataclass(frozen=True, slots=True)
+class SavedRevisionSimulationDefault:
+    source: SimulatorSource
+    config_schema_version: int
+    config: dict[str, Any]
+    updated_at: datetime
 
 
 @dataclass
@@ -37,4 +48,10 @@ class RevisionSimulationJob:
         return self.status in ("queued", "running")
 
 
-__all__ = ["JobStatus", "RevisionSimulationJob"]
+__all__ = [
+    "JobStatus",
+    "SAVED_DEFAULT_SCHEMA_VERSION",
+    "RevisionSimulationJob",
+    "SavedRevisionSimulationDefault",
+    "SimulatorSource",
+]

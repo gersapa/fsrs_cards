@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildRequest,
   defaultForm,
+  defaultSettings,
   formFromConfig,
   formatNumber,
   formatPercent,
@@ -90,6 +91,11 @@ function defaults(): RevisionSimulationDefaultsOut {
     default_scoring_workers: 8,
     source: "profile",
     observed_at: "2026-11-30T12:00:00+00:00",
+    saved: {
+      profile: { configured: false, applied: false, updated_at: null },
+      synthetic: { configured: false, applied: false, updated_at: null },
+    },
+    saved_notice: null,
   };
 }
 
@@ -102,6 +108,34 @@ describe("revision simulator model", () => {
     expect(form.strategies).toHaveLength(4);
     expect(form.tiers[2].floor).toBeNull();
     expect(form.workers).toBe(8);
+  });
+
+  it("saves both tabs when the backward draft is valid", () => {
+    const form = defaultForm(defaults(), "synthetic");
+
+    const settings = defaultSettings(form);
+
+    expect(settings.reverse).toEqual(reverseRequest(form));
+    expect(settings.days).toBe(form.days);
+  });
+
+  it("falls back to the forward settings when the backward draft is incomplete", () => {
+    const form = defaultForm(defaults(), "synthetic");
+    form.reverse.goal = "catch_up";
+    form.reverse.as_of = "";
+
+    const settings = defaultSettings(form);
+
+    expect(settings.reverse).toBeUndefined();
+    expect(settings.days).toBe(form.days);
+  });
+
+  it("round-trips the scoring worker count through the request", () => {
+    const config = defaults().synthetic as Record<string, unknown>;
+    const form = formFromConfig({ ...config, scoring_workers: 1 }, "synthetic");
+
+    expect(form.workers).toBe(1);
+    expect(buildRequest(form, "forward").scoring_workers).toBe(1);
   });
 
   it("seeds the profile form from derived library values", () => {

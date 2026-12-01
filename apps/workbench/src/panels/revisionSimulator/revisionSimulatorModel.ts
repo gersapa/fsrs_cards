@@ -102,7 +102,6 @@ export interface SimulatorForm {
   pattern: AbsencePattern;
   rollouts: number;
   required_success: number;
-  scoring_workers: number;
   seed: number;
   vital_relearning_after: number | "immediate";
   high_yield_relearning_after: number | "immediate";
@@ -226,7 +225,6 @@ export function formFromConfig(
     pattern: (config.pattern ?? "both") as AbsencePattern,
     rollouts: numberOr(config.rollouts, 1),
     required_success: numberOr(config.required_success, 100),
-    scoring_workers: numberOr(config.scoring_workers, workers),
     seed: numberOr(config.seed, 194),
     vital_relearning_after: config.vital_relearning_after === "immediate"
       ? "immediate"
@@ -243,8 +241,18 @@ export function formFromConfig(
     branch_two: numberOr(config.branch_two, 5),
     tiers: [tiers[0]!, tiers[1]!, tiers[2]!],
     reverse: reverseFrom(config.reverse),
-    workers: (workers === 1 || workers === 4 ? workers : 8) as 1 | 4 | 8,
+    workers: workerCount(config.scoring_workers, workers),
   };
+}
+
+function workerCount(
+  configured: unknown,
+  fallback: 1 | 4 | 8,
+): 1 | 4 | 8 {
+  if (configured === 1 || configured === 4 || configured === 8) {
+    return configured;
+  }
+  return fallback === 1 || fallback === 4 ? fallback : 8;
 }
 
 export function defaultForm(
@@ -441,7 +449,7 @@ export function buildRequest(
     pattern: form.pattern,
     rollouts: form.rollouts,
     required_success: form.required_success,
-    scoring_workers: form.scoring_workers,
+    scoring_workers: form.workers,
     seed: form.seed,
     vital_relearning_after: form.vital_relearning_after,
     high_yield_relearning_after: form.high_yield_relearning_after,
@@ -679,6 +687,14 @@ export function settingsExport(form: SimulatorForm, tab: SimulatorTab): Simulato
   return buildRequest(form, tab);
 }
 
+export function defaultSettings(form: SimulatorForm): SimulatorConfig {
+  try {
+    return buildRequest(form, "backward");
+  } catch {
+    return buildRequest(form, "forward");
+  }
+}
+
 export function parseSettingsImport(text: string): Record<string, unknown> {
   const parsed = JSON.parse(text) as Record<string, unknown>;
   if (
@@ -737,6 +753,16 @@ export function saveStoredForm(form: SimulatorForm): void {
   try {
     const stored = loadStoredForms();
     stored[form.source] = form;
+    profileStorage()?.setItem(STORAGE_FORM, JSON.stringify(stored));
+  } catch {
+    // Storage is a convenience; import/export is the durable path.
+  }
+}
+
+export function clearStoredForm(source: SimulatorSource): void {
+  try {
+    const stored = loadStoredForms();
+    delete stored[source];
     profileStorage()?.setItem(STORAGE_FORM, JSON.stringify(stored));
   } catch {
     // Storage is a convenience; import/export is the durable path.

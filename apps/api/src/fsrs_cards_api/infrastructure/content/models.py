@@ -1072,6 +1072,34 @@ suggestion_settings = Table(
     ),
 )
 
+revision_simulator_defaults = Table(
+    "revision_simulator_defaults",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("source", String(16), primary_key=True),
+    Column(
+        "config_schema_version",
+        Integer,
+        nullable=False,
+        server_default="1",
+    ),
+    Column("config", JSON, nullable=False),
+    Column("updated_at", UtcDateTime(), nullable=False),
+    CheckConstraint(
+        "source IN ('profile', 'synthetic')",
+        name="ck_revision_simulator_defaults_source",
+    ),
+    CheckConstraint(
+        "config_schema_version >= 1",
+        name="ck_revision_simulator_defaults_config_schema_version",
+    ),
+)
+
 review_rating_keys = Table(
     "review_rating_keys",
     metadata,

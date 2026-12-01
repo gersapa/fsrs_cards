@@ -688,11 +688,14 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   recommendation, and reload restoration.
 - **Revision Simulator:** backend unit tests cover the shipped defaults document, request
   normalization (including profile future-only starts and planned future misses), the
-  synthetic generator, and the profile snapshot; integration tests cover `/defaults`,
-  create/poll, the empty-profile fallback, invalid requests, and the read-only profile
-  snapshot. Vitest covers the form/request/import model; `e2e/revision-simulator.spec.ts`
-  runs a small synthetic scenario and checks the empty-profile notice and source switch;
-  `e2e/exam.spec.ts` still covers the Exam sidebar and the Scheduler placeholder (ADR 0225).
+  synthetic generator, the profile snapshot, and the saved-default profile mask;
+  integration tests cover `/defaults`, saved-default save/clear, per-user isolation,
+  malformed saved rows, create/poll, the empty-profile fallback, invalid requests, and the
+  read-only profile snapshot. Vitest covers the form/request/import model and the saved
+  payload/worker round-trip; `e2e/revision-simulator.spec.ts` runs a small synthetic
+  scenario, checks the empty-profile notice and source switch, and saves/clears a default
+  across a reload; `e2e/exam.spec.ts` still covers the Exam sidebar and the Scheduler
+  placeholder (ADRs 0225 and 0226).
 
 ## E2E operations
 

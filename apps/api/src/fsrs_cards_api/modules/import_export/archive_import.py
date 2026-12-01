@@ -31,6 +31,7 @@ from fsrs_cards_api.infrastructure.content.models import (
     preset_options,
     retention_options,
     review_rating_keys,
+    revision_simulator_defaults,
     suggestion_settings,
 )
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import (
@@ -128,6 +129,7 @@ _SECTION_TABLES = {
     "review_rating_keys": review_rating_keys,
     "browser_settings": browser_settings,
     "suggestion_settings": suggestion_settings,
+    "revision_simulator_defaults": revision_simulator_defaults,
 }
 
 _EXTRA_SECTIONS = (
@@ -146,6 +148,7 @@ _EXTRA_SECTIONS = (
     "review_rating_keys",
     "browser_settings",
     "suggestion_settings",
+    "revision_simulator_defaults",
 )
 
 
@@ -894,6 +897,7 @@ def _delete_extras(session: Session, user_id: UserId) -> None:
         review_rating_keys,
         browser_settings,
         suggestion_settings,
+        revision_simulator_defaults,
     ):
         if "user_id" in table.c:
             session.execute(delete(table).where(table.c.user_id == user_id))

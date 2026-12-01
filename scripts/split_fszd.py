@@ -67,6 +67,7 @@ SHARED_SECTIONS = (
     "review_rating_keys",
     "browser_settings",
     "suggestion_settings",
+    "revision_simulator_defaults",
     "weight_profiles",
     "exam_plans",
 )

@@ -13,6 +13,7 @@ import os
 import subprocess
 import threading
 import time
+from datetime import datetime
 from typing import Any, cast
 from uuid import UUID, uuid4
 
@@ -20,6 +21,9 @@ from fsrs_core.kernel.clock import Clock
 from fsrs_core.kernel.ids import UserId
 from sqlalchemy.orm import Session, sessionmaker
 
+from fsrs_cards_api.infrastructure.content.repositories import (
+    SqlRevisionSimulationDefaultsRepository,
+)
 from fsrs_cards_api.infrastructure.exam_optimizer.config import normalize_config
 from fsrs_cards_api.infrastructure.exam_optimizer.defaults import (
     DEFAULT_SCORING_WORKERS,
@@ -39,7 +43,11 @@ from .errors import (
     RevisionSimulationRequestInvalid,
     RevisionSimulatorUnavailable,
 )
-from .models import RevisionSimulationJob
+from .models import (
+    SAVED_DEFAULT_SCHEMA_VERSION,
+    RevisionSimulationJob,
+    SimulatorSource,
+)
 from .schemas import (
     RevisionSimulationDefaultsOut,
     RevisionSimulationErrorOut,
@@ -91,10 +99,7 @@ class RevisionSimulationService:
         workers: int,
     ) -> str:
         now = self._clock.now_utc()
-        try:
-            normalize_config(request, source=source, observed_at=now)
-        except (RevisionRequestInvalid, ValueError, TypeError) as exc:
-            raise RevisionSimulationRequestInvalid(str(exc)) from exc
+        self._normalize_request(request, source, now)
         if workers not in SCORING_WORKERS:
             raise RevisionSimulationRequestInvalid(
                 "Choose one of the available scoring worker counts."
@@ -157,9 +162,59 @@ class RevisionSimulationService:
 
     def defaults(self, user_id: UserId) -> RevisionSimulationDefaultsOut:
         observed_at = self._clock.now_utc()
+        user = UUID(str(user_id))
         with self._session_factory() as session:
-            document = build_defaults(session, UUID(str(user_id)), observed_at)
+            saved = SqlRevisionSimulationDefaultsRepository(session).list_for_user(
+                user_id
+            )
+            document = build_defaults(
+                session, user, observed_at, saved=saved
+            )
         return RevisionSimulationDefaultsOut.model_validate(document)
+
+    def save_default(
+        self,
+        user_id: UserId,
+        source: SimulatorSource,
+        request: dict[str, Any],
+    ) -> RevisionSimulationDefaultsOut:
+        observed_at = self._clock.now_utc()
+        normalized = self._normalize_request(request, source, observed_at)
+        with self._session_factory() as session:
+            SqlRevisionSimulationDefaultsRepository(session).upsert_for_user(
+                user_id,
+                source,
+                normalized,
+                config_schema_version=SAVED_DEFAULT_SCHEMA_VERSION,
+                updated_at=observed_at,
+            )
+            session.commit()
+        return self.defaults(user_id)
+
+    def clear_default(
+        self,
+        user_id: UserId,
+        source: SimulatorSource,
+    ) -> RevisionSimulationDefaultsOut:
+        with self._session_factory() as session:
+            SqlRevisionSimulationDefaultsRepository(session).delete_for_user(
+                user_id, source
+            )
+            session.commit()
+        return self.defaults(user_id)
+
+    @staticmethod
+    def _normalize_request(
+        request: dict[str, Any],
+        source: str,
+        observed_at: datetime,
+    ) -> dict[str, Any]:
+        try:
+            return normalize_config(
+                request, source=source, observed_at=observed_at
+            )
+        except (RevisionRequestInvalid, ValueError, TypeError) as exc:
+            raise RevisionSimulationRequestInvalid(str(exc)) from exc
 
     def dispose(self) -> None:
         with self._lock:

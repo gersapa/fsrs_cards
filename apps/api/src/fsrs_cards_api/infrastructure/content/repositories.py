@@ -81,6 +81,9 @@ from fsrs_cards_api.modules.content.search_projection import (
     project_tags,
 )
 from fsrs_cards_api.modules.content.suggestion_settings import SuggestionSettings
+from fsrs_cards_api.modules.revision_simulator.models import (
+    SavedRevisionSimulationDefault,
+)
 from fsrs_cards_api.shared.generation import bump_retrieval_generation
 
 from .browser_index import (
@@ -132,6 +135,7 @@ from .models import (
     preset_options,
     retention_options,
     review_rating_keys,
+    revision_simulator_defaults,
     suggestion_settings,
     tags,
     weight_profile_decks,
@@ -3851,6 +3855,100 @@ class SqlSuggestionSettingsRepository:
                 .where(suggestion_settings.c.user_id == user_id)
                 .values(**values)
             )
+
+
+class SqlRevisionSimulationDefaultsRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def list_for_user(
+        self, user_id: UserId
+    ) -> tuple[SavedRevisionSimulationDefault, ...]:
+        rows = (
+            self._session.execute(
+                select(revision_simulator_defaults).where(
+                    revision_simulator_defaults.c.user_id == user_id
+                )
+            )
+            .mappings()
+            .all()
+        )
+        return tuple(
+            SavedRevisionSimulationDefault(
+                source=row["source"],
+                config_schema_version=int(row["config_schema_version"]),
+                config=dict(row["config"]),
+                updated_at=row["updated_at"],
+            )
+            for row in rows
+        )
+
+    def get_for_user(
+        self, user_id: UserId, source: str
+    ) -> SavedRevisionSimulationDefault | None:
+        row = (
+            self._session.execute(
+                select(revision_simulator_defaults).where(
+                    revision_simulator_defaults.c.user_id == user_id,
+                    revision_simulator_defaults.c.source == source,
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            return None
+        return SavedRevisionSimulationDefault(
+            source=row["source"],
+            config_schema_version=int(row["config_schema_version"]),
+            config=dict(row["config"]),
+            updated_at=row["updated_at"],
+        )
+
+    def upsert_for_user(
+        self,
+        user_id: UserId,
+        source: str,
+        config: dict[str, Any],
+        *,
+        config_schema_version: int,
+        updated_at: datetime,
+    ) -> None:
+        values = {
+            "config_schema_version": config_schema_version,
+            "config": config,
+            "updated_at": updated_at,
+        }
+        existing = self._session.execute(
+            select(revision_simulator_defaults.c.source).where(
+                revision_simulator_defaults.c.user_id == user_id,
+                revision_simulator_defaults.c.source == source,
+            )
+        ).first()
+        if existing is None:
+            self._session.execute(
+                insert(revision_simulator_defaults).values(
+                    user_id=user_id, source=source, **values
+                )
+            )
+        else:
+            self._session.execute(
+                update(revision_simulator_defaults)
+                .where(
+                    revision_simulator_defaults.c.user_id == user_id,
+                    revision_simulator_defaults.c.source == source,
+                )
+                .values(**values)
+            )
+
+    def delete_for_user(self, user_id: UserId, source: str) -> bool:
+        result = self._session.execute(
+            delete(revision_simulator_defaults).where(
+                revision_simulator_defaults.c.user_id == user_id,
+                revision_simulator_defaults.c.source == source,
+            )
+        )
+        return int(cast(Any, result).rowcount) > 0
 
 
 class SqlReviewRatingKeyRepository:

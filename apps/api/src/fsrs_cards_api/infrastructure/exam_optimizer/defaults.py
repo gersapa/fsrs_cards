@@ -2,20 +2,79 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any, cast
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from fsrs_cards_api.infrastructure.exam_optimizer.config import default_config
+from fsrs_cards_api.infrastructure.exam_optimizer.config import (
+    default_config,
+    normalize_config,
+)
 from fsrs_cards_api.infrastructure.exam_optimizer.profile import (
     build_profile_defaults,
 )
 from fsrs_cards_api.infrastructure.exam_optimizer.settings import settings_document
+from fsrs_cards_api.modules.revision_simulator.models import (
+    SAVED_DEFAULT_SCHEMA_VERSION,
+    SavedRevisionSimulationDefault,
+)
 
 SCORING_WORKERS = (1, 4, 8)
 DEFAULT_SCORING_WORKERS = 8
+
+SAVED_SOURCES = ("profile", "synthetic")
+_PROFILE_LOCKED_KEYS = frozenset({"collection_size", "day_start_hour"})
+_PROFILE_LOCKED_TIER_KEYS = frozenset(
+    {"size", "unseen_count", "stability", "difficulty"}
+)
+
+
+def merge_saved_default(
+    derived: dict[str, Any],
+    saved_config: Mapping[str, Any],
+    source: str,
+) -> dict[str, Any]:
+    """Overlay a saved request on fresh derived defaults.
+
+    A profile's collection-derived values always come from the live profile; the
+    saved config supplies everything the user can edit. Synthetic configs replace
+    the derived values wholesale.
+    """
+    if source == "synthetic":
+        return dict(saved_config)
+    merged: dict[str, Any] = {**derived, **saved_config}
+    for key in _PROFILE_LOCKED_KEYS:
+        merged[key] = derived[key]
+    derived_tiers = cast(list[dict[str, Any]], derived["tiers"])
+    saved_tiers = saved_config.get("tiers")
+    tiers: list[dict[str, Any]] = []
+    for index, derived_tier in enumerate(derived_tiers):
+        saved_tier: Mapping[str, Any] = {}
+        if isinstance(saved_tiers, list) and index < len(saved_tiers):
+            candidate = saved_tiers[index]
+            if isinstance(candidate, Mapping):
+                saved_tier = candidate
+        tier = {**derived_tier, **saved_tier}
+        for key in _PROFILE_LOCKED_TIER_KEYS:
+            tier[key] = derived_tier[key]
+        tiers.append(tier)
+    merged["tiers"] = tiers
+    return merged
+
+
+def _saved_state(
+    row: SavedRevisionSimulationDefault | None,
+    *,
+    applied: bool,
+) -> dict[str, Any]:
+    return {
+        "configured": row is not None,
+        "applied": applied,
+        "updated_at": row.updated_at.isoformat() if row is not None else None,
+    }
 
 
 def format_steps(seconds: object) -> str:
@@ -63,6 +122,8 @@ def build_defaults(
     session: Session,
     user_id: UUID,
     observed_at: datetime,
+    *,
+    saved: Sequence[SavedRevisionSimulationDefault] = (),
 ) -> dict[str, Any]:
     document = settings_document()
     synthetic = default_config()
@@ -82,6 +143,41 @@ def build_defaults(
         profile["observed_at"] = observed_at.isoformat()
         notice = None
         available = True
+
+    rows: dict[str, SavedRevisionSimulationDefault] = {
+        row.source: row for row in saved
+    }
+    applied = {source: False for source in SAVED_SOURCES}
+    notices: list[str] = []
+    for source in SAVED_SOURCES:
+        row = rows.get(source)
+        if row is None:
+            continue
+        if row.config_schema_version != SAVED_DEFAULT_SCHEMA_VERSION:
+            notices.append(
+                f"Your saved {source} default uses an unsupported format; "
+                "the derived defaults were used."
+            )
+            continue
+        derived = profile if source == "profile" else synthetic
+        try:
+            normalized = normalize_config(
+                merge_saved_default(derived, row.config, source),
+                source=source,
+                observed_at=observed_at,
+            )
+        except (TypeError, ValueError):
+            notices.append(
+                f"Your saved {source} default could not be applied; "
+                "the derived defaults were used."
+            )
+            continue
+        if source == "profile":
+            profile = normalized
+        else:
+            synthetic = normalized
+        applied[source] = True
+
     return {
         **document,
         "synthetic": synthetic,
@@ -95,7 +191,18 @@ def build_defaults(
         "default_scoring_workers": DEFAULT_SCORING_WORKERS,
         "source": "profile" if available else "synthetic",
         "observed_at": observed_at.isoformat(),
+        "saved": {
+            source: _saved_state(rows.get(source), applied=applied[source])
+            for source in SAVED_SOURCES
+        },
+        "saved_notice": " ".join(notices) or None,
     }
 
 
-__all__ = ["DEFAULT_SCORING_WORKERS", "SCORING_WORKERS", "build_defaults", "format_steps"]
+__all__ = [
+    "DEFAULT_SCORING_WORKERS",
+    "SCORING_WORKERS",
+    "build_defaults",
+    "format_steps",
+    "merge_saved_default",
+]

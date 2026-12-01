@@ -111,6 +111,33 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-12-01-revision-simulator-saved-defaults
+
+- **Slice:** Revision Simulator saved defaults (ADR 0226)
+- **Owner:** fsrs-cards-revision-simulator
+- **Status:** closed
+- **Integrator:** fsrs-cards-revision-simulator
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/{infrastructure/exam_optimizer,modules/revision_simulator}/`
+  - `apps/api/tests/{unit/exam_optimizer,integration/revision_simulator}/`
+  - `apps/workbench/src/panels/revisionSimulator/`
+  - `apps/workbench/tests/revisionSimulatorModel.test.ts`, `apps/workbench/e2e/revision-simulator.spec.ts`
+  - `docs/{help/revision-simulator.md,decisions/0226-*.md,tasks/{slice-roadmap,ownership}.md}`
+- **Shared files (integrator):**
+  - `apps/api/src/fsrs_cards_api/infrastructure/{content/{models,repositories},database/schema}.py`
+  - `apps/api/migrations/versions/0066_revision_simulator_defaults.py`
+  - `apps/api/src/fsrs_cards_api/modules/import_export/{archive,archive_export,archive_import}.py`
+  - `apps/api/tests/integration/{test_migrations,test_migration_0066}.py`
+  - `packages/api-client/src/client.ts`, `docs/contracts/openapi.v1.json`
+  - `docs/architecture/{database,overview}.md`
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/unit/exam_optimizer tests/integration/revision_simulator tests/integration/test_migrations.py tests/integration/test_migration_0066.py tests/architecture -q`
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `pnpm openapi:export && pnpm client:generate && pnpm client:typecheck && pnpm client:test`
+  - `pnpm --filter @fsrs-cards/workbench typecheck && pnpm --filter @fsrs-cards/workbench exec vitest run tests/revisionSimulatorModel.test.ts`
+  - `pnpm --filter @fsrs-cards/workbench exec playwright test e2e/revision-simulator.spec.ts`
+- **Integration request:** none; migration head `0066` is the serial ordering point.
+
 ### WS-2026-11-30-revision-planner-simulator
 
 - **Slice:** Revision Simulator on Revision Planner 0.1.0 (ADR 0225)

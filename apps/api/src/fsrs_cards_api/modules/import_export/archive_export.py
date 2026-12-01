@@ -46,6 +46,7 @@ from fsrs_cards_api.infrastructure.content.models import (
     preset_options,
     retention_options,
     review_rating_keys,
+    revision_simulator_defaults,
     suggestion_settings,
     tags,
     weight_profile_decks,
@@ -135,6 +136,7 @@ _DIRECT_TABLES = {
     "review_rating_keys": review_rating_keys,
     "browser_settings": browser_settings,
     "suggestion_settings": suggestion_settings,
+    "revision_simulator_defaults": revision_simulator_defaults,
 }
 
 

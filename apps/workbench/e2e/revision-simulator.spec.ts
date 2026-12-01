@@ -32,6 +32,41 @@ test("Revision Simulator runs a small synthetic scenario", async ({ page }) => {
   await expect(panel.getByRole("cell", { name: "Regular FSRS" }).first()).toBeVisible();
 });
 
+test("Saved defaults survive a reload and clear back to shipped values", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await selectActivity(page, "Exam");
+
+  const panel = page.getByTestId("revision-simulator-panel");
+  const save = panel.getByRole("button", { name: "Save as default" });
+  await expect(save).toBeEnabled();
+  await panel.getByLabel("Revision days").fill("4");
+  await save.click();
+  await expect(panel.getByRole("status")).toContainText("Saved as default");
+
+  await page.reload();
+  await selectActivity(page, "Exam");
+  const reloaded = page.getByTestId("revision-simulator-panel");
+  await expect(reloaded.getByLabel("Revision days")).toHaveValue("4");
+
+  const clear = reloaded.getByRole("button", {
+    name: "Clear saved default",
+  });
+  await expect(clear).toBeVisible();
+  await clear.click();
+  await expect(reloaded.getByRole("status")).toContainText(
+    "Cleared your saved default",
+  );
+
+  await page.reload();
+  await selectActivity(page, "Exam");
+  await expect(
+    page.getByTestId("revision-simulator-panel").getByLabel("Revision days"),
+  ).not.toHaveValue("4");
+});
+
 test("Profile mode explains an empty library and keeps the source switch", async ({
   page,
 }) => {

@@ -95,6 +95,7 @@ SECTION_NAMES: tuple[str, ...] = (
     "review_rating_keys",
     "browser_settings",
     "suggestion_settings",
+    "revision_simulator_defaults",
 )
 
 FRESH_SECTION_NAMES: tuple[str, ...] = (

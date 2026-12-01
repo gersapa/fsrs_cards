@@ -78,7 +78,7 @@ optional password hash. Nothing is shared between profiles at the data level.
   refused by `library_meta.library_id`, and a backup whose library identity cannot be
   proven is not accepted. Copying a profile folder duplicates its library identity and is
   unsupported.
-- **Schema:** profiles add no tables and no migration; the main schema is **63** and the
+- **Schema:** profiles add no tables and no migration; the main schema is **64** and the
   media companion schema is **6**.
 
 ## Companion media store
@@ -338,6 +338,7 @@ custom note types are `note_types` rows owned by one profile (ADR 0030).
 |---|---|
 | Fast Add suggestions | `suggestion_settings` (one row per user; `max_tags` 4–10 default 7, `tag_min_similarity` 0.20–1.00 default 0.30, `max_decks` 2–8 default 4, `deck_min_similarity` 0.20–1.00 default 0.30). Missing rows use service defaults; not exported. |
 | Browser panel | `browser_settings` (one row per user; `editor_open` default false). Missing rows use the service default; not exported. Dock and size stay browser-local. |
+| Revision Simulator defaults | `revision_simulator_defaults` (composite PK `(user_id, source)` with `source` in `profile`/`synthetic`; `config` JSON, `config_schema_version` default 1, `updated_at`). One saved scenario per user and data source; a missing row means the shipped/profile-derived defaults (ADR 0226). |
 | Note types | `note_types` (`user_id` NULL for built-ins, `sort_field_ordinal`, `allows_multiple_correct`, `quick_add`), `note_type_fields` (name, type, required, description, font, size, and the five field flags), `card_templates` (render spec JSON, soft-deletable templates), `note_type_user_prefs` (per-user name/LaTeX overrides, hidden flag, multi-answer and quick-add overrides). |
 | Authoring | `notes` (versioned `fields` JSON; a stable `guid` unique per user — UUID v7 for new notes; a canonical SHA-256 `content_hash` and master `revision`; Multiple Choice uses `front`, `choice_1…choice_12`, `correct`), `note_options` (a synchronized mirror for Multiple Choice, one row per non-empty choice field with an immutable number-based position), `card_definitions` (the card's content binding: note + template + ordinal, linked to its FSRS card; one active binding per note/template/ordinal is enforced by a partial unique index over non-deleted rows, so a converted note may keep earlier soft-deleted bindings; `notes` and `card_definitions` carry nullable `deleted_reason` and `deletion_batch_id` for the content Recycle Bin, and both have a `(user_id, deleted_at)` index), `tags` (normalized full names; `::` encodes tag hierarchy; `name` is `String(512)` and `name_fold` is `Text`; a tag is at most 512 characters, a note at most 1,000 tags and 64 KiB of tags), `note_tags`. Migration `0044_long_note_tags` (schema 42) widened both tag columns. |
 | Taxonomy | `decks` (self-referencing hierarchy via `parent_id`, single-segment `name`, `position` for sibling order, preset, nullable retention override, branch importance in integer tenths 10–99 (1.0–9.9) default 50, nullable `new_per_day`/`reviews_per_day` overrides, soft delete). Notes always point at a real deck; the tree root is grouping only. The UI resolves `Parent::Child` input paths into parent rows. |
@@ -473,9 +474,10 @@ drops `exam_grade_models` then `exam_plans`, and bumps `library_meta.schema_vers
 **63**. Review logs and every normal/weighted/filtered session remain. The widened
 `review_sessions.mode` / `review_session_items.source_kind` checks from `0052` are kept:
 rebuilding the tables to narrow them would be destructive for a cosmetic change. The
-The Revision Simulator stores no plan, result, or job in the database (ADR 0225): the job
-registry is in memory and results are exported by the user. The Revision Scheduler stores
-nothing (ADR 0223).
+Revision Simulator stores no plan, result, or job in the database (ADR 0225): the job
+registry is in memory and results are exported by the user. It does store one
+saved-default preference row per user and data source (ADR 0226). The Revision Scheduler
+stores nothing (ADR 0223).
 
 ## Slice 9 auth table
 
@@ -718,7 +720,7 @@ request body only, never in a table. No schema change is required: the main sche
   `note_type_fields` and active `card_templates` in one unit of work. It always creates a
   custom type, never changes an existing row, and resolves a taken name with an
   `(imported)` suffix. Soft-deleted templates are not exported. No notes, cards, media,
-  decks, or review history travel, and there is no schema change (main schema 63).
+  decks, or review history travel, and there is no schema change (main schema 64).
   The schema itself stays directly readable by other applications.
 
 ## Derived browser read model
@@ -922,11 +924,13 @@ cloze and image-occlusion renderers append the source after the generated
 answer. User-owned copies are not rewritten. The downgrade removes the added
 fields and restores the previous template text. `0065_retire_exam_planner` deletes
 optimizer sessions and drops both planner tables, and bumps to **63** (ADR 0215); the
-downgrade recreates the empty tables.
+downgrade recreates the empty tables. `0066_revision_simulator_defaults` adds the
+per-user saved-default table and bumps to **64** (ADR 0226); the downgrade drops the table
+and restores **63**.
 Each downgrade reverses its changes and restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 63);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 64);
 that constant must be bumped with each schema version. The desktop fast path additionally
 compares `alembic_version.version_num` with `EXPECTED_ALEMBIC_REVISION`, so that constant
 must be bumped with **every** revision, including data-only ones that do not change the

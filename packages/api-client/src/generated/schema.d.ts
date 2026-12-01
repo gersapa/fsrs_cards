@@ -3082,6 +3082,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/revision-simulations/defaults/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Default
+         * @description Validate and store the scenario used the next time the pane opens.
+         */
+        put: operations["save_default_v1_revision_simulations_defaults__source__put"];
+        post?: never;
+        /**
+         * Clear Default
+         * @description Drop the saved scenario for one data source; missing rows succeed.
+         */
+        delete: operations["clear_default_v1_revision_simulations_defaults__source__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/revision-simulations/{job_id}": {
         parameters: {
             query?: never;
@@ -8334,6 +8358,13 @@ export interface components {
              */
             workers: number;
         };
+        /** RevisionSimulationDefaultSave */
+        RevisionSimulationDefaultSave: {
+            /** Request */
+            request: {
+                [key: string]: unknown;
+            };
+        };
         /** RevisionSimulationDefaultsOut */
         RevisionSimulationDefaultsOut: {
             /** Choices */
@@ -8366,6 +8397,9 @@ export interface components {
             } | null;
             /** Provenance */
             provenance: string;
+            saved: components["schemas"]["RevisionSimulationSavedOut"];
+            /** Saved Notice */
+            saved_notice: string | null;
             /** Schema Version */
             schema_version: number;
             /** Scoring Workers */
@@ -8429,6 +8463,20 @@ export interface components {
             updated_at: string;
             /** Workers */
             workers: number;
+        };
+        /** RevisionSimulationSavedOut */
+        RevisionSimulationSavedOut: {
+            profile: components["schemas"]["RevisionSimulationSavedSourceOut"];
+            synthetic: components["schemas"]["RevisionSimulationSavedSourceOut"];
+        };
+        /** RevisionSimulationSavedSourceOut */
+        RevisionSimulationSavedSourceOut: {
+            /** Applied */
+            applied: boolean;
+            /** Configured */
+            configured: boolean;
+            /** Updated At */
+            updated_at: string | null;
         };
         /**
          * RsdScopeSchema
@@ -16002,6 +16050,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RevisionSimulationDefaultsOut"];
+                };
+            };
+        };
+    };
+    save_default_v1_revision_simulations_defaults__source__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: "profile" | "synthetic";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionSimulationDefaultSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionSimulationDefaultsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_default_v1_revision_simulations_defaults__source__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: "profile" | "synthetic";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionSimulationDefaultsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

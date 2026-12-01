@@ -205,6 +205,11 @@ export type RevisionSimulationAcceptedOut =
 export type RevisionSimulationJobOut = Schemas["RevisionSimulationJobOut"];
 export type RevisionSimulationDefaultsOut =
   Schemas["RevisionSimulationDefaultsOut"];
+export type RevisionSimulationDefaultSave =
+  Schemas["RevisionSimulationDefaultSave"];
+export type RevisionSimulationSavedOut = Schemas["RevisionSimulationSavedOut"];
+export type RevisionSimulationSavedSourceOut =
+  Schemas["RevisionSimulationSavedSourceOut"];
 export type RevisionSimulationErrorOut = Schemas["RevisionSimulationErrorOut"];
 export type PresentationOut = Schemas["PresentationOut"];
 export type ServePresentation = Schemas["ServePresentationSchema"];
@@ -760,6 +765,13 @@ export interface FsrsCardsClient {
   ): Promise<SimulationRetentionOut>;
 
   getRevisionSimulationDefaults(): Promise<RevisionSimulationDefaultsOut>;
+  saveRevisionSimulationDefault(
+    source: "profile" | "synthetic",
+    body: RevisionSimulationDefaultSave,
+  ): Promise<RevisionSimulationDefaultsOut>;
+  clearRevisionSimulationDefault(
+    source: "profile" | "synthetic",
+  ): Promise<RevisionSimulationDefaultsOut>;
   createRevisionSimulation(
     body: RevisionSimulationCreate,
   ): Promise<RevisionSimulationAcceptedOut>;
@@ -1781,6 +1793,16 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
 
     getRevisionSimulationDefaults: () =>
       call<RevisionSimulationDefaultsOut>("/v1/revision-simulations/defaults"),
+    saveRevisionSimulationDefault: (source, body) =>
+      call<RevisionSimulationDefaultsOut>(
+        `/v1/revision-simulations/defaults/${source}`,
+        jsonBody("PUT", body),
+      ),
+    clearRevisionSimulationDefault: (source) =>
+      call<RevisionSimulationDefaultsOut>(
+        `/v1/revision-simulations/defaults/${source}`,
+        { method: "DELETE" },
+      ),
     createRevisionSimulation: (body) =>
       call<RevisionSimulationAcceptedOut>(
         "/v1/revision-simulations",

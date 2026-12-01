@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, status
 
 from fsrs_cards_api.modules.revision_simulator.schemas import (
     RevisionSimulationAcceptedOut,
     RevisionSimulationCreate,
+    RevisionSimulationDefaultSave,
     RevisionSimulationDefaultsOut,
     RevisionSimulationJobOut,
 )
@@ -34,6 +35,27 @@ def defaults(
 ) -> RevisionSimulationDefaultsOut:
     """Defaults for both the profile and the shipped synthetic collection."""
     return service.defaults(user)
+
+
+@router.put("/defaults/{source}", response_model=RevisionSimulationDefaultsOut)
+def save_default(
+    source: Literal["profile", "synthetic"],
+    user: CurrentUserDep,
+    service: ServiceDep,
+    body: RevisionSimulationDefaultSave,
+) -> RevisionSimulationDefaultsOut:
+    """Validate and store the scenario used the next time the pane opens."""
+    return service.save_default(user, source, body.request)
+
+
+@router.delete("/defaults/{source}", response_model=RevisionSimulationDefaultsOut)
+def clear_default(
+    source: Literal["profile", "synthetic"],
+    user: CurrentUserDep,
+    service: ServiceDep,
+) -> RevisionSimulationDefaultsOut:
+    """Drop the saved scenario for one data source; missing rows succeed."""
+    return service.clear_default(user, source)
 
 
 @router.post(

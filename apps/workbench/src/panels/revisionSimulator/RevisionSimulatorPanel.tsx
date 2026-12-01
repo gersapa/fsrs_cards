@@ -13,8 +13,10 @@ import {
   buildRequest,
   CARD_STRATEGIES,
   candidateLabel,
+  clearStoredForm,
   dateTime,
   defaultForm,
+  defaultSettings,
   downloadJson,
   formatNumber,
   formatPercent,
@@ -45,6 +47,7 @@ import {
   type SimulatorResult,
   type SimulatorSource,
   type SimulatorTab,
+  type StoredForms,
 } from "./revisionSimulatorModel";
 import styles from "./RevisionSimulatorPanel.module.css";
 
@@ -55,6 +58,26 @@ function errorText(caught: unknown): string {
     return caught.message;
   }
   return "The simulation request failed.";
+}
+
+function sourceForm(
+  defaults: RevisionSimulationDefaultsOut,
+  source: SimulatorSource,
+  stored: StoredForms,
+): SimulatorForm {
+  if (defaults.saved?.[source]?.applied) {
+    return defaultForm(defaults, source);
+  }
+  return (
+    stored[source] ??
+    formFromConfig(
+      source === "profile" && defaults.profile_available
+        ? (defaults.profile as Record<string, unknown>)
+        : (defaults.synthetic as Record<string, unknown>),
+      source,
+      defaults.default_scoring_workers as 1 | 4 | 8,
+    )
+  );
 }
 
 function Section({
@@ -255,6 +278,7 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
   const [status, setStatus] = useState("Loading the simulator defaults…");
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  const [savingDefault, setSavingDefault] = useState(false);
   const [progress, setProgress] = useState<RevisionSimulationJobOut | null>(null);
   const [result, setResult] = useState<SimulatorResult | null>(null);
   const [attendance, setAttendance] = useState(0);
@@ -273,20 +297,14 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
         return;
       }
       setDefaults(loaded);
-      const stored = loadStoredForms();
       const initialSource = loaded.source;
       setSource(initialSource);
-      setForm(
-        stored[initialSource] ??
-          formFromConfig(
-            initialSource === "profile" && loaded.profile_available
-              ? (loaded.profile as Record<string, unknown>)
-              : (loaded.synthetic as Record<string, unknown>),
-            initialSource,
-            loaded.default_scoring_workers as 1 | 4 | 8,
-          ),
+      setForm(sourceForm(loaded, initialSource, loadStoredForms()));
+      setStatus(
+        loaded.saved_notice ??
+          loaded.profile_notice ??
+          "Ready. Edit the scenario and run a simulation.",
       );
-      setStatus(loaded.profile_notice ?? "Ready. Edit the scenario and run a simulation.");
     } catch (caught) {
       setError(errorText(caught));
       setStatus("The simulator defaults could not be loaded.");
@@ -422,20 +440,10 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
         return;
       }
       saveStoredForm(form);
-      const stored = loadStoredForms()[next];
       setSource(next);
       setResult(null);
       setError(null);
-      setForm(
-        stored ??
-          formFromConfig(
-            next === "profile" && defaults.profile_available
-              ? (defaults.profile as Record<string, unknown>)
-              : (defaults.synthetic as Record<string, unknown>),
-            next,
-            defaults.default_scoring_workers as 1 | 4 | 8,
-          ),
-      );
+      setForm(sourceForm(defaults, next, loadStoredForms()));
       setStatus(
         next === "profile"
           ? defaults.profile_available
@@ -483,11 +491,68 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
     if (!defaults) {
       return;
     }
+    clearStoredForm(source);
     setForm(defaultForm(defaults, source));
     setResult(null);
     setError(null);
-    setStatus("Reset to the shipped defaults for this data source.");
+    setStatus(
+      defaults.saved?.[source]?.applied
+        ? "Reset to your saved default for this data source."
+        : "Reset to the shipped defaults for this data source.",
+    );
   }, [defaults, source]);
+
+  const saveDefault = useCallback(async () => {
+    if (!form) {
+      return;
+    }
+    setError(null);
+    let request;
+    try {
+      request = defaultSettings(form);
+    } catch (caught) {
+      setError(errorText(caught));
+      return;
+    }
+    setSavingDefault(true);
+    try {
+      const updated = await client.saveRevisionSimulationDefault(source, {
+        request,
+      });
+      setDefaults(updated);
+      clearStoredForm(source);
+      setStatus(
+        updated.saved_notice ??
+          "Saved as default. These settings will load the next time you open the simulator.",
+      );
+    } catch (caught) {
+      setError(errorText(caught));
+      setStatus("The default could not be saved.");
+    } finally {
+      setSavingDefault(false);
+    }
+  }, [client, form, source]);
+
+  const clearDefault = useCallback(async () => {
+    setError(null);
+    setSavingDefault(true);
+    try {
+      const updated = await client.clearRevisionSimulationDefault(source);
+      setDefaults(updated);
+      clearStoredForm(source);
+      setForm(defaultForm(updated, source));
+      setResult(null);
+      setStatus(
+        updated.saved_notice ??
+          "Cleared your saved default. The shipped or profile-derived defaults are used again.",
+      );
+    } catch (caught) {
+      setError(errorText(caught));
+      setStatus("The saved default could not be cleared.");
+    } finally {
+      setSavingDefault(false);
+    }
+  }, [client, source]);
 
   const importSettings = useCallback(() => {
     const input = document.createElement("input");
@@ -1322,6 +1387,13 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
               </button>
               <button
                 type="button"
+                onClick={saveDefault}
+                disabled={running || savingDefault}
+              >
+                Save as default
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   try {
                     downloadJson("revision_scenario.json", settingsExport(form, tab));
@@ -1338,6 +1410,15 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
               <button type="button" onClick={reset}>
                 Reset
               </button>
+              {defaults?.saved?.[source]?.configured ? (
+                <button
+                  type="button"
+                  onClick={clearDefault}
+                  disabled={running || savingDefault}
+                >
+                  Clear saved default
+                </button>
+              ) : null}
             </div>
           </form>
 

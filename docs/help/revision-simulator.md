@@ -71,6 +71,22 @@ revision starts from today onward, and **catch-up** means planned future misses:
 re-plan date and every missed date must be today or later. The pane explains this; the
 backend enforces it. Synthetic mode keeps FSRS2000's full 1–365-day range.
 
+## Saved defaults
+
+**Save as default** stores the current form for the active data source in the library, so
+the same values seed the pane the next time it opens. **My profile** and **Simulator
+defaults** each keep their own saved scenario, and the save covers both planning tabs when
+the backward settings are complete.
+
+**Reset** returns to the saved default for the active source. **Clear saved default**
+removes it, and Reset (or the next open) falls back to the shipped FSRS2000 assumptions or
+the values derived from your profile. Profile mode keeps collection-derived values live:
+tier counts, tier statistics, the collection size, and the study-day boundary always come
+from the current profile even when a saved default exists. If a saved default can no
+longer be applied, the pane says so and uses the derived values; Clear stays available.
+Saved defaults travel with a full-collection archive. They are stored in the library, not
+in the browser; the browser draft is only a fallback.
+
 ## Import, export, and provenance
 
 **Export settings** and **Import settings** move a scenario as JSON. **Export results**
@@ -82,7 +98,7 @@ for this run**.
 ## What a run never does
 
 The Simulator is read-only. A run never writes a card, due date, review log, preset, or
-session. Long runs execute in a separate worker process; a finished job is kept briefly
+session. Saving a default stores only form values; it never changes scheduling data. Long runs execute in a separate worker process; a finished job is kept briefly
 in memory, and results you want to keep should be exported.
 
 ## Limits
