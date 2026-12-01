@@ -2,7 +2,7 @@
 title: "Exam"
 summary: "The Exam activity holds the read-only Revision Simulator and the placeholder Revision Scheduler. The Simulator plans against your profile or a synthetic collection."
 status: "Active"
-date: "2026-11-30"
+date: "2026-12-01"
 ---
 
 # Exam
@@ -42,6 +42,10 @@ Forward Planning builds the scenario you describe and reports the exam-day forec
 - absence allowances and the number of paired simulations;
 - the FSRS scheduling target, grade model, learning and relearning steps;
 - for the synthetic source only, two mock deck weights.
+
+When a protection tier has no cards already in study, there is nothing to protect: the
+run skips that tier's recall target, reserves no protection attempts for it, and reports
+the tier as not protected instead of failing.
 
 The result shows the starting snapshot, a no-study projection, strategy comparison, tier
 cohorts, expected recall for cards already in study, the final outlook, and **Card

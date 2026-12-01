@@ -766,6 +766,13 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                   ["protect_ab_maximize_c", "Protect A + B · maximize C"],
                 ]}
               />
+              {form.tiers[0]?.size === 0 ||
+              (form.mode !== "protect_a" && form.tiers[1]?.size === 0) ? (
+                <p className={styles.hint}>
+                  A tier with no cards already in study has nothing to protect, so the
+                  planner skips its protection instead of failing.
+                </p>
+              ) : null}
               <SelectField
                 label="New-card intake"
                 value={form.admit}

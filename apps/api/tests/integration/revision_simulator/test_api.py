@@ -86,6 +86,25 @@ def test_create_runs_synthetic_job(client: TestClient) -> None:
     assert result["snapshot_fingerprint"]
 
 
+def test_protected_tier_without_existing_cards_is_skipped(client: TestClient) -> None:
+    request = _tiny_request(collection_size=20)
+    for tier, size in zip(request["tiers"], (0, 8, 12), strict=True):
+        tier["size"] = size
+        tier["unseen_count"] = 0
+
+    created = client.post(
+        "/v1/revision-simulations",
+        json={"source": "synthetic", "request": request, "workers": 1},
+    )
+
+    assert created.status_code == 202, created.text
+    job = _wait(client, created.json()["job_id"])
+    assert job["status"] == "succeeded", job
+    result = job["result"]
+    assert result["initial"][0]["existing"] == 0
+    assert result["effective_inputs"]["study"]["protected_tiers"] == [2]
+
+
 def test_profile_without_cards_falls_back_to_synthetic(client: TestClient) -> None:
     created = client.post(
         "/v1/revision-simulations",
