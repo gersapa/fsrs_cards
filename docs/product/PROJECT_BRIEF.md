@@ -26,6 +26,10 @@ date: "2026-10-31"
   nothing is attached to the conversation and a receipt names the read. Direct writes,
   deletion, note-type/schema, scheduling, settings, code, and filesystem changes remain out
   of scope.
+- **Revision:** 2026-11-30 — the assistant can also read the saved note open in the Notes
+  editor on demand and draft a field update confined to that note for AI Inbox approval
+  (REQ-ASSIST-003/009, ADR 0224). The note must be saved first; a note-type change that is
+  not saved is not visible to the assistant.
 - **Revision:** 2026-11-11 — media bytes move out of the companion database into a
   content-addressed `library.media/` folder with friendly names and a small
   `library.media.sqlite` metadata store (ADR 0116); backups become incremental for images
@@ -218,7 +222,9 @@ In scope:
   the Inbox shows added/removed tags or a field-by-field diff; applying a tag batch
   normalizes and caps tags; applying a rewrite leaves FSRS state untouched; a note changed
   after proposal creation conflicts; undo restores the previous tags or fields while
-  unchanged.
+  unchanged. While a saved note is open in the Notes editor, the assistant can read it on
+  demand, including its real field names; unsaved changes produce a save-first warning, and
+  the rewrite draft is confined to that note.
 
 - **REQ-ASSIST-010 — Organization proposals** (ADR 0060). The assistant can propose new
   decks and note moves. It cannot delete or merge decks or notes. Acceptance: a proposed

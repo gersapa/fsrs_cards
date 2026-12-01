@@ -932,3 +932,169 @@ test("the on-screen card tool reports when Review has no card", async ({
   expect(JSON.stringify(bodies[1])).toContain("No card is open in Review");
 });
 
+test("the assistant reads the note open in Notes and drafts an AI Note update", async ({
+  page,
+  request,
+}) => {
+  await endActiveSession(request);
+  const suffix = Date.now();
+  const deckName = `Editor deck ${suffix}`;
+  const front = `Editor question ${suffix}`;
+  const back = `Editor answer ${suffix}`;
+  const aiNote = `Appended explanation ${suffix}`;
+  const presetResponse = await request.post(`/v1/presets`, {
+    data: {
+      name: `Editor preset ${suffix}`,
+      new_per_day: 200,
+      reviews_per_day: 1000,
+    },
+  });
+  expect(presetResponse.ok()).toBeTruthy();
+  const preset = (await presetResponse.json()) as { preset_id: string };
+  const deckResponse = await request.post(`/v1/decks`, {
+    data: { name: deckName, preset_id: preset.preset_id },
+  });
+  expect(deckResponse.ok()).toBeTruthy();
+  const deck = (await deckResponse.json()) as { deck_id: string };
+  const noteResponse = await request.post(`/v1/notes`, {
+    data: {
+      note_type: "basic_user_ai_note",
+      deck_id: deck.deck_id,
+      fields: { front, back },
+    },
+  });
+  expect(noteResponse.ok()).toBeTruthy();
+  const note = (await noteResponse.json()) as { note_id: string };
+
+  let calls = 0;
+  const bodies: Array<{
+    tools?: Array<{ name?: string; type?: string }>;
+    messages?: unknown;
+  }> = [];
+  await page.route("https://api.anthropic.com/**", async (route) => {
+    const cors = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "*",
+    };
+    if (route.request().method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: cors });
+      return;
+    }
+    bodies.push(
+      route.request().postDataJSON() as {
+        tools?: Array<{ name?: string; type?: string }>;
+        messages?: unknown;
+      },
+    );
+    calls += 1;
+    const content =
+      calls === 1
+        ? [
+            {
+              type: "tool_use",
+              id: "toolu_edit",
+              name: "get_editing_note",
+              input: {},
+            },
+          ]
+        : calls === 2
+          ? [
+              {
+                type: "tool_use",
+                id: "toolu_update",
+                name: "propose_updates",
+                input: {
+                  items: [
+                    {
+                      note_id: note.note_id,
+                      fields: { "AI Note": aiNote },
+                      reason: "Append the explanation to the AI Note field.",
+                    },
+                  ],
+                },
+              },
+            ]
+          : [
+              {
+                type: "text",
+                text: "Drafted the AI Note update in the AI Inbox.",
+              },
+            ];
+    await route.fulfill({
+      status: 200,
+      headers: { ...cors, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: `msg_edit_${calls}`,
+        type: "message",
+        role: "assistant",
+        model: "claude-opus-5-5",
+        content,
+        stop_reason: calls === 1 || calls === 2 ? "tool_use" : "end_turn",
+        stop_sequence: null,
+        usage: { input_tokens: 10, output_tokens: 10 },
+      }),
+    });
+  });
+
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.setItem("fsrs-cards.assistant.provider.v1", "anthropic");
+    localStorage.setItem(
+      "fsrs-cards.assistant.api-key.anthropic.v1",
+      "sk-ant-test-editor",
+    );
+    localStorage.setItem(
+      "fsrs-cards.assistant.library-read.anthropic.v1",
+      "on",
+    );
+    localStorage.setItem(
+      "fsrs-cards.assistant.propose.anthropic.v1",
+      "on",
+    );
+  });
+  await page.reload();
+
+  await openActivityPanel(page, "Browse", "Browse");
+  const browse = page.getByTestId("browse-panel");
+  await expect(browse).toBeVisible();
+  const search = browse.getByLabel("Search cards");
+  await search.fill(`front:${suffix}`);
+  await search.press("Enter");
+  const row = browse.locator("tbody tr", { hasText: front });
+  await expect(row).toBeVisible();
+  await row.click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Card actions" });
+  await menu.getByRole("menuitem", { name: "Edit in Notes panel" }).click();
+
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  await expectFieldValue(notes.getByRole("textbox", { name: /front/i }), front);
+
+  await page.getByRole("button", { name: "Toggle secondary sidebar" }).click();
+  const secondary = page.getByTestId("secondary-sidebar");
+  await secondary
+    .getByRole("textbox", { name: "Message the assistant" })
+    .fill(`Append this explanation to the AI Note field: ${aiNote}`);
+  await secondary.getByRole("button", { name: "Send message" }).click();
+
+  const conversation = secondary.getByLabel("Assistant conversation");
+  await expect(
+    conversation.getByText("Drafted the AI Note update in the AI Inbox."),
+  ).toBeVisible();
+
+  const readRequest = JSON.stringify(bodies[1]);
+  expect(readRequest).toContain("get_editing_note");
+  expect(readRequest).toContain("AI Note");
+  expect(readRequest).toContain("basic_user_ai_note");
+  expect(readRequest).toContain("dirty");
+  const updateRequest = JSON.stringify(bodies[2]);
+  expect(updateRequest).toContain("propose_updates");
+  expect(updateRequest).toContain(aiNote);
+
+  const proposals = (await (await request.get(
+    `/v1/assistant/proposals?status=pending`,
+  )).json()) as unknown;
+  expect(JSON.stringify(proposals)).toContain(aiNote);
+});
+

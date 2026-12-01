@@ -37,6 +37,11 @@ import {
 } from "./noteTypeMapping";
 import { FieldsEditor, type FieldSaveChanges } from "../noteTypes/FieldsEditor";
 import { setEditorDirty } from "../shell/editorDirtyState";
+import {
+  clearEditingNoteSubject,
+  setEditingNoteSubject,
+  type EditingNoteSubject,
+} from "../shell/editingNoteScope";
 import { ContextMenu } from "../shell/ContextMenu";
 import { ImageOcclusionEditor } from "./ImageOcclusionEditor";
 import { MdiIcon } from "./MdiIcon";
@@ -222,6 +227,11 @@ function persistPaneMode(mode: PaneMode): void {
 export interface NoteEditorProps {
   /** Set by the Notes panel; the editor renders the panel title and config. */
   instance?: PanelInstance;
+  /**
+   * The Notes panel publishes the open note for the assistant's on-demand
+   * read. Embedded editors leave this off.
+   */
+  assistantContext?: boolean;
   /** The note to open initially. Embedded editors pass the selected card's note. */
   noteId?: string | null;
   /** Renders for the card browser pane rather than as a dockview panel. */
@@ -289,6 +299,7 @@ function PreviewMenuButton() {
 
 export function NoteEditor({
   instance,
+  assistantContext = false,
   noteId,
   embedded = false,
   previewPosition = "side",
@@ -737,6 +748,33 @@ export function NoteEditor({
     setEditorDirty(dirtyRegistration, dirty);
     return () => setEditorDirty(dirtyRegistration, false);
   }, [dirty, dirtyRegistration]);
+  // The assistant reads this only when the learner asks. The Notes panel is the
+  // only host that publishes it; a visible unfocused pane still counts.
+  const editingNoteOwner = useMemo(() => Symbol("editing-note-subject"), []);
+  const editingNoteSubject = useMemo<EditingNoteSubject | null>(() => {
+    if (!assistantContext || mode !== "edit" || !selectedNote) {
+      return null;
+    }
+    const name = selectedType?.name ?? selectedNote.note_type;
+    return {
+      noteId: selectedNote.note_id,
+      noteTypeKey: selectedType?.key ?? selectedNote.note_type,
+      noteTypeName: name,
+      fieldNames: selectedType?.fields.map((field) => field.name) ?? [],
+      label: name,
+      dirty,
+    };
+  }, [assistantContext, dirty, mode, selectedNote, selectedType]);
+
+  useEffect(() => {
+    if (!editingNoteSubject) {
+      clearEditingNoteSubject(editingNoteOwner);
+      return;
+    }
+    setEditingNoteSubject(editingNoteOwner, editingNoteSubject);
+    return () => clearEditingNoteSubject(editingNoteOwner);
+  }, [editingNoteOwner, editingNoteSubject]);
+
   const focusedFieldDef = selectedType?.fields.find(
     (field) => field.name === focusedField,
   );

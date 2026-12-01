@@ -10,14 +10,14 @@ date: "2026-11-04"
 - **Status:** Accepted design (2026-11-04; A10 added 2026-11-30). The read-only assistant,
   the A1 context bridge, the A2 proposal store/AI Inbox, the A3 local retrieval index, the
   A4 selection-scoped tag proposals, the A5 rewrite proposals, the A6 organization
-  proposals, the A7 bulk jobs, the A8 external MCP bridge, the A9 evaluation/hardening, and
-  the A10 on-demand review-card read are implemented.
+  proposals, the A7 bulk jobs, the A8 external MCP bridge, the A9 evaluation/hardening, the
+  A10 on-demand review-card read, and the A11 editor-note read are implemented.
   Implementation evidence stays in [the slice roadmap](../tasks/slice-roadmap.md).
 - **Date:** 2026-11-04
 - **Decisions:** ADR 0037 (chat and local history), ADR 0042 (read tools), ADR 0044 (web
   search), ADR 0059 (capability broker and approval), ADR 0060 (AI Inbox and proposals),
   ADR 0061 (local retrieval), ADR 0062 (external MCP bridge), ADR 0222 (on-demand current
-  card read).
+  card read), ADR 0224 (editor-note read).
 - **Plan:** [AI assistant roadmap](../tasks/ai-assistant-roadmap.md).
 
 ## 1. Boundary
@@ -111,9 +111,16 @@ The current assistant is browser-local:
 - A10 adds on-demand review-card reads (ADR 0222): while a card is on screen, the assistant
   can call `get_current_card` to read the rendered question, answer, choices, reveal state,
   and a bounded note snapshot. The Review panel publishes the subject to
-  `shell/reviewCardScope.ts` only while it is active and the summary is closed. The tool is
+  `shell/reviewCardScope.ts` while the summary is closed and a card is showing; a visible
+  but unfocused pane still counts, because clicking the assistant can leave it unfocused.
+  The tool is
   advertised only under `library-read`, receipts the read, attaches nothing to the message,
   and stores nothing on the chat turn. There is no backend or bridge change.
+- A11 adds the editor-note read (ADR 0224): while a saved note is open in the Notes panel,
+  `get_editing_note` returns its note type, real field names, saved fields, and an unsaved
+  flag. The assistant can then draft a `propose_updates` batch confined to that note, which
+  waits in the AI Inbox. A dirty editor produces a save-first warning, so a proposal is
+  never made against an unsaved note type or field.
 
 The read-only behavior of ADR 0037/0042 remains unchanged. The planned layers below do not
 alter read semantics; they add context, proposals, retrieval, and the bridge.
@@ -151,12 +158,25 @@ panel is always mounted, so the event also works while the sidebar is hidden.
 
 A10 adds an on-demand read beside that explicit bridge. Review publishes a live
 `ReviewCardSubject` to `shell/reviewCardScope.ts` — card/note/deck IDs, label, plain-text
-question/answer/options, and reveal state — only while the pane is active, the summary is
-closed, and a card is present. An owner token keeps two panes from clearing each other; it
+question/answer/options, and reveal state — while the summary is closed and a card is
+present. Dockview activation is not required: clicking the assistant can leave the visible
+Review pane unfocused. An owner token keeps two panes from clearing each other; it
 is not an event payload and is not stored on a turn. The assistant's `get_current_card` tool
 captures the subject when the learner sends and fetches the note by ID inside the tool call,
 so a graded card is not served and a follow-up reads the current card again. With no card
 showing, the tool returns a data error and the chat continues.
+
+A11 adds the same pattern for the Notes editor. The Notes panel publishes an
+`EditingNoteSubject` to `shell/editingNoteScope.ts` — note ID, draft note type, real field
+names, label, and the editor's unsaved flag — while a saved note is open in edit mode; a
+visible but unfocused Notes pane still counts. The `get_editing_note` tool reads it on demand, fetches the saved note
+by ID, and returns a save-first warning while the editor is dirty. The assistant's update
+proposal is confined to that note through an explicit one-note selection scope. Embedded
+Browser editors and the floating card window do not publish.
+
+The system prompt receives a content-free hint when a review card or a Notes note is on
+screen ("a card is on screen" / "a saved note is open"), so the model knows which on-demand
+tool to prefer. The hint carries no note or card content.
 
 ### 3.2 Capability broker (server + webview tools)
 
@@ -245,6 +265,7 @@ runaway loop, and the setup card shows the estimated provider calls before start
 | `search_cards` | read | existing browser search | query ≤ 500 chars; 1–50 rows |
 | `get_note` | read | existing note read | 4,000 chars per field |
 | `get_current_card` | read | Review panel's on-screen card + note read | client-only; rendered question/answer ≤ 4,000 chars each, 12 options ≤ 500 chars, note snapshot ≤ 4,000 chars; error when no card |
+| `get_editing_note` | read | Notes panel's open note + note read | client-only; note fields bounded like `get_note`; real field names; `dirty` warning; error when no saved note |
 | `list_decks` | read | existing deck list | ids/names/parents only |
 | `list_note_types` | read | note-type list | names, keys, field names; no CSS |
 | `get_note_type` | read | one note type's authoring schema | real field keys, required flags, render roles; no CSS |
@@ -386,6 +407,7 @@ Data egress:
 | Current card/selection context | Provider | Learner sends with the chip and read consent is on |
 | Read tool results | Provider | Model calls a read tool with consent; receipt shown |
 | Card on screen (on demand) | Provider | Model calls `get_current_card` with read consent; receipt shown |
+| Note open in Notes (on demand) | Provider | Model calls `get_editing_note` with read consent; receipt shown |
 | Proposal payload | Local API | Model calls a propose tool; stored locally |
 | Embeddings/vectors | Local machine | Always; never a provider |
 | Chat text/attachments | Provider | Every message, as today |
@@ -469,8 +491,9 @@ generated client follow the standing contract-change order.
 | A7 | Bulk, resumable selection jobs — **delivered 2026-11-04** | A4, A5 |
 | A9 | Evaluation and hardening — **delivered 2026-11-05** | A3–A8 |
 | A10 | On-demand review-card read (`get_current_card`) — **delivered 2026-11-30** | A1, A9 |
+| A11 | Editor-note read (`get_editing_note`) — **delivered 2026-11-30** | A2, A5, A10 |
 
-The current tree implements §2 and A1–A10. A slice is not complete until its
+The current tree implements §2 and A1–A11. A slice is not complete until its
 acceptance tests, migration round-trip where applicable, documentation updates, and
 roadmap evidence are recorded.
 
@@ -478,13 +501,13 @@ roadmap evidence are recorded.
 
 | Requirement | ADR | Slice |
 |---|---|---|
-| `REQ-ASSIST-003` context and Explain | 0059, 0222 | A1, A10 |
+| `REQ-ASSIST-003` context and Explain | 0059, 0222, 0224 | A1, A10, A11 |
 | `REQ-ASSIST-004` proposal-only authoring | 0059, 0060 | A2 |
 | `REQ-ASSIST-005` schema-aware proposals | 0060 | A2 |
 | `REQ-ASSIST-006` AI Inbox | 0060 | A2 |
 | `REQ-ASSIST-007` semantic retrieval | 0061 | A3 |
 | `REQ-ASSIST-008` selection scopes | 0059, 0060 | A4 |
-| `REQ-ASSIST-009` tags and rewrites | 0060 | A4, A5 |
+| `REQ-ASSIST-009` tags and rewrites | 0060, 0224 | A4, A5, A11 |
 | `REQ-ASSIST-010` organization proposals | 0060 | A6 |
 | `REQ-ASSIST-011` external bridge | 0062 | A8 |
 | `NFR-ASSIST-001`…`004` | 0059–0062 | all |

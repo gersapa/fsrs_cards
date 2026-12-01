@@ -16,6 +16,7 @@ import {
   formatNoteSnapshot,
   type AssistantContext,
 } from "./assistantContext";
+import { getEditingNoteSubject } from "./editingNoteScope";
 import { HelpButton } from "./HelpButton";
 import { useServices } from "./PanelServicesContext";
 import { getReviewCardSubject } from "./reviewCardScope";
@@ -713,9 +714,11 @@ export function AssistantChat() {
     setSending(true);
     setError(null);
 
-    // The card on screen when the learner sent this message. The tool reads it
-    // on demand; nothing is attached to the stored turn.
+    // The card on screen and the note open in the Notes editor when the learner
+    // sent this message. The tools read them on demand; nothing is attached to
+    // the stored turn.
     const currentCard = getReviewCardSubject();
+    const editingNote = getEditingNoteSubject();
 
     // The context event carries IDs only. Fetch the note now, under the same
     // read consent, so the provider gets the current content rather than a
@@ -786,6 +789,17 @@ export function AssistantChat() {
                 return currentCard;
               }
             },
+            getEditingNote: async () => {
+              if (!editingNote) {
+                return null;
+              }
+              try {
+                const note = await client.getNote(editingNote.noteId);
+                return { ...editingNote, note };
+              } catch {
+                return editingNote;
+              }
+            },
             listDecks: () => client.listDecks(),
             listNoteTypes: () => client.listNoteTypes(),
             listTags: () => client.listTags(),
@@ -827,7 +841,11 @@ export function AssistantChat() {
                 selection: selectionScope(context),
               }),
             createUpdateProposal: (body: AssistantUpdateProposalRequest) => {
-              const scope = optionalSelectionScope(context);
+              // The note open in the editor is the target; confine the draft to
+              // it even when a Browse selection is also attached.
+              const scope = editingNote
+                ? { note_ids: [editingNote.noteId], query: "" }
+                : optionalSelectionScope(context);
               return client.createAssistantUpdateProposal({
                 ...body,
                 client_request_id: newProposalRequestId(),
@@ -857,6 +875,10 @@ export function AssistantChat() {
         chatModel,
         library,
         canPropose,
+        {
+          reviewCardOpen: currentCard !== null,
+          editingNoteOpen: editingNote !== null,
+        },
       );
       updateConversation(conversation.id, (current) => ({
         ...current,

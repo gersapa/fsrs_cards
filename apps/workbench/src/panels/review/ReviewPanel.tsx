@@ -814,7 +814,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // only while this pane is showing the card, and never store it on a chat turn.
   const scopeOwner = useMemo(() => Symbol("review-card-subject"), []);
   const reviewCardSubject = useMemo<ReviewCardSubject | null>(() => {
-    if (!item || summaryOpen || active === false) {
+    // Dockview can leave a visible Review pane unfocused (for example after
+    // clicking the assistant sidebar), so the visible card is published
+    // regardless of `active`; only the summary hides it.
+    if (!item || summaryOpen) {
       return null;
     }
     const presented =
@@ -848,7 +851,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         item.content.kind === "multiple_choice" ? answered || revealed : revealed,
     };
   }, [
-    active,
     item?.cardId,
     item?.content.note_id,
     item?.content.kind,

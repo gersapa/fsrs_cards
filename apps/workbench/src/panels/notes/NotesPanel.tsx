@@ -6,5 +6,5 @@ import type { PanelProps } from "../../shell/types";
  * card browser can embed the same editing surface in its collapsible pane.
  */
 export function NotesPanel({ instance }: PanelProps) {
-  return <NoteEditor instance={instance} />;
+  return <NoteEditor instance={instance} assistantContext />;
 }

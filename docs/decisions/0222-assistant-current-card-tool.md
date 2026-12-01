@@ -56,10 +56,11 @@ data error and the chat continues.
 
 The Review panel publishes a `ReviewCardSubject` to
 `apps/workbench/src/shell/reviewCardScope.ts` — the same module that already exposes the
-current review deck for the Add action. It publishes only while the pane is active, the
-summary is closed, and a card is present. An owner token makes cleanup safe when two Review
-panes are mounted; the active pane wins and losing focus clears the slot. The subject is a
-live shell scope, not an event payload and not a stored `ChatTurn`.
+current review deck for the Add action. It publishes while the summary is closed and a card
+is present; Dockview activation is not required, because clicking the assistant can leave
+the visible pane unfocused. An owner token makes cleanup safe when two Review panes are
+mounted; the most recently rendered pane wins. The subject is a live shell scope, not an
+event payload and not a stored `ChatTurn`.
 
 `AssistantChat` captures the subject once when the learner sends a message and passes it to
 the tool through `AssistantLibraryReader.getCurrentCard`; the note read happens inside the
@@ -86,8 +87,9 @@ about even if they grade it while the provider is thinking.
   reviewing; no menu action or paste is required.
 - Tool results are not persisted in the chat turn, so a later follow-up re-reads the card
   and the conversation keeps the receipt for each read.
-- A visible but unfocused Review pane in a split layout is not considered current; the
-  card's **⋯ → Explain this card** action still works there.
+- A visible but unfocused Review pane still serves its card. A Review pane in a background
+  tab can also serve its card; the receipt names what was read, and the learner can remove
+  the tool's effect by leaving Review.
 - Multiple-choice recognition cards deliberately withhold the correct option until the
   card is answered. Before that the tool returns the question and options; the note
   snapshot still carries the authored fields. After answering it returns the correct

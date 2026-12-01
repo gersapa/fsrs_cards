@@ -287,6 +287,7 @@ describe("assistant read tools", () => {
       "search_cards",
       "get_note",
       "get_current_card",
+      "get_editing_note",
       "list_decks",
       "list_note_types",
       "get_note_type",
@@ -857,6 +858,86 @@ describe("assistant read tools", () => {
     const missing = await executeReadTool(
       createLibrary(),
       "get_current_card",
+      {},
+    );
+    expect(missing.isError).toBe(true);
+  });
+
+  it("reads the note open in the Notes editor", async () => {
+    const getEditingNote = vi.fn().mockResolvedValue({
+      noteId: "n1",
+      noteTypeKey: "basic_user_ai_note",
+      noteTypeName: "Basic with user and AI note field",
+      fieldNames: ["front", "back", "source", "User Note", "AI Note"],
+      label: "Basic with user and AI note field",
+      dirty: false,
+      note: {
+        note_id: "n1",
+        note_type: "basic_user_ai_note",
+        fields: { front: "Question", back: "Answer", "AI Note": "" },
+        tags: [],
+      },
+    });
+
+    expect(normalizeReadToolInput("get_editing_note", { ignored: true })).toEqual(
+      {},
+    );
+
+    const outcome = await executeReadTool(
+      createLibrary({ getEditingNote }),
+      "get_editing_note",
+      {},
+    );
+
+    expect(outcome.isError).toBe(false);
+    expect(outcome.receipt.summary).toContain("Read the note in the editor");
+    expect(JSON.parse(outcome.content)).toMatchObject({
+      note_id: "n1",
+      note_type_key: "basic_user_ai_note",
+      field_names: ["front", "back", "source", "User Note", "AI Note"],
+      dirty: false,
+    });
+  });
+
+  it("warns when the open note has unsaved changes", async () => {
+    const getEditingNote = vi.fn().mockResolvedValue({
+      noteId: "n1",
+      noteTypeKey: "basic_user_ai_note",
+      noteTypeName: "Basic with user and AI note field",
+      fieldNames: ["front", "back", "AI Note"],
+      label: "Basic with user and AI note field",
+      dirty: true,
+      note: { fields: { front: "Question", "AI Note": "" } },
+    });
+
+    const outcome = await executeReadTool(
+      createLibrary({ getEditingNote }),
+      "get_editing_note",
+      {},
+    );
+
+    expect(outcome.isError).toBe(false);
+    const parsed = JSON.parse(outcome.content) as {
+      dirty: boolean;
+      warning: string;
+    };
+    expect(parsed.dirty).toBe(true);
+    expect(parsed.warning).toContain("save");
+  });
+
+  it("reports when no note is open in the Notes editor", async () => {
+    const noNote = vi.fn().mockResolvedValue(null);
+    const empty = await executeReadTool(
+      createLibrary({ getEditingNote: noNote }),
+      "get_editing_note",
+      {},
+    );
+    expect(empty.isError).toBe(true);
+    expect(empty.receipt.summary).toBe("No note is open in Notes");
+
+    const missing = await executeReadTool(
+      createLibrary(),
+      "get_editing_note",
       {},
     );
     expect(missing.isError).toBe(true);

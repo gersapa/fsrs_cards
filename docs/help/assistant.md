@@ -131,6 +131,23 @@ The assistant opens with the card attached and asks for a clearer version.
   note is unchanged.
 - From **Browse**, the rewrite stays inside the selected notes or active filter.
 
+## Add to the note you are editing
+
+While a saved note is open in the **Notes** panel, you can ask about it directly — for
+example, "append this to the AI Note field" or "move this explanation into the User Note
+field".
+
+- Turn on **Library access** and **Propose changes** for the provider.
+- Save the note first if it has unsaved changes, including a note-type change. The
+  assistant reads the saved note, so a new field such as **AI Note** must exist there.
+- The assistant reads the open note on demand, including its real field names, and drafts
+  an update to only the fields you asked about. A **Library lookups** receipt names the
+  read.
+- The draft waits in the **AI Inbox**; approve it there. Nothing is written directly, and
+  field edits never change scheduling.
+- The assistant in the Browser's embedded editor has no note context; use Browse's
+  **Ask assistant** with the note selected instead.
+
 ## Organize decks and move notes
 
 Ask the assistant to group a topic into new decks, or to move the current
@@ -207,5 +224,8 @@ available only after Library access is on.
 - **The assistant cannot see the card:** enable Library access for the provider,
   keep the card showing in Review, then ask about "this card" or use the card's
   **⋯ → Explain this card** action.
+- **The assistant cannot see the note you are editing:** save the note, keep it
+  open in the Notes panel, and enable Library access and Propose changes. A new
+  note field must be saved before the assistant can see it.
 - **A reply stops early:** the assistant has a bounded tool loop; ask it to
   continue or narrow the question.
