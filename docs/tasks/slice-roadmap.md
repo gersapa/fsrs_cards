@@ -7,7 +7,7 @@ date: "2026-11-28"
 
 # Slice Roadmap and Handoff
 
-## Current work — Review interaction and optional optimizer improvements
+## Current work — Assistant context, Revision Simulator, and optimizer follow-ups
 
 - **2026-11-30 — Revision Simulator rebuilt on Revision Planner 0.1.0 (ADR 0225).**
   `fsrs-exam-optimizer` ships distribution `revision-planner` / package
@@ -59,7 +59,9 @@ date: "2026-11-28"
   `apps/workbench/src/{shell/activities.ts,shell/ActivityBar.tsx,shell/ContextualSidebar.tsx,shell/layout/{schema,migrate}.ts,panels/revisionScheduler/}`,
   `e2e/exam.spec.ts`, `docs/help/revision-simulator.md`.
   Open items: design the Scheduler contract; rebuild the library API and rewire both windows;
-  update the app's optimizer pin and add back contract tests.
+  update the app's optimizer pin and add back contract tests. (The Simulator rebuild, repin to
+  Revision Planner 0.1.0, and contract tests landed in ADR 0225; the Scheduler contract is
+  still open.)
 
 - **2026-11-29 — Revision Simulator replaces the Exam planner (ADR 0215, schema 63).**
   `fsrs-exam-optimizer` 0.3.0 is synthetic-only, so the real-library planner, `Exam

@@ -50,9 +50,10 @@ routing row instead.
 - Submit reviews only through `ReviewService`. Never reimplement FSRS math, import
   `fsrs_core._native` or py-fsrs, use `Card.to_dict`/`from_dict`, call
   `Scheduler.reschedule_card`, or bump versions by hand.
-- `fsrs_exam_optimizer` is not imported by the app today: the library was reset to a blank
-  scaffold (ADR 0223). When reintroduced, import it only from `infrastructure/exam_optimizer/`,
-  and keep every forecast read-only: never write cards, `due`, or review logs.
+- `revision_planner` (distribution `revision-planner`) is imported only from
+  `infrastructure/exam_optimizer/`, and every forecast stays read-only: never write cards,
+  `due`, review logs, presets, or sessions (ADR 0225). The Revision Scheduler is still a
+  placeholder.
 - Store UTC instants plus the stored `study_day`; never re-derive timezone or day-start
   rules in SQL or the frontend.
 - Review logs are append-only. One UnitOfWork per review; card and log commit atomically;
@@ -132,7 +133,7 @@ boilerplate.
 ## Target architecture
 
 One workbench, one FastAPI backend, one database, with `fsrs_core` and
-`fsrs_exam_optimizer` as libraries. No microservices, second UI, or ADR-free architecture
+`revision_planner` as libraries. No microservices, second UI, or ADR-free architecture
 change; modules use typed interfaces, never each other's tables; the Tauri shell stays thin.
 Details: [Overview](docs/architecture/overview.md), [Workbench](docs/architecture/workbench.md).
 

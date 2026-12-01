@@ -473,8 +473,9 @@ drops `exam_grade_models` then `exam_plans`, and bumps `library_meta.schema_vers
 **63**. Review logs and every normal/weighted/filtered session remain. The widened
 `review_sessions.mode` / `review_session_items.source_kind` checks from `0052` are kept:
 rebuilding the tables to narrow them would be destructive for a cosmetic change. The
-Revision Simulator stored no plan or job in the database (ADR 0215); the current Exam
-windows have no backend and store nothing (ADR 0223).
+The Revision Simulator stores no plan, result, or job in the database (ADR 0225): the job
+registry is in memory and results are exported by the user. The Revision Scheduler stores
+nothing (ADR 0223).
 
 ## Slice 9 auth table
 

@@ -87,10 +87,10 @@ All decisions support these objectives:
   scope until a separate decision.
 - `fsrs-full` (import package `fsrs_core`) is the authoritative FSRS-6 scheduler and
   parameter optimizer. It may not be modified from this repository or reimplemented here.
-  `fsrs-exam-optimizer` was reset to a blank scaffold (ADR 0223); the app no longer
-  imports it and exposes an Exam activity with placeholder Simulator/Scheduler windows.
-  When it is reintroduced, forecasts must remain read-only and never write cards, `due`, or
-  review logs.
+  `fsrs-exam-optimizer` ships Revision Planner 0.1.0 (package `revision_planner`). The app
+  imports it only through the read-only `infrastructure/exam_optimizer/` adapter; the Exam
+  activity's Simulator forecasts and searches must never write cards, `due`, review logs,
+  presets, or sessions (ADR 0225). The Revision Scheduler remains a placeholder.
 - `learning-app` is an unrelated sibling. Never import or copy it; only proven patterns may
   be reused.
 

@@ -8,6 +8,9 @@ date: "2026-11-24"
 # Optimizer-side handoff for real fitting
 
 - **Status:** Delivered (2026-11-24); retained as the original checklist.
+- **Boundary update (2026-12-01):** the library is now Revision Planner 0.1.0, distribution
+  `revision-planner`, import package `revision_planner` (ADR 0225). Read every
+  `fsrs_exam_optimizer` name below as the same read-only sibling under its new package name.
 - **Date:** 2026-11-24
 - **State as of 2026-11-24:** app `master` `915acdb`, optimizer pin `8ac6ed0`, schema 52; the export is
   consumed through ADR 0191 and stored models are aggregate-only and local-mode.

@@ -65,7 +65,7 @@ Each goal can search automatically, compare the candidates you enter, or scan a 
 In **My profile** mode the library cannot rewind cards, so backward planning only tests
 revision starts from today onward, and **catch-up** means planned future misses: the
 re-plan date and every missed date must be today or later. The pane explains this; the
-backend enforces it. Synthetic mode keeps FSRS2000's full one-to-365-day range.
+backend enforces it. Synthetic mode keeps FSRS2000's full 1–365-day range.
 
 ## Import, export, and provenance
 

@@ -630,23 +630,24 @@ Multiple Choice rules (ADRs 0046, 0050, and 0128):
   history stays append-only except the one-step undo (REQ-SESS-015) and the user-confirmed
   Recycle Bin purge (REQ-CONTENT-006); v1 uses soft deletion for content.
 
-## 6. Exam surface (rebuild in progress)
+## 6. Exam surface
 
-The optimizer library was reset to a blank scaffold (ADR 0223), so the former synthetic
-revision-simulation backend (`POST /v1/revision-simulations`) and its adapter were retired.
-The app now exposes a single **Exam** activity with two windows:
+The app exposes a single **Exam** activity with two windows:
 
-- **Revision Simulator** — will explore forward and backward revision scenarios.
+- **Revision Simulator** — estimates exam-day recall and searches for a plan that meets
+  recall targets. One global switch chooses between **My profile** (the real cards, decks,
+  presets, and retention chain) and **Simulator defaults** (the shipped synthetic
+  collection). Forward Planning covers the four strategies; Backward Planning covers
+  lowest daily cap, latest start, catch-up, maximum new-card intake, and the start/workload
+  tradeoff. Card Comparison shows sampled card timelines. Profile-mode backward planning is
+  future-only, and catch-up means planned future misses (ADR 0225).
 - **Revision Scheduler** — will turn a scenario into a dated study plan; its contract is
-  still being designed.
+  still being designed and the window remains a placeholder.
 
-Both panes are shell-only placeholders in this slice. They never read cards or write
-scheduling state, and no simulated result is presented as a study plan.
-
-The previous read-only synthetic planner is preserved in git history and in the library's
-`archive/pre-reset-0.3.0` tag; its documented behaviour (three tiers, FSRS-6 preset, exam
-window, four strategies, five backward goals, sampled timelines, 1/4/8 workers) describes
-the archived implementation, not current app behaviour.
+The Simulator runs in a dedicated worker process and is read-only: it never writes cards,
+`due`, review logs, presets, sessions, or plans. Its result is a forecast, never a study
+plan. The archived 0.3.0 implementation is preserved at `archive/pre-reset-0.3.0` and
+described by ADR 0215; it is history, not current behaviour.
 
 ## 7. Import and export
 
