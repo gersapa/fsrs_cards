@@ -228,8 +228,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   index while idle in bounded automatic batches, pauses for active reviews, and requires an
   explicit build for a 1,000-note backlog or a changed model; there is no server worker.
   Search preferences (semantic result count, minimum similarity, cards per page
-  50/100/200/400/1000 with a 400 default, automatic maintenance) persist under
-  `fsrs-cards.search.v1` and are edited in Settings → **Browser search**.
+  50/100/200/400/1000 with a 400 default, the row-thumbnail delay 200–2000 ms with
+  an 800 default, automatic maintenance) persist under `fsrs-cards.search.v1` and
+  are edited in Settings → **Browser search**.
   The **pin** (chip; persisted under `fsrs-cards.browse.pinned-search.v2`) commits the
   whole search as `{ grammar, meaning }`; a pre-v2 `pinned-filter.v1` string migrates to
   `{ grammar: old, meaning: "" }`. Pinning snapshots the effective search and clears both
@@ -422,12 +423,16 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   stop. Changing the query, sort, page, or page size scrolls back to the top; a background
   refresh keeps the position. Selection, whole-match actions, and paging act on
   `page.items`, never on the rendered window. Column minima accumulate from rendered rows
-  and may grow slightly as longer content scrolls in. Hovering a row for 800 ms shows a portaled scaled replica
-  of the review show-answer face, anchored 20 px to the right of the pointer and
+  and may grow slightly as longer content scrolls in. Hovering a row for the configured
+  delay (200–2000 ms, default 800; Settings → Browser search) shows a portaled scaled
+  replica of the review answer face, anchored 20 px to the right of the pointer and
   top-aligned to it (vertically clamped). The frame is at most 450 px wide (capped to the
   viewport) and shrinks to the card content, never taller than 4:3 (height = width × 3/4
   at the cap); taller content is clipped at the bottom. The deck breadcrumb sits inside
-  the frame, followed by the full front, a rule, and the back. If the right side does not
+  the frame, followed by the back only: the structured back face, the revealed
+  image-occlusion face, or the plain `answer` text when the note type is unavailable.
+  Because stock Basic-family backs repeat the question via `{{FrontSide}}`, that
+  question can still appear as part of the answer. If the right side does not
   fit, placement falls back below the pointer, then left; it never opens above the
   pointer, and a viewport too small for any side uses the least-displaced clamped
   candidate. The pure rules live in `previewPosition.ts`. Leaving the row, scrolling,

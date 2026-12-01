@@ -70,7 +70,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 220 accepted records, numbered 0001–0220.
+- [ADR index](decisions/README.md) — 222 accepted records, numbered 0001–0222.
 
 ## Online help
 
@@ -103,6 +103,7 @@ authority.
 
 ## Slice records
 
+- [Assistant reads the on-screen review card on demand](tasks/slices/2026-11-30-assistant-current-card.md) — The built-in assistant gains a consent-gated get_current_card read tool; Review publishes the visible card subject and the chat reads it when asked, with a lookup receipt and no stored turn context.
 - [Source field on every built-in and after the back](tasks/slices/2026-11-29-source-field-after-back.md) — Every built-in note type gains an optional source field and ends its back with the source after a blank line; the answer-only render strips it for typed answers and exports.
 - [Whole-repository audit follow-up](tasks/slices/2026-11-26-whole-repo-audit.md) — Documentation truth, confirmed correctness/security fixes, scale and performance work, statistics projections and rule version, collision-proof dev tooling, and the hosted two-account review.
 - [Review grading-button styles](tasks/slices/2026-11-26-review-grading-styles.md) — Settings → Appearance offers Tinted fill, Soft wash (default), and Tinted outline for the Review grading buttons; the choice is profile-local and independent of the theme.

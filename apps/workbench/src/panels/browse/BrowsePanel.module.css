@@ -1664,13 +1664,6 @@
   text-align: left;
 }
 
-.hoverPreviewRule {
-  width: 100%;
-  margin: 2px 0;
-  border: 0;
-  border-top: 1px solid var(--border);
-}
-
 .hoverPreviewFallback {
   margin: 0;
   font-size: 12px;

@@ -14,9 +14,10 @@ date: "2026-11-05"
   proposals with a before/after diff, organization proposals for deck trees and note
   moves, client-driven bulk jobs, the scoped external MCP bridge with automation tokens,
   and the evaluation/hardening suite (golden retrieval set, injection and fuzz fixtures,
-  ranking benchmark, privacy review) are in place. What remains is the release checklist
-  (desktop build/smoke/bundle, both E2E suites, migration round-trip) and the deferred
-  items in §15.
+  ranking benchmark, privacy review) are in place. A10 adds the on-demand
+  `get_current_card` read of the visible review card (2026-11-30, ADR 0222). What remains
+  is the release checklist (desktop build/smoke/bundle, both E2E suites, migration
+  round-trip) and the deferred items in §15.
 - **Scope:** assistant-assisted authoring, local semantic retrieval, selection-scoped
   operations, and an external-assistant bridge (in scope for this plan).
 - **Related:** `REQ-ASSIST-001`…`011` (ADR 0037, ADR 0042, ADR 0044, ADRs 0059–0062), the

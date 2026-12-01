@@ -366,9 +366,6 @@ const DEFAULT_BROWSE_RETENTION_OPTIONS = [0.8, 0.85, 0.9, 0.95, 0.97];
 /** Keyboard browsing previews rows without remounting the editor per key. */
 const EDITOR_PREVIEW_DELAY_MS = 250;
 
-/** Hover dwell before the scaled row thumbnail appears. */
-const ROW_PREVIEW_DELAY_MS = 800;
-
 /** Coalesce column-width rescans while scrolling the virtualized table. */
 const CONTENT_SCAN_DELAY_MS = 100;
 
@@ -1801,9 +1798,14 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
           pointer: latest,
           dismissed: false,
         });
-      }, ROW_PREVIEW_DELAY_MS);
+      }, searchPrefs.hoverPreviewDelayMs);
     },
-    [clearRowPreview, previewOwner, previewRowIsLive],
+    [
+      clearRowPreview,
+      previewOwner,
+      previewRowIsLive,
+      searchPrefs.hoverPreviewDelayMs,
+    ],
   );
 
   useEffect(() => {

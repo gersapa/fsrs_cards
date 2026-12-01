@@ -22,6 +22,8 @@ export interface SearchPrefs {
   pageSize: number;
   /** Keep the semantic index current while the app is idle. */
   autoIndexEnabled: boolean;
+  /** Browser row-thumbnail dwell in milliseconds (200–2000). */
+  hoverPreviewDelayMs: number;
 }
 
 export const DEFAULT_SEARCH_PREFS: SearchPrefs = {
@@ -29,6 +31,7 @@ export const DEFAULT_SEARCH_PREFS: SearchPrefs = {
   minSimilarity: 0,
   pageSize: 400,
   autoIndexEnabled: true,
+  hoverPreviewDelayMs: 800,
 };
 
 function clampInteger(
@@ -61,6 +64,12 @@ export function normalizeSearchPrefs(value: unknown): SearchPrefs {
       typeof record.autoIndexEnabled === "boolean"
         ? record.autoIndexEnabled
         : true,
+    hoverPreviewDelayMs: clampInteger(
+      record.hoverPreviewDelayMs,
+      200,
+      2000,
+      800,
+    ),
   };
 }
 

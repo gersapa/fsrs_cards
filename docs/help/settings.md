@@ -74,7 +74,8 @@ see [Browse](browse.md) and [Review](review.md).
   [Graphics Statistics](graphics-statistics.md) and [Statistics](statistics.md).
 - **Browser editor** — whether the Browser opens its embedded editor by default.
 - **Drag and drop** — whether deck, tag, and flag drops ask before applying.
-- **Browser search** — live search, match case, and the semantic index.
+- **Browser search** — live search, match case, the semantic index, and the row preview
+  delay (200–2000 ms; the answer-side thumbnail appears after this hover dwell).
 - **Quick search tool** — row count, preview delay, and preview width for Quick
   Search. See [Browse](browse.md).
 

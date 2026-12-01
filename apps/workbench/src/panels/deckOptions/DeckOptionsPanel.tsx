@@ -22,6 +22,11 @@ import {
   type LimitScope,
 } from "./dailyLimits";
 import styles from "./DeckOptionsPanel.module.css";
+import {
+  formatSteps,
+  parseStepField,
+  type StepField,
+} from "./steps";
 
 interface PresetDraft {
   desired_retention: string;
@@ -54,13 +59,6 @@ function optionDraftFrom(options: PresetOptionsOut) {
   };
 }
 
-const UNIT_SECONDS: Record<string, number> = {
-  s: 1,
-  m: 60,
-  h: 3600,
-  d: 86400,
-};
-
 function draftFrom(preset: PresetOut): PresetDraft {
   return {
     desired_retention: String(Math.round(preset.desired_retention * 100)),
@@ -71,45 +69,6 @@ function draftFrom(preset: PresetOut): PresetDraft {
     maximum_interval: String(preset.maximum_interval),
     enable_fuzzing: preset.enable_fuzzing,
   };
-}
-
-function formatSteps(steps: number[]): string {
-  return steps
-    .map((seconds) => {
-      if (seconds % 86400 === 0) {
-        return `${seconds / 86400}d`;
-      }
-      if (seconds % 3600 === 0) {
-        return `${seconds / 3600}h`;
-      }
-      if (seconds % 60 === 0) {
-        return `${seconds / 60}m`;
-      }
-      return `${seconds}s`;
-    })
-    .join(" ");
-}
-
-function parseSteps(value: string): number[] | null {
-  const tokens = value.trim().split(/\s+/).filter(Boolean);
-  if (tokens.length === 0) {
-    return [];
-  }
-  const steps: number[] = [];
-  for (const token of tokens) {
-    const match = /^(\d+(?:\.\d+)?)([smhd])$/i.exec(token);
-    if (!match) {
-      return null;
-    }
-    const amount = Number(match[1]);
-    const unit = (match[2] ?? "").toLowerCase();
-    const seconds = Math.round(amount * (UNIT_SECONDS[unit] ?? 0));
-    if (!Number.isFinite(seconds) || seconds <= 0) {
-      return null;
-    }
-    steps.push(seconds);
-  }
-  return steps;
 }
 
 function todayLabel(timestamp: string | null): string {
@@ -158,6 +117,10 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
     "loading",
   );
   const [error, setError] = useState<string | null>(null);
+  const [stepError, setStepError] = useState<{
+    field: StepField;
+    message: string;
+  } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -230,6 +193,7 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
   useEffect(() => {
     if (preset) {
       setDraft(draftFrom(preset));
+      setStepError(null);
     }
     // Reset only when the selected preset changes; background reloads must not
     // overwrite unsaved edits.
@@ -330,6 +294,11 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
     setDraft((current) => (current ? { ...current, [key]: value } : current));
   }
 
+  function updateStep(field: StepField, value: string) {
+    update(field === "learning" ? "learning_steps" : "relearning_steps", value);
+    setStepError((current) => (current?.field === field ? null : current));
+  }
+
   function updateOption<K extends keyof NonNullable<typeof optionDraft>>(
     key: K,
     value: NonNullable<typeof optionDraft>[K],
@@ -368,15 +337,29 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
     if (!preset || !draft) {
       return;
     }
-    const learning = parseSteps(draft.learning_steps);
-    const relearning = parseSteps(draft.relearning_steps);
-    if (learning === null || relearning === null) {
-      setError("Steps must look like 1m 10m, 10h, or 1d.");
+    const parsedLearning = parseStepField("learning", draft.learning_steps);
+    const parsedRelearning = parseStepField(
+      "relearning",
+      draft.relearning_steps,
+    );
+    if (!parsedLearning.ok) {
+      setStepError({ field: "learning", message: parsedLearning.error });
+      setError(null);
+      setMessage(null);
       return;
     }
+    if (!parsedRelearning.ok) {
+      setStepError({ field: "relearning", message: parsedRelearning.error });
+      setError(null);
+      setMessage(null);
+      return;
+    }
+    const learning = parsedLearning.steps;
+    const relearning = parsedRelearning.steps;
     const retention = Number(draft.desired_retention);
     setBusy(true);
     setError(null);
+    setStepError(null);
     setMessage(null);
     try {
       const updated = await client.updatePreset(preset.preset_id, {
@@ -531,10 +514,30 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
     if (!preset || !draft || !deck) {
       return;
     }
-    const learning = parseSteps(draft.learning_steps) ?? [];
-    const relearning = parseSteps(draft.relearning_steps) ?? [];
+    let learning: number[] | null = null;
+    let relearning: number[] | null = null;
+    if (mode === "clone") {
+      const parsedLearning = parseStepField("learning", draft.learning_steps);
+      if (!parsedLearning.ok) {
+        setStepError({ field: "learning", message: parsedLearning.error });
+        setError(null);
+        return;
+      }
+      const parsedRelearning = parseStepField(
+        "relearning",
+        draft.relearning_steps,
+      );
+      if (!parsedRelearning.ok) {
+        setStepError({ field: "relearning", message: parsedRelearning.error });
+        setError(null);
+        return;
+      }
+      learning = parsedLearning.steps;
+      relearning = parsedRelearning.steps;
+    }
     setBusy(true);
     setError(null);
+    setStepError(null);
     try {
       const created = await client.createPreset({
         name:
@@ -968,9 +971,24 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
             <input
               value={draft?.learning_steps ?? ""}
               placeholder="1m 10m"
-              onChange={(event) => update("learning_steps", event.target.value)}
+              aria-invalid={stepError?.field === "learning"}
+              aria-describedby={
+                stepError?.field === "learning"
+                  ? "learning-steps-error"
+                  : undefined
+              }
+              onChange={(event) => updateStep("learning", event.target.value)}
             />
           </label>
+          {stepError?.field === "learning" ? (
+            <p
+              className={styles.fieldError}
+              id="learning-steps-error"
+              role="alert"
+            >
+              {stepError.message}
+            </p>
+          ) : null}
           <p className={styles.note}>Graduating and easy intervals are SM-2 only; FSRS controls them.</p>
         </section>
 
@@ -981,9 +999,26 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
             <input
               value={draft?.relearning_steps ?? ""}
               placeholder="10m"
-              onChange={(event) => update("relearning_steps", event.target.value)}
+              aria-invalid={stepError?.field === "relearning"}
+              aria-describedby={
+                stepError?.field === "relearning"
+                  ? "relearning-steps-error"
+                  : undefined
+              }
+              onChange={(event) =>
+                updateStep("relearning", event.target.value)
+              }
             />
           </label>
+          {stepError?.field === "relearning" ? (
+            <p
+              className={styles.fieldError}
+              id="relearning-steps-error"
+              role="alert"
+            >
+              {stepError.message}
+            </p>
+          ) : null}
           <label className={styles.row}>
             <span>Leech threshold</span>
             <input

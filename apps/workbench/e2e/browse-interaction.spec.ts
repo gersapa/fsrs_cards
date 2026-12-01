@@ -637,6 +637,9 @@ test("the hover thumbnail follows the pointer and fits its content", async ({
   await expect(preview).toBeVisible({ timeout: 1500 });
   await expect(preview).toContainText(`${deckName} A`);
   await expect(preview).toContainText("Answer A");
+  // The thumbnail shows the answer side only, not a separate front block.
+  await expect(preview.locator('[data-preview-side="back"]')).toHaveCount(1);
+  await expect(preview.locator('[data-preview-side="front"]')).toHaveCount(0);
   await expect(preview).toHaveAttribute("data-placement", "right");
   const box = (await preview.boundingBox())!;
   expect(box.width).toBeLessThanOrEqual(450);
@@ -646,6 +649,27 @@ test("the hover thumbnail follows the pointer and fits its content", async ({
   expect(box.height).toBeLessThan(box.width * 0.75 - 2);
   await page.mouse.move(5, 5);
   await expect(preview).toHaveCount(0);
+});
+
+test("the row thumbnail waits for the configured preview delay", async ({
+  page,
+  request,
+}) => {
+  const { deckName } = await seed(request);
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "fsrs-cards.search.v1",
+      JSON.stringify({ hoverPreviewDelayMs: 2000 }),
+    );
+  });
+  const browse = await openBrowse(page, deckName);
+  const preview = page.getByTestId("browse-row-preview");
+  const row = browse.locator("tbody tr").first();
+  const rowBox = (await row.boundingBox())!;
+  await page.mouse.move(rowBox.x + 90, rowBox.y + rowBox.height / 2);
+  await page.waitForTimeout(1000);
+  await expect(preview).toHaveCount(0);
+  await expect(preview).toBeVisible({ timeout: 3000 });
 });
 
 test("deleting the hovered card removes its thumbnail immediately", async ({

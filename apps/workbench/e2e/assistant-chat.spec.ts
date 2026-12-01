@@ -609,3 +609,326 @@ test("the review card opens the assistant with its context", async ({
   expect(sent).toContain(`front: ${front}`);
 });
 
+test("the assistant reads the card on screen on demand", async ({
+  page,
+  request,
+}) => {
+  await endActiveSession(request);
+  const suffix = Date.now();
+  const deckName = `On-demand deck ${suffix}`;
+  const front = `On-demand question ${suffix}`;
+  const back = `On-demand answer ${suffix}`;
+  const presetResponse = await request.post(`/v1/presets`, {
+    data: {
+      name: `On-demand preset ${suffix}`,
+      new_per_day: 200,
+      reviews_per_day: 1000,
+    },
+  });
+  expect(presetResponse.ok()).toBeTruthy();
+  const preset = (await presetResponse.json()) as { preset_id: string };
+  const deckResponse = await request.post(`/v1/decks`, {
+    data: { name: deckName, preset_id: preset.preset_id },
+  });
+  expect(deckResponse.ok()).toBeTruthy();
+  const deck = (await deckResponse.json()) as { deck_id: string };
+  const noteResponse = await request.post(`/v1/notes`, {
+    data: {
+      note_type: "basic",
+      deck_id: deck.deck_id,
+      fields: { front, back },
+    },
+  });
+  expect(noteResponse.ok()).toBeTruthy();
+
+  let calls = 0;
+  const bodies: Array<{
+    tools?: Array<{ name?: string; type?: string }>;
+    messages?: unknown;
+  }> = [];
+  await page.route("https://api.anthropic.com/**", async (route) => {
+    const cors = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "*",
+    };
+    if (route.request().method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: cors });
+      return;
+    }
+    bodies.push(
+      route.request().postDataJSON() as {
+        tools?: Array<{ name?: string; type?: string }>;
+        messages?: unknown;
+      },
+    );
+    calls += 1;
+    const content =
+      calls === 1
+        ? [
+            {
+              type: "tool_use",
+              id: "toolu_card",
+              name: "get_current_card",
+              input: {},
+            },
+          ]
+        : [
+            {
+              type: "text",
+              text: "The question asks about this card.",
+            },
+          ];
+    await route.fulfill({
+      status: 200,
+      headers: { ...cors, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: `msg_card_${calls}`,
+        type: "message",
+        role: "assistant",
+        model: "claude-opus-5-5",
+        content,
+        stop_reason: calls === 1 ? "tool_use" : "end_turn",
+        stop_sequence: null,
+        usage: { input_tokens: 10, output_tokens: 10 },
+      }),
+    });
+  });
+
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.setItem("fsrs-cards.assistant.provider.v1", "anthropic");
+    localStorage.setItem(
+      "fsrs-cards.assistant.api-key.anthropic.v1",
+      "sk-ant-test-on-demand",
+    );
+    localStorage.setItem(
+      "fsrs-cards.assistant.library-read.anthropic.v1",
+      "on",
+    );
+  });
+  await page.reload();
+
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Decks" })
+    .click();
+  const sidebar = page.getByTestId("contextual-sidebar");
+  await sidebar.getByRole("button", { name: deckName, exact: true }).click();
+  const overview = page.getByTestId("overview-panel");
+  await expect(overview).toBeVisible();
+  await overview.getByRole("button", { name: "Study Now" }).click();
+  await dismissReviewSummary(page);
+
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(front)).toBeVisible();
+
+  await page.getByRole("button", { name: "Toggle secondary sidebar" }).click();
+  const secondary = page.getByTestId("secondary-sidebar");
+  const composer = secondary.getByRole("textbox", {
+    name: "Message the assistant",
+  });
+  await composer.fill("Explain the question on this card.");
+  await secondary.getByRole("button", { name: "Send message" }).click();
+
+  const conversation = secondary.getByLabel("Assistant conversation");
+  await expect(
+    conversation.getByText("The question asks about this card."),
+  ).toBeVisible();
+  const receipts = conversation.getByText("Library lookups (1)");
+  await expect(receipts).toBeVisible();
+  await receipts.click();
+  await expect(conversation.getByText(/Read the current card/)).toBeVisible();
+
+  const firstRequest = bodies[0];
+  expect(
+    firstRequest?.tools?.some((tool) => tool.name === "get_current_card"),
+  ).toBe(true);
+  const toolRequest = JSON.stringify(bodies[1]);
+  expect(toolRequest).toContain(front);
+  expect(toolRequest).toContain(back);
+});
+
+test("library access off hides the on-screen card tool", async ({
+  page,
+  request,
+}) => {
+  await endActiveSession(request);
+  const suffix = Date.now();
+  const deckName = `No-access deck ${suffix}`;
+  const front = `No-access question ${suffix}`;
+  const back = `No-access answer ${suffix}`;
+  const presetResponse = await request.post(`/v1/presets`, {
+    data: {
+      name: `No-access preset ${suffix}`,
+      new_per_day: 200,
+      reviews_per_day: 1000,
+    },
+  });
+  expect(presetResponse.ok()).toBeTruthy();
+  const preset = (await presetResponse.json()) as { preset_id: string };
+  const deckResponse = await request.post(`/v1/decks`, {
+    data: { name: deckName, preset_id: preset.preset_id },
+  });
+  expect(deckResponse.ok()).toBeTruthy();
+  const deck = (await deckResponse.json()) as { deck_id: string };
+  const noteResponse = await request.post(`/v1/notes`, {
+    data: {
+      note_type: "basic",
+      deck_id: deck.deck_id,
+      fields: { front, back },
+    },
+  });
+  expect(noteResponse.ok()).toBeTruthy();
+
+  const bodies: Array<{ tools?: Array<{ name?: string; type?: string }> }> = [];
+  await page.route("https://api.anthropic.com/**", async (route) => {
+    const cors = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "*",
+    };
+    if (route.request().method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: cors });
+      return;
+    }
+    bodies.push(
+      route.request().postDataJSON() as {
+        tools?: Array<{ name?: string; type?: string }>;
+      },
+    );
+    await route.fulfill({
+      status: 200,
+      headers: { ...cors, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: "msg_no_access",
+        type: "message",
+        role: "assistant",
+        model: "claude-opus-5-5",
+        content: [
+          { type: "text", text: "Enable Library access to include the card." },
+        ],
+        stop_reason: "end_turn",
+        stop_sequence: null,
+        usage: { input_tokens: 10, output_tokens: 10 },
+      }),
+    });
+  });
+
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.setItem("fsrs-cards.assistant.provider.v1", "anthropic");
+    localStorage.setItem(
+      "fsrs-cards.assistant.api-key.anthropic.v1",
+      "sk-ant-test-no-access",
+    );
+    localStorage.removeItem("fsrs-cards.assistant.library-read.anthropic.v1");
+  });
+  await page.reload();
+
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Decks" })
+    .click();
+  const sidebar = page.getByTestId("contextual-sidebar");
+  await sidebar.getByRole("button", { name: deckName, exact: true }).click();
+  const overview = page.getByTestId("overview-panel");
+  await expect(overview).toBeVisible();
+  await overview.getByRole("button", { name: "Study Now" }).click();
+  await dismissReviewSummary(page);
+  await expect(page.getByTestId("review-panel").getByText(front)).toBeVisible();
+
+  await page.getByRole("button", { name: "Toggle secondary sidebar" }).click();
+  const secondary = page.getByTestId("secondary-sidebar");
+  await secondary
+    .getByRole("textbox", { name: "Message the assistant" })
+    .fill("Explain the question on this card.");
+  await secondary.getByRole("button", { name: "Send message" }).click();
+
+  const conversation = secondary.getByLabel("Assistant conversation");
+  await expect(
+    conversation.getByText("Enable Library access to include the card."),
+  ).toBeVisible();
+  const sentBody = JSON.stringify(bodies[0]);
+  expect(sentBody).not.toContain("get_current_card");
+  expect(sentBody).not.toContain(front);
+  expect(sentBody).not.toContain(back);
+});
+
+test("the on-screen card tool reports when Review has no card", async ({
+  page,
+  request,
+}) => {
+  await endActiveSession(request);
+  const bodies: Array<{ messages?: unknown }> = [];
+  let calls = 0;
+  await page.route("https://api.anthropic.com/**", async (route) => {
+    const cors = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "*",
+    };
+    if (route.request().method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: cors });
+      return;
+    }
+    bodies.push(
+      route.request().postDataJSON() as { messages?: unknown },
+    );
+    calls += 1;
+    const content =
+      calls === 1
+        ? [
+            {
+              type: "tool_use",
+              id: "toolu_nocard",
+              name: "get_current_card",
+              input: {},
+            },
+          ]
+        : [{ type: "text", text: "No card is open in Review." }];
+    await route.fulfill({
+      status: 200,
+      headers: { ...cors, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: `msg_nocard_${calls}`,
+        type: "message",
+        role: "assistant",
+        model: "claude-opus-5-5",
+        content,
+        stop_reason: calls === 1 ? "tool_use" : "end_turn",
+        stop_sequence: null,
+        usage: { input_tokens: 10, output_tokens: 10 },
+      }),
+    });
+  });
+
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.setItem("fsrs-cards.assistant.provider.v1", "anthropic");
+    localStorage.setItem(
+      "fsrs-cards.assistant.api-key.anthropic.v1",
+      "sk-ant-test-nocard",
+    );
+    localStorage.setItem(
+      "fsrs-cards.assistant.library-read.anthropic.v1",
+      "on",
+    );
+  });
+  await page.reload();
+
+  await page.getByRole("button", { name: "Toggle secondary sidebar" }).click();
+  const secondary = page.getByTestId("secondary-sidebar");
+  await secondary
+    .getByRole("textbox", { name: "Message the assistant" })
+    .fill("Explain this card.");
+  await secondary.getByRole("button", { name: "Send message" }).click();
+
+  const conversation = secondary.getByLabel("Assistant conversation");
+  await expect(
+    conversation.getByText("No card is open in Review."),
+  ).toBeVisible();
+  await expect(conversation.getByText("Library lookups (1)")).toBeVisible();
+  expect(JSON.stringify(bodies[1])).toContain("No card is open in Review");
+});
+

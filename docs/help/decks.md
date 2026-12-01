@@ -77,6 +77,10 @@ saving a preset updates every deck that uses it. The sections are Daily Limits,
 New Cards, Lapses, Display Order, FSRS, Importance, Burying, Timers and Auto
 Advance, Advanced, Audio, and Easy Days. The panel's **?** opens this page.
 
+**Learning steps** and **Relearning steps** take durations such as `1m`,
+`10m`, `1h`, or `1d`, separated by spaces or commas (`10m 2h` and `10m, 2h`
+are the same). A blank field means no steps.
+
 **Daily Limits** has three scopes. **Preset** edits the shared preset limits and
 is saved by **Save preset**. **This deck** sets persistent overrides for just
 this deck (blank inherits the preset) and saves this deck's limits together with

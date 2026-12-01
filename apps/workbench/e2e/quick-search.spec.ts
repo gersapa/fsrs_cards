@@ -398,6 +398,9 @@ test("Quick Search shows ten rows, expands, and hands off to the Browser", async
   );
   await expect(browserSection.getByLabel("Cards per page")).toHaveValue("400");
   await expect(
+    browserSection.getByTestId("browse-hover-preview-delay"),
+  ).toHaveValue("800");
+  await expect(
     browserSection.getByLabel(
       "Keep the semantic index updated automatically",
     ),

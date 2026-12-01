@@ -18,6 +18,7 @@ import {
 } from "./assistantContext";
 import { HelpButton } from "./HelpButton";
 import { useServices } from "./PanelServicesContext";
+import { getReviewCardSubject } from "./reviewCardScope";
 
 import {
   ArchiveIcon,
@@ -712,6 +713,10 @@ export function AssistantChat() {
     setSending(true);
     setError(null);
 
+    // The card on screen when the learner sent this message. The tool reads it
+    // on demand; nothing is attached to the stored turn.
+    const currentCard = getReviewCardSubject();
+
     // The context event carries IDs only. Fetch the note now, under the same
     // read consent, so the provider gets the current content rather than a
     // stale snapshot from when the action was clicked.
@@ -767,6 +772,20 @@ export function AssistantChat() {
             searchCards: (query: string, limit: number) =>
               client.searchBrowserCards({ query, limit }),
             getNote: (noteId: string) => client.getNote(noteId),
+            getCurrentCard: async () => {
+              if (!currentCard) {
+                return null;
+              }
+              try {
+                const note = await client.getNote(currentCard.noteId);
+                return {
+                  ...currentCard,
+                  noteSnapshot: formatNoteSnapshot(note),
+                };
+              } catch {
+                return currentCard;
+              }
+            },
             listDecks: () => client.listDecks(),
             listNoteTypes: () => client.listNoteTypes(),
             listTags: () => client.listTags(),

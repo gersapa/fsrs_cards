@@ -44,6 +44,14 @@ The assistant opens with a prompt and a removable **Current card** chip. It
 fetches the note by ID when you send, so the explanation uses the current
 content rather than a stale copy. Remove the chip to send without the card.
 
+You can also ask in plain chat without opening the card menu. While a card is
+showing in **Review** and **Library access** is on, ask "Explain this question"
+or "Explain the answer." The assistant reads the card on demand — its rendered
+question, answer, choices, and the note's fields — and shows a **Library
+lookups** receipt. The answer is visible to the assistant even before you reveal
+it. Nothing is attached to the message, and if no card is showing the assistant
+says so.
+
 In **Browse**, select one or more rows and choose **Ask assistant**. The chip
 names the selection and includes the active search query; the assistant can look
 up the selected notes while library access is on.
@@ -196,7 +204,8 @@ available only after Library access is on.
 
 - **The composer is disabled:** add an API key for the selected provider.
 - **"Rejected key" or "rate limited":** check the key and the provider account.
-- **The assistant cannot see the card:** enable Library access for the provider
-  in Assistant settings, then use the card action again.
+- **The assistant cannot see the card:** enable Library access for the provider,
+  keep the card showing in Review, then ask about "this card" or use the card's
+  **⋯ → Explain this card** action.
 - **A reply stops early:** the assistant has a bounded tool loop; ask it to
   continue or narrow the question.

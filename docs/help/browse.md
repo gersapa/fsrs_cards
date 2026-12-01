@@ -153,8 +153,8 @@ their text does not affect semantic matches; `field:name` in the grammar can sti
 them explicitly.
 
 The number of notes to return (1–100, default 40), the minimum similarity, cards per page
-(50/100/200/400/1000, default 400), and whether the index updates automatically are in
-Settings → **Browser search**. When the limit truncates the result, the bar below the toolbar says
+(50/100/200/400/1000, default 400), the row preview delay (200–2000 ms, default 800), and
+whether the index updates automatically are in Settings → **Browser search**. When the limit truncates the result, the bar below the toolbar says
 “Showing the closest N of M notes”. The left filter tree stays live in every search state
 and edits the grammar layer only. Use the grammar field or the tree to narrow the
 candidates; the old Scope control is gone.
@@ -437,11 +437,14 @@ zero-stability cards show "—". Rep, Rev, Lap, Pos, and Flag still show their z
 no-flag state as a real cell, but sorting treats those values as no value and places them
 last.
 
-Hover a row for about 0.8 seconds to see a 450 px-wide thumbnail of the card's real
-review face, 20 px to the right of the pointer. The frame shrinks to the card's content
+Hover a row for the configured delay (200–2000 ms, default 800; Settings → **Browser
+search** → **Row preview delay**) to see a 450 px-wide thumbnail of the card's answer
+side, 20 px to the right of the pointer. The frame shrinks to the card's content
 and is never taller than a 4:3 frame (337.5 px at full width), so short cards get a
 compact window and taller content is truncated at the bottom. The deck path sits inside
-the frame above the full front, a divider, and the back. If the right side of the window
+the frame above the back face; the front is not repeated as a separate block, although
+stock Basic templates include `{{FrontSide}}` in the back, so the question can still
+appear there. If the right side of the window
 has no room, the thumbnail moves below the pointer, then to its left; it never opens
 above the pointer. It disappears immediately when the pointer leaves, when the card is
 deleted, or when the page, a click, Escape, or the editor changes. Only one thumbnail is

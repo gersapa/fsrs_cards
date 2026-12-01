@@ -9,6 +9,17 @@ date: "2026-11-28"
 
 ## Current work — Review interaction and optional optimizer improvements
 
+- **2026-11-30 — Assistant reads the on-screen review card on demand (ADR 0222).** The
+  built-in assistant gains a consent-gated `get_current_card` read tool. Review publishes
+  the visible card subject to `shell/reviewCardScope.ts`; the tool reads the rendered
+  question, answer, choices, reveal state, and a bounded note snapshot when the learner
+  asks, receipts the lookup, and stores nothing on the turn. No backend, schema, or bridge
+  change. Traceability: ADR 0222;
+  `apps/workbench/src/shell/{reviewCardScope.ts,assistant.ts,AssistantChat.tsx}`,
+  `panels/review/ReviewPanel.tsx`,
+  `tests/{assistant.test.ts,reviewCardScope.test.ts}`, `e2e/assistant-chat.spec.ts`; docs
+  `architecture/assistant.md`, `help/assistant.md`, `testing.md`.
+
 - **2026-11-29 — Revision Simulator replaces the Exam planner (ADR 0215, schema 63).**
   `fsrs-exam-optimizer` 0.3.0 is synthetic-only, so the real-library planner, `Exam
   optimized` sessions, live replan, rollover, the optimizer settings, and the stored

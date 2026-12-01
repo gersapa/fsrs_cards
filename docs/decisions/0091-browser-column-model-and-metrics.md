@@ -127,6 +127,10 @@ use, so this FSRS-only library has no equivalent value to show.
   Quick Search portals into its owning document and uses the same dismissal rules. The
   fixed preview layer no longer uses paint/layout containment, because a transform-scaled
   child could leave stale composited tiles after replacement or unmount.
+- **Refinement 2026-11-29 — configurable answer-side preview.** The dwell is now a
+  profile preference (200–2000 ms, default 800) and the thumbnail renders only the answer
+  side, without the separate front block or divider (ADR 0221). Size, cursor anchoring,
+  placement fallbacks, and dismissal are unchanged.
 - Automatically adjusting priority from postpone counts is **pending resolution**: it
   needs a validated signal and is not implemented here.
 

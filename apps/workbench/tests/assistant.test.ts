@@ -286,6 +286,7 @@ describe("assistant read tools", () => {
     const names = [
       "search_cards",
       "get_note",
+      "get_current_card",
       "list_decks",
       "list_note_types",
       "get_note_type",
@@ -751,6 +752,114 @@ describe("assistant read tools", () => {
     };
     expect(parsed.fields.front).toContain("truncated");
     expect(parsed.fields.front.length).toBeLessThan(4_100);
+  });
+
+  it("reads the card on screen, including its answer", async () => {
+    const getCurrentCard = vi.fn().mockResolvedValue({
+      noteId: "n1",
+      cardId: "c1",
+      deckId: "d1",
+      kind: "basic",
+      label: "Basic · Forward",
+      question: "What is mitosis?",
+      answer: "Cell division",
+      options: [],
+      answerRevealed: false,
+      noteSnapshot: "front: What is mitosis?\nback: Cell division",
+    });
+    const library = createLibrary({ getCurrentCard });
+
+    expect(normalizeReadToolInput("get_current_card", { ignored: true })).toEqual(
+      {},
+    );
+
+    const outcome = await executeReadTool(library, "get_current_card", {});
+
+    expect(outcome.isError).toBe(false);
+    expect(outcome.receipt.summary).toBe("Read the current card (Basic · Forward)");
+    expect(JSON.parse(outcome.content)).toMatchObject({
+      card_id: "c1",
+      note_id: "n1",
+      kind: "basic",
+      question: "What is mitosis?",
+      answer: "Cell division",
+      answer_revealed: false,
+      note_snapshot: "front: What is mitosis?\nback: Cell division",
+    });
+  });
+
+  it("bounds a very large on-screen card result", async () => {
+    const getCurrentCard = vi.fn().mockResolvedValue({
+      noteId: "n1",
+      cardId: "c1",
+      deckId: null,
+      kind: "multiple_choice",
+      label: "Multiple Choice · Card 1",
+      question: "q".repeat(5_000),
+      answer: "a".repeat(5_000),
+      options: Array.from({ length: 20 }, () => "o".repeat(800)),
+      answerRevealed: true,
+    });
+
+    const outcome = await executeReadTool(
+      createLibrary({ getCurrentCard }),
+      "get_current_card",
+      {},
+    );
+
+    const parsed = JSON.parse(outcome.content) as {
+      question: string;
+      answer: string;
+      options: string[];
+    };
+    expect(parsed.question).toContain("truncated");
+    expect(parsed.answer).toContain("truncated");
+    expect(parsed.options).toHaveLength(12);
+    expect(parsed.options[0]).toContain("truncated");
+  });
+
+  it("bounds the on-screen card's note snapshot", async () => {
+    const getCurrentCard = vi.fn().mockResolvedValue({
+      noteId: "n1",
+      cardId: "c1",
+      deckId: null,
+      kind: "basic",
+      label: "Basic",
+      question: "q",
+      answer: "a",
+      options: [],
+      answerRevealed: true,
+      noteSnapshot: "n".repeat(9_000),
+    });
+
+    const outcome = await executeReadTool(
+      createLibrary({ getCurrentCard }),
+      "get_current_card",
+      {},
+    );
+
+    const parsed = JSON.parse(outcome.content) as { note_snapshot: string };
+    expect(parsed.note_snapshot).toContain("truncated");
+    expect(parsed.note_snapshot.length).toBeLessThan(4_100);
+  });
+
+  it("reports when no review card is open", async () => {
+    const noCard = vi.fn().mockResolvedValue(null);
+    const empty = await executeReadTool(
+      createLibrary({ getCurrentCard: noCard }),
+      "get_current_card",
+      {},
+    );
+    expect(empty.isError).toBe(true);
+    expect(empty.receipt.summary).toBe("No card is open in Review");
+    expect(empty.content).toContain("No card is open in Review");
+
+    const missing = await executeReadTool(
+      createLibrary(),
+      "get_current_card",
+      {},
+    );
+    expect(missing.isError).toBe(true);
   });
 
   it("reads a note type's authoring schema without CSS", async () => {

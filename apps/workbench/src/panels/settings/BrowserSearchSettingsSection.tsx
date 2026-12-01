@@ -80,6 +80,22 @@ export function BrowserSearchSettingsSection() {
           </select>
         </label>
         <label>
+          Row preview delay (ms)
+          <input
+            type="number"
+            min={200}
+            max={2000}
+            step={50}
+            data-testid="browse-hover-preview-delay"
+            value={prefs.hoverPreviewDelayMs}
+            onChange={(event) =>
+              update({
+                hoverPreviewDelayMs: Number(event.target.value),
+              })
+            }
+          />
+        </label>
+        <label>
           <input
             type="checkbox"
             data-testid="semantic-auto-index-toggle"
@@ -115,7 +131,9 @@ export function BrowserSearchSettingsSection() {
         Semantic results is how many closest notes the Browser asks for (1–100,
         default 40); its cards fill the table. Minimum similarity hides weaker
         matches; 0 turns it off. Cards per page and the Quick Search row limit
-        change how much is shown, not what matches. Automatic maintenance indexes
+        change how much is shown, not what matches. Row preview delay is how long
+        the pointer rests on a Browser row before its answer-side thumbnail
+        appears (200–2000 ms, default 800). Automatic maintenance indexes
         a few notes at a time after a minute of inactivity, pauses for active
         reviews, and never runs while the setting is off. Manual builds from
         Browser use a larger batch. Filter rows caps the docked filter strip at

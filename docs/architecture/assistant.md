@@ -7,15 +7,17 @@ date: "2026-11-04"
 
 # AI Assistant Architecture
 
-- **Status:** Accepted design (2026-11-04). The read-only assistant, the A1 context bridge,
-  the A2 proposal store/AI Inbox, the A3 local retrieval index, the A4 selection-scoped tag
-  proposals, and the A8 external MCP bridge are implemented; rewrite and organization kinds
-  remain in A5–A7, with hardening in A9.
+- **Status:** Accepted design (2026-11-04; A10 added 2026-11-30). The read-only assistant,
+  the A1 context bridge, the A2 proposal store/AI Inbox, the A3 local retrieval index, the
+  A4 selection-scoped tag proposals, the A5 rewrite proposals, the A6 organization
+  proposals, the A7 bulk jobs, the A8 external MCP bridge, the A9 evaluation/hardening, and
+  the A10 on-demand review-card read are implemented.
   Implementation evidence stays in [the slice roadmap](../tasks/slice-roadmap.md).
 - **Date:** 2026-11-04
 - **Decisions:** ADR 0037 (chat and local history), ADR 0042 (read tools), ADR 0044 (web
   search), ADR 0059 (capability broker and approval), ADR 0060 (AI Inbox and proposals),
-  ADR 0061 (local retrieval), ADR 0062 (external MCP bridge).
+  ADR 0061 (local retrieval), ADR 0062 (external MCP bridge), ADR 0222 (on-demand current
+  card read).
 - **Plan:** [AI assistant roadmap](../tasks/ai-assistant-roadmap.md).
 
 ## 1. Boundary
@@ -106,6 +108,12 @@ The current assistant is browser-local:
   malformed-payload fuzzing across every proposal endpoint, a ranking benchmark script, an
   L2-normalization contract on `TextEmbedder` (removing per-query renormalization), and the
   recorded privacy review in §12.
+- A10 adds on-demand review-card reads (ADR 0222): while a card is on screen, the assistant
+  can call `get_current_card` to read the rendered question, answer, choices, reveal state,
+  and a bounded note snapshot. The Review panel publishes the subject to
+  `shell/reviewCardScope.ts` only while it is active and the summary is closed. The tool is
+  advertised only under `library-read`, receipts the read, attaches nothing to the message,
+  and stores nothing on the chat turn. There is no backend or bridge change.
 
 The read-only behavior of ADR 0037/0042 remains unchanged. The planned layers below do not
 alter read semantics; they add context, proposals, retrieval, and the bridge.
@@ -140,6 +148,15 @@ the note fresh by ID when the learner sends. Context is a read: it requires `lib
 consent. With consent off, the action explains how to enable it and attaches nothing. The
 Browse context carries note IDs and the query; it never carries row bodies. The assistant
 panel is always mounted, so the event also works while the sidebar is hidden.
+
+A10 adds an on-demand read beside that explicit bridge. Review publishes a live
+`ReviewCardSubject` to `shell/reviewCardScope.ts` — card/note/deck IDs, label, plain-text
+question/answer/options, and reveal state — only while the pane is active, the summary is
+closed, and a card is present. An owner token keeps two panes from clearing each other; it
+is not an event payload and is not stored on a turn. The assistant's `get_current_card` tool
+captures the subject when the learner sends and fetches the note by ID inside the tool call,
+so a graded card is not served and a follow-up reads the current card again. With no card
+showing, the tool returns a data error and the chat continues.
 
 ### 3.2 Capability broker (server + webview tools)
 
@@ -227,6 +244,7 @@ runaway loop, and the setup card shows the estimated provider calls before start
 |---|---|---|---|
 | `search_cards` | read | existing browser search | query ≤ 500 chars; 1–50 rows |
 | `get_note` | read | existing note read | 4,000 chars per field |
+| `get_current_card` | read | Review panel's on-screen card + note read | client-only; rendered question/answer ≤ 4,000 chars each, 12 options ≤ 500 chars, note snapshot ≤ 4,000 chars; error when no card |
 | `list_decks` | read | existing deck list | ids/names/parents only |
 | `list_note_types` | read | note-type list | names, keys, field names; no CSS |
 | `get_note_type` | read | one note type's authoring schema | real field keys, required flags, render roles; no CSS |
@@ -241,8 +259,10 @@ runaway loop, and the setup card shows the estimated provider calls before start
 | `propose_decks` | propose | create a client-keyed deck tree | ≤ 20 decks; real presets; no cycles or duplicate siblings |
 | `propose_moves` | propose | move notes to an existing deck | ≤ 2,000 notes; destination preset applies |
 
-No approve, reject, undo, delete, settings, scheduling, code, filesystem, or raw HTTP tool
-exists. The existing 16 KB per-result cap and 8-round loop bound remain.
+`get_current_card` is a webview-only tool: the external bridge has no access to the
+workbench's on-screen state, so it is not part of the bridge surface. No approve, reject,
+undo, delete, settings, scheduling, code, filesystem, or raw HTTP tool exists. The existing
+16 KB per-result cap and 8-round loop bound remain.
 
 ## 5. Proposal lifecycle
 
@@ -365,6 +385,7 @@ Data egress:
 |---|---|---|
 | Current card/selection context | Provider | Learner sends with the chip and read consent is on |
 | Read tool results | Provider | Model calls a read tool with consent; receipt shown |
+| Card on screen (on demand) | Provider | Model calls `get_current_card` with read consent; receipt shown |
 | Proposal payload | Local API | Model calls a propose tool; stored locally |
 | Embeddings/vectors | Local machine | Always; never a provider |
 | Chat text/attachments | Provider | Every message, as today |
@@ -447,8 +468,9 @@ generated client follow the standing contract-change order.
 | A6 | Organization proposals — **delivered 2026-11-04** | A3, A4 |
 | A7 | Bulk, resumable selection jobs — **delivered 2026-11-04** | A4, A5 |
 | A9 | Evaluation and hardening — **delivered 2026-11-05** | A3–A8 |
+| A10 | On-demand review-card read (`get_current_card`) — **delivered 2026-11-30** | A1, A9 |
 
-The current tree implements §2 and A1–A9. A slice is not complete until its
+The current tree implements §2 and A1–A10. A slice is not complete until its
 acceptance tests, migration round-trip where applicable, documentation updates, and
 roadmap evidence are recorded.
 
@@ -456,7 +478,7 @@ roadmap evidence are recorded.
 
 | Requirement | ADR | Slice |
 |---|---|---|
-| `REQ-ASSIST-003` context and Explain | 0059 | A1 |
+| `REQ-ASSIST-003` context and Explain | 0059, 0222 | A1, A10 |
 | `REQ-ASSIST-004` proposal-only authoring | 0059, 0060 | A2 |
 | `REQ-ASSIST-005` schema-aware proposals | 0060 | A2 |
 | `REQ-ASSIST-006` AI Inbox | 0060 | A2 |

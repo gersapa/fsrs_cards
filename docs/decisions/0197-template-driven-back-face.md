@@ -66,7 +66,8 @@ dictates, with no exception. A template that wants the question repeated uses
   `{{FrontSide}}` from a back template hides the question; materialized or custom
   copies are not rewritten by the migration.
 - Cloze backs no longer duplicate the masked question.
-- The Browse hover preview still shows both faces as a compact overview; it is not a
-  review back face.
+- **Refinement 2026-11-29.** The Browse hover preview now shows only the answer side and
+  its dwell is configurable (ADR 0221); it is still not a review back face, and stock
+  backs that include `{{FrontSide}}` still repeat the question inside the answer.
 - New end-to-end coverage asserts a plain back, the `{{FrontSide}}` opt-in, the
   cloze reveal, typed answers, and the Multiple Choice regression.

@@ -1,14 +1,14 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0220."
+summary: "Index of every architecture decision record, numbered 0001–0222."
 status: "Active"
-date: "2026-11-29"
+date: "2026-11-30"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 220 accepted records, numbered 0001–0220; this page indexes every ADR.
-- **Date:** 2026-11-29
+- **Status:** 222 accepted records, numbered 0001–0222; this page indexes every ADR.
+- **Date:** 2026-11-30
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -238,6 +238,8 @@ authority for its decision, status, and supersession history.
 | 0218 | [Change Note Type keeps matched card scheduling](0218-note-type-change-preserves-scheduling.md) |
 | 0219 | [Repair reviewed bindings reset by a legacy conversion](0219-legacy-reviewed-binding-repair.md) |
 | 0220 | [Windowed rows in the Browser table](0220-browser-table-virtualization.md) |
+| 0221 | [Browser hover preview shows the answer side with a configurable delay](0221-browser-hover-preview-answer-side.md) |
+| 0222 | [Assistant reads the on-screen review card on demand](0222-assistant-current-card-tool.md) |
 
 ## Adding a decision
 

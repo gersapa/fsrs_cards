@@ -39,9 +39,10 @@ const FRAME_VERTICAL_INSET = 2 * (FRAME_INSET_X + FRAME_BORDER_X);
 const DECK_GAP = 6;
 
 /**
- * A tiny, scaled replica of the review show-answer face over a Browser row.
+ * A tiny, scaled replica of the review answer face over a Browser row.
  * The deck breadcrumb stays at UI size; the card itself is rendered at a
  * virtual width and CSS-scaled down so wrapping and template CSS match Review.
+ * Only the back (answer) side is drawn: the front is already in the row.
  * The frame is anchored to the pointer (right, then below, then left) and
  * shrinks to the card content, capped at a 4:3 frame; taller content is
  * clipped at the bottom.
@@ -161,11 +162,6 @@ export function BrowseRowPreview({
     );
   }, [pointer, width, height, viewport.width, viewport.height]);
 
-  const frontChoices = (preview?.choices ?? []).map((choice) => ({
-    ...choice,
-    isCorrect: undefined,
-  }));
-
   // Render-time gate: only the current owner may paint a portal, so two panes
   // can never leave two thumbnails on screen. A dismissed preview keeps
   // rendering, hidden, so its layer is painted away before the panel removes
@@ -207,48 +203,29 @@ export function BrowseRowPreview({
               transform: `scale(${scale})`,
             }}
           >
-            <div className={`${styles.hoverPreviewCard} ${scopeClass}`}>
+            <div
+              className={`${styles.hoverPreviewCard} ${scopeClass}`}
+              data-preview-side="back"
+            >
               {preview ? (
                 preview.occlusion ? (
-                  <>
-                    <OcclusionCard
-                      content={preview.occlusion}
-                      revealed={false}
-                      controls={false}
-                    />
-                    <hr className={styles.hoverPreviewRule} />
-                    <OcclusionCard
-                      content={preview.occlusion}
-                      revealed
-                      controls={false}
-                    />
-                  </>
-                ) : (
-                  <>
-                  <TemplateSegments
-                    segments={preview.front}
-                    choices={frontChoices}
-                    mode="static"
+                  <OcclusionCard
+                    content={preview.occlusion}
+                    revealed
+                    controls={false}
                   />
-                  <hr className={styles.hoverPreviewRule} />
+                ) : (
                   <TemplateSegments
                     segments={preview.back}
                     choices={preview.choices}
                     mode="static"
                     correctAnswers={preview.correctAnswersText}
                   />
-                  </>
                 )
               ) : (
-                <>
-                  <p className={styles.hoverPreviewFallback}>
-                    {fieldDisplayText(row.sort_field)}
-                  </p>
-                  <hr className={styles.hoverPreviewRule} />
-                  <p className={styles.hoverPreviewFallback}>
-                    {fieldDisplayText(row.answer)}
-                  </p>
-                </>
+                <p className={styles.hoverPreviewFallback}>
+                  {fieldDisplayText(row.answer)}
+                </p>
               )}
             </div>
           </div>

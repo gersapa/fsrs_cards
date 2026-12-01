@@ -21,6 +21,11 @@ date: "2026-10-31"
   bridge (REQ-ASSIST-003…011, ADRs 0059–0062). Direct writes, deletion, note-type/schema,
   scheduling, settings, code, and filesystem changes remain out of scope. The 2026-11-02
   write prohibition is superseded only by the proposal/approval boundary defined here.
+- **Revision:** 2026-11-30 — the assistant can read the review card currently on screen
+  through a consent-gated, read-only `get_current_card` tool (REQ-ASSIST-003, ADR 0222);
+  nothing is attached to the conversation and a receipt names the read. Direct writes,
+  deletion, note-type/schema, scheduling, settings, code, and filesystem changes remain out
+  of scope.
 - **Revision:** 2026-11-11 — media bytes move out of the companion database into a
   content-addressed `library.media/` folder with friendly names and a small
   `library.media.sqlite` metadata store (ADR 0116); backups become incremental for images
@@ -153,11 +158,14 @@ In scope:
   copy-paste. The attachment is visible and removable, carries IDs and a label rather than
   stored content, and is fetched fresh under the read consent when the message is sent. An
   **Explain with assistant** action opens the assistant from the review card; **Ask about
-  selection** does the same from Browse. Acceptance: with read consent on, the action opens
-  the secondary sidebar with a prompt and the context chip; the note content is fetched by
-  ID and shown in a receipt; with consent off the action explains how to enable it and sends
-  nothing; removing the chip excludes the context; a reload preserves the context on a
-  stored turn.
+  selection** does the same from Browse. While a review card is showing, the assistant can
+  also read that card on demand through a consent-gated read tool, with a receipt and
+  nothing attached to the turn. Acceptance: with read consent on, the action opens the
+  secondary sidebar with a prompt and the context chip; the note content is fetched by ID
+  and shown in a receipt; asking about "this card", "the question", or "the answer" reads
+  the on-screen card and receipts the lookup; with consent off the action explains how to
+  enable it, the read tool is not advertised, and sends nothing; removing the chip excludes
+  the context; a reload preserves the context on a stored turn.
 
 - **REQ-ASSIST-004 — Proposal-based authoring** (ADRs 0059, 0060). The assistant may draft
   notes, field edits, tag changes, and deck moves, but every draft is a persisted proposal

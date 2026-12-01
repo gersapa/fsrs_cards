@@ -33,6 +33,7 @@ import {
   type ChoiceRow,
 } from "../../noteTypes/cardSegments";
 import { scopedCss } from "../../noteTypes/scopedCss";
+import { htmlToText } from "../../noteTypes/templateLanguage";
 import { useServices } from "../../shell/PanelServicesContext";
 import { FloatingWindow } from "../../shell/FloatingWindow";
 import { HelpButton } from "../../shell/HelpButton";
@@ -59,7 +60,12 @@ import {
 } from "../../theme/gradingButtons";
 import gradingStyles from "../../theme/gradingButtons.module.css";
 import type { DeckLabelLookup } from "../../shell/sessionLabel";
-import { setReviewCardDeck } from "../../shell/reviewCardScope";
+import {
+  clearReviewCardSubject,
+  setReviewCardDeck,
+  setReviewCardSubject,
+  type ReviewCardSubject,
+} from "../../shell/reviewCardScope";
 import {
   clearPendingAdHocReview,
   reviewQueueBody,
@@ -804,6 +810,69 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       ),
     );
   }, [orderedOptions, presentation]);
+  // The assistant's get_current_card tool reads this live subject. Publish it
+  // only while this pane is showing the card, and never store it on a chat turn.
+  const scopeOwner = useMemo(() => Symbol("review-card-subject"), []);
+  const reviewCardSubject = useMemo<ReviewCardSubject | null>(() => {
+    if (!item || summaryOpen || active === false) {
+      return null;
+    }
+    const presented =
+      presentation && presentation.card_id === item.cardId
+        ? presentation
+        : null;
+    const options = (presented ? orderedOptions : item.content.options).map(
+      (option) => option.text,
+    );
+    const answered =
+      presented?.answered_at !== null && presented?.answered_at !== undefined;
+    const correctOptions =
+      item.content.kind === "multiple_choice" && answered
+        ? orderedOptions
+            .filter((option) => option.is_correct)
+            .map((option) => option.text)
+        : [];
+    return {
+      noteId: item.content.note_id,
+      cardId: item.cardId,
+      deckId: note?.deck_id ?? null,
+      kind: item.content.kind,
+      label: `${item.content.note_type_name} · ${item.content.template_name}`,
+      question: htmlToText(presented?.question ?? item.content.question),
+      answer:
+        item.content.kind === "multiple_choice"
+          ? correctOptions.join(" / ")
+          : htmlToText(item.content.answer),
+      options,
+      answerRevealed:
+        item.content.kind === "multiple_choice" ? answered || revealed : revealed,
+    };
+  }, [
+    active,
+    item?.cardId,
+    item?.content.note_id,
+    item?.content.kind,
+    item?.content.question,
+    item?.content.answer,
+    item?.content.note_type_name,
+    item?.content.template_name,
+    item?.content.options,
+    note?.deck_id,
+    orderedOptions,
+    presentation,
+    revealed,
+    summaryOpen,
+  ]);
+
+  useEffect(() => {
+    if (!reviewCardSubject) {
+      clearReviewCardSubject(scopeOwner);
+      return;
+    }
+    setReviewCardSubject(scopeOwner, reviewCardSubject);
+    return () => clearReviewCardSubject(scopeOwner);
+  }, [reviewCardSubject, scopeOwner]);
+
   const inlineTypeSegments = useMemo(() => {
     const unique = new Map<
       string,

@@ -266,10 +266,12 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   chooser, Fields submenu and sortable field columns, header toggles, drag/keyboard width
   changes and reset, the measured full-content minimums (deck breadcrumb, Tags and field
   columns at 20ch) and the empty table and restore, pin/scroll/unpin, the 3ch/4ch
-  minimums, and the 800 ms cursor-anchored thumbnail — 20 px right of the pointer,
+  minimums, and the configurable-delay (200–2000 ms, default 800) cursor-anchored
+  answer-side thumbnail — 20 px right of the pointer,
   content-fit height under a 4:3 cap, right-edge right → below → left fallback that never
   opens above the pointer — with dismissal, plus postponed counts from the Browser
-  Reschedule dialog. The placement rules have pure unit tests (`previewPosition.ts`), and
+  Reschedule dialog. `tests/searchPreferences.test.ts` covers the delay default, clamps,
+  rounding, round-trip, and loading preferences saved before the field existed. The placement rules have pure unit tests (`previewPosition.ts`), and
   `tests/hoverPreviewOwner.test.ts` covers the single-preview registry (claim, stale
   release, re-claim, unsubscribe, current-owner check); Playwright covers the render-time
   ownership gate indirectly through the single-thumbnail checks. Playwright also checks
@@ -411,9 +413,11 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   exclude-from-search fields omitted from the embedded text and marking the index stale
   when the flag changes (ADR 0083); the search response's exact `matched` count before the
   limit (ADR 0084);
-  bulk-job cursor, sizing, persistence, and cancellation boundaries; and Playwright flows
-  for Explain, Ask assistant, Related, rewrite → approve, deck proposal → approve, and a
-  multi-batch bulk job. `scripts/benchmark_retrieval.py` records ranking latency at 10k and
+  bulk-job cursor, sizing, persistence, and cancellation boundaries; the on-demand
+  `get_current_card` read (tool schema and bounds, consent-off absence, the no-card error,
+  and owner isolation in `reviewCardScope.ts`); and Playwright flows for Explain, Ask
+  assistant, the on-screen card read in plain chat, Related, rewrite → approve, deck
+  proposal → approve, and a multi-batch bulk job. `scripts/benchmark_retrieval.py` records ranking latency at 10k and
   50k notes; it is not part of the gate. The adaptive policy is covered by
   `tests/unit/retrieval/test_policy.py`: provider margins, hardware-fingerprint changes,
   cache round-trip/corruption/version refusal, calibration budgets and GPU failure,
