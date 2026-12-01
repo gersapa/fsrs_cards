@@ -1003,6 +1003,22 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                 min={0}
                 onChange={(value) => update("high_yield_relearning_after", value ?? 0)}
               />
+              <NumberField
+                label="Testable attempts before reassessment (0 = off)"
+                value={
+                  form.testable_relearning_after === "immediate"
+                    ? 0
+                    : form.testable_relearning_after
+                }
+                min={0}
+                disabled={form.mode === "protect_ab"}
+                onChange={(value) => update("testable_relearning_after", value ?? 0)}
+              />
+              <p className={styles.hint}>
+                Reassessment applies to fully optimized plans. Vital and High-Yield
+                work in every protection mode; Testable works in Protect A and
+                Protect A + B · maximize C, not in least-work mode.
+              </p>
             </Section>
 
             <Section title="FSRS and deck assumptions">

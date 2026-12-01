@@ -105,6 +105,7 @@ export interface SimulatorForm {
   seed: number;
   vital_relearning_after: number | "immediate";
   high_yield_relearning_after: number | "immediate";
+  testable_relearning_after: number | "immediate";
   recall_at: string;
   retention: number;
   model: "profile" | "good";
@@ -232,6 +233,9 @@ export function formFromConfig(
     high_yield_relearning_after: config.high_yield_relearning_after === "immediate"
       ? "immediate"
       : numberOr(config.high_yield_relearning_after, 0),
+    testable_relearning_after: config.testable_relearning_after === "immediate"
+      ? "immediate"
+      : numberOr(config.testable_relearning_after, 0),
     recall_at: stringOr(config.recall_at, ""),
     retention: numberOr(config.retention, 80),
     model: (config.model ?? "profile") as SimulatorForm["model"],
@@ -453,6 +457,7 @@ export function buildRequest(
     seed: form.seed,
     vital_relearning_after: form.vital_relearning_after,
     high_yield_relearning_after: form.high_yield_relearning_after,
+    testable_relearning_after: form.testable_relearning_after,
     recall_at: form.recall_at,
     retention: form.retention,
     model: form.model,

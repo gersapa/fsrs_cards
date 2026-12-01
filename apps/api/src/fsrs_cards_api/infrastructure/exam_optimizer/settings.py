@@ -30,6 +30,7 @@ OPTIONAL_MAXIMUM = {
     "intake_max",
     "vital_relearning_after",
     "high_yield_relearning_after",
+    "testable_relearning_after",
 }
 
 CHOICES: dict[str, tuple[object, ...]] = {

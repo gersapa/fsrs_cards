@@ -33,6 +33,7 @@
       "seed": {"min": 0, "max": 4294967295, "default": 194},
       "vital_relearning_after": {"min": 0, "default": 0},
       "high_yield_relearning_after": {"min": 0, "default": 0},
+      "testable_relearning_after": {"min": 0, "default": 0},
       "recall_at": {"default": ""}
     },
     "tiers": {

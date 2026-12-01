@@ -31,6 +31,7 @@ def test_document_matches_fsrs2000_defaults() -> None:
         "fsrs_plus_optimized",
         "fully_optimized",
     ]
+    assert scenario["testable_relearning_after"] == 0
     assert document["choices"]["goal"] == [
         "workload",
         "start",
@@ -71,3 +72,10 @@ def test_validate_numbers_rejects_out_of_range() -> None:
     validate_numbers("scenario", {"days": 10})
     with pytest.raises(ValueError):
         validate_numbers("scenario", {"days": 9999})
+
+
+def test_testable_relearning_threshold_needs_a_whole_number() -> None:
+    validate_numbers("scenario", {"testable_relearning_after": 2})
+    for value in (-1, 1.5, True):
+        with pytest.raises(ValueError):
+            validate_numbers("scenario", {"testable_relearning_after": value})

@@ -156,7 +156,7 @@ def normalize_config(
     value["source"] = source
     value["observed_at"] = _observed_instant(observed_at).isoformat()
     value.setdefault("day_start_hour", 4)
-    for tier, old_default in (("vital", 3), ("high_yield", 1)):
+    for tier, old_default in (("vital", 3), ("high_yield", 1), ("testable", 1)):
         flag = f"reassess_{tier}_relearning"
         threshold = f"{tier}_relearning_after"
         if flag in value:

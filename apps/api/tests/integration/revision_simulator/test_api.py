@@ -105,6 +105,26 @@ def test_protected_tier_without_existing_cards_is_skipped(client: TestClient) ->
     assert result["effective_inputs"]["study"]["protected_tiers"] == [2]
 
 
+def test_testable_reassessment_reaches_the_planner(client: TestClient) -> None:
+    request = _tiny_request(
+        strategies=["fully_optimized"],
+        protection_timing="day_one",
+        testable_relearning_after=2,
+    )
+
+    created = client.post(
+        "/v1/revision-simulations",
+        json={"source": "synthetic", "request": request, "workers": 1},
+    )
+
+    assert created.status_code == 202, created.text
+    job = _wait(client, created.json()["job_id"])
+    assert job["status"] == "succeeded", job
+    options = job["result"]["effective_inputs"]["study"]["planner_options"]
+    assert options["reassess_testable_relearning"] is True
+    assert options["testable_relearning_after"] == 2
+
+
 def test_profile_without_cards_falls_back_to_synthetic(client: TestClient) -> None:
     created = client.post(
         "/v1/revision-simulations",

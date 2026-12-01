@@ -59,6 +59,7 @@ function defaults(): RevisionSimulationDefaultsOut {
       seed: 194,
       vital_relearning_after: 0,
       high_yield_relearning_after: 0,
+      testable_relearning_after: 0,
       recall_at: "",
       retention: 80,
       model: "profile",
@@ -108,6 +109,31 @@ describe("revision simulator model", () => {
     expect(form.strategies).toHaveLength(4);
     expect(form.tiers[2].floor).toBeNull();
     expect(form.workers).toBe(8);
+    expect(form.testable_relearning_after).toBe(0);
+  });
+
+  it("round-trips the Testable reassessment threshold", () => {
+    const config = defaults().synthetic as Record<string, unknown>;
+    const form = formFromConfig(
+      { ...config, testable_relearning_after: 2 },
+      "synthetic",
+    );
+
+    expect(form.testable_relearning_after).toBe(2);
+    expect(buildRequest(form, "forward").testable_relearning_after).toBe(2);
+  });
+
+  it("preserves an imported immediate Testable threshold", () => {
+    const config = defaults().synthetic as Record<string, unknown>;
+    const form = formFromConfig(
+      { ...config, testable_relearning_after: "immediate" },
+      "synthetic",
+    );
+
+    expect(form.testable_relearning_after).toBe("immediate");
+    expect(buildRequest(form, "forward").testable_relearning_after).toBe(
+      "immediate",
+    );
   });
 
   it("saves both tabs when the backward draft is valid", () => {

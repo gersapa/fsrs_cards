@@ -231,6 +231,34 @@ def test_unsupported_saved_format_is_ignored(
     _reset_defaults(client)
 
 
+def test_legacy_saved_row_without_testable_threshold_still_applies(
+    client: TestClient, context: AppContext
+) -> None:
+    _reset_defaults(client)
+    config = copy.deepcopy(_defaults(client)["synthetic"])
+    config.pop("testable_relearning_after")
+    config["days"] = 4
+    now = datetime(2026, 12, 1, 12, tzinfo=UTC)
+    with context.session_factory() as session:
+        session.execute(
+            insert(revision_simulator_defaults).values(
+                user_id=context.local_profile_id(),
+                source="synthetic",
+                config_schema_version=1,
+                config=config,
+                updated_at=now,
+            )
+        )
+        session.commit()
+
+    body = _defaults(client)
+
+    assert body["saved"]["synthetic"]["applied"] is True
+    assert body["synthetic"]["days"] == 4
+    assert body["synthetic"]["testable_relearning_after"] == 0
+    _reset_defaults(client)
+
+
 def test_saved_defaults_are_user_scoped(
     client: TestClient, context: AppContext
 ) -> None:

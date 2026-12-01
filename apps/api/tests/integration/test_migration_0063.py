@@ -91,7 +91,7 @@ def test_active_binding_index_round_trips(tmp_path: Path) -> None:
     with sqlite3.connect(database) as connection:
         assert connection.execute(
             "select schema_version from library_meta"
-        ).fetchone()[0] == 63
+        ).fetchone()[0] == 64
         index_sql = connection.execute(
             "select sql from sqlite_master where type = 'index' and name = ?",
             (INDEX_NAME,),
@@ -135,7 +135,7 @@ def test_active_binding_index_round_trips(tmp_path: Path) -> None:
     with sqlite3.connect(database) as connection:
         assert connection.execute(
             "select schema_version from library_meta"
-        ).fetchone()[0] == 63
+        ).fetchone()[0] == 64
         assert connection.execute(
             "select count(*) from card_definitions "
             "where note_id = ? and deleted_at is null",

@@ -47,6 +47,20 @@ When a protection tier has no cards already in study, there is nothing to protec
 run skips that tier's recall target, reserves no protection attempts for it, and reports
 the tier as not protected instead of failing.
 
+### Relearning reassessment
+
+The **Relearning reassessment (experimental)** section can defer a card that is in
+relearning when another card would produce a better recall gain. Enter the number of
+revision attempts before a card becomes eligible; 0 turns reassessment off for that tier.
+It applies to fully optimized plans, and a deferred card keeps its FSRS state and due date.
+
+- **Vital** and **High-Yield** reassessment work in every protection mode.
+- **Testable** reassessment works in **Protect A** and **Protect A + B · maximize C**.
+  In Protect A it competes with High-Yield by importance weight; in maximize C it competes
+  only against other Testable cards. It is ignored in **Protect A + B · least work**.
+- The Testable recall target stays reporting-only. It is separate from reassessment and
+  does not reserve protection attempts.
+
 The result shows the starting snapshot, a no-study projection, strategy comparison, tier
 cohorts, expected recall for cards already in study, the final outlook, and **Card
 Comparison**. Card Comparison samples cards per tier and draws each sampled card's modeled

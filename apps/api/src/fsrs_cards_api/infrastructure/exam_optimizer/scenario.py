@@ -255,6 +255,15 @@ def build_scenario(
             if config["high_yield_relearning_after"] == "immediate"
             else int(cast(int, config["high_yield_relearning_after"]))
         ),
+        # The library gates Tier C by protection mode, so pass the flag through.
+        reassess_testable_relearning=(
+            fully_optimized_active and config["testable_relearning_after"] != 0
+        ),
+        testable_relearning_after=(
+            0
+            if config["testable_relearning_after"] == "immediate"
+            else int(cast(int, config["testable_relearning_after"]))
+        ),
     )
     return ScenarioBundle(
         scenario=scenario,

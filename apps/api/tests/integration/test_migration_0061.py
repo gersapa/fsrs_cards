@@ -135,10 +135,10 @@ def test_migration_0061_backfills_and_downgrades(tmp_path: Path) -> None:
     command.upgrade(config, "head")
 
     with sqlite3.connect(tmp_path / "library.sqlite") as connection:
-        # Head is 0064, so the upgrade also applies later revisions.
+        # Head is 0066, so the upgrade also applies later revisions.
         assert connection.execute(
             "select schema_version from library_meta"
-        ).fetchone()[0] == 63
+        ).fetchone()[0] == 64
         columns = {
             row[1]
             for row in connection.execute(

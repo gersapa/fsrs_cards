@@ -93,6 +93,16 @@ def _noop_report(_message: str) -> None:
     return None
 
 
+def _without_relearning(options: Options) -> Options:
+    """A reference planner that never defers relearning cards for a swap."""
+    return replace(
+        options,
+        reassess_vital_relearning=False,
+        reassess_high_yield_relearning=False,
+        reassess_testable_relearning=False,
+    )
+
+
 def _planner_cache_key(planner: RevisionPlanner, collection_key: Any) -> Any:
     return (
         collection_key,
@@ -427,11 +437,7 @@ def _run_forward(
             reference_planner = RevisionPlanner(
                 snapshot,
                 planner.scenario,
-                replace(
-                    planner.options,
-                    reassess_vital_relearning=False,
-                    reassess_high_yield_relearning=False,
-                ),
+                _without_relearning(planner.options),
                 memory=planner.scheduler.memory,
                 grades=planner.scheduler.grades,
             )

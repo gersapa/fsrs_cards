@@ -29,6 +29,7 @@ def test_normalize_stamps_source_and_observed_at() -> None:
     assert config["observed_at"] == OBSERVED.isoformat()
     assert config["day_start_hour"] == 4
     assert config["vital_relearning_after"] == 0
+    assert config["testable_relearning_after"] == 0
 
 
 def test_legacy_relearning_flags_are_translated() -> None:
@@ -45,6 +46,39 @@ def test_legacy_relearning_flags_are_translated() -> None:
         observed_at=OBSERVED,
     )
     assert config["high_yield_relearning_after"] == 0
+
+
+def test_legacy_testable_relearning_flag_is_translated() -> None:
+    config = normalize_config(
+        _config(reassess_testable_relearning=True),
+        source="synthetic",
+        observed_at=OBSERVED,
+    )
+    assert config["testable_relearning_after"] == "immediate"
+
+    config = normalize_config(
+        _config(reassess_testable_relearning=False, testable_relearning_after=2),
+        source="synthetic",
+        observed_at=OBSERVED,
+    )
+    assert config["testable_relearning_after"] == 0
+
+
+def test_testable_relearning_threshold_is_validated() -> None:
+    config = normalize_config(
+        _config(testable_relearning_after="immediate"),
+        source="synthetic",
+        observed_at=OBSERVED,
+    )
+    assert config["testable_relearning_after"] == "immediate"
+
+    for value in (-1, 1.5, True):
+        with pytest.raises(ValueError):
+            normalize_config(
+                _config(testable_relearning_after=value),
+                source="synthetic",
+                observed_at=OBSERVED,
+            )
 
 
 def test_invalid_zone_is_rejected() -> None:

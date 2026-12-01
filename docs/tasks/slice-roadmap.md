@@ -9,6 +9,22 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, and optimizer follow-ups
 
+- **2026-12-01 — Revision Simulator Tier C reassessment.** The adapter forwards the
+  sibling library's `reassess_testable_relearning` / `testable_relearning_after` options,
+  the shipped defaults and request contract carry a third threshold, and the pane exposes
+  **Testable attempts before reassessment**. The library owns the protection-mode gate
+  (Testable is ignored in Protect A + B · least work) and now applies High-Yield
+  reassessment in Protect A; the hybrid baseline disables all three flags. No schema,
+  migration, or OpenAPI change; normalization gives old saved rows a 0 threshold.
+  Requires the sibling `revision-planner` working tree (uncommitted at the time of the
+  slice). Traceability:
+  `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/`,
+  `apps/api/tests/{unit/exam_optimizer,integration/revision_simulator}/`,
+  `apps/workbench/src/panels/revisionSimulator/`,
+  `apps/workbench/tests/revisionSimulatorModel.test.ts`; docs
+  `help/revision-simulator.md`. Open items: the `protect_c` Tier C floor, an immediate
+  control, and the Revision Scheduler contract.
+
 - **2026-12-01 — Revision Simulator saved defaults (ADR 0226).** The pane gains **Save as
   default** and **Clear saved default**. The backend stores one normalized scenario per
   user and data source in `revision_simulator_defaults` (schema 64) and folds it into
