@@ -75,3 +75,46 @@ def test_testable_immediate_threshold_maps_to_zero() -> None:
 
     assert options.reassess_testable_relearning is True
     assert options.testable_relearning_after == 0
+
+
+def test_tier_c_protection_reaches_the_planner() -> None:
+    config = default_config()
+    config["tiers"][2]["floor"] = 70
+    config["protect_c"] = True
+
+    normalized = normalize_config(config, source="synthetic", observed_at=OBSERVED)
+    options = build_scenario(
+        normalized,
+        cast(Any, SimpleNamespace(subject_id="revision-simulator-test")),
+    ).options
+
+    assert _bundle().options.protect_c is False
+    assert options.protect_c is True
+    assert options.c_floor == 0.7
+
+
+def test_an_empty_recall_target_is_passed_as_none() -> None:
+    config = default_config()
+    config["tiers"][0]["floor"] = None
+
+    normalized = normalize_config(config, source="synthetic", observed_at=OBSERVED)
+    options = build_scenario(
+        normalized,
+        cast(Any, SimpleNamespace(subject_id="revision-simulator-test")),
+    ).options
+
+    assert options.a_floor is None
+
+
+def test_intake_searches_opt_into_new_starts() -> None:
+    intake = _bundle(
+        strategies=["no_reviews"],
+        reverse={"goal": "intake", "intake_search": "manual", "new_caps": [0]},
+    ).options
+    workload = _bundle(
+        strategies=["no_reviews"],
+        reverse={"goal": "workload", "daily_caps": [100]},
+    ).options
+
+    assert intake.maximize_new_starts is True
+    assert workload.maximize_new_starts is False

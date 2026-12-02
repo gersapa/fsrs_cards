@@ -102,6 +102,7 @@ def build_scenario(
     exam = datetime.fromisoformat(cast(str, config["exam"])).replace(tzinfo=zone)
     day_start_hour = int(cast(int, config["day_start_hour"]))
     reverse = config.get("reverse")
+    reverse_goal = reverse.get("goal") if isinstance(reverse, Mapping) else None
     offsets = _reverse_offsets(config, exam.date())
     days = max(int(cast(int, config["days"])), max(offsets, default=0))
     before = exam.date() - timedelta(days=days)
@@ -177,10 +178,6 @@ def build_scenario(
     )
     if missed_days < 0 or missed_days > usable:
         raise ValueError("Extra missed days must fit inside the eligible study days.")
-    if tiers[0]["floor"] is None or (
-        config["mode"] != "protect_a" and tiers[1]["floor"] is None
-    ):
-        raise ValueError("Enter a recall target for each protected tier.")
     allowed_new = tuple(
         index for index, tier in enumerate(tiers, 1) if tier["extra"]
     )
@@ -202,7 +199,7 @@ def build_scenario(
     fully_optimized_active = reverse is not None or FULLY_OPTIMIZED in strategies
     options = Options(
         cast(str, config["mode"]),
-        float(tiers[0]["floor"]) / 100,
+        None if tiers[0]["floor"] is None else float(tiers[0]["floor"]) / 100,
         None if tiers[1]["floor"] is None else float(tiers[1]["floor"]) / 100,
         weights=(
             float(tiers[0]["weight"]),
@@ -212,6 +209,10 @@ def build_scenario(
         c_floor=(
             None if tiers[2]["floor"] is None else float(tiers[2]["floor"]) / 100
         ),
+        # Protect C in both directions; the library requires a target and cards.
+        protect_c=bool(config.get("protect_c", False)),
+        # The intake search no longer forces new starts, so opt in explicitly.
+        maximize_new_starts=reverse_goal == "intake",
         missed_days=missed_days,
         pattern=cast(str, config["pattern"]),
         attempt_seconds=int(cast(int, config["duration"])),

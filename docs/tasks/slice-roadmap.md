@@ -9,6 +9,20 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, and optimizer follow-ups
 
+- **2026-12-01 — Revision Simulator planner 0.1.3 alignment.** The adapter forwards
+  `protect_c`, opts intake searches into `maximize_new_starts`, passes configured date caps
+  to reverse searches as `date_overrides`, and maps an empty recall target to `None` so
+  only a populated protected tier needs a target. The pane gains **Protect Tier C in both
+  modes**, relabels the Tier C target, shows `joint_success_with_c_target` for Backward
+  pass/fail, and warns that day-one and no-floor plans can examine different candidate
+  counts. No schema, migration, or OpenAPI change. Requires the sibling `revision-planner`
+  working tree. Traceability:
+  `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/`,
+  `apps/api/tests/{unit/exam_optimizer,integration/revision_simulator}/`,
+  `apps/workbench/src/panels/revisionSimulator/`,
+  `apps/workbench/tests/revisionSimulatorModel.test.ts`; docs
+  `help/revision-simulator.md`. Open items: the Revision Scheduler contract.
+
 - **2026-12-01 — Revision Simulator Tier C reassessment.** The adapter forwards the
   sibling library's `reassess_testable_relearning` / `testable_relearning_after` options,
   the shipped defaults and request contract carry a third threshold, and the pane exposes
@@ -22,8 +36,8 @@ date: "2026-11-28"
   `apps/api/tests/{unit/exam_optimizer,integration/revision_simulator}/`,
   `apps/workbench/src/panels/revisionSimulator/`,
   `apps/workbench/tests/revisionSimulatorModel.test.ts`; docs
-  `help/revision-simulator.md`. Open items: the `protect_c` Tier C floor, an immediate
-  control, and the Revision Scheduler contract.
+  `help/revision-simulator.md`. Open items: an immediate control and the Revision
+  Scheduler contract.
 
 - **2026-12-01 — Revision Simulator saved defaults (ADR 0226).** The pane gains **Save as
   default** and **Clear saved default**. The backend stores one normalized scenario per

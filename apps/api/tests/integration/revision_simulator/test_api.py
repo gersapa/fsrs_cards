@@ -125,6 +125,97 @@ def test_testable_reassessment_reaches_the_planner(client: TestClient) -> None:
     assert options["testable_relearning_after"] == 2
 
 
+def test_tier_c_protection_reaches_the_planner(client: TestClient) -> None:
+    request = _tiny_request(
+        strategies=["fully_optimized"],
+        protection_timing="day_one",
+        protect_c=True,
+    )
+    request["tiers"][2]["floor"] = 70
+
+    created = client.post(
+        "/v1/revision-simulations",
+        json={"source": "synthetic", "request": request, "workers": 1},
+    )
+
+    assert created.status_code == 202, created.text
+    job = _wait(client, created.json()["job_id"])
+    assert job["status"] == "succeeded", job
+    options = job["result"]["effective_inputs"]["study"]["planner_options"]
+    assert options["protect_c"] is True
+    assert options["c_floor"] == 0.7
+
+
+def test_protected_tier_c_without_cards_is_rejected(client: TestClient) -> None:
+    request = _tiny_request(
+        strategies=["fully_optimized"],
+        protection_timing="day_one",
+        protect_c=True,
+        collection_size=12,
+    )
+    for tier, size in zip(request["tiers"], (4, 8, 0), strict=True):
+        tier["size"] = size
+        tier["unseen_count"] = 0
+    request["tiers"][2]["floor"] = 70
+
+    created = client.post(
+        "/v1/revision-simulations",
+        json={"source": "synthetic", "request": request, "workers": 1},
+    )
+
+    assert created.status_code == 202, created.text
+    job = _wait(client, created.json()["job_id"])
+    assert job["status"] == "failed", job
+    assert job["error"]["code"] == "revision_request_invalid"
+    assert "Tier C" in job["error"]["message"]
+
+
+def test_a_configured_date_cap_survives_the_workload_search(
+    client: TestClient,
+) -> None:
+    request = _tiny_request(
+        strategies=["no_reviews"],
+        overrides="2026-12-08=50",
+        reverse={
+            "goal": "workload",
+            "workload_search": "manual",
+            "daily_caps": [1],
+        },
+    )
+
+    created = client.post(
+        "/v1/revision-simulations",
+        json={"source": "synthetic", "request": request, "workers": 1},
+    )
+
+    assert created.status_code == 202, created.text
+    job = _wait(client, created.json()["job_id"])
+    assert job["status"] == "succeeded", job
+    assert job["result"]["searches"][0]["points"][0]["passed"] is True
+
+
+def test_intake_search_opts_into_new_starts(client: TestClient) -> None:
+    request = _tiny_request(
+        strategies=[],
+        reverse={
+            "goal": "intake",
+            "intake_search": "manual",
+            "new_caps": [0],
+        },
+    )
+
+    created = client.post(
+        "/v1/revision-simulations",
+        json={"source": "synthetic", "request": request, "workers": 1},
+    )
+
+    assert created.status_code == 202, created.text
+    job = _wait(client, created.json()["job_id"])
+    assert job["status"] == "succeeded", job
+    options = job["result"]["effective_inputs"]["options"]
+    assert options["maximize_new_starts"] is True
+
+
 def test_profile_without_cards_falls_back_to_synthetic(client: TestClient) -> None:
     created = client.post(
         "/v1/revision-simulations",

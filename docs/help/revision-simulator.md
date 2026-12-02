@@ -45,7 +45,12 @@ Forward Planning builds the scenario you describe and reports the exam-day forec
 
 When a protection tier has no cards already in study, there is nothing to protect: the
 run skips that tier's recall target, reserves no protection attempts for it, and reports
-the tier as not protected instead of failing.
+the tier as not protected instead of failing. A protected tier that does have cards needs
+a recall target; leave the target empty only when the tier is empty.
+
+**Protect Tier C in both modes** makes the Tier C target a real floor for scheduling in
+Forward and Backward. Leave it off and the Tier C target is still used for Backward
+pass/fail and shown in Forward, but it reserves no protection attempts.
 
 ### Relearning reassessment
 
@@ -58,8 +63,9 @@ It applies to fully optimized plans, and a deferred card keeps its FSRS state an
 - **Testable** reassessment works in **Protect A** and **Protect A + B · maximize C**.
   In Protect A it competes with High-Yield by importance weight; in maximize C it competes
   only against other Testable cards. It is ignored in **Protect A + B · least work**.
-- The Testable recall target stays reporting-only. It is separate from reassessment and
-  does not reserve protection attempts.
+- The Testable recall target is separate from reassessment. It sets the Backward
+  acceptance threshold and appears in Forward; enable **Protect Tier C in both modes** to
+  also schedule against it.
 
 The result shows the starting snapshot, a no-study projection, strategy comparison, tier
 cohorts, expected recall for cards already in study, the final outlook, and **Card
@@ -79,6 +85,12 @@ Backward Planning searches for a plan that meets your recall targets. Pick one g
   search the other.
 
 Each goal can search automatically, compare the candidates you enter, or scan a range.
+A passing candidate must meet the protected tiers' targets, and the Tier C target counts
+when it is set. A date entered in **Date caps** keeps its own attempt cap during a search;
+the candidate daily cap applies to the other days.
+
+The **Maximum new-card intake** goal compares plans that start new cards; the search does
+not force new starts on its own, so the run honours the new-card intake setting you chose.
 
 In **My profile** mode the library cannot rewind cards, so backward planning only tests
 revision starts from today onward, and **catch-up** means planned future misses: the

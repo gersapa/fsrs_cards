@@ -89,6 +89,7 @@ export interface SimulatorForm {
   dates: string;
   overrides: string;
   mode: RevisionMode;
+  protect_c: boolean;
   admit: "none" | "capped" | "optimizer_decides";
   new_cap: number;
   regular_new: number;
@@ -211,6 +212,7 @@ export function formFromConfig(
     dates: stringOr(config.dates, ""),
     overrides: stringOr(config.overrides, ""),
     mode: (config.mode ?? "protect_ab_maximize_c") as RevisionMode,
+    protect_c: config.protect_c === true,
     admit: (config.admit ?? "optimizer_decides") as SimulatorForm["admit"],
     new_cap: numberOr(config.new_cap, 0),
     regular_new: numberOr(config.regular_new, 50),
@@ -440,6 +442,7 @@ export function buildRequest(
     dates: form.dates,
     overrides: form.overrides,
     mode: form.mode,
+    protect_c: form.protect_c,
     admit: form.admit,
     new_cap: form.new_cap,
     regular_new: form.regular_new,
@@ -480,6 +483,7 @@ export interface Forecast {
   attempts: number;
   recalls: number[];
   joint_success: number;
+  joint_success_with_c_target?: number | null;
   tiers: Array<{
     existing: Cohort;
     new: Cohort;

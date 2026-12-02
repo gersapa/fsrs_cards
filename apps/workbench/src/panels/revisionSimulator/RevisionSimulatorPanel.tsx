@@ -831,6 +831,11 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                   ["protect_ab_maximize_c", "Protect A + B · maximize C"],
                 ]}
               />
+              <CheckField
+                label="Protect Tier C in both modes"
+                checked={form.protect_c}
+                onChange={(checked) => update("protect_c", checked)}
+              />
               {form.tiers[0]?.size === 0 ||
               (form.mode !== "protect_a" && form.tiers[1]?.size === 0) ? (
                 <p className={styles.hint}>
@@ -1101,12 +1106,18 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                   onChange={(value) => updateTier(index, "unseen_count", value ?? 0)}
                 />
                 <NumberField
-                  label={index === 2 ? "Recall target (%), reporting only" : "Recall target (%)"}
+                  label="Recall target (%)"
                   value={tier.floor}
                   min={0}
                   max={100}
                   onChange={(value) => updateTier(index, "floor", value)}
                 />
+                {index === 2 ? (
+                  <p className={styles.hint}>
+                    Used for Backward pass/fail and shown in Forward. Enable Tier C
+                    protection to also use it for scheduling.
+                  </p>
+                ) : null}
                 <NumberField
                   label="Importance weight"
                   value={tier.weight}
@@ -2277,7 +2288,7 @@ function BackwardReport({
       <p className={styles.muted}>
         {forecast
           ? `${formatNumber(forecast.attempts)} expected attempts · ${formatNumber(
-              forecast.joint_success * 100,
+              (forecast.joint_success_with_c_target ?? forecast.joint_success) * 100,
             )}% of ${forecast.rollouts} rollouts meet all required goals.`
           : "No candidate forecast available."}
       </p>

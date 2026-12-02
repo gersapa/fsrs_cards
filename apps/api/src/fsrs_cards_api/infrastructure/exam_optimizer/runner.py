@@ -933,6 +933,8 @@ def _run_reverse(
         )
 
     kwargs: dict[str, Any] = {"on_candidate": on_candidate, "memoize": memoize}
+    # A configured date keeps its own cap while the candidate cap applies elsewhere.
+    overrides = bundle.overrides or None
     prior = config["cap"] if goal == "catch_up" else None
     additional = None
     workload = None
@@ -954,10 +956,14 @@ def _run_reverse(
     if method is not None:
         workload = {"method": method}
         if automatic:
-            ceiling = workload_ceiling(planner)
+            ceiling = workload_ceiling(planner, date_overrides=overrides)
             report("Estimating the daily cap from expected recall gains")
             search, estimate = automatic_daily_workload(
-                planner, ceiling, reference_cap=prior, **kwargs
+                planner,
+                ceiling,
+                reference_cap=prior,
+                date_overrides=overrides,
+                **kwargs,
             )
             workload.update(
                 estimated_cap=estimate,
@@ -968,7 +974,7 @@ def _run_reverse(
             find = (
                 scan_daily_workload if method == "full_scan" else find_daily_workload
             )
-            search = find(planner, caps, **kwargs)
+            search = find(planner, caps, date_overrides=overrides, **kwargs)
         searches = [(None, search)]
         if prior is not None and search.best is not None:
             additional = max(0, search.best.daily_cap - prior)
@@ -978,6 +984,7 @@ def _run_reverse(
         kwargs.update(
             pre_revision=pre_revision,
             pre_revision_daily_cap=config["cap"],
+            date_overrides=overrides,
         )
         if goal == "start" or frontier_mode == "fixed_cap":
             cap = (

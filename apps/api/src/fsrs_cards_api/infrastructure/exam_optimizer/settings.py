@@ -61,6 +61,7 @@ _INTEGER_MAX = 2**53 - 1
 _TEXT_KEYS = {"exam", "recall_at", "dates", "overrides", "as_of"}
 _BOOL_KEYS = {
     "sunday",
+    "protect_c",
     "reassess_vital_relearning",
     "reassess_high_yield_relearning",
     "extra",

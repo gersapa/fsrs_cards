@@ -42,6 +42,7 @@ function defaults(): RevisionSimulationDefaultsOut {
       dates: "",
       overrides: "",
       mode: "protect_ab_maximize_c",
+      protect_c: false,
       admit: "optimizer_decides",
       new_cap: 0,
       regular_new: 50,
@@ -110,6 +111,15 @@ describe("revision simulator model", () => {
     expect(form.tiers[2].floor).toBeNull();
     expect(form.workers).toBe(8);
     expect(form.testable_relearning_after).toBe(0);
+    expect(form.protect_c).toBe(false);
+  });
+
+  it("round-trips Tier C protection", () => {
+    const config = defaults().synthetic as Record<string, unknown>;
+    const form = formFromConfig({ ...config, protect_c: true }, "synthetic");
+
+    expect(form.protect_c).toBe(true);
+    expect(buildRequest(form, "forward").protect_c).toBe(true);
   });
 
   it("round-trips the Testable reassessment threshold", () => {

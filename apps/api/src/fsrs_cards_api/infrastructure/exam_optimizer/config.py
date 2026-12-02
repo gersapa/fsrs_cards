@@ -32,6 +32,7 @@ STRATEGIES = (
 )
 
 LEGACY_DEFAULTS: dict[str, object] = {
+    "protect_c": False,
     "timing_search": "soo",
     "recall_at": "",
     "scoring_workers": 8,
@@ -246,13 +247,13 @@ def normalize_config(
         raise RevisionRequestInvalid(
             f"Tier A, B and C must add up to {size:,} cards (currently {assigned:,})."
         )
-    for index, tier_row in enumerate(cast(list[dict[str, object]], tiers)):
+    for tier_row in cast(list[dict[str, object]], tiers):
         validate_numbers(
             "tiers",
             {
                 key: item
                 for key, item in tier_row.items()
-                if not (index in (1, 2) and key == "floor" and item is None)
+                if not (key == "floor" and item is None)
             },
         )
     _validate_reverse(value)

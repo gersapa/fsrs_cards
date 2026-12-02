@@ -111,6 +111,29 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-12-01-revision-simulator-planner-013-alignment
+
+- **Slice:** Revision Simulator planner 0.1.3 alignment
+- **Owner:** fsrs-cards-revision-simulator
+- **Status:** closed
+- **Integrator:** fsrs-cards-revision-simulator
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/`
+  - `apps/api/tests/{unit/exam_optimizer,integration/revision_simulator}/`
+  - `apps/workbench/src/panels/revisionSimulator/`
+  - `apps/workbench/tests/revisionSimulatorModel.test.ts`
+  - `docs/{help/revision-simulator.md,tasks/{slice-roadmap,ownership}.md}`
+- **Shared files (integrator):** none; the request and defaults payloads stay untyped, so
+  the OpenAPI snapshot and generated client do not change.
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/unit/exam_optimizer tests/integration/revision_simulator tests/architecture -q`
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `pnpm --filter @fsrs-cards/workbench typecheck && pnpm --filter @fsrs-cards/workbench exec vitest run tests/revisionSimulatorModel.test.ts`
+  - `pnpm --filter @fsrs-cards/workbench exec playwright test e2e/revision-simulator.spec.ts`
+- **Integration request:** none; requires the sibling `revision-planner` working tree with
+  `Options.protect_c`, `Options.maximize_new_starts`, `date_overrides`, and optional
+  `a_floor`.
+
 ### WS-2026-12-01-revision-simulator-testable-reassessment
 
 - **Slice:** Revision Simulator Tier C reassessment

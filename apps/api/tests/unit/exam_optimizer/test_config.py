@@ -32,6 +32,26 @@ def test_normalize_stamps_source_and_observed_at() -> None:
     assert config["testable_relearning_after"] == 0
 
 
+def test_normalize_backfills_tier_c_protection() -> None:
+    config = normalize_config(_config(), source="synthetic", observed_at=OBSERVED)
+    assert config["protect_c"] is False
+
+    saved = _config()
+    saved.pop("protect_c")
+    backfilled = normalize_config(saved, source="synthetic", observed_at=OBSERVED)
+
+    assert backfilled["protect_c"] is False
+
+
+def test_an_empty_recall_target_is_allowed() -> None:
+    config = _config()
+    config["tiers"][0]["floor"] = None
+
+    normalized = normalize_config(config, source="synthetic", observed_at=OBSERVED)
+
+    assert normalized["tiers"][0]["floor"] is None
+
+
 def test_legacy_relearning_flags_are_translated() -> None:
     config = normalize_config(
         _config(reassess_vital_relearning=True),
