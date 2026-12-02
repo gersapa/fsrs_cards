@@ -189,6 +189,14 @@ test("the assistant rewrites a card through the AI Inbox", async ({
   };
   expect(state.fields.front).toBe(`Clearer question ${suffix}`);
   expect(state.cards[0]?.due).toBe(dueBefore);
+
+  await batch.getByRole("button", { name: "Open note" }).click();
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  await expectFieldValue(
+    notes.getByRole("textbox", { name: /front/i }),
+    `Clearer question ${suffix}`,
+  );
 });
 
 test("the assistant creates a deck through the AI Inbox", async ({

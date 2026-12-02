@@ -128,7 +128,8 @@ The assistant opens with the card attached and asks for a clearer version.
   conflict instead of overwriting your edit.
 - Rewrites never change scheduling: due dates, stability, and review history
   stay exactly as they were. Undo restores the previous field values while the
-  note is unchanged.
+  note is unchanged. After approval, **Open note** opens the modified note in
+  the Notes editor.
 - From **Browse**, the rewrite stays inside the selected notes or active filter.
 
 ## Add to the note you are editing
@@ -201,7 +202,8 @@ available only after Library access is on.
   are unchanged.
 - Approved notes receive the tag `ai::generated` unless you turn off the
   provenance toggle. The tag lets you review or delete AI-created notes later.
-- **Edit the created note** opens the normal Notes editor after approval.
+- **Edit the created note** opens the normal Notes editor after approval. A
+  draft skipped as a duplicate offers **Open existing note** instead.
   Pre-approval editing is not available yet.
 
 ## What it does not do

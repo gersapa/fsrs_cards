@@ -224,8 +224,11 @@ choice. Session or run failure falls back to CPU; `FSRS_EMBEDDING_PROVIDER` forc
 Implemented in A2. A virtual inbox grouped by target deck, opened from the assistant
 toolbar's inbox icon or a proposal receipt. It shows each draft's fields, target deck,
 validation errors, duplicate warnings, and status, and offers Approve, Reject, Undo, and
-**Edit the created note** after approval. Tag batches render their mode, tag chips, note
-count, and a sample preview instead of card fields. Rewrite batches render a before/after
+**Edit the created note** after approval. Applied rewrites offer **Open note**, which opens
+the changed note in the Notes editor; both use `target_note_id` and the `note.editRequested`
+event, never a write path. A duplicate skipped at approval offers **Open existing note**.
+Tag batches render their mode, tag chips, note count, and a sample preview instead of card
+fields. Rewrite batches render a before/after
 diff of only the changed fields, with the model's stated reason. Deck batches render each
 proposed path and preset; move batches render the destination path, note count, sample, and
 the preset warning. It is backed by the

@@ -151,8 +151,54 @@ function deckProposalPath(item: ProposalItemOut): string | null {
   return typeof path === "string" ? path : null;
 }
 
+/** The note an item targeted, for applied and skipped-after-apply items. */
+function itemNoteId(item: ProposalItemOut): string | null {
+  if (item.target_note_id) {
+    return item.target_note_id;
+  }
+  const resultNoteId = item.result?.note_id;
+  return typeof resultNoteId === "string" ? resultNoteId : null;
+}
+
 function statusLabel(status: string): string {
   return status.replace(/_/g, " ");
+}
+
+/** Post-approval navigation: open the note a draft created or changed. */
+function NoteLink({
+  item,
+  onOpen,
+}: {
+  item: ProposalItemOut;
+  onOpen: (noteId: string) => void;
+}) {
+  const noteId = itemNoteId(item);
+  if (!noteId) {
+    return null;
+  }
+  if (item.status === "applied") {
+    return (
+      <button
+        type="button"
+        className={styles.link}
+        onClick={() => onOpen(noteId)}
+      >
+        {item.kind === "create_notes" ? "Edit the created note" : "Open note"}
+      </button>
+    );
+  }
+  if (item.status === "skipped" && item.kind === "create_notes") {
+    return (
+      <button
+        type="button"
+        className={styles.link}
+        onClick={() => onOpen(noteId)}
+      >
+        Open existing note
+      </button>
+    );
+  }
+  return null;
 }
 
 function formatDate(value: string): string {
@@ -502,19 +548,12 @@ export function AssistantInboxPanel({ instance }: PanelProps) {
                         This looks like an existing note; approval will skip it.
                       </p>
                     ) : null}
-                    {item.result?.note_id && item.status === "applied" ? (
-                      <button
-                        type="button"
-                        className={styles.link}
-                        onClick={() =>
-                          events.emit("note.editRequested", {
-                            noteId: String(item.result?.note_id),
-                          })
-                        }
-                      >
-                        Edit the created note
-                      </button>
-                    ) : null}
+                    <NoteLink
+                      item={item}
+                      onOpen={(noteId) =>
+                        events.emit("note.editRequested", { noteId })
+                      }
+                    />
                   </li>
                 ))}
               </ul>
