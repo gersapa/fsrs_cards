@@ -77,20 +77,71 @@ def test_testable_immediate_threshold_maps_to_zero() -> None:
     assert options.testable_relearning_after == 0
 
 
-def test_tier_c_protection_reaches_the_planner() -> None:
+def _c_options(
+    *,
+    mode: str,
+    floor: int | None,
+    size: int | None = None,
+    protect_c: bool | None = None,
+):
     config = default_config()
-    config["tiers"][2]["floor"] = 70
-    config["protect_c"] = True
-
+    config["mode"] = mode
+    tier = config["tiers"][2]
+    tier["floor"] = floor
+    if size is not None:
+        delta = size - int(tier["size"])
+        tier["size"] = size
+        tier["unseen_count"] = int(tier["unseen_count"]) - delta
+    if protect_c is not None:
+        config["protect_c"] = protect_c
     normalized = normalize_config(config, source="synthetic", observed_at=OBSERVED)
-    options = build_scenario(
-        normalized,
-        cast(Any, SimpleNamespace(subject_id="revision-simulator-test")),
+    return build_scenario(
+        normalized, cast(Any, SimpleNamespace(subject_id="revision-simulator-test"))
     ).options
 
-    assert _bundle().options.protect_c is False
-    assert options.protect_c is True
+
+def test_tier_c_is_protected_in_the_c_aware_modes() -> None:
+    for mode in ("protect_a", "protect_ab_maximize_c"):
+        options = _c_options(mode=mode, floor=70)
+
+        assert options.protect_c is True
+        assert options.c_floor == 0.7
+
+
+def test_least_work_ignores_and_clears_tier_c() -> None:
+    options = _c_options(mode="protect_ab", floor=70)
+
+    assert options.protect_c is False
+    assert options.c_floor is None
+
+
+def test_tier_c_without_a_target_is_not_protected() -> None:
+    options = _c_options(mode="protect_ab_maximize_c", floor=None)
+
+    assert options.protect_c is False
+    assert options.c_floor is None
+
+
+def test_tier_c_without_existing_cards_is_not_protected() -> None:
+    options = _c_options(mode="protect_ab_maximize_c", floor=70, size=0)
+
+    assert options.protect_c is False
     assert options.c_floor == 0.7
+
+
+def test_zero_tier_c_target_is_still_protected() -> None:
+    options = _c_options(mode="protect_ab_maximize_c", floor=0)
+
+    assert options.protect_c is True
+    assert options.c_floor == 0.0
+
+
+def test_legacy_tier_c_flag_does_not_change_derivation() -> None:
+    enabled = _c_options(mode="protect_ab", floor=70, protect_c=True)
+    disabled = _c_options(mode="protect_ab_maximize_c", floor=70, protect_c=False)
+
+    assert enabled.protect_c is False
+    assert disabled.protect_c is True
 
 
 def test_an_empty_recall_target_is_passed_as_none() -> None:

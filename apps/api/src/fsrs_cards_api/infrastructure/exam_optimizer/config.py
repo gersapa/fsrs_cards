@@ -32,7 +32,6 @@ STRATEGIES = (
 )
 
 LEGACY_DEFAULTS: dict[str, object] = {
-    "protect_c": False,
     "timing_search": "soo",
     "recall_at": "",
     "scoring_workers": 8,
@@ -154,6 +153,8 @@ def normalize_config(
         raise RevisionRequestInvalid("Choose the profile or synthetic collection.")
     value = dict(_mapping(config, "Simulation configuration"))
     value.pop("prior_retention", None)
+    # Tier C protection is derived from the mode and the tier inputs now.
+    value.pop("protect_c", None)
     value["source"] = source
     value["observed_at"] = _observed_instant(observed_at).isoformat()
     value.setdefault("day_start_hour", 4)

@@ -9,6 +9,21 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, and optimizer follow-ups
 
+- **2026-12-02 — Revision Simulator automatic Tier C protection.** The **Protect Tier C
+  in both modes** checkbox is gone. Tier C is protected automatically in **Protect A** and
+  **Protect A + B · maximize C** when it has cards already in study and a recall target;
+  **Protect A + B · least work** ignores the target entirely (the planner receives no Tier C
+  floor). Profile mode derives eligibility from live profile counts before the scenario is
+  built, and old saved defaults, drafts, and imported settings that still contain
+  `protect_c` are ignored. Existing saved profiles with a filled C target will now protect
+  it, so their numbers can change. ADR 0227 records why the rule stays in the adapter and
+  the library API path for moving it into the planner later. No schema, migration, or
+  OpenAPI change. Traceability:
+  `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/`,
+  `apps/api/tests/{unit/exam_optimizer,integration/revision_simulator}/`,
+  `apps/workbench/src/panels/revisionSimulator/`,
+  `apps/workbench/tests/revisionSimulatorModel.test.ts`; docs `help/revision-simulator.md`.
+
 - **2026-12-01 — Revision Simulator planner 0.1.3 alignment.** The adapter forwards
   `protect_c`, opts intake searches into `maximize_new_starts`, passes configured date caps
   to reverse searches as `date_overrides`, and maps an empty recall target to `None` so

@@ -16,7 +16,6 @@
       "dates": {"default": ""},
       "overrides": {"default": ""},
       "mode": {"default": "protect_ab_maximize_c"},
-      "protect_c": {"default": false},
       "admit": {"default": "optimizer_decides"},
       "new_cap": {"min": 0, "default": 0},
       "regular_new": {"min": 0, "default": 50},

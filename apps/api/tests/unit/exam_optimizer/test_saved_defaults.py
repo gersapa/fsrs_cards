@@ -93,3 +93,13 @@ def test_merged_profile_config_normalizes() -> None:
     assert normalized["source"] == "profile"
     assert normalized["observed_at"] == OBSERVED.isoformat()
     assert normalized["collection_size"] == 24
+
+
+def test_a_stored_tier_c_protection_field_is_ignored() -> None:
+    saved = default_config()
+    saved["protect_c"] = True
+    merged = merge_saved_default(default_config(), saved, "synthetic")
+
+    normalized = normalize_config(merged, source="synthetic", observed_at=OBSERVED)
+
+    assert "protect_c" not in normalized

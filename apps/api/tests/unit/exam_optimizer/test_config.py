@@ -32,15 +32,15 @@ def test_normalize_stamps_source_and_observed_at() -> None:
     assert config["testable_relearning_after"] == 0
 
 
-def test_normalize_backfills_tier_c_protection() -> None:
-    config = normalize_config(_config(), source="synthetic", observed_at=OBSERVED)
-    assert config["protect_c"] is False
+def test_legacy_tier_c_protection_is_ignored() -> None:
+    normalized = normalize_config(
+        _config(protect_c=True), source="synthetic", observed_at=OBSERVED
+    )
 
-    saved = _config()
-    saved.pop("protect_c")
-    backfilled = normalize_config(saved, source="synthetic", observed_at=OBSERVED)
-
-    assert backfilled["protect_c"] is False
+    assert "protect_c" not in normalized
+    assert "protect_c" not in normalize_config(
+        _config(), source="synthetic", observed_at=OBSERVED
+    )
 
 
 def test_an_empty_recall_target_is_allowed() -> None:

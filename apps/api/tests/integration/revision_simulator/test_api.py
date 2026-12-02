@@ -129,7 +129,6 @@ def test_tier_c_protection_reaches_the_planner(client: TestClient) -> None:
     request = _tiny_request(
         strategies=["fully_optimized"],
         protection_timing="day_one",
-        protect_c=True,
     )
     request["tiers"][2]["floor"] = 70
 
@@ -141,16 +140,16 @@ def test_tier_c_protection_reaches_the_planner(client: TestClient) -> None:
     assert created.status_code == 202, created.text
     job = _wait(client, created.json()["job_id"])
     assert job["status"] == "succeeded", job
-    options = job["result"]["effective_inputs"]["study"]["planner_options"]
-    assert options["protect_c"] is True
-    assert options["c_floor"] == 0.7
+    study = job["result"]["effective_inputs"]["study"]
+    assert study["planner_options"]["protect_c"] is True
+    assert study["planner_options"]["c_floor"] == 0.7
+    assert study["protected_tiers"] == [1, 2, 3]
 
 
-def test_protected_tier_c_without_cards_is_rejected(client: TestClient) -> None:
+def test_empty_tier_c_is_not_protected(client: TestClient) -> None:
     request = _tiny_request(
         strategies=["fully_optimized"],
         protection_timing="day_one",
-        protect_c=True,
         collection_size=12,
     )
     for tier, size in zip(request["tiers"], (4, 8, 0), strict=True):
@@ -165,9 +164,34 @@ def test_protected_tier_c_without_cards_is_rejected(client: TestClient) -> None:
 
     assert created.status_code == 202, created.text
     job = _wait(client, created.json()["job_id"])
-    assert job["status"] == "failed", job
-    assert job["error"]["code"] == "revision_request_invalid"
-    assert "Tier C" in job["error"]["message"]
+    assert job["status"] == "succeeded", job
+    study = job["result"]["effective_inputs"]["study"]
+    assert study["planner_options"]["protect_c"] is False
+    assert study["planner_options"]["c_floor"] == 0.7
+    assert study["protected_tiers"] == [1, 2]
+
+
+def test_least_work_ignores_the_tier_c_target(client: TestClient) -> None:
+    request = _tiny_request(
+        strategies=["fully_optimized"],
+        protection_timing="day_one",
+        mode="protect_ab",
+        protect_c=True,
+    )
+    request["tiers"][2]["floor"] = 70
+
+    created = client.post(
+        "/v1/revision-simulations",
+        json={"source": "synthetic", "request": request, "workers": 1},
+    )
+
+    assert created.status_code == 202, created.text
+    job = _wait(client, created.json()["job_id"])
+    assert job["status"] == "succeeded", job
+    study = job["result"]["effective_inputs"]["study"]
+    assert study["planner_options"]["protect_c"] is False
+    assert study["planner_options"]["c_floor"] is None
+    assert study["protected_tiers"] == [1, 2]
 
 
 def test_a_configured_date_cap_survives_the_workload_search(
@@ -308,3 +332,66 @@ def test_profile_run_uses_the_library(
     assert result["synthetic"] is False
     assert result["initial"][0]["existing"] == 1
     assert set(result["results"]) == {"regular_fsrs"}
+    study = result["effective_inputs"]["study"]
+    assert study["planner_options"]["protect_c"] is False
+    assert study["protected_tiers"] == [1]
+
+
+def test_profile_uses_live_tier_c_cards_for_protection(
+    client: TestClient, context: AppContext
+) -> None:
+    decks = client.get("/v1/decks").json()
+    created = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": decks[0]["deck_id"],
+            "fields": {"front": "C question", "back": "C answer"},
+            "importance_tier": "c",
+        },
+    )
+    assert created.status_code == 201, created.text
+    user = context.local_profile_id()
+    state = context.session_service.start_session(
+        user,
+        StartSessionCommand(
+            scope=SessionScope(),
+            settings=SessionSettings(randomization_mode="off"),
+            seed=42,
+        ),
+    )
+    item = state.next_item
+    assert item is not None
+    context.review_service.submit(
+        user,
+        SubmitReviewCommand(
+            session_id=state.session.id,
+            card_id=item.card.id,
+            rating=3,
+            expected_version=item.card.version,
+            review_log_id=None,
+        ),
+    )
+    request = _tiny_request(
+        exam="2026-12-10T08:30", mode="protect_ab_maximize_c"
+    )
+    # The stale request says Tier C has no studied cards; the live profile has one.
+    for tier, (size, unseen) in zip(
+        request["tiers"], ((4, 0), (8, 0), (0, 12)), strict=True
+    ):
+        tier["size"] = size
+        tier["unseen_count"] = unseen
+    request["tiers"][2]["floor"] = 70
+
+    response = client.post(
+        "/v1/revision-simulations",
+        json={"source": "profile", "request": request, "workers": 1},
+    )
+
+    assert response.status_code == 202, response.text
+    job = _wait(client, response.json()["job_id"])
+    assert job["status"] == "succeeded", job.get("error")
+    study = job["result"]["effective_inputs"]["study"]
+    assert study["planner_options"]["protect_c"] is True
+    assert study["planner_options"]["c_floor"] == 0.7
+    assert study["protected_tiers"] == [3]

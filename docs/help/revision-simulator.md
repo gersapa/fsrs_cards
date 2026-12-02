@@ -48,9 +48,11 @@ run skips that tier's recall target, reserves no protection attempts for it, and
 the tier as not protected instead of failing. A protected tier that does have cards needs
 a recall target; leave the target empty only when the tier is empty.
 
-**Protect Tier C in both modes** makes the Tier C target a real floor for scheduling in
-Forward and Backward. Leave it off and the Tier C target is still used for Backward
-pass/fail and shown in Forward, but it reserves no protection attempts.
+Tier C follows the protection mode and its own inputs. **Protect A · weight B/C** and
+**Protect A + B · maximize C** protect Tier C automatically when it has cards already in
+study and a recall target, in both Forward and Backward. **Protect A + B · least work**
+never protects Tier C and ignores its target. An empty Tier C, or one without a recall
+target, is never protected.
 
 ### Relearning reassessment
 
@@ -63,9 +65,9 @@ It applies to fully optimized plans, and a deferred card keeps its FSRS state an
 - **Testable** reassessment works in **Protect A** and **Protect A + B · maximize C**.
   In Protect A it competes with High-Yield by importance weight; in maximize C it competes
   only against other Testable cards. It is ignored in **Protect A + B · least work**.
-- The Testable recall target is separate from reassessment. It sets the Backward
-  acceptance threshold and appears in Forward; enable **Protect Tier C in both modes** to
-  also schedule against it.
+- The Testable recall target is separate from reassessment. In **Protect A** and
+  **Protect A + B · maximize C** it protects Tier C when the tier has cards already in
+  study; in **Protect A + B · least work** it is ignored.
 
 The result shows the starting snapshot, a no-study projection, strategy comparison, tier
 cohorts, expected recall for cards already in study, the final outlook, and **Card
@@ -85,9 +87,11 @@ Backward Planning searches for a plan that meets your recall targets. Pick one g
   search the other.
 
 Each goal can search automatically, compare the candidates you enter, or scan a range.
-A passing candidate must meet the protected tiers' targets, and the Tier C target counts
-when it is set. A date entered in **Date caps** keeps its own attempt cap during a search;
-the candidate daily cap applies to the other days.
+A passing candidate must meet the protected tiers' targets. Tier C is included in
+**Protect A** and **Protect A + B · maximize C** when it has cards already in study and a
+recall target; **Protect A + B · least work** ignores it. A date entered in **Date caps**
+keeps its own attempt cap during a search; the candidate daily cap applies to the other
+days.
 
 The **Maximum new-card intake** goal compares plans that start new cards; the search does
 not force new starts on its own, so the run honours the new-card intake setting you chose.

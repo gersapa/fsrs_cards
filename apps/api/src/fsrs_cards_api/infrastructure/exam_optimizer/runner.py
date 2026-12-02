@@ -209,8 +209,9 @@ def run_request(
         if profile is None:  # pragma: no cover - defensive
             raise ValueError("Profile mode needs a profile snapshot.")
         snapshot = profile.snapshot
-        bundle = build_scenario(config, snapshot, profile.deck_factors)
+        # Live profile counts decide tier eligibility before the scenario is built.
         config = _profile_config(config, profile)
+        bundle = build_scenario(config, snapshot, profile.deck_factors)
         preset = default_preset_for(snapshot.presets)
     else:
         snapshot, bundle, preset = _synthetic_setup(config, report, progress)

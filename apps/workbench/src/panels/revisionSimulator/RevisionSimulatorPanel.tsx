@@ -831,11 +831,6 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                   ["protect_ab_maximize_c", "Protect A + B · maximize C"],
                 ]}
               />
-              <CheckField
-                label="Protect Tier C in both modes"
-                checked={form.protect_c}
-                onChange={(checked) => update("protect_c", checked)}
-              />
               {form.tiers[0]?.size === 0 ||
               (form.mode !== "protect_a" && form.tiers[1]?.size === 0) ? (
                 <p className={styles.hint}>
@@ -1114,8 +1109,9 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                 />
                 {index === 2 ? (
                   <p className={styles.hint}>
-                    Used for Backward pass/fail and shown in Forward. Enable Tier C
-                    protection to also use it for scheduling.
+                    Protect A and Protect A + B · maximize C protect Tier C when it
+                    has cards already in study and this target. Protect A + B ·
+                    least work ignores the target.
                   </p>
                 ) : null}
                 <NumberField

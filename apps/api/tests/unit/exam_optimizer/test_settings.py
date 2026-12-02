@@ -56,7 +56,7 @@ def test_default_scenario_and_tiers_are_independent_copies() -> None:
 
     assert second["tiers"][0]["size"] != 1
     assert default_tiers()[2]["floor"] is None
-    assert default_scenario()["protect_c"] is False
+    assert "protect_c" not in default_scenario()
 
 
 def test_integer_bounds() -> None:

@@ -197,8 +197,20 @@ def build_scenario(
     )
     branch_weights = _branch_weights(config)
     fully_optimized_active = reverse is not None or FULLY_OPTIMIZED in strategies
+    mode = cast(str, config["mode"])
+    c_floor = (
+        None if tiers[2]["floor"] is None else float(tiers[2]["floor"]) / 100
+    )
+    # Least work ignores Tier C completely, including the Backward threshold.
+    effective_c_floor = None if mode == "protect_ab" else c_floor
+    # Protect C in the C-aware modes when it has a target and cards in study.
+    protect_c = (
+        mode in ("protect_a", "protect_ab_maximize_c")
+        and c_floor is not None
+        and int(tiers[2]["size"]) > 0
+    )
     options = Options(
-        cast(str, config["mode"]),
+        mode,
         None if tiers[0]["floor"] is None else float(tiers[0]["floor"]) / 100,
         None if tiers[1]["floor"] is None else float(tiers[1]["floor"]) / 100,
         weights=(
@@ -206,11 +218,9 @@ def build_scenario(
             float(tiers[1]["weight"]),
             float(tiers[2]["weight"]),
         ),
-        c_floor=(
-            None if tiers[2]["floor"] is None else float(tiers[2]["floor"]) / 100
-        ),
-        # Protect C in both directions; the library requires a target and cards.
-        protect_c=bool(config.get("protect_c", False)),
+        c_floor=effective_c_floor,
+        # The library turns this into a floor only when the target and cards exist.
+        protect_c=protect_c,
         # The intake search no longer forces new starts, so opt in explicitly.
         maximize_new_starts=reverse_goal == "intake",
         missed_days=missed_days,
