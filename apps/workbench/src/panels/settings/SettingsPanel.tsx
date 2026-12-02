@@ -12,12 +12,14 @@ import {
 } from "react";
 
 import { HelpButton } from "../../shell/HelpButton";
+import { NumberInput } from "../../shell/NumberInput";
 import { useServices } from "../../shell/PanelServicesContext";
 import {
   takePendingSettingsTarget,
   type SettingsTarget,
 } from "../../shell/settingsIntent";
 import {
+  DEFAULT_DRAG_CONFIRM,
   loadDragConfirmSettings,
   normalizeDragConfirmSettings,
   saveDragConfirmSettings,
@@ -650,12 +652,12 @@ export function SettingsPanel({ instance }: PanelProps) {
                   </label>
                   <label>
                     Day starts at hour
-                    <input
-                      type="number"
+                    <NumberInput
                       min={0}
                       max={23}
                       value={dayStart}
-                      onChange={(event) => setDayStart(Number(event.target.value))}
+                      fallback={4}
+                      onChange={(value) => setDayStart(value)}
                     />
                   </label>
                   <label>
@@ -731,18 +733,18 @@ export function SettingsPanel({ instance }: PanelProps) {
                           </label>
                           <label>
                             Retention
-                            <input
-                              type="number"
+                            <NumberInput
                               step="0.01"
                               min={0.01}
                               max={0.99}
                               value={draft.desired_retention}
-                              onChange={(event) =>
+                              fallback={preset.desired_retention}
+                              onChange={(value) =>
                                 setDrafts((current) => ({
                                   ...current,
                                   [preset.preset_id]: {
                                     ...draft,
-                                    desired_retention: Number(event.target.value),
+                                    desired_retention: value,
                                   },
                                 }))
                               }
@@ -750,16 +752,16 @@ export function SettingsPanel({ instance }: PanelProps) {
                           </label>
                           <label>
                             New/day
-                            <input
-                              type="number"
+                            <NumberInput
                               min={0}
                               value={draft.new_per_day}
-                              onChange={(event) =>
+                              fallback={preset.new_per_day}
+                              onChange={(value) =>
                                 setDrafts((current) => ({
                                   ...current,
                                   [preset.preset_id]: {
                                     ...draft,
-                                    new_per_day: Number(event.target.value),
+                                    new_per_day: value,
                                   },
                                 }))
                               }
@@ -767,16 +769,16 @@ export function SettingsPanel({ instance }: PanelProps) {
                           </label>
                           <label>
                             Reviews/day
-                            <input
-                              type="number"
+                            <NumberInput
                               min={0}
                               value={draft.reviews_per_day}
-                              onChange={(event) =>
+                              fallback={preset.reviews_per_day}
+                              onChange={(value) =>
                                 setDrafts((current) => ({
                                   ...current,
                                   [preset.preset_id]: {
                                     ...draft,
-                                    reviews_per_day: Number(event.target.value),
+                                    reviews_per_day: value,
                                   },
                                 }))
                               }
@@ -819,37 +821,37 @@ export function SettingsPanel({ instance }: PanelProps) {
                   </label>
                   <label>
                     Retention
-                    <input
-                      type="number"
+                    <NumberInput
                       step="0.01"
                       value={newPreset.desired_retention}
-                      onChange={(event) =>
+                      fallback={0.9}
+                      onChange={(value) =>
                         setNewPreset({
                           ...newPreset,
-                          desired_retention: Number(event.target.value),
+                          desired_retention: value,
                         })
                       }
                     />
                   </label>
                   <label>
                     New/day
-                    <input
-                      type="number"
+                    <NumberInput
                       value={newPreset.new_per_day}
-                      onChange={(event) =>
-                        setNewPreset({ ...newPreset, new_per_day: Number(event.target.value) })
+                      fallback={20}
+                      onChange={(value) =>
+                        setNewPreset({ ...newPreset, new_per_day: value })
                       }
                     />
                   </label>
                   <label>
                     Reviews/day
-                    <input
-                      type="number"
+                    <NumberInput
                       value={newPreset.reviews_per_day}
-                      onChange={(event) =>
+                      fallback={200}
+                      onChange={(value) =>
                         setNewPreset({
                           ...newPreset,
-                          reviews_per_day: Number(event.target.value),
+                          reviews_per_day: value,
                         })
                       }
                     />
@@ -1078,16 +1080,16 @@ export function SettingsPanel({ instance }: PanelProps) {
                 </div>
                 <label className={styles.threshold}>
                   Only when a drop affects at least
-                  <input
-                    type="number"
+                  <NumberInput
                     min={1}
                     max={2000}
                     step={1}
                     value={dragConfirm.minCards}
-                    onChange={(event) =>
+                    fallback={DEFAULT_DRAG_CONFIRM.minCards}
+                    onChange={(value) =>
                       updateDragConfirm({
                         ...dragConfirm,
-                        minCards: Number(event.target.value),
+                        minCards: value,
                       })
                     }
                   />

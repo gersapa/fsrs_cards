@@ -15,6 +15,7 @@ from fsrs_cards_api.modules.content.browser_settings import (
     BrowserSettingsPatch,
 )
 from fsrs_cards_api.modules.content.daily_limits import DeckDailyLimits
+from fsrs_cards_api.modules.content.duplicates import DuplicateScan
 from fsrs_cards_api.modules.content.errors import (
     InvalidImportanceLabels,
     InvalidSearch,
@@ -73,6 +74,9 @@ from fsrs_cards_api.modules.content.schemas import (
     DeckOut,
     DeckTodayLimitsUpdateSchema,
     DeckUpdateSchema,
+    DuplicateGroupOut,
+    DuplicateNoteOut,
+    DuplicateScanOut,
     GroupCreateSchema,
     GroupMembersUpdateSchema,
     GroupOut,
@@ -320,6 +324,36 @@ def _browser_page_out(page: BrowserPage) -> BrowserPageOut:
         offset=page.offset,
         limit=page.limit,
         items=[_browser_row_out(row) for row in page.items],
+    )
+
+
+def _duplicate_scan_out(scan: DuplicateScan) -> DuplicateScanOut:
+    return DuplicateScanOut(
+        scanned=scan.scanned,
+        group_count=scan.group_count,
+        duplicate_note_count=scan.duplicate_note_count,
+        truncated=scan.truncated,
+        groups=[
+            DuplicateGroupOut(
+                value=group.value,
+                display_value=group.display_value,
+                note_count=group.note_count,
+                notes=[
+                    DuplicateNoteOut(
+                        note_id=note.note_id,
+                        guid=note.guid,
+                        deck_id=note.deck_id,
+                        value=note.value,
+                        preview=note.preview,
+                        card_count=note.card_count,
+                        created_at=note.created_at,
+                        tags=list(note.tags),
+                    )
+                    for note in group.notes
+                ],
+            )
+            for group in scan.groups
+        ],
     )
 
 
@@ -857,6 +891,31 @@ def browse_cards(
         rsd=_parse_rsd(rsd_date, rsd_min, rsd_max, rsd_mode),
     )
     return _browser_page_out(page)
+
+
+@router.get("/browser/duplicates", response_model=DuplicateScanOut)
+def browser_duplicates(
+    user: UserDep,
+    service: ServiceDep,
+    note_type_id: UUID,
+    field: str,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+    member_limit: Annotated[int, Query(ge=1, le=100)] = 10,
+) -> DuplicateScanOut:
+    """Find active notes of one type that share a normalized field value.
+
+    Read-only. ``limit`` bounds the returned groups and ``member_limit`` the
+    notes per group; the scan still reports the true totals and sets
+    ``truncated`` when either cap drops data.
+    """
+    scan = service.find_duplicate_notes(
+        user,
+        note_type_id,
+        field,
+        max_groups=limit,
+        max_members=member_limit,
+    )
+    return _duplicate_scan_out(scan)
 
 
 @router.post("/notes", response_model=NoteOut, status_code=status.HTTP_201_CREATED)

@@ -7,12 +7,14 @@ import {
   type MediaLibraryPrefs,
 } from "../../media/mediaPreferences";
 import {
+  DEFAULT_THUMBNAIL_MAX,
   MAX_THUMBNAIL_MAX,
   MIN_THUMBNAIL_MAX,
   THUMBNAIL_SLIDER_STEP,
   clampThumbnailMax,
   clampThumbnailSize,
 } from "../../media/mediaThumbnailSize";
+import { NumberInput } from "../../shell/NumberInput";
 import styles from "./SettingsPanel.module.css";
 
 /** Profile-local cap for the Media Library thumbnail grid. */
@@ -49,14 +51,14 @@ export function MediaThumbnailSettingsSection() {
       <div className={styles.row}>
         <label>
           Maximum thumbnail size (px)
-          <input
-            type="number"
+          <NumberInput
             data-testid="media-thumbnail-max"
             min={MIN_THUMBNAIL_MAX}
             max={MAX_THUMBNAIL_MAX}
             step={THUMBNAIL_SLIDER_STEP}
             value={prefs.thumbnailMax}
-            onChange={(event) => changeMax(Number(event.target.value))}
+            fallback={DEFAULT_THUMBNAIL_MAX}
+            onChange={(value) => changeMax(value)}
           />
         </label>
       </div>

@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { AssistantMarkdown } from "./AssistantMarkdown";
+import { NumberInput } from "./NumberInput";
 import styles from "./AssistantChat.module.css";
 import {
   contextSummary,
@@ -1826,16 +1827,14 @@ export function AssistantChat() {
               </label>
               <label className={styles.bulkField}>
                 Notes per batch
-                <input
+                <NumberInput
                   className={styles.bulkInput}
-                  type="number"
                   min={BULK_BATCH_MIN}
                   max={BULK_BATCH_MAX}
                   value={bulkBatchSize}
-                  onChange={(event) =>
-                    setBulkBatchSize(
-                      clampBulkBatchSize(Number(event.target.value)),
-                    )
+                  fallback={BULK_BATCH_DEFAULT}
+                  onChange={(value) =>
+                    setBulkBatchSize(clampBulkBatchSize(value))
                   }
                 />
               </label>

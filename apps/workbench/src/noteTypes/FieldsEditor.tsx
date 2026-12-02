@@ -3,6 +3,7 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 
 import { useServices } from "../shell/PanelServicesContext";
+import { NumberInput } from "../shell/NumberInput";
 import { fieldDescription } from "./preview";
 import styles from "./editors.module.css";
 
@@ -399,16 +400,12 @@ export function FieldsEditor({
                     </label>
                     <label className={styles.menuField}>
                       <span>Size</span>
-                      <input
-                        type="number"
+                      <NumberInput
                         min={6}
                         max={72}
                         value={noteFontSize}
-                        onChange={(event) =>
-                          applyFont({
-                            fontSize: Number(event.target.value) || noteFontSize,
-                          })
-                        }
+                        fallback={13}
+                        onChange={(value) => applyFont({ fontSize: value })}
                       />
                     </label>
                     <p className={styles.menuHint}>

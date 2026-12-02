@@ -19,6 +19,9 @@ describe("keyboard shortcuts model", () => {
       "Copy clicked card side",
       "Focus mode",
       "Theater mode",
+      "Older graded card",
+      "Newer graded card or return to current",
+      "Flip past card side",
       "Review navigation",
     ]);
     expect(review.entries.find((entry) => entry.action === "Bury card")?.keys).toBe(
@@ -50,11 +53,16 @@ describe("keyboard shortcuts model", () => {
   it("groups the menu actions as titled placeholder sections", () => {
     expect(sections.map((section) => section.id)).toEqual([
       "review",
+      "overview",
       "card",
       "note",
       "deck-media",
       "assistant",
     ]);
+    const overview = sections.find((section) => section.id === "overview")!;
+    expect(
+      overview.entries.find((entry) => entry.action === "Study Now")?.keys,
+    ).toBe("Space / Enter");
     const card = sections.find((section) => section.id === "card")!;
     expect(card.title).toBe("Card actions");
     expect(card.entries.map((entry) => entry.action)).toContain("Delete card");

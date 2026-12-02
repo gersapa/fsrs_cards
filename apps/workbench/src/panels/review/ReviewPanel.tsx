@@ -37,6 +37,7 @@ import { htmlToText } from "../../noteTypes/templateLanguage";
 import { useServices } from "../../shell/PanelServicesContext";
 import { FloatingWindow } from "../../shell/FloatingWindow";
 import { HelpButton } from "../../shell/HelpButton";
+import { NumberInput } from "../../shell/NumberInput";
 
 import { deckDisplayPath } from "../../shell/deckPath";
 import { RescheduleDialog } from "../../shell/reschedule/RescheduleDialog";
@@ -81,6 +82,26 @@ import { flagLabel, rememberLastFlag } from "../../shell/flags";
 import { CardActionsMenu } from "./CardActionsMenu";
 import { ReviewSummary } from "./ReviewSummaryCard";
 import {
+  ReviewHistoryBreadcrumb,
+  ReviewPeekBanner,
+} from "./ReviewHistoryControls";
+import { ReviewPeekCard } from "./ReviewPeekCard";
+import {
+  buildHistoryEntry,
+  canStepHistory,
+  freezePeekClock,
+  pushHistoryEntry,
+  removeHistoryCard,
+  restorePeekClock,
+  stepHistoryIndex,
+  togglePeekSide,
+  type HistoryDirection,
+  type PeekClockSnapshot,
+  type PeekHistorySource,
+  type PeekSide,
+  type ReviewHistoryEntry,
+} from "./reviewPeekHistory";
+import {
   escapeActionFor,
   reviewViewFor,
   shouldShowSummaryOnActivation,
@@ -93,7 +114,7 @@ import {
 } from "./reviewPresentation";
 import { ReviewActionBar } from "./ReviewActionBar";
 import { ReviewPresentationSurface } from "./ReviewPresentationSurface";
-import { resolveReviewBuryShortcut } from "./reviewShortcuts";
+import { resolveReviewBuryShortcut, resolveReviewHistoryShortcut } from "./reviewShortcuts";
 import {
   buildReviewSummary,
   emptySummaryMessage,
@@ -193,6 +214,9 @@ const RATING_LABELS: Record<number, string> = {
   3: "Good",
   4: "Easy",
 };
+/** A past card is read-only: buttons keep Space/Enter for their own action. */
+const PEEK_FLIP_KEEPS_KEY =
+  "input, textarea, select, audio, video, [contenteditable='true'], [role='dialog'], [role='menu'], button";
 
 interface CardInfoData {
   item: ReviewCardView;
@@ -215,6 +239,10 @@ interface PendingAdvance {
   sessionState: SessionStateOut | null;
   /** The graded review completed the set; announce it when Next is pressed. */
   ended: boolean;
+  /** The grade the pause is showing, needed when the card joins the trail. */
+  rating: number;
+  /** Review log id, or the client idempotency id for a cram practice card. */
+  entryId: string;
 }
 
 
@@ -401,6 +429,151 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [workload, setWorkload] = useState<OverviewStatsOut | null>(null);
   const [workloadLoading, setWorkloadLoading] = useState(false);
 
+  // Review history peek: snapshots of cards graded in this run. It is read-only
+  // and never touches a review log, the scheduler, or the live card's surface.
+  const [historyTrail, setHistoryTrail] = useState<ReviewHistoryEntry[]>([]);
+  const historyTrailRef = useRef<ReviewHistoryEntry[]>([]);
+  const [peekIndex, setPeekIndex] = useState<number | null>(null);
+  const peekIndexRef = useRef<number | null>(null);
+  const [peekSide, setPeekSide] = useState<PeekSide>("back");
+  const peekSideRef = useRef<PeekSide>("back");
+  const peekClockRef = useRef<PeekClockSnapshot | null>(null);
+  const peekCardKeyRef = useRef<string | null>(null);
+  const peekArticleRef = useRef<HTMLElement | null>(null);
+  const peekReturnFocusRef = useRef<HTMLElement | null>(null);
+  const presetOptionsRef = useRef<PresetOptionsOut | null>(null);
+  const peeking = peekIndex !== null && historyTrail[peekIndex] !== undefined;
+  const peekEntry =
+    peeking && peekIndex !== null ? historyTrail[peekIndex] ?? null : null;
+
+  function commitTrail(next: ReviewHistoryEntry[]) {
+    historyTrailRef.current = next;
+    setHistoryTrail(next);
+  }
+
+  function commitPeekIndex(next: number | null) {
+    peekIndexRef.current = next;
+    setPeekIndex(next);
+  }
+
+  function commitPeekSide(next: PeekSide) {
+    peekSideRef.current = next;
+    setPeekSide(next);
+  }
+
+  /**
+   * Return from a past card. Peek time is removed from the live clock, unless
+   * the surface is being reset anyway (summary, scope change, card change).
+   */
+  const exitPeek = useCallback(
+    (options: { restoreTimer?: boolean; restoreFocus?: boolean } = {}) => {
+      if (peekIndexRef.current === null) {
+        return;
+      }
+      if (options.restoreTimer !== false) {
+        const snapshot = peekClockRef.current;
+        if (snapshot) {
+          const restored = restorePeekClock(snapshot, {
+            now: Date.now(),
+            stopTimerOnAnswer:
+              presetOptionsRef.current?.stop_timer_on_answer ?? false,
+            revealed: revealedRef.current,
+          });
+          shownAtRef.current = restored.shownAt;
+          frozenMsRef.current = restored.frozenMs;
+          setTimerFrozenMs(restored.frozenMs);
+          setTimerEpoch((value) => value + 1);
+        }
+      }
+      peekClockRef.current = null;
+      peekCardKeyRef.current = null;
+      commitPeekIndex(null);
+      if (options.restoreFocus !== false) {
+        const opener = peekReturnFocusRef.current;
+        peekReturnFocusRef.current = null;
+        const doc = reviewRootRef.current?.ownerDocument ?? document;
+        if (
+          opener?.isConnected &&
+          opener !== doc.body &&
+          opener !== doc.documentElement
+        ) {
+          opener.focus({ preventScroll: true });
+        } else {
+          reviewRootRef.current?.focus({ preventScroll: true });
+        }
+      }
+    },
+    [],
+  );
+  const exitPeekRef = useRef(exitPeek);
+  exitPeekRef.current = exitPeek;
+
+  function startPeek(index: number) {
+    if (index < 0 || index >= historyTrailRef.current.length) {
+      return;
+    }
+    if (peekIndexRef.current !== null) {
+      commitPeekIndex(index);
+      return;
+    }
+    const focused = document.activeElement;
+    peekReturnFocusRef.current =
+      focused instanceof HTMLElement ? focused : null;
+    const snapshot = freezePeekClock({
+      shownAt: shownAtRef.current,
+      frozenMs: frozenMsRef.current,
+      now: Date.now(),
+    });
+    peekClockRef.current = snapshot;
+    if (snapshot.wasRunning) {
+      const frozen = Math.max(0, snapshot.startedAt - snapshot.shownAt);
+      frozenMsRef.current = frozen;
+      setTimerFrozenMs(frozen);
+      setTimerEpoch((value) => value + 1);
+    }
+    commitPeekSide("back");
+    peekCardKeyRef.current = displayKeyRef.current;
+    commitPeekIndex(index);
+  }
+
+  function stepPeek(direction: HistoryDirection) {
+    const current = peekIndexRef.current;
+    const next = stepHistoryIndex(
+      current,
+      historyTrailRef.current.length,
+      direction,
+    );
+    if (next === current) {
+      return;
+    }
+    if (next === null) {
+      exitPeek();
+      return;
+    }
+    if (current === null) {
+      startPeek(next);
+      return;
+    }
+    commitPeekIndex(next);
+  }
+  const stepPeekRef = useRef(stepPeek);
+  stepPeekRef.current = stepPeek;
+
+  function resetReviewHistory() {
+    exitPeek({ restoreTimer: false, restoreFocus: false });
+    commitTrail([]);
+  }
+  const resetReviewHistoryRef = useRef(resetReviewHistory);
+  resetReviewHistoryRef.current = resetReviewHistory;
+
+  const wasPeekingRef = useRef(false);
+  useEffect(() => {
+    if (peeking && !wasPeekingRef.current) {
+      peekArticleRef.current?.focus({ preventScroll: true });
+    }
+    wasPeekingRef.current = peeking;
+  }, [peeking]);
+
   const load = useCallback(async (): Promise<ReviewStreamOut | null> => {
     const seq = ++loadSeqRef.current;
     try {
@@ -472,6 +645,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }, [client]);
 
   const clearAdHoc = useCallback(() => {
+    resetReviewHistoryRef.current();
     adHocRef.current = null;
     setAdHoc(null);
     setCramPractice(null);
@@ -492,6 +666,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   const applyAdHocRequest = useCallback(
     (request: AdHocReviewRequest) => {
+      resetReviewHistoryRef.current();
       clearPendingAdHocReview();
       adHocRef.current = request;
       setAdHoc(request);
@@ -531,6 +706,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     // A session or scope change outside this pane ends the graded pause: the
     // queue the pause was holding is no longer the one the server serves.
     const reload = () => {
+      resetReviewHistoryRef.current();
       if (pendingAdvanceRef.current !== null) {
         pendingAdvanceRef.current = null;
         setPendingAdvance(null);
@@ -756,6 +932,34 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         ? fromStreamItem(streamItem)
         : null;
   const sessionId = mode === "session" && state ? state.session.session_id : null;
+
+  /**
+   * Capture the card on screen as the trail entry for the grade that is being
+   * left behind. Called only from grade-transition paths, never from a render.
+   */
+  function pushCurrentGrade(
+    id: string,
+    rating: number,
+    source: PeekHistorySource,
+    entrySessionId: string | null,
+  ) {
+    if (!item) {
+      return;
+    }
+    const entry = buildHistoryEntry({
+      id,
+      card: item,
+      rating,
+      presentation,
+      selectedOptionIds,
+      typedInput,
+      typedInputs,
+      sessionId: entrySessionId,
+      source,
+    });
+    commitTrail(pushHistoryEntry(historyTrailRef.current, entry));
+  }
+
   // Starting a different session retires the previous grade's undo.
   useEffect(() => {
     const activeId =
@@ -816,8 +1020,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const reviewCardSubject = useMemo<ReviewCardSubject | null>(() => {
     // Dockview can leave a visible Review pane unfocused (for example after
     // clicking the assistant sidebar), so the visible card is published
-    // regardless of `active`; only the summary hides it.
-    if (!item || summaryOpen) {
+    // regardless of `active`; only the summary and a past-card peek hide it.
+    if (!item || summaryOpen || peeking) {
       return null;
     }
     const presented =
@@ -861,6 +1065,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     item?.content.options,
     note?.deck_id,
     orderedOptions,
+    peeking,
     presentation,
     revealed,
     summaryOpen,
@@ -946,7 +1151,34 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   summaryOpenRef.current = summaryOpen;
   revealedRef.current = revealed;
   pendingAdvanceRef.current = pendingAdvance;
+  presetOptionsRef.current = presetOptions;
+  historyTrailRef.current = historyTrail;
+  peekIndexRef.current = peekIndex;
+  peekSideRef.current = peekSide;
   const paused = pendingAdvance !== null;
+
+  // A live card change, the summary, or another pane taking focus replaces the
+  // past card; leave it without shifting the new card's fresh clock.
+  useEffect(() => {
+    if (
+      peekIndexRef.current !== null &&
+      peekCardKeyRef.current !== displayKey
+    ) {
+      exitPeek({ restoreTimer: false, restoreFocus: false });
+    }
+  }, [displayKey, exitPeek]);
+
+  useEffect(() => {
+    if (summaryOpen && peekIndexRef.current !== null) {
+      exitPeek({ restoreTimer: false, restoreFocus: false });
+    }
+  }, [summaryOpen, exitPeek]);
+
+  useEffect(() => {
+    if (active === false && peekIndexRef.current !== null) {
+      exitPeek({ restoreTimer: false, restoreFocus: false });
+    }
+  }, [active, exitPeek]);
 
   useEffect(() => {
     if (!summaryOpen) {
@@ -982,6 +1214,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }, []);
 
   function cramAgain() {
+    if (peekIndexRef.current !== null) {
+      return;
+    }
+    resetReviewHistoryRef.current();
     const original = cramOriginalRef.current;
     if (!original) {
       return;
@@ -999,10 +1235,20 @@ export function ReviewPanel({ instance, active }: PanelProps) {
    * transition screen.
    */
   async function resumeFromPause() {
+    if (peekIndexRef.current !== null) {
+      return;
+    }
     const pending = pendingAdvanceRef.current;
     if (pending === null) {
       return;
     }
+    const source: PeekHistorySource =
+      adHocRef.current?.mode === "cram"
+        ? "cram"
+        : sessionId === null
+          ? "stream"
+          : "session";
+    pushCurrentGrade(pending.entryId, pending.rating, source, sessionId);
     pendingAdvanceRef.current = null;
     setPendingAdvance(null);
     setError(null);
@@ -1058,6 +1304,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
    * that was already rated.
    */
   const restartRepetition = useCallback(() => {
+    exitPeekRef.current({ restoreTimer: false, restoreFocus: false });
     setDeckOptionsOpen(false);
     if (pendingAdvanceRef.current !== null) {
       void resumeFromPauseRef.current();
@@ -1075,6 +1322,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
    * and a re-served recognition presentation.
    */
   const cancelRepetition = useCallback(() => {
+    exitPeekRef.current({ restoreTimer: false, restoreFocus: false });
     setError(null);
     resetCardSurface();
   }, [resetCardSurface]);
@@ -1157,6 +1405,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   useEffect(() => {
     if (focusEpoch === 0) {
+      return;
+    }
+    if (peekIndexRef.current !== null) {
       return;
     }
     if (pendingAdvanceRef.current !== null) {
@@ -1284,6 +1535,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         overlayOpen: false,
         paused: pendingAdvanceRef.current !== null,
         revealed: revealedRef.current,
+        peeking: peekIndexRef.current !== null,
       };
       const action =
         presentationMode === "normal"
@@ -1293,6 +1545,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         return;
       }
       event.preventDefault();
+      if (action === "exit-peek") {
+        // A read-only past card is the innermost Escape layer.
+        exitPeekRef.current();
+        return;
+      }
       if (action === "exit-presentation") {
         setPresentationMode("normal");
         return;
@@ -1433,7 +1690,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       servedPresentationRef.current = null;
       return;
     }
-    if (!cardId || displayKey === null || summaryOpen) {
+    if (!cardId || displayKey === null || summaryOpen || peeking) {
       return;
     }
     let served = servedPresentationRef.current;
@@ -1484,6 +1741,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     displayKey,
     isMultipleChoice,
     mcFreeRecall,
+    peeking,
     presentationEpoch,
     sessionId,
     summaryOpen,
@@ -1583,7 +1841,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       revealed ||
       paused ||
       deckOptionsOpen ||
-      summaryOpen
+      summaryOpen ||
+      peeking
     ) {
       return;
     }
@@ -1612,6 +1871,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     isMultipleChoice,
     item,
     mcFreeRecall,
+    peeking,
     presetOptions,
     revealed,
     summaryOpen,
@@ -1620,7 +1880,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // Space or Enter reveals the answer from the question side, matching the
   // Show answer button. Typing targets and focused buttons keep their keys.
   useEffect(() => {
-    if (!item || revealed || deckOptionsOpen || summaryOpen) {
+    if (!item || revealed || deckOptionsOpen || summaryOpen || peeking) {
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1654,6 +1914,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     isMultipleChoice,
     item,
     mcFreeRecall,
+    peeking,
     revealed,
     selectedOptionIds,
     summaryOpen,
@@ -1662,7 +1923,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // On the graded card's pause, Space or Enter leaves it for the next card,
   // matching the Next card button. Dialogs, menus, and inputs keep their keys.
   useEffect(() => {
-    if (!paused || busy || deckOptionsOpen || summaryOpen) {
+    if (!paused || busy || deckOptionsOpen || summaryOpen || peeking) {
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1685,7 +1946,166 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [busy, deckOptionsOpen, paused, summaryOpen]);
+  }, [busy, deckOptionsOpen, paused, peeking, summaryOpen]);
+
+  // ArrowLeft/ArrowRight step through cards graded in this run. The resolver
+  // keeps typing/media/dialog targets and a configured arrow rating key.
+  useEffect(() => {
+    if (
+      !active ||
+      summaryOpen ||
+      deckOptionsOpen ||
+      cardInfo ||
+      rescheduleCard ||
+      busy ||
+      actionBusy
+    ) {
+      return;
+    }
+    const root = reviewRootRef.current;
+    const win = root?.ownerDocument.defaultView ?? window;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || itemRef.current === null) {
+        return;
+      }
+      const target =
+        event.target !== null &&
+        typeof (event.target as Element).closest === "function"
+          ? (event.target as Element)
+          : null;
+      const direction = resolveReviewHistoryShortcut({
+        key: event.key,
+        altKey: event.altKey,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        shiftKey: event.shiftKey,
+        repeat: event.repeat,
+        isComposing: event.isComposing,
+        altGraph: event.getModifierState("AltGraph"),
+        target,
+        peeking: peekIndexRef.current !== null,
+        revealed: revealedRef.current,
+        paused: pendingAdvanceRef.current !== null,
+        ratingKeys,
+      });
+      if (direction === null) {
+        return;
+      }
+      if (
+        !canStepHistory(
+          peekIndexRef.current,
+          historyTrailRef.current.length,
+          direction,
+        )
+      ) {
+        return;
+      }
+      const targetNode = event.target instanceof Node ? event.target : null;
+      if (!root || !targetNode) {
+        return;
+      }
+      const owner = root.ownerDocument;
+      const interactionRoot =
+        presentationMode === "theater"
+          ? root.closest('[data-floating-window="true"]') ?? root
+          : root;
+      if (
+        !interactionRoot.contains(targetNode) &&
+        targetNode !== owner.body &&
+        targetNode !== owner.documentElement
+      ) {
+        return;
+      }
+      if (owner.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      event.preventDefault();
+      stepPeekRef.current(direction);
+    };
+    win.addEventListener("keydown", onKeyDown);
+    return () => win.removeEventListener("keydown", onKeyDown);
+  }, [
+    actionBusy,
+    active,
+    busy,
+    cardInfo,
+    deckOptionsOpen,
+    presentationMode,
+    ratingKeys,
+    rescheduleCard,
+    summaryOpen,
+  ]);
+
+  // Space/Enter flips the past card's side; focused buttons and inputs keep
+  // their own activation.
+  useEffect(() => {
+    if (
+      !active ||
+      !peeking ||
+      summaryOpen ||
+      deckOptionsOpen ||
+      cardInfo ||
+      rescheduleCard ||
+      busy ||
+      actionBusy
+    ) {
+      return;
+    }
+    const root = reviewRootRef.current;
+    const win = root?.ownerDocument.defaultView ?? window;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        (event.key !== " " && event.key !== "Enter") ||
+        event.repeat ||
+        event.isComposing ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.defaultPrevented
+      ) {
+        return;
+      }
+      const target =
+        event.target instanceof HTMLElement ? event.target : null;
+      if (target?.closest(PEEK_FLIP_KEEPS_KEY)) {
+        return;
+      }
+      const targetNode = event.target instanceof Node ? event.target : null;
+      if (!root || !targetNode) {
+        return;
+      }
+      const owner = root.ownerDocument;
+      const interactionRoot =
+        presentationMode === "theater"
+          ? root.closest('[data-floating-window="true"]') ?? root
+          : root;
+      if (
+        !interactionRoot.contains(targetNode) &&
+        targetNode !== owner.body &&
+        targetNode !== owner.documentElement
+      ) {
+        return;
+      }
+      if (owner.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      event.preventDefault();
+      commitPeekSide(togglePeekSide(peekSideRef.current));
+    };
+    win.addEventListener("keydown", onKeyDown);
+    return () => win.removeEventListener("keydown", onKeyDown);
+  }, [
+    actionBusy,
+    active,
+    busy,
+    cardInfo,
+    deckOptionsOpen,
+    peeking,
+    presentationMode,
+    rescheduleCard,
+    summaryOpen,
+  ]);
 
   // Alt+B buries the current card on every face of the repetition: the
   // question side, the answer side, and the graded pause. It runs in the
@@ -1711,6 +2131,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         deckOptionsOpen ||
         cardInfo ||
         rescheduleCard ||
+        peekIndexRef.current !== null ||
         !cardId
       ) {
         return;
@@ -1812,6 +2233,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         deckOptionsOpen ||
         cardInfo ||
         rescheduleCard ||
+        peekIndexRef.current !== null ||
         !noteId
       ) {
         return;
@@ -1932,7 +2354,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // Ctrl/Cmd+Alt+C selects the card side the reader last clicked and copies its
   // rendered text. The selection stays visible as the action's feedback.
   useEffect(() => {
-    if (!active || summaryOpen || !item) {
+    if (!active || summaryOpen || !item || peeking) {
       return;
     }
     const root = reviewRootRef.current;
@@ -2005,7 +2427,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     };
     win.addEventListener("keydown", onKeyDown);
     return () => win.removeEventListener("keydown", onKeyDown);
-  }, [active, item, presentationMode, summaryOpen]);
+  }, [active, item, peeking, presentationMode, summaryOpen]);
 
   // While Focus or Theater covers the shell, keep Tab inside the Review pane.
   // Portaled dialogs and the command palette are outside the root and keep
@@ -2074,6 +2496,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }, [presentationMode]);
 
   async function answerWith(optionIds: string[]) {
+    if (peekIndexRef.current !== null) {
+      return;
+    }
     if (!presentation || presentation.answered_at !== null || optionIds.length === 0) {
       return;
     }
@@ -2105,6 +2530,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }
 
   async function submit(rating: number) {
+    if (peekIndexRef.current !== null) {
+      return;
+    }
     if (!item) {
       return;
     }
@@ -2121,6 +2549,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     setError(null);
     try {
       if (adHocRequest?.mode === "cram") {
+        const cramEntryId = logId ?? crypto.randomUUID();
         const cram = await client.gradeCram({
           card_id: item.cardId,
           rating,
@@ -2149,7 +2578,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         setForcedCardId(null);
         cramGradedIdsRef.current.add(item.cardId);
         if (nextCardEnabledRef.current) {
-          const pending: PendingAdvance = { sessionState: null, ended: false };
+          const pending: PendingAdvance = {
+            sessionState: null,
+            ended: false,
+            rating,
+            entryId: cramEntryId,
+          };
           pendingAdvanceRef.current = pending;
           setPendingAdvance(pending);
           pendingCramCardIdRef.current = item.cardId;
@@ -2159,6 +2593,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           setFocusEpoch((value) => value + 1);
           return;
         }
+        pushCurrentGrade(cramEntryId, rating, "cram", null);
         setStream((current) =>
           current ? streamWithoutCard(current, item.cardId) : current,
         );
@@ -2202,12 +2637,19 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         // queue update until the learner presses Next card.
         const pending: PendingAdvance =
           currentSessionId === null
-            ? { sessionState: null, ended: false }
+            ? {
+                sessionState: null,
+                ended: false,
+                rating,
+                entryId: result.review.log_id,
+              }
             : {
                 sessionState: nextState,
                 ended:
                   nextState !== null &&
                   nextState.session.status !== "active",
+                rating,
+                entryId: result.review.log_id,
               };
         pendingAdvanceRef.current = pending;
         setPendingAdvance(pending);
@@ -2237,6 +2679,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         });
         return;
       }
+      pushCurrentGrade(
+        result.review.log_id,
+        rating,
+        currentSessionId === null ? "stream" : "session",
+        currentSessionId,
+      );
       if (currentSessionId === null) {
         const queue = await load();
         if (adHocRef.current) {
@@ -2265,7 +2713,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
    * puts the reviewer back on that card with a fresh question side.
    */
   async function undoGrade() {
-    if (!lastGrade || busy) {
+    if (peekIndexRef.current !== null || !lastGrade || busy) {
       return;
     }
     const target = lastGrade;
@@ -2277,6 +2725,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       // A fresh grade needs a fresh idempotency id, never the removed log's.
       streamLogIdRef.current = null;
       setForcedCardId(result.card.card_id);
+      // A grade that was undone never joins the history trail.
+      commitTrail(removeHistoryCard(historyTrailRef.current, target.cardId));
       // Undoing a grade ends the pause: the restored card is unrated again.
       pendingAdvanceRef.current = null;
       setPendingAdvance(null);
@@ -2329,7 +2779,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // Enter or Space submit Good — Anki's convention. Typing targets, focused
   // buttons, and open menus keep their keys so nothing fires twice.
   useEffect(() => {
-    if (!item || !revealed || paused || busy || deckOptionsOpen || summaryOpen) {
+    if (
+      !item ||
+      !revealed ||
+      paused ||
+      busy ||
+      deckOptionsOpen ||
+      summaryOpen ||
+      peeking
+    ) {
       return;
     }
     const keyToRating = new Map<string, number>();
@@ -2369,7 +2827,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [busy, deckOptionsOpen, item, paused, ratingKeys, revealed, summaryOpen]);
+  }, [busy, deckOptionsOpen, item, paused, peeking, ratingKeys, revealed, summaryOpen]);
 
   useEffect(() => {
     if (
@@ -2378,7 +2836,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       !revealed ||
       paused ||
       deckOptionsOpen ||
-      summaryOpen
+      summaryOpen ||
+      peeking
     ) {
       return;
     }
@@ -2399,9 +2858,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }
     }, seconds * 1000);
     return () => window.clearTimeout(handle);
-  }, [deckOptionsOpen, item, paused, presetOptions, revealed, summaryOpen]);
+  }, [deckOptionsOpen, item, paused, peeking, presetOptions, revealed, summaryOpen]);
 
   async function skip() {
+    if (peekIndexRef.current !== null) {
+      return;
+    }
     if (pendingAdvanceRef.current !== null) {
       // The card on screen was graded already; Skip just moves on.
       setBusy(true);
@@ -2428,9 +2890,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }
 
   async function lifecycle(action: "pause" | "end") {
-    if (!state) {
+    if (peekIndexRef.current !== null || !state) {
       return;
     }
+    resetReviewHistoryRef.current();
     // Ending or pausing the set leaves the graded pause behind.
     pendingAdvanceRef.current = null;
     setPendingAdvance(null);
@@ -2459,7 +2922,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }
 
   async function requestAhead() {
-    if (!state) {
+    if (peekIndexRef.current !== null || !state) {
       return;
     }
     pendingAdvanceRef.current = null;
@@ -2516,6 +2979,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     action: () => Promise<unknown>,
     options: { skipCurrent?: boolean; skipNote?: boolean } = {},
   ) {
+    if (peekIndexRef.current !== null) {
+      return;
+    }
     if (!item && !state) {
       return;
     }
@@ -2781,6 +3247,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         <button
           className={styles.linkButton}
           type="button"
+          disabled={peeking}
           onClick={() => events.emit("review.requested", {})}
         >
           Show all
@@ -2801,7 +3268,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         {adHoc.label}
       </span>
       {adHoc.mode === "cram" && (stream?.items.length ?? 0) === 0 ? (
-        <button className={styles.ghost} type="button" onClick={cramAgain}>
+        <button
+          className={styles.ghost}
+          type="button"
+          onClick={cramAgain}
+          disabled={peeking}
+        >
           Cram again
         </button>
       ) : null}
@@ -2809,7 +3281,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         className={styles.ghost}
         type="button"
         onClick={exitAdHoc}
-        disabled={busy}
+        disabled={busy || peeking}
       >
         Exit
       </button>
@@ -2876,11 +3348,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         <div className={styles.actions}>
           <label className={styles.inline}>
             Horizon days
-            <input
-              type="number"
+            <NumberInput
               min={1}
               value={aheadHorizon}
-              onChange={(event) => setAheadHorizon(Number(event.target.value))}
+              fallback={1}
+              onChange={(value) => setAheadHorizon(value)}
             />
           </label>
           <label className={styles.inline}>
@@ -3051,6 +3523,18 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       onClick={startFromSummary}
     >
       <span>Next card</span>
+    </button>
+  ) : peeking ? (
+    <button
+      className={`${styles.primary} ${styles.actionButton}`}
+      type="button"
+      data-testid="review-peek-return"
+      data-action="true"
+      aria-keyshortcuts="Escape"
+      title="Return to the current card (Escape)"
+      onClick={() => exitPeek()}
+    >
+      <span>Return to current card</span>
     </button>
   ) : paused ? (
     <button
@@ -3245,8 +3729,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const actionBar = (
     <ReviewActionBar
       primary={primaryAction}
-      tools={summaryOpen ? null : cardTools}
-      withSidebar={statsOpen && !summaryOpen}
+      tools={summaryOpen || peeking ? null : cardTools}
+      withSidebar={statsOpen && !summaryOpen && !peeking}
       styleClassName={GRADING_STYLE_CLASS[gradingStyle]}
       gradingStyle={gradingStyle}
     />
@@ -3267,14 +3751,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           <div className={styles.actions}>
             {mode === "session" ? (
               <>
-                <button className={styles.ghost} type="button" onClick={() => void lifecycle("pause")} disabled={busy}>
+                <button className={styles.ghost} type="button" onClick={() => void lifecycle("pause")} disabled={busy || peeking}>
                   Pause
                 </button>
-                <button className={styles.ghost} type="button" onClick={() => void lifecycle("end")} disabled={busy}>
+                <button className={styles.ghost} type="button" onClick={() => void lifecycle("end")} disabled={busy || peeking}>
                   End session
                 </button>
                 {summaryOpen ? null : (
-                  <button className={styles.ghost} type="button" onClick={skip} disabled={busy}>
+                  <button className={styles.ghost} type="button" onClick={skip} disabled={busy || peeking}>
                     Skip
                   </button>
                 )}
@@ -3284,7 +3768,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             ) : (
               scopeControls
             )}
-            {summaryOpen ? null : statsButton}
+            {summaryOpen || peeking ? null : statsButton}
             {presentationButtons}
             <HelpButton
               topic="review"
@@ -3295,8 +3779,27 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         </div>
         {summaryOpen ? null : (
           <div
-            className={`${styles.headerMeta} ${statsOpen ? styles.headerMetaWithSidebar : ""}`}
+            className={`${styles.headerMeta} ${statsOpen && !peeking ? styles.headerMetaWithSidebar : ""}`}
           >
+            <ReviewHistoryBreadcrumb
+              trailLength={historyTrail.length}
+              peekIndex={peekIndex}
+              peekRatingLabel={
+                peekEntry ? RATING_LABELS[peekEntry.rating] ?? null : null
+              }
+              canOlder={canStepHistory(
+                peekIndex,
+                historyTrail.length,
+                "older",
+              )}
+              canNewer={canStepHistory(
+                peekIndex,
+                historyTrail.length,
+                "newer",
+              )}
+              onOlder={() => stepPeek("older")}
+              onNewer={() => stepPeek("newer")}
+            />
             {mode === "stream" && stream ? (
               <p className={styles.muted}>
                 {streamCountSegments(stream.counts).map((segment, index) => (
@@ -3349,7 +3852,36 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             emptyMessage={summaryEmpty}
           />
         ) : (
+        <>
+        {peeking && peekEntry ? (
+          <ReviewPeekBanner
+            position={(peekIndex ?? 0) + 1}
+            total={historyTrail.length}
+            ratingLabel={RATING_LABELS[peekEntry.rating] ?? null}
+            side={peekSide}
+            onSideChange={commitPeekSide}
+          />
+        ) : null}
         <div className={styles.main}>
+        {peeking && peekEntry ? (
+          <ReviewPeekCard
+            entry={peekEntry}
+            side={peekSide}
+            position={(peekIndex ?? 0) + 1}
+            total={historyTrail.length}
+            stateLabel={
+              STATE_LABELS[peekEntry.card.state] ??
+              `State ${peekEntry.card.state}`
+            }
+            stateClassName={STATE_CLASSES[peekEntry.card.state]}
+            importanceLabel={formatImportanceLabel(
+              importanceLabels,
+              peekEntry.card.importanceTier,
+            )}
+            ratingLabel={RATING_LABELS[peekEntry.rating] ?? null}
+            articleRef={peekArticleRef}
+          />
+        ) : (
         <article className={`${styles.card} card ${styles.cardScope}`}>
         <style>{cardCss}</style>
         <div
@@ -3491,8 +4023,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         </div>
 
       </article>
+        )}
 
-        {statsOpen ? (
+        {statsOpen && !peeking ? (
           <aside className={styles.sidebar}>
         {paused ? (
           <p className={styles.muted} data-testid="review-paused-stats">
@@ -3525,6 +4058,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           </aside>
         ) : null}
       </div>
+      </>
       )}
       </div>
       {actionBar}

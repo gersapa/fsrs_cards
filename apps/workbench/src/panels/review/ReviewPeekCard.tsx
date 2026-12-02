@@ -1,0 +1,223 @@
+import { useCallback, useMemo, type Ref } from "react";
+
+import { CardMarkdown } from "../../noteTypes/CardMarkdown";
+import { OcclusionCard } from "../../noteTypes/OcclusionCard";
+import { occlusionViewFromContent } from "../../noteTypes/occlusion";
+import {
+  TemplateSegments,
+  typeSegmentKey,
+} from "../../noteTypes/TemplateSegments";
+import { scopedCss } from "../../noteTypes/scopedCss";
+
+import {
+  historyChoiceRows,
+  historyCorrectAnswers,
+  historyInlineTypedCorrect,
+  historyTypedCorrect,
+  type PeekSide,
+  type ReviewHistoryEntry,
+} from "./reviewPeekHistory";
+import { selectionModeFor } from "./reviewStream";
+import styles from "./ReviewPanel.module.css";
+
+export interface ReviewPeekCardProps {
+  entry: ReviewHistoryEntry;
+  side: PeekSide;
+  position: number;
+  total: number;
+  stateLabel: string;
+  stateClassName: string | undefined;
+  importanceLabel: string;
+  ratingLabel: string | null;
+  articleRef: Ref<HTMLElement>;
+}
+
+/**
+ * Read-only rendering of a graded card. It mirrors the live card branches but
+ * never wires a selection, an input handler, or a grade; every action on this
+ * surface is navigation.
+ */
+export function ReviewPeekCard({
+  entry,
+  side,
+  position,
+  total,
+  stateLabel,
+  stateClassName,
+  importanceLabel,
+  ratingLabel,
+  articleRef,
+}: ReviewPeekCardProps) {
+  const content = entry.card.content;
+  const isMultipleChoice = content.kind === "multiple_choice";
+  const occlusion = occlusionViewFromContent(content.occlusion);
+  const isImageOcclusion = occlusion !== null;
+  const frontSegments = content.front_segments ?? [];
+  const answerSegments = content.answer_segments ?? [];
+  const mcFreeRecall =
+    isMultipleChoice && !frontSegments.some((segment) => segment.kind === "choices");
+  const multiSelect =
+    isMultipleChoice && selectionModeFor(content) === "multiple";
+
+  const inlineTypeSegments = useMemo(() => {
+    const unique = new Map<
+      string,
+      { text: string; modifiers: string[] }
+    >();
+    for (const segment of [...frontSegments, ...answerSegments]) {
+      if (segment.kind !== "type") {
+        continue;
+      }
+      const key = typeSegmentKey(segment.modifiers, segment.text);
+      if (!unique.has(key)) {
+        unique.set(key, {
+          text: segment.text,
+          modifiers: segment.modifiers,
+        });
+      }
+    }
+    return [...unique.entries()].map(([key, value]) => ({ key, ...value }));
+  }, [answerSegments, frontSegments]);
+  const hasInlineType = inlineTypeSegments.length > 0;
+  const typedAnswer =
+    !isMultipleChoice && !hasInlineType && content.answer_mode === "typed";
+  const typedCorrect = typedAnswer ? historyTypedCorrect(entry) : null;
+  const inlineTypedCorrect = useCallback(
+    (key: string): boolean | null => {
+      const segment = inlineTypeSegments.find((item) => item.key === key);
+      if (!segment) {
+        return null;
+      }
+      return historyInlineTypedCorrect(entry, key, segment);
+    },
+    [entry, inlineTypeSegments],
+  );
+  const cardCss = useMemo(
+    () => scopedCss(content.css ?? "", `.${styles.cardScope}`),
+    [content.css],
+  );
+  const choiceRows = useMemo(
+    () => historyChoiceRows(entry, side === "back"),
+    [entry, side],
+  );
+  const correctAnswers = useMemo(
+    () => (side === "back" ? historyCorrectAnswers(entry) : ""),
+    [entry, side],
+  );
+
+  return (
+    <article
+      ref={articleRef}
+      className={`${styles.card} card ${styles.cardScope}`}
+      data-testid="review-peek-card"
+      data-card-side={side}
+      tabIndex={-1}
+      aria-label={`Past card ${position} of ${total}${
+        ratingLabel ? `, rated ${ratingLabel}` : ""
+      }, ${side} side, read only`}
+    >
+      <style>{cardCss}</style>
+      <div className={styles.cardBody}>
+        <div className={styles.cardTop}>
+          <p className={styles.kicker}>
+            {content.note_type_name} · {content.template_name}
+          </p>
+          <p className={styles.cardMeta}>
+            <span className={stateClassName}>{stateLabel}</span>
+            {" · "}Importance: {importanceLabel}
+          </p>
+        </div>
+        {isImageOcclusion && occlusion ? (
+          <div data-card-side={side}>
+            <OcclusionCard
+              content={occlusion}
+              revealed={side === "back"}
+              controls={false}
+              className={styles.question}
+            />
+          </div>
+        ) : isMultipleChoice ? (
+          side === "back" ? (
+            <div data-card-side="back">
+              <TemplateSegments
+                segments={answerSegments}
+                choices={choiceRows}
+                mode="result"
+                selectedKeys={[...entry.selectedOptionIds]}
+                correctAnswers={correctAnswers}
+                className={styles.templateBack}
+              />
+            </div>
+          ) : (
+            <div data-card-side="front">
+              <TemplateSegments
+                segments={frontSegments}
+                choices={choiceRows}
+                mode="select"
+                selection={multiSelect ? "multiple" : "single"}
+                selectedKeys={[...entry.selectedOptionIds]}
+                disabled
+                className={styles.question}
+              />
+            </div>
+          )
+        ) : side === "front" ? (
+          frontSegments.length > 0 ? (
+            <div className={styles.question} data-card-side="front">
+              <TemplateSegments
+                segments={frontSegments}
+                mode="static"
+                typedValues={entry.typedInputs}
+              />
+            </div>
+          ) : (
+            <div className={styles.question} data-card-side="front">
+              <CardMarkdown content={content.question} />
+            </div>
+          )
+        ) : null}
+
+        {typedAnswer && side === "front" ? (
+          <input
+            className={styles.typedInput}
+            aria-label="Previously typed answer"
+            value={entry.typedInput}
+            readOnly
+            disabled
+          />
+        ) : null}
+
+        {side === "back" ? (
+          isImageOcclusion ? null : isMultipleChoice ? (
+            mcFreeRecall ? null : (
+              <p className={styles.answer} data-card-side="back">
+                {entry.presentation?.is_correct ? "Correct" : "Incorrect"}
+              </p>
+            )
+          ) : answerSegments.length > 0 ? (
+            <div className={styles.answer} data-card-side="back">
+              <TemplateSegments
+                segments={answerSegments}
+                mode="static"
+                typedValues={entry.typedInputs}
+                revealed
+                typedCorrect={inlineTypedCorrect}
+              />
+            </div>
+          ) : (
+            <div className={styles.answer} data-card-side="back">
+              <CardMarkdown content={content.answer} />
+            </div>
+          )
+        ) : null}
+
+        {side === "back" && typedAnswer ? (
+          <p className={styles.typedResult} data-card-side="back">
+            Your answer: “{entry.typedInput}” —{" "}
+            {typedCorrect ? "Correct" : "Incorrect"}
+          </p>
+        ) : null}
+      </div>
+    </article>
+  );
+}

@@ -1,0 +1,209 @@
+import { expect, test } from "./fixtures/test";
+import type { APIRequestContext, Page } from "./fixtures/test";
+
+import { openActivityPanel } from "./support/activity";
+import {
+  createCard,
+  createDeck,
+  endAllSessions,
+  raiseDailyLimits,
+  startSession,
+} from "./support/sessions";
+
+async function setReviewPause(page: Page, enabled: boolean): Promise<void> {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const toggle = page
+    .getByTestId("settings-panel")
+    .getByTestId("review-next-card-toggle");
+  await expect(toggle).toBeVisible();
+  if (enabled) {
+    await toggle.check();
+    await expect(toggle).toBeChecked();
+  } else {
+    await toggle.uncheck();
+    await expect(toggle).not.toBeChecked();
+  }
+}
+
+async function openReview(page: Page): Promise<ReturnType<Page["getByTestId"]>> {
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review).toBeVisible();
+  return review;
+}
+
+/** Read the queue order the server will serve from the active set. */
+async function sessionOrder(
+  request: APIRequestContext,
+  frontByCard: Record<string, string>,
+): Promise<string[]> {
+  const response = await request.get(`/v1/sessions/active`);
+  expect(response.ok()).toBeTruthy();
+  const state = (await response.json()) as {
+    items: Array<{ card_id: string; ordinal: number }>;
+  };
+  return [...state.items]
+    .sort((left, right) => left.ordinal - right.ordinal)
+    .map((item) => frontByCard[item.card_id]!)
+    .filter(Boolean);
+}
+
+async function historyLength(
+  request: APIRequestContext,
+  cardId: string,
+): Promise<number> {
+  const response = await request.get(`/v1/cards/${cardId}/history`);
+  expect(response.ok()).toBeTruthy();
+  return ((await response.json()) as unknown[]).length;
+}
+
+test.afterEach(async ({ request }) => {
+  await endAllSessions(request);
+});
+
+test("a past card is read-only, flips sides, and returns to the live card", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `History peek deck ${suffix}`);
+  const first = `History peek A ${suffix}`;
+  const second = `History peek B ${suffix}`;
+  const firstId = await createCard(request, deckId, first);
+  const secondId = await createCard(request, deckId, second);
+  await startSession(request, deckId);
+  const [shown, live] = await sessionOrder(request, {
+    [firstId]: first,
+    [secondId]: second,
+  });
+  const shownId = shown === first ? firstId : secondId;
+
+  await page.goto("/");
+  await setReviewPause(page, true);
+  const review = await openReview(page);
+  await expect(review.getByText(shown!)).toBeVisible();
+
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("button", { name: /Good/ }).click();
+  await expect(review.getByTestId("review-next")).toBeVisible();
+  await review.getByTestId("review-next").click();
+  await expect(review.getByText(live!)).toBeVisible();
+  await expect(review.getByTestId("review-peek")).toHaveCount(0);
+
+  await page.keyboard.press("ArrowLeft");
+  const peek = review.getByTestId("review-peek");
+  const peekCard = review.getByTestId("review-peek-card");
+  await expect(peek).toBeVisible();
+  await expect(peek).toContainText("Past card 1 of 1");
+  await expect(peek).toContainText("read only");
+  await expect(review.getByTestId("review-peek-return")).toBeVisible();
+  await expect(review.getByRole("button", { name: /Good/ })).toHaveCount(0);
+  await expect(review.getByRole("button", { name: "Show answer" })).toHaveCount(0);
+  await expect(
+    review.getByRole("button", { name: "Card actions", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    review.getByRole("button", { name: "Stats", exact: true }),
+  ).toHaveCount(0);
+
+  // The past card opens on its answer and has its own Front/Back control.
+  await expect(review.getByTestId("review-peek-side-back")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.keyboard.press("Space");
+  await expect(review.getByTestId("review-peek-side-front")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(peekCard.getByText(shown!)).toBeVisible();
+
+  // No write path is reachable from the read-only surface.
+  const before = await historyLength(request, shownId);
+  await page.keyboard.press("1");
+  await page.keyboard.press("Alt+B");
+  await page.waitForTimeout(250);
+  expect(await historyLength(request, shownId)).toBe(before);
+  const burial = await request.get(`/v1/cards/${shownId}/burial`);
+  expect(burial.ok()).toBeTruthy();
+  expect(((await burial.json()) as { buried: boolean }).buried).toBe(false);
+  await expect(peek).toBeVisible();
+
+  await page.keyboard.press("ArrowRight");
+  await expect(peek).toHaveCount(0);
+  await expect(review.getByText(live!)).toBeVisible();
+  await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
+
+  // Escape is the innermost layer: it also returns to the live card.
+  await page.keyboard.press("ArrowLeft");
+  await expect(peek).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(peek).toHaveCount(0);
+  await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
+});
+
+test("ArrowLeft walks older graded cards and ArrowRight returns to live", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  await raiseDailyLimits(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `History walk deck ${suffix}`);
+  const fronts = [
+    `History walk A ${suffix}`,
+    `History walk B ${suffix}`,
+    `History walk C ${suffix}`,
+  ];
+  const cardIds = [
+    await createCard(request, deckId, fronts[0]!),
+    await createCard(request, deckId, fronts[1]!),
+    await createCard(request, deckId, fronts[2]!),
+  ];
+  await startSession(request, deckId);
+  const order = await sessionOrder(
+    request,
+    Object.fromEntries(cardIds.map((cardId, index) => [cardId, fronts[index]!])),
+  );
+  const [oldest, middle, newest] = order;
+
+  await page.goto("/");
+  const review = await openReview(page);
+  await expect(review.getByText(oldest!)).toBeVisible();
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("button", { name: /Good/ }).click();
+  await expect(review.getByText(middle!)).toBeVisible();
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("button", { name: /Good/ }).click();
+  await expect(review.getByText(newest!)).toBeVisible();
+
+  const peek = review.getByTestId("review-peek");
+  await page.keyboard.press("ArrowLeft");
+  await expect(peek).toContainText("Past card 2 of 2");
+  await page.keyboard.press("Space");
+  await expect(
+    review.getByTestId("review-peek-card").getByText(middle!),
+  ).toBeVisible();
+
+  await page.keyboard.press("ArrowLeft");
+  await expect(peek).toContainText("Past card 1 of 2");
+  await expect(
+    review.getByTestId("review-peek-card").getByText(oldest!),
+  ).toBeVisible();
+
+  // The oldest entry clamps; the live card is still one step to the right.
+  await page.keyboard.press("ArrowLeft");
+  await expect(peek).toContainText("Past card 1 of 2");
+
+  await page.keyboard.press("ArrowRight");
+  await expect(peek).toContainText("Past card 2 of 2");
+  await expect(
+    review.getByTestId("review-peek-card").getByText(middle!),
+  ).toBeVisible();
+
+  await page.keyboard.press("ArrowRight");
+  await expect(peek).toHaveCount(0);
+  await expect(review.getByText(newest!)).toBeVisible();
+  await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
+});

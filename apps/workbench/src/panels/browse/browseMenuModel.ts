@@ -471,11 +471,7 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
         separator,
         item("export", "Export Notes", { submenu: "export" }),
         separator,
-        soon(
-          "find-duplicates",
-          "Find Duplicates",
-          "No duplicate-field search is implemented.",
-        ),
+        item("find-duplicates", "Find Duplicates…", { disabled: !idle }),
         soon(
           "find-replace",
           "Find & Replace…",

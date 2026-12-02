@@ -635,6 +635,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/browser/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Browser Duplicates
+         * @description Find active notes of one type that share a normalized field value.
+         *
+         *     Read-only. ``limit`` bounds the returned groups and ``member_limit`` the
+         *     notes per group; the scan still reports the true totals and sets
+         *     ``truncated`` when either cap drops data.
+         */
+        get: operations["browser_duplicates_v1_browser_duplicates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/card-definitions/{card_definition_id}": {
         parameters: {
             query?: never;
@@ -5176,6 +5200,58 @@ export interface components {
             median: number;
             /** Total */
             total: number;
+        };
+        /** DuplicateGroupOut */
+        DuplicateGroupOut: {
+            /** Display Value */
+            display_value: string;
+            /** Note Count */
+            note_count: number;
+            /** Notes */
+            notes: components["schemas"]["DuplicateNoteOut"][];
+            /** Value */
+            value: string;
+        };
+        /** DuplicateNoteOut */
+        DuplicateNoteOut: {
+            /** Card Count */
+            card_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /** Guid */
+            guid: string;
+            /**
+             * Note Id
+             * Format: uuid
+             */
+            note_id: string;
+            /** Preview */
+            preview: string;
+            /** Tags */
+            tags: string[];
+            /** Value */
+            value: string;
+        };
+        /** DuplicateScanOut */
+        DuplicateScanOut: {
+            /** Duplicate Note Count */
+            duplicate_note_count: number;
+            /** Group Count */
+            group_count: number;
+            /** Groups */
+            groups: components["schemas"]["DuplicateGroupOut"][];
+            /** Scanned */
+            scanned: number;
+            /** Truncated */
+            truncated: boolean;
         };
         /** EndSessionSchema */
         EndSessionSchema: {
@@ -10648,6 +10724,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BrowserCountsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    browser_duplicates_v1_browser_duplicates_get: {
+        parameters: {
+            query: {
+                note_type_id: string;
+                field: string;
+                limit?: number;
+                member_limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateScanOut"];
                 };
             };
             /** @description Validation Error */

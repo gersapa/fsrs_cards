@@ -32,7 +32,9 @@ export function ConfirmDialog({
   const titleId = `${testIdPrefix}-title`;
   const messageId = `${testIdPrefix}-message`;
   const dialogRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(dialogRef, busy ? undefined : onCancel);
+  useFocusTrap(dialogRef, busy ? undefined : onCancel, {
+    arrowNavigation: true,
+  });
   return createPortal(
     <div
       className={styles.backdrop}

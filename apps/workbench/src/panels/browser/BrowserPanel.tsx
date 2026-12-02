@@ -9,6 +9,7 @@ import type {
 import { useEffect, useMemo, useState } from "react";
 
 import { useServices } from "../../shell/PanelServicesContext";
+import { NumberInput } from "../../shell/NumberInput";
 import type { PanelProps } from "../../shell/types";
 import styles from "./BrowserPanel.module.css";
 
@@ -400,18 +401,18 @@ export function BrowserPanel({ instance }: PanelProps) {
                       </td>
                       <td>{deck.name}</td>
                       <td>
-                        <input
-                          type="number"
+                        <NumberInput
                           aria-label={`Weight value ${deck.name}`}
                           min={0}
                           max={100}
                           step={0.1}
                           disabled={value === undefined}
                           value={value ?? 100}
-                          onChange={(event) =>
+                          fallback={100}
+                          onChange={(weight) =>
                             setWeights((current) => ({
                               ...current,
-                              [deck.deck_id]: Number(event.target.value),
+                              [deck.deck_id]: weight,
                             }))
                           }
                         />
@@ -451,11 +452,11 @@ export function BrowserPanel({ instance }: PanelProps) {
             </label>
             <label>
               Ahead horizon (days)
-              <input
-                type="number"
+              <NumberInput
                 min={1}
                 value={aheadHorizon}
-                onChange={(event) => setAheadHorizon(Number(event.target.value))}
+                fallback={1}
+                onChange={(value) => setAheadHorizon(value)}
               />
             </label>
             <label>
@@ -523,12 +524,12 @@ export function BrowserPanel({ instance }: PanelProps) {
           </label>
           <label>
             Exploration quota (%)
-            <input
-              type="number"
+            <NumberInput
               min={0}
               max={100}
               value={explorationPercent}
-              onChange={(event) => setExplorationPercent(Number(event.target.value))}
+              fallback={10}
+              onChange={(value) => setExplorationPercent(value)}
             />
           </label>
         </fieldset>

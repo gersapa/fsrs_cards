@@ -220,6 +220,15 @@
   justify-content: flex-end;
 }
 
+/* The selected action is the one Enter presses; keep it visible even when the
+   focus was placed programmatically (for example as a context menu closes). */
+.dialogActions .ghost:focus,
+.dialogActions .primaryButton:focus,
+.dialogActions .dangerButton:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
 .primaryButton {
   padding: 6px 12px;
   font-size: 12px;

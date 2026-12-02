@@ -9,7 +9,7 @@
 
 export type ReviewView = "summary" | "card";
 
-export type ReviewEscapeAction = "summary" | "cancel" | "none";
+export type ReviewEscapeAction = "summary" | "cancel" | "none" | "exit-peek";
 
 export interface EscapeContext {
   /** A menu, dialog, or floating window is open and owns Escape. */
@@ -18,13 +18,16 @@ export interface EscapeContext {
   paused: boolean;
   /** The answer side is showing. */
   revealed: boolean;
+  /** An earlier graded card is on screen; Escape returns to the live card. */
+  peeking?: boolean;
 }
 
 /**
- * What Escape does in the current view. The question side goes back to the
- * pre-flight summary; the answer side cancels the repetition and returns to the
- * question side; the graded pause leaves the written grade alone and goes back
- * to the summary. Overlays and the summary keep the key.
+ * What Escape does in the current view. A read-only past card goes back to the
+ * current card first. The question side goes back to the pre-flight summary;
+ * the answer side cancels the repetition and returns to the question side; the
+ * graded pause leaves the written grade alone and goes back to the summary.
+ * Overlays and the summary keep the key.
  */
 export function escapeActionFor(
   view: ReviewView,
@@ -32,6 +35,9 @@ export function escapeActionFor(
 ): ReviewEscapeAction {
   if (view !== "card" || context.overlayOpen) {
     return "none";
+  }
+  if (context.peeking) {
+    return "exit-peek";
   }
   if (context.paused) {
     return "summary";

@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BarChart, ChartLegend, type BarSeries } from "../../charts/charts";
 import { deckPathLabel } from "../../shell/deckPath";
 import { HelpButton } from "../../shell/HelpButton";
+import { NumberInput } from "../../shell/NumberInput";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import {
@@ -363,21 +364,18 @@ export function SimulationPanel({ instance }: PanelProps) {
         </label>
         <label className={styles.field}>
           <span className={styles.label}>Seed</span>
-          <input
-            type="number"
+          <NumberInput
             min={0}
             aria-label="Simulation seed"
             disabled={controls.ratings !== "profile"}
             value={controls.seed}
-            onChange={(event) =>
-              update({ seed: Number(event.target.value) || 0 })
-            }
+            fallback={DEFAULT_SIMULATION_CONTROLS.seed}
+            onChange={(seed) => update({ seed })}
           />
         </label>
         <label className={styles.field}>
           <span className={styles.label}>Replicates</span>
-          <input
-            type="number"
+          <NumberInput
             min={1}
             max={10}
             aria-label="Simulation replicates"
@@ -386,12 +384,10 @@ export function SimulationPanel({ instance }: PanelProps) {
               controls.engine === "upstream"
             }
             value={controls.replicates}
-            onChange={(event) =>
+            fallback={DEFAULT_SIMULATION_CONTROLS.replicates}
+            onChange={(replicates) =>
               update({
-                replicates: Math.min(
-                  10,
-                  Math.max(1, Number(event.target.value) || 1),
-                ),
+                replicates: Math.min(10, Math.max(1, replicates)),
               })
             }
           />
@@ -534,19 +530,14 @@ export function SimulationPanel({ instance }: PanelProps) {
           <span className={styles.spacer} />
           <label className={styles.budgetField}>
             <span className={styles.label}>Daily budget (minutes)</span>
-            <input
-              type="number"
+            <NumberInput
               min={1}
               max={1440}
               aria-label="Daily budget minutes"
               value={budgetMinutes}
-              onChange={(event) =>
-                setBudgetMinutes(
-                  Math.min(
-                    1440,
-                    Math.max(1, Number(event.target.value) || 1),
-                  ),
-                )
+              fallback={DEFAULT_DAILY_BUDGET_MINUTES}
+              onChange={(minutes) =>
+                setBudgetMinutes(Math.min(1440, Math.max(1, minutes)))
               }
             />
           </label>

@@ -494,6 +494,32 @@ class BrowserPageOut(BaseModel):
     items: list[BrowserRowOut]
 
 
+class DuplicateNoteOut(BaseModel):
+    note_id: UUID
+    guid: str
+    deck_id: UUID
+    value: str
+    preview: str
+    card_count: int
+    created_at: datetime
+    tags: list[str]
+
+
+class DuplicateGroupOut(BaseModel):
+    value: str
+    display_value: str
+    note_count: int
+    notes: list[DuplicateNoteOut]
+
+
+class DuplicateScanOut(BaseModel):
+    scanned: int
+    group_count: int
+    duplicate_note_count: int
+    truncated: bool
+    groups: list[DuplicateGroupOut]
+
+
 class RsdScopeSchema(BaseModel):
     """The optional RSD condition carried by session and export scopes."""
 

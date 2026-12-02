@@ -113,7 +113,7 @@ import {
   type TagSuggestionPrefs,
 } from "../tagSuggestions/tagSuggestionPreferences";
 import { useTagSuggestions } from "../tagSuggestions/useTagSuggestions";
-import { formatTagList, parseTagList } from "../tags/tagList";
+import { formatTagList, parseTagList, sameTagList } from "../tags/tagList";
 import {
   PanelServicesProvider,
   useServices,
@@ -712,10 +712,7 @@ export function NoteEditor({
       if (!sameFields(fields, selectedNote.fields)) {
         return true;
       }
-      if (
-        formatTagList(parseTagList(tagsText)) !==
-        formatTagList(selectedNote.tags)
-      ) {
+      if (!sameTagList(parseTagList(tagsText), selectedNote.tags)) {
         return true;
       }
       if (importance !== selectedNote.importance_tier) {

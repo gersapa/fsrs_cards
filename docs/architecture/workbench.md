@@ -600,9 +600,15 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   to Alt-safe equivalents (flags Ctrl+Alt+1–6, mark Ctrl+Alt+K, tags Ctrl+Alt+T/Shift+T,
   deck Ctrl+Alt+D, suspend Ctrl+Alt+J, bury Ctrl+Alt+B, card info Ctrl+Alt+I, help
   Ctrl+Alt+H); the help topic lists the full map. Panels use in-panel confirmation
-  dialogs rather than native window prompts, and the row menu, floating editor window, and
+  dialogs rather than native window prompts. A confirmation dialog owns the keyboard while
+  it is open (`shell/useFocusTrap.ts`): Left/Right (or Up/Down) select an action, Enter
+  presses the selected one, and Escape cancels. The row menu, floating editor window, and
   shared context menu portal to the owning document (`shell/portalTarget.ts`) so they also
-  stay in a detached window.
+  stay in a detached window. **Notes → Find Duplicates…** opens an in-panel modal that
+  scans active notes of one note type by one normalized field
+  (`GET /v1/browser/duplicates`), groups them oldest-first with the oldest as the keeper,
+  and hands the checked non-keepers to the existing Recycle Bin confirmation
+  (ADR 0229).
 - Panels receive `PanelProps` (`instance`) and use `useServices()` / `usePlatform()`.
 - Each panel's `definition.ts` is its only registry coupling. It imports shared shell
   services, never another panel or the registry.
@@ -1032,6 +1038,23 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   the next card rather than re-opening a card that was already rated. A card action that
   removes the card, or a note action on its note, ends the pause and advances. The last
   card of a set pauses too; its **Next card** falls back to the stream or the ended state.
+- **Review history peek (ADR 0230):** the header breadcrumb `‹`/`›` and
+  ArrowLeft/ArrowRight step through cards graded in this run. A past card replaces the
+  surface read-only: it opens on its back, shows the rating it received, and has its own
+  **Front / Back** toggle (Space or Enter flips it while no button or field owns the key).
+  Ratings, Show answer, card tools, the Stats pane and its header button, and session
+  controls are absent or disabled, and the assistant's current-card subject is cleared, so
+  no surface describes the past card as live. The trail captures a snapshot when a graded
+  card is left — **Next card**, Escape from the pause, or an immediate advance — keeps the
+  newest 50 entries, is per panel and per run, and resets on scope, ad-hoc, cram, or session
+  changes; **Undo grade** removes the restored card. ArrowRight returns from the newest
+  past card to the live card; the oldest entry clamps. Escape leaves a past card before
+  answer → question → summary and before leaving Focus or Theater. Peek time is excluded
+  from `duration_ms` (the live clock freezes and shifts back), and question and answer
+  auto-advance timers are suspended until return. Arrows are ignored in typing and media
+  surfaces, dialogs, menus, IME composition, and when an arrow is configured as a rating
+  key on the live answer side. Nothing is written: review logs remain append-only and no
+  scheduling state changes.
 - **Card actions:** a three-dot button sits in the card's bottom bar and opens a tabbed
   dialog — **Card**, **Note**, **Deck**, and **Media** — with a fixed tab strip and one
   scrolling panel (ADR 0104). **Card** carries flag, bury, reset, reschedule, suspend,
@@ -1218,7 +1241,11 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   a filtered session over the query with New cards included (filtered sets bypass normal
   allowances) and focuses Review. Either action first pauses a running set instead of
   refusing; ADR 0045's one-running-set rule keeps it resumable from Session History, and
-  Review stays on the requested stream or set. Neither widget changes scheduling state.
+  Review stays on the requested stream or set. A deck, tag, or All decks click moves
+  focus into the Overview once its scoped report is ready; while it is the active pane and
+  focus is on its content (or the page body), Space or Enter runs the same action as
+  **Study Now**. Focused controls keep their own keys, and the shortcut follows the Review
+  summary's repeat, modifier, and modal guards. Neither widget changes scheduling state.
   A separate
   `deck-summary` panel type remains registered but is not bound to a deck click; the
   Overview is the deck companion.

@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0227."
+summary: "Index of every architecture decision record, numbered 0001–0230."
 status: "Active"
 date: "2026-12-02"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 227 accepted records, numbered 0001–0227; this page indexes every ADR.
+- **Status:** 229 accepted records, numbered 0001–0230; this page indexes every ADR.
 - **Date:** 2026-12-02
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -245,6 +245,8 @@ authority for its decision, status, and supersession history.
 | 0225 | [Revision Simulator on Revision Planner 0.1.0](0225-revision-simulator-profile-and-synthetic.md) |
 | 0226 | [Revision Simulator saved defaults](0226-revision-simulator-saved-defaults.md) |
 | 0227 | [Tier C protection derives in the Simulator adapter](0227-revision-simulator-tier-c-protection-home.md) |
+| 0229 | [Find Duplicates in the Browser](0229-in-collection-duplicate-search.md) |
+| 0230 | [Review history peek is in-memory and read-only](0230-review-history-peek.md) |
 
 ## Adding a decision
 

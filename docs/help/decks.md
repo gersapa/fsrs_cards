@@ -121,6 +121,9 @@ row and the Today buckets.
 - **Overview → Study Now** starts the selected deck. For a tag or query
   summary, **Study Now**, **Forced**, and **Cram** review the matching cards ad
   hoc without creating a session.
+- With the Overview pane active, **Space** or **Enter** runs its **Study Now**
+  action. Clicking a deck, tag, or **All decks** row moves focus into the Overview,
+  so the key works without clicking the pane first.
 - **Session history** lists paused and ended sets; open it from the Review
   sidebar to resume or inspect them.
 

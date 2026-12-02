@@ -5,6 +5,7 @@
   min-width: 0;
   padding: 18px;
   color: var(--text-secondary);
+  outline: none;
 }
 
 .eyebrow {

@@ -1,14 +1,14 @@
 ---
 title: "Keyboard shortcuts"
-summary: "Keys that work during review, grouped with the card, note, deck, media, and assistant actions that have no binding yet."
+summary: "Keys that work during review and on the Overview pane, grouped with the card, note, deck, media, and assistant actions that have no binding yet."
 status: "Active"
 date: "2026-11-24"
 ---
 
 # Keyboard shortcuts
 
-**Settings → Keyboard shortcuts** lists the keys that work on the Review card
-and the actions that are waiting for one. The pane is grouped so a new binding
+**Settings → Keyboard shortcuts** lists the keys that work in the Review and Overview
+panes and the actions that are waiting for one. The pane is grouped so a new binding
 can be added to its section without reorganizing the page. Actions listed as
 **Not assigned** currently exist only in the card actions menu.
 
@@ -26,11 +26,23 @@ can be added to its section without reorganizing the page. Actions listed as
 | Edit note | E (a rating key set to E wins on the answer side) |
 | Focus mode | F |
 | Theater mode | T |
-| Review navigation | Escape: answer → question → summary; on a summary inside Focus or Theater, leaves the mode |
+| Older graded card (read-only comparison) | Left arrow, or ‹ in the Review header |
+| Newer graded card / return to current | Right arrow, or › in the Review header |
+| Flip a past card | Space or Enter while a past card is showing |
+| Review navigation | Escape: past card → current; answer → question → summary; on a summary inside Focus or Theater, leaves the mode |
 
 Rating keys are single characters and are kept with your profile. Change them
 under **Study → Review shortcuts**; the shortcuts pane shows the configured keys.
 A rating key set to F or T keeps that rating on the answer side.
+
+## Overview
+
+| Action | Keys |
+|---|---|
+| Study Now | Space or Enter while the Overview pane is active; a focused button or field keeps its own key |
+
+The shortcut starts the same stream or ad-hoc set as the **Study Now** button.
+Clicking a deck, tag, or All decks row moves focus into the Overview pane.
 
 ## Card actions
 

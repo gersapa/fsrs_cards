@@ -12,6 +12,9 @@ function joinUrl(base: string, path: string): string {
 export type BrowserCounts = Schemas["BrowserCountsOut"];
 export type BrowserPageOut = Schemas["BrowserPageOut"];
 export type BrowserRowOut = Schemas["BrowserRowOut"];
+export type DuplicateGroupOut = Schemas["DuplicateGroupOut"];
+export type DuplicateNoteOut = Schemas["DuplicateNoteOut"];
+export type DuplicateScanOut = Schemas["DuplicateScanOut"];
 export type BrowserSort =
   | "sort_field"
   | "answer"
@@ -423,6 +426,18 @@ export interface BrowserCountsOptions {
   rsd?: BrowserRsdOptions | null;
 }
 
+export interface FindBrowserDuplicatesOptions {
+  noteTypeId: string;
+  /** Field name whose normalized value identifies a duplicate. */
+  field: string;
+  /** Maximum duplicate groups returned (default 50). */
+  limit?: number;
+  /** Maximum notes returned per group (default 10). */
+  memberLimit?: number;
+  /** Abort a superseded scan so a stale response cannot land. */
+  signal?: AbortSignal;
+}
+
 export interface StatsRangeOptions {
   fromDay?: string;
   toDay?: string;
@@ -588,6 +603,9 @@ export interface FsrsCardsClient {
 
   listNotes(options?: ListNotesOptions): Promise<NotePageOut>;
   searchBrowserCards(options?: BrowserSearchOptions): Promise<BrowserPageOut>;
+  findBrowserDuplicates(
+    options: FindBrowserDuplicatesOptions,
+  ): Promise<DuplicateScanOut>;
   getBrowserCounts(options?: BrowserCountsOptions): Promise<BrowserCounts>;
   createNote(body: NoteCreate): Promise<NoteOut>;
   getNote(noteId: string): Promise<NoteOut>;
@@ -1355,6 +1373,22 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       return call<BrowserPageOut>(`/v1/browser/cards?${params.toString()}`, {
         signal: options.signal,
       });
+    },
+
+    findBrowserDuplicates: (options) => {
+      const params = new URLSearchParams();
+      params.set("note_type_id", options.noteTypeId);
+      params.set("field", options.field);
+      if (options.limit !== undefined) {
+        params.set("limit", String(options.limit));
+      }
+      if (options.memberLimit !== undefined) {
+        params.set("member_limit", String(options.memberLimit));
+      }
+      return call<DuplicateScanOut>(
+        `/v1/browser/duplicates?${params.toString()}`,
+        { signal: options.signal },
+      );
     },
 
     listNotes: (options = {}) => {

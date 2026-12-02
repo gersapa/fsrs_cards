@@ -1,6 +1,8 @@
+import { useRef } from "react";
 import { createPortal } from "react-dom";
 
 import { portalTargetOf } from "../../shell/portalTarget";
+import { useFocusTrap } from "../../shell/useFocusTrap";
 import styles from "./RecycleBinPanel.module.css";
 
 export interface RecycleBinConfirmation {
@@ -28,6 +30,10 @@ export function RecycleBinConfirmDialog({
 }) {
   const titleId = `${testIdPrefix}-title`;
   const messageId = `${testIdPrefix}-message`;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, busy ? undefined : onCancel, {
+    arrowNavigation: true,
+  });
   return createPortal(
     <div
       className={styles.dialogBackdrop}
@@ -37,14 +43,9 @@ export function RecycleBinConfirmDialog({
           onCancel();
         }
       }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && !busy) {
-          event.stopPropagation();
-          onCancel();
-        }
-      }}
     >
       <div
+        ref={dialogRef}
         className={styles.dialog}
         role="dialog"
         aria-modal="true"

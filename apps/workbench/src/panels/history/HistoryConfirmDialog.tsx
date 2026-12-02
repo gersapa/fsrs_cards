@@ -1,3 +1,6 @@
+import { useRef } from "react";
+
+import { useFocusTrap } from "../../shell/useFocusTrap";
 import styles from "./HistoryPanel.module.css";
 
 export interface HistoryConfirmation {
@@ -28,6 +31,10 @@ export function HistoryConfirmDialog({
 }) {
   const titleId = `${testIdPrefix}-title`;
   const messageId = `${testIdPrefix}-message`;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, busy ? undefined : onCancel, {
+    arrowNavigation: true,
+  });
   return (
     <div
       className={styles.backdrop}
@@ -37,14 +44,9 @@ export function HistoryConfirmDialog({
           onCancel();
         }
       }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && !busy) {
-          event.stopPropagation();
-          onCancel();
-        }
-      }}
     >
       <div
+        ref={dialogRef}
         className={styles.dialog}
         role="dialog"
         aria-modal="true"

@@ -146,6 +146,15 @@ Run the scoped checks for your owned paths
 After documentation changes run `uv run pytest tests/architecture/test_documentation.py -q`
 from `apps/api`. Report what was tested and what remains unimplemented.
 
+### Pyright LSP (code intelligence only)
+
+Pyright is a development aid for navigation, references, and type information; mypy
+remains the authoritative type-check and CI gate. Install it outside the project
+(`uv tool install pyright`), never as a project or CI dependency. The root
+`pyrightconfig.json` points it at `apps/api/.venv`; restart Claude Code after installing.
+Never change working code to silence Pyright-only diagnostics, and prefer LSP operations
+over broad repository searches.
+
 ## Documentation and repository practice
 
 - [SDLC governance](docs/SDLC-GOVERNANCE.md) is process authority. The [product

@@ -9,6 +9,19 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, and optimizer follow-ups
 
+- **2026-12-02 — Find Duplicates in the Browser (ADR 0229).** The Browser's Notes menu
+  item is live. It opens an in-panel modal that scans the active notes of one note type by
+  one chosen field (NFC, whitespace collapsed, casefold), groups them, keeps the oldest by
+  default, and sends the checked copies through the existing Recycle Bin confirmation.
+  Backend: `GET /v1/browser/duplicates` with group/member caps and true totals; no schema
+  or migration, but OpenAPI and the generated client change. Traceability: ADR 0229;
+  `apps/api/src/fsrs_cards_api/modules/content/{duplicates,service,api,schemas}.py`,
+  `apps/api/tests/{unit,integration}/content/test_duplicate*.py`,
+  `apps/workbench/src/panels/browse/{browseMenuModel,BrowsePanel,FindDuplicatesDialog,findDuplicatesModel}`,
+  `apps/workbench/tests/{browseMenuModel,findDuplicatesModel}.test.ts`,
+  `packages/api-client/src/client.ts`; docs `help/browse.md`,
+  `architecture/workbench.md`.
+
 - **2026-12-02 — Revision Simulator automatic Tier C protection.** The **Protect Tier C
   in both modes** checkbox is gone. Tier C is protected automatically in **Protect A** and
   **Protect A + B · maximize C** when it has cards already in study and a recall target;

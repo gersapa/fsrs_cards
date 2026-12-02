@@ -501,6 +501,53 @@
   padding: 2px 0;
 }
 
+.countTable {
+  border-collapse: collapse;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.countTable th,
+.countTable td {
+  padding: 3px 0;
+  white-space: nowrap;
+}
+
+.countTable tbody th,
+.countTable tfoot th {
+  font-weight: 400;
+  text-align: left;
+}
+
+.countTable tbody td,
+.countTable tfoot td {
+  padding-left: 18px;
+  text-align: right;
+  color: var(--text-primary);
+}
+
+.countTable tfoot th,
+.countTable tfoot td {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.countLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.countSwatch {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 9px;
+  border-radius: 2px;
+}
+
 .footnote {
   margin: 18px 0 0;
   font-size: 10px;

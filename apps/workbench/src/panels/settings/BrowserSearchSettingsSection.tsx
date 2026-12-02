@@ -5,12 +5,14 @@ import {
   saveFilterRowLimit,
 } from "../../shell/filterRowLimit";
 import {
+  DEFAULT_SEARCH_PREFS,
   PAGE_SIZE_OPTIONS,
   getSearchPrefs,
   saveSearchPrefs,
   type SearchPrefs,
 } from "../../shell/searchPreferences";
 import { HelpButton } from "../../shell/HelpButton";
+import { NumberInput } from "../../shell/NumberInput";
 import styles from "./SettingsPanel.module.css";
 
 /** Profile-local Browser and semantic-search preferences. */
@@ -41,27 +43,23 @@ export function BrowserSearchSettingsSection() {
       <div className={styles.row}>
         <label>
           Semantic results (notes)
-          <input
-            type="number"
+          <NumberInput
             min={1}
             max={100}
             value={prefs.semanticLimit}
-            onChange={(event) =>
-              update({ semanticLimit: Number(event.target.value) })
-            }
+            fallback={DEFAULT_SEARCH_PREFS.semanticLimit}
+            onChange={(value) => update({ semanticLimit: value })}
           />
         </label>
         <label>
           Minimum similarity (%)
-          <input
-            type="number"
+          <NumberInput
             min={0}
             max={90}
             step={5}
             value={prefs.minSimilarity}
-            onChange={(event) =>
-              update({ minSimilarity: Number(event.target.value) })
-            }
+            fallback={DEFAULT_SEARCH_PREFS.minSimilarity}
+            onChange={(value) => update({ minSimilarity: value })}
           />
         </label>
         <label>
@@ -81,18 +79,14 @@ export function BrowserSearchSettingsSection() {
         </label>
         <label>
           Row preview delay (ms)
-          <input
-            type="number"
+          <NumberInput
             min={200}
             max={2000}
             step={50}
             data-testid="browse-hover-preview-delay"
             value={prefs.hoverPreviewDelayMs}
-            onChange={(event) =>
-              update({
-                hoverPreviewDelayMs: Number(event.target.value),
-              })
-            }
+            fallback={DEFAULT_SEARCH_PREFS.hoverPreviewDelayMs}
+            onChange={(value) => update({ hoverPreviewDelayMs: value })}
           />
         </label>
         <label>

@@ -5,6 +5,7 @@ import {
   reviewViewFor,
   shouldShowSummaryOnActivation,
 } from "../src/panels/review/reviewNavigation";
+import { presentationEscapeActionFor } from "../src/panels/review/reviewPresentation";
 
 const card = {
   overlayOpen: false,
@@ -49,6 +50,41 @@ describe("review navigation", () => {
         overlayOpen: true,
       }),
     ).toBe("none");
+  });
+
+  it("returns from a read-only past card before any other layer", () => {
+    expect(escapeActionFor("card", { ...card, peeking: true })).toBe(
+      "exit-peek",
+    );
+    expect(
+      escapeActionFor("card", {
+        ...card,
+        peeking: true,
+        revealed: true,
+      }),
+    ).toBe("exit-peek");
+    expect(
+      escapeActionFor("card", {
+        ...card,
+        peeking: true,
+        revealed: true,
+        paused: true,
+      }),
+    ).toBe("exit-peek");
+    expect(
+      escapeActionFor("card", {
+        ...card,
+        peeking: true,
+        overlayOpen: true,
+      }),
+    ).toBe("none");
+    expect(escapeActionFor("summary", { ...card, peeking: true })).toBe("none");
+  });
+
+  it("propagates the peek exit through presentation modes", () => {
+    expect(
+      presentationEscapeActionFor("card", { ...card, peeking: true }),
+    ).toBe("exit-peek");
   });
 
   it("renders the summary above the card", () => {

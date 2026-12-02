@@ -67,6 +67,32 @@ export function formatTagList(tags: readonly string[]): string {
   return parts.join(", ");
 }
 
+/**
+ * Tags as the backend stores them (`normalize_note_tags`): trimmed,
+ * NFC-normalized, lowercased, deduplicated, and sorted. Comparing canonical
+ * lists means a case or order change that the backend would discard does not
+ * count as an unsaved edit.
+ */
+export function canonicalTagList(tags: readonly string[]): string[] {
+  const canonical = new Set<string>();
+  for (const raw of tags) {
+    const tag = raw.trim();
+    if (tag) {
+      canonical.add(tag.toLowerCase().normalize("NFC"));
+    }
+  }
+  return [...canonical].sort();
+}
+
+export function sameTagList(
+  left: readonly string[],
+  right: readonly string[],
+): boolean {
+  const a = canonicalTagList(left);
+  const b = canonicalTagList(right);
+  return a.length === b.length && a.every((tag, index) => tag === b[index]);
+}
+
 function pushTag(tags: string[], buffer: string): void {
   const tag = buffer.trim();
   if (tag) {

@@ -80,6 +80,11 @@ from .daily_limits import (
     resolve_deck_limits,
 )
 from .deletion import SYSTEM, UNDO, USER, new_deletion_batch
+from .duplicates import (
+    DuplicateCandidate,
+    DuplicateScan,
+    find_duplicate_groups,
+)
 from .errors import (
     CardDefinitionNotFound,
     ContentEditConflict,
@@ -542,6 +547,59 @@ class ContentService:
                     note_type.id,
                     deck_ids,
                 )
+            )
+
+    def find_duplicate_notes(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        field: str,
+        *,
+        max_groups: int = 50,
+        max_members: int = 10,
+    ) -> DuplicateScan:
+        """Group active notes of one type by a normalized field value.
+
+        Read-only. Deleted notes are excluded; suspended notes stay in the scan
+        because they are still part of the collection. The oldest note in each
+        group is the first member and the UI's default keeper.
+        """
+        with self._uow() as uow:
+            note_type = uow.note_types.get(user_id, note_type_id)
+            if note_type is None:
+                raise NoteTypeNotFound(str(note_type_id))
+            field_names = {item.name for item in note_type.fields}
+            if field not in field_names:
+                raise InvalidNote(
+                    f"Note type {note_type.name!r} has no field {field!r}"
+                )
+            preview_field = (
+                min(note_type.fields, key=lambda item: item.ordinal).name
+                if note_type.fields
+                else field
+            )
+            candidates = uow.notes.list_import_candidates(
+                user_id,
+                note_type.id,
+                None,
+            )
+            return find_duplicate_groups(
+                (
+                    DuplicateCandidate(
+                        note_id=candidate.note_id,
+                        guid=candidate.guid,
+                        deck_id=candidate.deck_id,
+                        fields=candidate.fields,
+                        created_at=candidate.created_at,
+                        card_count=len(candidate.importance_tiers),
+                        tags=candidate.tags,
+                    )
+                    for candidate in candidates
+                ),
+                field=field,
+                preview_field=preview_field,
+                max_groups=max_groups,
+                max_members=max_members,
             )
 
     def list_note_guid_index(self, user_id: UserId) -> tuple[NoteGuidEntry, ...]:

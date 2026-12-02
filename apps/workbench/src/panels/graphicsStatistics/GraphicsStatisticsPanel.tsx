@@ -125,7 +125,7 @@ function percent(value: number | null): string {
 }
 
 function percentValue(value: number): string {
-  return `${value.toFixed(2)}%`;
+  return `${value.toFixed(1)}%`;
 }
 
 function minutes(ms: number): string {
@@ -1344,12 +1344,6 @@ function CardCountsCard({ report }: { report: Report }) {
       id="card-counts"
       title="Card Counts"
       description="Composition of the current card collection."
-      footer={
-        <>
-          <span>Total</span>
-          <span>{number(denominator)}</span>
-        </>
-      }
       controls={
         <CheckBox
           label="Separate suspended/buried cards"
@@ -1367,13 +1361,33 @@ function CardCountsCard({ report }: { report: Report }) {
             color: slice.color,
           }))}
         />
-        <ChartLegend
-          items={slices.map((slice) => ({
-            label: slice.label,
-            color: slice.color,
-            value: `${number(slice.count)}   ${slice.percentage}`,
-          }))}
-        />
+        <table className={styles.countTable} aria-label="Card counts by state">
+          <tbody>
+            {slices.map((slice) => (
+              <tr key={slice.key}>
+                <th scope="row">
+                  <span className={styles.countLabel}>
+                    <span
+                      className={styles.countSwatch}
+                      style={{ background: slice.color }}
+                      aria-hidden="true"
+                    />
+                    {slice.label}
+                  </span>
+                </th>
+                <td>{number(slice.count)}</td>
+                <td>{slice.percentage}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">Total</th>
+              <td>{number(denominator)}</td>
+              <td>{percentValue(100)}</td>
+            </tr>
+          </tfoot>
+        </table>
       </div>
     </GraphCard>
   );

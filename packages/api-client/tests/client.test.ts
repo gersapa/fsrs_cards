@@ -288,6 +288,43 @@ describe("createFsrsCardsClient", () => {
     );
   });
 
+  it("scans the card browser for duplicate notes", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          scanned: 0,
+          group_count: 0,
+          duplicate_note_count: 0,
+          truncated: false,
+          groups: [],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const scan = await client.findBrowserDuplicates({
+      noteTypeId: "type-1",
+      field: "question_id",
+      limit: 20,
+      memberLimit: 5,
+    });
+
+    const params = new URLSearchParams({
+      note_type_id: "type-1",
+      field: "question_id",
+      limit: "20",
+      member_limit: "5",
+    });
+    expect(scan.group_count).toBe(0);
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/v1/browser/duplicates?${params.toString()}`,
+      expect.objectContaining({ headers: { Accept: "application/json" } }),
+    );
+  });
+
   it("requests case-sensitive browser matching when asked", async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
       new Response(

@@ -63,3 +63,12 @@
   opacity: 0.45;
   cursor: default;
 }
+
+/* The focused action is the one Enter presses; keep it visible after a
+   programmatic focus too (for example when a context menu closes). */
+.button:focus,
+.primary:focus,
+.danger:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}

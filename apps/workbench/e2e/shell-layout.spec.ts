@@ -146,6 +146,30 @@ test("the editor closes to the previous pane and warns about unsaved work", asyn
   await expect(page.getByTestId("notes-panel")).toHaveCount(0);
 });
 
+test("a saved note closes without a warning when the tag only differed in case", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await notes.getByLabel("Note deck").selectOption({ label: "Default" });
+  await notes.getByRole("textbox", { name: /front/i }).fill("tag case front");
+  await notes.getByRole("textbox", { name: /back/i }).fill("tag case back");
+  // The backend stores tags lowercased, so this typed case must not leave the
+  // editor looking dirty after a successful save.
+  await notes.getByRole("textbox", { name: "Tags" }).fill("Microbiology");
+  await notes.getByRole("button", { name: "Save", exact: true }).click();
+  // Wait for the create request to finish (edit-only actions appear) so Close
+  // runs against the saved note rather than the in-flight draft.
+  await expect(notes.getByRole("button", { name: "Delete note" })).toBeVisible();
+
+  await notes.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Close without saving" }),
+  ).toHaveCount(0);
+  await expect(page.getByTestId("welcome-panel")).toBeVisible();
+});
+
 test("the activity bar's add button prefills the deck from the current pane", async ({
   page,
   request,

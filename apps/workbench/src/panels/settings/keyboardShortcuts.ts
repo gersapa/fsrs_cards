@@ -53,9 +53,35 @@ export function buildKeyboardShortcuts(
         { action: "Focus mode", keys: "F" },
         { action: "Theater mode", keys: "T" },
         {
+          action: "Older graded card",
+          keys: "←",
+          note: "read-only comparison on both sides of the card",
+        },
+        {
+          action: "Newer graded card or return to current",
+          keys: "→",
+        },
+        {
+          action: "Flip past card side",
+          keys: "Space / Enter",
+          note: "while comparing an earlier card",
+        },
+        {
           action: "Review navigation",
           keys: "Escape",
-          note: "answer → question → summary; leaves Focus/Theater from the summary",
+          note: "past card → current; answer → question → summary; leaves Focus/Theater from the summary",
+        },
+      ],
+    },
+    {
+      id: "overview",
+      title: "Overview",
+      description: "Keys that work while the Overview pane is active.",
+      entries: [
+        {
+          action: "Study Now",
+          keys: "Space / Enter",
+          note: "when the Overview pane is active",
         },
       ],
     },

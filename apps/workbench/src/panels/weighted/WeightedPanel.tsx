@@ -7,6 +7,7 @@ import type {
 import { useEffect, useMemo, useState } from "react";
 
 import { HelpButton } from "../../shell/HelpButton";
+import { NumberInput } from "../../shell/NumberInput";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import styles from "./WeightedPanel.module.css";
@@ -212,11 +213,11 @@ export function WeightedPanel({ instance }: PanelProps) {
       <div className={styles.row}>
         <label>
           Target cards
-          <input
-            type="number"
+          <NumberInput
             min={1}
             value={target}
-            onChange={(event) => setTarget(Number(event.target.value))}
+            fallback={20}
+            onChange={(value) => setTarget(value)}
           />
         </label>
         <label>
@@ -261,21 +262,21 @@ export function WeightedPanel({ instance }: PanelProps) {
         </label>
         <label>
           Exploration %
-          <input
-            type="number"
+          <NumberInput
             min={0}
             max={100}
             value={explorationPercent}
-            onChange={(event) => setExplorationPercent(Number(event.target.value))}
+            fallback={10}
+            onChange={(value) => setExplorationPercent(value)}
           />
         </label>
         <label>
           Ahead horizon (days)
-          <input
-            type="number"
+          <NumberInput
             min={1}
             value={aheadHorizon}
-            onChange={(event) => setAheadHorizon(Number(event.target.value))}
+            fallback={1}
+            onChange={(value) => setAheadHorizon(value)}
           />
         </label>
         <label>
@@ -322,17 +323,15 @@ export function WeightedPanel({ instance }: PanelProps) {
                 </td>
                 <td>{deck.name}</td>
                 <td>
-                  <input
-                    type="number"
+                  <NumberInput
                     aria-label={`Weight ${deck.name}`}
                     min={0}
                     max={100}
                     step={0.1}
                     disabled={value === undefined}
                     value={value ?? 100}
-                    onChange={(event) =>
-                      setWeight(deck.deck_id, Number(event.target.value))
-                    }
+                    fallback={100}
+                    onChange={(weight) => setWeight(deck.deck_id, weight)}
                   />
                 </td>
               </tr>

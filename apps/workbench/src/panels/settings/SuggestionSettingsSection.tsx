@@ -2,6 +2,7 @@ import type { SettingsOut } from "@fsrs-cards/api-client";
 import { useState } from "react";
 
 import { HelpButton } from "../../shell/HelpButton";
+import { NumberInput } from "../../shell/NumberInput";
 import { useServices } from "../../shell/PanelServicesContext";
 import styles from "./SettingsPanel.module.css";
 import {
@@ -14,6 +15,7 @@ import {
   MIN_DECKS,
   MIN_PERCENT,
   MIN_TAGS,
+  SUGGESTION_DEFAULTS,
   type SuggestionSettingsDraft,
 } from "./suggestionSettings";
 
@@ -83,58 +85,50 @@ export function SuggestionSettingsSection({
       <div className={styles.row}>
         <label>
           Maximum tag suggestions
-          <input
-            type="number"
+          <NumberInput
             min={MIN_TAGS}
             max={MAX_TAGS}
             step={1}
             value={draft.maxTags}
             data-testid="suggestion-max-tags"
-            onChange={(event) =>
-              update("maxTags", Number(event.target.value))
-            }
+            fallback={SUGGESTION_DEFAULTS.max_tags}
+            onChange={(value) => update("maxTags", value)}
           />
         </label>
         <label>
           Tag minimum similarity (%)
-          <input
-            type="number"
+          <NumberInput
             min={MIN_PERCENT}
             max={MAX_PERCENT}
             step={1}
             value={draft.tagMinPercent}
             data-testid="suggestion-tag-min"
-            onChange={(event) =>
-              update("tagMinPercent", Number(event.target.value))
-            }
+            fallback={Math.round(SUGGESTION_DEFAULTS.tag_min_similarity * 100)}
+            onChange={(value) => update("tagMinPercent", value)}
           />
         </label>
         <label>
           Maximum deck suggestions
-          <input
-            type="number"
+          <NumberInput
             min={MIN_DECKS}
             max={MAX_DECKS}
             step={1}
             value={draft.maxDecks}
             data-testid="suggestion-max-decks"
-            onChange={(event) =>
-              update("maxDecks", Number(event.target.value))
-            }
+            fallback={SUGGESTION_DEFAULTS.max_decks}
+            onChange={(value) => update("maxDecks", value)}
           />
         </label>
         <label>
           Deck minimum similarity (%)
-          <input
-            type="number"
+          <NumberInput
             min={MIN_PERCENT}
             max={MAX_PERCENT}
             step={1}
             value={draft.deckMinPercent}
             data-testid="suggestion-deck-min"
-            onChange={(event) =>
-              update("deckMinPercent", Number(event.target.value))
-            }
+            fallback={Math.round(SUGGESTION_DEFAULTS.deck_min_similarity * 100)}
+            onChange={(value) => update("deckMinPercent", value)}
           />
         </label>
       </div>

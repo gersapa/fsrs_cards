@@ -15,6 +15,7 @@ import {
   type SchedulingToolsPreferences,
 } from "../../shell/schedulingToolsPreferences";
 import styles from "./SettingsPanel.module.css";
+import { NumberInput } from "../../shell/NumberInput";
 
 export function SchedulingToolsSettingsSection() {
   const [prefs, setPrefs] = useState<SchedulingToolsPreferences>(loadSchedulingTools);
@@ -81,15 +82,15 @@ export function SchedulingToolsSettingsSection() {
         </div>
         <label className={styles.threshold}>
           Recent days
-          <input
-            type="number"
+          <NumberInput
             min={1}
             max={365}
             value={prefs.recentDays}
-            onChange={(event) =>
+            fallback={DEFAULT_SCHEDULING_TOOLS.recentDays}
+            onChange={(value) =>
               update((current) => ({
                 ...current,
-                recentDays: Number(event.target.value),
+                recentDays: value,
               }))
             }
             disabled={!prefs.scopes.recent}

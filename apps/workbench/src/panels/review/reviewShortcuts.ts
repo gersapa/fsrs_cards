@@ -48,3 +48,70 @@ export function resolveReviewBuryShortcut(
   }
   return input.target?.closest(KEEPS_KEY) == null;
 }
+
+export type ReviewHistoryShortcut = "older" | "newer";
+
+export interface ReviewHistoryShortcutInput {
+  key: string;
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  repeat?: boolean;
+  isComposing?: boolean;
+  altGraph?: boolean;
+  target?: Element | null;
+  /** An earlier graded card is on screen. */
+  peeking: boolean;
+  /** The live card's answer side is showing. */
+  revealed: boolean;
+  /** A grade is waiting on the Next card pause. */
+  paused: boolean;
+  ratingKeys: Record<number, string>;
+}
+
+/**
+ * ArrowLeft walks older and ArrowRight walks newer; right from the newest past
+ * card returns to the live card. An arrow configured as a rating key keeps its
+ * rating meaning on the live answer side, mirroring the E/F/T precedence.
+ */
+export function resolveReviewHistoryShortcut(
+  input: ReviewHistoryShortcutInput,
+): ReviewHistoryShortcut | null {
+  if (input.repeat || input.isComposing || input.altGraph) {
+    return null;
+  }
+  if (
+    input.altKey ||
+    input.ctrlKey ||
+    input.metaKey ||
+    input.shiftKey
+  ) {
+    return null;
+  }
+  const direction: ReviewHistoryShortcut | null =
+    input.key === "ArrowLeft"
+      ? "older"
+      : input.key === "ArrowRight"
+        ? "newer"
+        : null;
+  if (direction === null) {
+    return null;
+  }
+  if (input.target?.closest(KEEPS_KEY) != null) {
+    return null;
+  }
+  if (direction === "newer" && !input.peeking) {
+    return null;
+  }
+  if (!input.peeking && input.revealed && !input.paused) {
+    const key = input.key.toLowerCase();
+    const taken = [1, 2, 3, 4].some(
+      (rating) => (input.ratingKeys[rating] ?? "").toLowerCase() === key,
+    );
+    if (taken) {
+      return null;
+    }
+  }
+  return direction;
+}

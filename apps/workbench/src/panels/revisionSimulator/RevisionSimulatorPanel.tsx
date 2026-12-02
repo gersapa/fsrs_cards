@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ChartLegend, LineChart, type LineSeries } from "../../charts/charts";
 import { HelpButton } from "../../shell/HelpButton";
+import { NumberInput } from "../../shell/NumberInput";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import {
@@ -97,40 +98,64 @@ function Section({
   );
 }
 
-function NumberField({
-  label,
-  value,
-  onChange,
-  min,
-  max,
-  step,
-  disabled,
-  placeholder,
-}: {
-  label: string;
-  value: number | null;
-  onChange: (value: number | null) => void;
-  min?: number;
-  max?: number;
-  step?: number | "any";
-  disabled?: boolean;
-  placeholder?: string;
-}) {
+function numericDefault(value: number | "immediate"): number {
+  return typeof value === "number" ? value : 0;
+}
+
+type NumberFieldProps =
+  | {
+      label: string;
+      value: number;
+      fallback: number;
+      allowBlank?: false;
+      onChange: (value: number) => void;
+      min?: number;
+      max?: number;
+      step?: number | "any";
+      disabled?: boolean;
+      placeholder?: string;
+    }
+  | {
+      label: string;
+      value: number | null;
+      allowBlank: true;
+      fallback?: never;
+      onChange: (value: number | null) => void;
+      min?: number;
+      max?: number;
+      step?: number | "any";
+      disabled?: boolean;
+      placeholder?: string;
+    };
+
+function NumberField(props: NumberFieldProps) {
+  const { label, min, max, step, disabled, placeholder } = props;
   return (
     <label>
       <span>{label}</span>
-      <input
-        type="number"
-        value={value ?? ""}
-        min={min}
-        max={max}
-        step={step ?? 1}
-        disabled={disabled}
-        placeholder={placeholder}
-        onChange={(event) =>
-          onChange(event.target.value === "" ? null : Number(event.target.value))
-        }
-      />
+      {props.allowBlank ? (
+        <NumberInput
+          value={props.value}
+          allowBlank
+          onChange={props.onChange}
+          min={min}
+          max={max}
+          step={step ?? 1}
+          disabled={disabled}
+          placeholder={placeholder}
+        />
+      ) : (
+        <NumberInput
+          value={props.value}
+          fallback={props.fallback}
+          onChange={props.onChange}
+          min={min}
+          max={max}
+          step={step ?? 1}
+          disabled={disabled}
+          placeholder={placeholder}
+        />
+      )}
     </label>
   );
 }
@@ -628,6 +653,7 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
     );
   }
 
+  const base = defaultForm(defaults, source);
   const reversePoints = reverse ? reverse.searches.flatMap((search) => search.points) : [];
   const selectedPoint = reversePoints[reversePoint] ?? null;
   const selectedForecast = selectedPoint?.forecasts[reverseAttendance] ?? null;
@@ -706,10 +732,10 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                 <NumberField
                   label="Total collection cards (studied + unseen)"
                   value={form.collection_size}
+                  fallback={base.collection_size}
                   min={1}
                   max={200000}
-                  onChange={(value) => {
-                    const size = value ?? 0;
+                  onChange={(size) => {
                     setForm((current) =>
                       current
                         ? redistributeTiers(
@@ -767,41 +793,47 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
               <NumberField
                 label="Revision days"
                 value={form.days}
+                fallback={base.days}
                 min={1}
                 max={365}
-                onChange={(value) => update("days", value ?? 1)}
+                onChange={(value) => update("days", value)}
               />
               <NumberField
                 label="Attempts per day (blank = no cap)"
                 value={form.cap}
+                allowBlank
                 min={0}
                 onChange={(value) => update("cap", value)}
               />
               <NumberField
                 label="Total attempt cap · 0 = none"
                 value={form.total}
+                fallback={base.total}
                 min={0}
-                onChange={(value) => update("total", value ?? 0)}
+                onChange={(value) => update("total", value)}
               />
               <NumberField
                 label="Minutes per day · 0 = none"
                 value={form.minutes}
+                fallback={base.minutes}
                 min={0}
-                onChange={(value) => update("minutes", value ?? 0)}
+                onChange={(value) => update("minutes", value)}
               />
               <NumberField
                 label="Seconds per rating"
                 value={form.duration}
+                fallback={base.duration}
                 min={1}
                 max={300}
-                onChange={(value) => update("duration", value ?? 12)}
+                onChange={(value) => update("duration", value)}
               />
               <NumberField
                 label="Final blackout days"
                 value={form.blackout}
+                fallback={base.blackout}
                 min={0}
                 max={form.days}
-                onChange={(value) => update("blackout", value ?? 0)}
+                onChange={(value) => update("blackout", value)}
               />
               <CheckField
                 label="Skip Sundays"
@@ -852,15 +884,17 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                 <NumberField
                   label="Daily new-card limit"
                   value={form.new_cap}
+                  fallback={base.new_cap}
                   min={0}
-                  onChange={(value) => update("new_cap", value ?? 0)}
+                  onChange={(value) => update("new_cap", value)}
                 />
               ) : null}
               <NumberField
                 label="New cards per day for regular FSRS"
                 value={form.regular_new}
+                fallback={base.regular_new}
                 min={0}
-                onChange={(value) => update("regular_new", value ?? 0)}
+                onChange={(value) => update("regular_new", value)}
               />
               <SelectField
                 label="Protection timing"
@@ -889,9 +923,10 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                 <NumberField
                   label="Protection quota (%)"
                   value={form.reserve}
+                  fallback={base.reserve}
                   min={0}
                   max={100}
-                  onChange={(value) => update("reserve", value ?? 100)}
+                  onChange={(value) => update("reserve", value)}
                 />
               )}
               {tab === "forward"
@@ -927,17 +962,19 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                 <NumberField
                   label="Extra missed study days"
                   value={form.missed}
+                  fallback={base.missed}
                   min={0}
                   max={90}
-                  onChange={(value) => update("missed", value ?? 0)}
+                  onChange={(value) => update("missed", value)}
                 />
               ) : (
                 <NumberField
                   label="Extra missed study days (%)"
                   value={form.missed_percent}
+                  fallback={base.missed_percent}
                   min={0}
                   max={100}
-                  onChange={(value) => update("missed_percent", value ?? 0)}
+                  onChange={(value) => update("missed_percent", value)}
                 />
               )}
               <SelectField
@@ -953,16 +990,18 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
               <NumberField
                 label="Paired simulations per case"
                 value={form.rollouts}
+                fallback={base.rollouts}
                 min={1}
                 max={20}
-                onChange={(value) => update("rollouts", value ?? 1)}
+                onChange={(value) => update("rollouts", value)}
               />
               <NumberField
                 label="Joint pass threshold (%)"
                 value={form.required_success}
+                fallback={base.required_success}
                 min={1}
                 max={100}
-                onChange={(value) => update("required_success", value ?? 100)}
+                onChange={(value) => update("required_success", value)}
               />
               <SelectField
                 label="Adaptive scoring workers"
@@ -977,8 +1016,9 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
               <NumberField
                 label="Random seed"
                 value={form.seed}
+                fallback={base.seed}
                 min={0}
-                onChange={(value) => update("seed", value ?? 0)}
+                onChange={(value) => update("seed", value)}
               />
             </Section>
 
@@ -990,8 +1030,9 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                     ? 0
                     : form.vital_relearning_after
                 }
+                fallback={numericDefault(base.vital_relearning_after)}
                 min={0}
-                onChange={(value) => update("vital_relearning_after", value ?? 0)}
+                onChange={(value) => update("vital_relearning_after", value)}
               />
               <NumberField
                 label="High-Yield attempts before reassessment (0 = off)"
@@ -1000,8 +1041,9 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                     ? 0
                     : form.high_yield_relearning_after
                 }
+                fallback={numericDefault(base.high_yield_relearning_after)}
                 min={0}
-                onChange={(value) => update("high_yield_relearning_after", value ?? 0)}
+                onChange={(value) => update("high_yield_relearning_after", value)}
               />
               <NumberField
                 label="Testable attempts before reassessment (0 = off)"
@@ -1010,9 +1052,10 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                     ? 0
                     : form.testable_relearning_after
                 }
+                fallback={numericDefault(base.testable_relearning_after)}
                 min={0}
                 disabled={form.mode === "protect_ab"}
-                onChange={(value) => update("testable_relearning_after", value ?? 0)}
+                onChange={(value) => update("testable_relearning_after", value)}
               />
               <p className={styles.hint}>
                 Reassessment applies to fully optimized plans. Vital and High-Yield
@@ -1025,10 +1068,11 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
               <NumberField
                 label="FSRS scheduling target (%)"
                 value={form.retention}
+                fallback={base.retention}
                 min={0}
                 max={100}
                 step={0.1}
-                onChange={(value) => update("retention", value ?? 0)}
+                onChange={(value) => update("retention", value)}
               />
               {tab === "forward" ? (
                 <TextField
@@ -1062,16 +1106,18 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                   <NumberField
                     label="Mock deck 1 relative weight"
                     value={form.branch_one}
+                    fallback={base.branch_one}
                     min={0}
                     max={100}
-                    onChange={(value) => update("branch_one", value ?? 0)}
+                    onChange={(value) => update("branch_one", value)}
                   />
                   <NumberField
                     label="Mock deck 2 relative weight"
                     value={form.branch_two}
+                    fallback={base.branch_two}
                     min={0}
                     max={100}
-                    onChange={(value) => update("branch_two", value ?? 0)}
+                    onChange={(value) => update("branch_two", value)}
                   />
                 </>
               ) : (
@@ -1087,22 +1133,25 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                 <NumberField
                   label="Already in study (cards)"
                   value={tier.size}
+                  fallback={base.tiers[index]?.size ?? 0}
                   min={0}
                   max={200000}
                   disabled={profileMode}
-                  onChange={(value) => updateTier(index, "size", value ?? 0)}
+                  onChange={(value) => updateTier(index, "size", value)}
                 />
                 <NumberField
                   label="Unseen at start (cards)"
                   value={tier.unseen_count}
+                  fallback={base.tiers[index]?.unseen_count ?? 0}
                   min={0}
                   max={200000}
                   disabled={profileMode}
-                  onChange={(value) => updateTier(index, "unseen_count", value ?? 0)}
+                  onChange={(value) => updateTier(index, "unseen_count", value)}
                 />
                 <NumberField
                   label="Recall target (%)"
                   value={tier.floor}
+                  allowBlank
                   min={0}
                   max={100}
                   onChange={(value) => updateTier(index, "floor", value)}
@@ -1117,38 +1166,43 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                 <NumberField
                   label="Importance weight"
                   value={tier.weight}
+                  fallback={base.tiers[index]?.weight ?? 1}
                   min={0.000001}
                   step="any"
-                  onChange={(value) => updateTier(index, "weight", value ?? 1)}
+                  onChange={(value) => updateTier(index, "weight", value)}
                 />
                 <NumberField
                   label="Typical stability (days)"
                   value={tier.stability}
+                  fallback={base.tiers[index]?.stability ?? 100}
                   min={0}
                   step={0.1}
                   disabled={profileMode}
-                  onChange={(value) => updateTier(index, "stability", value ?? 0)}
+                  onChange={(value) => updateTier(index, "stability", value)}
                 />
                 <NumberField
                   label="Typical difficulty"
                   value={tier.difficulty}
+                  fallback={base.tiers[index]?.difficulty ?? 5}
                   min={1}
                   max={10}
                   step={0.1}
                   disabled={profileMode}
-                  onChange={(value) => updateTier(index, "difficulty", value ?? 5)}
+                  onChange={(value) => updateTier(index, "difficulty", value)}
                 />
                 <NumberField
                   label="Required recalls from new cards"
                   value={tier.new_goal}
+                  fallback={base.tiers[index]?.new_goal ?? 0}
                   min={0}
-                  onChange={(value) => updateTier(index, "new_goal", value ?? 0)}
+                  onChange={(value) => updateTier(index, "new_goal", value)}
                 />
                 <NumberField
                   label="Required recalls across full tier"
                   value={tier.coverage}
+                  fallback={base.tiers[index]?.coverage ?? 0}
                   min={0}
-                  onChange={(value) => updateTier(index, "coverage", value ?? 0)}
+                  onChange={(value) => updateTier(index, "coverage", value)}
                 />
                 <CheckField
                   label="Allow new card starts in this tier"
@@ -1203,14 +1257,16 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                         <NumberField
                           label="First daily cap"
                           value={form.reverse.workload_min}
+                          fallback={base.reverse.workload_min}
                           min={0}
-                          onChange={(value) => updateReverse("workload_min", value ?? 0)}
+                          onChange={(value) => updateReverse("workload_min", value)}
                         />
                         <NumberField
                           label="Last daily cap"
                           value={form.reverse.workload_max}
+                          fallback={base.reverse.workload_max}
                           min={0}
-                          onChange={(value) => updateReverse("workload_max", value ?? 200)}
+                          onChange={(value) => updateReverse("workload_max", value)}
                         />
                       </>
                     ) : null}
@@ -1245,17 +1301,19 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                           <NumberField
                             label="Latest start (days before exam)"
                             value={form.reverse.start_min}
+                            fallback={base.reverse.start_min}
                             min={1}
                             max={365}
-                            onChange={(value) => updateReverse("start_min", value ?? 1)}
+                            onChange={(value) => updateReverse("start_min", value)}
                           />
                         ) : null}
                         <NumberField
                           label="Earliest start (days before exam)"
                           value={form.reverse.start_max}
+                          fallback={base.reverse.start_max}
                           min={1}
                           max={365}
-                          onChange={(value) => updateReverse("start_max", value ?? 30)}
+                          onChange={(value) => updateReverse("start_max", value)}
                         />
                       </>
                     )}
@@ -1305,15 +1363,17 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                         <NumberField
                           label="Daily revision cap (attempts)"
                           value={form.reverse.frontier_cap}
+                          fallback={base.reverse.frontier_cap}
                           min={0}
-                          onChange={(value) => updateReverse("frontier_cap", value ?? 0)}
+                          onChange={(value) => updateReverse("frontier_cap", value)}
                         />
                         <NumberField
                           label="Earliest start (days before exam)"
                           value={form.reverse.start_max}
+                          fallback={base.reverse.start_max}
                           min={1}
                           max={365}
-                          onChange={(value) => updateReverse("start_max", value ?? 30)}
+                          onChange={(value) => updateReverse("start_max", value)}
                         />
                       </>
                     ) : null}
@@ -1382,14 +1442,16 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                         <NumberField
                           label="First daily new-card limit"
                           value={form.reverse.intake_min}
+                          fallback={base.reverse.intake_min}
                           min={0}
-                          onChange={(value) => updateReverse("intake_min", value ?? 0)}
+                          onChange={(value) => updateReverse("intake_min", value)}
                         />
                         <NumberField
                           label="Last daily new-card limit"
                           value={form.reverse.intake_max}
+                          fallback={base.reverse.intake_max}
                           min={0}
-                          onChange={(value) => updateReverse("intake_max", value ?? 50)}
+                          onChange={(value) => updateReverse("intake_max", value)}
                         />
                       </>
                     ) : null}
@@ -1404,6 +1466,9 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
               </Section>
             ) : null}
 
+            <p className={styles.hint}>
+              Clearing a number and leaving the field restores its default.
+            </p>
             <div className={styles.actions}>
               <button type="submit" className={styles.primary} disabled={running}>
                 {tab === "forward" ? "Run simulation" : "Run backward search"}

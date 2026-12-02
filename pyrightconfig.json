@@ -1,0 +1,9 @@
+{
+  "include": ["apps/api/src", "apps/api/tests", "apps/api/migrations"],
+  "exclude": ["**/__pycache__", "**/.venv", "**/node_modules", "**/dist"],
+  "venvPath": "apps/api",
+  "venv": ".venv",
+  "pythonVersion": "3.11",
+  "typeCheckingMode": "basic",
+  "useLibraryCodeForTypes": true
+}

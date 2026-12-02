@@ -133,6 +133,24 @@ returns to the summary, just as **Next card** does; the grade stays written.
 After the last card it opens the end summary instead. Escape on the summary
 does nothing. Menus, dialogs, and floating windows consume Escape first.
 
+## Comparing earlier cards
+
+The `‹` and `›` buttons in the Review header, or the **Left** and **Right** arrow
+keys, step through cards you have already graded in this review run. **Left** opens
+the most recent answered card and moves older; **Right** moves newer and returns to
+the card you are currently reviewing. The oldest card stops there.
+
+A past card is read-only. It opens on its answer side and shows the rating it
+received, with its own **Front** and **Back** buttons; **Space** or **Enter** flips
+the side while a button or text field does not have focus. You cannot rate, bury,
+edit, or otherwise act on a past card, so comparing does not add a review, change
+scheduling, or affect the FSRS evaluation. **Escape** returns to the current card.
+
+Time spent comparing is not counted in the current card's answer time, and the
+question and answer auto-advance timers wait until you return. The trail covers only
+this run, holds the newest 50 cards, and clears when the review scope, ad-hoc mode,
+cram round, or session changes. Undoing a grade removes that card from the trail.
+
 ## Card actions menu
 
 The **⋯** button beside the card opens **Card actions** with four tabs:

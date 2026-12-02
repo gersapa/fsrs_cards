@@ -295,9 +295,16 @@ def mode_desktop(args: argparse.Namespace) -> int:
         "WORKBENCH_API_TARGET": api_origin,
         "WORKBENCH_CACHE_DIR": str(STATE_DIR / "vite-cache" / f"desktop-{port}"),
         "FSRS_DEV_CORS_ORIGIN": origin,
-        "FSRS_CARDS_SPAWN_BACKEND": "0",
         "CARGO_TARGET_DIR": str(target),
     }
+    # Default the dev shell to the launcher's API so a stale bundled backend
+    # cannot serve outdated migrations. An explicit opt-in still lets the shell
+    # launch its own sidecar, which is the only way to exercise desktop profiles
+    # (the shell reports profiles_managed: false for an external backend).
+    if "FSRS_CARDS_SPAWN_BACKEND" not in os.environ:
+        environment["FSRS_CARDS_SPAWN_BACKEND"] = "0"
+    elif os.environ["FSRS_CARDS_SPAWN_BACKEND"] == "1":
+        log("Desktop shell will launch its own bundled backend (profiles available).")
     command = pnpm_cmd(
         "--filter",
         "@fsrs-cards/desktop",

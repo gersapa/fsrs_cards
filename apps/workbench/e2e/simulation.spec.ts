@@ -43,6 +43,31 @@ test("the Simulation panel forecasts workload and refreshes on demand", async ({
   ).toBeHidden({ timeout: 30_000 });
 });
 
+test("the Simulation panel numeric controls can be cleared and restored", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  await seedCard(request, "Numeric controls E2E");
+  await openActivityPanel(page, "Simulation", "Simulation");
+
+  const panel = page.getByTestId("simulation-panel");
+  await panel.getByLabel("Simulation outcomes").selectOption("profile");
+
+  const seed = panel.getByLabel("Simulation seed");
+  await expect(seed).toHaveValue("42");
+  await seed.fill("");
+  await expect(seed).toHaveValue("");
+  await seed.blur();
+  await expect(seed).toHaveValue("42");
+
+  const budget = panel.getByLabel("Daily budget minutes");
+  await expect(budget).toHaveValue("30");
+  await budget.fill("");
+  await budget.blur();
+  await expect(budget).toHaveValue("30");
+});
+
 test("the Simulation panel compares retention against the daily budget", async ({
   page,
   request,

@@ -442,3 +442,22 @@ test("Quick Search shows ten rows, expands, and hands off to the Browser", async
   await expect.poll(() => rendered.count()).toBeGreaterThan(0);
   expect(await rendered.count()).toBeLessThan(26);
 });
+
+test("numeric settings can be cleared and restore their default", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Commands/ }).click();
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await palette.getByRole("textbox").fill("Open Settings panel");
+  await page.keyboard.press("Enter");
+
+  const settings = page.getByTestId("settings-panel");
+  const browserSection = settings.getByTestId("browser-search-settings");
+  const semantic = browserSection.getByLabel("Semantic results (notes)");
+  await expect(semantic).toHaveValue("40");
+  await semantic.fill("");
+  await expect(semantic).toHaveValue("");
+  await semantic.blur();
+  await expect(semantic).toHaveValue("40");
+});

@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
 } from "react";
@@ -65,8 +66,9 @@ function percent(value: number, total: number): string {
   return `${Math.round((value / total) * 100)}%`;
 }
 
-export function OverviewPanel({ instance }: PanelProps) {
+export function OverviewPanel({ instance, active }: PanelProps) {
   const { client, events } = useServices();
+  const panelRef = useRef<HTMLElement | null>(null);
   const [report, setReport] = useState<OverviewStatsOut | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading",
@@ -79,6 +81,7 @@ export function OverviewPanel({ instance }: PanelProps) {
     defaultOverviewTimeRange(),
   );
   const [rangePending, setRangePending] = useState(false);
+  const [focusEpoch, setFocusEpoch] = useState(0);
 
   useEffect(() => {
     return subscribeOverviewScope(() => {
@@ -115,6 +118,13 @@ export function OverviewPanel({ instance }: PanelProps) {
   useEffect(() => {
     void load();
     const offs = [
+      // Clicking a deck, tag, or All decks row re-scopes this panel and moves
+      // the pane's focus into the overview, so Space or Enter can start study
+      // without an extra click. The scope store skips no-op updates, so listen
+      // to the request event rather than the scope subscription.
+      events.on("overview.scopeRequested", () =>
+        setFocusEpoch((value) => value + 1),
+      ),
       events.on("review.submitted", () => void load()),
       events.on("review.undone", () => void load()),
       events.on("session.ended", () => void load()),
@@ -142,49 +152,145 @@ export function OverviewPanel({ instance }: PanelProps) {
     setTimeRange((current) => toggleOverviewTimeRange(current));
   }
 
-  async function studyNow(mode: AdHocReviewMode) {
-    setBusy(true);
-    setActionError(null);
-    try {
-      if (scope.query) {
-        // A query/tag summary reviews ad hoc. No session is created and a
-        // running set is left untouched.
-        const request = {
-          mode,
-          label: scope.label ?? "Filter",
-          scope: {
-            deck_ids: [],
-            include_subdecks: false,
-            tag: null,
-            group_id: null,
-            card_ids: [],
-            include_new: true,
-            query: scope.query,
-          },
-        };
-        setPendingAdHocReview(request);
-        events.emit("review.adHocRequested", request);
+  const studyNow = useCallback(
+    async (mode: AdHocReviewMode) => {
+      setBusy(true);
+      setActionError(null);
+      try {
+        if (scope.query) {
+          // A query/tag summary reviews ad hoc. No session is created and a
+          // running set is left untouched.
+          const request = {
+            mode,
+            label: scope.label ?? "Filter",
+            scope: {
+              deck_ids: [],
+              include_subdecks: false,
+              tag: null,
+              group_id: null,
+              card_ids: [],
+              include_new: true,
+              query: scope.query,
+            },
+          };
+          setPendingAdHocReview(request);
+          events.emit("review.adHocRequested", request);
+          return;
+        }
+        // A deck/all-decks Study Now changes the normal stream scope; a running
+        // set is paused, not abandoned, and stays resumable from Session History.
+        await pauseRunningSet(client, events);
+        events.emit("review.scopeRequested", {
+          deckId: scope.deckId,
+          label:
+            scope.deckId && report ? displayDeckPath(report.title) : "All decks",
+        });
+      } catch (caught) {
+        const message =
+          caught instanceof Error
+            ? caught.message
+            : "Could not open the review.";
+        setActionError(
+          message.includes("empty_session") || message.includes("No cards")
+            ? "No cards match this filter."
+            : message,
+        );
+      } finally {
+        setBusy(false);
+      }
+    },
+    [client, events, scope, report],
+  );
+
+  // Space or Enter starts the same queue as Study Now while the pane is active
+  // and focus is on the overview (or the page body). The capture-phase listener
+  // keeps a visible Review pane's unscoped window listeners from also consuming
+  // the key in a split layout; focused controls keep their own keys.
+  const canStudyNow =
+    active === true &&
+    status === "ready" &&
+    report !== null &&
+    report.counts.total > 0 &&
+    !busy;
+
+  useEffect(() => {
+    if (!canStudyNow) {
+      return;
+    }
+    const root = panelRef.current;
+    const win = root?.ownerDocument.defaultView ?? window;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        (event.key !== " " && event.key !== "Enter") ||
+        event.repeat ||
+        event.isComposing ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.defaultPrevented
+      ) {
         return;
       }
-      // A deck/all-decks Study Now changes the normal stream scope; a running
-      // set is paused, not abandoned, and stays resumable from Session History.
-      await pauseRunningSet(client, events);
-      events.emit("review.scopeRequested", {
-        deckId: scope.deckId,
-        label: scope.deckId && report ? displayDeckPath(report.title) : "All decks",
-      });
-    } catch (caught) {
-      const message =
-        caught instanceof Error ? caught.message : "Could not open the review.";
-      setActionError(
-        message.includes("empty_session") || message.includes("No cards")
-          ? "No cards match this filter."
-          : message,
-      );
-    } finally {
-      setBusy(false);
+      const targetNode = event.target instanceof Node ? event.target : null;
+      if (!root || !targetNode) {
+        return;
+      }
+      const owner = root.ownerDocument;
+      if (
+        !root.contains(targetNode) &&
+        targetNode !== owner.body &&
+        targetNode !== owner.documentElement
+      ) {
+        return;
+      }
+      if (owner.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      const target = targetNode instanceof HTMLElement ? targetNode : null;
+      if (
+        target?.closest(
+          "button, input, textarea, select, audio, video, [contenteditable='true'], [role='dialog'], [role='menu']",
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      void studyNow("standard");
+    };
+    win.addEventListener("keydown", onKeyDown, true);
+    return () => win.removeEventListener("keydown", onKeyDown, true);
+  }, [canStudyNow, studyNow]);
+
+  // Clicking a sidebar row leaves focus on that row even though the shell made
+  // this pane active, so Space would keep activating the row. Put focus on the
+  // overview once it is ready, unless it is already inside the pane (a focused
+  // Add/Study Now button keeps its native key).
+  useEffect(() => {
+    if (!active || status !== "ready") {
+      return;
     }
-  }
+    const root = panelRef.current;
+    if (!root) {
+      return;
+    }
+    const owner = root.ownerDocument;
+    // Never pull focus out of an open modal or a field someone is typing in.
+    if (owner.querySelector('[role="dialog"][aria-modal="true"]')) {
+      return;
+    }
+    const focused = owner.activeElement;
+    if (
+      focused instanceof HTMLElement &&
+      focused.closest("input, textarea, select, [contenteditable='true']")
+    ) {
+      return;
+    }
+    if (focused instanceof Node && root.contains(focused)) {
+      return;
+    }
+    root.focus({ preventScroll: true });
+  }, [active, status, focusEpoch]);
 
   const weeks = useMemo(() => {
     if (!report) {
@@ -287,9 +393,11 @@ export function OverviewPanel({ instance }: PanelProps) {
 
   return (
     <section
+      ref={panelRef}
       className={styles.panel}
       style={panelStyle}
       data-testid="overview-panel"
+      tabIndex={-1}
     >
       <div className={styles.panelHeader}>
         <div className={styles.headerLeft}>

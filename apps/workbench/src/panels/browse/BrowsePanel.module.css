@@ -1473,6 +1473,14 @@
   justify-content: flex-end;
 }
 
+/* The selected action is the one Enter presses; keep it visible even when the
+   focus was placed programmatically (for example as a drag ends). */
+.modalActions .searchButton:focus,
+.modalActions .textButton:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
 .infoList {
   display: grid;
   gap: 3px;

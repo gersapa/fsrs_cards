@@ -318,6 +318,9 @@ test("Settings lists the active keys and classified placeholders", async ({
   await expect(
     pane.getByTestId("shortcut-group-review").getByText("Review navigation"),
   ).toBeVisible();
+  await expect(
+    pane.getByTestId("shortcut-group-overview").getByText("Study Now"),
+  ).toBeVisible();
   const card = pane.getByTestId("shortcut-group-card");
   await expect(card.getByText("Delete card")).toBeVisible();
   await expect(card.getByText("Not assigned").first()).toBeVisible();

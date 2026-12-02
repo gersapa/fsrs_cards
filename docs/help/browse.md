@@ -28,7 +28,7 @@ right-click menu also stays in that window.
   pane, cards/notes mode (soon), full screen (soon), zoom (soon).
 - **Notes** — add, edit, edit in the Notes panel, copy, add/remove tags, mark, suspend or
   bury the note, change note type, manage note types, clear unused tags (soon), export,
-  find duplicates (soon), find & replace (soon), delete.
+  find duplicates, find & replace (soon), delete.
 - **Cards** — review the set now, change deck, reschedule, reset (forget), grade now
   (soon), reposition (soon), suspend, bury, flag, importance, retention, card info.
 - **Go** — find, sidebar filter, card list, first/previous/next/last card, quick search.
@@ -616,6 +616,21 @@ that drops out and later comes back — a round-trip conversion, or a template w
 conditional starts generating its card again — also restores its previous scheduling. This
 is the fastest way to move a whole imported set from a duplicate type (such as “Uworld
 Qbank (imported 2)”) to the type you want.
+
+**Find Duplicates…** scans notes already in the collection for the same value in one
+field. Choose a note type (it starts on the focused row's type) and a field (it starts on
+the type's first field, such as `question_id` for Uworld Qbank). Values match after
+Unicode normalization, whitespace collapse, and case folding; empty values are ignored.
+Pick a field that should be unique per note — a shared field such as `source` groups the
+whole type.
+
+The result lists each duplicate value with its notes. The oldest note is marked **Keep**
+and is never checked; the other copies are checked for the Recycle Bin. Click a row's
+radio to keep that copy instead, use the checkboxes for individual copies, and **All /
+None** for a group. **Move selected to Recycle Bin…** opens the usual delete confirmation
+for exactly those notes. There is no automatic deletion and no merge of fields or review
+history. Soft-deleted notes are excluded from the scan; suspended notes are included. A
+long result says when only the first groups or per-group notes are shown.
 
 The card editor below or beside the table edits the first selected card's note, including
 its fields, tags, preview, type, deck, retention, and importance.

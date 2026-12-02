@@ -7,7 +7,12 @@
 
 import { describe, expect, it } from "vitest";
 
-import { formatTagList, parseTagList } from "../src/tags/tagList";
+import {
+  canonicalTagList,
+  formatTagList,
+  parseTagList,
+  sameTagList,
+} from "../src/tags/tagList";
 
 describe("parseTagList", () => {
   it.each([
@@ -56,5 +61,30 @@ describe("formatTagList", () => {
     ["a|b", "c\td"],
   ])("round-trips %j", (...tags) => {
     expect(parseTagList(formatTagList(tags))).toEqual(tags);
+  });
+});
+
+describe("canonicalTagList", () => {
+  it("lowercases, trims, dedupes, and sorts like the backend", () => {
+    expect(canonicalTagList([" Microbiology ", "boards", "BOARDS"])).toEqual([
+      "boards",
+      "microbiology",
+    ]);
+  });
+
+  it("normalizes to NFC", () => {
+    expect(canonicalTagList(["é"])).toEqual(["é"]);
+  });
+});
+
+describe("sameTagList", () => {
+  it.each([
+    [["Microbiology"], ["microbiology"], true],
+    [["a", "b"], ["b", "a"], true],
+    [["a", "a"], ["a"], true],
+    [["a"], ["b"], false],
+    [["a", "b"], ["a"], false],
+  ])("compares %j with %j as %s", (left, right, expected) => {
+    expect(sameTagList(left, right)).toBe(expected);
   });
 });

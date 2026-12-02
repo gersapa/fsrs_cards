@@ -1,6 +1,8 @@
+import { useRef } from "react";
 import { createPortal } from "react-dom";
 
 import { portalTargetOf } from "../../shell/portalTarget";
+import { useFocusTrap } from "../../shell/useFocusTrap";
 import styles from "./MediaPanel.module.css";
 
 export interface MediaConfirmation {
@@ -31,6 +33,10 @@ export function MediaConfirmDialog({
 }: MediaConfirmDialogProps) {
   const titleId = `${testIdPrefix}-title`;
   const messageId = `${testIdPrefix}-message`;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, busy ? undefined : onCancel, {
+    arrowNavigation: true,
+  });
   return createPortal(
     <div
       className={styles.dialogBackdrop}
@@ -40,14 +46,9 @@ export function MediaConfirmDialog({
           onCancel();
         }
       }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && !busy) {
-          event.stopPropagation();
-          onCancel();
-        }
-      }}
     >
       <div
+        ref={dialogRef}
         className={styles.dialog}
         role="dialog"
         aria-modal="true"

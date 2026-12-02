@@ -62,6 +62,7 @@ import {
 import { ConfirmDialog } from "../../shell/ConfirmDialog";
 import { ExportMenu, type ExportFormat } from "../../shell/ExportMenu";
 import { RescheduleDialog } from "../../shell/reschedule/RescheduleDialog";
+import { useFocusTrap } from "../../shell/useFocusTrap";
 import { SearchFields } from "../../shell/SearchFields";
 import type {
   RescheduleCard,
@@ -114,6 +115,7 @@ import {
   type BrowseColumnKey,
 } from "./browseUtils";
 import { BrowseCardInfoDialog } from "./BrowseCardInfoDialog";
+import { FindDuplicatesDialog } from "./FindDuplicatesDialog";
 import {
   BrowseColumnMenu,
   type AvailableField,
@@ -391,6 +393,72 @@ interface PendingDrop {
   hint?: string;
   confirmLabel: string;
   run: () => Promise<void>;
+}
+
+/**
+ * The drag/drop confirmation is a message box: while it is open, the arrow
+ * keys select an action and Enter presses it, like a native dialog.
+ */
+function DragConfirmDialog({
+  pendingDrop,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  pendingDrop: PendingDrop;
+  busy: boolean;
+  onCancel(): void;
+  onConfirm(): void;
+}) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, busy ? undefined : onCancel, {
+    arrowNavigation: true,
+  });
+  return (
+    <div
+      className={styles.modalBackdrop}
+      data-testid="browse-drag-confirm"
+      onPointerDown={(event) => {
+        if (event.target === event.currentTarget && !busy) {
+          onCancel();
+        }
+      }}
+    >
+      <div
+        ref={dialogRef}
+        className={styles.modal}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="browse-drag-confirm-title"
+      >
+        <div className={styles.modalHeader}>
+          <h2 id="browse-drag-confirm-title" className={styles.modalTitle}>
+            {pendingDrop.title}
+          </h2>
+        </div>
+        <p className={styles.modalHint}>{pendingDrop.message}</p>
+        {pendingDrop.hint ? (
+          <p className={styles.modalHint}>{pendingDrop.hint}</p>
+        ) : null}
+        <div className={styles.modalActions}>
+          <button
+            type="button"
+            className={styles.textButton}
+            onClick={onCancel}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className={styles.searchButton}
+            onClick={onConfirm}
+          >
+            {pendingDrop.confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 const CARD_STATES: Array<{
@@ -701,6 +769,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   /** Default target day offered when an RSD row is added. */
   const [rsdDefault, setRsdDefault] = useState(() => defaultRsdDate());
   const [filterManagerOpen, setFilterManagerOpen] = useState(false);
+  const [findDuplicatesOpen, setFindDuplicatesOpen] = useState(false);
   const [filterRowLimit, setFilterRowLimit] = useState(() =>
     loadFilterRowLimit(),
   );
@@ -4936,6 +5005,9 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       case "note-type-change":
         void openNoteTypeChange(selectedRows);
         return;
+      case "find-duplicates":
+        setFindDuplicatesOpen(true);
+        return;
       case "note-types-open":
         events.emit("pane.openRequested", { type: "note-types" });
         return;
@@ -7509,62 +7581,16 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       ) : null}
 
       {pendingDrop ? (
-        <div
-          className={styles.modalBackdrop}
-          data-testid="browse-drag-confirm"
-          onPointerDown={(event) => {
-            if (event.target === event.currentTarget && !busy) {
-              setPendingDrop(null);
-            }
+        <DragConfirmDialog
+          pendingDrop={pendingDrop}
+          busy={busy}
+          onCancel={() => setPendingDrop(null)}
+          onConfirm={() => {
+            const request = pendingDrop;
+            setPendingDrop(null);
+            void request.run();
           }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.stopPropagation();
-              setPendingDrop(null);
-            }
-          }}
-        >
-          <div
-            className={styles.modal}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="browse-drag-confirm-title"
-          >
-            <div className={styles.modalHeader}>
-              <h2
-                id="browse-drag-confirm-title"
-                className={styles.modalTitle}
-              >
-                {pendingDrop.title}
-              </h2>
-            </div>
-            <p className={styles.modalHint}>{pendingDrop.message}</p>
-            {pendingDrop.hint ? (
-              <p className={styles.modalHint}>{pendingDrop.hint}</p>
-            ) : null}
-            <div className={styles.modalActions}>
-              <button
-                type="button"
-                className={styles.textButton}
-                onClick={() => setPendingDrop(null)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className={styles.searchButton}
-                autoFocus
-                onClick={() => {
-                  const request = pendingDrop;
-                  setPendingDrop(null);
-                  void request.run();
-                }}
-              >
-                {pendingDrop.confirmLabel}
-              </button>
-            </div>
-          </div>
-        </div>
+        />
       ) : null}
       {deleteConfirm !== null ? (
         <ConfirmDialog
@@ -7586,6 +7612,27 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
               void deleteNotes(noteIds);
             }
           }}
+        />
+      ) : null}
+      {findDuplicatesOpen ? (
+        <FindDuplicatesDialog
+          container={panelRef.current}
+          noteTypes={noteTypes}
+          initialNoteTypeId={
+            activeRow === null
+              ? null
+              : (noteTypes.find((type) => type.key === activeRow.note_type)
+                  ?.note_type_id ?? null)
+          }
+          deckPaths={deckPaths}
+          load={(noteTypeId, field) =>
+            client.findBrowserDuplicates({ noteTypeId, field })
+          }
+          onDelete={(noteIds) => {
+            setFindDuplicatesOpen(false);
+            setDeleteConfirm(noteIds);
+          }}
+          onClose={() => setFindDuplicatesOpen(false)}
         />
       ) : null}
       {filterManagerOpen ? (

@@ -5,6 +5,7 @@ import type {
 import { useCallback, useEffect, useState } from "react";
 
 import { HelpButton } from "../../shell/HelpButton";
+import { NumberInput } from "../../shell/NumberInput";
 import { useServices } from "../../shell/PanelServicesContext";
 import styles from "./AutomationTokensSection.module.css";
 
@@ -180,12 +181,12 @@ export function AutomationTokensSection() {
         </label>
         <label>
           Expires in hours
-          <input
-            type="number"
+          <NumberInput
             min={1}
             max={720}
             value={hours}
-            onChange={(event) => setHours(Number(event.target.value))}
+            fallback={24}
+            onChange={(value) => setHours(value)}
           />
         </label>
         <button

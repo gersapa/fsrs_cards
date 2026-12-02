@@ -4759,6 +4759,127 @@
         "title": "DifficultyDistributionOut",
         "type": "object"
       },
+      "DuplicateGroupOut": {
+        "properties": {
+          "display_value": {
+            "title": "Display Value",
+            "type": "string"
+          },
+          "note_count": {
+            "title": "Note Count",
+            "type": "integer"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateNoteOut"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "display_value",
+          "note_count",
+          "notes"
+        ],
+        "title": "DuplicateGroupOut",
+        "type": "object"
+      },
+      "DuplicateNoteOut": {
+        "properties": {
+          "card_count": {
+            "title": "Card Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "guid": {
+            "title": "Guid",
+            "type": "string"
+          },
+          "note_id": {
+            "format": "uuid",
+            "title": "Note Id",
+            "type": "string"
+          },
+          "preview": {
+            "title": "Preview",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note_id",
+          "guid",
+          "deck_id",
+          "value",
+          "preview",
+          "card_count",
+          "created_at",
+          "tags"
+        ],
+        "title": "DuplicateNoteOut",
+        "type": "object"
+      },
+      "DuplicateScanOut": {
+        "properties": {
+          "duplicate_note_count": {
+            "title": "Duplicate Note Count",
+            "type": "integer"
+          },
+          "group_count": {
+            "title": "Group Count",
+            "type": "integer"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateGroupOut"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "scanned": {
+            "title": "Scanned",
+            "type": "integer"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "scanned",
+          "group_count",
+          "duplicate_note_count",
+          "truncated",
+          "groups"
+        ],
+        "title": "DuplicateScanOut",
+        "type": "object"
+      },
       "EndSessionSchema": {
         "properties": {
           "reason": {
@@ -18369,6 +18490,88 @@
           }
         ],
         "summary": "Browse Counts",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/browser/duplicates": {
+      "get": {
+        "description": "Find active notes of one type that share a normalized field value.\n\nRead-only. ``limit`` bounds the returned groups and ``member_limit`` the\nnotes per group; the scan still reports the true totals and sets\n``truncated`` when either cap drops data.",
+        "operationId": "browser_duplicates_v1_browser_duplicates_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "note_type_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Note Type Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "field",
+            "required": true,
+            "schema": {
+              "title": "Field",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "member_limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Member Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateScanOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Browser Duplicates",
         "tags": [
           "content"
         ]

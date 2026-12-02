@@ -336,7 +336,6 @@ describe("browse menu model", () => {
       "full-screen",
       "zoom",
       "tags-clear-unused",
-      "find-duplicates",
       "find-replace",
       "grade-now",
       "reposition",
@@ -347,6 +346,21 @@ describe("browse menu model", () => {
         expect(entry.description).toBeTruthy();
       }
     }
+  });
+
+  it("enables Find Duplicates unless the pane is busy", () => {
+    expect(
+      findItem(entriesOf("notes", context()), "find-duplicates"),
+    ).toMatchObject({
+      label: "Find Duplicates…",
+      disabled: false,
+    });
+    expect(
+      findItem(
+        entriesOf("notes", context({ busy: true })),
+        "find-duplicates",
+      ),
+    ).toMatchObject({ disabled: true });
   });
 
   it("enables Change Note Type for a note selection", () => {

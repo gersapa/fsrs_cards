@@ -326,9 +326,10 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   Space/Enter, **Alt+B** burying on the front, after **Show answer**, and during the
   paused **Next card** step (verified through the card's burial endpoint, with reveal
   restoring focus to the review surface), **E** opening the current note in the Notes
-  editor with a rating key set to E winning on the answer side, and Settings →
+  editor with a rating key set to E winning on the answer side, Settings →
   Keyboard shortcuts listing the active keys and the "Not assigned" placeholders in
-  titled sections.
+  titled sections, and Space starting study from the active Overview pane
+  (`e2e/overview.spec.ts`).
 - **Browse editor setting:** the editor-pane tests cover the closed default, the legacy
   stored open flag being ignored, and geometry-only persistence. Backend integration
   covers the `browser_settings` default, the nested `browser` PATCH, omitted fields keeping

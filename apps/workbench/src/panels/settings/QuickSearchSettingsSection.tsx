@@ -1,11 +1,13 @@
 import { useState } from "react";
 
 import {
+  DEFAULT_QUICK_SEARCH_PREFS,
   getQuickSearchPrefs,
   saveQuickSearchPrefs,
   type QuickSearchPrefs,
 } from "../../shell/quickSearchPreferences";
 import { HelpButton } from "../../shell/HelpButton";
+import { NumberInput } from "../../shell/NumberInput";
 import styles from "./SettingsPanel.module.css";
 
 /** Profile-local preferences for the middle-pane Quick Search panel. */
@@ -35,40 +37,34 @@ export function QuickSearchSettingsSection() {
       <div className={styles.row}>
         <label>
           Rows shown
-          <input
-            type="number"
+          <NumberInput
             min={1}
             max={20}
             value={prefs.rowsShown}
-            onChange={(event) =>
-              update({ rowsShown: Number(event.target.value) })
-            }
+            fallback={DEFAULT_QUICK_SEARCH_PREFS.rowsShown}
+            onChange={(value) => update({ rowsShown: value })}
           />
         </label>
         <label>
           Hover preview delay (ms)
-          <input
-            type="number"
+          <NumberInput
             min={0}
             max={2000}
             step={50}
             value={prefs.hoverDelayMs}
-            onChange={(event) =>
-              update({ hoverDelayMs: Number(event.target.value) })
-            }
+            fallback={DEFAULT_QUICK_SEARCH_PREFS.hoverDelayMs}
+            onChange={(value) => update({ hoverDelayMs: value })}
           />
         </label>
         <label>
           Thumbnail width (px)
-          <input
-            type="number"
+          <NumberInput
             min={200}
             max={400}
             step={10}
             value={prefs.thumbnailWidth}
-            onChange={(event) =>
-              update({ thumbnailWidth: Number(event.target.value) })
-            }
+            fallback={DEFAULT_QUICK_SEARCH_PREFS.thumbnailWidth}
+            onChange={(value) => update({ thumbnailWidth: value })}
           />
         </label>
       </div>

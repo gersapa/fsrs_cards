@@ -70,7 +70,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 227 accepted records, numbered 0001–0227.
+- [ADR index](decisions/README.md) — 229 accepted records, numbered 0001–0230.
 
 ## Online help
 
@@ -83,7 +83,7 @@ authority.
 - [Fast Add](help/fast-add.md) — Fast Add is the quick-note window: type the fields, pick a deck, add tags, and save with Ctrl/Cmd+Enter, with capture shortcuts and image paste/drop.
 - [Graphics Statistics](help/graphics-statistics.md) — The Graphics Statistics window shows the same review history as Anki's graphs. Select Graphics statistics on the fixed activity bar, then choose Open Graphics…
 - [Session history](help/history.md) — Session history lists past and paused review sets, with Resume, Pause, End, Delete, and a Recycle Bin for deleted sets.
-- [Keyboard shortcuts](help/keyboard-shortcuts.md) — Keys that work during review, grouped with the card, note, deck, media, and assistant actions that have no binding yet.
+- [Keyboard shortcuts](help/keyboard-shortcuts.md) — Keys that work during review and on the Overview pane, grouped with the card, note, deck, media, and assistant actions that have no binding yet.
 - [Media](help/media.md) — Images, video, and audio can be uploaded into card fields and shown in the editor preview, Review, Browse hover previews, Quick Search, and the Preview window.
 - [The note editor](help/note-editor.md) — The Notes panel is a create/edit window, not a library list.
 - [Note types](help/note-types.md) — A note is the content you author: one value per field. Its note type is the schema — the fields and one or more templates. Each template creates one card type…

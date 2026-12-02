@@ -32,6 +32,32 @@ test("Revision Simulator runs a small synthetic scenario", async ({ page }) => {
   await expect(panel.getByRole("cell", { name: "Regular FSRS" }).first()).toBeVisible();
 });
 
+test("Numeric fields clear, retype, and restore their default on blur", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await selectActivity(page, "Exam");
+
+  const panel = page.getByTestId("revision-simulator-panel");
+  const days = panel.getByLabel("Revision days");
+  await expect(days).toHaveValue("10");
+
+  await days.fill("");
+  await expect(days).toHaveValue("");
+  await days.blur();
+  await expect(days).toHaveValue("10");
+
+  await days.fill("4");
+  await expect(days).toHaveValue("4");
+  await days.blur();
+  await expect(days).toHaveValue("4");
+
+  const cap = panel.getByLabel("Attempts per day (blank = no cap)");
+  await cap.fill("");
+  await cap.blur();
+  await expect(cap).toHaveValue("");
+});
+
 test("Saved defaults survive a reload and clear back to shipped values", async ({
   page,
 }) => {
