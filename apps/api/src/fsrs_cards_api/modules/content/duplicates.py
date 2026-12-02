@@ -15,12 +15,16 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, replace
+from datetime import date, datetime
 from uuid import UUID
+
+from .models import NoteStudySummary
 
 # Bound the strings carried to the UI; a field may hold a full article.
 MAX_SUMMARY_CHARS = 500
+# How many recent ratings the dialog shows per duplicate.
+RECENT_GRADE_LIMIT = 6
 
 _WHITESPACE = re.compile(r"\s+")
 
@@ -64,6 +68,11 @@ class DuplicateNote:
     card_count: int
     created_at: datetime
     tags: tuple[str, ...]
+    # Populated by ``attach_study_summaries`` after grouping.
+    reps: int = 0
+    recent_grades: tuple[int, ...] = ()
+    last_grade: int | None = None
+    last_grade_day: date | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,4 +167,34 @@ def find_duplicate_groups(
         ),
         truncated=truncated,
         groups=tuple(groups),
+    )
+
+
+def attach_study_summaries(
+    scan: DuplicateScan,
+    summaries: Mapping[UUID, NoteStudySummary],
+) -> DuplicateScan:
+    """Copy review totals and recent grades onto each returned note."""
+
+    def enrich(note: DuplicateNote) -> DuplicateNote:
+        summary = summaries.get(note.note_id)
+        if summary is None:
+            return note
+        return replace(
+            note,
+            reps=summary.reps,
+            recent_grades=summary.recent_grades,
+            last_grade=summary.last_grade,
+            last_grade_day=summary.last_grade_day,
+        )
+
+    return replace(
+        scan,
+        groups=tuple(
+            replace(
+                group,
+                notes=tuple(enrich(note) for note in group.notes),
+            )
+            for group in scan.groups
+        ),
     )

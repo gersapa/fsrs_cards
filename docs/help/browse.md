@@ -624,13 +624,16 @@ Unicode normalization, whitespace collapse, and case folding; empty values are i
 Pick a field that should be unique per note — a shared field such as `source` groups the
 whole type.
 
-The result lists each duplicate value with its notes. The oldest note is marked **Keep**
-and is never checked; the other copies are checked for the Recycle Bin. Click a row's
-radio to keep that copy instead, use the checkboxes for individual copies, and **All /
-None** for a group. **Move selected to Recycle Bin…** opens the usual delete confirmation
-for exactly those notes. There is no automatic deletion and no merge of fields or review
-history. Soft-deleted notes are excluded from the scan; suspended notes are included. A
-long result says when only the first groups or per-group notes are shown.
+The result lists each duplicate value with its notes in columns: **Note** (the first
+field, deck, cards, and tags), **Added** (the note's creation date), **Reps** (its review
+count), and **Recent grades** (the last six ratings oldest to newest, such as
+`3.4.2.2.3.3`, with the last grade's study day below; 1 Again, 2 Hard, 3 Good, 4 Easy).
+The most-reviewed note is selected as the keeper by default, ties go to the oldest, and a
+**Most studied** badge marks a strict winner. A single radio selects the version to keep;
+every other copy is deleted. **Delete N duplicate copies** opens the usual delete
+confirmation for exactly those notes. There is no automatic deletion and no merge of
+fields or review history. Soft-deleted notes are excluded from the scan; suspended notes
+are included. A long result says when only the first groups or per-group notes are shown.
 
 The card editor below or beside the table edits the first selected card's note, including
 its fields, tags, preview, type, deck, retention, and importance.

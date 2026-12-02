@@ -503,6 +503,10 @@ class DuplicateNoteOut(BaseModel):
     card_count: int
     created_at: datetime
     tags: list[str]
+    reps: int
+    recent_grades: list[int]
+    last_grade: int | None
+    last_grade_day: date | None
 
 
 class DuplicateGroupOut(BaseModel):

@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
 from fsrs_cards_api.modules.content.duplicates import (
     DuplicateCandidate,
+    attach_study_summaries,
     find_duplicate_groups,
     normalize_duplicate_value,
     summarize,
 )
+from fsrs_cards_api.modules.content.models import NoteStudySummary
 
 
 def _candidate(
@@ -132,6 +134,42 @@ def test_group_and_member_caps_report_truncation() -> None:
     # The keeper (oldest) survives the member cap.
     assert len(scan.groups[0].notes) == 2
     assert scan.groups[0].notes[0].created_at < scan.groups[0].notes[1].created_at
+
+
+def test_attach_study_summaries_fills_only_known_notes() -> None:
+    now = datetime.now(UTC)
+    first = uuid4()
+    second = uuid4()
+    scan = find_duplicate_groups(
+        [
+            _candidate("q", created_at=now, note_id=first),
+            _candidate("q", created_at=now + timedelta(days=1), note_id=second),
+        ],
+        field="question_id",
+        preview_field="front",
+        max_groups=50,
+        max_members=10,
+    )
+    enriched = attach_study_summaries(
+        scan,
+        {
+            first: NoteStudySummary(
+                reps=6,
+                recent_grades=(3, 4, 2, 2, 3, 3),
+                last_grade=3,
+                last_grade_day=date(2026, 12, 2),
+            )
+        },
+    )
+    studied, unstudied = enriched.groups[0].notes
+    assert studied.reps == 6
+    assert studied.recent_grades == (3, 4, 2, 2, 3, 3)
+    assert studied.last_grade == 3
+    assert studied.last_grade_day == date(2026, 12, 2)
+    assert unstudied.reps == 0
+    assert unstudied.recent_grades == ()
+    assert unstudied.last_grade is None
+    assert unstudied.last_grade_day is None
 
 
 def test_summarize_caps_long_values() -> None:

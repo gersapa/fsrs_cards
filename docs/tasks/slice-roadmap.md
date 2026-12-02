@@ -9,12 +9,29 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, and optimizer follow-ups
 
+- **2026-12-02 — Forward Planning assumes regular study (ADR 0232).** In profile mode,
+  Forward Planning now replays regular FSRS from today to the revision start at the
+  **Attempts per day** cap and regular new-card rate before planning the revision window.
+  Forward and Backward therefore share a starting state at the same cap. The result and
+  pane state the assumption and label the no-revision projection. Synthetic mode is
+  unchanged because its snapshot is built at the revision start. The reported 1,257-card
+  run at cap 20 now passes **Fully Optimized** (previously joint success 0); Regular FSRS
+  still misses that cap. No schema, migration, or OpenAPI change. Traceability:
+  `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/runner.py`,
+  `apps/api/tests/integration/revision_simulator/test_api.py`,
+  `apps/workbench/src/panels/revisionSimulator/`, `docs/help/revision-simulator.md`;
+  ADR 0232.
+
 - **2026-12-02 — Find Duplicates in the Browser (ADR 0229).** The Browser's Notes menu
   item is live. It opens an in-panel modal that scans the active notes of one note type by
-  one chosen field (NFC, whitespace collapsed, casefold), groups them, keeps the oldest by
-  default, and sends the checked copies through the existing Recycle Bin confirmation.
-  Backend: `GET /v1/browser/duplicates` with group/member caps and true totals; no schema
-  or migration, but OpenAPI and the generated client change. Traceability: ADR 0229;
+  one chosen field (NFC, whitespace collapsed, casefold), groups them, and shows each
+  member's creation date, review count, and last six grades with the last grade's study
+  day. One keeper radio per group selects the version to keep; the default is the
+  most-reviewed copy (ties go to the oldest), and every non-keeper goes to the existing
+  Recycle Bin confirmation. Backend: `GET /v1/browser/duplicates` with group/member caps
+  and true totals, enriched from `BrowserRepository.note_study_summaries` (a read over
+  `review_logs` joined to active card bindings); no schema or migration, but OpenAPI and
+  the generated client change. Traceability: ADR 0229;
   `apps/api/src/fsrs_cards_api/modules/content/{duplicates,service,api,schemas}.py`,
   `apps/api/tests/{unit,integration}/content/test_duplicate*.py`,
   `apps/workbench/src/panels/browse/{browseMenuModel,BrowsePanel,FindDuplicatesDialog,findDuplicatesModel}`,

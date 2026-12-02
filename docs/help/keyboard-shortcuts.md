@@ -26,8 +26,8 @@ can be added to its section without reorganizing the page. Actions listed as
 | Edit note | E (a rating key set to E wins on the answer side) |
 | Focus mode | F |
 | Theater mode | T |
-| Older graded card (read-only comparison) | Left arrow, or ‹ in the Review header |
-| Newer graded card / return to current | Right arrow, or › in the Review header |
+| Older graded card (read-only comparison) | Left arrow, or ‹ in the review card footer |
+| Newer graded card / return to current | Right arrow, or › in the review card footer |
 | Flip a past card | Space or Enter while a past card is showing |
 | Review navigation | Escape: past card → current; answer → question → summary; on a summary inside Focus or Theater, leaves the mode |
 

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, type Ref } from "react";
+import { useCallback, useMemo, type ReactNode, type Ref } from "react";
 
 import { CardMarkdown } from "../../noteTypes/CardMarkdown";
 import { OcclusionCard } from "../../noteTypes/OcclusionCard";
@@ -30,6 +30,7 @@ export interface ReviewPeekCardProps {
   importanceLabel: string;
   ratingLabel: string | null;
   articleRef: Ref<HTMLElement>;
+  footer?: ReactNode;
 }
 
 /**
@@ -47,6 +48,7 @@ export function ReviewPeekCard({
   importanceLabel,
   ratingLabel,
   articleRef,
+  footer,
 }: ReviewPeekCardProps) {
   const content = entry.card.content;
   const isMultipleChoice = content.kind === "multiple_choice";
@@ -218,6 +220,7 @@ export function ReviewPeekCard({
           </p>
         ) : null}
       </div>
+      {footer}
     </article>
   );
 }

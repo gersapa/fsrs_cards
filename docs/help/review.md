@@ -135,16 +135,18 @@ does nothing. Menus, dialogs, and floating windows consume Escape first.
 
 ## Comparing earlier cards
 
-The `‹` and `›` buttons in the Review header, or the **Left** and **Right** arrow
-keys, step through cards you have already graded in this review run. **Left** opens
-the most recent answered card and moves older; **Right** moves newer and returns to
-the card you are currently reviewing. The oldest card stops there.
+The `‹` and `›` buttons in the card footer, beside the timer, or the **Left** and
+**Right** arrow keys, step through cards you have already graded in this review run.
+**Left** opens the most recent answered card and moves older; **Right** moves newer
+and returns to the card you are currently reviewing. The oldest card stops there. The
+trail appears once at least one card has been graded.
 
 A past card is read-only. It opens on its answer side and shows the rating it
-received, with its own **Front** and **Back** buttons; **Space** or **Enter** flips
-the side while a button or text field does not have focus. You cannot rate, bury,
-edit, or otherwise act on a past card, so comparing does not add a review, change
-scheduling, or affect the FSRS evaluation. **Escape** returns to the current card.
+received, with its own **Side** control (**Front** / **Back**); the active side is
+filled with the accent color. **Space** or **Enter** flips the side while a button or
+text field does not have focus. You cannot rate, bury, edit, or otherwise act on a
+past card, so comparing does not add a review, change scheduling, or affect the FSRS
+evaluation. **Escape** returns to the current card.
 
 Time spent comparing is not counted in the current card's answer time, and the
 question and answer auto-advance timers wait until you return. The trail covers only

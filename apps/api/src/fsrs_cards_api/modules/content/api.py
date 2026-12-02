@@ -348,6 +348,10 @@ def _duplicate_scan_out(scan: DuplicateScan) -> DuplicateScanOut:
                         card_count=note.card_count,
                         created_at=note.created_at,
                         tags=list(note.tags),
+                        reps=note.reps,
+                        recent_grades=list(note.recent_grades),
+                        last_grade=note.last_grade,
+                        last_grade_day=note.last_grade_day,
                     )
                     for note in group.notes
                 ],

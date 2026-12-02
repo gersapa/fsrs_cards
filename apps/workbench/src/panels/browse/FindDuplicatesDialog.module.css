@@ -177,17 +177,22 @@
   white-space: nowrap;
 }
 
-.groupActions {
-  display: flex;
-  gap: 4px;
-  align-items: center;
+.columnHeader {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 84px 48px 140px;
+  gap: 8px;
+  padding: 0 23px 6px;
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
 }
 
 .noteRow {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: 20px minmax(0, 1fr) 84px 48px 140px;
   gap: 8px;
-  align-items: center;
+  align-items: start;
   padding: 5px 0;
   border-top: 1px dashed var(--border);
 }
@@ -196,9 +201,23 @@
   border-top: none;
 }
 
+.noteRowKeeper {
+  margin: 0 -4px;
+  padding: 5px 4px;
+  background: var(--surface-3);
+  border-radius: var(--radius-sm);
+}
+
 .keepRadio {
-  margin: 0;
+  margin: 2px 0 0;
   cursor: pointer;
+}
+
+.noteCell {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .notePreview {
@@ -216,11 +235,55 @@
   white-space: nowrap;
 }
 
+.noteAdded,
+.noteReps {
+  padding-top: 1px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.noteReps {
+  font-variant-numeric: tabular-nums;
+}
+
+.noteGrades {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+  padding-top: 1px;
+}
+
+.gradeSequence {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.gradeDate {
+  font-size: 9px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 .keeperTag {
+  margin-right: 6px;
   padding: 0 5px;
   font-size: 9px;
   color: var(--accent);
   border: 1px solid var(--accent);
+  border-radius: 999px;
+}
+
+.mostStudiedTag {
+  margin-right: 6px;
+  padding: 0 5px;
+  font-size: 9px;
+  color: var(--warning);
+  border: 1px solid var(--warning);
   border-radius: 999px;
 }
 
@@ -292,17 +355,29 @@
   opacity: 0.5;
 }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .controls {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .noteRow {
-    grid-template-columns: auto auto minmax(0, 1fr);
+  .columnHeader {
+    display: none;
   }
 
-  .noteMeta {
-    grid-column: 3;
+  .noteRow {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+
+  .noteAdded,
+  .noteReps,
+  .noteGrades {
+    grid-column: 2;
+  }
+
+  .noteGrades {
+    flex-direction: row;
+    gap: 8px;
+    align-items: baseline;
   }
 }

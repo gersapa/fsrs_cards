@@ -115,7 +115,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
-| Exam | Rail activity with two windows. **Revision Simulator** runs read-only forward and backward plans on either the real profile or the shipped synthetic collection, with a global source switch, all five backward goals, Card Comparison, progress, import/export, and one saved default per data source with Reset/Clear (ADRs 0225 and 0226). **Revision Scheduler** remains a shell-only placeholder | implemented (Scheduler shell only) |
+| Exam | Rail activity with two windows. **Revision Simulator** runs read-only forward and backward plans on either the real profile or the shipped synthetic collection, with a global source switch, a profile-mode regular-study projection to the revision start, all five backward goals, Card Comparison, progress, import/export, and one saved default per data source with Reset/Clear (ADRs 0225, 0226, and 0232). **Revision Scheduler** remains a shell-only placeholder | implemented (Scheduler shell only) |
 | Settings | category navigation, color themes, study days, presets, daily limits, importance labels, randomization defaults, capture shortcuts, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Media Library tag-suggestion controls, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
 | Import / Export | One file-first Import surface for auto-detected Tab/Pipe-delimited text, collection `.fsz`, deck `.fszd`, split sets, and UWorld `.fszc` v2, with preflight, destination, options, shared positional mapping, comma tag lists with quoting, source fill, staged atomic set import, progress/cancel, and a unified New/Updated/Skipped/Failed report with full-log download and Show in Browser; one five-format Export surface (`.fsz`, `.fszd`, notes table, cards table, `.fszc`) with a shared scope, format-specific options, live summary, save/progress/cancel, and a result banner | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
@@ -606,8 +606,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   shared context menu portal to the owning document (`shell/portalTarget.ts`) so they also
   stay in a detached window. **Notes → Find Duplicates…** opens an in-panel modal that
   scans active notes of one note type by one normalized field
-  (`GET /v1/browser/duplicates`), groups them oldest-first with the oldest as the keeper,
-  and hands the checked non-keepers to the existing Recycle Bin confirmation
+  (`GET /v1/browser/duplicates`), shows each member's review count and last six grades,
+  defaults the keeper to the most-reviewed copy (ties to the oldest), and hands the
+  non-keepers selected by the single keeper radio to the existing Recycle Bin confirmation
   (ADR 0229).
 - Panels receive `PanelProps` (`instance`) and use `useServices()` / `usePlatform()`.
 - Each panel's `definition.ts` is its only registry coupling. It imports shared shell
@@ -1038,10 +1039,14 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   the next card rather than re-opening a card that was already rated. A card action that
   removes the card, or a note action on its note, ends the pause and advances. The last
   card of a set pauses too; its **Next card** falls back to the stream or the ended state.
-- **Review history peek (ADR 0230):** the header breadcrumb `‹`/`›` and
-  ArrowLeft/ArrowRight step through cards graded in this run. A past card replaces the
+- **Review history peek (ADR 0230, ADR 0231):** the card footer's `‹`/`›` buttons
+  and ArrowLeft/ArrowRight step through cards graded in this run. A past card replaces the
   surface read-only: it opens on its back, shows the rating it received, and has its own
   **Front / Back** toggle (Space or Enter flips it while no button or field owns the key).
+  The active side is a solid accent segment beside a **Side** label, so the comparison
+  surface cannot be mistaken for an ordinary unselected control. The footer carries the
+  trail on the left and the timer on the right; the trail is hidden until the first card
+  is graded.
   Ratings, Show answer, card tools, the Stats pane and its header button, and session
   controls are absent or disabled, and the assistant's current-card subject is cleared, so
   no surface describes the past card as live. The trail captures a snapshot when a graded

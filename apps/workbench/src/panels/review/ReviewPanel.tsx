@@ -82,7 +82,7 @@ import { flagLabel, rememberLastFlag } from "../../shell/flags";
 import { CardActionsMenu } from "./CardActionsMenu";
 import { ReviewSummary } from "./ReviewSummaryCard";
 import {
-  ReviewHistoryBreadcrumb,
+  ReviewHistoryFooter,
   ReviewPeekBanner,
 } from "./ReviewHistoryControls";
 import { ReviewPeekCard } from "./ReviewPeekCard";
@@ -3736,6 +3736,31 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     />
   );
 
+  const footerTimer = presetOptions?.show_timer ? (
+    <p className={styles.footerTimer}>
+      <ReviewTimer
+        key={timerEpoch}
+        shownAt={shownAtRef.current}
+        frozenMs={timerFrozenMs}
+      />
+      {presetOptions.max_answer_seconds > 0
+        ? ` / ${presetOptions.max_answer_seconds}s`
+        : ""}
+    </p>
+  ) : null;
+
+  const historyFooter = (
+    <ReviewHistoryFooter
+      trailLength={historyTrail.length}
+      peekIndex={peekIndex}
+      canOlder={canStepHistory(peekIndex, historyTrail.length, "older")}
+      canNewer={canStepHistory(peekIndex, historyTrail.length, "newer")}
+      onOlder={() => stepPeek("older")}
+      onNewer={() => stepPeek("newer")}
+      timer={footerTimer}
+    />
+  );
+
   return (
     <ReviewPresentationSurface
       mode={presentationMode}
@@ -3778,28 +3803,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           </div>
         </div>
         {summaryOpen ? null : (
-          <div
-            className={`${styles.headerMeta} ${statsOpen && !peeking ? styles.headerMetaWithSidebar : ""}`}
-          >
-            <ReviewHistoryBreadcrumb
-              trailLength={historyTrail.length}
-              peekIndex={peekIndex}
-              peekRatingLabel={
-                peekEntry ? RATING_LABELS[peekEntry.rating] ?? null : null
-              }
-              canOlder={canStepHistory(
-                peekIndex,
-                historyTrail.length,
-                "older",
-              )}
-              canNewer={canStepHistory(
-                peekIndex,
-                historyTrail.length,
-                "newer",
-              )}
-              onOlder={() => stepPeek("older")}
-              onNewer={() => stepPeek("newer")}
-            />
+          <div className={styles.headerMeta}>
             {mode === "stream" && stream ? (
               <p className={styles.muted}>
                 {streamCountSegments(stream.counts).map((segment, index) => (
@@ -3819,18 +3823,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             {cramPractice ? (
               <p className={styles.muted} data-testid="review-cram-practice">
                 Practice only — schedule unchanged.
-              </p>
-            ) : null}
-            {presetOptions?.show_timer ? (
-              <p className={`${styles.muted} ${styles.timer}`}>
-                <ReviewTimer
-                  key={timerEpoch}
-                  shownAt={shownAtRef.current}
-                  frozenMs={timerFrozenMs}
-                />
-                {presetOptions.max_answer_seconds > 0
-                  ? ` / ${presetOptions.max_answer_seconds}s`
-                  : ""}
               </p>
             ) : null}
           </div>
@@ -3880,6 +3872,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             )}
             ratingLabel={RATING_LABELS[peekEntry.rating] ?? null}
             articleRef={peekArticleRef}
+            footer={historyFooter}
           />
         ) : (
         <article className={`${styles.card} card ${styles.cardScope}`}>
@@ -4022,6 +4015,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         ) : null}
         </div>
 
+        {historyFooter}
       </article>
         )}
 

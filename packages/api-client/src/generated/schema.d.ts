@@ -5228,6 +5228,10 @@ export interface components {
             deck_id: string;
             /** Guid */
             guid: string;
+            /** Last Grade */
+            last_grade: number | null;
+            /** Last Grade Day */
+            last_grade_day: string | null;
             /**
              * Note Id
              * Format: uuid
@@ -5235,6 +5239,10 @@ export interface components {
             note_id: string;
             /** Preview */
             preview: string;
+            /** Recent Grades */
+            recent_grades: number[];
+            /** Reps */
+            reps: number;
             /** Tags */
             tags: string[];
             /** Value */

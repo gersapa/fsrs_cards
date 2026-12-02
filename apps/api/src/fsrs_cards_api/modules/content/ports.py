@@ -42,6 +42,7 @@ from .models import (
     NoteImportCandidate,
     NoteOption,
     NoteReference,
+    NoteStudySummary,
     NoteType,
     NoteTypeField,
     PresetOptimization,
@@ -687,6 +688,20 @@ class BrowserRepository(Protocol):
         user_id: UserId,
     ) -> Sequence[StatisticsCardSource]:
         """Narrow card projection for statistics (no text, tags, or metadata)."""
+        ...
+
+    def note_study_summaries(
+        self,
+        user_id: UserId,
+        note_ids: Collection[UUID],
+        *,
+        recent_limit: int = 6,
+    ) -> Mapping[UUID, NoteStudySummary]:
+        """Review totals and the last ``recent_limit`` ratings per note.
+
+        Only active card bindings count. Notes without logs are absent from the
+        mapping; callers treat them as zero reviews and no grades.
+        """
         ...
 
     def search_page(

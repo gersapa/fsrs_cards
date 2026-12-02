@@ -4810,6 +4810,29 @@
             "title": "Guid",
             "type": "string"
           },
+          "last_grade": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Grade"
+          },
+          "last_grade_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Grade Day"
+          },
           "note_id": {
             "format": "uuid",
             "title": "Note Id",
@@ -4818,6 +4841,17 @@
           "preview": {
             "title": "Preview",
             "type": "string"
+          },
+          "recent_grades": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Recent Grades",
+            "type": "array"
+          },
+          "reps": {
+            "title": "Reps",
+            "type": "integer"
           },
           "tags": {
             "items": {
@@ -4839,7 +4873,11 @@
           "preview",
           "card_count",
           "created_at",
-          "tags"
+          "tags",
+          "reps",
+          "recent_grades",
+          "last_grade",
+          "last_grade_day"
         ],
         "title": "DuplicateNoteOut",
         "type": "object"

@@ -358,8 +358,33 @@ def _run_forward(
     show_progress: Callable[..., None],
     full_key: Any,
 ) -> dict[str, Any]:
+    observed_at = planner.snapshot.created_at
+    projected = False
+    if source == "profile" and planner.scenario.plan_start_at > observed_at:
+        start_day = planner.calendar.study_day(planner.scenario.plan_start_at)
+        if start_day in planner.days:
+            # Forward Planning assumes normal study continues until revision starts.
+            report("Projecting regular FSRS study to the revision start")
+            planner = planner_at_revision_start(
+                planner,
+                start_day,
+                pre_revision="regular_fsrs",
+                pre_revision_daily_cap=config["cap"],
+            )
+            projected = True
     report("Projecting recall from the starting snapshot")
     snapshot = planner.snapshot
+    pre_revision = (
+        {
+            "strategy": "regular_fsrs",
+            "from": observed_at.isoformat(),
+            "to": bundle.start.isoformat(),
+            "daily_attempt_cap": config["cap"],
+            "new_cards_per_day": config["regular_new"],
+        }
+        if projected
+        else None
+    )
 
     def calculate_recall(at: datetime) -> tuple[tuple[float, ...], tuple[int, ...]]:
         totals = [0.0, 0.0, 0.0]
@@ -558,7 +583,8 @@ def _run_forward(
             "planner_options": asdict(planner.options),
             "scoring_workers": workers,
             "protected_tiers": sorted(planner.floors),
-            "no_study_projection_at": bundle.recall_at.isoformat(),
+            "pre_revision": pre_revision,
+            "recall_projection_at": bundle.recall_at.isoformat(),
         },
         "strategies": {
             name: row["policy"] for name, row in results.items()
@@ -577,6 +603,7 @@ def _run_forward(
         "candidates": candidates,
         "seed": config["seed"] + int(auto),
         "results": results,
+        "pre_revision": pre_revision,
         "starting_recall": opening,
         "no_study_projection": projection,
         "effective_inputs": effective_inputs,

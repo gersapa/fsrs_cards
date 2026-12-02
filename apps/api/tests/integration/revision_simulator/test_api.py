@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from datetime import date, timedelta
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -82,6 +83,7 @@ def test_create_runs_synthetic_job(client: TestClient) -> None:
     assert result["source"] == "synthetic"
     assert result["requested_source"] == "synthetic"
     assert result["synthetic"] is True
+    assert result["pre_revision"] is None
     assert set(result["results"]) == {"regular_fsrs"}
     assert result["snapshot_fingerprint"]
 
@@ -317,7 +319,8 @@ def test_profile_run_uses_the_library(
             review_log_id=None,
         ),
     )
-    request = _tiny_request(exam="2026-12-10T08:30", mode="protect_a")
+    exam = (date.today() + timedelta(days=10)).isoformat() + "T08:30"
+    request = _tiny_request(exam=exam, mode="protect_a")
     response = client.post(
         "/v1/revision-simulations",
         json={"source": "profile", "request": request, "workers": 1},
@@ -335,6 +338,11 @@ def test_profile_run_uses_the_library(
     study = result["effective_inputs"]["study"]
     assert study["planner_options"]["protect_c"] is False
     assert study["protected_tiers"] == [1]
+    assert result["pre_revision"] == study["pre_revision"]
+    assert result["pre_revision"]["strategy"] == "regular_fsrs"
+    assert result["pre_revision"]["daily_attempt_cap"] == 50
+    assert result["pre_revision"]["new_cards_per_day"] == 50
+    assert result["pre_revision"]["to"]
 
 
 def test_profile_uses_live_tier_c_cards_for_protection(

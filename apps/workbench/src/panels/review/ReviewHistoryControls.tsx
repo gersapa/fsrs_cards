@@ -1,73 +1,88 @@
+import type { ReactNode } from "react";
+
 import type { PeekSide } from "./reviewPeekHistory";
 import styles from "./ReviewPanel.module.css";
 
-export interface ReviewHistoryBreadcrumbProps {
+export interface ReviewHistoryFooterProps {
   trailLength: number;
   peekIndex: number | null;
-  peekRatingLabel: string | null;
   canOlder: boolean;
   canNewer: boolean;
   onOlder: () => void;
   onNewer: () => void;
+  timer: ReactNode;
 }
 
 /**
- * Compact back/forward trail for cards graded in this review run. The label
- * doubles as the polite status for screen readers.
+ * Footer of the review card: the back/forward trail for cards graded in this
+ * run on the left, the timer on the right. The trail is hidden until there is
+ * something to compare, so an empty footer never reads like a dead control.
  */
-export function ReviewHistoryBreadcrumb({
+export function ReviewHistoryFooter({
   trailLength,
   peekIndex,
-  peekRatingLabel,
   canOlder,
   canNewer,
   onOlder,
   onNewer,
-}: ReviewHistoryBreadcrumbProps) {
+  timer,
+}: ReviewHistoryFooterProps) {
   const peeking = peekIndex !== null;
-  const position = peekIndex === null ? trailLength + 1 : peekIndex + 1;
-  const total = trailLength + 1;
   const label = peeking
-    ? `Past card ${position} of ${total}${
-        peekRatingLabel ? ` · ${peekRatingLabel}` : ""
-      }`
-    : `${trailLength} graded`;
+    ? `Past card ${peekIndex + 1} of ${trailLength}`
+    : `${trailLength} earlier`;
+
+  if (trailLength === 0 && timer == null) {
+    return null;
+  }
 
   return (
-    <nav className={styles.historyNav} aria-label="Review history">
-      <button
-        className={styles.ghost}
-        type="button"
-        aria-label="Older graded card"
-        aria-keyshortcuts="ArrowLeft"
-        title="Older graded card (Left arrow)"
-        disabled={!canOlder}
-        onClick={onOlder}
-      >
-        ‹
-      </button>
-      <span
-        className={styles.historyPosition}
-        role="status"
-        aria-live="polite"
-        data-testid="review-history-position"
-      >
-        {label}
-      </span>
-      <button
-        className={styles.ghost}
-        type="button"
-        aria-label={
-          peeking ? "Newer graded card, or return to the current card" : "Newer graded card"
-        }
-        aria-keyshortcuts="ArrowRight"
-        title="Newer graded card / return to current (Right arrow)"
-        disabled={!canNewer}
-        onClick={onNewer}
-      >
-        ›
-      </button>
-    </nav>
+    <div className={styles.cardFooter} data-testid="review-history-footer">
+      {trailLength > 0 ? (
+        <div
+          className={styles.historyGroup}
+          role="group"
+          aria-label="Review history"
+        >
+          <button
+            className={styles.historyArrow}
+            type="button"
+            aria-label="Older graded card"
+            aria-keyshortcuts="ArrowLeft"
+            title="Older graded card (Left arrow)"
+            disabled={!canOlder}
+            onClick={onOlder}
+          >
+            ‹
+          </button>
+          <span
+            className={styles.historyLabel}
+            role="status"
+            aria-live="polite"
+            data-testid="review-history-position"
+          >
+            {label}
+          </span>
+          <button
+            className={styles.historyArrow}
+            type="button"
+            aria-label={
+              peeking
+                ? "Newer graded card, or return to the current card"
+                : "Newer graded card"
+            }
+            aria-keyshortcuts="ArrowRight"
+            title="Newer graded card / return to current (Right arrow)"
+            disabled={!canNewer}
+            onClick={onNewer}
+          >
+            ›
+          </button>
+          {peeking ? <span className={styles.readonlyChip}>read only</span> : null}
+        </div>
+      ) : null}
+      {timer}
+    </div>
   );
 }
 
@@ -97,6 +112,7 @@ export function ReviewPeekBanner({
         {ratingLabel ? ` · rated ${ratingLabel}` : ""} ·{" "}
         {side === "front" ? "question side" : "answer side"} · read only
       </span>
+      <span className={styles.sideLabel}>Side</span>
       <div className={styles.segmented} role="group" aria-label="Past card side">
         <button
           type="button"

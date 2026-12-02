@@ -1691,9 +1691,18 @@ function ForwardReport({
             Starting snapshot modeled at {result.starting_recall.scheduling_target}% FSRS
             target
           </div>
+          {result.pre_revision ? (
+            <div>
+              Regular FSRS assumed from today to revision start ·{" "}
+              {result.pre_revision.daily_attempt_cap === null
+                ? "no daily cap"
+                : `${formatNumber(result.pre_revision.daily_attempt_cap)} attempts/day`}{" "}
+              · {formatNumber(result.pre_revision.new_cards_per_day)} new/day
+            </div>
+          ) : null}
           {[
             ["At revision start", result.starting_recall],
-            ["With no study", result.no_study_projection],
+            ["With no revision study", result.no_study_projection],
           ].map(([label, row]) =>
             row ? (
               <div key={label as string}>

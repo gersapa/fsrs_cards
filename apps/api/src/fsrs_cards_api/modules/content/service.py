@@ -81,8 +81,10 @@ from .daily_limits import (
 )
 from .deletion import SYSTEM, UNDO, USER, new_deletion_batch
 from .duplicates import (
+    RECENT_GRADE_LIMIT,
     DuplicateCandidate,
     DuplicateScan,
+    attach_study_summaries,
     find_duplicate_groups,
 )
 from .errors import (
@@ -583,7 +585,7 @@ class ContentService:
                 note_type.id,
                 None,
             )
-            return find_duplicate_groups(
+            scan = find_duplicate_groups(
                 (
                     DuplicateCandidate(
                         note_id=candidate.note_id,
@@ -601,6 +603,17 @@ class ContentService:
                 max_groups=max_groups,
                 max_members=max_members,
             )
+            note_ids = [
+                note.note_id
+                for group in scan.groups
+                for note in group.notes
+            ]
+            summaries = uow.browser.note_study_summaries(
+                user_id,
+                note_ids,
+                recent_limit=RECENT_GRADE_LIMIT,
+            )
+            return attach_study_summaries(scan, summaries)
 
     def list_note_guid_index(self, user_id: UserId) -> tuple[NoteGuidEntry, ...]:
         with self._uow() as uow:

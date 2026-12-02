@@ -63,6 +63,7 @@ from fsrs_cards_api.modules.content.models import (
     NoteImportCandidate,
     NoteOption,
     NoteReference,
+    NoteStudySummary,
     NoteType,
     PresetOptimization,
     PresetOptions,
@@ -3262,6 +3263,83 @@ class SqlBrowserRepository:
             ).where(browser_cards.c.user_id == user_id)
         )
         return tuple(StatisticsCardSource(*row) for row in rows)
+
+    def note_study_summaries(
+        self,
+        user_id: UserId,
+        note_ids: Collection[UUID],
+        *,
+        recent_limit: int = 6,
+    ) -> Mapping[UUID, NoteStudySummary]:
+        if recent_limit < 1 or not note_ids:
+            return {}
+        summaries: dict[UUID, NoteStudySummary] = {}
+        unique = list(dict.fromkeys(note_ids))
+        for start in range(0, len(unique), 400):
+            chunk = unique[start : start + 400]
+            ranked = (
+                select(
+                    card_definitions.c.note_id.label("note_id"),
+                    review_logs.c.rating.label("rating"),
+                    review_logs.c.review_time.label("review_time"),
+                    review_logs.c.study_day.label("study_day"),
+                    func.row_number()
+                    .over(
+                        partition_by=card_definitions.c.note_id,
+                        order_by=(
+                            review_logs.c.review_time.desc(),
+                            review_logs.c.sequence.desc(),
+                            review_logs.c.log_id.desc(),
+                        ),
+                    )
+                    .label("rank"),
+                    func.count()
+                    .over(partition_by=card_definitions.c.note_id)
+                    .label("review_total"),
+                )
+                .select_from(
+                    review_logs.join(
+                        card_definitions,
+                        and_(
+                            card_definitions.c.user_id
+                            == review_logs.c.user_id,
+                            card_definitions.c.fsrs_card_id
+                            == review_logs.c.card_id,
+                        ),
+                    )
+                )
+                .where(
+                    review_logs.c.user_id == user_id,
+                    card_definitions.c.note_id.in_(chunk),
+                    card_definitions.c.deleted_at.is_(None),
+                )
+                .subquery()
+            )
+            rows = self._session.execute(
+                select(
+                    ranked.c.note_id,
+                    ranked.c.rating,
+                    ranked.c.study_day,
+                    ranked.c.review_total,
+                )
+                .where(ranked.c.rank <= recent_limit)
+                .order_by(ranked.c.note_id, ranked.c.review_time)
+            ).all()
+            grades: dict[UUID, list[int]] = {}
+            totals: dict[UUID, int] = {}
+            last_days: dict[UUID, date] = {}
+            for note_id, rating, study_day, review_total in rows:
+                grades.setdefault(note_id, []).append(int(rating))
+                totals[note_id] = int(review_total)
+                last_days[note_id] = study_day
+            for note_id, ratings in grades.items():
+                summaries[note_id] = NoteStudySummary(
+                    reps=totals[note_id],
+                    recent_grades=tuple(ratings),
+                    last_grade=ratings[-1],
+                    last_grade_day=last_days[note_id],
+                )
+        return summaries
 
     def _records_for_card_ids(
         self,

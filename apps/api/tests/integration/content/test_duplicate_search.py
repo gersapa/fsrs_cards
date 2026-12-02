@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from fsrs_core.kernel.ids import UserId
+from sqlalchemy import select
 
+from fsrs_cards_api.composition import AppContext
+from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards, review_logs
 from fsrs_cards_api.modules.content.models import CreateNoteCommand, NoteView
 from fsrs_cards_api.modules.content.service import ContentService
 
@@ -31,6 +35,69 @@ def _create(
             tags=(),
         ),
     )
+
+
+def _insert_reviews(
+    context: AppContext,
+    user: UserId,
+    note: NoteView,
+    ratings: tuple[int, ...],
+    start_day: date,
+) -> None:
+    """Seed review logs for the note's first card (test-only direct insert)."""
+    card_id = note.cards[0].card.id
+    with context.session_factory() as session:
+        preset_id = session.execute(
+            select(cards.c.preset_id).where(
+                cards.c.user_id == user,
+                cards.c.card_id == card_id,
+            )
+        ).scalar_one()
+        rows = []
+        for index, rating in enumerate(ratings):
+            day = start_day + timedelta(days=index)
+            review_time = datetime(
+                day.year,
+                day.month,
+                day.day,
+                12,
+                tzinfo=UTC,
+            )
+            rows.append(
+                {
+                    "log_id": uuid4(),
+                    "user_id": user,
+                    "card_id": card_id,
+                    "preset_id": preset_id,
+                    "preset_version": 1,
+                    "sequence": index + 1,
+                    "parameters_hash": "0" * 64,
+                    "rating": rating,
+                    "review_time": review_time,
+                    "study_day": day,
+                    "timezone": "UTC",
+                    "day_start_hour": 0,
+                    "utc_offset_minutes": 0,
+                    "elapsed_study_days": index + 1,
+                    "elapsed_engine_days": index + 1,
+                    "effective_desired_retention": 0.9,
+                    "retention_source": "preset",
+                    "state_before": 2,
+                    "step_before": None,
+                    "stability_before": 1.0,
+                    "difficulty_before": 5.0,
+                    "state_after": 2,
+                    "step_after": None,
+                    "stability_after": 1.0,
+                    "difficulty_after": 5.0,
+                    "scheduled_interval_days": 10,
+                    "scheduled_interval_seconds": 864000,
+                    "duration_ms": 1000,
+                    "created_at": review_time,
+                }
+            )
+        session.execute(review_logs.insert(), rows)
+        session.commit()
 
 
 def _scan(
@@ -152,6 +219,46 @@ def test_member_cap_keeps_the_keeper_and_reports_totals(
     assert body["duplicate_note_count"] == 3
     assert body["groups"][0]["note_count"] == 4
     assert len(body["groups"][0]["notes"]) == 2
+
+
+def test_scan_reports_reps_recent_grades_and_last_grade(
+    client: TestClient,
+    content: ContentService,
+    user: UserId,
+    context: AppContext,
+) -> None:
+    studied = _create(content, user, front="same")
+    _create(content, user, front="same")
+    # Eight reviews: the response keeps the last six, oldest to newest.
+    _insert_reviews(
+        context,
+        user,
+        studied,
+        (4, 4, 3, 4, 2, 2, 3, 3),
+        date(2026, 11, 1),
+    )
+
+    response = _scan(client, _basic_type_id(content, user))
+
+    assert response.status_code == 200, response.text
+    notes = {
+        item["note_id"]: item for item in response.json()["groups"][0]["notes"]
+    }
+    record = notes[str(studied.note.id)]
+    assert record["reps"] == 8
+    assert record["recent_grades"] == [3, 4, 2, 2, 3, 3]
+    assert record["last_grade"] == 3
+    assert record["last_grade_day"] == "2026-11-08"
+
+    other = next(
+        item
+        for item in notes.values()
+        if item["note_id"] != str(studied.note.id)
+    )
+    assert other["reps"] == 0
+    assert other["recent_grades"] == []
+    assert other["last_grade"] is None
+    assert other["last_grade_day"] is None
 
 
 def test_unknown_note_type_and_field_are_rejected(

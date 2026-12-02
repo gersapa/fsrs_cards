@@ -7,15 +7,17 @@ import { describe, expect, it } from "vitest";
 
 import {
   defaultSelection,
-  groupCheckState,
-  selectedNoteIds,
-  setAllChecked,
-  setGroupChecked,
+  keeperId,
+  mostStudiedNoteId,
+  notesToDelete,
   setKeeper,
-  toggleNote,
 } from "../src/panels/browse/findDuplicatesModel";
 
-function note(noteId: string): DuplicateNoteOut {
+function note(
+  noteId: string,
+  reps = 0,
+  grades: number[] = [],
+): DuplicateNoteOut {
   return {
     note_id: noteId,
     guid: noteId,
@@ -25,15 +27,22 @@ function note(noteId: string): DuplicateNoteOut {
     card_count: 1,
     created_at: "2026-01-01T00:00:00Z",
     tags: [],
+    reps,
+    recent_grades: grades,
+    last_grade: grades.at(-1) ?? null,
+    last_grade_day: grades.length === 0 ? null : "2026-11-30",
   };
 }
 
-function group(value: string, ids: string[]): DuplicateGroupOut {
+function group(
+  value: string,
+  notes: DuplicateNoteOut[],
+): DuplicateGroupOut {
   return {
     value,
     display_value: value,
-    note_count: ids.length,
-    notes: ids.map(note),
+    note_count: notes.length,
+    notes,
   };
 }
 
@@ -52,59 +61,43 @@ function scan(groups: DuplicateGroupOut[]): DuplicateScanOut {
 
 describe("find duplicates selection", () => {
   const groups = [
-    group("alpha", ["a1", "a2", "a3"]),
-    group("beta", ["b1", "b2"]),
+    group("alpha", [note("a1", 2), note("a2", 12), note("a3", 4)]),
+    group("beta", [note("b1", 2), note("b2", 2)]),
+    group("gamma", [note("g1"), note("g2")]),
   ];
   const result = scan(groups);
 
-  it("checks every copy and keeps the oldest note", () => {
+  it("keeps the most reviewed note, ties to the oldest", () => {
     const selection = defaultSelection(result);
-    expect([...selection.checked].sort()).toEqual(["a2", "a3", "b2"]);
-    expect(selection.keepers.get("alpha")).toBe("a1");
-    expect(selection.keepers.get("beta")).toBe("b1");
-    expect(selectedNoteIds(selection).sort()).toEqual(["a2", "a3", "b2"]);
+    expect(keeperId(selection, groups[0]!)).toBe("a2");
+    expect(keeperId(selection, groups[1]!)).toBe("b1");
+    expect(keeperId(selection, groups[2]!)).toBe("g1");
   });
 
-  it("toggles one copy without touching the others", () => {
-    const selection = toggleNote(defaultSelection(result), "a2");
-    expect(selection.checked.has("a2")).toBe(false);
-    expect(selection.checked.has("a3")).toBe(true);
-    expect(toggleNote(selection, "a2").checked.has("a2")).toBe(true);
-  });
-
-  it("moves the keeper and rechecks the old keeper", () => {
-    const selection = setKeeper(defaultSelection(result), groups[0]!, "a3");
-    expect(selection.keepers.get("alpha")).toBe("a3");
-    expect(selection.checked.has("a3")).toBe(false);
-    expect(selection.checked.has("a1")).toBe(true);
-    expect(selection.checked.has("a2")).toBe(true);
-  });
-
-  it("selects and clears one group", () => {
-    const cleared = setGroupChecked(defaultSelection(result), groups[0]!, false);
-    expect(cleared.checked.has("a2")).toBe(false);
-    expect(cleared.checked.has("a3")).toBe(false);
-    expect(cleared.checked.has("b2")).toBe(true);
-
-    const all = setGroupChecked(cleared, groups[0]!, true);
-    expect([...all.checked].sort()).toEqual(["a2", "a3", "b2"]);
-  });
-
-  it("selects and clears every group", () => {
-    expect([...setAllChecked(defaultSelection(result), result, false).checked])
-      .toEqual([]);
-    expect(
-      [...setAllChecked(defaultSelection(result), result, true).checked].sort(),
-    ).toEqual(["a2", "a3", "b2"]);
-  });
-
-  it("reports all, some, or none of a group's copies", () => {
+  it("deletes every copy that is not a keeper", () => {
     const selection = defaultSelection(result);
-    expect(groupCheckState(selection, groups[0]!)).toBe("all");
-    const partial = toggleNote(selection, "a2");
-    expect(groupCheckState(partial, groups[0]!)).toBe("some");
-    expect(
-      groupCheckState(setGroupChecked(partial, groups[0]!, false), groups[0]!),
-    ).toBe("none");
+    expect(notesToDelete(selection, result).sort()).toEqual([
+      "a1",
+      "a3",
+      "b2",
+      "g2",
+    ]);
+  });
+
+  it("moves the keeper and changes what is deleted", () => {
+    const selection = setKeeper(defaultSelection(result), groups[0]!, "a1");
+    expect(keeperId(selection, groups[0]!)).toBe("a1");
+    expect(notesToDelete(selection, result).sort()).toEqual([
+      "a2",
+      "a3",
+      "b2",
+      "g2",
+    ]);
+  });
+
+  it("marks only a strict most-studied winner", () => {
+    expect(mostStudiedNoteId(groups[0]!)).toBe("a2");
+    expect(mostStudiedNoteId(groups[1]!)).toBeNull();
+    expect(mostStudiedNoteId(groups[2]!)).toBeNull();
   });
 });

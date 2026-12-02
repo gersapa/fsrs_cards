@@ -324,6 +324,17 @@ class NoteImportCandidate:
 
 
 @dataclass(frozen=True, slots=True)
+class NoteStudySummary:
+    """Review aggregates for one note across its active cards."""
+
+    reps: int
+    # Oldest to newest, at most ``RECENT_GRADE_LIMIT`` entries.
+    recent_grades: tuple[int, ...] = ()
+    last_grade: int | None = None
+    last_grade_day: date | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class NoteGuidEntry:
     guid: str
     note_id: UUID

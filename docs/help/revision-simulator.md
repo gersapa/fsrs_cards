@@ -43,6 +43,12 @@ Forward Planning builds the scenario you describe and reports the exam-day forec
 - the FSRS scheduling target, grade model, learning and relearning steps;
 - for the synthetic source only, two mock deck weights.
 
+In **My profile** mode, Forward Planning assumes normal study continues from today to the
+revision start. It replays regular FSRS at the **Attempts per day** cap and the regular
+new-card rate, then plans the revision window from that projected state. This is the same
+starting state Backward Planning uses. Synthetic mode starts from the collection as
+defined at the revision start.
+
 When a protection tier has no cards already in study, there is nothing to protect: the
 run skips that tier's recall target, reserves no protection attempts for it, and reports
 the tier as not protected instead of failing. A protected tier that does have cards needs
@@ -69,9 +75,10 @@ It applies to fully optimized plans, and a deferred card keeps its FSRS state an
   **Protect A + B · maximize C** it protects Tier C when the tier has cards already in
   study; in **Protect A + B · least work** it is ignored.
 
-The result shows the starting snapshot, a no-study projection, strategy comparison, tier
-cohorts, expected recall for cards already in study, the final outlook, and **Card
-Comparison**. Card Comparison samples cards per tier and draws each sampled card's modeled
+The result shows the starting snapshot, a projection with no revision study, strategy
+comparison, tier cohorts, expected recall for cards already in study, the final outlook,
+and **Card Comparison**. In profile mode it also states the regular-study assumption used
+to reach the revision start. Card Comparison samples cards per tier and draws each sampled card's modeled
 recall over time, with markers for the attempts the simulator scheduled.
 
 ## Backward Planning

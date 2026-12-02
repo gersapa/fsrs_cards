@@ -21,15 +21,13 @@ import { htmlToText } from "../../noteTypes/templateLanguage";
 import { HelpButton } from "../../shell/HelpButton";
 import { ownerDocumentOf, portalTargetOf } from "../../shell/portalTarget";
 import { useEscapeToClose } from "../../shell/useEscapeToClose";
-import { formatTimestamp } from "./browseUtils";
+import { formatShortDay } from "./browseUtils";
 import {
   defaultSelection,
-  groupCheckState,
-  selectedNoteIds,
-  setAllChecked,
-  setGroupChecked,
+  keeperId,
+  mostStudiedNoteId,
+  notesToDelete,
   setKeeper,
-  toggleNote,
   type DuplicateSelection,
 } from "./findDuplicatesModel";
 import styles from "./FindDuplicatesDialog.module.css";
@@ -65,6 +63,20 @@ function groupHeading(value: string): string {
   const text = htmlToText(value).trim();
   return text === "" ? "(empty)" : text;
 }
+
+function formatAddedDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
+  return date.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+const GRADE_LEGEND = "Oldest to newest. 1 Again · 2 Hard · 3 Good · 4 Easy.";
 
 export function FindDuplicatesDialog({
   container,
@@ -207,7 +219,8 @@ export function FindDuplicatesDialog({
     }
   }
 
-  const checkedCount = selection === null ? 0 : selectedNoteIds(selection).length;
+  const deleteIds =
+    scan === null || selection === null ? [] : notesToDelete(selection, scan);
 
   return createPortal(
     <div
@@ -322,34 +335,16 @@ export function FindDuplicatesDialog({
                   Showing the first groups and notes of each
                 </span>
               ) : null}
-              <span>
-                <button
-                  type="button"
-                  className={styles.smallButton}
-                  onClick={() =>
-                    setSelection((current) =>
-                      current === null
-                        ? current
-                        : setAllChecked(current, scan, true),
-                    )
-                  }
-                >
-                  Select all
-                </button>{" "}
-                <button
-                  type="button"
-                  className={styles.smallButton}
-                  onClick={() =>
-                    setSelection((current) =>
-                      current === null
-                        ? current
-                        : setAllChecked(current, scan, false),
-                    )
-                  }
-                >
-                  Select none
-                </button>
-              </span>
+            </div>
+            <p className={styles.hint}>
+              Select the version to keep; every other copy is deleted.
+            </p>
+            <div className={styles.columnHeader}>
+              <span aria-hidden="true" />
+              <span>Note</span>
+              <span>Added</span>
+              <span>Reps</span>
+              <span title={GRADE_LEGEND}>Recent grades</span>
             </div>
             <div className={styles.results}>
               {scan.groups.length === 0 ? (
@@ -379,12 +374,11 @@ export function FindDuplicatesDialog({
               type="button"
               className={`${styles.action} ${styles.danger}`}
               data-testid="browse-duplicates-delete"
-              disabled={checkedCount === 0}
-              onClick={() =>
-                onDelete(selection === null ? [] : selectedNoteIds(selection))
-              }
+              disabled={deleteIds.length === 0}
+              onClick={() => onDelete(deleteIds)}
             >
-              Move {checkedCount} selected to Recycle Bin…
+              Delete {deleteIds.length} duplicate cop
+              {deleteIds.length === 1 ? "y" : "ies"}
             </button>
           )}
           <button type="button" className={styles.action} onClick={onClose}>
@@ -412,9 +406,8 @@ function DuplicateGroup({
   deckById: ReadonlyMap<string, string>;
   onChange: Dispatch<SetStateAction<DuplicateSelection | null>>;
 }) {
-  const state = selection === null ? "none" : groupCheckState(selection, group);
-  const keeper =
-    selection?.keepers.get(group.value) ?? group.notes[0]?.note_id ?? null;
+  const keeper = selection === null ? null : keeperId(selection, group);
+  const mostStudied = mostStudiedNoteId(group);
 
   return (
     <section className={styles.group}>
@@ -425,41 +418,32 @@ function DuplicateGroup({
         <span className={styles.groupCount}>
           {group.note_count} note{group.note_count === 1 ? "" : "s"}
         </span>
-        <span className={styles.groupActions}>
-          <button
-            type="button"
-            className={styles.smallButton}
-            aria-pressed={state === "all"}
-            onClick={() =>
-              onChange((current) =>
-                current === null
-                  ? current
-                  : setGroupChecked(current, group, state !== "all"),
-              )
-            }
-          >
-            {state === "all" ? "None" : "All"}
-          </button>
-        </span>
       </div>
-      {group.notes.map((note, noteIndex) => {
+      {group.notes.map((note) => {
         const isKeeper = note.note_id === keeper;
-        const checked =
-          !isKeeper && (selection?.checked.has(note.note_id) ?? false);
+        const isMostStudied = note.note_id === mostStudied;
         const preview = htmlToText(note.preview).trim();
         const tags =
           note.tags.length === 0
             ? null
             : note.tags.slice(0, 3).join(", ") +
               (note.tags.length > 3 ? ` +${note.tags.length - 3}` : "");
+        const grades = note.recent_grades.join(".");
         return (
-          <div className={styles.noteRow} key={note.note_id}>
+          <div
+            className={`${styles.noteRow} ${
+              isKeeper ? styles.noteRowKeeper : ""
+            }`}
+            key={note.note_id}
+          >
             <input
               type="radio"
               className={styles.keepRadio}
               name={`${radioPrefix}-keeper-${groupIndex}`}
-              aria-label={isKeeper ? "Keeper" : "Keep this note instead"}
-              title="Keep this note and check the others"
+              aria-label={
+                isKeeper ? "Kept version" : "Keep this version instead"
+              }
+              title="Keep this version; the others move to the Recycle Bin"
               checked={isKeeper}
               onChange={() =>
                 onChange((current) =>
@@ -469,30 +453,37 @@ function DuplicateGroup({
                 )
               }
             />
-            <input
-              type="checkbox"
-              aria-label={`Move note ${noteIndex + 1} copy to the Recycle Bin`}
-              checked={checked}
-              disabled={isKeeper}
-              onChange={() =>
-                onChange((current) =>
-                  current === null
-                    ? current
-                    : toggleNote(current, note.note_id),
-                )
-              }
-            />
-            <span className={styles.notePreview} title={preview}>
-              {isKeeper ? (
-                <span className={styles.keeperTag}>Keep</span>
-              ) : null}{" "}
-              {preview === "" ? "(empty)" : preview}
+            <span className={styles.noteCell}>
+              <span className={styles.notePreview} title={preview}>
+                {isKeeper ? (
+                  <span className={styles.keeperTag}>Keeping</span>
+                ) : null}
+                {isMostStudied ? (
+                  <span className={styles.mostStudiedTag}>Most studied</span>
+                ) : null}
+                {preview === "" ? "(empty)" : preview}
+              </span>
+              <span className={styles.noteMeta}>
+                {deckById.get(note.deck_id) ?? "Unknown deck"} ·{" "}
+                {note.card_count} card{note.card_count === 1 ? "" : "s"}
+                {tags === null ? null : ` · ${tags}`}
+              </span>
             </span>
-            <span className={styles.noteMeta}>
-              {deckById.get(note.deck_id) ?? "Unknown deck"} ·{" "}
-              {note.card_count} card{note.card_count === 1 ? "" : "s"} ·{" "}
-              {formatTimestamp(note.created_at)}
-              {tags === null ? null : ` · ${tags}`}
+            <span className={styles.noteAdded}>
+              {formatAddedDate(note.created_at)}
+            </span>
+            <span className={styles.noteReps}>
+              {note.reps > 0 ? note.reps : "—"}
+            </span>
+            <span className={styles.noteGrades} title={GRADE_LEGEND}>
+              <span className={styles.gradeSequence}>
+                {grades === "" ? "—" : grades}
+              </span>
+              {note.last_grade_day === null ? null : (
+                <span className={styles.gradeDate}>
+                  {formatShortDay(note.last_grade_day)}
+                </span>
+              )}
             </span>
           </div>
         );

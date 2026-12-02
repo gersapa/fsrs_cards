@@ -565,6 +565,13 @@ export interface ForwardResult {
   candidates: number | null;
   seed: number;
   results: Record<string, StrategyResult>;
+  pre_revision?: {
+    strategy: string;
+    from: string;
+    to: string;
+    daily_attempt_cap: number | null;
+    new_cards_per_day: number;
+  } | null;
   starting_recall: {
     at: string;
     expected_recalls: number[];
