@@ -695,3 +695,70 @@ test("saving without a deck explains what is missing", async ({ page }) => {
     notes.getByRole("dialog", { name: "Close without saving" }),
   ).toHaveCount(0);
 });
+
+test("the field caret is thick and text-coloured, and the drawn selection uses the theme token", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  const front = notes.getByRole("textbox", { name: /front/i });
+  await front.fill("caret probe");
+  await selectFieldRange(front, 6, 11);
+
+  const measured = () =>
+    front.evaluate((element) => {
+      const editor = element.closest(".cm-editor");
+      const cursor = editor?.querySelector(".cm-cursor");
+      const selection = editor?.querySelector(".cm-selectionBackground");
+      const probe = document.createElement("span");
+      probe.style.background = "var(--accent-soft)";
+      element.appendChild(probe);
+      const expectedSelection = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return {
+        width: cursor ? getComputedStyle(cursor).borderLeftWidth : "",
+        cursorColor: cursor ? getComputedStyle(cursor).borderLeftColor : "",
+        textColor: getComputedStyle(element).color,
+        selectionColor: selection
+          ? getComputedStyle(selection).backgroundColor
+          : "",
+        expectedSelection,
+      };
+    });
+
+  // CodeMirror paints its cursor layer on the next measure, not synchronously.
+  await expect.poll(async () => (await measured()).width).toBe("2px");
+
+  // The caret and selection follow the palette on every family of theme.
+  for (const theme of [
+    "dark",
+    "dracula",
+    "tokyo-night",
+    "nord",
+    "light",
+    "solarized-light",
+    "catppuccin-latte",
+  ]) {
+    await page.evaluate((value) => {
+      document.documentElement.dataset.theme = value;
+    }, theme);
+    const result = await measured();
+    expect(result.width, theme).toBe("2px");
+    expect(result.cursorColor, theme).toBe(result.textColor);
+    expect(result.selectionColor, theme).toBe(result.expectedSelection);
+  }
+
+  // A plain input uses the same caret colour; only its width stays native.
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+  });
+  const tagsColors = await notes
+    .getByRole("textbox", { name: "Tags" })
+    .evaluate((element) => ({
+      caret: getComputedStyle(element).caretColor,
+      text: getComputedStyle(element).color,
+    }));
+  expect(tagsColors.caret).toBe(tagsColors.text);
+});

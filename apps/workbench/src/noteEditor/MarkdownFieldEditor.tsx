@@ -1,6 +1,11 @@
 import { defaultKeymap } from "@codemirror/commands";
 import { Compartment, EditorState } from "@codemirror/state";
-import { EditorView, keymap, placeholder } from "@codemirror/view";
+import {
+  EditorView,
+  drawSelection,
+  keymap,
+  placeholder,
+} from "@codemirror/view";
 import {
   forwardRef,
   useEffect,
@@ -144,6 +149,7 @@ export const MarkdownFieldEditor = forwardRef<
         doc: valueRef.current,
         extensions: [
           EditorView.lineWrapping,
+          drawSelection(),
           EditorView.contentAttributes.of({
             "aria-label": fieldName,
             "aria-multiline": "true",

@@ -52,3 +52,27 @@
 .fieldEditor :global(.cm-placeholder) {
   color: var(--text-muted);
 }
+
+/* Fallback native caret colour. CodeMirror's base theme sets black on
+   .cm-content at 0,2,0; this wins at 0,3,0. Inert while drawSelection is on,
+   which makes the native caret transparent. */
+.fieldEditor :global(.cm-editor) :global(.cm-content) {
+  caret-color: var(--text-primary);
+}
+
+/* The drawn caret: 1.2px -> 2px, text colour, re-centred for the wider border. */
+.fieldEditor :global(.cm-cursor),
+.fieldEditor :global(.cm-dropCursor) {
+  border-left-width: 2px;
+  border-left-color: var(--text-primary);
+  margin-left: -1px;
+}
+
+/* drawSelection hides the native ::selection, so the drawn layer must carry
+   the app selection colour. CodeMirror's defaults are light lavender
+   (#d9d9d9 / #d7d4f0), unreadable behind text on dark palettes. One rule
+   covers focused and unfocused; !important beats the base theme's
+   ancestor-heavy focused selector. */
+.fieldEditor :global(.cm-selectionBackground) {
+  background: var(--accent-soft) !important;
+}

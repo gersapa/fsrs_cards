@@ -33,6 +33,14 @@ select {
   font-family: inherit;
 }
 
+/* Native editing fields: recolour the caret. Its width is OS-controlled, so
+   only the CodeMirror note field can also be made thicker. */
+input,
+textarea,
+[contenteditable="true"] {
+  caret-color: var(--text-primary);
+}
+
 ::selection {
   background: var(--accent-soft);
 }
