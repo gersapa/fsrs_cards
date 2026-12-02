@@ -103,6 +103,15 @@ from fsrs_cards_api.modules.media.errors import (
     MediaTooLarge,
     UnsupportedMediaType,
 )
+from fsrs_cards_api.modules.pronunciation.errors import (
+    PronunciationBusy,
+    PronunciationError,
+    PronunciationSynthesisError,
+    PronunciationTextEmpty,
+    PronunciationTextTooLong,
+    PronunciationUnavailable,
+    PronunciationUnknownVoice,
+)
 from fsrs_cards_api.modules.recycle_bin.errors import RecycleBinConflict
 from fsrs_cards_api.modules.retrieval.errors import (
     RetrievalBusy,
@@ -335,6 +344,13 @@ def install_error_handlers(app: FastAPI) -> None:
         (RetrievalUnavailable, 503, "retrieval_unavailable"),
         (RetrievalBusy, 409, "retrieval_busy"),
         (RetrievalError, 422, "retrieval_error"),
+        (PronunciationUnavailable, 503, "pronunciation_unavailable"),
+        (PronunciationBusy, 409, "pronunciation_busy"),
+        (PronunciationTextEmpty, 422, "pronunciation_empty_text"),
+        (PronunciationTextTooLong, 422, "pronunciation_text_too_long"),
+        (PronunciationUnknownVoice, 422, "pronunciation_unknown_voice"),
+        (PronunciationSynthesisError, 500, "pronunciation_failed"),
+        (PronunciationError, 422, "pronunciation_error"),
         (SimulationRequestTooLarge, 422, "simulation_too_large"),
         (RevisionJobNotFound, 404, "revision_job_not_found"),
         (RevisionJobActive, 409, "revision_job_active"),

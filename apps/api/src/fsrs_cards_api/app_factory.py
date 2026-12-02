@@ -27,6 +27,7 @@ from fsrs_cards_api.modules.import_export.api import router as transfer_router
 from fsrs_cards_api.modules.maintenance.api import router as maintenance_router
 from fsrs_cards_api.modules.media.api import router as media_router
 from fsrs_cards_api.modules.profiles.api import router as profiles_router
+from fsrs_cards_api.modules.pronunciation.api import router as pronunciation_router
 from fsrs_cards_api.modules.recycle_bin.api import router as recycle_bin_router
 from fsrs_cards_api.modules.retrieval.api import router as retrieval_router
 from fsrs_cards_api.modules.reviews.api import router as reviews_router
@@ -104,6 +105,7 @@ def create_app(context: AppContext | None = None) -> FastAPI:
     application.include_router(tokens_router)
     application.include_router(bridge_router)
     application.include_router(retrieval_router)
+    application.include_router(pronunciation_router)
     application.include_router(sessions_router)
     application.include_router(reviews_router)
     application.include_router(statistics_router)

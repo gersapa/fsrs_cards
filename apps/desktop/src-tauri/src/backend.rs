@@ -144,6 +144,7 @@ pub struct ProfilePaths {
     pub library: PathBuf,
     pub log_path: PathBuf,
     pub model_dir: PathBuf,
+    pub pronunciation_model_dir: PathBuf,
     pub archive_dir: PathBuf,
 }
 
@@ -761,10 +762,20 @@ fn prepare_paths(app: &AppHandle) -> Result<ProfilePaths, String> {
     } else {
         shared_model
     };
+    let shared_pronunciation = profiles::models_dir(&data).join("pronunciation");
+    let profile_pronunciation = directory.join("models").join("pronunciation");
+    let pronunciation_model_dir = if shared_pronunciation.is_dir() {
+        shared_pronunciation
+    } else if profile_pronunciation.is_dir() {
+        profile_pronunciation
+    } else {
+        shared_pronunciation
+    };
     Ok(ProfilePaths {
         library: profiles::library_path(&data, &profile.id),
         log_path: profiles::log_path(&data),
         model_dir,
+        pronunciation_model_dir,
         archive_dir,
         profile,
     })
@@ -843,6 +854,10 @@ fn launch(app: &AppHandle, state: &BackendState, paths: &ProfilePaths) -> Result
         .env("FSRS_API_TOKEN", &token)
         .env("FSRS_PROFILE_NAME", &paths.profile.name)
         .env("FSRS_EMBEDDING_MODEL_DIR", &paths.model_dir)
+        .env(
+            "FSRS_PRONUNCIATION_MODEL_DIR",
+            &paths.pronunciation_model_dir,
+        )
         .env("FSRS_PROFILE_ARCHIVE_DIR", &paths.archive_dir)
         .env("CORS_ORIGINS", cors_origins())
         .env_remove("DATABASE_URL")

@@ -46,8 +46,11 @@ datas.append(
 # library on first use; only the native runtime and tokenizer code are bundled.
 ort_datas, ort_binaries, ort_hidden = collect_all("onnxruntime")
 tokenizer_datas, tokenizer_binaries, tokenizer_hidden = collect_all("tokenizers")
-datas += ort_datas + tokenizer_datas
-binaries = ort_binaries + tokenizer_binaries
+# Local pronunciation runtime. It reuses the bundled ONNX Runtime and ships
+# its own espeak-ng bridge/data; voices are downloaded separately.
+piper_datas, piper_binaries, piper_hidden = collect_all("piper")
+datas += ort_datas + tokenizer_datas + piper_datas
+binaries = ort_binaries + tokenizer_binaries + piper_binaries
 
 hiddenimports = (
     collect_submodules("fsrs_cards_api")
@@ -67,6 +70,7 @@ hiddenimports = (
     ]
     + ort_hidden
     + tokenizer_hidden
+    + piper_hidden
 )
 
 excludes = [

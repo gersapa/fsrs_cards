@@ -1423,6 +1423,70 @@ describe("media methods", () => {
     });
   });
 
+  it("posts pronunciation text and returns a WAV blob", async () => {
+    const fetchMock = vi.fn(async () => {
+      return new Response(new Uint8Array([82, 73, 70, 70]), {
+        status: 200,
+        headers: { "Content-Type": "audio/wav" },
+      });
+    });
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const blob = await client.synthesizePronunciation({
+      text: "hepatomegaly",
+      voice_id: "en_US-test",
+    });
+
+    expect(blob.size).toBe(4);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/pronunciation",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          text: "hepatomegaly",
+          voice_id: "en_US-test",
+        }),
+      }),
+    );
+  });
+
+  it("lists pronunciation voices", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          available: true,
+          engine: "piper",
+          voices: [
+            {
+              id: "en_US-test",
+              name: "English test",
+              language: "en",
+              sample_rate: 22050,
+            },
+          ],
+          hint: null,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const status = await client.getPronunciationStatus();
+
+    expect(status.available).toBe(true);
+    expect(status.voices[0]?.id).toBe("en_US-test");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/pronunciation/status",
+      expect.anything(),
+    );
+  });
+
   it("lists media with filters, sorting, and paging", async () => {
     const list = {
       items: [{ ...media, usage_count: 0 }],

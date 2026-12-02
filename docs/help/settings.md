@@ -1,6 +1,6 @@
 ---
 title: "Settings"
-summary: "Settings is the program's configuration index: theme, study calendar, presets, review shortcuts, search, automation, backups, and the desktop profile."
+summary: "Settings is the program's configuration index: theme, study calendar, presets, review shortcuts, pronunciation, search, automation, backups, and the desktop profile."
 status: "Active"
 date: "2026-11-20"
 ---
@@ -40,6 +40,13 @@ guide.
 - **Next card** — pause after each rating: the graded card stays on screen with
   its answer and statistics until **Next card** (or Space/Enter) shows the
   following card.
+- **Pronunciation** — whether Review speaks words and selections, the desired language,
+  the installed voice, and playback speed. Everything runs on this device; the voice is a
+  separate download. From a source checkout, install a voice with
+  `python scripts/download_pronunciation_voice.py --accept-license`, restart the app, then
+  enable it and choose the voice here. Removing the voice folder disables the feature.
+  Generated audio lives in a disposable per-profile cache and is not backed up. See
+  [Review](review.md).
 - **Review shortcuts** — the single keys that rate a card during review.
 
 ## Keyboard shortcuts

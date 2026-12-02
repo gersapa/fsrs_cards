@@ -47,6 +47,12 @@ MODEL_SOURCE = (
     / "models"
     / "paraphrase-multilingual-MiniLM-L12-v2"
 )
+PRONUNCIATION_SOURCE = Path(
+    os.environ.get(
+        "FSRS_SMOKE_PRONUNCIATION_DIR",
+        ROOT / "apps" / "api" / "data" / "models" / "pronunciation",
+    )
+)
 
 
 def request(url: str, token: str | None = None) -> tuple[int, bytes]:
@@ -168,6 +174,11 @@ def main() -> int:
                 MODEL_SOURCE,
                 temp / "models" / "paraphrase-multilingual-MiniLM-L12-v2",
             )
+        if PRONUNCIATION_SOURCE.is_dir():
+            shutil.copytree(
+                PRONUNCIATION_SOURCE,
+                temp / "models" / "pronunciation",
+            )
         env = os.environ.copy()
         env.pop("DATABASE_URL", None)
         env.update(
@@ -237,6 +248,25 @@ def main() -> int:
                     search = json.loads(body)
                     assert search["items"] == [], search
                     assert search["total"] == 0, search
+
+                status, body = request(f"{base}/v1/pronunciation/status", TOKEN)
+                assert status == 200, (status, body)
+                pronunciation = json.loads(body)
+                assert pronunciation["available"] is PRONUNCIATION_SOURCE.is_dir(), (
+                    pronunciation
+                )
+                if PRONUNCIATION_SOURCE.is_dir():
+                    assert pronunciation["voices"], pronunciation
+                    status, body = post_json(
+                        f"{base}/v1/pronunciation",
+                        {
+                            "text": "hepatomegaly",
+                            "voice_id": pronunciation["voices"][0]["id"],
+                        },
+                        TOKEN,
+                    )
+                    assert status == 200, (status, body[:200])
+                    assert body[:4] == b"RIFF", body[:16]
 
                 check_revision_simulator(base, TOKEN)
 

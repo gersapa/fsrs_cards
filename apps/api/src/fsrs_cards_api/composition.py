@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import logging
 import os
 from dataclasses import dataclass
@@ -38,6 +39,13 @@ from fsrs_cards_api.infrastructure.media.store import (
 from fsrs_cards_api.infrastructure.media.unit_of_work import (
     SqlMediaUnitOfWorkFactory,
 )
+from fsrs_cards_api.infrastructure.pronunciation.cache import DiskAudioCache
+from fsrs_cards_api.infrastructure.pronunciation.catalog import FileVoiceCatalog
+from fsrs_cards_api.infrastructure.pronunciation.engine import PiperSpeechEngine
+from fsrs_cards_api.infrastructure.pronunciation.locator import (
+    resolve_cache_root,
+    resolve_model_root,
+)
 from fsrs_cards_api.infrastructure.retrieval.adaptive import (
     AdaptiveOnnxTextEmbedder,
 )
@@ -69,6 +77,7 @@ from fsrs_cards_api.modules.media.service import MediaService
 from fsrs_cards_api.modules.media.tag_suggestions import (
     MediaTagSuggestionService,
 )
+from fsrs_cards_api.modules.pronunciation.service import PronunciationService
 from fsrs_cards_api.modules.recycle_bin.service import RecycleBinService
 from fsrs_cards_api.modules.retrieval.ports import RetrievalStore, TextEmbedder
 from fsrs_cards_api.modules.retrieval.service import RetrievalService
@@ -122,6 +131,7 @@ class AppContext:
     recycle_bin_service: RecycleBinService
     proposal_service: ProposalService
     retrieval_service: RetrievalService
+    pronunciation_service: PronunciationService
     automation_token_service: AutomationTokenService
     rate_limiter: FixedWindowRateLimiter
     session_service: SessionService
@@ -163,6 +173,15 @@ class AppContext:
         self.db_engine.dispose()
         if self.media_store.owns_engine:
             self.media_store.engine.dispose()
+
+
+def _piper_runtime_available() -> bool:
+    """Detect the optional speech runtime without importing its native DLLs."""
+
+    try:
+        return importlib.util.find_spec("piper") is not None
+    except (ImportError, ValueError):
+        return False
 
 
 def _embedding_model_dir(library_file: str | None) -> Path:
@@ -225,6 +244,7 @@ def create_app_context(
     identity_settings: IdentitySettings | None = None,
     rate_limiter: FixedWindowRateLimiter | None = None,
     embedder: TextEmbedder | None = None,
+    pronunciation_service: PronunciationService | None = None,
     profile_archive_dir: str | Path | None = None,
     defer_media_sweep: bool = False,
 ) -> AppContext:
@@ -381,6 +401,16 @@ def create_app_context(
         selected_embedder,
         app_clock,
     )
+    if pronunciation_service is None:
+        pronunciation_catalog = FileVoiceCatalog(
+            resolve_model_root(library_file)
+        )
+        pronunciation_service = PronunciationService(
+            pronunciation_catalog,
+            PiperSpeechEngine(pronunciation_catalog),
+            DiskAudioCache(resolve_cache_root(library_file)),
+            runtime_available=_piper_runtime_available(),
+        )
     recycle_bin_service = RecycleBinService(
         content_uow_factory,
         app_clock,
@@ -448,6 +478,7 @@ def create_app_context(
         recycle_bin_service=recycle_bin_service,
         proposal_service=proposal_service,
         retrieval_service=retrieval_service,
+        pronunciation_service=pronunciation_service,
         automation_token_service=automation_token_service,
         rate_limiter=limiter,
         session_service=session_service,

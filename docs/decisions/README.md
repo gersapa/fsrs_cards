@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0233."
+summary: "Index of every architecture decision record, numbered 0001–0234."
 status: "Active"
 date: "2026-12-02"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 232 accepted records, numbered 0001–0233; this page indexes every ADR.
+- **Status:** 233 accepted records, numbered 0001–0234; this page indexes every ADR.
 - **Date:** 2026-12-02
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -250,6 +250,7 @@ authority for its decision, status, and supersession history.
 | 0231 | [Review history lives in the card footer](0231-review-history-footer-and-side-cue.md) |
 | 0232 | [Forward Planning assumes regular study before the revision window](0232-forward-planning-assumes-regular-study.md) |
 | 0233 | [One shared study-before-revision choice for Forward and Backward](0233-shared-study-before-revision.md) |
+| 0234 | [Local-only Pronunciation Helper in Review](0234-pronunciation-helper-local-tts.md) |
 
 ## Adding a decision
 

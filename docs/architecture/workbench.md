@@ -1255,6 +1255,19 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   `deck-summary` panel type remains registered but is not bound to a deck click; the
   Overview is the deck companion.
 
+## Pronunciation
+
+Review's Pronunciation Helper is presentational and local-only. Preferences (enabled,
+language, voice, speed) live in `profileStorage()` beside the Theater preferences; no
+backend settings row exists. `usePronounce` fetches `GET /v1/pronunciation/status`, sends the selected text or word to
+`POST /v1/pronunciation`, and plays the returned WAV. The backend normalizes the text.
+`pronunciationPlayback` is a shell singleton, so only one Review pane speaks. The gestures
+are Ctrl/Cmd+double-click on card text and a **Pronounce** item on a selection context
+menu; links, inputs, and media controls are excluded, and Ctrl/Cmd-click on links is
+suppressed while the helper is enabled. Cards, notes, and review history are never
+touched. The backend `pronunciation` module owns synthesis and its disposable cache; see
+ADR 0234.
+
 ## Events
 
 `src/shell/events.ts` defines the event map. Current events:
@@ -1687,7 +1700,9 @@ focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-cli
   `assistant-inbox` panel (`PANEL_REGISTRY`, title AI Inbox) lists drafts grouped by target
   deck, shows fields/validation/duplicate warnings, and offers Approve, Reject, Undo, and
   Edit the created note. Approval is the only write path; the panel calls the proposal
-  endpoints and never writes notes itself.
+  endpoints and never writes notes itself. After approval, each applied item also offers
+  **Open note** (created, rewritten, or duplicate-skipped target) through
+  `note.editRequested`, so the learner can return to the note the draft changed.
   **Selection and tags** (slice A4): the assistant gains `get_selection` and
   `propose_tags`; the Browse context can be a selection or a filter-only scope. Tag batches
   render their mode, tag chips, note count, and a sample preview in the AI Inbox. The server
@@ -1697,8 +1712,9 @@ focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-cli
   the assistant with the card attached and a rewrite prompt. Propose consent advertises
   `propose_updates`; a rewrite batch never carries a taxonomical selection from a review
   card, while a Browse turn constrains it to the active selection. The AI Inbox renders a
-  before/after diff of only the changed fields plus the model's reason. Approving merges the
-  changed values into the current full field map, revalidates the rendered card, compares
+  before/after diff of only the changed fields plus the model's reason. An applied rewrite
+  offers **Open note**, which focuses the modified note in the Notes editor. Approving merges
+  the changed values into the current full field map, revalidates the rendered card, compares
   the note's `content_hash`, and leaves every card's FSRS state untouched.
   **Organization** (slice A6): the assistant gains `list_presets`, `propose_decks`, and
   `propose_moves`. A deck proposal is a reviewable tree: each item shows its proposed path

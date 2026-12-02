@@ -7,7 +7,23 @@ date: "2026-11-28"
 
 # Slice Roadmap and Handoff
 
-## Current work — Assistant context, Revision Simulator, and optimizer follow-ups
+## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
+
+- **2026-12-02 — Local pronunciation helper in Review (ADR 0234).** Review can speak a
+  word on **Ctrl/Cmd + double-click** or a selection via **Pronounce** in the context
+  menu. Settings → Study → Pronunciation enables it per profile and stores language,
+  voice, and 0.5–2.0× speed in profile-local storage. `GET /v1/pronunciation/status` and
+  `POST /v1/pronunciation` serve a pinned English LibriTTS-R Piper voice through the
+  existing ONNX Runtime; the speech runtime, model, and normalization live in new
+  `pronunciation` modules, and generated WAVs use a disposable per-profile cache. The
+  voice is installed by a checksum-verified script; there is no runtime network request,
+  no database change, and no card or review write. Traceability:
+  `apps/api/src/fsrs_cards_api/{modules,infrastructure}/pronunciation/`,
+  `apps/api/tests/{unit,integration}/pronunciation/`,
+  `apps/workbench/src/{shell/pronunciation*.ts,panels/review/usePronounce.ts,panels/review/pronunciationSelection.ts,panels/settings/PronunciationSettingsSection.tsx}`,
+  `apps/workbench/tests/pronunciation*.test.ts`,
+  `scripts/download_pronunciation_voice.py`, `docs/help/{review,settings}.md`,
+  `docs/architecture/workbench.md`; ADR 0234.
 
 - **2026-12-02 — Shared study-before-revision option (ADR 0233).** The
   **Study before revision starts** choice returns in **Planner and new cards** and now

@@ -12028,6 +12028,102 @@
         "title": "ProfileStatusOut",
         "type": "object"
       },
+      "PronunciationSpeechSchema": {
+        "properties": {
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "voice_id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$",
+            "title": "Voice Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "voice_id"
+        ],
+        "title": "PronunciationSpeechSchema",
+        "type": "object"
+      },
+      "PronunciationStatusOut": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine"
+          },
+          "hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint"
+          },
+          "voices": {
+            "items": {
+              "$ref": "#/components/schemas/PronunciationVoiceOut"
+            },
+            "title": "Voices",
+            "type": "array"
+          }
+        },
+        "required": [
+          "available",
+          "engine",
+          "voices",
+          "hint"
+        ],
+        "title": "PronunciationStatusOut",
+        "type": "object"
+      },
+      "PronunciationVoiceOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sample_rate": {
+            "title": "Sample Rate",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "language",
+          "sample_rate"
+        ],
+        "title": "PronunciationVoiceOut",
+        "type": "object"
+      },
       "ProposalBatchOut": {
         "properties": {
           "applied_at": {
@@ -25804,6 +25900,77 @@
         "summary": "Unlock Profile",
         "tags": [
           "profiles"
+        ]
+      }
+    },
+    "/v1/pronunciation": {
+      "post": {
+        "operationId": "pronounce_v1_pronunciation_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PronunciationSpeechSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "audio/wav": {}
+            },
+            "description": "A complete 16-bit mono WAV pronunciation."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Pronounce",
+        "tags": [
+          "pronunciation"
+        ]
+      }
+    },
+    "/v1/pronunciation/status": {
+      "get": {
+        "operationId": "pronunciation_status_v1_pronunciation_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PronunciationStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Pronunciation Status",
+        "tags": [
+          "pronunciation"
         ]
       }
     },

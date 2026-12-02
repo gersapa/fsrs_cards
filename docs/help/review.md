@@ -153,6 +153,22 @@ question and answer auto-advance timers wait until you return. The trail covers 
 this run, holds the newest 50 cards, and clears when the review scope, ad-hoc mode,
 cram round, or session changes. Undoing a grade removes that card from the trail.
 
+## Pronunciation
+
+With **Settings → Study → Pronunciation** enabled, Review can speak card text with an
+installed local voice. **Ctrl/Cmd + double-click** a word to hear it. To hear a phrase,
+select the text and choose **Pronounce** from the right-click menu; the selection must stay
+inside one card side and at most 500 characters. Links, rating buttons, typed-answer
+fields, choices, and media controls keep their normal behavior. While the helper is
+enabled, Ctrl/Cmd-clicking a link is held back so the double-click can be recognized; use
+a plain click to open the link.
+
+Generation happens on this device; nothing is sent to a service. The first word after the
+app starts can take a moment while the voice loads, and a word you have already heard
+plays from the local cache. **Escape** stops playback, as does showing the next card.
+Speed, language, and voice are profile-local choices. If no voice is installed, the menu
+item is disabled and Settings explains how to add one. See [Settings](settings.md).
+
 ## Card actions menu
 
 The **⋯** button beside the card opens **Card actions** with four tabs:

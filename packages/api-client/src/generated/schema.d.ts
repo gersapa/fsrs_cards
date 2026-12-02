@@ -2750,6 +2750,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/pronunciation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pronounce */
+        post: operations["pronounce_v1_pronunciation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pronunciation/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pronunciation Status */
+        get: operations["pronunciation_status_v1_pronunciation_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/recycle-bin": {
         parameters: {
             query?: never;
@@ -7830,6 +7864,35 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+        };
+        /** PronunciationSpeechSchema */
+        PronunciationSpeechSchema: {
+            /** Text */
+            text: string;
+            /** Voice Id */
+            voice_id: string;
+        };
+        /** PronunciationStatusOut */
+        PronunciationStatusOut: {
+            /** Available */
+            available: boolean;
+            /** Engine */
+            engine: string | null;
+            /** Hint */
+            hint: string | null;
+            /** Voices */
+            voices: components["schemas"]["PronunciationVoiceOut"][];
+        };
+        /** PronunciationVoiceOut */
+        PronunciationVoiceOut: {
+            /** Id */
+            id: string;
+            /** Language */
+            language: string;
+            /** Name */
+            name: string;
+            /** Sample Rate */
+            sample_rate: number;
         };
         /** ProposalBatchOut */
         ProposalBatchOut: {
@@ -15530,6 +15593,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pronounce_v1_pronunciation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PronunciationSpeechSchema"];
+            };
+        };
+        responses: {
+            /** @description A complete 16-bit mono WAV pronunciation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "audio/wav": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pronunciation_status_v1_pronunciation_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PronunciationStatusOut"];
                 };
             };
         };

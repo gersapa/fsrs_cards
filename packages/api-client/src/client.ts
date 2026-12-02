@@ -67,6 +67,8 @@ export type CreateMoveProposal = Schemas["CreateMoveProposalSchema"];
 export type RetrievalHitOut = Schemas["RetrievalHitOut"];
 export type RetrievalSearchOut = Schemas["RetrievalSearchOut"];
 export type RetrievalStatusOut = Schemas["RetrievalStatusOut"];
+export type PronunciationStatusOut = Schemas["PronunciationStatusOut"];
+export type PronunciationSpeech = Schemas["PronunciationSpeechSchema"];
 export type RetrievalIndexOut = Schemas["RetrievalIndexOut"];
 export type RetrievalIndexNotesOut = Schemas["RetrievalIndexNotesOut"];
 export type RetrievalSearchRequest = Schemas["RetrievalSearchSchema"];
@@ -680,6 +682,12 @@ export interface FsrsCardsClient {
   indexRetrievalBatch(limit?: number): Promise<RetrievalIndexOut>;
   indexRetrievalNotes(noteIds: string[]): Promise<RetrievalIndexNotesOut>;
   rebuildRetrievalIndex(): Promise<RetrievalStatusOut>;
+
+  getPronunciationStatus(): Promise<PronunciationStatusOut>;
+  synthesizePronunciation(
+    body: PronunciationSpeech,
+    options?: { signal?: AbortSignal },
+  ): Promise<Blob>;
 
   listPresets(): Promise<PresetOut[]>;
   createPreset(body: PresetCreate): Promise<PresetOut>;
@@ -1581,6 +1589,14 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     rebuildRetrievalIndex: () =>
       call<RetrievalStatusOut>("/v1/retrieval/rebuild", {
         method: "POST",
+      }),
+
+    getPronunciationStatus: () =>
+      call<PronunciationStatusOut>("/v1/pronunciation/status"),
+    synthesizePronunciation: (body, options) =>
+      callBlob("/v1/pronunciation", {
+        ...jsonBody("POST", body),
+        signal: options?.signal,
       }),
 
     listPresets: () => call<PresetOut[]>("/v1/presets"),

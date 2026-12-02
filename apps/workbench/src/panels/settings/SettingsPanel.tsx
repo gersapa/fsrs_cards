@@ -45,6 +45,7 @@ import { CaptureSettingsSection } from "./CaptureSettingsSection";
 import { KeyboardShortcutsSection } from "./KeyboardShortcutsSection";
 import { QuickSearchSettingsSection } from "./QuickSearchSettingsSection";
 import { ProfileSettingsSection } from "./ProfileSettingsSection";
+import { PronunciationSettingsSection } from "./PronunciationSettingsSection";
 import { ReviewNextCardSettingsSection } from "./ReviewNextCardSettingsSection";
 import { ReviewTheaterSettingsSection } from "./ReviewTheaterSettingsSection";
 import { SchedulingToolsSettingsSection } from "./SchedulingToolsSettingsSection";
@@ -640,6 +641,8 @@ export function SettingsPanel({ instance }: PanelProps) {
 
             <SettingsCategory category={SETTINGS_CATEGORIES[1]}>
               <ReviewNextCardSettingsSection />
+
+              <PronunciationSettingsSection />
 
               <CaptureSettingsSection />
 

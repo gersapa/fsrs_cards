@@ -35,6 +35,7 @@ import {
 import { scopedCss } from "../../noteTypes/scopedCss";
 import { htmlToText } from "../../noteTypes/templateLanguage";
 import { useServices } from "../../shell/PanelServicesContext";
+import { ContextMenu } from "../../shell/ContextMenu";
 import { FloatingWindow } from "../../shell/FloatingWindow";
 import { HelpButton } from "../../shell/HelpButton";
 import { NumberInput } from "../../shell/NumberInput";
@@ -80,6 +81,12 @@ import type { PanelProps } from "../../shell/types";
 import { FlagButton } from "../../shell/FlagButton";
 import { flagLabel, rememberLastFlag } from "../../shell/flags";
 import { CardActionsMenu } from "./CardActionsMenu";
+import {
+  cardSelection,
+  isIgnoredPronunciationTarget,
+  wordAtPoint,
+} from "./pronunciationSelection";
+import { usePronounce } from "./usePronounce";
 import { ReviewSummary } from "./ReviewSummaryCard";
 import {
   ReviewHistoryFooter,
@@ -391,6 +398,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [presentationEpoch, setPresentationEpoch] = useState(0);
   const [presetOptionsEpoch, setPresetOptionsEpoch] = useState(0);
   const [focusEpoch, setFocusEpoch] = useState(0);
+  const [pronounceMenu, setPronounceMenu] = useState<{
+    x: number;
+    y: number;
+    text: string;
+  } | null>(null);
   const showAnswerRef = useRef<HTMLButtonElement | null>(null);
   const reviewRootRef = useRef<HTMLElement | null>(null);
   // The card side the reader last clicked; Ctrl/Cmd+Alt+C copies that side.
@@ -931,6 +943,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       : streamItem
         ? fromStreamItem(streamItem)
         : null;
+  const pronounce = usePronounce(item?.cardId ?? null);
   const sessionId = mode === "session" && state ? state.session.session_id : null;
 
   /**
@@ -3890,6 +3903,57 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               lastCardSideRef.current = value;
             }
           }}
+          onDoubleClick={(event) => {
+            if (
+              !pronounce.enabled ||
+              !(event.ctrlKey || event.metaKey) ||
+              isIgnoredPronunciationTarget(event.target)
+            ) {
+              return;
+            }
+            const word = wordAtPoint(
+              event.currentTarget,
+              event.clientX,
+              event.clientY,
+            );
+            if (word === null) {
+              return;
+            }
+            event.preventDefault();
+            pronounce.speak(word);
+          }}
+          onContextMenu={(event) => {
+            if (
+              !pronounce.enabled ||
+              isIgnoredPronunciationTarget(event.target)
+            ) {
+              return;
+            }
+            const selection = cardSelection(event.currentTarget);
+            if (selection === null) {
+              return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            setPronounceMenu({
+              x: selection.rect.left,
+              y: selection.rect.bottom,
+              text: selection.text,
+            });
+          }}
+          onClickCapture={(event) => {
+            if (
+              !pronounce.enabled ||
+              !(event.ctrlKey || event.metaKey) ||
+              !(event.target instanceof Element)
+            ) {
+              return;
+            }
+            if (event.target.closest("a") !== null) {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+          }}
         >
         <div className={styles.cardTop}>
           <p className={styles.kicker}>
@@ -4192,6 +4256,30 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             );
           }}
           onClose={() => setRescheduleCard(null)}
+        />
+      ) : null}
+
+      {pronounceMenu !== null ? (
+        <ContextMenu
+          x={pronounceMenu.x}
+          y={pronounceMenu.y}
+          label="Pronunciation"
+          container={reviewRootRef.current}
+          testId="review-pronounce-menu"
+          onClose={() => setPronounceMenu(null)}
+          items={[
+            {
+              label: "Pronounce",
+              disabled: !pronounce.available,
+              title:
+                pronounce.status?.hint ??
+                (pronounce.available
+                  ? "Speak the selected text"
+                  : "Pronunciation is unavailable."),
+              testId: "review-pronounce",
+              onSelect: () => pronounce.speak(pronounceMenu.text),
+            },
+          ]}
         />
       ) : null}
     </ReviewPresentationSurface>
