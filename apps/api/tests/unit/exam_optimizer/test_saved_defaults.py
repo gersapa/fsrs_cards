@@ -95,6 +95,29 @@ def test_merged_profile_config_normalizes() -> None:
     assert normalized["collection_size"] == 24
 
 
+def test_profile_saved_legacy_pre_revision_survives_derived_defaults() -> None:
+    saved = default_config()
+    saved.pop("pre_revision")
+    saved["reverse"] = {"goal": "workload", "pre_revision": "no_study"}
+
+    merged = merge_saved_default(_profile_defaults(), saved, "profile")
+    normalized = normalize_config(merged, source="profile", observed_at=OBSERVED)
+
+    assert merged["pre_revision"] == "no_study"
+    assert normalized["pre_revision"] == "no_study"
+    assert "pre_revision" not in normalized["reverse"]
+
+
+def test_saved_config_without_pre_revision_defaults_to_regular() -> None:
+    saved = default_config()
+    saved.pop("pre_revision")
+
+    merged = merge_saved_default(default_config(), saved, "synthetic")
+    normalized = normalize_config(merged, source="synthetic", observed_at=OBSERVED)
+
+    assert normalized["pre_revision"] == "regular_fsrs"
+
+
 def test_a_stored_tier_c_protection_field_is_ignored() -> None:
     saved = default_config()
     saved["protect_c"] = True

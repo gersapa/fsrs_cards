@@ -43,6 +43,60 @@ def test_legacy_tier_c_protection_is_ignored() -> None:
     )
 
 
+def test_default_pre_revision_is_regular_study() -> None:
+    normalized = normalize_config(_config(), source="profile", observed_at=OBSERVED)
+
+    assert normalized["pre_revision"] == "regular_fsrs"
+
+
+def test_legacy_reverse_pre_revision_folds_to_the_top_level() -> None:
+    config = _config(reverse={"goal": "workload", "pre_revision": "no_study"})
+    config.pop("pre_revision")
+    normalized = normalize_config(
+        config,
+        source="synthetic",
+        observed_at=OBSERVED,
+    )
+
+    assert normalized["pre_revision"] == "no_study"
+    assert "pre_revision" not in normalized["reverse"]
+
+
+def test_top_level_pre_revision_wins_over_the_legacy_nested_value() -> None:
+    normalized = normalize_config(
+        _config(
+            pre_revision="regular_fsrs",
+            reverse={"goal": "workload", "pre_revision": "no_study"},
+        ),
+        source="synthetic",
+        observed_at=OBSERVED,
+    )
+
+    assert normalized["pre_revision"] == "regular_fsrs"
+    assert "pre_revision" not in normalized["reverse"]
+
+
+def test_invalid_legacy_pre_revision_is_ignored() -> None:
+    config = _config(reverse={"goal": "workload", "pre_revision": "sometimes"})
+    config.pop("pre_revision")
+    normalized = normalize_config(
+        config,
+        source="synthetic",
+        observed_at=OBSERVED,
+    )
+
+    assert normalized["pre_revision"] == "regular_fsrs"
+
+
+def test_invalid_top_level_pre_revision_is_rejected() -> None:
+    with pytest.raises(RevisionRequestInvalid):
+        normalize_config(
+            _config(pre_revision="sometimes"),
+            source="synthetic",
+            observed_at=OBSERVED,
+        )
+
+
 def test_an_empty_recall_target_is_allowed() -> None:
     config = _config()
     config["tiers"][0]["floor"] = None

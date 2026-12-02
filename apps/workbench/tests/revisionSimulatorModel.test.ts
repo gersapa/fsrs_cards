@@ -10,10 +10,12 @@ import {
   formatPercent,
   parseResultImport,
   parseSettingsImport,
+  preRevisionSummary,
   redistributeTiers,
   reverseRequest,
   tierSplit,
 } from "../src/panels/revisionSimulator/revisionSimulatorModel";
+import type { PreRevisionAssumption } from "../src/panels/revisionSimulator/revisionSimulatorModel";
 
 function defaults(): RevisionSimulationDefaultsOut {
   return {
@@ -118,6 +120,79 @@ describe("revision simulator model", () => {
 
     expect("protect_c" in form).toBe(false);
     expect("protect_c" in buildRequest(form, "forward")).toBe(false);
+  });
+
+  it("defaults before-revision study to regular FSRS on both tabs", () => {
+    const form = defaultForm(defaults(), "synthetic");
+
+    expect(form.pre_revision).toBe("regular_fsrs");
+    expect(buildRequest(form, "forward").pre_revision).toBe("regular_fsrs");
+
+    form.reverse.goal = "workload";
+    const backward = buildRequest(form, "backward");
+    expect(backward.pre_revision).toBe("regular_fsrs");
+    expect(
+      (backward.reverse as Record<string, unknown>).pre_revision,
+    ).toBeUndefined();
+  });
+
+  it("migrates a legacy nested before-revision choice", () => {
+    const config = defaults().synthetic as Record<string, unknown>;
+    const form = formFromConfig(
+      {
+        ...config,
+        pre_revision: undefined,
+        reverse: { goal: "workload", pre_revision: "no_study" },
+      },
+      "synthetic",
+    );
+
+    expect(form.pre_revision).toBe("no_study");
+    expect(buildRequest(form, "forward").pre_revision).toBe("no_study");
+  });
+
+  it("prefers the shared before-revision choice over the legacy nested value", () => {
+    const config = defaults().synthetic as Record<string, unknown>;
+    const form = formFromConfig(
+      {
+        ...config,
+        pre_revision: "regular_fsrs",
+        reverse: { goal: "workload", pre_revision: "no_study" },
+      },
+      "synthetic",
+    );
+
+    expect(form.pre_revision).toBe("regular_fsrs");
+  });
+
+  it("summarizes every before-revision outcome", () => {
+    const assumption = {
+      requested: "regular_fsrs",
+      effective: "regular_fsrs",
+      status: "projected",
+      applied: true,
+      from: null,
+      to: null,
+      daily_attempt_cap: 200,
+      new_cards_per_day: 50,
+      note: null,
+    } as PreRevisionAssumption;
+
+    expect(preRevisionSummary(assumption)).toContain("Regular FSRS");
+    expect(
+      preRevisionSummary({
+        ...assumption,
+        status: "no_study",
+        effective: "no_study",
+        applied: false,
+        daily_attempt_cap: null,
+        new_cards_per_day: null,
+      }),
+    ).toContain("No study");
+    expect(
+      preRevisionSummary({ ...assumption, status: "catch_up_fixed" }),
+    ).toContain("Catch-up");
+    expect(preRevisionSummary(null)).toBeNull();
   });
 
   it("round-trips the Testable reassessment threshold", () => {
@@ -227,6 +302,7 @@ describe("revision simulator model", () => {
     form.reverse.frontier_mode = "fixed_start";
     form.reverse.frontier_date = "2026-12-01";
     expect(reverseRequest(form).frontier_date).toBe("2026-12-01");
+    expect(reverseRequest(form).pre_revision).toBeUndefined();
   });
 
   it("rejects malformed candidate lists", () => {

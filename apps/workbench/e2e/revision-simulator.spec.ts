@@ -28,8 +28,27 @@ test("Revision Simulator runs a small synthetic scenario", async ({ page }) => {
     timeout: 180_000,
   });
   await expect(panel.getByRole("heading", { name: "Exam-day forecast" })).toBeVisible();
-  await expect(panel.getByText("Synthetic collection", { exact: false }).last()).toBeVisible();
+  await expect(
+    panel.locator("p", { hasText: "Synthetic collection" }).last(),
+  ).toBeVisible();
   await expect(panel.getByRole("cell", { name: "Regular FSRS" }).first()).toBeVisible();
+});
+
+test("Study before revision starts is one shared control", async ({ page }) => {
+  await page.goto("/");
+  await selectActivity(page, "Exam");
+
+  const panel = page.getByTestId("revision-simulator-panel");
+  await panel.getByText("Planner and new cards", { exact: true }).click();
+  const control = panel.getByLabel("Study before revision starts");
+  await expect(control).toHaveCount(1);
+  await expect(control).toHaveValue("regular_fsrs");
+
+  await control.selectOption("no_study");
+  await expect(control).toHaveValue("no_study");
+
+  await panel.getByRole("tab", { name: "Backward Planning" }).click();
+  await expect(control).toHaveValue("no_study");
 });
 
 test("Numeric fields clear, retype, and restore their default on blur", async ({

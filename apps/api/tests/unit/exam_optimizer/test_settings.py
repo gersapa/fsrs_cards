@@ -32,6 +32,9 @@ def test_document_matches_fsrs2000_defaults() -> None:
         "fully_optimized",
     ]
     assert scenario["testable_relearning_after"] == 0
+    assert scenario["pre_revision"] == "regular_fsrs"
+    assert document["choices"]["pre_revision"] == ["no_study", "regular_fsrs"]
+    assert "pre_revision" not in document["settings"]["backward"]
     assert document["choices"]["goal"] == [
         "workload",
         "start",

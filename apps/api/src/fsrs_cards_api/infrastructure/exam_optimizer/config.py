@@ -52,6 +52,19 @@ TIER_KEYS = {
 }
 
 
+def fold_pre_revision(value: dict[str, object]) -> None:
+    """Move a legacy Backward-only pre-revision choice to the shared key."""
+    reverse = value.get("reverse")
+    if not isinstance(reverse, dict):
+        return
+    nested = reverse.get("pre_revision")
+    if "pre_revision" not in value and nested in CHOICES["pre_revision"]:
+        value["pre_revision"] = nested
+    cleaned = dict(reverse)
+    cleaned.pop("pre_revision", None)
+    value["reverse"] = cleaned
+
+
 def _mapping(value: object, label: str) -> Mapping[str, object]:
     if not isinstance(value, dict):
         raise RevisionRequestInvalid(f"{label} must be an object.")
@@ -158,6 +171,9 @@ def normalize_config(
     value["source"] = source
     value["observed_at"] = _observed_instant(observed_at).isoformat()
     value.setdefault("day_start_hour", 4)
+    defaults = default_config()
+    fold_pre_revision(value)
+    value.setdefault("pre_revision", defaults["pre_revision"])
     for tier, old_default in (("vital", 3), ("high_yield", 1), ("testable", 1)):
         flag = f"reassess_{tier}_relearning"
         threshold = f"{tier}_relearning_after"
@@ -223,15 +239,16 @@ def normalize_config(
                 "This scenario used a manual start day. Choose Day 1 or Let the planner decide."
             )
         value["protection_timing"] = "planner" if search else "day_one"
-    allowed = set(default_config())
+    allowed = set(defaults)
     unknown = set(value) - allowed - {"reverse"}
-    missing = set(default_config()) - set(value)
+    missing = set(defaults) - set(value)
     if unknown or missing:
         raise RevisionRequestInvalid("Invalid simulation configuration.")
     if (
         value["protection_timing"] not in CHOICES["protection_timing"]
         or value["timing_search"] not in CHOICES["timing_search"]
         or value["missed_mode"] not in CHOICES["missed_mode"]
+        or value["pre_revision"] not in CHOICES["pre_revision"]
     ):
         raise RevisionRequestInvalid("Invalid simulation configuration.")
     inactive = "missed" if value["missed_mode"] == "percent" else "missed_percent"
@@ -273,6 +290,7 @@ def _validate_reverse(value: dict[str, Any]) -> None:
     if goal not in CHOICES["goal"]:
         raise RevisionRequestInvalid("Choose a backward planning goal.")
     reverse = dict(reverse)
+    reverse.pop("pre_revision", None)
     if goal in ("workload", "catch_up"):
         method = reverse.get(
             "workload_search", "manual" if "daily_caps" in reverse else "automatic"

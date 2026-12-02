@@ -30,6 +30,7 @@ import {
   loadStoredResult,
   parseResultImport,
   parseSettingsImport,
+  preRevisionSummary,
   recallChangePoints,
   redistributeTiers,
   saveStoredForm,
@@ -69,15 +70,21 @@ function sourceForm(
   if (defaults.saved?.[source]?.applied) {
     return defaultForm(defaults, source);
   }
-  return (
-    stored[source] ??
-    formFromConfig(
-      source === "profile" && defaults.profile_available
-        ? (defaults.profile as Record<string, unknown>)
-        : (defaults.synthetic as Record<string, unknown>),
+  const storedForm = stored[source];
+  if (storedForm) {
+    // Normalize old drafts, including the retired nested pre-revision field.
+    return formFromConfig(
+      storedForm as unknown as Record<string, unknown>,
       source,
-      defaults.default_scoring_workers as 1 | 4 | 8,
-    )
+      storedForm.workers,
+    );
+  }
+  return formFromConfig(
+    source === "profile" && defaults.profile_available
+      ? (defaults.profile as Record<string, unknown>)
+      : (defaults.synthetic as Record<string, unknown>),
+    source,
+    defaults.default_scoring_workers as 1 | 4 | 8,
   );
 }
 
@@ -897,6 +904,22 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                 onChange={(value) => update("regular_new", value)}
               />
               <SelectField
+                label="Study before revision starts"
+                value={form.pre_revision}
+                disabled={tab === "backward" && form.reverse.goal === "catch_up"}
+                onChange={(value) =>
+                  update("pre_revision", value as SimulatorForm["pre_revision"])
+                }
+                options={[
+                  ["no_study", "No study"],
+                  ["regular_fsrs", "Regular FSRS at scenario daily cap"],
+                ]}
+              />
+              <p className={styles.hint}>
+                Regular study uses the daily attempt cap above. Synthetic Forward starts
+                at the revision window; Backward catch-up always replays regular FSRS.
+              </p>
+              <SelectField
                 label="Protection timing"
                 value={form.protection_timing}
                 onChange={(value) =>
@@ -1379,25 +1402,6 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                     ) : null}
                   </>
                 ) : null}
-                {form.reverse.goal === "start" || form.reverse.goal === "frontier" ? (
-                  <SelectField
-                    label="Study before revision starts"
-                    value={
-                      profileMode ? "regular_fsrs" : form.reverse.pre_revision
-                    }
-                    disabled={profileMode}
-                    onChange={(value) =>
-                      updateReverse(
-                        "pre_revision",
-                        value as SimulatorForm["reverse"]["pre_revision"],
-                      )
-                    }
-                    options={[
-                      ["no_study", "No study"],
-                      ["regular_fsrs", "Regular FSRS at scenario daily cap"],
-                    ]}
-                  />
-                ) : null}
                 {form.reverse.goal === "catch_up" ? (
                   <>
                     <TextField
@@ -1654,6 +1658,7 @@ function ForwardReport({
     .join(", ");
   const policies = ["no_reviews", "regular_fsrs", "fsrs_plus_optimized", "fully_optimized"];
   const forecasts = policies.map((key) => result.results[key]?.forecasts[attendance]);
+  const preRevisionNote = preRevisionSummary(result.pre_revision_assumption);
 
   return (
     <>
@@ -1691,7 +1696,9 @@ function ForwardReport({
             Starting snapshot modeled at {result.starting_recall.scheduling_target}% FSRS
             target
           </div>
-          {result.pre_revision ? (
+          {preRevisionNote ? (
+            <div>{preRevisionNote}</div>
+          ) : result.pre_revision ? (
             <div>
               Regular FSRS assumed from today to revision start ·{" "}
               {result.pre_revision.daily_attempt_cap === null
@@ -2216,6 +2223,7 @@ function BackwardReport({
   const passing = points.filter((item) => item.passed);
   const best = points.filter((item) => item.best);
   const partial = result.searches.some((search) => search.status === "partial");
+  const preRevisionNote = preRevisionSummary(result.pre_revision_assumption);
   let summary = `${formatNumber(passing.length)} of ${formatNumber(
     points.length,
   )} checked candidates passed.`;
@@ -2274,6 +2282,7 @@ function BackwardReport({
       {result.notice ? <p className={styles.notice}>{result.notice}</p> : null}
       <h2>Search results</h2>
       <p className={styles.notice}>{summary}</p>
+      {preRevisionNote ? <p className={styles.muted}>{preRevisionNote}</p> : null}
       {result.history ? (
         <p className={styles.muted}>
           As of {result.history.as_of}, the regular FSRS replay used{" "}

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from fsrs_cards_api.infrastructure.exam_optimizer.config import (
     default_config,
+    fold_pre_revision,
     normalize_config,
 )
 from fsrs_cards_api.infrastructure.exam_optimizer.profile import (
@@ -43,13 +44,15 @@ def merge_saved_default(
     saved config supplies everything the user can edit. Synthetic configs replace
     the derived values wholesale.
     """
+    saved = dict(saved_config)
+    fold_pre_revision(saved)
     if source == "synthetic":
-        return dict(saved_config)
-    merged: dict[str, Any] = {**derived, **saved_config}
+        return saved
+    merged: dict[str, Any] = {**derived, **saved}
     for key in _PROFILE_LOCKED_KEYS:
         merged[key] = derived[key]
     derived_tiers = cast(list[dict[str, Any]], derived["tiers"])
-    saved_tiers = saved_config.get("tiers")
+    saved_tiers = saved.get("tiers")
     tiers: list[dict[str, Any]] = []
     for index, derived_tier in enumerate(derived_tiers):
         saved_tier: Mapping[str, Any] = {}

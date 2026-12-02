@@ -9,6 +9,21 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, and optimizer follow-ups
 
+- **2026-12-02 — Shared study-before-revision option (ADR 0233).** The
+  **Study before revision starts** choice returns in **Planner and new cards** and now
+  governs Forward and Backward. **Regular FSRS at scenario daily cap** is the default;
+  **No study** holds the collection until the revision window. The canonical request key
+  is top-level `pre_revision`; profile projection is used only for Regular FSRS, synthetic
+  Forward has no gap, and Backward catch-up remains a fixed regular-FSRS replay. Legacy
+  `reverse.pre_revision` values fold into the top-level key, the Backward-only control is
+  removed, and results report a `pre_revision_assumption` in both directions. No schema,
+  migration, or OpenAPI change. Traceability:
+  `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/`,
+  `apps/api/tests/{unit/exam_optimizer,integration/revision_simulator}/`,
+  `apps/workbench/src/panels/revisionSimulator/`,
+  `apps/workbench/tests/revisionSimulatorModel.test.ts`,
+  `apps/workbench/e2e/revision-simulator.spec.ts`; docs `help/revision-simulator.md`.
+
 - **2026-12-02 — Forward Planning assumes regular study (ADR 0232).** In profile mode,
   Forward Planning now replays regular FSRS from today to the revision start at the
   **Attempts per day** cap and regular new-card rate before planning the revision window.

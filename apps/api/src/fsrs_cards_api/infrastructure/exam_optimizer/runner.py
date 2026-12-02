@@ -63,7 +63,6 @@ from fsrs_cards_api.infrastructure.exam_optimizer.scenario import (
     build_scenario,
     default_preset_for,
 )
-from fsrs_cards_api.infrastructure.exam_optimizer.settings import defaults
 from fsrs_cards_api.infrastructure.exam_optimizer.synthetic import (
     GoodGrades,
     fixture,
@@ -101,6 +100,43 @@ def _without_relearning(options: Options) -> Options:
         reassess_high_yield_relearning=False,
         reassess_testable_relearning=False,
     )
+
+
+def _pre_revision_settings(config: Mapping[str, Any]) -> tuple[str, int | None]:
+    """Return the shared before-revision strategy and its daily attempt cap."""
+    strategy = cast(str, config["pre_revision"])
+    cap = cast(int | None, config["cap"])
+    return strategy, (cap if strategy == "regular_fsrs" else None)
+
+
+def _pre_revision_assumption(
+    config: Mapping[str, Any],
+    *,
+    status: str,
+    effective: str | None = None,
+    applied: bool = False,
+    observed_at: datetime | None = None,
+    start: datetime | None = None,
+    note: str | None = None,
+) -> dict[str, Any]:
+    """Describe the selected before-revision assumption and what it did."""
+    requested, _ = _pre_revision_settings(config)
+    effective_strategy = effective or ("regular_fsrs" if applied else "no_study")
+    cap = cast(int | None, config["cap"])
+    regular = effective_strategy == "regular_fsrs"
+    return {
+        "requested": requested,
+        "effective": effective_strategy,
+        "status": status,
+        "applied": applied,
+        "from": observed_at.isoformat() if observed_at is not None else None,
+        "to": start.isoformat() if start is not None else None,
+        "daily_attempt_cap": cap if regular else None,
+        "new_cards_per_day": (
+            int(cast(int, config["regular_new"])) if regular else None
+        ),
+        "note": note,
+    }
 
 
 def _planner_cache_key(planner: RevisionPlanner, collection_key: Any) -> Any:
@@ -284,6 +320,7 @@ def _run(
             planner.scheduler.memory.engine_version,
             grades.model_id,
             grades.model_version,
+            config["pre_revision"],
         )
         strategies = tuple(cast(list[str], config["strategies"]))
         reverse = config.get("reverse")
@@ -359,19 +396,25 @@ def _run_forward(
     full_key: Any,
 ) -> dict[str, Any]:
     observed_at = planner.snapshot.created_at
+    strategy, projection_cap = _pre_revision_settings(config)
     projected = False
-    if source == "profile" and planner.scenario.plan_start_at > observed_at:
+    status = "not_applicable"
+    if source == "synthetic":
+        status = "synthetic"
+    elif strategy == "no_study":
+        status = "no_study"
+    elif planner.scenario.plan_start_at > observed_at:
         start_day = planner.calendar.study_day(planner.scenario.plan_start_at)
         if start_day in planner.days:
-            # Forward Planning assumes normal study continues until revision starts.
             report("Projecting regular FSRS study to the revision start")
             planner = planner_at_revision_start(
                 planner,
                 start_day,
-                pre_revision="regular_fsrs",
-                pre_revision_daily_cap=config["cap"],
+                pre_revision=strategy,
+                pre_revision_daily_cap=projection_cap,
             )
             projected = True
+            status = "projected"
     report("Projecting recall from the starting snapshot")
     snapshot = planner.snapshot
     pre_revision = (
@@ -384,6 +427,19 @@ def _run_forward(
         }
         if projected
         else None
+    )
+    assumption = _pre_revision_assumption(
+        config,
+        status=status,
+        effective="regular_fsrs" if projected else "no_study",
+        applied=projected,
+        observed_at=observed_at if status in ("projected", "no_study") else None,
+        start=bundle.start if status in ("projected", "no_study") else None,
+        note=(
+            "Synthetic collections start at the revision window."
+            if status == "synthetic"
+            else None
+        ),
     )
 
     def calculate_recall(at: datetime) -> tuple[tuple[float, ...], tuple[int, ...]]:
@@ -406,6 +462,7 @@ def _run_forward(
     def recall_by_tier(at: datetime) -> dict[str, Any]:
         key = (
             full_key,
+            config["cap"],
             planner.scenario.scope,
             planner.scenario.time_zone,
             planner.scenario.day_start_hour,
@@ -584,6 +641,7 @@ def _run_forward(
             "scoring_workers": workers,
             "protected_tiers": sorted(planner.floors),
             "pre_revision": pre_revision,
+            "pre_revision_assumption": assumption,
             "recall_projection_at": bundle.recall_at.isoformat(),
         },
         "strategies": {
@@ -604,6 +662,7 @@ def _run_forward(
         "seed": config["seed"] + int(auto),
         "results": results,
         "pre_revision": pre_revision,
+        "pre_revision_assumption": assumption,
         "starting_recall": opening,
         "no_study_projection": projection,
         "effective_inputs": effective_inputs,
@@ -750,6 +809,8 @@ def _run_reverse(
     show_progress: Callable[..., None],
     full_key: Any,
 ) -> dict[str, Any]:
+    observed_at = planner.snapshot.created_at
+    strategy, projection_cap = _pre_revision_settings(config)
     request = cast(dict[str, Any], config["reverse"])
     goal = request["goal"]
     method = (
@@ -770,9 +831,7 @@ def _run_reverse(
     exam_day = calendar.study_day(scenario.exam_at)
     original_start = calendar.study_day(scenario.plan_start_at)
     observed_day = calendar.study_day(planner.snapshot.created_at)
-    if source == "profile" and goal in ("start", "frontier"):
-        request = {**request, "pre_revision": "regular_fsrs"}
-        config["reverse"] = request
+    reverse_projected = False
 
     def rebuild(
         snapshot: MemorySnapshot,
@@ -811,9 +870,7 @@ def _run_reverse(
                 raise ValueError(
                     "No eligible start date remains from today onward."
                 )
-        pre_revision = request.get(
-            "pre_revision", defaults("backward")["pre_revision"]
-        )
+        pre_revision = strategy
     else:
         starts = []
         pre_revision = None
@@ -895,17 +952,19 @@ def _run_reverse(
     if (
         source == "profile"
         and goal in ("workload", "intake")
+        and strategy == "regular_fsrs"
         and planner.scenario.plan_start_at > planner.snapshot.created_at
     ):
         start_day = calendar.study_day(planner.scenario.plan_start_at)
         planner = planner_at_revision_start(
             planner,
             start_day,
-            pre_revision="regular_fsrs",
-            pre_revision_daily_cap=config["cap"],
+            pre_revision=strategy,
+            pre_revision_daily_cap=projection_cap,
         )
         scenario = planner.scenario
         snapshot = planner.snapshot
+        reverse_projected = True
     total = (
         AUTOMATIC_WORKLOAD_CHECKS
         if automatic
@@ -972,14 +1031,14 @@ def _run_reverse(
             planner,
             starts[0],
             pre_revision=pre_revision,
-            pre_revision_daily_cap=config["cap"],
+            pre_revision_daily_cap=projection_cap,
         )
         scenario = planner.scenario
         full_key = (
             full_key,
             starts[0],
             pre_revision,
-            config["cap"] if pre_revision == "regular_fsrs" else None,
+            projection_cap,
         )
     if method is not None:
         workload = {"method": method}
@@ -1011,7 +1070,7 @@ def _run_reverse(
     else:
         kwargs.update(
             pre_revision=pre_revision,
-            pre_revision_daily_cap=config["cap"],
+            pre_revision_daily_cap=projection_cap,
             date_overrides=overrides,
         )
         if goal == "start" or frontier_mode == "fixed_cap":
@@ -1072,6 +1131,57 @@ def _run_reverse(
                 ],
             }
         )
+    if goal == "catch_up":
+        status = "catch_up_fixed"
+        effective = "regular_fsrs"
+        applied = True
+        from_at: datetime | None = observed_at
+        to_at: datetime | None = None
+        note = "Catch-up always replays regular FSRS on elapsed days."
+    elif goal in ("start", "frontier"):
+        status = "search"
+        effective = strategy
+        applied = strategy == "regular_fsrs"
+        from_at = observed_at
+        to_at = None
+        note = None
+    elif source == "synthetic":
+        status = "synthetic"
+        effective = "no_study"
+        applied = False
+        from_at = None
+        to_at = None
+        note = "Synthetic collections start at the revision window."
+    elif strategy == "no_study":
+        status = "no_study"
+        effective = "no_study"
+        applied = False
+        from_at = observed_at
+        to_at = scenario.plan_start_at
+        note = None
+    elif reverse_projected:
+        status = "projected"
+        effective = "regular_fsrs"
+        applied = True
+        from_at = observed_at
+        to_at = scenario.plan_start_at
+        note = None
+    else:
+        status = "not_applicable"
+        effective = "no_study"
+        applied = False
+        from_at = None
+        to_at = None
+        note = None
+    assumption = _pre_revision_assumption(
+        config,
+        status=status,
+        effective=effective,
+        applied=applied,
+        observed_at=from_at,
+        start=to_at,
+        note=note,
+    )
     result = {
         "config": config,
         "source": source,
@@ -1079,6 +1189,7 @@ def _run_reverse(
         "notice": notice,
         "synthetic": source == "synthetic",
         "goal": goal,
+        "pre_revision_assumption": assumption,
         "searches": rows,
         "history": history,
         "workload": workload,
@@ -1099,6 +1210,7 @@ def _run_reverse(
             "collection": initial,
             "exam": scenario.exam_at.isoformat(),
             "observed_at": snapshot.created_at.isoformat(),
+            "pre_revision_assumption": assumption,
             "revision_start": scenario.plan_start_at.isoformat(),
             "blackouts": sorted(map(str, scenario.blackout_dates)),
             "date_caps": {str(day): cap for day, cap in bundle.overrides.items()},

@@ -43,11 +43,14 @@ Forward Planning builds the scenario you describe and reports the exam-day forec
 - the FSRS scheduling target, grade model, learning and relearning steps;
 - for the synthetic source only, two mock deck weights.
 
-In **My profile** mode, Forward Planning assumes normal study continues from today to the
-revision start. It replays regular FSRS at the **Attempts per day** cap and the regular
-new-card rate, then plans the revision window from that projected state. This is the same
-starting state Backward Planning uses. Synthetic mode starts from the collection as
-defined at the revision start.
+The **Study before revision starts** option in **Planner and new cards** applies to both
+Forward and Backward. **Regular FSRS at scenario daily cap** (the default) replays normal
+study from today to the revision start at the **Attempts per day** cap and regular
+new-card rate, then plans the revision window from that projected state. **No study**
+holds the collection at today's state until the revision window. Profile mode projects
+the observation-to-start gap; synthetic Forward starts at the revision window, so the
+option has no Forward effect for that source. Backward catch-up always replays regular
+FSRS on elapsed days and is not controlled by this option.
 
 When a protection tier has no cards already in study, there is nothing to protect: the
 run skips that tier's recall target, reserves no protection attempts for it, and reports
@@ -77,9 +80,9 @@ It applies to fully optimized plans, and a deferred card keeps its FSRS state an
 
 The result shows the starting snapshot, a projection with no revision study, strategy
 comparison, tier cohorts, expected recall for cards already in study, the final outlook,
-and **Card Comparison**. In profile mode it also states the regular-study assumption used
-to reach the revision start. Card Comparison samples cards per tier and draws each sampled card's modeled
-recall over time, with markers for the attempts the simulator scheduled.
+and **Card Comparison**. It also states the before-revision assumption that produced the
+starting state. Card Comparison samples cards per tier and draws each sampled card's
+modeled recall over time, with markers for the attempts the simulator scheduled.
 
 ## Backward Planning
 
@@ -102,6 +105,10 @@ days.
 
 The **Maximum new-card intake** goal compares plans that start new cards; the search does
 not force new starts on its own, so the run honours the new-card intake setting you chose.
+
+Backward uses the same **Study before revision starts** choice as Forward for workload,
+intake, start, and frontier searches. **Catch-up workload** is the exception: it always
+replays regular FSRS on elapsed days, and the option is disabled for that goal.
 
 In **My profile** mode the library cannot rewind cards, so backward planning only tests
 revision starts from today onward, and **catch-up** means planned future misses: the

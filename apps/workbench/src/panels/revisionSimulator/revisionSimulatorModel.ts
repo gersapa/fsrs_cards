@@ -40,6 +40,20 @@ export const STORAGE_RESULT = "fsrs-cards.revision-simulator.result.v2";
 export const STORAGE_JOB = "fsrs-cards.revision-simulator.job.v2";
 export const MAX_COLLECTION_SIZE = 200_000;
 
+export type PreRevisionStrategy = "no_study" | "regular_fsrs";
+
+export interface PreRevisionAssumption {
+  requested: PreRevisionStrategy;
+  effective: PreRevisionStrategy;
+  status: string;
+  applied: boolean;
+  from: string | null;
+  to: string | null;
+  daily_attempt_cap: number | null;
+  new_cards_per_day: number | null;
+  note: string | null;
+}
+
 export interface TierForm {
   size: number;
   unseen_count: number;
@@ -62,7 +76,6 @@ export interface ReverseForm {
   start_min: number;
   start_max: number;
   days_before_exam: string;
-  pre_revision: "no_study" | "regular_fsrs";
   frontier_mode: "fixed_start" | "fixed_cap" | "manual";
   frontier_date: string;
   frontier_cap: number;
@@ -92,6 +105,7 @@ export interface SimulatorForm {
   admit: "none" | "capped" | "optimizer_decides";
   new_cap: number;
   regular_new: number;
+  pre_revision: PreRevisionStrategy;
   protection_timing: "day_one" | "planner";
   timing_search: "soo" | "full_scan";
   reserve: number;
@@ -151,6 +165,12 @@ function stringOr(value: unknown, fallback: string): string {
   return typeof value === "string" ? value : fallback;
 }
 
+function preRevisionStrategy(value: unknown): PreRevisionStrategy {
+  return value === "no_study" || value === "regular_fsrs"
+    ? value
+    : "regular_fsrs";
+}
+
 function reverseFrom(value: unknown): ReverseForm {
   const source = (value ?? {}) as Partial<ReverseForm>;
   const caps = Array.isArray(source.daily_caps)
@@ -172,7 +192,6 @@ function reverseFrom(value: unknown): ReverseForm {
     start_min: numberOr(source.start_min, 1),
     start_max: numberOr(source.start_max, 30),
     days_before_exam: days,
-    pre_revision: source.pre_revision ?? "no_study",
     frontier_mode: source.frontier_mode ?? "fixed_start",
     frontier_date: stringOr(source.frontier_date, ""),
     frontier_cap: numberOr(source.frontier_cap, 0),
@@ -196,6 +215,7 @@ export function formFromConfig(
   while (tiers.length < 3) {
     tiers.push(asTier(undefined));
   }
+  const reverse = (config.reverse ?? {}) as Record<string, unknown>;
   return {
     source,
     collection_size: numberOr(config.collection_size, 20000),
@@ -214,6 +234,10 @@ export function formFromConfig(
     admit: (config.admit ?? "optimizer_decides") as SimulatorForm["admit"],
     new_cap: numberOr(config.new_cap, 0),
     regular_new: numberOr(config.regular_new, 50),
+    pre_revision:
+      config.pre_revision === "no_study" || config.pre_revision === "regular_fsrs"
+        ? config.pre_revision
+        : preRevisionStrategy(reverse.pre_revision),
     protection_timing: (config.protection_timing ?? "planner") as SimulatorForm["protection_timing"],
     timing_search: (config.timing_search ?? "soo") as SimulatorForm["timing_search"],
     reserve: numberOr(config.reserve, 100),
@@ -337,7 +361,6 @@ export function reverseRequest(form: SimulatorForm): Record<string, unknown> {
     }
   }
   if (reverse.goal === "start") {
-    value.pre_revision = reverse.pre_revision;
     value.start_search = reverse.start_search;
     if (reverse.start_search === "manual") {
       value.days_before_exam = splitNumbers(reverse.days_before_exam);
@@ -351,20 +374,17 @@ export function reverseRequest(form: SimulatorForm): Record<string, unknown> {
   if (reverse.goal === "frontier") {
     value.frontier_mode = reverse.frontier_mode;
     if (reverse.frontier_mode === "manual") {
-      value.pre_revision = reverse.pre_revision;
       value.daily_caps = splitNumbers(reverse.daily_caps);
       value.days_before_exam = splitNumbers(reverse.days_before_exam);
     } else if (reverse.frontier_mode === "fixed_start") {
       if (!reverse.frontier_date) {
         throw new Error("Choose a revision start date.");
       }
-      value.pre_revision = reverse.pre_revision;
       value.frontier_date = reverse.frontier_date;
     } else {
       if (reverse.frontier_cap < 0) {
         throw new Error("Enter a nonnegative whole-number daily revision cap.");
       }
-      value.pre_revision = reverse.pre_revision;
       value.frontier_cap = reverse.frontier_cap;
       value.start_max = reverse.start_max;
     }
@@ -443,6 +463,7 @@ export function buildRequest(
     admit: form.admit,
     new_cap: form.new_cap,
     regular_new: form.regular_new,
+    pre_revision: form.pre_revision,
     protection_timing: form.protection_timing,
     timing_search: form.timing_search,
     reserve: form.reserve,
@@ -572,6 +593,7 @@ export interface ForwardResult {
     daily_attempt_cap: number | null;
     new_cards_per_day: number;
   } | null;
+  pre_revision_assumption?: PreRevisionAssumption | null;
   starting_recall: {
     at: string;
     expected_recalls: number[];
@@ -619,6 +641,7 @@ export interface ReverseResult {
   intake_search: { method: string } | null;
   prior_daily_cap: number | null;
   additional_daily_capacity: number | null;
+  pre_revision_assumption?: PreRevisionAssumption | null;
   effective_inputs: Record<string, unknown> | null;
 }
 
@@ -633,6 +656,42 @@ export function formatNumber(value: number | null | undefined): string {
     return "—";
   }
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value);
+}
+
+export function preRevisionSummary(
+  assumption: PreRevisionAssumption | null | undefined,
+): string | null {
+  if (!assumption) {
+    return null;
+  }
+  const cap =
+    assumption.daily_attempt_cap === null
+      ? "no daily cap"
+      : `${formatNumber(assumption.daily_attempt_cap)} attempts/day`;
+  const newCards =
+    assumption.new_cards_per_day === null
+      ? ""
+      : ` · ${formatNumber(assumption.new_cards_per_day)} new/day`;
+  switch (assumption.status) {
+    case "projected":
+      return `Regular FSRS assumed before revision · ${cap}${newCards}`;
+    case "no_study":
+      return "No study assumed before revision · collection held at today's state";
+    case "synthetic":
+      return "Before revision: no study gap (synthetic starts at the revision window)";
+    case "not_applicable":
+      return "Before revision: no study gap to project";
+    case "search":
+      return assumption.effective === "regular_fsrs"
+        ? `Regular FSRS assumed before each candidate start · ${cap}${newCards}`
+        : "No study assumed before each candidate start";
+    case "catch_up_fixed":
+      return "Catch-up always replays regular FSRS on elapsed days";
+    default:
+      return assumption.requested === "no_study"
+        ? "No study assumed before revision"
+        : `Regular FSRS assumed before revision · ${cap}${newCards}`;
+  }
 }
 
 export function formatPercent(value: number | null | undefined): string {

@@ -111,6 +111,30 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-12-02-shared-study-before-revision
+
+- **Slice:** Shared Study before revision starts option
+- **Owner:** fsrs-cards-revision-simulator
+- **Status:** closed
+- **Integrator:** fsrs-cards-revision-simulator
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/`
+  - `apps/api/tests/{unit/exam_optimizer,integration/revision_simulator}/`
+  - `apps/workbench/src/panels/revisionSimulator/`
+  - `apps/workbench/tests/revisionSimulatorModel.test.ts`
+  - `apps/workbench/e2e/revision-simulator.spec.ts`
+  - `docs/{help/revision-simulator.md,decisions/0233-*.md,tasks/{slice-roadmap,ownership}.md}`
+- **Shared files (integrator):** none; request and result payloads stay untyped, so the
+  OpenAPI snapshot and generated client do not change.
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/unit/exam_optimizer tests/integration/revision_simulator tests/architecture -q`
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `pnpm --filter @fsrs-cards/workbench typecheck && pnpm --filter @fsrs-cards/workbench exec vitest run tests/revisionSimulatorModel.test.ts`
+  - `pnpm --filter @fsrs-cards/workbench exec playwright test e2e/revision-simulator.spec.ts`
+- **Integration request:** none; one shared top-level `pre_revision` replaces the
+  direction-specific paths. No sibling library, schema, migration, or saved-default schema
+  change.
+
 ### WS-2026-12-02-forward-planning-regular-study
 
 - **Slice:** Forward Planning assumes regular study before revision

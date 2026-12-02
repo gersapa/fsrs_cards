@@ -11,6 +11,8 @@ date: "2026-12-02"
 - **Date:** 2026-12-02
 - **Related:** ADR 0225 (profile and synthetic sources), ADR 0227 (Tier C protection
   home), ADR 0174 (read-only optimizer adapter)
+- **Superseded in part:** ADR 0233 makes the before-revision assumption selectable and
+  shared with Backward; the rest of this decision stands.
 
 ## Context
 
