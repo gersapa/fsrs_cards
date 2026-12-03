@@ -491,8 +491,11 @@ export function PronunciationSettingsSection() {
         </p>
       )}
 
-      <h3>Custom words</h3>
-      <p className={styles.blockHint}>
+      <details className={styles.customWordsSection}>
+        <summary>
+          Custom words{customWords.length > 0 ? ` (${customWords.length})` : ""}
+        </summary>
+        <p className={styles.blockHint}>
         Add a word the voice gets wrong and the IPA it should speak. Spaces mark
         the boundaries before stressed syllables; the app adds them
         automatically when the IPA has none. Saved in
@@ -600,11 +603,12 @@ export function PronunciationSettingsSection() {
           Save word
         </button>
       </div>
-      {customError ? (
-        <p className={styles.error} role="alert">
-          {customError}
-        </p>
-      ) : null}
+        {customError ? (
+          <p className={styles.error} role="alert">
+            {customError}
+          </p>
+        ) : null}
+      </details>
 
       {error ? (
         <p className={styles.error} role="alert">

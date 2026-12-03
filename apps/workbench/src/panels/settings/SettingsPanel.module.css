@@ -393,6 +393,21 @@
   margin-bottom: 12px;
 }
 
+.customWordsSection {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.customWordsSection > summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.customWordsSection[open] > summary {
+  margin-bottom: 10px;
+}
+
 .customWordList {
   display: flex;
   flex-direction: column;
