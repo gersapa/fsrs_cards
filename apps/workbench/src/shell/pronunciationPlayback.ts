@@ -7,6 +7,9 @@
 
 let currentAudio: HTMLAudioElement | null = null;
 let currentUrl: string | null = null;
+let currentOwner: string | null = null;
+let requestToken = 0;
+let requestOwner: string | null = null;
 const listeners = new Set<() => void>();
 
 function notify(): void {
@@ -21,11 +24,13 @@ function release(): void {
     currentUrl = null;
   }
   currentAudio = null;
+  currentOwner = null;
 }
 
-export function stopPronunciation(): void {
+function stopAudio(): void {
   const audio = currentAudio;
   if (audio === null && currentUrl === null) {
+    currentOwner = null;
     return;
   }
   release();
@@ -33,8 +38,58 @@ export function stopPronunciation(): void {
   notify();
 }
 
-export function isPronunciationPlaying(): boolean {
-  return currentAudio !== null;
+/**
+ * Claim the shared output for a new utterance. Any older request, from this
+ * pane or another one, can no longer play when it finishes.
+ */
+export function beginPronunciationRequest(owner: string): number {
+  requestToken += 1;
+  requestOwner = owner;
+  stopAudio();
+  return requestToken;
+}
+
+/** Whether a fetched utterance still belongs to the latest gesture. */
+export function isPronunciationRequestCurrent(
+  owner: string,
+  token: number,
+): boolean {
+  return requestOwner === owner && requestToken === token;
+}
+
+/**
+ * Stop playback and the in-flight request for one owner. Without an owner,
+ * stop everything (used when the shell itself must silence the output).
+ */
+export function stopPronunciation(owner?: string): void {
+  if (owner === undefined) {
+    requestToken += 1;
+    requestOwner = null;
+    stopAudio();
+    return;
+  }
+  if (requestOwner === owner) {
+    requestToken += 1;
+    requestOwner = null;
+  }
+  if (currentOwner === owner) {
+    stopAudio();
+  }
+}
+
+export function isPronunciationPlaying(owner?: string): boolean {
+  return owner === undefined ? currentAudio !== null : currentOwner === owner;
+}
+
+/** Apply a new speed to the owner's current audio, if it is still playing. */
+export function setPronunciationRate(rate: number, owner?: string): void {
+  if (currentAudio === null) {
+    return;
+  }
+  if (owner !== undefined && currentOwner !== owner) {
+    return;
+  }
+  currentAudio.playbackRate = rate;
 }
 
 export function subscribePronunciationPlayback(
@@ -48,12 +103,14 @@ export function subscribePronunciationPlayback(
 export async function playPronunciation(
   audio: Blob,
   rate: number,
+  owner?: string,
 ): Promise<void> {
-  stopPronunciation();
+  stopAudio();
   const url = URL.createObjectURL(audio);
   const element = new Audio(url);
   currentUrl = url;
   currentAudio = element;
+  currentOwner = owner ?? null;
   element.playbackRate = rate;
   element.preservesPitch = true;
   const cleanup = () => {

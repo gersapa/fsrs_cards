@@ -19,10 +19,10 @@ class VoiceCatalog(Protocol):
     def has(self, voice_id: str) -> bool: ...
 
     def version(self, voice_id: str) -> str:
-        """A value that changes when the voice model changes.
+        """A value that changes when the voice model or speaker changes.
 
-        The value joins the audio cache key, so replacing a model cannot serve
-        stale speech.
+        The value joins the audio cache key, so replacing a model or selecting
+        another speaker cannot serve stale speech.
         """
         ...
 

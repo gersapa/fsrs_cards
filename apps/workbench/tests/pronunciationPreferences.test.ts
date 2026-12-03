@@ -56,7 +56,20 @@ describe("pronunciation preferences", () => {
       language: "en-us",
       voiceId: "en_US-voice",
       rate: 2,
+      delayMs: 0,
     });
+  });
+
+  it("clamps the pre-playback pause", () => {
+    expect(
+      normalizePronunciationPreferences({ delayMs: -20 }).delayMs,
+    ).toBe(0);
+    expect(
+      normalizePronunciationPreferences({ delayMs: 9000 }).delayMs,
+    ).toBe(5000);
+    expect(
+      normalizePronunciationPreferences({ delayMs: 299.6 }).delayMs,
+    ).toBe(300);
   });
 
   it("clamps speed below the minimum", () => {

@@ -5,7 +5,14 @@
  * only one pane can speak at a time.
  */
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { PronunciationStatusOut } from "@fsrs-cards/api-client";
 
 import { useServices } from "../../shell/PanelServicesContext";
@@ -15,11 +22,16 @@ import {
 } from "../../shell/pronunciationPreferences";
 import {
   MAX_PRONUNCIATION_CHARS,
+  remainingPronunciationDelay,
   resolvePronunciationVoice,
+  sleepMs,
 } from "../../shell/pronunciation";
 import {
+  beginPronunciationRequest,
   isPronunciationPlaying,
+  isPronunciationRequestCurrent,
   playPronunciation,
+  setPronunciationRate,
   stopPronunciation,
   subscribePronunciationPlayback,
 } from "../../shell/pronunciationPlayback";
@@ -35,13 +47,14 @@ export interface PronounceController {
 
 export function usePronounce(cardId: string | null): PronounceController {
   const { client, events } = useServices();
+  const owner = useId();
   const preferences = useSyncExternalStore(
     subscribePronunciationPreferences,
     getPronunciationPreferences,
     getPronunciationPreferences,
   );
   const [status, setStatus] = useState<PronunciationStatusOut | null>(null);
-  const [playing, setPlaying] = useState(isPronunciationPlaying);
+  const [playing, setPlaying] = useState(() => isPronunciationPlaying(owner));
   const abortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
 
@@ -50,13 +63,13 @@ export function usePronounce(cardId: string | null): PronounceController {
     return () => {
       mountedRef.current = false;
       abortRef.current?.abort();
-      stopPronunciation();
+      stopPronunciation(owner);
     };
-  }, []);
+  }, [owner]);
 
   useEffect(() => subscribePronunciationPlayback(() => {
-    setPlaying(isPronunciationPlaying());
-  }), []);
+    setPlaying(isPronunciationPlaying(owner));
+  }), [owner]);
 
   useEffect(() => {
     if (!preferences.enabled) {
@@ -81,16 +94,20 @@ export function usePronounce(cardId: string | null): PronounceController {
   }, [client, preferences.enabled]);
 
   useEffect(() => {
-    stopPronunciation();
-  }, [cardId]);
+    setPronunciationRate(preferences.rate, owner);
+  }, [owner, preferences.rate]);
+
+  useEffect(() => {
+    stopPronunciation(owner);
+  }, [cardId, owner]);
 
   useEffect(() => {
     if (preferences.enabled) {
       return;
     }
     abortRef.current?.abort();
-    stopPronunciation();
-  }, [preferences.enabled]);
+    stopPronunciation(owner);
+  }, [preferences.enabled, owner]);
 
   useEffect(() => {
     if (!playing) {
@@ -100,19 +117,20 @@ export function usePronounce(cardId: string | null): PronounceController {
       if (event.key !== "Escape") {
         return;
       }
-      stopPronunciation();
+      stopPronunciation(owner);
       event.preventDefault();
       event.stopPropagation();
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [playing]);
+  }, [owner, playing]);
 
   const speak = useCallback(
     (raw: string) => {
       if (!preferences.enabled) {
         return;
       }
+      const requestedAt = Date.now();
       const text = raw.trim();
       if (text.length === 0) {
         return;
@@ -141,19 +159,34 @@ export function usePronounce(cardId: string | null): PronounceController {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
+      const token = beginPronunciationRequest(owner);
+      const current = () =>
+        !controller.signal.aborted &&
+        mountedRef.current &&
+        isPronunciationRequestCurrent(owner, token);
       client
         .synthesizePronunciation(
           { text, voice_id: voice.id },
           { signal: controller.signal },
         )
-        .then((audio) => {
-          if (controller.signal.aborted || !mountedRef.current) {
+        .then(async (audio) => {
+          if (!current()) {
             return;
           }
-          return playPronunciation(audio, preferences.rate);
+          const remaining = remainingPronunciationDelay(
+            preferences.delayMs,
+            Date.now() - requestedAt,
+          );
+          if (remaining > 0) {
+            await sleepMs(remaining, controller.signal);
+          }
+          if (!current()) {
+            return;
+          }
+          await playPronunciation(audio, preferences.rate, owner);
         })
         .catch((error: unknown) => {
-          if (controller.signal.aborted) {
+          if (!current()) {
             return;
           }
           events.emit("status.hint", {
@@ -167,13 +200,13 @@ export function usePronounce(cardId: string | null): PronounceController {
           });
         });
     },
-    [client, events, preferences, status],
+    [client, events, owner, preferences, status],
   );
 
   const stop = useCallback(() => {
     abortRef.current?.abort();
-    stopPronunciation();
-  }, []);
+    stopPronunciation(owner);
+  }, [owner]);
 
   return {
     enabled: preferences.enabled,

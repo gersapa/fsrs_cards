@@ -22,6 +22,7 @@ export type HelpTopic =
   | "assistant"
   | "media"
   | "profiles"
+  | "pronunciation"
   | "simulation"
   | "revision-simulator"
   | "backups"

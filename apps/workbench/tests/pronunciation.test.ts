@@ -5,6 +5,10 @@ import {
   type PronunciationPreferences,
 } from "../src/shell/pronunciationPreferences";
 import { resolvePronunciationVoice } from "../src/shell/pronunciation";
+import {
+  remainingPronunciationDelay,
+  sleepMs,
+} from "../src/shell/pronunciation";
 import type { PronunciationStatusOut } from "@fsrs-cards/api-client";
 
 const VOICES: PronunciationStatusOut["voices"] = [
@@ -77,5 +81,25 @@ describe("pronunciation voice selection", () => {
 
   it("returns null when nothing is installed", () => {
     expect(resolvePronunciationVoice([], prefs({}))).toBeNull();
+  });
+});
+
+describe("pronunciation pause", () => {
+  it("counts the configured pause from the gesture", () => {
+    expect(remainingPronunciationDelay(300, 120)).toBe(180);
+    expect(remainingPronunciationDelay(300, 300)).toBe(0);
+    expect(remainingPronunciationDelay(300, 900)).toBe(0);
+    expect(remainingPronunciationDelay(0, 0)).toBe(0);
+  });
+
+  it("waits and can be cancelled", async () => {
+    const started = Date.now();
+    await sleepMs(10);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(5);
+
+    const controller = new AbortController();
+    const pending = sleepMs(1000, controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
   });
 });

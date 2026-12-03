@@ -39,7 +39,7 @@ def test_catalog_reads_a_valid_voice(tmp_path: Path) -> None:
     assert [voice.id for voice in voices] == ["en_US-test-medium"]
     assert voices[0].name == "English test"
     assert voices[0].language == "en"
-    assert catalog.version("en_US-test-medium") == "v1"
+    assert catalog.version("en_US-test-medium") == "v1#0"
     assert catalog.has("en_US-test-medium")
 
 
@@ -63,6 +63,21 @@ def test_catalog_ignores_incomplete_and_unsupported_voices(
     assert [voice.id for voice in FileVoiceCatalog(tmp_path).voices()] == [
         "good"
     ]
+
+
+def test_version_includes_the_selected_speaker(tmp_path: Path) -> None:
+    directory = _install_voice(tmp_path)
+    before = FileVoiceCatalog(tmp_path).version("en_US-test-medium")
+    manifest = json.loads(
+        (directory / "voice.json").read_text(encoding="utf-8")
+    )
+    manifest["speaker"] = 300
+    (directory / "voice.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    after = FileVoiceCatalog(tmp_path).version("en_US-test-medium")
+
+    assert before == "v1#0"
+    assert after == "v1#300"
 
 
 def test_catalog_falls_back_to_model_metadata_for_version(

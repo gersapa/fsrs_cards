@@ -154,6 +154,12 @@ drag to pan when zoomed, and double-click to toggle fit/2×; pinch works on a to
 The image is not downloaded or shown until the link is clicked, so the explanation stays
 compact.
 
+## Editing appearance
+
+The field editor draws a 2 px text caret in the theme's text colour, and selected text
+uses the theme's accent tint. Native fields, such as Tags and search boxes, use the same
+caret colour at their platform width.
+
 ## Rendered links
 
 The field editor shows a complete inline link as its label, in the card-link style (accent

@@ -41,12 +41,9 @@ guide.
   its answer and statistics until **Next card** (or Space/Enter) shows the
   following card.
 - **Pronunciation** — whether Review speaks words and selections, the desired language,
-  the installed voice, and playback speed. Everything runs on this device; the voice is a
-  separate download. From a source checkout, install a voice with
-  `python scripts/download_pronunciation_voice.py --accept-license`, restart the app, then
-  enable it and choose the voice here. Removing the voice folder disables the feature.
-  Generated audio lives in a disposable per-profile cache and is not backed up. See
-  [Review](review.md).
+  the installed voice, playback speed, and an optional pause in milliseconds before
+  playback. Everything runs on this device; the voice is a separate download. See
+  [Pronunciation](pronunciation.md) for installation, storage, and troubleshooting.
 - **Review shortcuts** — the single keys that rate a card during review.
 
 ## Keyboard shortcuts

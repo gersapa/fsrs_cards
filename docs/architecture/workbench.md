@@ -662,8 +662,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   the label remains editable in place, emptying it removes the whole link, adjacent
   Backspace/Delete removes the link as a unit, and the field's `<>` toggle shows the raw
   Markdown. Raw Markdown remains the stored/exported value; CodeMirror's history is not
-  installed, and the view is recreated when Dockview moves the pane to a popout. Images and
-  other Markdown stay raw. Inline replacements trim the selection's outer whitespace but
+  installed, and the view is recreated when Dockview moves the pane to a popout. Selection
+  drawing makes the caret a 2 px bar in the theme's text colour and paints the selection
+  with `--accent-soft`; native inputs use the same caret colour at platform width. Images
+  and other Markdown stay raw. Inline replacements trim the selection's outer whitespace but
   leave it in the field, so a double-clicked word keeps the following space when wrapped or
   linked. The preview has **Front** and **Back**
   tabs; Front starts selected whenever a card is opened, the chosen face survives editing
@@ -1258,15 +1260,19 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 ## Pronunciation
 
 Review's Pronunciation Helper is presentational and local-only. Preferences (enabled,
-language, voice, speed) live in `profileStorage()` beside the Theater preferences; no
-backend settings row exists. `usePronounce` fetches `GET /v1/pronunciation/status`, sends the selected text or word to
-`POST /v1/pronunciation`, and plays the returned WAV. The backend normalizes the text.
-`pronunciationPlayback` is a shell singleton, so only one Review pane speaks. The gestures
-are Ctrl/Cmd+double-click on card text and a **Pronounce** item on a selection context
-menu; links, inputs, and media controls are excluded, and Ctrl/Cmd-click on links is
-suppressed while the helper is enabled. Cards, notes, and review history are never
-touched. The backend `pronunciation` module owns synthesis and its disposable cache; see
-ADR 0234.
+language, voice, speed, pre-playback delay) live in `profileStorage()` beside the Theater
+preferences; no backend settings row exists. `usePronounce` fetches
+`GET /v1/pronunciation/status`, sends the selected text or word to
+`POST /v1/pronunciation`, and plays the returned WAV after the configured pause, measured
+from the gesture. The backend normalizes the text. `pronunciationPlayback` is a shell
+singleton, so only one Review pane speaks; each pane owns the audio and pending request it
+starts, so another pane's card change, unmount, or Escape does not stop it, while a new
+gesture takes over the output. The gestures are Ctrl/Cmd+double-click on card text and a
+**Pronounce** item on a selection context menu; links, inputs, and media controls are
+excluded, and Ctrl/Cmd-click on links is suppressed while the helper is enabled. Cards,
+notes, and review history are never touched. The backend `pronunciation` module owns
+synthesis and its disposable cache; the catalog version includes the selected speaker so
+the WAV cache cannot replay another speaker. See ADR 0234.
 
 ## Events
 

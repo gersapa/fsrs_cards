@@ -28,21 +28,25 @@ context menu. Audio generation must not touch cards, notes, reviews, or scheduli
   and collides with the DirectML runtime in-process. Piper's bridge and data are collected
   into the frozen backend.
 - **Voice provisioning:** `scripts/download_pronunciation_voice.py` pins the English
-  LibriTTS-R medium voice (CC BY 4.0), verifies the archive, writes `voice.json`, and
-  installs under the shared desktop `models/pronunciation` folder. No runtime download.
+  LibriTTS-R medium voice (CC BY 4.0) and speaker 300, verifies the archive, writes
+  `voice.json`, and installs under the shared desktop `models/pronunciation` folder. No
+  runtime download.
 - **Settings:** a Study-category section enables the helper, selects language and voice,
-  sets 0.5–2.0× speed, shows availability, and tests the voice. Preferences are
-  profile-local in `profileStorage()`; there is no table or migration.
+  sets 0.5–2.0× speed and a 0–5000 ms pre-playback pause, shows availability, and tests the
+  voice. Preferences are profile-local in `profileStorage()`; there is no table or
+  migration.
 - **Review:** Ctrl/Cmd+double-click speaks the word under the pointer; a selection menu
   adds **Pronounce**. Links, inputs, choices, and media controls are excluded, and
   Ctrl/Cmd-click on links is suppressed while the helper is enabled. Escape or the next
-  card stops playback. One shell playback singleton serves every pane.
-- **Cache:** `<library>/cache/pronunciation/<user_id>/<voice>/` with a 25 MB / 400-file
+  card stops the playback a pane started; another pane's gesture takes over. One shell
+  playback singleton serves every pane.
+- **Cache:** `<library>/cache/pronunciation/<user_id>/<voice>/` keyed by the voice version
+  (including the selected speaker) and the normalized text, with a 25 MB / 400-file
   best-effort cap. Backups never include it; deleting a profile removes the folder.
 - **Warm-up:** the first status request loads the voice on a background thread, so the
   cold ~3.9 s model load is usually hidden; cached words play immediately.
-- **Docs:** ADR 0234, architecture note, Review and Settings help, roadmap and slice
-  record.
+- **Docs:** ADR 0234, architecture note, Pronunciation, Review, and Settings help, roadmap
+  and slice record.
 
 ## Verification
 

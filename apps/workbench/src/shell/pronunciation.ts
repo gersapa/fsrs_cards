@@ -49,3 +49,35 @@ export function pronunciationUnavailableHint(
   }
   return status.hint ?? "Pronunciation is unavailable.";
 }
+
+/** Milliseconds left of the configured pause, measured from the gesture. */
+export function remainingPronunciationDelay(
+  delayMs: number,
+  elapsedMs: number,
+): number {
+  return Math.max(0, Math.round(delayMs) - Math.max(0, elapsedMs));
+}
+
+/** Wait, unless the request is stopped first. */
+export function sleepMs(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout>;
+    const onAbort = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}

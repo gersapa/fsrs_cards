@@ -37,7 +37,7 @@ VOICES: dict[str, dict[str, str | int]] = {
         "name": "English (LibriTTS-R, medium)",
         "language": "en",
         "sample_rate": 22050,
-        "speaker": 0,
+        "speaker": 300,
         "license": "CC BY 4.0",
         "license_url": "https://creativecommons.org/licenses/by/4.0/",
         "attribution": (

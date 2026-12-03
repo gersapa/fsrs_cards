@@ -1,16 +1,27 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { PronunciationStatusOut } from "@fsrs-cards/api-client";
 
 import { HelpButton } from "../../shell/HelpButton";
+import { NumberInput } from "../../shell/NumberInput";
 import { useServices } from "../../shell/PanelServicesContext";
-import { playPronunciation, stopPronunciation } from "../../shell/pronunciationPlayback";
+import {
+  beginPronunciationRequest,
+  isPronunciationRequestCurrent,
+  playPronunciation,
+  setPronunciationRate,
+  stopPronunciation,
+} from "../../shell/pronunciationPlayback";
 import {
   getPronunciationPreferences,
   savePronunciationPreferences,
   subscribePronunciationPreferences,
   type PronunciationPreferences,
 } from "../../shell/pronunciationPreferences";
-import { pronunciationUnavailableHint } from "../../shell/pronunciation";
+import {
+  pronunciationUnavailableHint,
+  remainingPronunciationDelay,
+  sleepMs,
+} from "../../shell/pronunciation";
 import styles from "./SettingsPanel.module.css";
 
 const SAMPLE_TEXT = "myocardial infarction";
@@ -18,6 +29,9 @@ const SAMPLE_TEXT = "myocardial infarction";
 /** Profile-local controls for the Review Pronunciation Helper. */
 export function PronunciationSettingsSection() {
   const { client } = useServices();
+  const owner = useId();
+  const abortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
   const [preferences, setPreferences] = useState<PronunciationPreferences>(
     getPronunciationPreferences,
   );
@@ -26,9 +40,22 @@ export function PronunciationSettingsSection() {
   const [error, setError] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      abortRef.current?.abort();
+      stopPronunciation(owner);
+    };
+  }, [owner]);
+
   useEffect(() => subscribePronunciationPreferences(() => {
     setPreferences(getPronunciationPreferences());
   }), []);
+
+  useEffect(() => {
+    setPronunciationRate(preferences.rate, owner);
+  }, [owner, preferences.rate]);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,7 +75,6 @@ export function PronunciationSettingsSection() {
       });
     return () => {
       cancelled = true;
-      stopPronunciation();
     };
   }, [client]);
 
@@ -98,15 +124,43 @@ export function PronunciationSettingsSection() {
       setError("Install a voice for this language before testing.");
       return;
     }
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const token = beginPronunciationRequest(owner);
+    const current = () =>
+      !controller.signal.aborted &&
+      mountedRef.current &&
+      isPronunciationRequestCurrent(owner, token);
     setTesting(true);
     setError(null);
+    const requestedAt = Date.now();
     try {
-      const audio = await client.synthesizePronunciation({
-        text: SAMPLE_TEXT,
-        voice_id: voiceId,
-      });
-      await playPronunciation(audio, preferences.rate);
+      const audio = await client.synthesizePronunciation(
+        {
+          text: SAMPLE_TEXT,
+          voice_id: voiceId,
+        },
+        { signal: controller.signal },
+      );
+      if (!current()) {
+        return;
+      }
+      const remaining = remainingPronunciationDelay(
+        preferences.delayMs,
+        Date.now() - requestedAt,
+      );
+      if (remaining > 0) {
+        await sleepMs(remaining, controller.signal);
+      }
+      if (!current()) {
+        return;
+      }
+      await playPronunciation(audio, preferences.rate, owner);
     } catch (caught) {
+      if (!current()) {
+        return;
+      }
       setError(
         caught instanceof DOMException && caught.name === "NotAllowedError"
           ? "Click again to allow audio playback."
@@ -115,7 +169,9 @@ export function PronunciationSettingsSection() {
             : "The local speech engine could not pronounce the sample.",
       );
     } finally {
-      setTesting(false);
+      if (mountedRef.current) {
+        setTesting(false);
+      }
     }
   }
 
@@ -128,7 +184,7 @@ export function PronunciationSettingsSection() {
       <h2>
         Pronunciation{" "}
         <HelpButton
-          topic="settings"
+          topic="pronunciation"
           hint="Speak a word or selection in Review with a local voice."
           subject="the Pronunciation Helper"
         />
@@ -203,6 +259,22 @@ export function PronunciationSettingsSection() {
           onChange={(event) => update({ rate: Number(event.target.value) })}
         />
       </label>
+
+      <label className={styles.row}>
+        Pause before playback (ms)
+        <NumberInput
+          min={0}
+          max={5000}
+          step={10}
+          value={preferences.delayMs}
+          fallback={preferences.delayMs}
+          data-testid="pronunciation-delay"
+          onChange={(value) => update({ delayMs: value })}
+        />
+      </label>
+      <p className={styles.hint}>
+        Measured from the gesture. Zero plays as soon as the audio is ready.
+      </p>
 
       <div className={styles.row}>
         <button

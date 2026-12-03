@@ -298,6 +298,14 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   their actions; `e2e/review-deck-options-window.spec.ts` checks the Deck → Options
   floating window, drag/resize, ×/Escape close, the timer restart, the answer-side reset,
   and re-serving an answered multiple-choice presentation.
+- **Pronunciation helper (ADR 0234):** `tests/pronunciation.test.ts` covers voice
+  selection by language and fallback, and the pre-playback pause;
+  `tests/pronunciationPreferences.test.ts` covers default, normalization, and rate/pause
+  clamping; `tests/pronunciationPlayback.test.ts` covers one shared audio owner, per-pane
+  cancellation, and stale-request invalidation. Backend `tests/unit/pronunciation` covers
+  text normalization including the 500-code-point cap, the catalog (including the speaker
+  in the version), and the cache; `tests/integration/pronunciation` covers status,
+  synthesis, errors, and user scoping.
 - **Optional Next card pause (ADR 0189):** `tests/reviewPreferences.test.ts` covers the off
   default, the versioned key round-trip, boolean-only normalization, malformed storage,
   subscribe/unsubscribe, and a throwing storage that keeps the choice for the mount.

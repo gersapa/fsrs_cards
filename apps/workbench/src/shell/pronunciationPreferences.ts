@@ -13,6 +13,8 @@ export const PRONUNCIATION_PREFERENCES_STORAGE =
 
 export const MIN_PRONUNCIATION_RATE = 0.5;
 export const MAX_PRONUNCIATION_RATE = 2.0;
+export const MIN_PRONUNCIATION_DELAY_MS = 0;
+export const MAX_PRONUNCIATION_DELAY_MS = 5000;
 export const DEFAULT_PRONUNCIATION_LANGUAGE = "en";
 
 export interface PronunciationPreferences {
@@ -24,6 +26,8 @@ export interface PronunciationPreferences {
   voiceId: string | null;
   /** Playback speed, applied client-side. */
   rate: number;
+  /** Pause after the gesture before audio starts, in milliseconds. */
+  delayMs: number;
 }
 
 export const DEFAULT_PRONUNCIATION_PREFERENCES: PronunciationPreferences = {
@@ -31,6 +35,7 @@ export const DEFAULT_PRONUNCIATION_PREFERENCES: PronunciationPreferences = {
   language: DEFAULT_PRONUNCIATION_LANGUAGE,
   voiceId: null,
   rate: 1.0,
+  delayMs: 0,
 };
 
 function storageOrNull(): Storage | null {
@@ -49,6 +54,17 @@ function clampRate(value: unknown): number {
   return Math.min(
     MAX_PRONUNCIATION_RATE,
     Math.max(MIN_PRONUNCIATION_RATE, Math.round(parsed * 10) / 10),
+  );
+}
+
+function clampDelay(value: unknown): number {
+  const parsed = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(parsed)) {
+    return DEFAULT_PRONUNCIATION_PREFERENCES.delayMs;
+  }
+  return Math.min(
+    MAX_PRONUNCIATION_DELAY_MS,
+    Math.max(MIN_PRONUNCIATION_DELAY_MS, Math.round(parsed)),
   );
 }
 
@@ -85,6 +101,7 @@ export function normalizePronunciationPreferences(
     language: normalizedLanguage(record.language),
     voiceId: normalizedVoiceId(record.voiceId),
     rate: clampRate(record.rate),
+    delayMs: clampDelay(record.delayMs),
   };
 }
 

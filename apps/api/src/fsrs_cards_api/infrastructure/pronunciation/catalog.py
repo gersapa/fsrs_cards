@@ -70,7 +70,10 @@ class FileVoiceCatalog:
         files = self._scan().get(voice_id)
         if files is None:
             raise KeyError(voice_id)
-        return files.version
+        # The speaker is part of the cache identity: changing voice.json to
+        # select another speaker of a multi-speaker model must not replay the
+        # previous speaker's cached audio.
+        return f"{files.version}#{files.speaker}"
 
     def files(self, voice_id: str) -> VoiceFiles:
         files = self._scan().get(voice_id)

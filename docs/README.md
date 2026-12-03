@@ -88,8 +88,9 @@ authority.
 - [The note editor](help/note-editor.md) — The Notes panel is a create/edit window, not a library list.
 - [Note types](help/note-types.md) — A note is the content you author: one value per field. Its note type is the schema — the fields and one or more templates. Each template creates one card type…
 - [Profiles](help/profiles.md) — A profile is a separate learner's library on this computer. Each profile has its own cards, notes, decks, review history, statistics, settings, media, and…
+- [Pronunciation](help/pronunciation.md) — Install a local voice once, enable the helper per profile, and speak words or selections in Review without a network request.
 - [Recycle Bin](help/recycle-bin.md) — Deleted notes and cards wait in a separate Recycle Bin panel, where they can be restored or permanently erased with their review history.
-- [Review](help/review.md) — Review is the card-by-card study screen: show the answer, rate with 1–4, undo a grade, and use the card actions menu for flags, bury, suspend, reschedule, importance, and retention.
+- [Review](help/review.md) — Review is the study screen: show the answer, rate with 1–4, undo, pronounce words with a local voice, and use card actions for flags, bury, suspend, reschedule, importance, and retention.
 - [Exam](help/revision-simulator.md) — The Exam activity holds the read-only Revision Simulator and the placeholder Revision Scheduler. The Simulator plans against your profile or a synthetic collection.
 - [Settings](help/settings.md) — Settings is the program's configuration index: theme, study calendar, presets, review shortcuts, pronunciation, search, automation, backups, and the desktop profile.
 - [Simulation](help/simulation.md) — The Simulation panel forecasts how much reviewing your current cards will cost and compares retention choices. It is read-only: it never schedules a card,…

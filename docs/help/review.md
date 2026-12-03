@@ -1,6 +1,6 @@
 ---
 title: "Review"
-summary: "Review is the card-by-card study screen: show the answer, rate with 1–4, undo a grade, and use the card actions menu for flags, bury, suspend, reschedule, importance, and retention."
+summary: "Review is the study screen: show the answer, rate with 1–4, undo, pronounce words with a local voice, and use card actions for flags, bury, suspend, reschedule, importance, and retention."
 status: "Active"
 date: "2026-11-20"
 ---
@@ -165,9 +165,13 @@ a plain click to open the link.
 
 Generation happens on this device; nothing is sent to a service. The first word after the
 app starts can take a moment while the voice loads, and a word you have already heard
-plays from the local cache. **Escape** stops playback, as does showing the next card.
-Speed, language, and voice are profile-local choices. If no voice is installed, the menu
-item is disabled and Settings explains how to add one. See [Settings](settings.md).
+plays from the local cache. **Escape** stops playback, as does showing the next card in the
+pane that started it. Review panes share one audio output but own the speech they start:
+another pane's card change or Escape does not interrupt yours, and a new pronunciation in
+any pane takes over. Speed, language, voice, and the optional pre-playback pause are
+profile-local choices. If no voice is installed, the menu item is disabled and Settings
+explains how to add one. See [Pronunciation](pronunciation.md) for setup and
+troubleshooting.
 
 ## Card actions menu
 
