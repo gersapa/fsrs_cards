@@ -491,7 +491,10 @@ export function PronunciationSettingsSection() {
         </p>
       )}
 
-      <details className={styles.customWordsSection}>
+      <details
+        className={styles.customWordsSection}
+        data-testid="pronunciation-custom-words"
+      >
         <summary>
           Custom words{customWords.length > 0 ? ` (${customWords.length})` : ""}
         </summary>
