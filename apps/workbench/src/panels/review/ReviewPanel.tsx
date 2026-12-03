@@ -2365,9 +2365,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     return () => win.removeEventListener("keydown", onKeyDown);
   }, [active, paused, presentationMode, ratingKeys, revealed]);
 
-  // Ctrl/Cmd+Alt+C copies the whole card: the question, then the answer with
-  // a leading repeat of the question dropped. The status hint is the feedback
-  // because the clipboard holds both sides, not just the visible one.
+  // Alt+C (or Ctrl/Cmd+Alt+C) copies the whole card: the question, then the
+  // answer with a leading repeat of the question dropped. The status hint is
+  // the feedback because the clipboard holds both sides, not just the visible
+  // one. Alt+C is the working chord because Windows/WebView2 consumes
+  // Ctrl+Alt+C before the page sees it.
   useEffect(() => {
     if (!active || summaryOpen || !item || peeking) {
       return;

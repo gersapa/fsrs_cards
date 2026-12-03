@@ -27,6 +27,7 @@ export const LEGACY_PROFILE_KEYS = [
   "fsrs-cards.statistics.visible-graphs.v1",
   "fsrs-cards.statistics.active-tab.v1",
   "fsrs-cards.statistics.graph-order.v1",
+  "fsrs-cards.fsrs-stats.v1",
   "fsrs-cards.study-mode.v1",
   "fsrs-cards.scheduling-tools.v1",
   "fsrs-cards.flags.last.v1",

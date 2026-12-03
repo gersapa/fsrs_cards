@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import {
   DEFAULT_SCHEDULING_TOOLS,
+  PLANNED_SCHEDULING_SCOPES,
   PLANNED_SCHEDULING_TOOLS,
   SCHEDULING_SCOPE_IDS,
   SCHEDULING_SCOPE_LABELS,
@@ -32,6 +33,9 @@ export function SchedulingToolsSettingsSection() {
   }
 
   function toggleScope(id: SchedulingScopeId) {
+    if (PLANNED_SCHEDULING_SCOPES.has(id)) {
+      return;
+    }
     update((current) => ({
       ...current,
       scopes: { ...current.scopes, [id]: !current.scopes[id] },
@@ -65,11 +69,14 @@ export function SchedulingToolsSettingsSection() {
       <section className={styles.block} data-testid="scheduling-scope-settings">
         <h2>Allowed scopes</h2>
         <p className={styles.blockHint}>
-          Choose where a scheduling tool may act. Only selected cards is on by
-          default; every other scope stays off until you enable it.
+          Choose where a scheduling tool may act. Only the scopes whose
+          behaviour is integrated are shown; more appear as each characteristic
+          lands.
         </p>
         <div className={styles.checkboxGrid}>
-          {SCHEDULING_SCOPE_IDS.map((id) => (
+          {SCHEDULING_SCOPE_IDS.filter(
+            (id) => !PLANNED_SCHEDULING_SCOPES.has(id),
+          ).map((id) => (
             <label className={styles.checkbox} key={id}>
               <input
                 type="checkbox"
@@ -80,30 +87,32 @@ export function SchedulingToolsSettingsSection() {
             </label>
           ))}
         </div>
-        <label className={styles.threshold}>
-          Recent days
-          <NumberInput
-            min={1}
-            max={365}
-            value={prefs.recentDays}
-            fallback={DEFAULT_SCHEDULING_TOOLS.recentDays}
-            onChange={(value) =>
-              update((current) => ({
-                ...current,
-                recentDays: value,
-              }))
-            }
-            disabled={!prefs.scopes.recent}
-          />
-        </label>
+        {!PLANNED_SCHEDULING_SCOPES.has("recent") ? (
+          <label className={styles.threshold}>
+            Recent days
+            <NumberInput
+              min={1}
+              max={365}
+              value={prefs.recentDays}
+              fallback={DEFAULT_SCHEDULING_TOOLS.recentDays}
+              onChange={(value) =>
+                update((current) => ({
+                  ...current,
+                  recentDays: value,
+                }))
+              }
+              disabled={!prefs.scopes.recent}
+            />
+          </label>
+        ) : null}
       </section>
 
       <section className={styles.block} data-testid="scheduling-tool-settings">
         <h2>Tools</h2>
         <p className={styles.blockHint}>
-          Reschedule is the first native tool. The rest are listed now so you can
-          see the full scope; each becomes available as its characteristic is
-          integrated and decided.
+          Reschedule and Steps stats are the native tools so far. The rest are
+          listed now so you can see the full scope; each becomes available as
+          its characteristic is integrated and decided.
         </p>
         <div className={styles.checkboxGrid}>
           {SCHEDULING_TOOL_IDS.map((id) => {

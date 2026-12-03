@@ -8,7 +8,9 @@ import type {
  * Panels self-register: every `src/panels/<dir>/definition.ts` exports one
  * definition with its type, title, default config, and lazy component. The
  * eager glob loads only the small definition modules; panel code stays behind
- * `lazyPanel`, so the initial bundle does not grow.
+ * `lazyPanel`, so the initial bundle does not grow. Adding a directory is
+ * picked up on the next transform (restart the dev server or test run if the
+ * glob is cached).
  */
 const modules = import.meta.glob<{ definition: PanelDefinition }>(
   "../panels/**/definition.ts",

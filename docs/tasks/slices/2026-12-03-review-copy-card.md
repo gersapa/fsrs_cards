@@ -1,6 +1,6 @@
 ---
 title: "Copy the whole Review card"
-summary: "Ctrl+Alt+C copies the whole Review card as plain text, drops a repeated front, and reports Card copied; the chord now survives Windows AltGraph reporting."
+summary: "Alt+C (or Ctrl+Alt+C) copies the whole Review card as plain text, drops a repeated front, and reports Card copied; Alt+C avoids the Windows AltGr conflict."
 status: "Delivered"
 date: "2026-12-03"
 ---
@@ -17,12 +17,12 @@ Windows, where the desktop webview reports Ctrl+Alt as AltGraph.
 ## Changes
 
 - **Shortcut model:** `panels/review/reviewShortcuts.ts` gains
-  `resolveReviewCopyShortcut`. It accepts Ctrl/Cmd+Alt+C by `key` or by the
-  physical `code` (`KeyC`), rejects repeats, composition, Shift, and prevented
-  events, and lets text inputs, dialogs, and menus keep the chord. AltGraph is
-  deliberately not a rejection because Windows reports Ctrl+Alt as AltGraph;
-  excluding text targets keeps real AltGr characters working in the
-  typed-answer input.
+  `resolveReviewCopyShortcut`. It accepts **Alt+C** and Ctrl/Cmd+Alt+C by `key`
+  or by the physical `code` (`KeyC`), rejects repeats, composition, Shift, and
+  prevented events, and lets text inputs, dialogs, and menus keep the chord.
+  Alt+C is the working chord because Windows/WebView2 consumes Ctrl+Alt+C
+  before the page sees it. AltGraph is deliberately not a rejection; excluding
+  text targets keeps real AltGr characters working in the typed-answer input.
 - **Copy text:** new `panels/review/reviewCopy.ts` builds plain text from
   `item.content` (never the DOM, which unmounts the front once revealed). It
   converts the rendered question and answer with `htmlToText`, turns the

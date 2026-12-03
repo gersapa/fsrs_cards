@@ -30,7 +30,7 @@ describe("keyboard shortcuts model", () => {
     expect(
       review.entries.find((entry) => entry.action === "Copy card contents")
         ?.keys,
-    ).toBe("Ctrl+Alt+C");
+    ).toBe("Alt+C");
     expect(
       review.entries.find((entry) => entry.action === "Start from the summary")
         ?.keys,

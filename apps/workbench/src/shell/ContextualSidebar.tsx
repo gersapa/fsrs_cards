@@ -348,6 +348,16 @@ export function ContextualSidebar({
           >
             Open {PANEL_REGISTRY[panelType].title} panel
           </button>
+          {activity === "statistics" ? (
+            <button
+              className={styles.action}
+              type="button"
+              data-testid="statistics-open-fsrs-stats"
+              onClick={() => onOpenPanel("fsrs-stats")}
+            >
+              FSRS Stats
+            </button>
+          ) : null}
           <button className={styles.action} type="button" onClick={() => onOpenPanel("browser")}>
 Start a session
           </button>

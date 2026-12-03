@@ -114,6 +114,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Session History | History / Recycle bin views with row selection and keyboard navigation, pause/resume/end, soft delete, restore, and confirmed permanent delete, status, kinds and planned/reviewed/skipped counts | implemented |
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
+| FSRS Stats | fsrs4anki-helper's report for one preset or the whole collection: Today and true-retention tables, studied cards/review time/knowledge rate, Steps Stats delay/retention quartiles by first rating, fitted stability, editable desired retention, recommended learning/relearning steps, warning, and interpretation | implemented |
 | Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
 | Exam | Rail activity with two windows. **Revision Simulator** runs read-only forward and backward plans on either the real profile or the shipped synthetic collection, with a global source switch, one shared **Study before revision starts** choice, all five backward goals, Card Comparison, progress, import/export, and one saved default per data source with Reset/Clear (ADRs 0225, 0226, 0232, and 0233). **Revision Scheduler** remains a shell-only placeholder | implemented (Scheduler shell only) |
 | Settings | category navigation, color themes, study days, presets, daily limits, importance labels, randomization defaults, capture shortcuts, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Media Library tag-suggestion controls, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
@@ -1272,7 +1273,16 @@ gesture takes over the output. The gestures are Ctrl/Cmd+double-click on card te
 excluded, and Ctrl/Cmd-click on links is suppressed while the helper is enabled. Cards,
 notes, and review history are never touched. The backend `pronunciation` module owns
 synthesis and its disposable cache; the catalog version includes the selected speaker so
-the WAV cache cannot replay another speaker. See ADR 0234.
+the WAV cache cannot replay another speaker.
+
+Custom words are a plain `custom-words.txt` beside the voice folders, not a pack or a
+database. `FileCustomWords` reads `word<TAB>IPA` lines and `PronunciationService` wraps
+whole-word matches in Piper's `[[...]]` block before the cache key and synthesis; the
+transformed text is also the cache identity, so editing an entry invalidates only that
+speech. The IPA syllabifier inserts word boundaries before stressed syllables when the
+entry has no spaces, which is what keeps `ˈθaɪəˌzaɪd` from collapsing back to the wrong
+default. Settings reads and writes the same file through the pronunciation API; the file
+is shared by profiles and is not part of the library backup. See ADR 0236.
 
 ## Events
 

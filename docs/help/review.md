@@ -64,9 +64,9 @@ the counts and a **Next card** button before the first card.
 - **Multiple Choice** cards show the options; choose them and select **Show
   answer**.
 - **Image Occlusion** cards show the masked image with the active masks hidden.
-- Click the card, then press **Ctrl+Alt+C** to copy the whole card as plain
-  text: the question, then the answer. When the answer repeats the front (the
-  stock Basic back does), the repeat is left out, so the front appears once. A
+- Click the card, then press **Alt+C** to copy the whole card as plain text:
+  the question, then the answer. When the answer repeats the front (the stock
+  Basic back does), the repeat is left out, so the front appears once. A
   multiple-choice card includes its options and, after you answer, the correct
   choices. The status bar confirms **Card copied**.
 - A preset can show the answer timer. It is informational; the rating remains
@@ -172,9 +172,10 @@ plays from the local cache. **Escape** stops playback, as does showing the next 
 pane that started it. Review panes share one audio output but own the speech they start:
 another pane's card change or Escape does not interrupt yours, and a new pronunciation in
 any pane takes over. Speed, language, voice, and the optional pre-playback pause are
-profile-local choices. If no voice is installed, the menu item is disabled and Settings
-explains how to add one. See [Pronunciation](pronunciation.md) for setup and
-troubleshooting.
+profile-local choices. A term in **Settings → Study → Pronunciation → Custom words**
+uses your supplied IPA instead of the voice's guess. If no voice is installed, the menu
+item is disabled and Settings explains how to add one. See
+[Pronunciation](pronunciation.md) for setup, custom words, and troubleshooting.
 
 ## Card actions menu
 

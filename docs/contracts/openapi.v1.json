@@ -12028,6 +12028,51 @@
         "title": "ProfileStatusOut",
         "type": "object"
       },
+      "PronunciationCustomWordOut": {
+        "properties": {
+          "ipa": {
+            "title": "Ipa",
+            "type": "string"
+          },
+          "syllables": {
+            "title": "Syllables",
+            "type": "string"
+          },
+          "word": {
+            "title": "Word",
+            "type": "string"
+          }
+        },
+        "required": [
+          "word",
+          "ipa",
+          "syllables"
+        ],
+        "title": "PronunciationCustomWordOut",
+        "type": "object"
+      },
+      "PronunciationCustomWordSchema": {
+        "properties": {
+          "ipa": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Ipa",
+            "type": "string"
+          },
+          "word": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Word",
+            "type": "string"
+          }
+        },
+        "required": [
+          "word",
+          "ipa"
+        ],
+        "title": "PronunciationCustomWordSchema",
+        "type": "object"
+      },
       "PronunciationSpeechSchema": {
         "properties": {
           "text": {
@@ -12094,6 +12139,39 @@
           "hint"
         ],
         "title": "PronunciationStatusOut",
+        "type": "object"
+      },
+      "PronunciationSyllabifyOut": {
+        "properties": {
+          "ipa": {
+            "title": "Ipa",
+            "type": "string"
+          },
+          "syllables": {
+            "title": "Syllables",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ipa",
+          "syllables"
+        ],
+        "title": "PronunciationSyllabifyOut",
+        "type": "object"
+      },
+      "PronunciationSyllabifySchema": {
+        "properties": {
+          "ipa": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Ipa",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ipa"
+        ],
+        "title": "PronunciationSyllabifySchema",
         "type": "object"
       },
       "PronunciationVoiceOut": {
@@ -15972,6 +16050,510 @@
           "kind_breakdown"
         ],
         "title": "StatsSummaryOut",
+        "type": "object"
+      },
+      "StepsLearningOut": {
+        "properties": {
+          "status": {
+            "enum": [
+              "insufficient",
+              "single",
+              "two",
+              "blank"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "steps_seconds": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Steps Seconds",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "steps_seconds"
+        ],
+        "title": "StepsLearningOut",
+        "type": "object"
+      },
+      "StepsRelearningOut": {
+        "properties": {
+          "status": {
+            "enum": [
+              "insufficient",
+              "not_needed",
+              "recommended"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "step_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Seconds"
+          }
+        },
+        "required": [
+          "status",
+          "step_seconds"
+        ],
+        "title": "StepsRelearningOut",
+        "type": "object"
+      },
+      "StepsRetentionRowOut": {
+        "properties": {
+          "key": {
+            "enum": [
+              "today",
+              "yesterday",
+              "last-week",
+              "last-year"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "learned": {
+            "title": "Learned",
+            "type": "integer"
+          },
+          "mature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mature"
+          },
+          "mature_failed": {
+            "title": "Mature Failed",
+            "type": "integer"
+          },
+          "mature_passed": {
+            "title": "Mature Passed",
+            "type": "integer"
+          },
+          "relearned": {
+            "title": "Relearned",
+            "type": "integer"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "total_failed": {
+            "title": "Total Failed",
+            "type": "integer"
+          },
+          "total_passed": {
+            "title": "Total Passed",
+            "type": "integer"
+          },
+          "young": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Young"
+          },
+          "young_failed": {
+            "title": "Young Failed",
+            "type": "integer"
+          },
+          "young_passed": {
+            "title": "Young Passed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "young_passed",
+          "young_failed",
+          "young",
+          "mature_passed",
+          "mature_failed",
+          "mature",
+          "total_passed",
+          "total_failed",
+          "total",
+          "learned",
+          "relearned"
+        ],
+        "title": "StepsRetentionRowOut",
+        "type": "object"
+      },
+      "StepsStatsOut": {
+        "properties": {
+          "basis_preset_name": {
+            "title": "Basis Preset Name",
+            "type": "string"
+          },
+          "desired_retention": {
+            "title": "Desired Retention",
+            "type": "number"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "learning": {
+            "$ref": "#/components/schemas/StepsLearningOut"
+          },
+          "preset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset Id"
+          },
+          "preset_name": {
+            "title": "Preset Name",
+            "type": "string"
+          },
+          "range": {
+            "enum": [
+              "1m",
+              "1y",
+              "all"
+            ],
+            "title": "Range",
+            "type": "string"
+          },
+          "relearning": {
+            "$ref": "#/components/schemas/StepsRelearningOut"
+          },
+          "retention": {
+            "items": {
+              "$ref": "#/components/schemas/StepsRetentionRowOut"
+            },
+            "title": "Retention",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/StepsStatsRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "scope": {
+            "enum": [
+              "preset",
+              "collection"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "since_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since Day"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/StepsSummaryOut"
+          },
+          "supermature_threshold_days": {
+            "title": "Supermature Threshold Days",
+            "type": "integer"
+          },
+          "today": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          },
+          "today_table": {
+            "items": {
+              "$ref": "#/components/schemas/StepsTodayColumnOut"
+            },
+            "title": "Today Table",
+            "type": "array"
+          }
+        },
+        "required": [
+          "generated_at",
+          "today",
+          "since_day",
+          "scope",
+          "preset_id",
+          "preset_name",
+          "basis_preset_name",
+          "desired_retention",
+          "range",
+          "supermature_threshold_days",
+          "rows",
+          "learning",
+          "relearning",
+          "today_table",
+          "retention",
+          "summary"
+        ],
+        "title": "StepsStatsOut",
+        "type": "object"
+      },
+      "StepsStatsRowOut": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "delay_q1_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delay Q1 Seconds"
+          },
+          "delay_q2_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delay Q2 Seconds"
+          },
+          "delay_q3_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delay Q3 Seconds"
+          },
+          "key": {
+            "enum": [
+              "again",
+              "hard",
+              "good",
+              "again-then-good",
+              "good-then-again",
+              "lapse"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "r1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R1"
+          },
+          "r2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R2"
+          },
+          "r3": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R3"
+          },
+          "r4": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R4"
+          },
+          "retention": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention"
+          },
+          "stability_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stability Seconds"
+          }
+        },
+        "required": [
+          "key",
+          "count",
+          "available",
+          "delay_q1_seconds",
+          "delay_q2_seconds",
+          "delay_q3_seconds",
+          "r1",
+          "r2",
+          "r3",
+          "r4",
+          "retention",
+          "stability_seconds"
+        ],
+        "title": "StepsStatsRowOut",
+        "type": "object"
+      },
+      "StepsSummaryOut": {
+        "properties": {
+          "knowledge_acquisition_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Knowledge Acquisition Rate"
+          },
+          "studied_cards": {
+            "title": "Studied Cards",
+            "type": "integer"
+          },
+          "total_review_time_seconds": {
+            "title": "Total Review Time Seconds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "studied_cards",
+          "total_review_time_seconds",
+          "knowledge_acquisition_rate"
+        ],
+        "title": "StepsSummaryOut",
+        "type": "object"
+      },
+      "StepsTodayColumnOut": {
+        "properties": {
+          "cards_relearned": {
+            "title": "Cards Relearned",
+            "type": "integer"
+          },
+          "flunked_reviews": {
+            "title": "Flunked Reviews",
+            "type": "integer"
+          },
+          "key": {
+            "enum": [
+              "past-day",
+              "past-week",
+              "past-month"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "new_cards_learned": {
+            "title": "New Cards Learned",
+            "type": "integer"
+          },
+          "passed_reviews": {
+            "title": "Passed Reviews",
+            "type": "integer"
+          },
+          "supermature_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supermature Rate"
+          },
+          "true_retention": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "True Retention"
+          }
+        },
+        "required": [
+          "key",
+          "true_retention",
+          "supermature_rate",
+          "passed_reviews",
+          "flunked_reviews",
+          "new_cards_learned",
+          "cards_relearned"
+        ],
+        "title": "StepsTodayColumnOut",
         "type": "object"
       },
       "StorageKeyOut": {
@@ -25948,6 +26530,166 @@
         ]
       }
     },
+    "/v1/pronunciation/custom-words": {
+      "get": {
+        "operationId": "list_custom_words_v1_pronunciation_custom_words_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PronunciationCustomWordOut"
+                  },
+                  "title": "Response List Custom Words V1 Pronunciation Custom Words Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List Custom Words",
+        "tags": [
+          "pronunciation"
+        ]
+      },
+      "put": {
+        "operationId": "save_custom_word_v1_pronunciation_custom_words_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PronunciationCustomWordSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PronunciationCustomWordOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Save Custom Word",
+        "tags": [
+          "pronunciation"
+        ]
+      }
+    },
+    "/v1/pronunciation/custom-words/syllabify": {
+      "post": {
+        "operationId": "syllabify_custom_word_v1_pronunciation_custom_words_syllabify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PronunciationSyllabifySchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PronunciationSyllabifyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Syllabify Custom Word",
+        "tags": [
+          "pronunciation"
+        ]
+      }
+    },
+    "/v1/pronunciation/custom-words/{word}": {
+      "delete": {
+        "operationId": "delete_custom_word_v1_pronunciation_custom_words__word__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "word",
+            "required": true,
+            "schema": {
+              "title": "Word",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Delete Custom Word",
+        "tags": [
+          "pronunciation"
+        ]
+      }
+    },
     "/v1/pronunciation/status": {
       "get": {
         "operationId": "pronunciation_status_v1_pronunciation_status_get",
@@ -28155,6 +28897,108 @@
           }
         ],
         "summary": "Overview Stats",
+        "tags": [
+          "statistics"
+        ]
+      }
+    },
+    "/v1/stats/steps": {
+      "get": {
+        "operationId": "steps_stats_v1_stats_steps_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "preset",
+              "enum": [
+                "preset",
+                "collection"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preset_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preset Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "range",
+            "required": false,
+            "schema": {
+              "default": "1m",
+              "enum": [
+                "1m",
+                "1y",
+                "all"
+              ],
+              "title": "Range",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "desired_retention",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMaximum": 1,
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Desired Retention"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepsStatsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Steps Stats",
         "tags": [
           "statistics"
         ]

@@ -42,8 +42,10 @@ guide.
   following card.
 - **Pronunciation** — whether Review speaks words and selections, the desired language,
   the installed voice, playback speed, and an optional pause in milliseconds before
-  playback. Everything runs on this device; the voice is a separate download. See
-  [Pronunciation](pronunciation.md) for installation, storage, and troubleshooting.
+  playback. **Custom words** adds a word or phrase and the IPA to speak for it, with a
+  spacing suggestion for stressed syllables. Everything runs on this device; the voice is
+  a separate download. See [Pronunciation](pronunciation.md) for installation, custom
+  words, storage, and troubleshooting.
 - **Review shortcuts** — the single keys that rate a card during review.
 
 ## Keyboard shortcuts

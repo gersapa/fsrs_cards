@@ -18,6 +18,7 @@ export type HelpTopic =
   | "note-editor"
   | "card-types"
   | "graphics-statistics"
+  | "fsrs-stats"
   | "transfer"
   | "assistant"
   | "media"

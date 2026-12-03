@@ -25,6 +25,7 @@ PANEL_TOPICS: dict[str, str] = {
     "revisionSimulator": "revision-simulator",
     "revisionScheduler": "revision-simulator",
     "graphicsStatistics": "graphics-statistics",
+    "fsrsStats": "fsrs-stats",
     "history": "history",
     "media": "media",
     "notes": "note-editor",

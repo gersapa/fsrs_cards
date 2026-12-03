@@ -49,7 +49,7 @@ export function buildKeyboardShortcuts(
         { action: "Rate Easy", keys: ratingKeys[4] },
         { action: "Next card after a rating", keys: "Space / Enter" },
         { action: "Bury card", keys: "Alt+B" },
-        { action: "Copy card contents", keys: "Ctrl+Alt+C" },
+        { action: "Copy card contents", keys: "Alt+C" },
         { action: "Focus mode", keys: "F" },
         { action: "Theater mode", keys: "T" },
         {

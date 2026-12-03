@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from fsrs_cards_api.modules.statistics.models import (
     GraphicsStatsOptions,
@@ -13,6 +14,10 @@ from fsrs_cards_api.modules.statistics.models import (
     HistoryWindow,
     ReviewsMeasure,
     ShortWindow,
+    StepsKey,
+    StepsRange,
+    StepsScope,
+    StepsStatsOptions,
     TimedWindow,
 )
 
@@ -277,6 +282,98 @@ class GraphicsStatsQuery(BaseModel):
         )
 
 
+class StepsStatsQuery(BaseModel):
+    """Validated query string for the Steps Stats endpoint."""
+
+    scope: StepsScope = "preset"
+    preset_id: UUID | None = None
+    range: StepsRange = "1m"
+    desired_retention: float | None = Field(default=None, gt=0, lt=1)
+
+    def to_options(self) -> StepsStatsOptions:
+        return StepsStatsOptions(
+            scope=self.scope,
+            preset_id=self.preset_id,
+            range=self.range,
+            desired_retention=self.desired_retention,
+        )
+
+
+class StepsStatsRowOut(BaseModel):
+    key: StepsKey
+    count: int
+    available: bool
+    delay_q1_seconds: int | None
+    delay_q2_seconds: int | None
+    delay_q3_seconds: int | None
+    r1: float | None
+    r2: float | None
+    r3: float | None
+    r4: float | None
+    retention: float | None
+    stability_seconds: int | None
+
+
+class StepsLearningOut(BaseModel):
+    status: Literal["insufficient", "single", "two", "blank"]
+    steps_seconds: list[float]
+
+
+class StepsRelearningOut(BaseModel):
+    status: Literal["insufficient", "not_needed", "recommended"]
+    step_seconds: float | None
+
+
+class StepsTodayColumnOut(BaseModel):
+    key: Literal["past-day", "past-week", "past-month"]
+    true_retention: float | None
+    supermature_rate: float | None
+    passed_reviews: int
+    flunked_reviews: int
+    new_cards_learned: int
+    cards_relearned: int
+
+
+class StepsRetentionRowOut(BaseModel):
+    key: Literal["today", "yesterday", "last-week", "last-year"]
+    young_passed: int
+    young_failed: int
+    young: float | None
+    mature_passed: int
+    mature_failed: int
+    mature: float | None
+    total_passed: int
+    total_failed: int
+    total: float | None
+    learned: int
+    relearned: int
+
+
+class StepsSummaryOut(BaseModel):
+    studied_cards: int
+    total_review_time_seconds: float
+    knowledge_acquisition_rate: float | None
+
+
+class StepsStatsOut(BaseModel):
+    generated_at: datetime
+    today: date
+    since_day: date | None
+    scope: StepsScope
+    preset_id: UUID | None
+    preset_name: str
+    basis_preset_name: str
+    desired_retention: float
+    range: StepsRange
+    supermature_threshold_days: int
+    rows: list[StepsStatsRowOut]
+    learning: StepsLearningOut
+    relearning: StepsRelearningOut
+    today_table: list[StepsTodayColumnOut]
+    retention: list[StepsRetentionRowOut]
+    summary: StepsSummaryOut
+
+
 __all__ = [
     "AddedBucketOut",
     "AddedOut",
@@ -305,5 +402,13 @@ __all__ = [
     "RetrievabilityDistributionOut",
     "ReviewsBucketOut",
     "ReviewsOut",
+    "StepsLearningOut",
+    "StepsRelearningOut",
+    "StepsRetentionRowOut",
+    "StepsStatsOut",
+    "StepsStatsQuery",
+    "StepsStatsRowOut",
+    "StepsSummaryOut",
+    "StepsTodayColumnOut",
     "TodayStatsOut",
 ]

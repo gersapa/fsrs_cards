@@ -29,3 +29,11 @@ class PronunciationBusy(PronunciationError):
 
 class PronunciationSynthesisError(PronunciationError):
     """The local engine failed to produce audio."""
+
+
+class PronunciationCustomWordInvalid(PronunciationError):
+    """A custom word or its IPA is not usable."""
+
+
+class PronunciationCustomWordsUnavailable(PronunciationError):
+    """The custom words file could not be read or written."""

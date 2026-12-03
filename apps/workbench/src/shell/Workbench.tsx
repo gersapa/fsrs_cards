@@ -185,6 +185,7 @@ const dockviewComponents: Record<PanelType, typeof PanelHost> = {
   history: PanelHost,
   statistics: PanelHost,
   "graphics-statistics": PanelHost,
+  "fsrs-stats": PanelHost,
   settings: PanelHost,
   weighted: PanelHost,
   "revision-simulator": PanelHost,
@@ -1711,6 +1712,12 @@ export function Workbench({
         label: "Open Graphics Statistics panel",
         group: "Panels",
         run: () => openPanelOfType("graphics-statistics"),
+      },
+      {
+        id: "panel.add.fsrs-stats",
+        label: "Open FSRS Stats panel",
+        group: "Panels",
+        run: () => openPanelOfType("fsrs-stats"),
       },
       {
         id: "panel.add.overview",

@@ -170,7 +170,14 @@ const copyBase = {
 };
 
 describe("review copy shortcut", () => {
-  it("accepts Ctrl/Cmd+Alt+C by key and by physical key", () => {
+  it("accepts Alt+C and Ctrl/Cmd+Alt+C by key and by physical key", () => {
+    expect(
+      resolveReviewCopyShortcut({
+        ...copyBase,
+        ctrlKey: false,
+        metaKey: false,
+      }),
+    ).toBe(true);
     expect(resolveReviewCopyShortcut(copyBase)).toBe(true);
     expect(
       resolveReviewCopyShortcut({
@@ -192,17 +199,10 @@ describe("review copy shortcut", () => {
     );
   });
 
-  it("rejects missing or extra modifiers, repeats, IME, and prevented events", () => {
+  it("rejects missing Alt, extra modifiers, repeats, IME, and prevented events", () => {
     expect(resolveReviewCopyShortcut({ ...copyBase, altKey: false })).toBe(
       false,
     );
-    expect(
-      resolveReviewCopyShortcut({
-        ...copyBase,
-        ctrlKey: false,
-        metaKey: false,
-      }),
-    ).toBe(false);
     expect(resolveReviewCopyShortcut({ ...copyBase, shiftKey: true })).toBe(
       false,
     );

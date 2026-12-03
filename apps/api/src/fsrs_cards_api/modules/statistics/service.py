@@ -6,12 +6,14 @@ import threading
 from bisect import bisect_right
 from collections import Counter, OrderedDict
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from math import ceil, fsum
 from uuid import UUID
 
 from fsrs_core.domain.preset import SchedulingPreset
 from fsrs_core.kernel.clock import Clock
+from fsrs_core.kernel.errors import PresetNotFound
 from fsrs_core.kernel.ids import UserId
 
 from fsrs_cards_api.modules.content.errors import DeckNotFound
@@ -21,6 +23,8 @@ from fsrs_cards_api.modules.statistics.models import (
     ELAPSED_MATURE,
     ELAPSED_YOUNG,
     MATURE_THRESHOLD_DAYS,
+    STEPS_KEY_BY_GROUP,
+    SUPERMATURE_THRESHOLD_DAYS,
     GraphicsStatsOptions,
     HistogramRange,
     HistoryWindow,
@@ -28,6 +32,8 @@ from fsrs_cards_api.modules.statistics.models import (
     ReviewsMeasure,
     ShortWindow,
     StatisticsRepository,
+    StepsCurve,
+    StepsStatsOptions,
     TimedWindow,
     group_logs_into_buckets,
 )
@@ -58,7 +64,25 @@ from fsrs_cards_api.modules.statistics.schemas import (
     RetrievabilityDistributionOut,
     ReviewsBucketOut,
     ReviewsOut,
+    StepsLearningOut,
+    StepsRelearningOut,
+    StepsRetentionRowOut,
+    StepsStatsOut,
+    StepsStatsRowOut,
+    StepsSummaryOut,
+    StepsTodayColumnOut,
     TodayStatsOut,
+)
+from fsrs_cards_api.modules.statistics.steps import (
+    StepsAnalysis,
+    StepsRetentionRow,
+    StepsSummary,
+    StepsTodayCell,
+    analyse_steps,
+    build_activity_sections,
+    build_summary,
+    decay_for_parameters,
+    recommend_steps,
 )
 from fsrs_cards_api.shared.generation import library_generation
 
@@ -78,6 +102,18 @@ MONTHS = (
 )
 PERIODS = ("Today", "Yesterday", "Last week", "Last month", "Last year")
 HISTORY_DAYS = {"1m": 30, "3m": 90, "1y": 365}
+STEPS_RANGE_DAYS = {"1m": 30, "1y": 365}
+STEPS_CACHE_SIZE = 16
+# The Today and true-retention tables look back one year at most; the summary
+# reads all-time review time and the cards' current memory states.
+STEPS_CONTEXT_DAYS = 364
+
+
+@dataclass(frozen=True, slots=True)
+class _StepsContext:
+    today_table: tuple[StepsTodayCell, ...]
+    retention: tuple[StepsRetentionRow, ...]
+    summary: StepsSummary
 OVERVIEW_HEATMAP_DAYS = 365
 # The Overview reads the last 12 months unless the caller explicitly asks for
 # the full review history. The heatmap stays a rolling 12 months either way.
@@ -94,10 +130,13 @@ class GraphicsStatisticsService:
         content: ContentService,
         repository: StatisticsRepository,
         clock: Clock,
+        *,
+        engine: StepsCurve,
     ) -> None:
         self._content = content
         self._repository = repository
         self._clock = clock
+        self._engine = engine
         # Built overviews keyed by scope, window, and library generation. Every
         # commit bumps the generation, so a write invalidates the entry without
         # the service tracking tables. Read-only requests never commit.
@@ -105,6 +144,17 @@ class GraphicsStatisticsService:
             tuple[UserId, UUID | None, str, bool, date, int], OverviewStatsOut
         ] = OrderedDict()
         self._overview_lock = threading.Lock()
+        # Steps Stats caches the fitted analysis (not the recommendation), so
+        # editing desired retention only re-runs the cheap inverse search. The
+        # Today/Retention/Summary context is cached separately because it does
+        # not depend on the Steps range.
+        self._steps_cache: OrderedDict[
+            tuple[UserId, str, UUID | None, str, date, int], StepsAnalysis
+        ] = OrderedDict()
+        self._steps_context_cache: OrderedDict[
+            tuple[UserId, str, UUID | None, date, int], _StepsContext
+        ] = OrderedDict()
+        self._steps_lock = threading.Lock()
 
     def report(
         self,
@@ -351,6 +401,222 @@ class GraphicsStatisticsService:
                 while len(self._overview_cache) > OVERVIEW_CACHE_SIZE:
                     self._overview_cache.popitem(last=False)
         return result
+
+    def steps_stats(
+        self,
+        user_id: UserId,
+        options: StepsStatsOptions,
+    ) -> StepsStatsOut:
+        """FSRS Stats for one preset or the whole collection.
+
+        Preset scope follows the card's current ``preset_id`` (what the
+        scheduler reads). Collection scope pools every card and uses the
+        default preset's parameters and desired retention as the basis, since
+        the fit needs one decay. The fitted analysis is cached per
+        scope/range/day/generation; the Today/Retention/Summary context is
+        cached separately because it does not depend on the Steps range.
+        """
+        now = self._clock.now_utc()
+        settings = self._content.get_settings(user_id)
+        today = settings.calendar.study_day(now).value
+        presets = tuple(self._content.list_presets(user_id))
+        preset_by_id = {UUID(str(preset.id)): preset for preset in presets}
+
+        basis: SchedulingPreset | None
+        if options.scope == "preset":
+            if options.preset_id is None:
+                raise PresetNotFound(UUID(int=0))
+            preset = preset_by_id.get(options.preset_id)
+            if preset is None:
+                raise PresetNotFound(options.preset_id)
+            scope_preset_id: UUID | None = options.preset_id
+            basis = preset
+            preset_name = preset.name
+        else:
+            scope_preset_id = None
+            default_id = UUID(str(self._content.default_preset_id(user_id)))
+            basis = preset_by_id.get(default_id)
+            if basis is None:
+                raise PresetNotFound(default_id)
+            preset_name = "All presets"
+
+        desired_retention = (
+            options.desired_retention
+            if options.desired_retention is not None
+            else basis.scheduler.desired_retention
+        )
+        decay = decay_for_parameters(basis.scheduler.parameters)
+        since_day = (
+            None
+            if options.range == "all"
+            else today - timedelta(days=STEPS_RANGE_DAYS[options.range])
+        )
+        generation = library_generation()
+        cache_key = (
+            user_id,
+            options.scope,
+            scope_preset_id,
+            options.range,
+            today,
+            generation,
+        )
+        with self._steps_lock:
+            analysis = self._steps_cache.get(cache_key)
+            if analysis is not None:
+                self._steps_cache.move_to_end(cache_key)
+        if analysis is None:
+            samples = self._repository.list_steps_samples(
+                user_id,
+                scope_preset_id,
+                since_day=since_day,
+            )
+            analysis = analyse_steps(samples, self._engine, decay)
+            if library_generation() == generation:
+                with self._steps_lock:
+                    self._steps_cache[cache_key] = analysis
+                    self._steps_cache.move_to_end(cache_key)
+                    while len(self._steps_cache) > STEPS_CACHE_SIZE:
+                        self._steps_cache.popitem(last=False)
+
+        context_key = (
+            user_id,
+            options.scope,
+            scope_preset_id,
+            today,
+            generation,
+        )
+        with self._steps_lock:
+            context = self._steps_context_cache.get(context_key)
+            if context is not None:
+                self._steps_context_cache.move_to_end(context_key)
+        if context is None:
+            context_start = today - timedelta(days=STEPS_CONTEXT_DAYS)
+            activity = self._repository.list_steps_activity(
+                user_id,
+                scope_preset_id,
+                since_day=context_start,
+            )
+            transitions = self._repository.list_steps_daily_transitions(
+                user_id,
+                scope_preset_id,
+                since_day=context_start,
+            )
+            today_table, retention = build_activity_sections(
+                activity,
+                transitions,
+                today,
+            )
+            summary_cards = self._repository.list_steps_summary_cards(
+                user_id,
+                scope_preset_id,
+            )
+            summary = build_summary(
+                summary_cards,
+                self._repository.steps_review_time_ms(
+                    user_id,
+                    scope_preset_id,
+                ),
+                {
+                    preset_id: preset.scheduler.parameters
+                    for preset_id, preset in preset_by_id.items()
+                },
+                now,
+                self._engine,
+                decay,
+            )
+            context = _StepsContext(
+                today_table=today_table,
+                retention=retention,
+                summary=summary,
+            )
+            if library_generation() == generation:
+                with self._steps_lock:
+                    self._steps_context_cache[context_key] = context
+                    self._steps_context_cache.move_to_end(context_key)
+                    while len(self._steps_context_cache) > STEPS_CACHE_SIZE:
+                        self._steps_context_cache.popitem(last=False)
+
+        recommendations = recommend_steps(
+            analysis,
+            desired_retention,
+            self._engine,
+            decay,
+        )
+        return StepsStatsOut(
+            generated_at=now,
+            today=today,
+            since_day=since_day,
+            scope=options.scope,
+            preset_id=scope_preset_id,
+            preset_name=preset_name,
+            basis_preset_name=basis.name,
+            desired_retention=desired_retention,
+            range=options.range,
+            supermature_threshold_days=SUPERMATURE_THRESHOLD_DAYS,
+            rows=[
+                StepsStatsRowOut(
+                    key=STEPS_KEY_BY_GROUP[row.group],
+                    count=row.count,
+                    available=row.available,
+                    delay_q1_seconds=row.delay_q1_seconds,
+                    delay_q2_seconds=row.delay_q2_seconds,
+                    delay_q3_seconds=row.delay_q3_seconds,
+                    r1=row.r1,
+                    r2=row.r2,
+                    r3=row.r3,
+                    r4=row.r4,
+                    retention=row.retention,
+                    stability_seconds=row.stability_seconds,
+                )
+                for row in analysis.rows
+            ],
+            learning=StepsLearningOut(
+                status=recommendations.learning.status,
+                steps_seconds=list(recommendations.learning.steps_seconds),
+            ),
+            relearning=StepsRelearningOut(
+                status=recommendations.relearning.status,
+                step_seconds=recommendations.relearning.step_seconds,
+            ),
+            today_table=[
+                StepsTodayColumnOut(
+                    key=cell.key,
+                    true_retention=cell.true_retention,
+                    supermature_rate=cell.supermature_rate,
+                    passed_reviews=cell.passed_reviews,
+                    flunked_reviews=cell.flunked_reviews,
+                    new_cards_learned=cell.new_cards_learned,
+                    cards_relearned=cell.cards_relearned,
+                )
+                for cell in context.today_table
+            ],
+            retention=[
+                StepsRetentionRowOut(
+                    key=row.key,
+                    young_passed=row.young_passed,
+                    young_failed=row.young_failed,
+                    young=row.young,
+                    mature_passed=row.mature_passed,
+                    mature_failed=row.mature_failed,
+                    mature=row.mature,
+                    total_passed=row.total_passed,
+                    total_failed=row.total_failed,
+                    total=row.total,
+                    learned=row.learned,
+                    relearned=row.relearned,
+                )
+                for row in context.retention
+            ],
+            summary=StepsSummaryOut(
+                studied_cards=context.summary.studied_cards,
+                total_review_time_seconds=(
+                    context.summary.total_review_time_seconds
+                ),
+                knowledge_acquisition_rate=(
+                    context.summary.knowledge_acquisition_rate
+                ),
+            ),
+        )
 
 
 # -- Overview --------------------------------------------------------------

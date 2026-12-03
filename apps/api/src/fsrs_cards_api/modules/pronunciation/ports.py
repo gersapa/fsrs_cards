@@ -6,7 +6,7 @@ from typing import Protocol
 
 from fsrs_core.kernel.ids import UserId
 
-from .models import VoiceInfo
+from .models import CustomWord, VoiceInfo
 
 
 class VoiceCatalog(Protocol):
@@ -37,6 +37,16 @@ class SpeechEngine(Protocol):
     def synthesize(self, text: str, voice_id: str) -> bytes:
         """Return a complete 16-bit mono WAV payload."""
         ...
+
+
+class CustomWordStore(Protocol):
+    """Learner-supplied words and the IPA the engine should speak."""
+
+    def entries(self) -> tuple[CustomWord, ...]: ...
+
+    def upsert(self, word: str, ipa: str) -> CustomWord: ...
+
+    def delete(self, word: str) -> bool: ...
 
 
 class AudioCache(Protocol):

@@ -100,6 +100,10 @@ const graphicsStatisticsPanelConfigSchema = z.strictObject({
   kind: z.literal("graphics-statistics").optional(),
 });
 
+const fsrsStatsPanelConfigSchema = z.strictObject({
+  kind: z.literal("fsrs-stats").optional(),
+});
+
 const settingsPanelConfigSchema = z.strictObject({
   kind: z.literal("settings").optional(),
 });
@@ -214,6 +218,11 @@ export const panelInstanceSchema = z.discriminatedUnion("type", [
     ...panelBase,
     type: z.literal("graphics-statistics"),
     config: graphicsStatisticsPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("fsrs-stats"),
+    config: fsrsStatsPanelConfigSchema,
   }),
   z.strictObject({
     ...panelBase,

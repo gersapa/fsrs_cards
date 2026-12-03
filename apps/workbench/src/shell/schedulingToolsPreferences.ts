@@ -44,7 +44,9 @@ export const SCHEDULING_TOOL_LABELS: Record<SchedulingToolId, string> = {
  * characteristic lands.
  */
 export const PLANNED_SCHEDULING_TOOLS: ReadonlySet<SchedulingToolId> = new Set(
-  SCHEDULING_TOOL_IDS.filter((id) => id !== "reschedule"),
+  SCHEDULING_TOOL_IDS.filter(
+    (id) => id !== "reschedule" && id !== "steps-stats",
+  ),
 );
 
 export const SCHEDULING_SCOPE_IDS = [
@@ -62,6 +64,15 @@ export const SCHEDULING_SCOPE_LABELS: Record<SchedulingScopeId, string> = {
   collection: "Whole collection",
   recent: "Cards reviewed in the last N days",
 };
+
+/**
+ * Scopes whose behaviour is not integrated yet. They stay in the preference
+ * model so saved values survive, but Settings hides them until the matching
+ * tool reads the scope; only ``selected`` gates a native action today.
+ */
+export const PLANNED_SCHEDULING_SCOPES: ReadonlySet<SchedulingScopeId> = new Set(
+  SCHEDULING_SCOPE_IDS.filter((id) => id !== "selected"),
+);
 
 export interface SchedulingToolsPreferences {
   scopes: Record<SchedulingScopeId, boolean>;

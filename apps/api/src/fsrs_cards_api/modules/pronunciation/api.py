@@ -8,13 +8,18 @@ from fastapi import APIRouter, Depends, Response
 
 from fsrs_cards_api.shared.dependencies import ContextDep, LocalUserDep
 
-from .models import SpeechResult
+from .models import CustomWord, SpeechResult
 from .schemas import (
+    PronunciationCustomWordOut,
+    PronunciationCustomWordSchema,
     PronunciationSpeechSchema,
     PronunciationStatusOut,
+    PronunciationSyllabifyOut,
+    PronunciationSyllabifySchema,
     PronunciationVoiceOut,
 )
 from .service import PronunciationService
+from .syllables import syllabify_ipa
 
 router = APIRouter(prefix="/v1/pronunciation", tags=["pronunciation"])
 UserDep = LocalUserDep
@@ -48,6 +53,61 @@ def pronunciation_status(
         ],
         hint=status.hint,
     )
+
+
+def _custom_word_out(entry: CustomWord) -> PronunciationCustomWordOut:
+    return PronunciationCustomWordOut(
+        word=entry.word,
+        ipa=entry.ipa,
+        syllables=syllabify_ipa(entry.ipa),
+    )
+
+
+@router.get(
+    "/custom-words",
+    response_model=list[PronunciationCustomWordOut],
+)
+def list_custom_words(
+    user_id: UserDep,
+    service: ServiceDep,
+) -> list[PronunciationCustomWordOut]:
+    del user_id  # The custom word file is shared by every local profile.
+    return [_custom_word_out(entry) for entry in service.custom_words()]
+
+
+@router.put("/custom-words", response_model=PronunciationCustomWordOut)
+def save_custom_word(
+    body: PronunciationCustomWordSchema,
+    user_id: UserDep,
+    service: ServiceDep,
+) -> PronunciationCustomWordOut:
+    del user_id
+    return _custom_word_out(service.save_custom_word(body.word, body.ipa))
+
+
+@router.post(
+    "/custom-words/syllabify",
+    response_model=PronunciationSyllabifyOut,
+)
+def syllabify_custom_word(
+    body: PronunciationSyllabifySchema,
+    user_id: UserDep,
+    service: ServiceDep,
+) -> PronunciationSyllabifyOut:
+    del user_id
+    normalized, syllables = service.syllabify(body.ipa)
+    return PronunciationSyllabifyOut(ipa=normalized, syllables=syllables)
+
+
+@router.delete("/custom-words/{word}", status_code=204)
+def delete_custom_word(
+    word: str,
+    user_id: UserDep,
+    service: ServiceDep,
+) -> Response:
+    del user_id
+    service.delete_custom_word(word)
+    return Response(status_code=204)
 
 
 @router.post(

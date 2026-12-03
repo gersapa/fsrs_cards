@@ -2767,6 +2767,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/pronunciation/custom-words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Custom Words */
+        get: operations["list_custom_words_v1_pronunciation_custom_words_get"];
+        /** Save Custom Word */
+        put: operations["save_custom_word_v1_pronunciation_custom_words_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pronunciation/custom-words/syllabify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Syllabify Custom Word */
+        post: operations["syllabify_custom_word_v1_pronunciation_custom_words_syllabify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pronunciation/custom-words/{word}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Custom Word */
+        delete: operations["delete_custom_word_v1_pronunciation_custom_words__word__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/pronunciation/status": {
         parameters: {
             query?: never;
@@ -3434,6 +3486,23 @@ export interface paths {
         };
         /** Overview Stats */
         get: operations["overview_stats_v1_stats_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stats/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Steps Stats */
+        get: operations["steps_stats_v1_stats_steps_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7865,6 +7934,22 @@ export interface components {
              */
             user_id: string;
         };
+        /** PronunciationCustomWordOut */
+        PronunciationCustomWordOut: {
+            /** Ipa */
+            ipa: string;
+            /** Syllables */
+            syllables: string;
+            /** Word */
+            word: string;
+        };
+        /** PronunciationCustomWordSchema */
+        PronunciationCustomWordSchema: {
+            /** Ipa */
+            ipa: string;
+            /** Word */
+            word: string;
+        };
         /** PronunciationSpeechSchema */
         PronunciationSpeechSchema: {
             /** Text */
@@ -7882,6 +7967,18 @@ export interface components {
             hint: string | null;
             /** Voices */
             voices: components["schemas"]["PronunciationVoiceOut"][];
+        };
+        /** PronunciationSyllabifyOut */
+        PronunciationSyllabifyOut: {
+            /** Ipa */
+            ipa: string;
+            /** Syllables */
+            syllables: string;
+        };
+        /** PronunciationSyllabifySchema */
+        PronunciationSyllabifySchema: {
+            /** Ipa */
+            ipa: string;
         };
         /** PronunciationVoiceOut */
         PronunciationVoiceOut: {
@@ -9392,6 +9489,159 @@ export interface components {
             lapses: components["schemas"]["LapsesOut"];
             retention: components["schemas"]["fsrs_cards_api__modules__reviews__schemas__RetentionOut"];
             workload: components["schemas"]["WorkloadOut"];
+        };
+        /** StepsLearningOut */
+        StepsLearningOut: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "insufficient" | "single" | "two" | "blank";
+            /** Steps Seconds */
+            steps_seconds: number[];
+        };
+        /** StepsRelearningOut */
+        StepsRelearningOut: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "insufficient" | "not_needed" | "recommended";
+            /** Step Seconds */
+            step_seconds: number | null;
+        };
+        /** StepsRetentionRowOut */
+        StepsRetentionRowOut: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "today" | "yesterday" | "last-week" | "last-year";
+            /** Learned */
+            learned: number;
+            /** Mature */
+            mature: number | null;
+            /** Mature Failed */
+            mature_failed: number;
+            /** Mature Passed */
+            mature_passed: number;
+            /** Relearned */
+            relearned: number;
+            /** Total */
+            total: number | null;
+            /** Total Failed */
+            total_failed: number;
+            /** Total Passed */
+            total_passed: number;
+            /** Young */
+            young: number | null;
+            /** Young Failed */
+            young_failed: number;
+            /** Young Passed */
+            young_passed: number;
+        };
+        /** StepsStatsOut */
+        StepsStatsOut: {
+            /** Basis Preset Name */
+            basis_preset_name: string;
+            /** Desired Retention */
+            desired_retention: number;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            learning: components["schemas"]["StepsLearningOut"];
+            /** Preset Id */
+            preset_id: string | null;
+            /** Preset Name */
+            preset_name: string;
+            /**
+             * Range
+             * @enum {string}
+             */
+            range: "1m" | "1y" | "all";
+            relearning: components["schemas"]["StepsRelearningOut"];
+            /** Retention */
+            retention: components["schemas"]["StepsRetentionRowOut"][];
+            /** Rows */
+            rows: components["schemas"]["StepsStatsRowOut"][];
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "preset" | "collection";
+            /** Since Day */
+            since_day: string | null;
+            summary: components["schemas"]["StepsSummaryOut"];
+            /** Supermature Threshold Days */
+            supermature_threshold_days: number;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /** Today Table */
+            today_table: components["schemas"]["StepsTodayColumnOut"][];
+        };
+        /** StepsStatsRowOut */
+        StepsStatsRowOut: {
+            /** Available */
+            available: boolean;
+            /** Count */
+            count: number;
+            /** Delay Q1 Seconds */
+            delay_q1_seconds: number | null;
+            /** Delay Q2 Seconds */
+            delay_q2_seconds: number | null;
+            /** Delay Q3 Seconds */
+            delay_q3_seconds: number | null;
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "again" | "hard" | "good" | "again-then-good" | "good-then-again" | "lapse";
+            /** R1 */
+            r1: number | null;
+            /** R2 */
+            r2: number | null;
+            /** R3 */
+            r3: number | null;
+            /** R4 */
+            r4: number | null;
+            /** Retention */
+            retention: number | null;
+            /** Stability Seconds */
+            stability_seconds: number | null;
+        };
+        /** StepsSummaryOut */
+        StepsSummaryOut: {
+            /** Knowledge Acquisition Rate */
+            knowledge_acquisition_rate: number | null;
+            /** Studied Cards */
+            studied_cards: number;
+            /** Total Review Time Seconds */
+            total_review_time_seconds: number;
+        };
+        /** StepsTodayColumnOut */
+        StepsTodayColumnOut: {
+            /** Cards Relearned */
+            cards_relearned: number;
+            /** Flunked Reviews */
+            flunked_reviews: number;
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "past-day" | "past-week" | "past-month";
+            /** New Cards Learned */
+            new_cards_learned: number;
+            /** Passed Reviews */
+            passed_reviews: number;
+            /** Supermature Rate */
+            supermature_rate: number | null;
+            /** True Retention */
+            true_retention: number | null;
         };
         /** StorageKeyOut */
         StorageKeyOut: {
@@ -15631,6 +15881,121 @@ export interface operations {
             };
         };
     };
+    list_custom_words_v1_pronunciation_custom_words_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PronunciationCustomWordOut"][];
+                };
+            };
+        };
+    };
+    save_custom_word_v1_pronunciation_custom_words_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PronunciationCustomWordSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PronunciationCustomWordOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    syllabify_custom_word_v1_pronunciation_custom_words_syllabify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PronunciationSyllabifySchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PronunciationSyllabifyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_custom_word_v1_pronunciation_custom_words__word__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                word: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     pronunciation_status_v1_pronunciation_status_get: {
         parameters: {
             query?: never;
@@ -16935,6 +17300,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OverviewStatsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    steps_stats_v1_stats_steps_get: {
+        parameters: {
+            query?: {
+                scope?: "preset" | "collection";
+                preset_id?: string | null;
+                range?: "1m" | "1y" | "all";
+                desired_retention?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepsStatsOut"];
                 };
             };
             /** @description Validation Error */

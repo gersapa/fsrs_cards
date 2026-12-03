@@ -1,6 +1,6 @@
 ---
 title: "Pronunciation"
-summary: "Install a local voice once, enable the helper per profile, and speak words or selections in Review without a network request."
+summary: "Install a local voice once, enable the helper per profile, add custom word pronunciations, and speak words or selections in Review without a network request."
 status: "Active"
 date: "2026-12-02"
 ---
@@ -100,6 +100,39 @@ pronunciation. A new pronunciation in any pane takes over, because only one voic
 at a time. The Settings test follows the same rule, so closing Settings stops only its test
 playback.
 
+## Custom words
+
+Some words are not in the voice's phonemizer dictionary, or its guess is wrong.
+**Settings → Study → Pronunciation → Custom words** lets you supply the IPA for
+those terms. It is a small personal list, not a dictionary package.
+
+1. Enter the **Word** or short phrase and the **IPA** to speak.
+2. Choose **Suggest spacing** to see where the app would separate stressed
+   syllables. The field is replaced with that form, and you can edit it.
+3. Choose **Save word**. The entry appears in the list with **Play** and
+   **Remove** buttons and is used by every profile on this device. **Play**
+   speaks the saved word with the selected voice and pre-playback pause.
+
+If the IPA has no spaces when you save, the app adds them before stressed
+syllables. For example, it turns `ˈθaɪəˌzaɪd` into `ˈθaɪə zˌaɪd` and
+`ˌhaɪpɒkˈsiːmiə` into `ˌhaɪpɒk ˈsiːmiə`. If you have already placed spaces, they
+are kept.
+
+The list is the file `custom-words.txt` beside the voice folders:
+
+```text
+# word<TAB>IPA
+thiazide	ˈθaɪə zˌaɪd
+hypoxemia	ˌhaɪpɒk ˈsiːmiə
+```
+
+You can edit it in any text editor; the app picks up the change the next time
+it speaks. A line may also use `word = IPA`. A term matches whole words and
+phrases, ignoring case. Add `thiazides` separately if the card uses the plural;
+the file does not generate inflections. There is one pronunciation per spelling,
+so homographs cannot depend on context. The file is shared by the profiles in a
+desktop installation and is not part of the library backup.
+
 ## Storage and privacy
 
 Speech is generated entirely on this device; card text is not sent to a speech service.
@@ -128,6 +161,7 @@ never changes cards, notes, review history, or scheduling.
 ## Limits
 
 Text-to-speech is not a pronunciation dictionary: abbreviations, Latin forms, and
-homographs can be stressed incorrectly. This slice ships English and Review only; Browse
-previews, Quick Search, the note editor, additional languages, a per-selection language
-choice, and a phonetics fallback are follow-ups.
+homographs can be stressed incorrectly. **Custom words** is an IPA override for the terms
+you choose, not a complete phonetic dictionary. This slice ships English and Review only;
+Browse previews, Quick Search, the note editor, additional languages, and a per-selection
+language choice are follow-ups.

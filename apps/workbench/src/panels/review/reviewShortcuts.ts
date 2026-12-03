@@ -2,9 +2,10 @@
  * Review keyboard shortcut resolution.
  *
  * Alt+B buries the current card on every face of a repetition: the question
- * side, the answer side, and the graded Next-card pause. Ctrl/Cmd+Alt+C copies
- * the whole card. The panel owns both actions; this model only decides whether
- * a key event is the chord and whether the focused target keeps the key.
+ * side, the answer side, and the graded Next-card pause. Alt+C (or
+ * Ctrl/Cmd+Alt+C) copies the whole card. The panel owns both actions; this
+ * model only decides whether a key event is the chord and whether the focused
+ * target keeps the key.
  */
 
 export interface ReviewBuryShortcutInput {
@@ -138,13 +139,15 @@ const COPY_KEEPS_KEY =
   "input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='dialog'], [role='menu'], [role='menubar']";
 
 /**
- * True when the event is Ctrl/Cmd+Alt+C and no focused surface keeps the chord.
+ * True when the event is Alt+C (or Ctrl/Cmd+Alt+C) and no focused surface
+ * keeps the chord.
  *
- * AltGraph is deliberately not a rejection. Windows reports Ctrl+Alt as
- * AltGraph, so rejecting it swallows the chord before it can copy anything; the
- * text-entry targets above are excluded, so a real AltGr character still
- * reaches the typed-answer input. The physical key is the fallback because
- * AltGr layouts report a character instead of `c`.
+ * Alt+C is the working chord: Windows/WebView2 consumes Ctrl+Alt+C before the
+ * page sees it. Ctrl/Cmd+Alt+C stays accepted where the host delivers it.
+ * AltGraph is deliberately not a rejection; the text-entry targets above are
+ * excluded, so a real AltGr character still reaches the typed-answer input.
+ * The physical key is the fallback because AltGr layouts report a character
+ * instead of `c`.
  */
 export function resolveReviewCopyShortcut(
   input: ReviewCopyShortcutInput,
@@ -153,9 +156,6 @@ export function resolveReviewCopyShortcut(
     return false;
   }
   if (input.shiftKey || !input.altKey) {
-    return false;
-  }
-  if (!input.ctrlKey && !input.metaKey) {
     return false;
   }
   if (input.key.toLowerCase() !== "c" && input.code !== "KeyC") {

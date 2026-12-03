@@ -1487,6 +1487,70 @@ describe("media methods", () => {
     );
   });
 
+  it("saves, lists, previews, and deletes custom pronunciation words", async () => {
+    const entry = {
+      word: "thiazide",
+      ipa: "ˈθaɪə zˌaɪd",
+      syllables: "ˈθaɪə zˌaɪd",
+    };
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "DELETE") {
+          return new Response(null, { status: 204 });
+        }
+        if (init?.method === undefined || init.method === "GET") {
+          return new Response(JSON.stringify([entry]), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        const body = JSON.parse(String(init?.body)) as {
+          ipa?: string;
+        };
+        if (body.ipa === "ˈθaɪəˌzaɪd") {
+          return new Response(
+            JSON.stringify({
+              ipa: "ˈθaɪəˌzaɪd",
+              syllables: "ˈθaɪə zˌaɪd",
+            }),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            },
+          );
+        }
+        return new Response(JSON.stringify(entry), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    expect(
+      await client.syllabifyPronunciation({ ipa: "ˈθaɪəˌzaɪd" }),
+    ).toEqual({
+      ipa: "ˈθaɪəˌzaɪd",
+      syllables: "ˈθaɪə zˌaɪd",
+    });
+    expect(
+      await client.savePronunciationCustomWord({
+        word: "thiazide",
+        ipa: "ˈθaɪə zˌaɪd",
+      }),
+    ).toEqual(entry);
+    expect(await client.listPronunciationCustomWords()).toEqual([entry]);
+    await client.deletePronunciationCustomWord("thiazide sux");
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/pronunciation/custom-words/thiazide%20sux",
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
+
   it("lists media with filters, sorting, and paging", async () => {
     const list = {
       items: [{ ...media, usage_count: 0 }],

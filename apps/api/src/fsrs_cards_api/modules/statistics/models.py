@@ -15,8 +15,55 @@ TimedWindow = Literal["1m", "3m", "1y", "all"]
 ShortWindow = Literal["1m", "3m", "1y"]
 HistogramRange = Literal["1m", "50", "95", "all"]
 ReviewsMeasure = Literal["count", "time"]
+StepsRange = Literal["1m", "1y", "all"]
+StepsScope = Literal["preset", "collection"]
+StepsKey = Literal[
+    "again",
+    "hard",
+    "good",
+    "again-then-good",
+    "good-then-again",
+    "lapse",
+]
+
+# Steps Stats sample groups, numbered as the fsrs4anki-helper SQL does. The
+# report renders 1..5 (learning) first, then 0 (relearning).
+STEPS_LAPSE = 0
+STEPS_AGAIN = 1
+STEPS_HARD = 2
+STEPS_GOOD = 3
+STEPS_AGAIN_THEN_GOOD = 4
+STEPS_GOOD_THEN_AGAIN = 5
+STEPS_RENDER_ORDER = (
+    STEPS_AGAIN,
+    STEPS_HARD,
+    STEPS_GOOD,
+    STEPS_AGAIN_THEN_GOOD,
+    STEPS_GOOD_THEN_AGAIN,
+    STEPS_LAPSE,
+)
+STEPS_KEY_BY_GROUP: dict[int, StepsKey] = {
+    STEPS_AGAIN: "again",
+    STEPS_HARD: "hard",
+    STEPS_GOOD: "good",
+    STEPS_AGAIN_THEN_GOOD: "again-then-good",
+    STEPS_GOOD_THEN_AGAIN: "good-then-again",
+    STEPS_LAPSE: "lapse",
+}
 
 MATURE_THRESHOLD_DAYS = 21
+# "Supermature" in the Today summary: cards whose elapsed interval is at
+# least 100 days. The threshold matches the statistics convention used by
+# Anki stats extensions; it is reported in the response so the UI can label it.
+SUPERMATURE_THRESHOLD_DAYS = 100
+
+# Elapsed buckets used by the FSRS Stats activity aggregation (today table and
+# true-retention table). They mirror ``ELAPSED_*`` but add a supermature bucket
+# so one query serves both tables.
+STEPS_ELAPSED_SAME_DAY = 0
+STEPS_ELAPSED_YOUNG = 1
+STEPS_ELAPSED_MATURE = 2
+STEPS_ELAPSED_SUPERMATURE = 3
 
 # Changing this threshold (or ``elapsed_bucket`` below) changes what the
 # projection stores. Bump ``STATISTICS_RULE_VERSION`` in
@@ -96,6 +143,77 @@ class GraphicsStatsOptions:
 
 
 @dataclass(frozen=True, slots=True)
+class StepsStatsOptions:
+    scope: StepsScope = "preset"
+    preset_id: UUID | None = None
+    range: StepsRange = "1m"
+    desired_retention: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class StepsSampleRecord:
+    """One short-term observation: an anchor review and the next review's recall."""
+
+    group: int
+    delay_seconds: float
+    recall: int
+
+
+@dataclass(frozen=True, slots=True)
+class StepsActivityBucket:
+    """Review counts for one day, rating, state transition, and elapsed bucket.
+
+    ``elapsed_bucket`` is one of the ``STEPS_ELAPSED_*`` values and describes
+    the gap between this review and the previous one, matching the app's true
+    retention approximation (the review log does not store the prior interval).
+    """
+
+    study_day: date
+    rating: int
+    state_before: int
+    state_after: int
+    elapsed_bucket: int
+    count: int
+    duration_ms: int
+
+
+@dataclass(frozen=True, slots=True)
+class StepsDailyTransitions:
+    """Cards that graduated on a day, counted once per card."""
+
+    study_day: date
+    learned: int
+    relearned: int
+
+
+@dataclass(frozen=True, slots=True)
+class StepsSummaryCard:
+    """The card fields the FSRS Stats summary needs."""
+
+    card_id: UUID
+    preset_id: UUID
+    state: int
+    stability: float | None
+    last_review: datetime | None
+    suspended: bool
+
+
+class StepsCurve(Protocol):
+    """The one FSRS primitive Steps Stats needs from the scheduler engine.
+
+    ``stability`` is in FSRS days; ``seconds_elapsed`` is raw wall-clock
+    seconds. FSRS maths stay in ``fsrs_core``.
+    """
+
+    def retrievability_at_seconds(
+        self,
+        stability: float,
+        seconds_elapsed: int,
+        decay: float,
+    ) -> float: ...
+
+
+@dataclass(frozen=True, slots=True)
 class ReviewLogRecord:
     """The review-log columns the report uses; no scheduling internals leak."""
 
@@ -166,6 +284,57 @@ class StatisticsRepository(Protocol):
         """
         ...
 
+    def list_steps_samples(
+        self,
+        user_id: UserId,
+        preset_id: UUID | None,
+        *,
+        since_day: date | None = None,
+    ) -> Sequence[StepsSampleRecord]:
+        """Short-term samples for cards in ``preset_id``, or all cards.
+
+        ``preset_id=None`` is the whole-collection scope. The period applies to
+        each sample's anchor review (the first learning review or the failing
+        review), matching the add-on.
+        """
+        ...
+
+    def list_steps_activity(
+        self,
+        user_id: UserId,
+        preset_id: UUID | None,
+        *,
+        since_day: date,
+    ) -> Sequence[StepsActivityBucket]:
+        """Review aggregates for the Today and Retention tables."""
+        ...
+
+    def list_steps_daily_transitions(
+        self,
+        user_id: UserId,
+        preset_id: UUID | None,
+        *,
+        since_day: date,
+    ) -> Sequence[StepsDailyTransitions]:
+        """Learned/relearned card counts per day, counted once per card."""
+        ...
+
+    def list_steps_summary_cards(
+        self,
+        user_id: UserId,
+        preset_id: UUID | None,
+    ) -> Sequence[StepsSummaryCard]:
+        """Cards and their preset for the FSRS Stats summary."""
+        ...
+
+    def steps_review_time_ms(
+        self,
+        user_id: UserId,
+        preset_id: UUID | None,
+    ) -> int:
+        """Total review time recorded for studied, non-suspended cards."""
+        ...
+
 
 def bucket_from_log(log: ReviewLogRecord) -> ReviewBucket:
     return ReviewBucket(
@@ -224,6 +393,28 @@ __all__ = [
     "ReviewsMeasure",
     "ShortWindow",
     "StatisticsRepository",
+    "STEPS_AGAIN",
+    "STEPS_AGAIN_THEN_GOOD",
+    "STEPS_GOOD",
+    "STEPS_GOOD_THEN_AGAIN",
+    "STEPS_HARD",
+    "STEPS_KEY_BY_GROUP",
+    "STEPS_LAPSE",
+    "STEPS_RENDER_ORDER",
+    "StepsCurve",
+    "StepsDailyTransitions",
+    "StepsKey",
+    "StepsRange",
+    "StepsSampleRecord",
+    "StepsScope",
+    "StepsStatsOptions",
+    "StepsSummaryCard",
+    "StepsActivityBucket",
+    "SUPERMATURE_THRESHOLD_DAYS",
+    "STEPS_ELAPSED_MATURE",
+    "STEPS_ELAPSED_SAME_DAY",
+    "STEPS_ELAPSED_SUPERMATURE",
+    "STEPS_ELAPSED_YOUNG",
     "TimedWindow",
     "bucket_from_log",
     "elapsed_bucket",

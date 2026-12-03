@@ -13,6 +13,10 @@ from fsrs_cards_api.app_factory import create_app
 from fsrs_cards_api.composition import create_app_context
 from fsrs_cards_api.infrastructure.pronunciation.cache import DiskAudioCache
 from fsrs_cards_api.infrastructure.pronunciation.catalog import FileVoiceCatalog
+from fsrs_cards_api.infrastructure.pronunciation.custom_words import (
+    CUSTOM_WORDS_FILE,
+    FileCustomWords,
+)
 from fsrs_cards_api.modules.pronunciation.service import PronunciationService
 
 VOICE_ID = "en_US-test-medium"
@@ -76,6 +80,7 @@ def _client(
         engine,
         DiskAudioCache(tmp_path / "cache"),
         runtime_available=True,
+        custom_words=FileCustomWords(root / CUSTOM_WORDS_FILE),
     )
     context = create_app_context(
         database_url=database_url,
@@ -170,3 +175,78 @@ def test_feature_without_a_voice_is_unavailable(
     assert status.json()["hint"]
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "pronunciation_unavailable"
+
+
+def test_custom_words_are_saved_syllabified_and_applied(
+    database_url: str, tmp_path: Path
+) -> None:
+    client, engine = _client(database_url, tmp_path)
+
+    saved = client.put(
+        "/v1/pronunciation/custom-words",
+        json={"word": "thiazide", "ipa": "ˈθaɪəˌzaɪd"},
+    )
+
+    assert saved.status_code == 200
+    assert saved.json() == {
+        "word": "thiazide",
+        "ipa": "ˈθaɪə zˌaɪd",
+        "syllables": "ˈθaɪə zˌaɪd",
+    }
+    assert client.get("/v1/pronunciation/custom-words").json() == [
+        saved.json()
+    ]
+
+    response = client.post(
+        "/v1/pronunciation",
+        json={"text": "The thiazide dose.", "voice_id": VOICE_ID},
+    )
+
+    assert response.status_code == 200
+    assert engine.calls == [("The [[ˈθaɪə zˌaɪd]] dose.", VOICE_ID)]
+
+
+def test_custom_word_spacing_preview(database_url: str, tmp_path: Path) -> None:
+    client, _ = _client(database_url, tmp_path)
+
+    response = client.post(
+        "/v1/pronunciation/custom-words/syllabify",
+        json={"ipa": "/ˌhaɪpɒkˈsiːmiə/"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "ipa": "ˌhaɪpɒkˈsiːmiə",
+        "syllables": "ˌhaɪpɒk ˈsiːmiə",
+    }
+
+
+def test_custom_word_can_be_deleted(database_url: str, tmp_path: Path) -> None:
+    client, _ = _client(database_url, tmp_path)
+    client.put(
+        "/v1/pronunciation/custom-words",
+        json={"word": "thiazide", "ipa": "ˈθaɪə zˌaɪd"},
+    )
+
+    response = client.delete(
+        "/v1/pronunciation/custom-words/thiazide"
+    )
+
+    assert response.status_code == 204
+    assert client.get("/v1/pronunciation/custom-words").json() == []
+
+
+def test_invalid_custom_word_is_rejected(
+    database_url: str, tmp_path: Path
+) -> None:
+    client, _ = _client(database_url, tmp_path)
+
+    response = client.put(
+        "/v1/pronunciation/custom-words",
+        json={"word": "thiazide", "ipa": "[[ˈθaɪə zˌaɪd]]"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == (
+        "pronunciation_custom_word_invalid"
+    )

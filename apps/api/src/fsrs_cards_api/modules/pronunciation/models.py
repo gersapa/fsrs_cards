@@ -27,3 +27,11 @@ class PronunciationStatus:
 class SpeechResult:
     audio: bytes
     cache_hit: bool
+
+
+@dataclass(frozen=True, slots=True)
+class CustomWord:
+    """One learner-supplied word or phrase and its spoken IPA."""
+
+    word: str
+    ipa: str

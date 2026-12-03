@@ -69,6 +69,14 @@ export type RetrievalSearchOut = Schemas["RetrievalSearchOut"];
 export type RetrievalStatusOut = Schemas["RetrievalStatusOut"];
 export type PronunciationStatusOut = Schemas["PronunciationStatusOut"];
 export type PronunciationSpeech = Schemas["PronunciationSpeechSchema"];
+export type PronunciationCustomWordOut =
+  Schemas["PronunciationCustomWordOut"];
+export type PronunciationCustomWord =
+  Schemas["PronunciationCustomWordSchema"];
+export type PronunciationSyllabifyOut =
+  Schemas["PronunciationSyllabifyOut"];
+export type PronunciationSyllabify =
+  Schemas["PronunciationSyllabifySchema"];
 export type RetrievalIndexOut = Schemas["RetrievalIndexOut"];
 export type RetrievalIndexNotesOut = Schemas["RetrievalIndexNotesOut"];
 export type RetrievalSearchRequest = Schemas["RetrievalSearchSchema"];
@@ -199,6 +207,7 @@ export type CardContextOut = Schemas["CardContextOut"];
 export type ReviewLogOut = Schemas["ReviewLogOut"];
 export type StatsSummaryOut = Schemas["StatsSummaryOut"];
 export type GraphicsStatsOut = Schemas["GraphicsStatsOut"];
+export type StepsStatsOut = Schemas["StepsStatsOut"];
 export type OverviewStatsOut = Schemas["OverviewStatsOut"];
 export type SimulationForecastRequest = Schemas["SimulationForecastRequest"];
 export type SimulationForecastOut = Schemas["SimulationForecastOut"];
@@ -460,6 +469,13 @@ export interface GraphicsStatsOptions {
   addedWindow?: "1m" | "3m" | "1y" | "all";
 }
 
+export interface StepsStatsOptions {
+  scope?: "preset" | "collection";
+  presetId?: string;
+  range?: "1m" | "1y" | "all";
+  desiredRetention?: number;
+}
+
 export type ExportScope =
   | { kind: "collection" }
   | { kind: "deck"; deck_id: string; include_subdecks?: boolean }
@@ -688,6 +704,14 @@ export interface FsrsCardsClient {
     body: PronunciationSpeech,
     options?: { signal?: AbortSignal },
   ): Promise<Blob>;
+  listPronunciationCustomWords(): Promise<PronunciationCustomWordOut[]>;
+  savePronunciationCustomWord(
+    body: PronunciationCustomWord,
+  ): Promise<PronunciationCustomWordOut>;
+  deletePronunciationCustomWord(word: string): Promise<void>;
+  syllabifyPronunciation(
+    body: PronunciationSyllabify,
+  ): Promise<PronunciationSyllabifyOut>;
 
   listPresets(): Promise<PresetOut[]>;
   createPreset(body: PresetCreate): Promise<PresetOut>;
@@ -777,6 +801,7 @@ export interface FsrsCardsClient {
   getReviewCardContext(cardId: string): Promise<CardContextOut>;
   getStatsSummary(options?: StatsRangeOptions): Promise<StatsSummaryOut>;
   getGraphicsStats(options?: GraphicsStatsOptions): Promise<GraphicsStatsOut>;
+  getStepsStats(options: StepsStatsOptions): Promise<StepsStatsOut>;
   getOverviewStats(
     deckId?: string | null,
     query?: string | null,
@@ -1598,6 +1623,25 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         ...jsonBody("POST", body),
         signal: options?.signal,
       }),
+    listPronunciationCustomWords: () =>
+      call<PronunciationCustomWordOut[]>(
+        "/v1/pronunciation/custom-words",
+      ),
+    savePronunciationCustomWord: (body) =>
+      call<PronunciationCustomWordOut>(
+        "/v1/pronunciation/custom-words",
+        jsonBody("PUT", body),
+      ),
+    deletePronunciationCustomWord: (word) =>
+      call<void>(
+        `/v1/pronunciation/custom-words/${encodeURIComponent(word)}`,
+        { method: "DELETE" },
+      ),
+    syllabifyPronunciation: (body) =>
+      call<PronunciationSyllabifyOut>(
+        "/v1/pronunciation/custom-words/syllabify",
+        jsonBody("POST", body),
+      ),
 
     listPresets: () => call<PresetOut[]>("/v1/presets"),
     createPreset: (body) =>
@@ -1812,6 +1856,22 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       return call<GraphicsStatsOut>(
         `/v1/stats/graphics${params.toString() ? `?${params.toString()}` : ""}`,
       );
+    },
+    getStepsStats: (options) => {
+      const params = new URLSearchParams();
+      if (options.scope) {
+        params.set("scope", options.scope);
+      }
+      if (options.presetId) {
+        params.set("preset_id", options.presetId);
+      }
+      if (options.range) {
+        params.set("range", options.range);
+      }
+      if (options.desiredRetention !== undefined) {
+        params.set("desired_retention", String(options.desiredRetention));
+      }
+      return call<StepsStatsOut>(`/v1/stats/steps?${params.toString()}`);
     },
     getOverviewStats: (deckId, query, allTime) => {
       const params = new URLSearchParams();

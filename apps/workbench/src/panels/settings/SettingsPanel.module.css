@@ -393,6 +393,57 @@
   margin-bottom: 12px;
 }
 
+.customWordList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  margin: 0 0 14px;
+  list-style: none;
+}
+
+.customWordItem {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  font-size: 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.customWordLabel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.customWordIpa {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.customWordActions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.customWordFields {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(190px, 2fr) auto;
+  gap: 10px;
+  align-items: end;
+  margin-bottom: 10px;
+}
+
+@media (max-width: 640px) {
+  .customWordFields {
+    grid-template-columns: 1fr;
+  }
+}
+
 .statisticsSummary {
   font-size: 11px;
   color: var(--text-secondary);

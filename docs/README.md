@@ -70,7 +70,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 233 accepted records, numbered 0001–0234.
+- [ADR index](decisions/README.md) — 235 accepted records, numbered 0001–0236.
 
 ## Online help
 
@@ -81,6 +81,7 @@ authority.
 - [Templates and card types](help/card-types.md) — A note type presents a note's content through one or more templates. Each template creates one card type — the presentation shape you review, such as Forward,…
 - [Decks](help/decks.md) — The Decks sidebar is the study home: All decks, Browser, Search, Study Mode, New/Learn/Due counts, pinned decks, Today buckets, and the deck actions menu.
 - [Fast Add](help/fast-add.md) — Fast Add is the quick-note window: type the fields, pick a deck, add tags, and save with Ctrl/Cmd+Enter, with capture shortcuts and image paste/drop.
+- [FSRS Stats](help/fsrs-stats.md) — FSRS Stats reports short-term Today and true-retention tables, the FSRS summary, and the Steps Stats recommendation for one preset or the whole collection.
 - [Graphics Statistics](help/graphics-statistics.md) — The Graphics Statistics window shows the same review history as Anki's graphs. Select Graphics statistics on the fixed activity bar, then choose Open Graphics…
 - [Session history](help/history.md) — Session history lists past and paused review sets, with Resume, Pause, End, Delete, and a Recycle Bin for deleted sets.
 - [Keyboard shortcuts](help/keyboard-shortcuts.md) — Keys that work during review and on the Overview pane, grouped with the card, note, deck, media, and assistant actions that have no binding yet.
@@ -88,7 +89,7 @@ authority.
 - [The note editor](help/note-editor.md) — The Notes panel is a create/edit window, not a library list.
 - [Note types](help/note-types.md) — A note is the content you author: one value per field. Its note type is the schema — the fields and one or more templates. Each template creates one card type…
 - [Profiles](help/profiles.md) — A profile is a separate learner's library on this computer. Each profile has its own cards, notes, decks, review history, statistics, settings, media, and…
-- [Pronunciation](help/pronunciation.md) — Install a local voice once, enable the helper per profile, and speak words or selections in Review without a network request.
+- [Pronunciation](help/pronunciation.md) — Install a local voice once, enable the helper per profile, add custom word pronunciations, and speak words or selections in Review without a network request.
 - [Recycle Bin](help/recycle-bin.md) — Deleted notes and cards wait in a separate Recycle Bin panel, where they can be restored or permanently erased with their review history.
 - [Review](help/review.md) — Review is the study screen: show the answer, rate with 1–4, undo, pronounce words with a local voice, and use card actions for flags, bury, suspend, reschedule, importance, and retention.
 - [Exam](help/revision-simulator.md) — The Exam activity holds the read-only Revision Simulator and the placeholder Revision Scheduler. The Simulator plans against your profile or a synthetic collection.
@@ -104,7 +105,9 @@ authority.
 
 ## Slice records
 
-- [Copy the whole Review card](tasks/slices/2026-12-03-review-copy-card.md) — Ctrl+Alt+C copies the whole Review card as plain text, drops a repeated front, and reports Card copied; the chord now survives Windows AltGraph reporting.
+- [Copy the whole Review card](tasks/slices/2026-12-03-review-copy-card.md) — Alt+C (or Ctrl+Alt+C) copies the whole Review card as plain text, drops a repeated front, and reports Card copied; Alt+C avoids the Windows AltGr conflict.
+- [Pronunciation custom words](tasks/slices/2026-12-03-pronunciation-custom-words.md) — A plain word/IPA file and a Settings form let the learner override the local voice for terms it mispronounces, with automatic spacing before stressed syllables.
+- [FSRS Stats Steps report](tasks/slices/2026-12-03-fsrs-stats.md) — A read-only FSRS Stats window reproduces fsrs4anki-helper's Today, true-retention, FSRS summary, and Steps Stats sections for one preset or the whole collection.
 - [Local pronunciation helper in Review](tasks/slices/2026-12-02-pronunciation-helper.md) — Review speaks a word or selection through a pinned Piper voice on the existing ONNX Runtime, with profile-local settings and a disposable audio cache.
 - [Assistant reads the note open in the Notes editor](tasks/slices/2026-11-30-assistant-editor-note.md) — Consent-gated get_editing_note reads the saved note open in Notes, including its field names and dirty flag, and drafts an AI Inbox update confined to that note.
 - [Assistant reads the on-screen review card on demand](tasks/slices/2026-11-30-assistant-current-card.md) — The built-in assistant gains a consent-gated get_current_card read tool; Review publishes the visible card subject and the chat reads it when asked, with a lookup receipt and no stored turn context.

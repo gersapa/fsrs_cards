@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   DEFAULT_SCHEDULING_TOOLS,
+  PLANNED_SCHEDULING_SCOPES,
   SCHEDULING_TOOLS_STORAGE,
   loadSchedulingTools,
   normalizeSchedulingTools,
@@ -40,6 +41,14 @@ describe("scheduling tools preferences", () => {
     expect(prefs.tools.postpone).toBe(false);
     expect(prefs.tools["steps-stats"]).toBe(false);
     expect(prefs.recentDays).toBe(7);
+  });
+
+  it("hides every scope except selected cards until its behaviour lands", () => {
+    expect([...PLANNED_SCHEDULING_SCOPES].sort()).toEqual([
+      "collection",
+      "deck",
+      "recent",
+    ]);
   });
 
   it("normalizes malformed values and clamps the recent window", () => {

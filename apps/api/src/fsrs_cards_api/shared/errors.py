@@ -105,6 +105,8 @@ from fsrs_cards_api.modules.media.errors import (
 )
 from fsrs_cards_api.modules.pronunciation.errors import (
     PronunciationBusy,
+    PronunciationCustomWordInvalid,
+    PronunciationCustomWordsUnavailable,
     PronunciationError,
     PronunciationSynthesisError,
     PronunciationTextEmpty,
@@ -349,6 +351,12 @@ def install_error_handlers(app: FastAPI) -> None:
         (PronunciationTextEmpty, 422, "pronunciation_empty_text"),
         (PronunciationTextTooLong, 422, "pronunciation_text_too_long"),
         (PronunciationUnknownVoice, 422, "pronunciation_unknown_voice"),
+        (PronunciationCustomWordInvalid, 422, "pronunciation_custom_word_invalid"),
+        (
+            PronunciationCustomWordsUnavailable,
+            500,
+            "pronunciation_custom_words_unavailable",
+        ),
         (PronunciationSynthesisError, 500, "pronunciation_failed"),
         (PronunciationError, 422, "pronunciation_error"),
         (SimulationRequestTooLarge, 422, "simulation_too_large"),

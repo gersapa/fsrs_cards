@@ -1,5 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { PronunciationStatusOut } from "@fsrs-cards/api-client";
+import type {
+  PronunciationCustomWordOut,
+  PronunciationStatusOut,
+} from "@fsrs-cards/api-client";
 
 import { HelpButton } from "../../shell/HelpButton";
 import { NumberInput } from "../../shell/NumberInput";
@@ -39,6 +42,17 @@ export function PronunciationSettingsSection() {
   const [statusFailed, setStatusFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
+  const [customWords, setCustomWords] = useState<
+    PronunciationCustomWordOut[]
+  >([]);
+  const [customWord, setCustomWord] = useState("");
+  const [customIpa, setCustomIpa] = useState("");
+  const [customSuggestion, setCustomSuggestion] = useState<string | null>(
+    null,
+  );
+  const [customError, setCustomError] = useState<string | null>(null);
+  const [customBusy, setCustomBusy] = useState(false);
+  const [previewingWord, setPreviewingWord] = useState<string | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -71,6 +85,29 @@ export function PronunciationSettingsSection() {
         if (!cancelled) {
           setStatus(null);
           setStatusFailed(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [client]);
+
+  useEffect(() => {
+    let cancelled = false;
+    client
+      .listPronunciationCustomWords()
+      .then((next) => {
+        if (!cancelled) {
+          setCustomWords(
+            [...next].sort((left, right) =>
+              left.word.localeCompare(right.word),
+            ),
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCustomWords([]);
         }
       });
     return () => {
@@ -171,6 +208,146 @@ export function PronunciationSettingsSection() {
     } finally {
       if (mountedRef.current) {
         setTesting(false);
+      }
+    }
+  }
+
+  function customWordError(caught: unknown): string {
+    if (caught instanceof DOMException && caught.name === "NotAllowedError") {
+      return "Click again to allow audio playback.";
+    }
+    return caught instanceof Error && caught.message
+      ? caught.message
+      : "The custom word action failed.";
+  }
+
+  async function suggestSpacing() {
+    if (!customIpa.trim()) {
+      setCustomError("Enter the IPA first.");
+      return;
+    }
+    setCustomBusy(true);
+    setCustomError(null);
+    try {
+      const result = await client.syllabifyPronunciation({
+        ipa: customIpa,
+      });
+      if (!mountedRef.current) {
+        return;
+      }
+      setCustomIpa(result.syllables);
+      setCustomSuggestion(result.syllables);
+    } catch (caught) {
+      setCustomError(customWordError(caught));
+    } finally {
+      if (mountedRef.current) {
+        setCustomBusy(false);
+      }
+    }
+  }
+
+  async function saveCustomWord() {
+    if (!customWord.trim() || !customIpa.trim()) {
+      setCustomError("Enter both the word and its IPA.");
+      return;
+    }
+    setCustomBusy(true);
+    setCustomError(null);
+    try {
+      const saved = await client.savePronunciationCustomWord({
+        word: customWord,
+        ipa: customIpa,
+      });
+      if (!mountedRef.current) {
+        return;
+      }
+      setCustomWords((previous) =>
+        [
+          ...previous.filter(
+            (entry) =>
+              entry.word.toLowerCase() !== saved.word.toLowerCase(),
+          ),
+          saved,
+        ].sort((left, right) =>
+          left.word.localeCompare(right.word),
+        ),
+      );
+      setCustomWord("");
+      setCustomIpa("");
+      setCustomSuggestion(null);
+    } catch (caught) {
+      setCustomError(customWordError(caught));
+    } finally {
+      if (mountedRef.current) {
+        setCustomBusy(false);
+      }
+    }
+  }
+
+  async function previewCustomWord(word: string) {
+    const voiceId = selectedVoiceId;
+    if (!voiceId) {
+      setCustomError("Install a voice before playing a custom word.");
+      return;
+    }
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const token = beginPronunciationRequest(owner);
+    const current = () =>
+      !controller.signal.aborted &&
+      mountedRef.current &&
+      isPronunciationRequestCurrent(owner, token);
+    setPreviewingWord(word);
+    setCustomError(null);
+    const requestedAt = Date.now();
+    try {
+      const audio = await client.synthesizePronunciation(
+        { text: word, voice_id: voiceId },
+        { signal: controller.signal },
+      );
+      if (!current()) {
+        return;
+      }
+      const remaining = remainingPronunciationDelay(
+        preferences.delayMs,
+        Date.now() - requestedAt,
+      );
+      if (remaining > 0) {
+        await sleepMs(remaining, controller.signal);
+      }
+      if (!current()) {
+        return;
+      }
+      await playPronunciation(audio, preferences.rate, owner);
+    } catch (caught) {
+      if (!current()) {
+        return;
+      }
+      setCustomError(customWordError(caught));
+    } finally {
+      if (mountedRef.current) {
+        setPreviewingWord(null);
+      }
+    }
+  }
+
+  async function removeCustomWord(word: string) {
+    setCustomBusy(true);
+    setCustomError(null);
+    try {
+      await client.deletePronunciationCustomWord(word);
+      if (!mountedRef.current) {
+        return;
+      }
+      setCustomWords((previous) =>
+        previous.filter((entry) => entry.word !== word),
+      );
+    } catch (caught) {
+      setCustomError(customWordError(caught));
+    } finally {
+      if (mountedRef.current) {
+        setCustomBusy(false);
       }
     }
   }
@@ -282,7 +459,12 @@ export function PronunciationSettingsSection() {
           className={styles.primary}
           data-testid="pronunciation-test"
           onClick={() => void test()}
-          disabled={testing || unavailable || voices.length === 0}
+          disabled={
+            testing ||
+            previewingWord !== null ||
+            unavailable ||
+            voices.length === 0
+          }
         >
           {testing ? "Preparing…" : "Test pronunciation"}
         </button>
@@ -308,6 +490,122 @@ export function PronunciationSettingsSection() {
           {voices.length} voice{voices.length === 1 ? "" : "s"} installed.
         </p>
       )}
+
+      <h3>Custom words</h3>
+      <p className={styles.blockHint}>
+        Add a word the voice gets wrong and the IPA it should speak. Spaces mark
+        the boundaries before stressed syllables; the app adds them
+        automatically when the IPA has none. Saved in
+        <code>custom-words.txt</code> beside the voice folders; custom words
+        apply to whole words and phrases in Review and are shared by every
+        profile on this device.
+      </p>
+      {customWords.length === 0 ? (
+        <p className={styles.hint}>No custom words yet.</p>
+      ) : (
+        <ul
+          className={styles.customWordList}
+          data-testid="pronunciation-custom-list"
+        >
+          {customWords.map((entry) => (
+            <li className={styles.customWordItem} key={entry.word}>
+              <span className={styles.customWordLabel}>
+                <strong>{entry.word}</strong>{" "}
+                <span className={styles.customWordIpa}>{entry.ipa}</span>
+              </span>
+              <span className={styles.customWordActions}>
+                <button
+                  type="button"
+                  className={styles.ghost}
+                  aria-label={`Play ${entry.word}`}
+                  disabled={
+                    customBusy ||
+                    testing ||
+                    previewingWord !== null ||
+                    voices.length === 0
+                  }
+                  onClick={() => void previewCustomWord(entry.word)}
+                >
+                  {previewingWord === entry.word ? "Playing…" : "Play"}
+                </button>
+                <button
+                  type="button"
+                  className={styles.ghost}
+                  aria-label={`Remove ${entry.word}`}
+                  disabled={customBusy || previewingWord !== null}
+                  onClick={() => void removeCustomWord(entry.word)}
+                >
+                  Remove
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className={styles.customWordFields}>
+        <label>
+          Word
+          <input
+            type="text"
+            data-testid="pronunciation-custom-word"
+            value={customWord}
+            maxLength={80}
+            placeholder="thiazide"
+            onChange={(event) => {
+              setCustomWord(event.target.value);
+              setCustomSuggestion(null);
+            }}
+          />
+        </label>
+        <label>
+          IPA
+          <input
+            type="text"
+            data-testid="pronunciation-custom-ipa"
+            value={customIpa}
+            maxLength={200}
+            placeholder="ˈθaɪəˌzaɪd"
+            onChange={(event) => {
+              setCustomIpa(event.target.value);
+              setCustomSuggestion(null);
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          className={styles.ghost}
+          data-testid="pronunciation-custom-suggest"
+          disabled={customBusy || !customIpa.trim()}
+          onClick={() => void suggestSpacing()}
+        >
+          Suggest spacing
+        </button>
+      </div>
+      {customSuggestion ? (
+        <p className={styles.hint}>
+          Spaced IPA: <code>{customSuggestion}</code>
+        </p>
+      ) : null}
+      <div className={styles.row}>
+        <button
+          type="button"
+          className={styles.primary}
+          data-testid="pronunciation-custom-save"
+          disabled={
+            customBusy || !customWord.trim() || !customIpa.trim()
+          }
+          onClick={() => void saveCustomWord()}
+        >
+          Save word
+        </button>
+      </div>
+      {customError ? (
+        <p className={styles.error} role="alert">
+          {customError}
+        </p>
+      ) : null}
+
       {error ? (
         <p className={styles.error} role="alert">
           {error}

@@ -9,13 +9,34 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
 
-- **2026-12-03 — Copy the whole Review card.** **Ctrl/Cmd+Alt+C** copies the whole
-  card as plain text — the question, then the answer with a repeated front removed — and
-  emits **Card copied** in the status bar. The chord now accepts the physical `KeyC` and
-  ignores the AltGraph report that Windows/WebView2 produces for Ctrl+Alt, so it works in
-  the desktop app; text inputs, dialogs, and menus keep the key. Multiple-choice cards
-  add lettered options and the correct choices once answered. No schema, API, or scheduler
-  change. Traceability:
+- **2026-12-03 — Pronunciation custom words (ADR 0236).** Settings → Study →
+  Pronunciation gains a **Custom words** list: a word or phrase plus the IPA to speak for
+  it, saved in one shared `custom-words.txt` beside the voice. Unspaced IPA is
+  automatically spaced before stressed syllables (`ˈθaɪəˌzaɪd` → `ˈθaɪə zˌaɪd`,
+  `ˌhaɪpɒkˈsiːmiə` → `ˌhaɪpɒk ˈsiːmiə`), and whole-word matches are wrapped in Piper's
+  `[[...]]` block before synthesis and caching. New API routes read and write only that
+  file; there is no database, pack, migration, or settings contract change.
+  Record: [2026-12-03-pronunciation-custom-words](slices/2026-12-03-pronunciation-custom-words.md).
+
+- **2026-12-03 — FSRS Stats Steps report (ADR 0235).** New read-only **FSRS Stats** window
+  under the Statistics activity, plus `GET /v1/stats/steps`. It reproduces
+  fsrs4anki-helper's report: the Today table (true retention, supermature rate, passed and
+  flunked reviews, learned and relearned cards), the true-retention table, the FSRS Stats
+  summary, and Steps Stats' first-rating delay/retention quartiles, fitted stability,
+  editable desired retention, and recommended learning/relearning steps. Scope is one
+  preset (`cards.preset_id`) or the whole collection, which pools every card and uses the
+  default preset's parameters and desired retention as its basis. Range is last
+  month/year/all for Steps only; the report is gated by Settings → Scheduling tools →
+  Steps stats. No schema change. Record:
+  [2026-12-03-fsrs-stats](slices/2026-12-03-fsrs-stats.md).
+
+- **2026-12-03 — Copy the whole Review card.** **Alt+C** (or **Ctrl/Cmd+Alt+C**)
+  copies the whole card as plain text — the question, then the answer with a repeated
+  front removed — and emits **Card copied** in the status bar. Alt+C is the working
+  chord because Windows/WebView2 consumes Ctrl+Alt+C; the resolver also accepts the
+  physical `KeyC` and ignores the AltGraph report, and text inputs, dialogs, and menus
+  keep the key. Multiple-choice cards add lettered options and the correct choices once
+  answered. No schema, API, or scheduler change. Traceability:
   `apps/workbench/src/panels/review/{reviewShortcuts.ts,reviewCopy.ts,ReviewPanel.tsx}`,
   `apps/workbench/src/panels/settings/keyboardShortcuts.ts`,
   `apps/workbench/tests/{reviewCopy,reviewShortcuts,keyboardShortcuts}.test.ts`,

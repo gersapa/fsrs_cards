@@ -57,7 +57,7 @@ test("review action bar geometry and shortcuts in the stream", async ({
   await expect(cardActions).toHaveCount(0);
 
   await review.getByText("History answer").click();
-  await page.keyboard.press("Control+Alt+c");
+  await page.keyboard.press("Alt+c");
   await expect
     .poll(() =>
       page.evaluate(() =>

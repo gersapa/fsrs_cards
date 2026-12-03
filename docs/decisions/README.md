@@ -1,14 +1,14 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0234."
+summary: "Index of every architecture decision record, numbered 0001–0236."
 status: "Active"
-date: "2026-12-02"
+date: "2026-12-03"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 233 accepted records, numbered 0001–0234; this page indexes every ADR.
-- **Date:** 2026-12-02
+- **Status:** 235 accepted records, numbered 0001–0236; this page indexes every ADR.
+- **Date:** 2026-12-03
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -251,6 +251,8 @@ authority for its decision, status, and supersession history.
 | 0232 | [Forward Planning assumes regular study before the revision window](0232-forward-planning-assumes-regular-study.md) |
 | 0233 | [One shared study-before-revision choice for Forward and Backward](0233-shared-study-before-revision.md) |
 | 0234 | [Local-only Pronunciation Helper in Review](0234-pronunciation-helper-local-tts.md) |
+| 0235 | [FSRS Stats: the fsrs4anki-helper report](0235-fsrs-stats-steps-report.md) |
+| 0236 | [Pronunciation custom words and stress-boundary spacing](0236-pronunciation-custom-words.md) |
 
 ## Adding a decision
 

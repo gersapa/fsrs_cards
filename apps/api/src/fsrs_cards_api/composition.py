@@ -41,6 +41,10 @@ from fsrs_cards_api.infrastructure.media.unit_of_work import (
 )
 from fsrs_cards_api.infrastructure.pronunciation.cache import DiskAudioCache
 from fsrs_cards_api.infrastructure.pronunciation.catalog import FileVoiceCatalog
+from fsrs_cards_api.infrastructure.pronunciation.custom_words import (
+    CUSTOM_WORDS_FILE,
+    FileCustomWords,
+)
 from fsrs_cards_api.infrastructure.pronunciation.engine import PiperSpeechEngine
 from fsrs_cards_api.infrastructure.pronunciation.locator import (
     resolve_cache_root,
@@ -402,14 +406,16 @@ def create_app_context(
         app_clock,
     )
     if pronunciation_service is None:
-        pronunciation_catalog = FileVoiceCatalog(
-            resolve_model_root(library_file)
-        )
+        pronunciation_root = resolve_model_root(library_file)
+        pronunciation_catalog = FileVoiceCatalog(pronunciation_root)
         pronunciation_service = PronunciationService(
             pronunciation_catalog,
             PiperSpeechEngine(pronunciation_catalog),
             DiskAudioCache(resolve_cache_root(library_file)),
             runtime_available=_piper_runtime_available(),
+            custom_words=FileCustomWords(
+                pronunciation_root / CUSTOM_WORDS_FILE
+            ),
         )
     recycle_bin_service = RecycleBinService(
         content_uow_factory,
@@ -452,6 +458,7 @@ def create_app_context(
         content_service,
         SqlStatisticsRepository(session_factory),
         app_clock,
+        engine=fsrs_engine,
     )
     review_service = ReviewSubmissionService(
         fsrs_unit_of_work=fsrs_uow_factory,

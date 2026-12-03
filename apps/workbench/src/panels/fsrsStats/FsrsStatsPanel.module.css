@@ -1,0 +1,266 @@
+.panel {
+  height: 100%;
+  padding: 24px clamp(16px, 4vw, 48px);
+  overflow: auto;
+  color: var(--text-primary);
+  background: var(--surface-0);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.header h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+
+.header p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-end;
+  margin-bottom: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+fieldset.field {
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.radios label {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.section {
+  margin-bottom: 26px;
+}
+
+.section h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.sectionHint {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.summaryTable {
+  font-size: 13px;
+  border-collapse: collapse;
+}
+
+.summaryTable th {
+  padding: 6px 16px 6px 0;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-align: left;
+}
+
+.summaryTable td {
+  padding: 6px 0;
+  color: var(--text-primary);
+}
+
+.field select,
+.field input {
+  min-width: 140px;
+  padding: 6px 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.scope {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.tableWrap {
+  margin-bottom: 18px;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.table th {
+  padding: 6px;
+  color: var(--text-muted);
+  text-align: right;
+  vertical-align: bottom;
+  border-bottom: 1px solid var(--border);
+}
+
+.table th:nth-child(1),
+.table th:nth-child(2) {
+  text-align: left;
+}
+
+.table td {
+  padding: 6px;
+  color: var(--text-secondary);
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+}
+
+.state {
+  color: var(--text-primary);
+  font-weight: 600;
+  text-align: left;
+  vertical-align: top;
+}
+
+.rating {
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.again {
+  color: var(--danger);
+}
+
+.hard {
+  color: var(--warning);
+}
+
+.good {
+  color: var(--success);
+}
+
+.againThenGood {
+  color: var(--chart-yellow);
+}
+
+.goodThenAgain {
+  color: var(--chart-blue);
+}
+
+.lapse {
+  color: var(--text-muted);
+}
+
+.recommendations {
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.recommendations p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.recommendations p:last-child {
+  margin-bottom: 0;
+}
+
+.warning {
+  color: var(--warning);
+}
+
+.interpretation {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.interpretation summary {
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.interpretation ul {
+  padding-left: 20px;
+  margin: 8px 0 0;
+}
+
+.interpretation li {
+  margin-bottom: 6px;
+}
+
+.notice {
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  color: var(--text-secondary);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.ghost {
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--text-primary);
+  cursor: pointer;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.ghost:hover {
+  background: var(--surface-3);
+}
+
+.error {
+  padding: 8px 10px;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+}
