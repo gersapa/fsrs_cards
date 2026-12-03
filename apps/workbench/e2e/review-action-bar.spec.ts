@@ -3,6 +3,8 @@ import { expect, test } from "./fixtures/test";
 import { openActivityPanel } from "./support/activity";
 import { createCard, createDeck } from "./support/sessions";
 
+test.use({ permissions: ["clipboard-read", "clipboard-write"] });
+
 test("review action bar geometry and shortcuts in the stream", async ({
   page,
   request,
@@ -56,10 +58,16 @@ test("review action bar geometry and shortcuts in the stream", async ({
 
   await review.getByText("History answer").click();
   await page.keyboard.press("Control+Alt+c");
-  const selected = await page.evaluate(
-    () => window.getSelection()?.toString() ?? "",
-  );
-  expect(selected).toContain("History answer");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        navigator.clipboard
+          .readText()
+          .then((text) => text.replace(/\r\n/g, "\n")),
+      ),
+    )
+    .toBe(`${front}\n\nHistory answer`);
+  await expect(page.getByTestId("status-hint")).toHaveText("Card copied");
 
   await page.keyboard.press("Escape");
   await expect(show).toBeVisible();

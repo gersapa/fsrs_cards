@@ -120,8 +120,19 @@ import {
   type ReviewPresentationMode,
 } from "./reviewPresentation";
 import { ReviewActionBar } from "./ReviewActionBar";
-import { ReviewPresentationSurface } from "./ReviewPresentationSurface";
-import { resolveReviewBuryShortcut, resolveReviewHistoryShortcut } from "./reviewShortcuts";
+import {
+  REVIEW_MENU_Z,
+  ReviewPresentationSurface,
+} from "./ReviewPresentationSurface";
+import {
+  buildReviewCardCopyText,
+  copyTextToClipboard,
+} from "./reviewCopy";
+import {
+  resolveReviewBuryShortcut,
+  resolveReviewCopyShortcut,
+  resolveReviewHistoryShortcut,
+} from "./reviewShortcuts";
 import {
   buildReviewSummary,
   emptySummaryMessage,
@@ -173,8 +184,6 @@ const STREAM_COUNT_CLASSES: Record<StreamCountTone, string | undefined> = {
   review: styles.countReview,
   new: styles.countNew,
 };
-
-type CardSide = "front" | "back";
 
 const GRADING_STYLE_CLASS: Record<GradingButtonStyle, string> = {
   "tinted-fill": gradingStyles.tint ?? "",
@@ -405,8 +414,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   } | null>(null);
   const showAnswerRef = useRef<HTMLButtonElement | null>(null);
   const reviewRootRef = useRef<HTMLElement | null>(null);
-  // The card side the reader last clicked; Ctrl/Cmd+Alt+C copies that side.
-  const lastCardSideRef = useRef<CardSide | null>(null);
   const restartRepetitionRef = useRef<() => void>(() => {});
   const activeCardIdRef = useRef<string | null>(null);
   const previousCardRef = useRef<ReviewCardView | null>(null);
@@ -1151,12 +1158,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         ? streamDisplayKey(streamItem)
         : null;
   const shownKeyRef = useRef<string | null>(null);
-
-  // A new card or a newly revealed answer starts with no clicked side; the
-  // visible side supplies the default for the copy shortcut.
-  useEffect(() => {
-    lastCardSideRef.current = null;
-  }, [displayKey, revealed]);
 
   nextCardEnabledRef.current = nextCardEnabled;
   displayKeyRef.current = displayKey;
@@ -2364,8 +2365,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     return () => win.removeEventListener("keydown", onKeyDown);
   }, [active, paused, presentationMode, ratingKeys, revealed]);
 
-  // Ctrl/Cmd+Alt+C selects the card side the reader last clicked and copies its
-  // rendered text. The selection stays visible as the action's feedback.
+  // Ctrl/Cmd+Alt+C copies the whole card: the question, then the answer with
+  // a leading repeat of the question dropped. The status hint is the feedback
+  // because the clipboard holds both sides, not just the visible one.
   useEffect(() => {
     if (!active || summaryOpen || !item || peeking) {
       return;
@@ -2377,19 +2379,24 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     const owner = root.ownerDocument;
     const win = owner.defaultView ?? window;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.repeat ||
-        event.defaultPrevented ||
-        event.shiftKey ||
-        !(event.ctrlKey || event.metaKey) ||
-        !event.altKey ||
-        event.getModifierState("AltGraph") ||
-        event.key.toLowerCase() !== "c"
-      ) {
-        return;
-      }
       const targetNode = event.target instanceof Node ? event.target : null;
-      if (!targetNode) {
+      const target = targetNode instanceof HTMLElement ? targetNode : null;
+      if (
+        !resolveReviewCopyShortcut({
+          key: event.key,
+          code: event.code,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          altKey: event.altKey,
+          shiftKey: event.shiftKey,
+          repeat: event.repeat,
+          isComposing: event.isComposing,
+          defaultPrevented: event.defaultPrevented,
+          altGraph: event.getModifierState("AltGraph"),
+          target,
+        }) ||
+        !targetNode
+      ) {
         return;
       }
       const interactionRoot =
@@ -2406,41 +2413,66 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       if (owner.querySelector('[role="dialog"][aria-modal="true"]')) {
         return;
       }
-      const target = targetNode instanceof HTMLElement ? targetNode : null;
       if (target?.closest('[role="menu"]')) {
         return;
       }
-      const side =
-        lastCardSideRef.current ?? (revealedRef.current ? "back" : "front");
-      const element = root.querySelector<HTMLElement>(
-        `[data-card-side="${side}"]`,
+      const content = item.content;
+      const presented =
+        presentation && presentation.card_id === item.cardId
+          ? presentation
+          : null;
+      const answered =
+        presented?.answered_at !== null && presented?.answered_at !== undefined;
+      const options = (presented ? orderedOptions : content.options).map(
+        (option) => option.text,
       );
-      if (!element) {
+      const correctOptionIndexes = answered
+        ? orderedOptions.flatMap((option, index) =>
+            option.is_correct ? [index] : [],
+          )
+        : [];
+      const text = buildReviewCardCopyText({
+        kind: content.kind,
+        question: presented?.question ?? content.question,
+        answer: content.answer,
+        options,
+        correctOptionIndexes,
+        answered,
+        choicesOnFront: content.front_segments.some(
+          (segment) => segment.kind === "choices",
+        ),
+      });
+      if (!text) {
         return;
       }
       event.preventDefault();
-      const selection = win.getSelection();
-      if (selection) {
-        const range = owner.createRange();
-        range.selectNodeContents(element);
-        selection.removeAllRanges();
-        selection.addRange(range);
+      const hint = (message: string) =>
+        events.emit("status.hint", { text: message });
+      if (copyTextToClipboard(owner, text)) {
+        hint("Card copied");
+        return;
       }
-      let copied = false;
-      try {
-        copied = owner.execCommand("copy");
-      } catch {
-        copied = false;
+      const clipboard = win.navigator.clipboard;
+      if (!clipboard) {
+        hint("Could not copy the card");
+        return;
       }
-      if (!copied) {
-        void win.navigator.clipboard
-          ?.writeText(element.innerText)
-          .catch(() => {});
-      }
+      void clipboard
+        .writeText(text)
+        .then(() => hint("Card copied"))
+        .catch(() => hint("Could not copy the card"));
     };
     win.addEventListener("keydown", onKeyDown);
     return () => win.removeEventListener("keydown", onKeyDown);
-  }, [active, item, peeking, presentationMode, summaryOpen]);
+  }, [
+    active,
+    item,
+    orderedOptions,
+    peeking,
+    presentation,
+    presentationMode,
+    summaryOpen,
+  ]);
 
   // While Focus or Theater covers the shell, keep Tab inside the Review pane.
   // Portaled dialogs and the command palette are outside the root and keep
@@ -3892,17 +3924,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         <style>{cardCss}</style>
         <div
           className={styles.cardBody}
-          onPointerDown={(event) => {
-            const target = event.target;
-            if (!(target instanceof Element)) {
-              return;
-            }
-            const side = target.closest<HTMLElement>("[data-card-side]");
-            const value = side?.dataset.cardSide;
-            if (value === "front" || value === "back") {
-              lastCardSideRef.current = value;
-            }
-          }}
           onDoubleClick={(event) => {
             if (
               !pronounce.enabled ||
@@ -4265,6 +4286,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           y={pronounceMenu.y}
           label="Pronunciation"
           container={reviewRootRef.current}
+          layerZIndex={REVIEW_MENU_Z}
           testId="review-pronounce-menu"
           onClose={() => setPronounceMenu(null)}
           items={[

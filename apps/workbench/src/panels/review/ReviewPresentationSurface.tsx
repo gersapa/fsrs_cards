@@ -13,6 +13,13 @@ import styles from "./ReviewPanel.module.css";
 /** Keep in sync with `--z-review-surface` in tokens.css. */
 const REVIEW_SURFACE_Z = 95;
 
+/**
+ * Menus opened from inside the Review surface must clear Focus/Theater, which
+ * are fixed layers at `--z-review-surface` (95), while staying below the
+ * command palette (100).
+ */
+export const REVIEW_MENU_Z = REVIEW_SURFACE_Z + 1;
+
 export interface ReviewPresentationSurfaceProps {
   mode: ReviewPresentation;
   preferences: ReviewTheaterPreferences;

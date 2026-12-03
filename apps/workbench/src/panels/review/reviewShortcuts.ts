@@ -2,9 +2,9 @@
  * Review keyboard shortcut resolution.
  *
  * Alt+B buries the current card on every face of a repetition: the question
- * side, the answer side, and the graded Next-card pause. The panel owns the
- * action; this model only decides whether a key event is the bury chord and
- * whether the focused target keeps the key.
+ * side, the answer side, and the graded Next-card pause. Ctrl/Cmd+Alt+C copies
+ * the whole card. The panel owns both actions; this model only decides whether
+ * a key event is the chord and whether the focused target keeps the key.
  */
 
 export interface ReviewBuryShortcutInput {
@@ -114,4 +114,52 @@ export function resolveReviewHistoryShortcut(
     }
   }
   return direction;
+}
+
+export interface ReviewCopyShortcutInput {
+  key: string;
+  /** Physical key, used when `key` is layout-specific (AltGr reports a character). */
+  code?: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+  repeat?: boolean;
+  isComposing?: boolean;
+  defaultPrevented?: boolean;
+  /** Reported by the event but intentionally not a rejection; see below. */
+  altGraph?: boolean;
+  /** The focused element, when the event has one. */
+  target?: Element | null;
+}
+
+/** Targets that own the keyboard: typing, media playback, dialogs, and menus. */
+const COPY_KEEPS_KEY =
+  "input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='dialog'], [role='menu'], [role='menubar']";
+
+/**
+ * True when the event is Ctrl/Cmd+Alt+C and no focused surface keeps the chord.
+ *
+ * AltGraph is deliberately not a rejection. Windows reports Ctrl+Alt as
+ * AltGraph, so rejecting it swallows the chord before it can copy anything; the
+ * text-entry targets above are excluded, so a real AltGr character still
+ * reaches the typed-answer input. The physical key is the fallback because
+ * AltGr layouts report a character instead of `c`.
+ */
+export function resolveReviewCopyShortcut(
+  input: ReviewCopyShortcutInput,
+): boolean {
+  if (input.repeat || input.isComposing || input.defaultPrevented) {
+    return false;
+  }
+  if (input.shiftKey || !input.altKey) {
+    return false;
+  }
+  if (!input.ctrlKey && !input.metaKey) {
+    return false;
+  }
+  if (input.key.toLowerCase() !== "c" && input.code !== "KeyC") {
+    return false;
+  }
+  return input.target?.closest(COPY_KEEPS_KEY) == null;
 }

@@ -64,8 +64,11 @@ the counts and a **Next card** button before the first card.
 - **Multiple Choice** cards show the options; choose them and select **Show
   answer**.
 - **Image Occlusion** cards show the masked image with the active masks hidden.
-- Click the question or answer presentation, then press **Ctrl+Alt+C** to select
-  and copy the whole side to the clipboard. The selection stays visible.
+- Click the card, then press **Ctrl+Alt+C** to copy the whole card as plain
+  text: the question, then the answer. When the answer repeats the front (the
+  stock Basic back does), the repeat is left out, so the front appears once. A
+  multiple-choice card includes its options and, after you answer, the correct
+  choices. The status bar confirms **Card copied**.
 - A preset can show the answer timer. It is informational; the rating remains
   your choice.
 

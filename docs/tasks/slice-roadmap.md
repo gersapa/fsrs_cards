@@ -9,6 +9,20 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
 
+- **2026-12-03 — Copy the whole Review card.** **Ctrl/Cmd+Alt+C** copies the whole
+  card as plain text — the question, then the answer with a repeated front removed — and
+  emits **Card copied** in the status bar. The chord now accepts the physical `KeyC` and
+  ignores the AltGraph report that Windows/WebView2 produces for Ctrl+Alt, so it works in
+  the desktop app; text inputs, dialogs, and menus keep the key. Multiple-choice cards
+  add lettered options and the correct choices once answered. No schema, API, or scheduler
+  change. Traceability:
+  `apps/workbench/src/panels/review/{reviewShortcuts.ts,reviewCopy.ts,ReviewPanel.tsx}`,
+  `apps/workbench/src/panels/settings/keyboardShortcuts.ts`,
+  `apps/workbench/tests/{reviewCopy,reviewShortcuts,keyboardShortcuts}.test.ts`,
+  `apps/workbench/e2e/review-action-bar.spec.ts`,
+  `docs/help/{review,keyboard-shortcuts}.md`. Record:
+  [2026-12-03-review-copy-card](slices/2026-12-03-review-copy-card.md).
+
 - **2026-12-02 — Local pronunciation helper in Review (ADR 0234).** Review can speak a
   word on **Ctrl/Cmd + double-click** or a selection via **Pronounce** in the context
   menu. Settings → Study → Pronunciation enables it per profile and stores language,

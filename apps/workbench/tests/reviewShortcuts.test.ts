@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   resolveReviewBuryShortcut,
+  resolveReviewCopyShortcut,
   resolveReviewHistoryShortcut,
 } from "../src/panels/review/reviewShortcuts";
 
@@ -156,5 +157,78 @@ describe("review history shortcut", () => {
         peeking: true,
       }),
     ).toBe("older");
+  });
+});
+
+const copyBase = {
+  key: "c",
+  code: "KeyC",
+  ctrlKey: true,
+  metaKey: false,
+  altKey: true,
+  shiftKey: false,
+};
+
+describe("review copy shortcut", () => {
+  it("accepts Ctrl/Cmd+Alt+C by key and by physical key", () => {
+    expect(resolveReviewCopyShortcut(copyBase)).toBe(true);
+    expect(
+      resolveReviewCopyShortcut({
+        ...copyBase,
+        ctrlKey: false,
+        metaKey: true,
+      }),
+    ).toBe(true);
+    // Windows/WebView2 can report an AltGr character for Ctrl+Alt+C.
+    expect(resolveReviewCopyShortcut({ ...copyBase, key: "©" })).toBe(true);
+    expect(
+      resolveReviewCopyShortcut({ ...copyBase, key: "Unidentified" }),
+    ).toBe(true);
+  });
+
+  it("keeps the chord when Windows reports Ctrl+Alt as AltGraph", () => {
+    expect(resolveReviewCopyShortcut({ ...copyBase, altGraph: true })).toBe(
+      true,
+    );
+  });
+
+  it("rejects missing or extra modifiers, repeats, IME, and prevented events", () => {
+    expect(resolveReviewCopyShortcut({ ...copyBase, altKey: false })).toBe(
+      false,
+    );
+    expect(
+      resolveReviewCopyShortcut({
+        ...copyBase,
+        ctrlKey: false,
+        metaKey: false,
+      }),
+    ).toBe(false);
+    expect(resolveReviewCopyShortcut({ ...copyBase, shiftKey: true })).toBe(
+      false,
+    );
+    expect(resolveReviewCopyShortcut({ ...copyBase, repeat: true })).toBe(
+      false,
+    );
+    expect(resolveReviewCopyShortcut({ ...copyBase, isComposing: true })).toBe(
+      false,
+    );
+    expect(
+      resolveReviewCopyShortcut({ ...copyBase, defaultPrevented: true }),
+    ).toBe(false);
+    expect(
+      resolveReviewCopyShortcut({ ...copyBase, key: "x", code: "KeyX" }),
+    ).toBe(false);
+  });
+
+  it("lets typing, dialog, and menu targets keep the key", () => {
+    const keepsKey = { closest: () => ({}) } as unknown as Element;
+    expect(resolveReviewCopyShortcut({ ...copyBase, target: keepsKey })).toBe(
+      false,
+    );
+    const plain = { closest: () => null } as unknown as Element;
+    expect(resolveReviewCopyShortcut({ ...copyBase, target: plain })).toBe(
+      true,
+    );
+    expect(resolveReviewCopyShortcut({ ...copyBase, target: null })).toBe(true);
   });
 });

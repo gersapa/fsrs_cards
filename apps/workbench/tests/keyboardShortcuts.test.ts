@@ -16,7 +16,7 @@ describe("keyboard shortcuts model", () => {
       "Rate Easy",
       "Next card after a rating",
       "Bury card",
-      "Copy clicked card side",
+      "Copy card contents",
       "Focus mode",
       "Theater mode",
       "Older graded card",
@@ -28,7 +28,7 @@ describe("keyboard shortcuts model", () => {
       "Alt+B",
     );
     expect(
-      review.entries.find((entry) => entry.action === "Copy clicked card side")
+      review.entries.find((entry) => entry.action === "Copy card contents")
         ?.keys,
     ).toBe("Ctrl+Alt+C");
     expect(

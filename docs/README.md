@@ -104,6 +104,7 @@ authority.
 
 ## Slice records
 
+- [Copy the whole Review card](tasks/slices/2026-12-03-review-copy-card.md) — Ctrl+Alt+C copies the whole Review card as plain text, drops a repeated front, and reports Card copied; the chord now survives Windows AltGraph reporting.
 - [Local pronunciation helper in Review](tasks/slices/2026-12-02-pronunciation-helper.md) — Review speaks a word or selection through a pinned Piper voice on the existing ONNX Runtime, with profile-local settings and a disposable audio cache.
 - [Assistant reads the note open in the Notes editor](tasks/slices/2026-11-30-assistant-editor-note.md) — Consent-gated get_editing_note reads the saved note open in Notes, including its field names and dirty flag, and drafts an AI Inbox update confined to that note.
 - [Assistant reads the on-screen review card on demand](tasks/slices/2026-11-30-assistant-current-card.md) — The built-in assistant gains a consent-gated get_current_card read tool; Review publishes the visible card subject and the chat reads it when asked, with a lookup receipt and no stored turn context.

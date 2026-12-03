@@ -111,6 +111,28 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-12-03-review-copy-card
+
+- **Slice:** Copy the whole Review card
+- **Owner:** fsrs-cards-review-copy
+- **Status:** closed
+- **Integrator:** fsrs-cards-review-copy
+- **Owned paths (write):**
+  - `apps/workbench/src/panels/review/`
+  - `apps/workbench/src/panels/settings/keyboardShortcuts.ts`
+  - `apps/workbench/tests/{reviewCopy,reviewShortcuts,keyboardShortcuts}.test.ts`
+  - `apps/workbench/e2e/review-action-bar.spec.ts`
+  - `docs/help/{review,keyboard-shortcuts}.md`
+- **Shared files (integrator):** `docs/tasks/{slice-roadmap,delivered-log,ownership}.md`
+  and the generated `docs/README.md` — integrator: fsrs-cards-review-copy.
+- **Scoped verification:**
+  - `pnpm workbench:typecheck`
+  - `pnpm --filter @fsrs-cards/workbench exec vitest run tests/reviewCopy.test.ts tests/reviewShortcuts.test.ts tests/keyboardShortcuts.test.ts`
+  - `pnpm workbench:build`
+  - `pnpm --filter @fsrs-cards/workbench exec playwright test e2e/review-action-bar.spec.ts`
+- **Integration request:** none; clipboard and presentation behavior only. No sibling
+  library, schema, migration, API, or scheduler change.
+
 ### WS-2026-12-02-shared-study-before-revision
 
 - **Slice:** Shared Study before revision starts option
