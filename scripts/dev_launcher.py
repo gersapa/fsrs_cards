@@ -200,11 +200,17 @@ def _wait_until_exit(procs: list[subprocess.Popen[str]]) -> int:
         return 0
 
 
+def _forget_state(path: Path) -> None:
+    """Remove a session state file once its launcher mode has exited."""
+    with contextlib.suppress(OSError):
+        path.unlink()
+
+
 def mode_api(args: argparse.Namespace) -> int:
     migrate()
     proc, port = start_api(log_dir=args.log_dir, reload=True)
     url = f"http://127.0.0.1:{port}"
-    write_state(
+    state_path = write_state(
         f"api-{port}",
         {"kind": "api", "pid": proc.pid, "port": port, "url": url},
     )
@@ -214,13 +220,16 @@ def mode_api(args: argparse.Namespace) -> int:
     try:
         return _wait_until_exit([proc])
     finally:
-        stop_process_tree(proc)
+        try:
+            stop_process_tree(proc)
+        finally:
+            _forget_state(state_path)
 
 
 def mode_workbench(args: argparse.Namespace) -> int:
     api_origin = resolve_api_target(args.api_target)
     proc, port = start_web(api_origin, log_dir=args.log_dir)
-    write_state(
+    state_path = write_state(
         f"web-{port}",
         {
             "kind": "workbench",
@@ -234,7 +243,10 @@ def mode_workbench(args: argparse.Namespace) -> int:
     try:
         return _wait_until_exit([proc])
     finally:
-        stop_process_tree(proc)
+        try:
+            stop_process_tree(proc)
+        finally:
+            _forget_state(state_path)
 
 
 def mode_stack(args: argparse.Namespace) -> int:
@@ -242,9 +254,10 @@ def mode_stack(args: argparse.Namespace) -> int:
     api_proc, api_port = start_api(log_dir=args.log_dir)
     api_origin = f"http://127.0.0.1:{api_port}"
     web_proc: subprocess.Popen[str] | None = None
+    state_path: Path | None = None
     try:
         web_proc, web_port = start_web(api_origin, log_dir=args.log_dir)
-        write_state(
+        state_path = write_state(
             f"stack-{api_port}-{web_port}",
             {
                 "kind": "stack",
@@ -260,9 +273,13 @@ def mode_stack(args: argparse.Namespace) -> int:
         procs = [api_proc, web_proc]
         return _wait_until_exit(procs)
     finally:
-        if web_proc is not None:
-            stop_process_tree(web_proc)
-        stop_process_tree(api_proc)
+        try:
+            if web_proc is not None:
+                stop_process_tree(web_proc)
+            stop_process_tree(api_proc)
+        finally:
+            if state_path is not None:
+                _forget_state(state_path)
 
 
 def mode_desktop(args: argparse.Namespace) -> int:
@@ -524,16 +541,25 @@ def _clean_processes(
 
 
 def mode_doctor(args: argparse.Namespace) -> int:
+    table = _process_table()
     print("== dev sessions ==")
     states = load_state()
     if not states:
         print("  none recorded under .dev/")
     for state in states:
+        pids: list[int] = []
+        for key in ("pid", "api_pid", "web_pid"):
+            value = state.get(key)
+            if isinstance(value, int):
+                pids.append(value)
+        alive = not table or any(pid in table for pid in pids)
+        status = "" if alive else " [stale]"
         print(
-            "  {kind}: {url} (pid {pid})".format(
+            "  {kind}: {url} (pid {pid}){status}".format(
                 kind=state.get("kind"),
                 url=state.get("url") or state.get("api"),
                 pid=state.get("pid") or state.get("web_pid"),
+                status=status,
             )
         )
 
@@ -583,7 +609,7 @@ def mode_doctor(args: argparse.Namespace) -> int:
 
     if args.clean:
         print("\n== clean ==")
-        return _clean_processes(states, listeners, interesting, _process_table())
+        return _clean_processes(states, listeners, interesting, table)
     return 0
 
 
