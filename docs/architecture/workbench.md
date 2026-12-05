@@ -116,7 +116,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | FSRS Stats | fsrs4anki-helper's report for one preset or the whole collection: Today and true-retention tables, studied cards/review time/knowledge rate, Steps Stats delay/retention quartiles by first rating, fitted stability, editable desired retention, recommended learning/relearning steps, warning, and interpretation | implemented |
 | Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
-| Exam | Rail activity with two windows. **Revision Simulator** runs read-only forward and backward plans on either the real profile or the shipped synthetic collection, with a global source switch, one shared **Study before revision starts** choice, all five backward goals, Card Comparison, progress, import/export, and one saved default per data source with Reset/Clear (ADRs 0225, 0226, 0232, and 0233). **Revision Scheduler** remains a shell-only placeholder | implemented (Scheduler shell only) |
+| Exam | Rail activity with two windows. **Revision Simulator** runs read-only forward and backward plans on either the real profile or the shipped synthetic collection, with a global source switch, one shared **Study before revision starts** choice, a 0–2 follow-up scoring depth for adaptive strategies, all five backward goals, Card Comparison, progress, import/export, and one saved default per data source with Reset/Clear (ADRs 0225, 0226, 0232, 0233, and 0237). **Revision Scheduler** remains a shell-only placeholder | implemented (Scheduler shell only) |
 | Settings | category navigation, color themes, study days, presets, daily limits, importance labels, randomization defaults, capture shortcuts, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Media Library tag-suggestion controls, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
 | Import / Export | One file-first Import surface for auto-detected Tab/Pipe-delimited text, collection `.fsz`, deck `.fszd`, split sets, and UWorld `.fszc` v2, with preflight, destination, options, shared positional mapping, comma tag lists with quoting, source fill, staged atomic set import, progress/cancel, and a unified New/Updated/Skipped/Failed report with full-log download and Show in Browser; one five-format Export surface (`.fsz`, `.fszd`, notes table, cards table, `.fszc`) with a shared scope, format-specific options, live summary, save/progress/cancel, and a result banner | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
@@ -1541,12 +1541,12 @@ focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-cli
   uses the normal Overview widgets, hides Add, and its Study Now starts a filtered session
   with New cards included. The Today section reuses the Browse `TODAY_SEARCHES` buckets
   (`prop:due<=0 -is:new -is:suspended -is:buried`, `prop:due=0 …`, `prop:due<0 …`,
-  `added:1`, `edited:1`, `rated:1`) and `GET /v1/browser/counts`; clicking a row scopes the
+  `added:2`, `edited:2`, `rated:2`) and `GET /v1/browser/counts`; clicking a row scopes the
   Overview to that query with a `Today: <bucket>` title, highlights the row, and its Study
   Now starts a filtered session over the same query. All due is exactly Due today plus
   Overdue; the three due buckets count active cards (non-new, non-suspended, non-buried)
   by whole study day, so a card scheduled later today is already Due today. Added, Edited,
-  and Studied cover today. The All due row carries the
+  and Studied cover today and the previous study day. The All due row carries the
   "Due today + overdue" tooltip. All due, Due today, and Overdue carry the light-red Due
   dot; the Card State rows use the same legend (New blue, Learning yellow, Review green),
   and the Due column shows due-today and overdue values in light red and `New` values in

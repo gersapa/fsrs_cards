@@ -108,6 +108,7 @@ export interface SimulatorForm {
   pre_revision: PreRevisionStrategy;
   protection_timing: "day_one" | "planner";
   timing_search: "soo" | "full_scan";
+  follow_up_depth: 0 | 1 | 2;
   reserve: number;
   strategies: string[];
   missed_mode: "days" | "percent";
@@ -163,6 +164,10 @@ function numberOr(value: unknown, fallback: number): number {
 
 function stringOr(value: unknown, fallback: string): string {
   return typeof value === "string" ? value : fallback;
+}
+
+function depthOf(value: unknown): 0 | 1 | 2 {
+  return value === 1 || value === 2 ? value : 0;
 }
 
 function preRevisionStrategy(value: unknown): PreRevisionStrategy {
@@ -240,6 +245,7 @@ export function formFromConfig(
         : preRevisionStrategy(reverse.pre_revision),
     protection_timing: (config.protection_timing ?? "planner") as SimulatorForm["protection_timing"],
     timing_search: (config.timing_search ?? "soo") as SimulatorForm["timing_search"],
+    follow_up_depth: depthOf(config.follow_up_depth),
     reserve: numberOr(config.reserve, 100),
     strategies: Array.isArray(config.strategies)
       ? (config.strategies as string[]).filter((key) => key in STRATEGY_LABELS)
@@ -466,6 +472,7 @@ export function buildRequest(
     pre_revision: form.pre_revision,
     protection_timing: form.protection_timing,
     timing_search: form.timing_search,
+    follow_up_depth: form.follow_up_depth,
     reserve: form.reserve,
     strategies: [...form.strategies],
     missed_mode: form.missed_mode,
@@ -812,10 +819,22 @@ export interface StoredForms {
   synthetic?: SimulatorForm;
 }
 
+function normalizeStoredForm(form: SimulatorForm | undefined): SimulatorForm | undefined {
+  return form ? { ...form, follow_up_depth: depthOf(form.follow_up_depth) } : undefined;
+}
+
 export function loadStoredForms(): StoredForms {
   try {
     const raw = profileStorage()?.getItem(STORAGE_FORM);
-    return raw ? (JSON.parse(raw) as StoredForms) : {};
+    if (!raw) {
+      return {};
+    }
+    const stored = JSON.parse(raw) as StoredForms;
+    return {
+      ...stored,
+      profile: normalizeStoredForm(stored.profile),
+      synthetic: normalizeStoredForm(stored.synthetic),
+    };
   } catch {
     return {};
   }

@@ -9,6 +9,15 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
 
+- **2026-12-04 — Revision Simulator follow-up scoring depth (ADR 0237).** Adaptive
+  scoring gains a 0–2 **Follow-up scoring depth** option, passed to the revision-planner
+  library's `Options.follow_up_depth`. Depth 0 keeps the deterministic Good follow-up;
+  depths 1 and 2 branch over the grade distribution, which is more accurate but slower
+  (depth 2 branches two levels and is materially slower). It applies to the two optimized
+  Forward strategies and every Backward run. Old saved defaults and requests normalize to
+  0, with no database, OpenAPI, generated-client, or sibling change. Record:
+  [2026-12-04-revision-simulator-follow-up-depth](slices/2026-12-04-revision-simulator-follow-up-depth.md).
+
 - **2026-12-03 — Pronunciation custom words (ADR 0236).** Settings → Study →
   Pronunciation gains a **Custom words** list: a word or phrase plus the IPA to speak for
   it, saved in one shared `custom-words.txt` beside the voice. Unspaced IPA is

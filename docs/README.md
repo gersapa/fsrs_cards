@@ -70,7 +70,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 235 accepted records, numbered 0001–0236.
+- [ADR index](decisions/README.md) — 236 accepted records, numbered 0001–0237.
 
 ## Online help
 
@@ -105,6 +105,7 @@ authority.
 
 ## Slice records
 
+- [Revision Simulator follow-up scoring depth](tasks/slices/2026-12-04-revision-simulator-follow-up-depth.md) — A 0–2 option lets adaptive Revision Simulator scoring branch follow-up attempts for a more accurate gain estimate; depth 0 stays the default and nothing changes in the schema or API.
 - [Copy the whole Review card](tasks/slices/2026-12-03-review-copy-card.md) — Alt+C (or Ctrl+Alt+C) copies the whole Review card as plain text, drops a repeated front, and reports Card copied; Alt+C avoids the Windows AltGr conflict.
 - [Pronunciation custom words](tasks/slices/2026-12-03-pronunciation-custom-words.md) — A plain word/IPA file and a Settings form let the learner override the local voice for terms it mispronounces, with automatic spacing before stressed syllables.
 - [FSRS Stats Steps report](tasks/slices/2026-12-03-fsrs-stats.md) — A read-only FSRS Stats window reproduces fsrs4anki-helper's Today, true-retention, FSRS summary, and Steps Stats sections for one preset or the whole collection.

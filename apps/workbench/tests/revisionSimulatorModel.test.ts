@@ -49,6 +49,7 @@ function defaults(): RevisionSimulationDefaultsOut {
       regular_new: 50,
       protection_timing: "planner",
       timing_search: "soo",
+      follow_up_depth: 0,
       reserve: 100,
       strategies: ["no_reviews", "regular_fsrs", "fsrs_plus_optimized", "fully_optimized"],
       missed_mode: "days",
@@ -348,6 +349,22 @@ describe("revision simulator model", () => {
     const reverse = { config: exported, goal: "workload", searches: [{ points: [] }] };
     expect(parseResultImport(JSON.stringify(reverse))).toMatchObject({ goal: "workload" });
     expect(() => parseResultImport(JSON.stringify({}))).toThrow(/results JSON/);
+  });
+
+  it("round-trips the follow-up scoring depth", () => {
+    const config = defaults().synthetic as Record<string, unknown>;
+    const form = formFromConfig({ ...config, follow_up_depth: 2 }, "synthetic");
+
+    expect(form.follow_up_depth).toBe(2);
+    expect(buildRequest(form, "forward").follow_up_depth).toBe(2);
+  });
+
+  it("rejects invalid imported follow-up depths", () => {
+    const config = defaults().synthetic as Record<string, unknown>;
+    for (const value of [3, -1, 1.5, true, "2"]) {
+      const form = formFromConfig({ ...config, follow_up_depth: value }, "synthetic");
+      expect(form.follow_up_depth).toBe(0);
+    }
   });
 
   it("reads a stored config back into a form", () => {

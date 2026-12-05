@@ -22,6 +22,7 @@
       "pre_revision": {"default": "regular_fsrs"},
       "protection_timing": {"default": "planner"},
       "timing_search": {"default": "soo"},
+      "follow_up_depth": {"min": 0, "max": 2, "default": 0},
       "reserve": {"min": 0, "max": 100, "default": 100},
       "strategies": {"default": ["no_reviews", "regular_fsrs", "fsrs_plus_optimized", "fully_optimized"]},
       "missed_mode": {"default": "days"},

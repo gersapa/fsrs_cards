@@ -157,6 +157,14 @@ def test_an_empty_recall_target_is_passed_as_none() -> None:
     assert options.a_floor is None
 
 
+def test_follow_up_depth_reaches_the_planner_options() -> None:
+    assert _bundle(follow_up_depth=2).options.follow_up_depth == 2
+
+
+def test_follow_up_depth_defaults_to_zero() -> None:
+    assert _bundle().options.follow_up_depth == 0
+
+
 def test_intake_searches_opt_into_new_starts() -> None:
     intake = _bundle(
         strategies=["no_reviews"],

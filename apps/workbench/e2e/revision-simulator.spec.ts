@@ -112,6 +112,42 @@ test("Saved defaults survive a reload and clear back to shipped values", async (
   ).not.toHaveValue("4");
 });
 
+test("Follow-up scoring depth follows adaptive strategies and survives tabs", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await selectActivity(page, "Exam");
+
+  const panel = page.getByTestId("revision-simulator-panel");
+  await panel.getByText("Planner and new cards", { exact: true }).click();
+
+  const depth = panel.getByLabel("Follow-up scoring depth");
+  await expect(depth).toBeVisible();
+
+  await panel
+    .getByRole("checkbox", { name: "Regular + optimized spare capacity" })
+    .uncheck();
+  await panel.getByRole("checkbox", { name: "Fully optimized" }).uncheck();
+  await expect(
+    panel.getByRole("checkbox", { name: "Regular FSRS" }),
+  ).toBeChecked();
+  await expect(depth).toBeDisabled();
+
+  await panel.getByRole("checkbox", { name: "Fully optimized" }).check();
+  await expect(depth).toBeEnabled();
+
+  await depth.selectOption("2");
+  await expect(depth).toHaveValue("2");
+
+  await panel.getByRole("tab", { name: "Backward Planning" }).click();
+  await expect(depth).toBeVisible();
+  await expect(depth).toBeEnabled();
+  await expect(depth).toHaveValue("2");
+
+  await panel.getByRole("tab", { name: "Forward Planning" }).click();
+  await expect(depth).toHaveValue("2");
+});
+
 test("Profile mode explains an empty library and keeps the source switch", async ({
   page,
 }) => {

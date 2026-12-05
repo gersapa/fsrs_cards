@@ -111,6 +111,30 @@ release sequence remain the integration baseline.
 
 ## Closed workstreams
 
+### WS-2026-12-04-revision-simulator-follow-up-depth
+
+- **Slice:** Revision Simulator follow-up scoring depth (ADR 0237)
+- **Owner:** fsrs-cards-revision-simulator
+- **Status:** closed
+- **Integrator:** fsrs-cards-revision-simulator
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/infrastructure/exam_optimizer/`
+  - `apps/api/src/fsrs_cards_api/modules/revision_simulator/`
+  - `apps/api/tests/{unit/exam_optimizer,integration/revision_simulator}/`
+  - `apps/workbench/src/panels/revisionSimulator/`
+  - `apps/workbench/tests/revisionSimulatorModel.test.ts`
+  - `docs/{help/revision-simulator.md,architecture/workbench.md,decisions/0237-*.md,tasks/slices/2026-12-04-revision-simulator-follow-up-depth.md}`
+- **Shared files (integrator):** `docs/tasks/{slice-roadmap,ownership}.md` and the
+  generated `docs/README.md`, `docs/decisions/README.md`, and
+  `docs/tasks/delivered-log.md` — integrator: fsrs-cards-revision-simulator.
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/unit/exam_optimizer tests/integration/revision_simulator -q`
+  - `pnpm --filter @fsrs-cards/workbench exec vitest run tests/revisionSimulatorModel.test.ts`
+  - `pnpm workbench:typecheck`
+  - `cd apps/api && uv run pytest tests/architecture/test_documentation.py -q`
+- **Integration request:** none; one optional scenario key with a 0 default. No sibling
+  library, schema, migration, OpenAPI, or generated-client change.
+
 ### WS-2026-12-03-review-copy-card
 
 - **Slice:** Copy the whole Review card

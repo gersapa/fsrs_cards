@@ -155,6 +155,33 @@ def test_testable_relearning_threshold_is_validated() -> None:
             )
 
 
+def test_follow_up_depth_defaults_to_zero_when_missing() -> None:
+    config = _config()
+    config.pop("follow_up_depth")
+
+    normalized = normalize_config(config, source="synthetic", observed_at=OBSERVED)
+
+    assert normalized["follow_up_depth"] == 0
+
+
+def test_follow_up_depth_is_validated() -> None:
+    for value in (1, 2):
+        normalized = normalize_config(
+            _config(follow_up_depth=value),
+            source="synthetic",
+            observed_at=OBSERVED,
+        )
+        assert normalized["follow_up_depth"] == value
+
+    for value in (-1, 3, 1.5, True):
+        with pytest.raises(RevisionRequestInvalid):
+            normalize_config(
+                _config(follow_up_depth=value),
+                source="synthetic",
+                observed_at=OBSERVED,
+            )
+
+
 def test_invalid_zone_is_rejected() -> None:
     with pytest.raises(RevisionRequestInvalid):
         normalize_config(

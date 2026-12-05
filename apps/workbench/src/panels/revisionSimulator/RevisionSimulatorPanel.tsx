@@ -969,6 +969,28 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
                     />
                   ))
                 : null}
+              <SelectField
+                label="Follow-up scoring depth"
+                value={String(form.follow_up_depth)}
+                disabled={
+                  tab === "forward" &&
+                  !form.strategies.some(
+                    (key) => key === "fsrs_plus_optimized" || key === "fully_optimized",
+                  )
+                }
+                onChange={(value) =>
+                  update("follow_up_depth", Number(value) as SimulatorForm["follow_up_depth"])
+                }
+                options={[
+                  ["0", "Off (assume Good)"],
+                  ["1", "1 follow-up level"],
+                  ["2", "2 follow-up levels"],
+                ]}
+              />
+              <p className={styles.hint}>
+                Follow-up grades are branched instead of assuming Good; more accurate but
+                slower. Used by the optimized strategies.
+              </p>
             </Section>
 
             <Section title="Absences and simulation">

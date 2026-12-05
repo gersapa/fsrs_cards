@@ -230,6 +230,7 @@ def build_scenario(
         search_rollouts=1,
         validation_rollouts=int(cast(int, config["rollouts"])),
         timing_search=cast(str, config["timing_search"]),
+        follow_up_depth=int(cast(int, config["follow_up_depth"])),
         minimum_joint_success=int(cast(int, config["required_success"])) / 100,
         regular_new_per_day=int(cast(int, config["regular_new"])),
         additional_new_tiers=extra,

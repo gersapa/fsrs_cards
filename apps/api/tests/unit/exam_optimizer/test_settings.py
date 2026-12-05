@@ -83,3 +83,21 @@ def test_testable_relearning_threshold_needs_a_whole_number() -> None:
     for value in (-1, 1.5, True):
         with pytest.raises(ValueError):
             validate_numbers("scenario", {"testable_relearning_after": value})
+
+
+def test_follow_up_depth_defaults_to_zero() -> None:
+    document = settings_document()
+
+    assert document["default_scenario"]["follow_up_depth"] == 0
+    assert default_scenario()["follow_up_depth"] == 0
+
+
+def test_follow_up_depth_needs_a_whole_number_from_zero_to_two() -> None:
+    for value in (0, 1, 2):
+        validate_numbers("scenario", {"follow_up_depth": value})
+    for value in (-1, 3, 1.5, True):
+        with pytest.raises(
+            ValueError,
+            match="follow up depth must be a whole number from 0 to 2.",
+        ):
+            validate_numbers("scenario", {"follow_up_depth": value})

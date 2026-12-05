@@ -118,6 +118,16 @@ def test_saved_config_without_pre_revision_defaults_to_regular() -> None:
     assert normalized["pre_revision"] == "regular_fsrs"
 
 
+def test_saved_config_without_follow_up_depth_defaults_to_zero() -> None:
+    saved = default_config()
+    saved.pop("follow_up_depth")
+
+    merged = merge_saved_default(default_config(), saved, "synthetic")
+    normalized = normalize_config(merged, source="synthetic", observed_at=OBSERVED)
+
+    assert normalized["follow_up_depth"] == 0
+
+
 def test_a_stored_tier_c_protection_field_is_ignored() -> None:
     saved = default_config()
     saved["protect_c"] = True

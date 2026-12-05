@@ -39,9 +39,18 @@ Forward Planning builds the scenario you describe and reports the exam-day forec
 - the exam date, revision window, blackouts, daily and total caps, and time limits;
 - protection mode, new-card intake, protection timing, and the four strategies
   (no revision, regular FSRS, regular plus optimized spare capacity, fully optimized);
+- follow-up scoring depth for adaptive strategies, from 0 (assume a Good follow-up) to 2;
 - absence allowances and the number of paired simulations;
 - the FSRS scheduling target, grade model, learning and relearning steps;
 - for the synthetic source only, two mock deck weights.
+
+**Follow-up scoring depth** controls how the simulator estimates the gain after a
+scheduled attempt. At **0** (the default) a follow-up is assumed to be a deterministic
+**Good**, which is fast. At **1** or **2** the estimate branches over the grade
+distribution for that many follow-up levels: more accurate, but slower. Depth 2 branches
+two levels and is materially slower on large runs. The option applies to adaptive scoring
+only: the two optimized Forward strategies (**regular plus optimized spare capacity** and
+**fully optimized**) and every Backward run. **No revision** and **regular FSRS** ignore it.
 
 The **Study before revision starts** option in **Planner and new cards** applies to both
 Forward and Backward. **Regular FSRS at scenario daily cap** (the default) replays normal

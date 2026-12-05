@@ -320,6 +320,27 @@ def test_profile_without_cards_falls_back_to_synthetic(client: TestClient) -> No
     assert "no active cards" in result["notice"]
 
 
+def test_follow_up_depth_reaches_the_planner(client: TestClient) -> None:
+    result = _run(client, _tiny_request(follow_up_depth=2))
+
+    options = result["effective_inputs"]["study"]["planner_options"]
+    assert options["follow_up_depth"] == 2
+
+
+def test_invalid_follow_up_depth_is_rejected(client: TestClient) -> None:
+    response = client.post(
+        "/v1/revision-simulations",
+        json={
+            "source": "synthetic",
+            "request": _tiny_request(follow_up_depth=3),
+            "workers": 1,
+        },
+    )
+
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "revision_request_invalid"
+
+
 def test_invalid_request_is_rejected(client: TestClient) -> None:
     response = client.post(
         "/v1/revision-simulations",

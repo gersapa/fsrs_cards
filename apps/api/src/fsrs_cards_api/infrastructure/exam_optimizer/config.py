@@ -33,6 +33,7 @@ STRATEGIES = (
 
 LEGACY_DEFAULTS: dict[str, object] = {
     "timing_search": "soo",
+    "follow_up_depth": 0,
     "recall_at": "",
     "scoring_workers": 8,
     "missed_mode": "days",
@@ -252,15 +253,18 @@ def normalize_config(
     ):
         raise RevisionRequestInvalid("Invalid simulation configuration.")
     inactive = "missed" if value["missed_mode"] == "percent" else "missed_percent"
-    validate_numbers(
-        "scenario",
-        {
-            key: item
-            for key, item in value.items()
-            if key != inactive
-            and not (key.endswith("_relearning_after") and item == "immediate")
-        },
-    )
+    try:
+        validate_numbers(
+            "scenario",
+            {
+                key: item
+                for key, item in value.items()
+                if key != inactive
+                and not (key.endswith("_relearning_after") and item == "immediate")
+            },
+        )
+    except ValueError as exc:
+        raise RevisionRequestInvalid(str(exc)) from exc
     if assigned != size:
         raise RevisionRequestInvalid(
             f"Tier A, B and C must add up to {size:,} cards (currently {assigned:,})."

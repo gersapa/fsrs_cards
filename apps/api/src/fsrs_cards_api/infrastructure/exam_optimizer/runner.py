@@ -339,6 +339,7 @@ def _run(
                 planner.scenario.day_start_hour,
                 type(grades),
                 scheduler.duration,
+                getattr(scheduler, "follow_up_depth", 0),
             )
             if workers == 1:
                 _use_serial_recall_cache(planner, score_key)
