@@ -955,16 +955,16 @@ export function GraphicsStatisticsPanel({ instance }: PanelProps) {
             <GraphCard
               id="retention"
               title="Retention"
-              description="Pass rate of cards with an interval ≥ 1 day."
+              description="Pass rate of cards in the Review state at least one study day after their previous review."
               footer={
                 <span>
-                  Young &lt; 21 days · Mature ≥ 21 days · reviews with interval ≥ 1 day
+                  Young &lt; 21 days · Mature ≥ 21 days · learning, relearning, and same-day reviews excluded
                 </span>
               }
               help={
                 <HelpButton
                   topic="graphics-statistics"
-                  hint="Pass rate is the share of reviews rated Hard, Good, or Easy."
+                  hint="Pass rate is the share of reviews rated Hard, Good, or Easy. Only cards in the Review state, at least one study day after their previous review, are counted."
                   subject="retention"
                 />
               }
@@ -994,7 +994,7 @@ export function GraphicsStatisticsPanel({ instance }: PanelProps) {
                     <th className={retentionFocus === "all" ? styles.focused : ""}>
                       Total
                     </th>
-                    <th>Count</th>
+                    <th>Reviews</th>
                   </tr>
                 </thead>
                 <tbody>

@@ -316,6 +316,7 @@ workload counts.
   replaces the filter with the whole saved query; Ctrl, Alt, and Shift do not merge it.
 - **Today** has All due, Due today, Overdue, Added, Edited, and Studied. All due covers
   due today plus overdue; the due buckets leave out new, suspended, and buried cards.
+  Added, Edited, and Studied cover today and the previous study day.
   A new card has never been studied, so it is never due or overdue. A review card counts
   as due for its whole study day, even before its scheduled time, so the bucket, the
   deck's Due count, and the Review screen agree. The Decks sidebar's New, Learn, and Due

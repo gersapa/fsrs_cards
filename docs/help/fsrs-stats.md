@@ -44,8 +44,9 @@ review history here, so a fresh library shows **N/A** until enough reviews exist
 
 Three columns — past day, past week, and past month — show:
 
-- **True retention** — the pass rate on reviews of cards whose previous interval was at
-  least one day (elapsed ≥ 1 day here).
+- **True retention** — the pass rate on cards in the Review state at least one study day
+  after their previous review (elapsed ≥ 1 day here); learning, relearning, and same-day
+  reviews are excluded.
 - **Supermature rate** — the same, restricted to cards reviewed after 100 days or more.
 - **Passed reviews** and **Flunked reviews** — every review in the window, rating Again
   counting as flunked.
@@ -55,9 +56,10 @@ Three columns — past day, past week, and past month — show:
 ## Retention
 
 Rows are **Today**, **Yesterday**, **Last week**, and **Last year**. Each row splits
-reviews of cards whose previous interval was at least one day into **Young** (under 21
-days), **Mature** (21 days or more), and **Total**, with pass, fail, and retention for
-each. **Learned** and **Relearned** count the cards that graduated in that window.
+reviews of cards in the Review state at least one study day after their previous review
+into **Young** (under 21 days), **Mature** (21 days or more), and **Total**, with pass,
+fail, and retention for each. Learning, relearning, and same-day reviews are excluded.
+**Learned** and **Relearned** count the cards that graduated in that window.
 
 ## FSRS Stats summary
 

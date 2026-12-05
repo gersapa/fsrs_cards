@@ -2,8 +2,8 @@
  * The Browse sidebar's Today buckets, shared with the Decks sidebar.
  *
  * The due buckets partition active study cards by due study day: All due is
- * exactly Due today plus Overdue. Added, Edited, and Studied count today and
- * the previous study day, so their tooltip states the two-day window.
+ * exactly Due today plus Overdue. Added, Edited, and Studied query and count
+ * today and the previous study day, so their tooltip states the two-day window.
  */
 
 /** Active cards scheduled before tomorrow, used by the due buckets. */
@@ -15,7 +15,7 @@ export interface TodaySearch {
   countKey: string;
   /** Explanatory tooltip for a bucket whose label is not self-explanatory. */
   hint?: string;
-  /** Counts cover today and the previous study day, so the row says so. */
+  /** Count and query cover today and the previous study day, so the row says so. */
   countWindow?: boolean;
   /** Legend dot; the three due buckets share the light-red Due color. */
   dot?: string;
@@ -41,16 +41,16 @@ export const TODAY_SEARCHES: readonly TodaySearch[] = [
     countKey: "overdue",
     dot: "var(--state-due)",
   },
-  { label: "Added", query: "added:1", countKey: "added", countWindow: true },
+  { label: "Added", query: "added:2", countKey: "added", countWindow: true },
   {
     label: "Edited",
-    query: "edited:1",
+    query: "edited:2",
     countKey: "edited",
     countWindow: true,
   },
   {
     label: "Studied",
-    query: "rated:1",
+    query: "rated:2",
     countKey: "studied",
     countWindow: true,
   },

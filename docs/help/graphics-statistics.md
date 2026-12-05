@@ -56,7 +56,7 @@ in this browser profile.
 | Card Stability | Current FSRS stability and its median. | 1 month / 50% / 95% / all |
 | Card Difficulty | Current FSRS difficulty on a 0–100% axis, colored easy to hard. | — |
 | Card Retrievability | Probability that each review card is recalled today, plus average retrievability and estimated total knowledge. | — |
-| Retention | Pass rate (Hard/Good/Easy) of reviews with an interval of at least one day. | Young / Mature / All column emphasis |
+| Retention | Pass rate (Hard/Good/Easy) of reviews of cards in the Review state at least one study day after their previous review; learning, relearning, and same-day reviews are excluded. | Young / Mature / All column emphasis |
 | Hourly Breakdown | Reviews answered in each local hour, with the success-rate line. | 1 month / 3 months / 1 year |
 | Answer Buttons | Again/Hard/Good/Easy presses for Learning, Young, and Mature cards. | 1 month / 3 months / 1 year |
 | Added | Cards added over time. | 1 month / 3 months / 1 year / all |

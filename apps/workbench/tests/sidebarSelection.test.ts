@@ -144,8 +144,8 @@ describe("sidebar selection parser", () => {
   });
 
   it("maps single-token Today buckets and OR groups", () => {
-    expect(keys(parse("added:1"), "today", "include")).toEqual(["added"]);
-    const selection = parse("(added:1 or rated:1)");
+    expect(keys(parse("added:2"), "today", "include")).toEqual(["added"]);
+    const selection = parse("(added:2 or rated:2)");
     expect(keys(selection, "today", "include")).toEqual(["added", "studied"]);
   });
 

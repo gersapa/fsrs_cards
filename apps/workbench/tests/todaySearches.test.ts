@@ -34,16 +34,16 @@ describe("TODAY_SEARCHES", () => {
 
   it("keeps the two-study-day windows on added, edited, and studied", () => {
     expect(TODAY_SEARCHES.slice(3)).toEqual([
-      { label: "Added", query: "added:1", countKey: "added", countWindow: true },
+      { label: "Added", query: "added:2", countKey: "added", countWindow: true },
       {
         label: "Edited",
-        query: "edited:1",
+        query: "edited:2",
         countKey: "edited",
         countWindow: true,
       },
       {
         label: "Studied",
-        query: "rated:1",
+        query: "rated:2",
         countKey: "studied",
         countWindow: true,
       },

@@ -457,7 +457,7 @@ test("Today rows open a filtered summary and review", async ({
   const sidebar = await openDecks(page);
   await sidebar.getByTestId("deck-section-today").click();
   const today = sidebar.getByRole("region", { name: "Today" });
-  const added = today.locator('[data-today-query="added:1"]');
+  const added = today.locator('[data-today-query="added:2"]');
   const allDue = today.locator('[data-today-query^="prop:due<=0"]');
   await expect(today.getByRole("button").first()).toContainText("All due");
   await expect(allDue).toHaveAttribute("title", "Due today + overdue");
@@ -501,7 +501,7 @@ test("Today rows open a filtered summary and review", async ({
     })
     .toBeNull();
   const queue = await request.post(`/v1/review/queue`, {
-    data: { scope: { query: "added:1" }, mode: "standard" },
+    data: { scope: { query: "added:2" }, mode: "standard" },
   });
   expect(queue.ok()).toBeTruthy();
   const queued = (await queue.json()) as {
@@ -515,7 +515,7 @@ test("Today rows open a filtered summary and review", async ({
   await page.getByRole("menuitem", { name: "Open in Browser" }).click();
   await expect(
     page.getByTestId("browse-panel").getByLabel("Search cards"),
-  ).toHaveValue("added:1");
+  ).toHaveValue("added:2");
 });
 
 test("deck and pinned row menus open the Browser on the deck", async ({

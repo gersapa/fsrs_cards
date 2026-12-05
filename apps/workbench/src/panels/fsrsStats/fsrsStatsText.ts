@@ -75,8 +75,9 @@ export const RETENTION_ROW_LABELS = {
 } as const;
 
 export const RETENTION_HELP =
-  "True retention is the pass rate calculated only on cards with intervals " +
-  "greater than or equal to one day. It is a better indicator of learning " +
+  "True retention is the pass rate on cards in the Review state at least one " +
+  "study day after their previous review. Learning, relearning, and " +
+  "same-day reviews are excluded. It is a better indicator of learning " +
   "quality than the Again rate.";
 
 export const RETENTION_MATURE_HELP =
