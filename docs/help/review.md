@@ -234,8 +234,9 @@ new cards because the new-card limit introduces them.
 side, and the graded **Next card** pause; a text field, an open menu or dialog,
 and another panel's focus keep the key. **E** opens the current note in the Notes
 editor, like **Edit note**; if a rating key is set to E, that key rates the card
-on the answer side instead. See [Keyboard shortcuts](keyboard-shortcuts.md) for
-the other keys.
+on the answer side instead. Closing that editor returns to Review on the same card,
+including when the editor was in its own detached window. See
+[Keyboard shortcuts](keyboard-shortcuts.md) for the other keys.
 
 The flag button in the card footer sets a flag directly. The card's meta line shows
 `Importance: <label>`, and **Importance** and **Retention** open their pickers inside the

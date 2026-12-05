@@ -66,6 +66,7 @@ import {
   resolveSaveShortcut,
 } from "./saveShortcut";
 import { getReviewCardDeck } from "./reviewCardScope";
+import { requestReviewResume } from "./reviewResume";
 import { switchToProfile } from "./profile/profileSwitch";
 import { SecondarySidebar } from "./SecondarySidebar";
 import { StatusBar } from "./StatusBar";
@@ -252,6 +253,14 @@ export function Workbench({
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSelectedDeckRef = useRef<string | null>(null);
   const fastAddOpenRef = useRef(false);
+  /**
+   * The Review pane the Notes editor was opened from, when `note.editRequested`
+   * arrived while Review was active. Closing the editor by any path returns
+   * here, so an edit during a review round trip lands back on the same card.
+   */
+  const editorReturnRef = useRef<PanelInstance | null>(null);
+  /** Last known Dockview location of each pane, to spot a popout closing. */
+  const panelLocationsRef = useRef<Map<string, string>>(new Map());
 
   const [panels, setPanelsState] = useState<PanelInstance[]>([]);
   const [activePanelId, setActivePanelId] = useState<string | null>(null);
@@ -675,17 +684,127 @@ export function Workbench({
     [scheduleSave, setActivePanel, setPanels],
   );
 
+  /**
+   * The pane to hand back to after the Notes editor closes. Only an edit
+   * opened from Review sets this; every other opener clears it.
+   */
+  const rememberEditorOrigin = useCallback((origin: PanelInstance | undefined) => {
+    editorReturnRef.current = origin?.type === "review" ? origin : null;
+  }, []);
+
+  /**
+   * Close the Notes editor and hand the workspace back to the Review pane it
+   * was opened from, restoring that pane when opening the editor replaced it.
+   * Returns false when there is no Review origin, so callers keep their normal
+   * close behavior.
+   */
+  const returnToEditorOrigin = useCallback(
+    (notesPanelId: string): boolean => {
+      const origin = editorReturnRef.current;
+      const api = apiRef.current;
+      if (!origin || !api) {
+        return false;
+      }
+      const notesInstance = panelsRef.current.find(
+        (panel) => panel.id === notesPanelId,
+      );
+      if (notesInstance?.type !== "notes") {
+        return false;
+      }
+      const notesView = api.getPanel(notesPanelId);
+      if (!notesView) {
+        return false;
+      }
+      editorReturnRef.current = null;
+      const originView = api.getPanel(origin.id);
+      if (originView) {
+        if (!originView.api.isActive) {
+          requestReviewResume(origin.id);
+        }
+        if (originView.api.location.type === "popout") {
+          try {
+            originView.api.location.getWindow().focus();
+          } catch {
+            // The detached Review window is already gone; activation below
+            // still restores the pane in its group.
+          }
+        }
+        originView.api.setActive();
+      } else if (notesView.api.location.type === "popout") {
+        // A detached editor window cannot host the return pane: dock Review in
+        // the grid, as a panel opened while a popout was active would.
+        requestReviewResume(origin.id);
+        const gridGroup = api.groups.find(
+          (group) => group.api.location.type === "grid",
+        );
+        api.addPanel({
+          id: origin.id,
+          component: origin.type,
+          title: origin.title,
+          params: { instance: origin },
+          ...(gridGroup
+            ? {
+                position: {
+                  referenceGroup: gridGroup,
+                  direction: "within" as const,
+                },
+              }
+            : {}),
+        });
+      } else {
+        // Fill the closed editor's group so a split layout keeps every other
+        // group untouched.
+        requestReviewResume(origin.id);
+        api.addPanel({
+          id: origin.id,
+          component: origin.type,
+          title: origin.title,
+          params: { instance: origin },
+          position: { referenceGroup: notesView.group, direction: "within" },
+        });
+      }
+      api.removePanel(notesView);
+      setPanels([
+        ...panelsRef.current.filter(
+          (panel) => panel.id !== notesPanelId && panel.id !== origin.id,
+        ),
+        origin,
+      ]);
+      setActivePanel(origin.id);
+      // Drop the editor and any forward branch; Review is the current entry.
+      const entries = paneHistoryRef.current.entries.filter(
+        (entry) => entry.id !== notesPanelId && entry.id !== origin.id,
+      );
+      paneHistoryRef.current = {
+        entries: [...entries, origin],
+        index: entries.length,
+      };
+      refreshPaneHistoryState();
+      scheduleSave();
+      return true;
+    },
+    [refreshPaneHistoryState, scheduleSave, setActivePanel, setPanels],
+  );
+
   const closeActivePane = useCallback(() => {
     const api = apiRef.current;
     const active = api?.activePanel;
     if (!api || !active) {
       return;
     }
+    if (returnToEditorOrigin(active.id)) {
+      return;
+    }
     api.removePanel(active);
     setPanels(panelsRef.current.filter((panel) => panel.id !== active.id));
     setActivePanel(null);
     scheduleSave();
-  }, [scheduleSave, setActivePanel, setPanels]);
+  }, [
+    returnToEditorOrigin,
+    scheduleSave,
+    setActivePanel,
+    setPanels,
+  ]);
 
   /** Opens the active pane in its own same-origin window for a second screen. */
   const detachActivePane = useCallback(() => {
@@ -806,6 +925,9 @@ export function Workbench({
    */
   const requestPaneClose = useCallback(
     (payload: { panelId: string }) => {
+      if (returnToEditorOrigin(payload.panelId)) {
+        return;
+      }
       const api = apiRef.current;
       const panel = api?.getPanel(payload.panelId);
       if (!api || !panel) {
@@ -871,6 +993,7 @@ export function Workbench({
     },
     [
       refreshPaneHistoryState,
+      returnToEditorOrigin,
       scheduleSave,
       setActivePanel,
       setPanels,
@@ -1194,6 +1317,7 @@ export function Workbench({
     // popout window when it lives there. A stale catalogue entry (the pane is
     // no longer in Dockview) falls back to a fresh pane so the click always
     // opens an editor.
+    editorReturnRef.current = null;
     const existing = panelsRef.current.find(
       (panel) => panel.type === "notes",
     );
@@ -1212,6 +1336,13 @@ export function Workbench({
 
   const requestNoteEdit = useCallback(
     (payload: { noteId: string }) => {
+      // Edit note from Review is a round trip: remember the Review pane while
+      // the editor is up, and closing the editor hands the workspace back.
+      rememberEditorOrigin(
+        panelsRef.current.find(
+          (panel) => panel.id === activePanelRef.current,
+        ),
+      );
       const existing = panelsRef.current.find(
         (panel) => panel.type === "notes",
       );
@@ -1224,7 +1355,7 @@ export function Workbench({
       }
       addPanel("notes", { kind: "notes", noteId: payload.noteId });
     },
-    [addPanel, discardPanel, focusPanel, services.events],
+    [addPanel, discardPanel, focusPanel, rememberEditorOrigin, services.events],
   );
 
   useEffect(() => {
@@ -1233,6 +1364,7 @@ export function Workbench({
 
   const requestNoteAdd = useCallback(
     (payload: { deckId: string | null }) => {
+      editorReturnRef.current = null;
       const existing = panelsRef.current.find(
         (panel) => panel.type === "notes",
       );
@@ -1592,6 +1724,7 @@ export function Workbench({
     if (!api) {
       return;
     }
+    editorReturnRef.current = null;
     api.clear();
     const next = defaultLayout();
     setPanels(next.panels);
@@ -1673,11 +1806,42 @@ export function Workbench({
         }
         refreshPaneHistoryState();
       });
+      for (const group of event.api.groups) {
+        for (const panel of group.panels) {
+          panelLocationsRef.current.set(panel.id, panel.api.location.type);
+        }
+      }
+      event.api.onDidAddPanel((panel) => {
+        panelLocationsRef.current.set(panel.id, panel.api.location.type);
+      });
       event.api.onDidRemovePanel((panel) => {
+        panelLocationsRef.current.delete(panel.id);
         dismissReviewDeckOptions(panel.id);
         setPanels(panelsRef.current.filter((candidate) => candidate.id !== panel.id));
         scheduleSave();
         refreshPaneHistoryState();
+      });
+      // Closing a detached editor window re-homes its pane into the grid.
+      // When that editor came from Review, treat the close as closing the
+      // editor: hand the workspace back to the review card.
+      event.api.onDidMovePanel((move) => {
+        const previous = panelLocationsRef.current.get(move.panel.id);
+        const current = move.panel.api.location.type;
+        panelLocationsRef.current.set(move.panel.id, current);
+        if (previous !== "popout" || current === "popout") {
+          return;
+        }
+        const instance = panelsRef.current.find(
+          (panel) => panel.id === move.panel.id,
+        );
+        if (instance?.type !== "notes" || !editorReturnRef.current) {
+          return;
+        }
+        // Dockview finishes re-homing in this event; remove the editor and
+        // restore Review once the move has settled.
+        window.setTimeout(() => {
+          returnToEditorOrigin(instance.id);
+        }, 0);
       });
       event.api.onDidLayoutChange(() => scheduleSave());
 
@@ -1695,6 +1859,7 @@ export function Workbench({
       dismissReviewDeckOptions,
       recordPane,
       refreshPaneHistoryState,
+      returnToEditorOrigin,
       scheduleSave,
       setActivity,
       setDeckColumns,

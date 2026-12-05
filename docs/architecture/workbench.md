@@ -984,7 +984,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   started set. It shows the scope/criteria, counts, available daily counts, session limits,
   target/weighted coverage, and the Overview workload estimate when one deck/query scope
   can answer it; card-selection sets read “N cards selected.” The stream summary is
-  read-only and creates no session. **Next card** opens the first front directly. Escape
+  read-only and creates no session. **Next card** opens the first front directly. The one
+  exception is returning from the Notes editor opened on the current card (issue `E`):
+  that resumes the card, not the summary. Escape
   navigates the hierarchy (ADR 0199, ADR 0207): on the question side it returns to the
   pre-flight summary and abandons the attempt (no review log, scheduling change, or
   allowance claim; the typed answer, choices, reminder, and clock reset, and the
@@ -1109,8 +1111,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   session skip endpoint so the queue advances without a review log. `Edit note` (or the
   **E** key during review) emits
   `note.editRequested`; the shell focuses the Notes panel (opening it with a `noteId`
-  config when absent). Card info shows `Due: New` and no Original due for a card that has
-  never been studied.
+  config when absent) and remembers Review as the editor's origin. Closing that editor by
+  any path — its Close action, Ctrl/Cmd+W, Close pane, or a detached editor window — returns
+  to Review with the same card and skips the pre-flight summary. Card info shows
+  `Due: New` and no Original due for a card that has never been studied.
 - **Undo the last grade (ADR 0164, ADR 0189):** the Card tab starts with **Undo grade**,
   enabled only while this pane holds the latest grade and labelled with its rating. Undo
   lives only in the card menu; there is no header button or icon, so a rating is a
@@ -1656,7 +1660,9 @@ focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-cli
   pane, but the replaced instance stays in the history, so Back/Forward can restore it
   (in the closed pane's group, leaving other split groups alone); every focus change
   appends an entry and drops the forward branch. The editor's Close uses the same history
-  to return to the previous pane.
+  to return to the previous pane; an editor opened from Review always returns to that
+  Review card, restoring the pane when opening the editor replaced it and skipping the
+  pre-flight summary even when the editor lived in a detached window.
 - Secondary sidebar: right-side assistant region, closed by default (default width 280px,
   clamped 200–600px). Drag its left separator or focus it and use Arrow/Home/End; the open
   state and width persist in the layout and restore on reload. It hosts the ChatGPT-style

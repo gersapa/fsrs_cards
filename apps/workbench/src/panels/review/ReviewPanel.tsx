@@ -81,6 +81,7 @@ import {
   takePendingAdHocReview,
   type AdHocReviewRequest,
 } from "../../shell/adHocReview";
+import { takeReviewResume } from "../../shell/reviewResume";
 import type { PanelProps } from "../../shell/types";
 import { FlagButton } from "../../shell/FlagButton";
 import { flagLabel, rememberLastFlag } from "../../shell/flags";
@@ -804,11 +805,28 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   useEffect(() => {
     const was = wasActiveRef.current;
     wasActiveRef.current = active === true;
-    if (shouldShowSummaryOnActivation(was, active === true)) {
-      setSummaryOpen(true);
-      summaryOpenRef.current = true;
+    if (!shouldShowSummaryOnActivation(was, active === true)) {
+      return;
     }
-  }, [active]);
+    // The shell asks for the card, not the summary, when the Notes editor
+    // opened from Review closes.
+    if (takeReviewResume(instance.id)) {
+      setSummaryOpen(false);
+      summaryOpenRef.current = false;
+      return;
+    }
+    setSummaryOpen(true);
+    summaryOpenRef.current = true;
+  }, [active, instance.id]);
+
+  // A remounted Review pane (the editor replaced it) still returns to the card
+  // it was showing when the editor closes.
+  useEffect(() => {
+    if (takeReviewResume(instance.id)) {
+      setSummaryOpen(false);
+      summaryOpenRef.current = false;
+    }
+  }, [instance.id]);
 
   // A presentation mode belongs to the active pane. If another pane takes
   // focus, return the Review pane to its normal dock appearance instead of

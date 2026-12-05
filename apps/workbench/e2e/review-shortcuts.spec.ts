@@ -413,3 +413,58 @@ test("a rating key set to E wins on the answer side", async ({
     });
   }
 });
+
+test("closing the editor opened from Review returns to the same card", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Editor return deck ${stamp}`);
+  const firstFront = `Editor return first ${stamp}`;
+  const secondFront = `Editor return second ${stamp}`;
+  await createCard(request, deckId, firstFront);
+  await createCard(request, deckId, secondFront);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(firstFront)).toBeVisible();
+  const shown = firstFront;
+
+  await page.keyboard.press("e");
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+
+  await notes.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+  await expect(review.getByText(shown)).toBeVisible();
+});
+
+test("closing a detached editor window returns to the review card", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Detached editor return deck ${stamp}`);
+  const front = `Detached editor return ${stamp}`;
+  await createCard(request, deckId, front);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(front)).toBeVisible();
+
+  await page.keyboard.press("e");
+  await expect(page.getByTestId("notes-panel")).toBeVisible();
+
+  const popupPromise = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Detach pane to a window" }).click();
+  const popup = await popupPromise;
+  await expect(popup.getByTestId("notes-panel")).toBeVisible();
+
+  await popup.close();
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+  await expect(page.getByTestId("review-panel").getByText(front)).toBeVisible();
+});
