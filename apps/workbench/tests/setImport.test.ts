@@ -131,6 +131,7 @@ describe("split set import", () => {
     const outcome = await runSetImport(deps, {
       parent: state.parent,
       options: '{"mode":"merge"}',
+      progressId: "progress-1",
       onState: (next) => phases.push(next.phase),
     });
 
@@ -143,13 +144,19 @@ describe("split set import", () => {
       "Cardiology.part02.fszd",
       "Cardiology.part03.fszd",
     ]);
-    expect(deps.commit).toHaveBeenCalledWith("set-1", '{"mode":"merge"}');
+    expect(deps.commit).toHaveBeenCalledWith(
+      "set-1",
+      '{"mode":"merge"}',
+      "progress-1",
+      undefined,
+    );
     expect(deps.remove).not.toHaveBeenCalled();
     expect(outcome.kind).toBe("imported");
     if (outcome.kind === "imported") {
       expect(outcome.report.added).toBe(4);
       expect(outcome.state.complete).toBe(true);
       expect(outcome.state.phase).toBe("committed");
+      expect(outcome.state.recordTotal).toBe(6);
     }
     expect(phases).toContain("resolving");
     expect(phases).toContain("staging");

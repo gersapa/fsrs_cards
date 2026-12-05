@@ -55,6 +55,7 @@ import {
   startProgressPolling,
   type FszcProgressState,
 } from "./fszcProgress";
+import { applyProgressSnapshot, withLocalStage } from "./transferProgress";
 import styles from "./TransferPanel.module.css";
 
 interface ExportScreenProps {
@@ -95,15 +96,23 @@ function quotedLabel(format: ExportFormatId): string {
   return `“${formatOption(format).label.toLowerCase()}”`;
 }
 
-function initialProgress(): FszcProgressState {
+function initialProgress(recordTotal: number | null): FszcProgressState {
+  const now = Date.now();
   return {
     partIndex: 0,
     partCount: 1,
     baseProcessed: 0,
-    overallTotal: 0,
+    overallTotal: recordTotal ?? 0,
     snapshot: null,
     cancelling: false,
     failure: null,
+    startedAt: now,
+    endedAt: null,
+    samples: [],
+    lastActivityAt: now,
+    lastKey: null,
+    summary: null,
+    localStage: null,
   };
 }
 
@@ -577,31 +586,30 @@ export function ExportScreen({
     });
     const controller = new AbortController();
     abortRef.current = controller;
-    const progressId = id === "fszc" ? null : importProgressId();
-    setProgress(initialProgress());
-    if (progressId !== null) {
-      progressIdRef.current = progressId;
-      stopPollingRef.current = startProgressPolling(
-        id === "fsz"
-          ? (value) => client.getFszProgress(value)
-          : (value) => client.getFszdProgress(value),
-        progressId,
-        (snapshot) => {
-          setProgress((current) =>
-            current === null
-              ? current
-              : {
-                  ...current,
-                  snapshot,
-                  overallTotal:
-                    snapshot.total > 0
-                      ? snapshot.total
-                      : current.overallTotal,
-                },
-          );
-        },
-      );
-    }
+    const recordTotal =
+      id === "fsz"
+        ? (fsz?.notes ?? null)
+        : id === "fszd"
+          ? deckNotes
+          : (fszc?.records ?? null);
+    const progressId = importProgressId();
+    setProgress(initialProgress(recordTotal));
+    progressIdRef.current = progressId;
+    stopPollingRef.current = startProgressPolling(
+      id === "fsz"
+        ? (value) => client.getFszProgress(value)
+        : id === "fszd"
+          ? (value) => client.getFszdProgress(value)
+          : (value) => client.getFszcExportProgress(value),
+      progressId,
+      (snapshot) => {
+        setProgress((current) =>
+          current === null
+            ? current
+            : applyProgressSnapshot(current, snapshot, Date.now()),
+        );
+      },
+    );
     try {
       let response: Response;
       if (id === "fsz") {
@@ -636,6 +644,7 @@ export function ExportScreen({
             year: options.year.trim(),
             deckPath: options.deckPath.trim() || null,
             includeMedia: options.includeMedia,
+            progressId,
           },
           controller.signal,
         );
@@ -644,6 +653,12 @@ export function ExportScreen({
         response.headers.get("content-disposition"),
         suggestedName,
       );
+      const contentLength = Number(
+        response.headers.get("content-length") ?? "",
+      );
+      const totalBytes = Number.isFinite(contentLength) && contentLength > 0
+        ? contentLength
+        : null;
       const saved = await platform.saveBinaryResponse(
         response,
         name,
@@ -652,15 +667,18 @@ export function ExportScreen({
           setProgress((current) =>
             current === null
               ? current
-              : {
-                  ...current,
-                  snapshot: current.snapshot
-                    ? {
-                        ...current.snapshot,
-                        current: `${bytes} bytes written`,
-                      }
-                    : current.snapshot,
-                },
+              : withLocalStage(
+                  current,
+                  {
+                    id: "save",
+                    label: "Saving archive",
+                    unit: "bytes",
+                    completed: bytes,
+                    total: totalBytes,
+                    ticker: `${bytes} bytes written`,
+                  },
+                  Date.now(),
+                ),
           );
         },
         controller.signal,
@@ -673,6 +691,11 @@ export function ExportScreen({
             : {
                 ...current,
                 cancelling: false,
+                endedAt: Date.now(),
+                summary: {
+                  records: current.snapshot?.overall_processed ?? 0,
+                },
+                localStage: null,
                 snapshot: {
                   phase: "cancelled",
                   processed: current.overallTotal,
@@ -681,6 +704,13 @@ export function ExportScreen({
                   cancelled: true,
                   current: null,
                   message: null,
+                  stage: "save",
+                  stage_index: 4,
+                  stage_count: 4,
+                  unit: "bytes",
+                  overall_processed:
+                    current.snapshot?.overall_processed ?? 0,
+                  overall_unit: "records",
                 },
               },
         );
@@ -697,6 +727,9 @@ export function ExportScreen({
           ? current
           : {
               ...current,
+              endedAt: Date.now(),
+              summary: { records: current.overallTotal },
+              localStage: null,
               snapshot: {
                 phase: "done",
                 processed: current.overallTotal,
@@ -705,6 +738,12 @@ export function ExportScreen({
                 cancelled: false,
                 current: null,
                 message: null,
+                stage: "save",
+                stage_index: 4,
+                stage_count: 4,
+                unit: "bytes",
+                overall_processed: current.overallTotal,
+                overall_unit: "records",
               },
             },
       );
@@ -724,6 +763,11 @@ export function ExportScreen({
             : {
                 ...current,
                 cancelling: false,
+                endedAt: Date.now(),
+                summary: {
+                  records: current.snapshot?.overall_processed ?? 0,
+                },
+                localStage: null,
                 snapshot: {
                   phase: "cancelled",
                   processed: current.overallTotal,
@@ -732,6 +776,13 @@ export function ExportScreen({
                   cancelled: true,
                   current: null,
                   message: null,
+                  stage: "save",
+                  stage_index: 4,
+                  stage_count: 4,
+                  unit: "bytes",
+                  overall_processed:
+                    current.snapshot?.overall_processed ?? 0,
+                  overall_unit: "records",
                 },
               },
         );
@@ -750,6 +801,8 @@ export function ExportScreen({
           : {
               ...current,
               failure: message,
+              endedAt: Date.now(),
+              localStage: null,
               snapshot: current.snapshot
                 ? { ...current.snapshot, phase: "failed" }
                 : current.snapshot,

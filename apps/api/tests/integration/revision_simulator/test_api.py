@@ -43,7 +43,7 @@ def _wait(client: TestClient, job_id: str, timeout: float = 120.0) -> dict[str, 
         response = client.get(f"/v1/revision-simulations/{job_id}")
         assert response.status_code == 200, response.text
         body = response.json()
-        if body["status"] in ("succeeded", "failed"):
+        if body["status"] in ("succeeded", "failed", "cancelled"):
             return body
         time.sleep(0.2)
     raise AssertionError(f"Job {job_id} did not finish within {timeout} seconds")
@@ -131,6 +131,11 @@ def test_create_runs_synthetic_job(client: TestClient) -> None:
     assert job["status"] == "succeeded", job
     assert job["source"] == "synthetic"
     assert job["progress"] == 1.0
+    assert [stage["state"] for stage in job["stages"]] == ["done"]
+    assert job["stage"]["label"] == "regular fsrs"
+    assert job["overall"]["completed_stages"] == 1
+    assert job["overall"]["total_stages"] == 1
+    assert job["cancel_requested"] is False
     result = job["result"]
     assert result["source"] == "synthetic"
     assert result["requested_source"] == "synthetic"
@@ -143,6 +148,27 @@ def test_create_runs_synthetic_job(client: TestClient) -> None:
     assert assumption["applied"] is False
     assert set(result["results"]) == {"regular_fsrs"}
     assert result["snapshot_fingerprint"]
+
+
+def test_cancel_returns_a_terminal_job_unchanged(client: TestClient) -> None:
+    created = client.post(
+        "/v1/revision-simulations",
+        json={
+            "source": "synthetic",
+            "request": _tiny_request(),
+            "workers": 1,
+        },
+    )
+    assert created.status_code == 202, created.text
+    job_id = created.json()["job_id"]
+    finished = _wait(client, job_id)
+
+    response = client.post(f"/v1/revision-simulations/{job_id}/cancel")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["status"] == finished["status"] == "succeeded"
+    assert body["cancel_requested"] is False
 
 
 def test_protected_tier_without_existing_cards_is_skipped(client: TestClient) -> None:

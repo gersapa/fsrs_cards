@@ -84,7 +84,7 @@ from .note_type import (
     parse_note_type_document,
 )
 from .notes import ImportReport, NoteImportOptions
-from .progress import ImportProgressRegistry, ProgressSnapshot
+from .progress import ImportProgressRegistry, ProgressSnapshot, StageTable
 from .reports import ImportReportRegistry, StoredImportReport
 from .schemas import (
     CollectionScope,
@@ -285,6 +285,28 @@ def _require_archive_kind(manifest: Any, expected: str | None) -> None:
         )
 
 
+FSZC_IMPORT_STAGES: StageTable = (
+    ("reading", "records", False),
+    ("media", "media", False),
+    ("notes", "records", True),
+)
+FSZ_IMPORT_STAGES: StageTable = (
+    ("reading", "sections", False),
+    ("media", "media", False),
+    ("notes", "records", True),
+)
+FSZ_EXPORT_STAGES: StageTable = (
+    ("reading", "sections", True),
+    ("media", "media", False),
+    ("writing", "records", False),
+)
+FSZC_EXPORT_STAGES: StageTable = (
+    ("reading", "records", True),
+    ("media", "media", False),
+    ("writing", "records", False),
+)
+
+
 class TransferService:
     def __init__(
         self,
@@ -427,21 +449,42 @@ class TransferService:
         year: str,
         deck_path: str | None,
         include_media: bool,
+        progress_id: str | None = None,
     ) -> ArchiveExportBundle:
         note_ids, deck_ids = self._resolve_csv_scope(user_id, scope)
-        return export_fszc(
-            self._session_factory,
-            user_id,
-            content_service=self._content,
-            media_service=self._media,
-            note_ids=note_ids,
-            deck_ids=deck_ids,
-            qbank_id=qbank_id,
-            year=year,
-            deck_path=deck_path,
-            include_media=include_media,
-            now=self._clock.now_utc(),
+        reporter = (
+            self._progress.begin(
+                user_id, progress_id, stages=FSZC_EXPORT_STAGES
+            )
+            if progress_id is not None
+            else None
         )
+        try:
+            bundle = export_fszc(
+                self._session_factory,
+                user_id,
+                content_service=self._content,
+                media_service=self._media,
+                note_ids=note_ids,
+                deck_ids=deck_ids,
+                qbank_id=qbank_id,
+                year=year,
+                deck_path=deck_path,
+                include_media=include_media,
+                now=self._clock.now_utc(),
+                reporter=reporter,
+            )
+        except ArchiveCancelled:
+            if reporter is not None:
+                reporter.finish()
+            raise
+        except Exception:
+            if reporter is not None:
+                reporter.fail("The export failed.")
+            raise
+        if reporter is not None:
+            reporter.finish()
+        return bundle
 
     def export_fszc_summary(
         self,
@@ -502,7 +545,9 @@ class TransferService:
         progress_id: str | None = None,
     ) -> ArchiveExportBundle:
         reporter = (
-            self._progress.begin(user_id, progress_id)
+            self._progress.begin(
+                user_id, progress_id, stages=FSZ_EXPORT_STAGES
+            )
             if progress_id is not None
             else None
         )
@@ -544,7 +589,9 @@ class TransferService:
         )
         kind = "deck" if isinstance(scope, DeckScope) else "notes"
         reporter = (
-            self._progress.begin(user_id, progress_id)
+            self._progress.begin(
+                user_id, progress_id, stages=FSZ_EXPORT_STAGES
+            )
             if progress_id is not None
             else None
         )
@@ -845,7 +892,9 @@ class TransferService:
         if set_format == "fszc":
             parsed = FszcImportOptionsSchema.model_validate_json(options)
             reporter = (
-                self._progress.begin(user_id, progress_id)
+                self._progress.begin(
+                    user_id, progress_id, stages=FSZC_IMPORT_STAGES
+                )
                 if progress_id is not None
                 else None
             )
@@ -919,7 +968,9 @@ class TransferService:
         note_types_update: str = "newer",
     ) -> tuple[str, ImportReport, dict[str, int]]:
         reporter = (
-            self._progress.begin(user_id, progress_id)
+            self._progress.begin(
+                user_id, progress_id, stages=FSZ_IMPORT_STAGES
+            )
             if progress_id is not None
             else None
         )
@@ -1296,7 +1347,9 @@ class TransferService:
         progress_id: str | None = None,
     ) -> tuple[ImportReport, dict[str, int]]:
         reporter = (
-            self._progress.begin(user_id, progress_id)
+            self._progress.begin(
+                user_id, progress_id, stages=FSZC_IMPORT_STAGES
+            )
             if progress_id is not None
             else None
         )

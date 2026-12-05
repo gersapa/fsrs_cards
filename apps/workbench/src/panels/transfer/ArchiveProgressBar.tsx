@@ -1,9 +1,6 @@
-import {
-  buildProgressView,
-  overallProcessed,
-  type FszcProgressState,
-} from "./fszcProgress";
-import styles from "./TransferPanel.module.css";
+import { StageProgress } from "../../shell/progress/StagedProgress";
+import type { FszcProgressState } from "./fszcProgress";
+import { buildTransferProgressView } from "./transferProgress";
 
 export interface ArchiveProgressBarProps {
   state: FszcProgressState;
@@ -16,61 +13,30 @@ export function ArchiveProgressBar({
   kind,
   onCancel,
 }: ArchiveProgressBarProps) {
-  const view = buildProgressView(state, kind);
-  const processed = overallProcessed(state);
-  const total = Math.max(state.overallTotal, processed);
-  const canCancel = view.tone === "active" && !state.cancelling;
-  const toneClass =
-    view.tone === "success"
-      ? styles.progressSuccess
-      : view.tone === "warning"
-        ? styles.progressWarning
-        : view.tone === "danger"
-          ? styles.progressDanger
-          : styles.progressActive;
+  const view = buildTransferProgressView(state, kind, Date.now());
+  const canCancel =
+    view.completion === null &&
+    view.stage !== null &&
+    !state.cancelling &&
+    (view.overall?.tone ?? view.stage.tone) === "active";
 
   return (
-    <div className={styles.importProgress} data-testid="fsz-progress">
-      <div className={styles.progressTop}>
-        <span className={styles.progressTitle}>{view.title}</span>
-        <span className={styles.progressMeta}>
-          <span>{view.count}</span>
-          {canCancel ? (
-            <button
-              className={styles.progressCancel}
-              data-testid="fsz-cancel"
-              type="button"
-              onClick={onCancel}
-            >
-              {state.cancelling ? "Cancelling…" : "Cancel"}
-            </button>
-          ) : null}
-        </span>
-      </div>
-      <div className={styles.progressRow}>
-        <div
-          className={`${styles.progressTrack}${
-            view.indeterminate ? ` ${styles.progressIndeterminate}` : ""
-          }`}
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={total}
-          aria-valuenow={processed}
-          aria-valuetext={`${view.count}, ${view.percent ?? 0} percent`}
-          data-testid="fsz-progress-bar"
-        >
-          <span
-            className={`${styles.progressFill} ${toneClass}`}
-            style={{ width: view.indeterminate ? "35%" : `${view.percent ?? 0}%` }}
-          />
-        </div>
-        <span className={styles.progressPercent}>
-          {view.indeterminate ? "" : `${view.percent ?? 0}%`}
-        </span>
-      </div>
-      {view.ticker ? (
-        <p className={styles.progressTicker}>{view.ticker}</p>
-      ) : null}
-    </div>
+    <StageProgress
+      view={view}
+      cancel={
+        canCancel
+          ? {
+              label: "Cancel",
+              pendingLabel: "Cancelling…",
+              pending: state.cancelling,
+              onCancel,
+              testId: "fsz-cancel",
+            }
+          : null
+      }
+      testId="fsz-progress"
+      overallTestId="fsz-progress-overall"
+      stageTestId="fsz-progress-bar"
+    />
   );
 }

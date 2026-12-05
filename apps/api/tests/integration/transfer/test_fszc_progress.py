@@ -38,7 +38,13 @@ class RecordingReporter:
     ) -> None:
         self.phases.append((name, processed or 0, total or 0))
 
-    def advance(self, processed: int, current: str | None = None) -> None:
+    def advance(
+        self,
+        processed: int,
+        current: str | None = None,
+        *,
+        overall: int | None = None,
+    ) -> None:
         self.advances.append((processed, current))
         if (
             self._cancel_after is not None
@@ -83,6 +89,12 @@ def test_import_reports_a_done_snapshot(client: TestClient) -> None:
     assert body["total"] == 3
     assert body["done"] is True
     assert body["cancelled"] is False
+    assert body["stage"] == "notes"
+    assert body["stage_index"] == 3
+    assert body["stage_count"] == 3
+    assert body["unit"] == "records"
+    assert body["overall_processed"] == 3
+    assert body["overall_unit"] == "records"
 
 
 def test_unknown_progress_ids_are_not_found(client: TestClient) -> None:

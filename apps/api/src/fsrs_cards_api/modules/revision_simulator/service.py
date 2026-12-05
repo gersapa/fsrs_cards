@@ -52,6 +52,10 @@ from .schemas import (
     RevisionSimulationDefaultsOut,
     RevisionSimulationErrorOut,
     RevisionSimulationJobOut,
+    RevisionSimulationOverallOut,
+    RevisionSimulationStageOut,
+    RevisionSimulationStageProgressOut,
+    StageState,
 )
 
 logger = logging.getLogger(__name__)
@@ -158,6 +162,30 @@ class RevisionSimulationService:
         with self._lock:
             job = self._owned_job(user_id, job_id)
             self._prune()
+            return self._out(job)
+
+    def cancel(
+        self, user_id: UserId, job_id: str
+    ) -> RevisionSimulationJobOut:
+        """Request cancellation; a terminal job is returned unchanged.
+
+        The worker has no cooperative stop signal, so this marks the job
+        cancelled before terminating the process. ``_read`` then sees an
+        inactive job and cannot overwrite the status with a failure.
+        """
+        with self._lock:
+            job = self._owned_job(user_id, job_id)
+            if job.is_active:
+                job.cancel_requested = True
+                job.status = "cancelled"
+                job.phase = "Cancelled"
+                job.message = "Simulation cancelled"
+                job.updated_at = self._clock.now_utc()
+                if job.finished_monotonic is None:
+                    job.finished_monotonic = time.monotonic()
+                process = job.process
+                if process is not None:
+                    _terminate(process)
             return self._out(job)
 
     def defaults(self, user_id: UserId) -> RevisionSimulationDefaultsOut:
@@ -293,15 +321,54 @@ class RevisionSimulationService:
     def _apply(self, job: RevisionSimulationJob, message: object) -> None:
         if not isinstance(message, dict):
             return
+        if not job.is_active:
+            return
         kind = message.get("type")
+        if kind == "stage_plan":
+            stages = message.get("stages")
+            if not isinstance(stages, list) or job.stage_plan:
+                return
+            plan: list[dict[str, Any]] = [
+                dict(item) for item in stages if isinstance(item, dict)
+            ]
+            if not plan:
+                return
+            job.stage_plan = plan
+            job.stage_count = len(plan)
+            job.mode = str(message.get("mode", job.mode))
+            job.weight_source = str(
+                message.get("weight_source", job.weight_source)
+            )
+            job.updated_at = self._clock.now_utc()
+            return
         if kind == "progress":
-            job.phase = str(message.get("phase", job.phase))
+            phase = str(message.get("phase", job.phase))
+            job.phase = phase
             if type(message.get("completed")) is int:
                 job.completed = cast(int, message["completed"])
             if type(message.get("total")) is int:
                 job.total = cast(int, message["total"])
-            if isinstance(message.get("message"), str):
-                job.message = cast(str, message["message"])
+            if isinstance(message.get("unit"), str):
+                job.unit = cast(str, message["unit"])
+            if type(message.get("current_done")) is int:
+                job.current_done = cast(int, message["current_done"])
+            if type(message.get("current_total")) is int:
+                job.current_total = cast(int, message["current_total"])
+            stage = message.get("stage")
+            if isinstance(stage, dict):
+                if isinstance(stage.get("id"), str):
+                    job.stage_id = cast(str, stage["id"])
+                if isinstance(stage.get("label"), str):
+                    job.stage_label = cast(str, stage["label"])
+                if type(stage.get("index")) is int:
+                    job.stage_index = cast(int, stage["index"])
+                if type(stage.get("count")) is int:
+                    job.stage_count = cast(int, stage["count"])
+            job.message = (
+                cast(str, message["message"])
+                if isinstance(message.get("message"), str)
+                else phase
+            )
             job.updated_at = self._clock.now_utc()
             return
         if kind == "result":
@@ -310,6 +377,7 @@ class RevisionSimulationService:
                 job.result = cast(dict[str, Any], payload)
                 job.status = "succeeded"
                 job.phase = "Complete"
+                job.stage_index = job.stage_count
                 job.total = max(job.total, 1)
                 job.completed = job.total
                 job.message = "Simulation complete"
@@ -323,6 +391,8 @@ class RevisionSimulationService:
             )
 
     def _fail(self, job: RevisionSimulationJob, code: str, message: str) -> None:
+        if not job.is_active:
+            return
         job.status = "failed"
         job.phase = "Failed"
         job.error_code = code
@@ -330,7 +400,8 @@ class RevisionSimulationService:
         job.updated_at = self._clock.now_utc()
 
     def _finish(self, job: RevisionSimulationJob) -> None:
-        job.finished_monotonic = time.monotonic()
+        if job.finished_monotonic is None:
+            job.finished_monotonic = time.monotonic()
         process = job.process
         if process is not None:
             _terminate(process)
@@ -362,6 +433,20 @@ class RevisionSimulationService:
         while len(self._jobs) > MAX_RETAINED_JOBS and finished:
             self._jobs.pop(finished.pop(0).job_id, None)
 
+    @staticmethod
+    def _stage_state(job: RevisionSimulationJob, index: int) -> StageState:
+        if job.status == "succeeded":
+            return "done"
+        if index < job.stage_index:
+            return "done"
+        if index == job.stage_index:
+            if job.status == "failed":
+                return "error"
+            if job.status == "cancelled":
+                return "cancelled"
+            return "active"
+        return "pending"
+
     def _out(self, job: RevisionSimulationJob) -> RevisionSimulationJobOut:
         error = None
         if job.error_code is not None:
@@ -369,18 +454,86 @@ class RevisionSimulationService:
                 code=job.error_code,
                 message=job.error_message or "The simulation failed.",
             )
+        stage_progress = (job.completed / job.total) if job.total else None
+        stages: list[RevisionSimulationStageOut] = []
+        for item in job.stage_plan:
+            raw_index = item.get("index")
+            if type(raw_index) is not int:
+                continue
+            index = raw_index
+            state = self._stage_state(job, index)
+            weight = item.get("weight")
+            progress = (
+                1.0
+                if state == "done"
+                else stage_progress
+                if state in ("active", "error", "cancelled")
+                and index == job.stage_index
+                else None
+            )
+            stages.append(
+                RevisionSimulationStageOut(
+                    id=str(item.get("id", f"stage:{index}")),
+                    label=str(item.get("label", f"Stage {index}")),
+                    index=index,
+                    count=job.stage_count,
+                    state=state,
+                    weight=(
+                        float(weight)
+                        if isinstance(weight, (int, float))
+                        and not isinstance(weight, bool)
+                        else None
+                    ),
+                    progress=progress,
+                )
+            )
+        active_stage = next(
+            (stage for stage in stages if stage.index == job.stage_index),
+            None,
+        )
+        stage = RevisionSimulationStageProgressOut(
+            id=job.stage_id
+            or (active_stage.id if active_stage is not None else "prepare"),
+            label=job.stage_label
+            or (active_stage.label if active_stage is not None else "Preparing"),
+            detail=job.phase,
+            index=job.stage_index,
+            count=job.stage_count,
+            unit=job.unit,
+            completed=job.completed,
+            total=job.total,
+            progress=stage_progress,
+            current_done=job.current_done,
+            current_total=job.current_total,
+        )
+        overall: RevisionSimulationOverallOut | None = None
+        if job.stage_count > 0:
+            completed_stages = (
+                job.stage_count
+                if job.status == "succeeded"
+                else max(0, job.stage_index - 1)
+            )
+            overall = RevisionSimulationOverallOut(
+                completed_stages=completed_stages,
+                total_stages=job.stage_count,
+                progress=completed_stages / job.stage_count,
+            )
         return RevisionSimulationJobOut(
             job_id=job.job_id,
             status=job.status,
             phase=job.phase,
             completed=job.completed,
             total=job.total,
-            progress=(job.completed / job.total) if job.total else None,
+            progress=stage_progress,
             message=job.message,
             workers=job.workers,
             source=job.source,
             created_at=job.created_at,
             updated_at=job.updated_at,
+            stages=stages,
+            stage=stage,
+            overall=overall,
+            cancel_requested=job.cancel_requested,
             result=job.result,
             error=error,
         )

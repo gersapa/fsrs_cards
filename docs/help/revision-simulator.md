@@ -162,6 +162,21 @@ in memory, and results you want to keep should be exported.
 - Profile runs use the whole library. A deck-subtree picker and a settings UI for editing
   the shipped defaults are later slices.
 
+## Progress and cancel
+
+While a run is active the pane shows a segmented bar with one segment per forward strategy,
+then a detailed bar for the current stage. Segments are sized by planned work when every
+strategy's workload is known before the run; otherwise they share the width equally. The
+overall bar counts strategies, not work units, so it stays honest even when strategies take
+very different amounts of time. The detailed bar shows the stage label, its unit (work units,
+cards, policies, or candidates), throughput, and a rough remaining time. If no progress
+arrives for 15 seconds the pane says it is still working.
+
+**Cancel simulation** stops the worker process and marks the run cancelled; a cancelled run
+is not a result and is not restored as one. Backward searches run as a single stage, so only
+the detailed bar appears. A finished run is replaced by a summary with the strategy count and
+elapsed time.
+
 ## Current status
 
 The Revision Scheduler window is a placeholder. It does not read your library or save a

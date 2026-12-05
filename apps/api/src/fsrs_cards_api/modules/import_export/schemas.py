@@ -320,7 +320,7 @@ class FszcImportOptionsSchema(BaseModel):
 
 class FszcProgressOut(BaseModel):
     phase: Literal[
-        "reading", "media", "notes", "done", "cancelled", "failed"
+        "reading", "media", "notes", "writing", "done", "cancelled", "failed"
     ]
     processed: int = 0
     total: int = 0
@@ -328,6 +328,12 @@ class FszcProgressOut(BaseModel):
     done: bool = False
     cancelled: bool = False
     message: str | None = None
+    stage: str | None = None
+    stage_index: int = 0
+    stage_count: int = 0
+    unit: str | None = None
+    overall_processed: int = 0
+    overall_unit: Literal["records"] = "records"
 
 
 class ImportIssueOut(BaseModel):
@@ -408,6 +414,7 @@ class FszcExportRequest(BaseModel):
     year: str = Field(pattern=r"^\d{4}$")
     deck_path: str | None = Field(default=None, max_length=1000)
     include_media: bool = True
+    progress_id: str | None = Field(default=None, max_length=64)
 
 
 class FszcExportSummaryOut(BaseModel):

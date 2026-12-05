@@ -89,4 +89,14 @@ def get(
     return service.get(user, job_id)
 
 
+@router.post("/{job_id}/cancel", response_model=RevisionSimulationJobOut)
+def cancel(
+    job_id: str,
+    user: CurrentUserDep,
+    service: ServiceDep,
+) -> RevisionSimulationJobOut:
+    """Cancel a running job; a terminal job is returned unchanged."""
+    return service.cancel(user, job_id)
+
+
 __all__ = ["router"]

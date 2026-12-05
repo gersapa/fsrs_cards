@@ -116,7 +116,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | FSRS Stats | fsrs4anki-helper's report for one preset or the whole collection: Today and true-retention tables, studied cards/review time/knowledge rate, Steps Stats delay/retention quartiles by first rating, fitted stability, editable desired retention, recommended learning/relearning steps, warning, and interpretation | implemented |
 | Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
-| Exam | Rail activity with two windows. **Revision Simulator** runs read-only forward and backward plans on either the real profile or the shipped synthetic collection, with a global source switch, one shared **Study before revision starts** choice, a 0–2 follow-up scoring depth for adaptive strategies, all five backward goals, Card Comparison, progress, import/export, and one saved default per data source with Reset/Clear (ADRs 0225, 0226, 0232, 0233, and 0237). **Revision Scheduler** remains a shell-only placeholder | implemented (Scheduler shell only) |
+| Exam | Rail activity with two windows. **Revision Simulator** runs read-only forward and backward plans on either the real profile or the shipped synthetic collection, with a global source switch, one shared **Study before revision starts** choice, a 0–2 follow-up scoring depth for adaptive strategies, all five backward goals, Card Comparison, segmented progress and cancel, import/export, and one saved default per data source with Reset/Clear (ADRs 0225, 0226, 0232, 0233, and 0237). **Revision Scheduler** remains a shell-only placeholder | implemented (Scheduler shell only) |
 | Settings | category navigation, color themes, study days, presets, daily limits, importance labels, randomization defaults, capture shortcuts, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Media Library tag-suggestion controls, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
 | Import / Export | One file-first Import surface for auto-detected Tab/Pipe-delimited text, collection `.fsz`, deck `.fszd`, split sets, and UWorld `.fszc` v2, with preflight, destination, options, shared positional mapping, comma tag lists with quoting, source fill, staged atomic set import, progress/cancel, and a unified New/Updated/Skipped/Failed report with full-log download and Show in Browser; one five-format Export surface (`.fsz`, `.fszd`, notes table, cards table, `.fszc`) with a shared scope, format-specific options, live summary, save/progress/cancel, and a result banner | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
@@ -1989,9 +1989,14 @@ Archives (`.fsz`, `.fszd`) show a preflight summary and note samples, then Auto,
 Merge plus notes/note-type update conditions, safe note-type copy, the Restore-only
 learning-progress toggle, and tag options. UWorld containers show the embedded note type,
 note-type mode, deck path, source, and shared note options. A split set is detected from
-`part01`; `setImport.ts` stages every part, validates the set block, and commits once.
-Progress and cancellation reuse `fszcProgress.ts` and `ArchiveProgressBar`, including part
-counts for sets.
+`part01`; `setImport.ts` stages every part, validates the set block, and commits once, with
+the commit polling a progress id. Progress and cancellation share the shell
+`shell/progress/StagedProgress` component. Its model (`stageProgress.ts`) is pure and its
+view is built by `transferProgress.ts`: a segmented overall bar across Upload, Read, Media,
+and Records (Stage parts plus the import stages for a split set) over a detailed
+current-stage bar with count, ticker, throughput, ETA, and stall text. The overall measure is
+imported records; media and section counts stay in their own stage. A finished run is
+replaced by a completion summary.
 
 `ImportResult` renders the unified New / Updated / Skipped / Failed report: exact counts, up
 to 200 detail rows per group, the format/mode/media/source summary, a full-log download from
@@ -2011,7 +2016,9 @@ only when the live summary resolves the scope to one Multiple Choice note type.
 Live summaries come from `/v1/export/fsz/summary`, `/v1/export/notes-table/summary`,
 `/v1/export/cards-table/summary`, and `/v1/export/fszc/summary`. Saving uses
 `platform.saveBinaryResponse` for archives and containers and `platform.saveTextFile` for
-tables. Archives and containers use a progress id and Cancel; a cancelled save is reported
+tables. Archives and containers use a progress id and Cancel. `.fsz` and `.fszd` report
+reading, media, and writing; `.fszc` also reports record reading, media, and container build
+progress, and its save stage follows the bytes written. A cancelled save is reported
 without leaving a partial file. The result banner reports the saved path, counts, **Show in
 folder** when the platform provides a path, and **Export again**.
 

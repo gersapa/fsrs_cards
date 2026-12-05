@@ -19,11 +19,17 @@ import {
 } from "../../../transfer/transferPreferences";
 import { usePlatform, useServices } from "../../../shell/PanelServicesContext";
 import { ArchiveProgressBar } from "../ArchiveProgressBar";
+import { StageProgress } from "../../../shell/progress/StagedProgress";
 import {
   importProgressId,
   startProgressPolling,
   type FszcProgressState,
 } from "../fszcProgress";
+import {
+  applyProgressSnapshot,
+  buildTransferProgressView,
+  SET_IMPORT_STAGES,
+} from "../transferProgress";
 import {
   loadTransferBehavior,
   writeTransferBehavior,
@@ -104,10 +110,13 @@ function doneProgress(
     total,
     report.added + report.updated + report.unchanged + report.ignored,
   );
+  const now = Date.now();
   return {
     ...state,
     cancelling: false,
     overallTotal: processed,
+    endedAt: now,
+    summary: { records: processed },
     snapshot: {
       phase: report.cancelled ? "cancelled" : "done",
       processed,
@@ -116,6 +125,12 @@ function doneProgress(
       cancelled: report.cancelled,
       current: null,
       message: null,
+      stage: report.cancelled ? null : "notes",
+      stage_index: 0,
+      stage_count: 0,
+      unit: null,
+      overall_processed: processed,
+      overall_unit: "records",
     },
   };
 }
@@ -182,6 +197,7 @@ export function ImportScreen({
   const uworldDeckTouched = useRef(false);
   const sourceTouched = useRef(false);
   const progressIdRef = useRef<string | null>(null);
+  const setProgressStartedRef = useRef(false);
   const stopPollingRef = useRef<(() => void) | null>(null);
   const setAbortRef = useRef<AbortController | null>(null);
   const setIdRef = useRef<string | null>(null);
@@ -574,6 +590,13 @@ export function ImportScreen({
       snapshot: null,
       cancelling: false,
       failure: null,
+      startedAt: Date.now(),
+      endedAt: null,
+      samples: [],
+      lastActivityAt: Date.now(),
+      lastKey: null,
+      summary: null,
+      localStage: null,
     });
     const fetchProgress =
       snapshot.format === "fsz"
@@ -586,12 +609,7 @@ export function ImportScreen({
         setProgress((current) =>
           current === null
             ? current
-            : {
-                ...current,
-                snapshot: next,
-                overallTotal:
-                  next.total > 0 ? next.total : current.overallTotal,
-              },
+            : applyProgressSnapshot(current, next, Date.now()),
         );
       },
     );
@@ -644,6 +662,13 @@ export function ImportScreen({
       snapshot: null,
       cancelling: false,
       failure: null,
+      startedAt: Date.now(),
+      endedAt: null,
+      samples: [],
+      lastActivityAt: Date.now(),
+      lastKey: null,
+      summary: null,
+      localStage: null,
     });
     stopPollingRef.current = startProgressPolling(
       (id) => client.getFszcProgress(id),
@@ -652,12 +677,7 @@ export function ImportScreen({
         setProgress((current) =>
           current === null
             ? current
-            : {
-                ...current,
-                snapshot: next,
-                overallTotal:
-                  next.total > 0 ? next.total : current.overallTotal,
-              },
+            : applyProgressSnapshot(current, next, Date.now()),
         );
       },
     );
@@ -736,11 +756,21 @@ export function ImportScreen({
     setAbortRef.current = controller;
     setSetCancelling(false);
     setSetState({ ...EMPTY_SET_IMPORT_STATE });
+    setProgressStartedRef.current = false;
+    const progressId = importProgressId();
+    progressIdRef.current = progressId;
+    const startedAt = Date.now();
     const outcome = await runSetImport(
       {
         begin: (parent) => client.beginImportSet(parent),
         addPart: (setId, part) => client.addImportSetPart(setId, part),
-        commit: (setId, encoded) => client.commitImportSet(setId, encoded),
+        commit: (setId, encoded, commitProgressId, commitSignal) =>
+          client.commitImportSet(
+            setId,
+            encoded,
+            commitProgressId,
+            commitSignal,
+          ),
         remove: (setId) => client.deleteImportSet(setId),
         resolve: (parent, expected) =>
           platform.resolveArchiveSet(parent, expected),
@@ -749,19 +779,64 @@ export function ImportScreen({
         parent: file,
         options: setOptions,
         signal: controller.signal,
+        progressId,
         onState: (next) => {
           setIdRef.current = next.setId;
           setSetState(next);
+          if (
+            next.phase === "committing" &&
+            !setProgressStartedRef.current
+          ) {
+            setProgressStartedRef.current = true;
+            setProgress({
+              partIndex: next.staged.length,
+              partCount: next.partCount,
+              baseProcessed: 0,
+              overallTotal: next.recordTotal,
+              snapshot: null,
+              cancelling: false,
+              failure: null,
+              startedAt,
+              endedAt: null,
+              samples: [],
+              lastActivityAt: Date.now(),
+              lastKey: null,
+              summary: null,
+              localStage: null,
+            });
+            const fetchProgress =
+              format === "fszc"
+                ? (id: string) => client.getFszcProgress(id)
+                : format === "fszd"
+                  ? (id: string) => client.getFszdImportProgress(id)
+                  : (id: string) => client.getFszImportProgress(id);
+            stopPollingRef.current = startProgressPolling(
+              fetchProgress,
+              progressId,
+              (snapshot) => {
+                setProgress((current) =>
+                  current === null
+                    ? current
+                    : applyProgressSnapshot(current, snapshot, Date.now()),
+                );
+              },
+            );
+          }
         },
       },
     );
     setSetState(outcome.state);
     setIdRef.current = null;
     if (outcome.kind === "imported") {
+      setProgress((current) =>
+        doneProgress(current, outcome.report, outcome.state.recordTotal),
+      );
       announce(outcome.report);
     } else if (outcome.kind === "cancelled") {
+      setProgress(null);
       setNotice("Import cancelled. No changes were made.");
     } else {
+      setProgress(null);
       throw outcome.error;
     }
   }
@@ -836,6 +911,21 @@ export function ImportScreen({
     if (detection.isSet) {
       setSetCancelling(true);
       setAbortRef.current?.abort();
+      const progressId = progressIdRef.current;
+      const format = setState?.format;
+      if (progressId && format) {
+        try {
+          if (format === "fszc") {
+            await client.cancelFszcProgress(progressId);
+          } else if (format === "fszd") {
+            await client.cancelFszdImport(progressId);
+          } else {
+            await client.cancelFszImport(progressId);
+          }
+        } catch {
+          // The request may already have finished; its result is final.
+        }
+      }
       return;
     }
     setProgress((current) =>
@@ -891,12 +981,33 @@ export function ImportScreen({
         : null,
   });
 
-  const setPercent =
-    setState && setState.partCount > 0
-      ? Math.round(
-          (setState.staged.length / setState.partCount) * 100,
-        )
-      : 0;
+  const setProgressState: FszcProgressState | null =
+    setState === null
+      ? null
+      : {
+          partIndex: setState.staged.length,
+          partCount: setState.partCount,
+          baseProcessed: 0,
+          overallTotal: setState.recordTotal,
+          snapshot: null,
+          cancelling: setCancelling,
+          failure: null,
+          startedAt: null,
+          endedAt: null,
+          samples: [],
+          lastActivityAt: null,
+          lastKey: null,
+          summary: null,
+          localStage: {
+            id: "parts",
+            label: "Staging parts",
+            unit: "parts",
+            completed: setState.staged.length,
+            total: setState.partCount,
+            ticker: null,
+          },
+        };
+  const setViewState = progress ?? setProgressState;
 
   return (
     <div
@@ -994,36 +1105,32 @@ export function ImportScreen({
                     : "part01 selected"}
                 </span>
               </div>
-              <div className={styles.progressRow}>
-                <div
-                  className={styles.progressTrack}
-                  role="progressbar"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={setPercent}
-                  aria-valuetext={`${setPercent} percent`}
-                  data-testid="set-progress-bar"
-                >
-                  <span
-                    className={`${styles.progressFill} ${styles.progressActive}`}
-                    style={{ width: `${setPercent}%` }}
-                  />
-                </div>
-                <span className={styles.progressPercent}>{setPercent}%</span>
-              </div>
+              {setViewState ? (
+                <StageProgress
+                  view={buildTransferProgressView(
+                    setViewState,
+                    "import",
+                    Date.now(),
+                    { stages: SET_IMPORT_STAGES },
+                  )}
+                  cancel={
+                    busy && setState?.phase !== "committing"
+                      ? {
+                          label: "Cancel set import",
+                          pendingLabel: "Cancelling…",
+                          pending: setCancelling,
+                          onCancel: () => void cancelImport(),
+                          testId: "set-cancel",
+                        }
+                      : null
+                  }
+                  testId="set-progress"
+                  overallTestId="set-progress-overall"
+                  stageTestId="set-progress-bar"
+                />
+              ) : null}
               {setState ? (
                 <p className={styles.hint}>{setStagedLabel(setState.staged, setState.missing)}</p>
-              ) : null}
-              {busy && detection.isSet ? (
-                <button
-                  className={styles.ghost}
-                  type="button"
-                  data-testid="set-cancel"
-                  onClick={() => void cancelImport()}
-                  disabled={setCancelling || setState?.phase === "committing"}
-                >
-                  {setCancelling ? "Cancelling…" : "Cancel set import"}
-                </button>
               ) : null}
             </section>
           ) : null}
@@ -1038,7 +1145,7 @@ export function ImportScreen({
           file ? `Ready to import ${detection.label}` : "Choose a file to begin."
         }
         progress={
-          progress ? (
+          progress && !detection.isSet ? (
             <ArchiveProgressBar
               state={progress}
               kind="import"

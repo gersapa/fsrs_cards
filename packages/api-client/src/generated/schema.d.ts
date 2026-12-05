@@ -1201,6 +1201,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/export/fszc/progress/{progress_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Fszc Progress */
+        get: operations["export_fszc_progress_v1_export_fszc_progress__progress_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/export/fszc/progress/{progress_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Fszc Export */
+        post: operations["cancel_fszc_export_v1_export_fszc_progress__progress_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/export/fszc/summary": {
         parameters: {
             query?: never;
@@ -3250,6 +3284,26 @@ export interface paths {
         get: operations["get_v1_revision_simulations__job_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/revision-simulations/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel
+         * @description Cancel a running job; a terminal job is returned unchanged.
+         */
+        post: operations["cancel_v1_revision_simulations__job_id__cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5611,6 +5665,8 @@ export interface components {
              * @default true
              */
             include_media: boolean;
+            /** Progress Id */
+            progress_id?: string | null;
             /** Qbank Id */
             qbank_id: string;
             /** Scope */
@@ -5727,20 +5783,45 @@ export interface components {
             /** Message */
             message?: string | null;
             /**
+             * Overall Processed
+             * @default 0
+             */
+            overall_processed: number;
+            /**
+             * Overall Unit
+             * @default records
+             * @constant
+             */
+            overall_unit: "records";
+            /**
              * Phase
              * @enum {string}
              */
-            phase: "reading" | "media" | "notes" | "done" | "cancelled" | "failed";
+            phase: "reading" | "media" | "notes" | "writing" | "done" | "cancelled" | "failed";
             /**
              * Processed
              * @default 0
              */
             processed: number;
+            /** Stage */
+            stage?: string | null;
+            /**
+             * Stage Count
+             * @default 0
+             */
+            stage_count: number;
+            /**
+             * Stage Index
+             * @default 0
+             */
+            stage_index: number;
             /**
              * Total
              * @default 0
              */
             total: number;
+            /** Unit */
+            unit?: string | null;
         };
         /** FszcRecordIssueOut */
         FszcRecordIssueOut: {
@@ -8806,6 +8887,11 @@ export interface components {
         };
         /** RevisionSimulationJobOut */
         RevisionSimulationJobOut: {
+            /**
+             * Cancel Requested
+             * @default false
+             */
+            cancel_requested: boolean;
             /** Completed */
             completed: number;
             /**
@@ -8818,6 +8904,7 @@ export interface components {
             job_id: string;
             /** Message */
             message: string;
+            overall?: components["schemas"]["RevisionSimulationOverallOut"] | null;
             /** Phase */
             phase: string;
             /** Progress */
@@ -8828,11 +8915,14 @@ export interface components {
             } | null;
             /** Source */
             source: string;
+            stage?: components["schemas"]["RevisionSimulationStageProgressOut"] | null;
+            /** Stages */
+            stages?: components["schemas"]["RevisionSimulationStageOut"][];
             /**
              * Status
              * @enum {string}
              */
-            status: "queued" | "running" | "succeeded" | "failed";
+            status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
             /** Total */
             total: number;
             /**
@@ -8842,6 +8932,27 @@ export interface components {
             updated_at: string;
             /** Workers */
             workers: number;
+        };
+        /** RevisionSimulationOverallOut */
+        RevisionSimulationOverallOut: {
+            /**
+             * Completed Stages
+             * @default 0
+             */
+            completed_stages: number;
+            /** Progress */
+            progress?: number | null;
+            /**
+             * Total Stages
+             * @default 0
+             */
+            total_stages: number;
+            /**
+             * Unit
+             * @default stages
+             * @constant
+             */
+            unit: "stages";
         };
         /** RevisionSimulationSavedOut */
         RevisionSimulationSavedOut: {
@@ -8856,6 +8967,69 @@ export interface components {
             configured: boolean;
             /** Updated At */
             updated_at: string | null;
+        };
+        /** RevisionSimulationStageOut */
+        RevisionSimulationStageOut: {
+            /** Count */
+            count: number;
+            /** Id */
+            id: string;
+            /** Index */
+            index: number;
+            /** Label */
+            label: string;
+            /** Progress */
+            progress?: number | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "pending" | "active" | "done" | "error" | "cancelled";
+            /** Weight */
+            weight?: number | null;
+        };
+        /** RevisionSimulationStageProgressOut */
+        RevisionSimulationStageProgressOut: {
+            /**
+             * Completed
+             * @default 0
+             */
+            completed: number;
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /**
+             * Current Done
+             * @default 0
+             */
+            current_done: number;
+            /**
+             * Current Total
+             * @default 0
+             */
+            current_total: number;
+            /** Detail */
+            detail?: string | null;
+            /** Id */
+            id?: string | null;
+            /**
+             * Index
+             * @default 0
+             */
+            index: number;
+            /** Label */
+            label?: string | null;
+            /** Progress */
+            progress?: number | null;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /** Unit */
+            unit?: string | null;
         };
         /**
          * RsdScopeSchema
@@ -12466,6 +12640,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_fszc_progress_v1_export_fszc_progress__progress_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import progress id */
+                progress_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszcProgressOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_fszc_export_v1_export_fszc_progress__progress_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import progress id */
+                progress_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszcProgressOut"];
                 };
             };
             /** @description Validation Error */
@@ -16887,6 +17125,37 @@ export interface operations {
         };
     };
     get_v1_revision_simulations__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionSimulationJobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_v1_revision_simulations__job_id__cancel_post: {
         parameters: {
             query?: never;
             header?: never;

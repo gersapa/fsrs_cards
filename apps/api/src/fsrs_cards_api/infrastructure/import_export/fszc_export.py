@@ -36,12 +36,16 @@ from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.import_export.archive_export import (
     ArchiveExportBundle,
 )
-from fsrs_cards_api.modules.import_export.errors import ExportScopeError
+from fsrs_cards_api.modules.import_export.errors import (
+    ArchiveCancelled,
+    ExportScopeError,
+)
 from fsrs_cards_api.modules.import_export.fszc import (
     FSZC_FORMAT,
     FSZC_FORMAT_VERSION,
 )
 from fsrs_cards_api.modules.import_export.note_type import note_type_document
+from fsrs_cards_api.modules.import_export.progress import ProgressReporter
 from fsrs_cards_api.modules.media.service import MediaService
 from fsrs_cards_api.shared.media_references import MEDIA_REF_PATTERN
 
@@ -90,6 +94,11 @@ def _tags_for(
     return result
 
 
+def _check_cancel(reporter: ProgressReporter | None) -> None:
+    if reporter is not None and reporter.cancelled:
+        raise ArchiveCancelled()
+
+
 def export_fszc(
     session_factory: sessionmaker[Session],
     user_id: UserId,
@@ -103,6 +112,7 @@ def export_fszc(
     deck_path: str | None,
     include_media: bool,
     now: datetime,
+    reporter: ProgressReporter | None = None,
 ) -> ArchiveExportBundle:
     with session_factory() as session:
         conditions = [
@@ -167,7 +177,10 @@ def export_fszc(
     records: list[dict[str, Any]] = []
     used_assets: dict[UUID, str] = {}
     missing_question_ids: list[tuple[str, str]] = []
-    for row in rows:
+    if reporter is not None:
+        reporter.phase("reading", total=len(rows), processed=0)
+    for index, row in enumerate(rows, start=1):
+        _check_cancel(reporter)
         fields_envelope = row["fields"] or {}
         values = (
             fields_envelope.get("values")
@@ -183,6 +196,8 @@ def export_fszc(
                 str(fields.get("front") or "").split()
             )[:80]
             missing_question_ids.append((str(row["guid"]), front))
+            if reporter is not None:
+                reporter.advance(index, current=str(row["guid"]))
             continue
         if spec is not None:
             for name in spec.fields:
@@ -252,6 +267,8 @@ def export_fszc(
         if card_id is not None and retention.get(card_id) is not None:
             record["retention"] = float(retention[card_id])
         records.append(record)
+        if reporter is not None:
+            reporter.advance(index, current=str(row["guid"]))
 
     if missing_question_ids:
         preview = "; ".join(
@@ -265,6 +282,10 @@ def export_fszc(
             f"Fix these notes first: {preview}{suffix}."
         )
 
+    if reporter is not None:
+        reporter.phase(
+            "media", total=len(media_ids), processed=len(media_ids)
+        )
     note_type_payload = note_type_document(
         note_type, exported_at=now
     ).model_dump(mode="json")
@@ -299,20 +320,35 @@ def export_fszc(
             compression=zipfile.ZIP_DEFLATED,
             allowZip64=True,
         ) as archive:
+            written = 0
+            total_entries = 2 + len(records) + len(media_ids)
+            if reporter is not None:
+                reporter.phase("writing", total=total_entries, processed=0)
+
+            def advance(name: str) -> None:
+                nonlocal written
+                written += 1
+                if reporter is not None:
+                    reporter.advance(written, current=name)
+
             def write_json(name: str, payload: Any) -> None:
+                _check_cancel(reporter)
                 archive.writestr(
                     name,
                     json.dumps(
                         payload, ensure_ascii=False, indent=2, sort_keys=True
                     ).encode("utf-8"),
                 )
+                advance(name)
 
             write_json("manifest.json", manifest)
             write_json("note_type.json", note_type_payload)
             for index, record in enumerate(records, start=1):
                 write_json(f"records/{index:04d}.json", record)
             for asset_path, data, _mime in media_ids.values():
+                _check_cancel(reporter)
                 archive.writestr(asset_path, data)
+                advance(asset_path)
         size = temp.tell()
         temp.seek(0)
     except BaseException:

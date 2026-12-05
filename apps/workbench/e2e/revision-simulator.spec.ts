@@ -24,7 +24,9 @@ test("Revision Simulator runs a small synthetic scenario", async ({ page }) => {
   }
   await panel.getByRole("button", { name: "Run simulation" }).click();
 
-  await expect(panel.getByRole("status").filter({ hasText: "Simulation complete." })).toBeVisible({
+  await expect(
+    panel.getByTestId("simulator-progress"),
+  ).toContainText("Simulation complete", {
     timeout: 180_000,
   });
   await expect(panel.getByRole("heading", { name: "Exam-day forecast" })).toBeVisible();

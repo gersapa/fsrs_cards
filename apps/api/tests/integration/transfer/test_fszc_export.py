@@ -262,3 +262,33 @@ def test_export_summary_reports_records_type_and_media(
         "note_type": "Uworld Export",
         "media_count": 1,
     }
+
+
+def test_export_reports_stage_and_record_progress(
+    content: ContentService,
+    user,
+    transfer: TransferService,
+) -> None:
+    key = _qbank_type(content, user)
+    deck = content.list_decks(user)[0]
+    _note(content, user, deck.id, key)
+    progress_id = "33333333-2222-4333-8444-555555555555"
+
+    bundle = transfer.export_fszc(
+        user,
+        scope=CollectionScope(kind="collection"),
+        qbank_id="uworld_step1",
+        year="2026",
+        deck_path=None,
+        include_media=True,
+        progress_id=progress_id,
+    )
+    bundle.close()
+
+    snapshot = transfer.fsz_progress(user, progress_id)
+    assert snapshot.phase == "done"
+    assert snapshot.stage == "writing"
+    assert snapshot.stage_index == 3
+    assert snapshot.stage_count == 3
+    assert snapshot.overall_processed == 1
+    assert snapshot.overall_unit == "records"

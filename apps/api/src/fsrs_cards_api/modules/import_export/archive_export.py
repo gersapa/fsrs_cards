@@ -427,6 +427,7 @@ def export_archive(
                     reporter.phase(
                         "reading", total=len(section_names), processed=0
                     )
+                records_written = 0
                 for index, name in enumerate(section_names, start=1):
                     _check_cancel(reporter)
                     rows, referenced = _section_rows(
@@ -442,8 +443,13 @@ def export_archive(
                     metas = fmt.write_sections(archive, name, rows)
                     sections.extend(metas)
                     counts[name] = sum(meta.records for meta in metas)
+                    records_written += counts[name]
                     if reporter is not None:
-                        reporter.advance(index, current=name)
+                        reporter.advance(
+                            index,
+                            current=name,
+                            overall=records_written,
+                        )
 
             media_entries = _write_media(
                 archive,
@@ -464,7 +470,11 @@ def export_archive(
                 kind=kind,
                 scope=scope,
             )
+            if reporter is not None:
+                reporter.phase("writing", total=1, processed=0)
             fmt.write_manifest(archive, manifest)
+            if reporter is not None:
+                reporter.advance(1, current="manifest")
 
         size = temp.tell()
         temp.seek(0)

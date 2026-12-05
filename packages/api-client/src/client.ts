@@ -830,6 +830,9 @@ export interface FsrsCardsClient {
     body: RevisionSimulationCreate,
   ): Promise<RevisionSimulationAcceptedOut>;
   getRevisionSimulation(jobId: string): Promise<RevisionSimulationJobOut>;
+  cancelRevisionSimulation(
+    jobId: string,
+  ): Promise<RevisionSimulationJobOut>;
 
   servePresentation(body: ServePresentation): Promise<PresentationOut>;
   getPresentation(presentationId: string): Promise<PresentationOut>;
@@ -864,7 +867,12 @@ export interface FsrsCardsClient {
   beginImportSet(file: File): Promise<SetBegin>;
   addImportSetPart(setId: string, file: File): Promise<SetStaged>;
   getImportSet(setId: string): Promise<SetStaged>;
-  commitImportSet(setId: string, options: string): Promise<ImportReport>;
+  commitImportSet(
+    setId: string,
+    options: string,
+    progressId?: string,
+    signal?: AbortSignal,
+  ): Promise<ImportReport>;
   deleteImportSet(setId: string): Promise<void>;
   getImportReport(reportId: string): Promise<ImportReport>;
   getImportReportLog(reportId: string): Promise<string>;
@@ -915,9 +923,12 @@ export interface FsrsCardsClient {
       year: string;
       deckPath?: string | null;
       includeMedia?: boolean;
+      progressId?: string;
     },
     signal?: AbortSignal,
   ): Promise<Response>;
+  getFszcExportProgress(progressId: string): Promise<FszProgress>;
+  cancelFszcExport(progressId: string): Promise<FszProgress>;
   fszcExportSummary(
     body: FszcExportSummaryRequest,
   ): Promise<FszcExportSummary>;
@@ -1925,6 +1936,11 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       ),
     getRevisionSimulation: (jobId) =>
       call<RevisionSimulationJobOut>(`/v1/revision-simulations/${jobId}`),
+    cancelRevisionSimulation: (jobId) =>
+      call<RevisionSimulationJobOut>(
+        `/v1/revision-simulations/${encodeURIComponent(jobId)}/cancel`,
+        { method: "POST" },
+      ),
 
     servePresentation: (body) =>
       call<PresentationOut>("/v1/presentations", jsonBody("POST", body)),
@@ -2005,12 +2021,15 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     },
     getImportSet: (setId) =>
       call<SetStaged>(`/v1/import/set/${encodeURIComponent(setId)}`),
-    commitImportSet: (setId, options) => {
+    commitImportSet: (setId, options, progressId, signal) => {
       const form = new FormData();
       form.append("options", options);
+      if (progressId) {
+        form.append("progress_id", progressId);
+      }
       return call<ImportReport>(
         `/v1/import/set/${encodeURIComponent(setId)}/commit`,
-        { method: "POST", body: form },
+        { method: "POST", body: form, signal },
       );
     },
     deleteImportSet: async (setId) => {
@@ -2183,6 +2202,7 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
           year: options.year,
           deck_path: options.deckPath ?? null,
           include_media: options.includeMedia ?? true,
+          progress_id: options.progressId ?? null,
         }),
         signal,
       });
@@ -2193,6 +2213,15 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       }
       return response;
     },
+    getFszcExportProgress: (progressId) =>
+      call<FszProgress>(
+        `/v1/export/fszc/progress/${encodeURIComponent(progressId)}`,
+      ),
+    cancelFszcExport: (progressId) =>
+      call<FszProgress>(
+        `/v1/export/fszc/progress/${encodeURIComponent(progressId)}/cancel`,
+        { method: "POST" },
+      ),
     fszcExportSummary: (body) =>
       call<FszcExportSummary>(
         "/v1/export/fszc/summary",

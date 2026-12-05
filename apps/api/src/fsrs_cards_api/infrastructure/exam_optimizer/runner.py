@@ -271,6 +271,80 @@ def run_request(
     )
 
 
+def _strategy_work_weights(
+    planner: RevisionPlanner,
+    strategies: tuple[str, ...],
+    rollouts: int,
+) -> list[int] | None:
+    """Nominal work per forward strategy, mirroring ``_evaluate``'s workload.
+
+    The UI sizes the overall segments from these weights once, before the run.
+    Return ``None`` when the planner cannot supply the calendar, so the UI
+    falls back to equal segment widths instead of inventing a precision.
+    """
+    try:
+        calendars = tuple(planner._calendars())
+        day_count = len(planner.days)
+    except (AttributeError, TypeError, ValueError):
+        return None
+    base = len(calendars) * rollouts
+    weights: list[int] = []
+    for strategy in strategies:
+        weight = base
+        if strategy != "no_reviews":
+            weight += rollouts * sum(
+                day_count - count
+                for pattern, count in calendars
+                if pattern != "final"
+            )
+        if weight <= 0:
+            return None
+        weights.append(int(weight))
+    return weights
+
+
+def _stage_plan(
+    planner: RevisionPlanner,
+    strategies: tuple[str, ...],
+    rollouts: int,
+    reverse: object | None,
+) -> dict[str, object]:
+    """Describe the overall segments once, before the run emits progress."""
+    if reverse is not None:
+        return {
+            "type": "stage_plan",
+            "mode": "reverse",
+            "weight_source": "equal",
+            "stages": [
+                {
+                    "id": "backward",
+                    "label": "Backward search",
+                    "index": 1,
+                    "count": 1,
+                    "weight": 1,
+                }
+            ],
+        }
+    weights = _strategy_work_weights(planner, strategies, rollouts)
+    proportional = weights is not None
+    stages = [
+        {
+            "id": f"strategy:{strategy}",
+            "label": strategy.replace("_", " "),
+            "index": index,
+            "count": len(strategies),
+            "weight": weights[index - 1] if weights is not None else 1,
+        }
+        for index, strategy in enumerate(strategies, 1)
+    ]
+    return {
+        "type": "stage_plan",
+        "mode": "forward",
+        "weight_source": "planned-work" if proportional else "equal",
+        "stages": stages,
+    }
+
+
 def _run(
     config: dict[str, Any],
     *,
@@ -293,18 +367,20 @@ def _run(
         current_total: int = 0,
         *,
         unit: str,
+        stage: dict[str, object] | None = None,
     ) -> None:
         if progress is not None:
-            progress(
-                {
-                    "phase": phase,
-                    "completed": completed,
-                    "total": total,
-                    "unit": unit,
-                    "current_done": current_done,
-                    "current_total": current_total,
-                }
-            )
+            update: dict[str, object] = {
+                "phase": phase,
+                "completed": completed,
+                "total": total,
+                "unit": unit,
+                "current_done": current_done,
+                "current_total": current_total,
+            }
+            if stage is not None:
+                update["stage"] = stage
+            progress(update)
 
     with ExitStack() as resources:
         planner = RevisionPlanner(
@@ -324,6 +400,15 @@ def _run(
         )
         strategies = tuple(cast(list[str], config["strategies"]))
         reverse = config.get("reverse")
+        if progress is not None:
+            progress(
+                _stage_plan(
+                    planner,
+                    strategies,
+                    int(config["rollouts"]),
+                    reverse,
+                )
+            )
         needs_adaptive_scoring = reverse is not None or any(
             strategy in (FULLY_OPTIMIZED, FSRS_PLUS_OPTIMIZED)
             for strategy in strategies
@@ -541,7 +626,14 @@ def _run_forward(
     traces: dict[str, StrategyTrace] = {}
     for index, strategy in enumerate(strategies, 1):
         phase = f"Strategy {index} of {len(strategies)} · {strategy.replace('_', ' ')}"
+        stage = {
+            "id": f"strategy:{strategy}",
+            "label": strategy.replace("_", " "),
+            "index": index,
+            "count": len(strategies),
+        }
         report(phase)
+        show_progress(phase, 0, 0, unit="work units", stage=stage)
         begin = perf_counter()
         selected = (
             policy
@@ -561,6 +653,7 @@ def _run_forward(
                 phase: str = phase,
                 selected: Policy = selected,
                 trace_required: bool = trace_required,
+                stage_meta: dict[str, object] = stage,
             ) -> tuple[Any, StrategyTrace | None]:
                 return _evaluate_strategy(
                     planner,
@@ -571,6 +664,7 @@ def _run_forward(
                     strategy,
                     phase,
                     show_progress,
+                    stage=stage_meta,
                 )
 
             def report_hit(strategy: str = strategy) -> None:
@@ -740,6 +834,8 @@ def _evaluate_strategy(
     strategy: str,
     phase: str,
     show_progress: Callable[..., None],
+    *,
+    stage: dict[str, object] | None = None,
 ) -> tuple[Any, StrategyTrace | None]:
     trace = comparison.strategy() if comparison is not None else None
     evaluation = planner._evaluate(
@@ -748,7 +844,7 @@ def _evaluate_strategy(
         offset,
         strategy=strategy,
         progress=lambda completed, total: show_progress(
-            phase, completed, total, unit="work units"
+            phase, completed, total, unit="work units", stage=stage
         ),
         trace_factory=trace.rollout if trace is not None else None,
     )
@@ -990,11 +1086,21 @@ def _run_reverse(
         }[goal]()
     )
     visited = 0
+    stage = {
+        "id": "backward",
+        "label": "Backward search",
+        "index": 1,
+        "count": 1,
+    }
 
     def on_candidate(value: Any) -> None:
         nonlocal visited
         show_progress(
-            f"Testing candidate {value}", visited, total, unit="candidates"
+            f"Testing candidate {value}",
+            visited,
+            total,
+            unit="candidates",
+            stage=stage,
         )
         visited += 1
 
@@ -1016,7 +1122,11 @@ def _run_reverse(
             key,
             compute,
             on_hit=lambda: show_progress(
-                f"Reusing candidate {point[1]}", visited, total, unit="candidates"
+                f"Reusing candidate {point[1]}",
+                visited,
+                total,
+                unit="candidates",
+                stage=stage,
             ),
         )
 

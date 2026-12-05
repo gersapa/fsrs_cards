@@ -8,6 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChartLegend, LineChart, type LineSeries } from "../../charts/charts";
 import { HelpButton } from "../../shell/HelpButton";
 import { NumberInput } from "../../shell/NumberInput";
+import { StageProgress } from "../../shell/progress/StagedProgress";
+import type { ProgressSample } from "../../shell/progress/stageProgress";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import {
@@ -51,6 +53,7 @@ import {
   type SimulatorTab,
   type StoredForms,
 } from "./revisionSimulatorModel";
+import { buildSimulatorProgressView, simulatorSamples } from "./simulatorProgress";
 import styles from "./RevisionSimulatorPanel.module.css";
 
 const FORWARD_STRATEGIES = ["no_reviews", "regular_fsrs", "fsrs_plus_optimized", "fully_optimized"];
@@ -312,6 +315,7 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
   const [running, setRunning] = useState(false);
   const [savingDefault, setSavingDefault] = useState(false);
   const [progress, setProgress] = useState<RevisionSimulationJobOut | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const [result, setResult] = useState<SimulatorResult | null>(null);
   const [attendance, setAttendance] = useState(0);
   const [strategy, setStrategy] = useState("fully_optimized");
@@ -321,6 +325,12 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const pollRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
+  const jobIdRef = useRef<string | null>(null);
+  const startedAtRef = useRef<number | null>(null);
+  const endedAtRef = useRef<number | null>(null);
+  const samplesRef = useRef<ProgressSample[]>([]);
+  const lastActivityRef = useRef<number | null>(null);
+  const lastUpdatedRef = useRef<string | null>(null);
 
   const loadDefaults = useCallback(async () => {
     try {
@@ -374,13 +384,22 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
 
   const poll = useCallback(
     async (jobId: string, jobSource: SimulatorSource) => {
+      jobIdRef.current = jobId;
       try {
         const job = await client.getRevisionSimulation(jobId);
         if (!mountedRef.current) {
           return;
         }
+        const now = Date.now();
+        if (lastUpdatedRef.current !== job.updated_at) {
+          lastUpdatedRef.current = job.updated_at;
+          lastActivityRef.current = now;
+        }
+        samplesRef.current = simulatorSamples(samplesRef.current, job, now);
         setProgress(job);
         if (job.status === "succeeded") {
+          endedAtRef.current = now;
+          setCancelling(false);
           const finished = jobResult(job);
           if (finished) {
             applyResult(finished);
@@ -394,8 +413,18 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
           return;
         }
         if (job.status === "failed") {
+          endedAtRef.current = now;
+          setCancelling(false);
           setError(job.error?.message ?? "The simulation failed.");
           setStatus("Simulation failed.");
+          setRunning(false);
+          saveStoredJob(null);
+          return;
+        }
+        if (job.status === "cancelled") {
+          endedAtRef.current = now;
+          setCancelling(false);
+          setStatus("Simulation cancelled.");
           setRunning(false);
           saveStoredJob(null);
           return;
@@ -408,6 +437,7 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
         if (!mountedRef.current) {
           return;
         }
+        setCancelling(false);
         setError(errorText(caught));
         setRunning(false);
         saveStoredJob(null);
@@ -415,6 +445,42 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
     },
     [client],
   );
+
+  const cancelSimulation = useCallback(async () => {
+    const jobId = jobIdRef.current;
+    if (jobId === null || cancelling) {
+      return;
+    }
+    setCancelling(true);
+    if (pollRef.current !== null) {
+      window.clearTimeout(pollRef.current);
+      pollRef.current = null;
+    }
+    try {
+      const job = await client.cancelRevisionSimulation(jobId);
+      if (!mountedRef.current) {
+        return;
+      }
+      endedAtRef.current = Date.now();
+      setProgress(job);
+      if (job.status === "cancelled") {
+        setStatus("Simulation cancelled.");
+        setRunning(false);
+        saveStoredJob(null);
+        setCancelling(false);
+        return;
+      }
+      setCancelling(false);
+      void poll(jobId, source);
+    } catch (caught) {
+      if (!mountedRef.current) {
+        return;
+      }
+      setCancelling(false);
+      setError(errorText(caught));
+      void poll(jobId, source);
+    }
+  }, [cancelling, client, poll, source]);
 
   useEffect(() => {
     const stored = loadStoredJob();
@@ -503,6 +569,13 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
     setRunning(true);
     setResult(null);
     setProgress(null);
+    setCancelling(false);
+    startedAtRef.current = Date.now();
+    endedAtRef.current = null;
+    samplesRef.current = [];
+    lastActivityRef.current = Date.now();
+    lastUpdatedRef.current = null;
+    jobIdRef.current = null;
     setStatus("Submitting the scenario…");
     try {
       const accepted = await client.createRevisionSimulation({
@@ -511,6 +584,8 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
         workers: form.workers,
       });
       saveStoredJob({ jobId: accepted.job_id, source });
+      jobIdRef.current = accepted.job_id;
+      lastActivityRef.current = Date.now();
       void poll(accepted.job_id, source);
     } catch (caught) {
       setError(errorText(caught));
@@ -1539,24 +1614,41 @@ export function RevisionSimulatorPanel({ instance }: PanelProps) {
           <div className={styles.results}>
             <p
               className={`${styles.status} ${error ? styles.error : ""}`}
-              role="status"
-              aria-live="polite"
+              role={progress ? undefined : "status"}
+              aria-live={progress ? undefined : "polite"}
             >
               {error ?? status}
             </p>
             {running || progress ? (
-              <div className={styles.progress}>
-                <progress
-                  max={progress?.total || 1}
-                  value={progress?.completed ?? 0}
-                  aria-label="Simulation progress"
+              progress ? (
+                <StageProgress
+                  view={buildSimulatorProgressView({
+                    job: progress,
+                    now: Date.now(),
+                    startedAt: startedAtRef.current,
+                    endedAt: endedAtRef.current,
+                    samples: samplesRef.current,
+                    lastActivityAt: lastActivityRef.current,
+                    cancelling,
+                  })}
+                  cancel={
+                    running && progress.status !== "cancelled"
+                      ? {
+                          label: "Cancel simulation",
+                          pendingLabel: "Cancelling…",
+                          pending: cancelling,
+                          onCancel: () => void cancelSimulation(),
+                          testId: "simulator-cancel",
+                        }
+                      : null
+                  }
+                  testId="simulator-progress"
+                  overallTestId="simulator-overall-progress"
+                  stageTestId="simulator-stage-progress"
                 />
-                <p className={styles.muted}>
-                  {progress
-                    ? `${progress.phase} · ${progress.completed} of ${progress.total}`
-                    : "Starting the worker…"}
-                </p>
-              </div>
+              ) : (
+                <p className={styles.muted}>Starting the worker…</p>
+              )
             ) : null}
             <div className={styles.actions}>
               <button type="button" onClick={importResults}>

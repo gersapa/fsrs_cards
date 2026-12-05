@@ -13,15 +13,17 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol
 
 from fsrs_core.kernel.ids import UserId
 
 _PROGRESS_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
 _PHASES = frozenset(
-    {"reading", "media", "notes", "done", "cancelled", "failed"}
+    {"reading", "media", "notes", "writing", "done", "cancelled", "failed"}
 )
+
+StageTable = tuple[tuple[str, str, bool], ...]
 
 
 def valid_progress_id(progress_id: str) -> bool:
@@ -39,7 +41,13 @@ class ProgressReporter(Protocol):
         processed: int | None = None,
     ) -> None: ...
 
-    def advance(self, processed: int, current: str | None = None) -> None: ...
+    def advance(
+        self,
+        processed: int,
+        current: str | None = None,
+        *,
+        overall: int | None = None,
+    ) -> None: ...
 
     def finish(self) -> None: ...
 
@@ -58,6 +66,12 @@ class ProgressSnapshot:
     done: bool = False
     cancelled: bool = False
     message: str | None = None
+    stage: str | None = None
+    stage_index: int = 0
+    stage_count: int = 0
+    unit: str | None = None
+    overall_processed: int = 0
+    overall_unit: Literal["records"] = "records"
 
 
 @dataclass
@@ -70,6 +84,14 @@ class _Entry:
     done: bool = False
     cancel_requested: bool = False
     message: str | None = None
+    stage: str | None = None
+    stage_index: int = 0
+    stage_count: int = 0
+    unit: str | None = None
+    overall_processed: int = 0
+    overall_unit: Literal["records"] = "records"
+    stages: StageTable | None = None
+    track_overall: bool = False
     updated_at: float = 0.0
 
 
@@ -92,13 +114,22 @@ class ImportProgressRegistry:
         self._clock = clock
 
     def begin(
-        self, user_id: UserId, progress_id: str
+        self,
+        user_id: UserId,
+        progress_id: str,
+        *,
+        stages: StageTable | None = None,
     ) -> ProgressReporter | None:
         if not valid_progress_id(progress_id):
             return None
         now = self._clock()
         with self._lock:
-            entry = _Entry(user_id=user_id, updated_at=now)
+            entry = _Entry(
+                user_id=user_id,
+                updated_at=now,
+                stages=stages,
+                stage_count=len(stages) if stages is not None else 0,
+            )
             self._entries[(str(user_id), progress_id)] = entry
             self._prune(now)
         return _Reporter(self, entry)
@@ -136,6 +167,12 @@ class ImportProgressRegistry:
             done=entry.done,
             cancelled=entry.done and entry.cancel_requested,
             message=entry.message,
+            stage=entry.stage,
+            stage_index=entry.stage_index,
+            stage_count=entry.stage_count,
+            unit=entry.unit,
+            overall_processed=entry.overall_processed,
+            overall_unit=entry.overall_unit,
         )
 
     def _prune(self, now: float) -> None:
@@ -173,17 +210,44 @@ class _Reporter:
             return
         with self._registry._lock:
             self._entry.phase = name
+            stages = self._entry.stages
+            if stages is not None:
+                for index, (stage_name, unit, tracks) in enumerate(stages, 1):
+                    if stage_name == name:
+                        self._entry.stage = stage_name
+                        self._entry.stage_index = index
+                        self._entry.stage_count = len(stages)
+                        self._entry.unit = unit
+                        self._entry.track_overall = tracks
+                        break
+                else:
+                    if name == "done":
+                        self._entry.stage_index = len(stages)
             if total is not None:
                 self._entry.total = max(0, total)
             if processed is not None:
                 self._entry.processed = max(0, processed)
             self._entry.updated_at = self._registry._clock()
 
-    def advance(self, processed: int, current: str | None = None) -> None:
+    def advance(
+        self,
+        processed: int,
+        current: str | None = None,
+        *,
+        overall: int | None = None,
+    ) -> None:
         with self._registry._lock:
             self._entry.processed = max(0, processed)
             if current is not None:
                 self._entry.current = current
+            if overall is not None:
+                self._entry.overall_processed = max(
+                    self._entry.overall_processed, max(0, overall)
+                )
+            elif self._entry.track_overall and self._entry.unit == "records":
+                self._entry.overall_processed = max(
+                    self._entry.overall_processed, self._entry.processed
+                )
             self._entry.updated_at = self._registry._clock()
 
     def finish(self) -> None:
@@ -193,6 +257,12 @@ class _Reporter:
             else:
                 self._entry.phase = "done"
                 self._entry.processed = self._entry.total
+                if self._entry.track_overall and self._entry.unit == "records":
+                    self._entry.overall_processed = max(
+                        self._entry.overall_processed, self._entry.processed
+                    )
+                if self._entry.stages is not None:
+                    self._entry.stage_index = len(self._entry.stages)
             self._entry.done = True
             self._entry.updated_at = self._registry._clock()
 

@@ -596,12 +596,15 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   source fill, and re-import. `e2e/transfer-fszc-set.spec.ts` selects `part01`, resolves the
   folder parts, checks the set preflight, imports the set, and verifies that a missing part
   cancels without writing. Import progress is covered by
-  `tests/unit/import_export/test_progress_registry.py` (advance/finish/fail, cancel, user
-  scoping, id validation, retention, eviction) and
-  `tests/integration/transfer/test_fszc_progress.py` (done snapshot, unknown ids, phase and
-  record callbacks, cancellation stopping the engine). Vitest `fszcProgress.test.ts` covers
-  the view model, multi-part aggregation, throughput/ETA, and the poller; both FSZC
-  Playwright specs assert the progress box reaches `n / N` and 100%.
+  `tests/unit/import_export/test_progress_registry.py` (stage tables, record-overall tracking,
+  advance/finish/fail, cancel, user scoping, id validation, retention, eviction) and
+  `tests/integration/transfer/test_fszc_progress.py` (done snapshot with stage metadata,
+  unknown ids, phase and record callbacks, cancellation stopping the engine). Vitest
+  `stageProgress.test.ts` covers segment sizing, monotonic totals, ETA, stall, completion,
+  and live-message throttling; `transferProgress.test.ts` covers the import/export view,
+  unit separation, split-set parts, and completion; `fszcProgress.test.ts` keeps the poller
+  and multi-part aggregation. The Playwright FSZC specs assert the progress box reaches its
+  completion summary.
   The unified report is covered by `tests/unit/import_export/test_reports.py` and the
   report routes in `tests/integration/transfer/test_transfer.py`, plus
   `e2e/transfer-report.spec.ts` (group counts, detail cap, full-log CSV, Show in Browser,
@@ -698,13 +701,17 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   recommendation, and reload restoration.
 - **Revision Simulator:** backend unit tests cover the shipped defaults document, request
   normalization (including profile future-only starts and planned future misses), the
-  synthetic generator, the profile snapshot, and the saved-default profile mask;
-  integration tests cover `/defaults`, saved-default save/clear, per-user isolation,
-  malformed saved rows, create/poll, the empty-profile fallback, invalid requests, and the
-  read-only profile snapshot. Vitest covers the form/request/import model and the saved
-  payload/worker round-trip; `e2e/revision-simulator.spec.ts` runs a small synthetic
-  scenario, checks the empty-profile notice and source switch, and saves/clears a default
-  across a reload; `e2e/exam.spec.ts` still covers the Exam sidebar and the Scheduler
+  synthetic generator, the profile snapshot, the saved-default profile mask, the strategy
+  stage plan and planned-work weights (`test_runner.py`), and structured stage/overall
+  projection plus cancellation (`test_service_progress.py`); integration tests cover
+  `/defaults`, saved-default save/clear, per-user isolation, malformed saved rows,
+  create/poll (including stage/overall fields and terminal cancel), the empty-profile
+  fallback, invalid requests, and the read-only profile snapshot. Vitest covers the
+  form/request/import model, the saved payload/worker round-trip, and the
+  `simulatorProgress.ts` view (segments, ETA, stall, completion, samples);
+  `e2e/revision-simulator.spec.ts` runs a small synthetic scenario, checks the empty-profile
+  notice and source switch, saves/clears a default across a reload, and checks the
+  completion summary; `e2e/exam.spec.ts` still covers the Exam sidebar and the Scheduler
   placeholder (ADRs 0225 and 0226).
 
 ## E2E operations

@@ -5501,6 +5501,18 @@
             "title": "Include Media",
             "type": "boolean"
           },
+          "progress_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Id"
+          },
           "qbank_id": {
             "maxLength": 64,
             "minLength": 1,
@@ -5831,11 +5843,23 @@
             ],
             "title": "Message"
           },
+          "overall_processed": {
+            "default": 0,
+            "title": "Overall Processed",
+            "type": "integer"
+          },
+          "overall_unit": {
+            "const": "records",
+            "default": "records",
+            "title": "Overall Unit",
+            "type": "string"
+          },
           "phase": {
             "enum": [
               "reading",
               "media",
               "notes",
+              "writing",
               "done",
               "cancelled",
               "failed"
@@ -5848,10 +5872,42 @@
             "title": "Processed",
             "type": "integer"
           },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "stage_count": {
+            "default": 0,
+            "title": "Stage Count",
+            "type": "integer"
+          },
+          "stage_index": {
+            "default": 0,
+            "title": "Stage Index",
+            "type": "integer"
+          },
           "total": {
             "default": 0,
             "title": "Total",
             "type": "integer"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
           }
         },
         "required": [
@@ -14285,6 +14341,11 @@
       },
       "RevisionSimulationJobOut": {
         "properties": {
+          "cancel_requested": {
+            "default": false,
+            "title": "Cancel Requested",
+            "type": "boolean"
+          },
           "completed": {
             "title": "Completed",
             "type": "integer"
@@ -14311,6 +14372,16 @@
           "message": {
             "title": "Message",
             "type": "string"
+          },
+          "overall": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RevisionSimulationOverallOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "phase": {
             "title": "Phase",
@@ -14343,12 +14414,30 @@
             "title": "Source",
             "type": "string"
           },
+          "stage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RevisionSimulationStageProgressOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/RevisionSimulationStageOut"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
           "status": {
             "enum": [
               "queued",
               "running",
               "succeeded",
-              "failed"
+              "failed",
+              "cancelled"
             ],
             "title": "Status",
             "type": "string"
@@ -14381,6 +14470,39 @@
           "updated_at"
         ],
         "title": "RevisionSimulationJobOut",
+        "type": "object"
+      },
+      "RevisionSimulationOverallOut": {
+        "properties": {
+          "completed_stages": {
+            "default": 0,
+            "title": "Completed Stages",
+            "type": "integer"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
+          "total_stages": {
+            "default": 0,
+            "title": "Total Stages",
+            "type": "integer"
+          },
+          "unit": {
+            "const": "stages",
+            "default": "stages",
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "title": "RevisionSimulationOverallOut",
         "type": "object"
       },
       "RevisionSimulationSavedOut": {
@@ -14427,6 +14549,159 @@
           "updated_at"
         ],
         "title": "RevisionSimulationSavedSourceOut",
+        "type": "object"
+      },
+      "RevisionSimulationStageOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "active",
+              "done",
+              "error",
+              "cancelled"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "index",
+          "count",
+          "state"
+        ],
+        "title": "RevisionSimulationStageOut",
+        "type": "object"
+      },
+      "RevisionSimulationStageProgressOut": {
+        "properties": {
+          "completed": {
+            "default": 0,
+            "title": "Completed",
+            "type": "integer"
+          },
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "current_done": {
+            "default": 0,
+            "title": "Current Done",
+            "type": "integer"
+          },
+          "current_total": {
+            "default": 0,
+            "title": "Current Total",
+            "type": "integer"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "index": {
+            "default": 0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "title": "RevisionSimulationStageProgressOut",
         "type": "object"
       },
       "RsdScopeSchema": {
@@ -21452,6 +21727,106 @@
         ]
       }
     },
+    "/v1/export/fszc/progress/{progress_id}": {
+      "get": {
+        "operationId": "export_fszc_progress_v1_export_fszc_progress__progress_id__get",
+        "parameters": [
+          {
+            "description": "Import progress id",
+            "in": "path",
+            "name": "progress_id",
+            "required": true,
+            "schema": {
+              "description": "Import progress id",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "title": "Progress Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FszcProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Export Fszc Progress",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/export/fszc/progress/{progress_id}/cancel": {
+      "post": {
+        "operationId": "cancel_fszc_export_v1_export_fszc_progress__progress_id__cancel_post",
+        "parameters": [
+          {
+            "description": "Import progress id",
+            "in": "path",
+            "name": "progress_id",
+            "required": true,
+            "schema": {
+              "description": "Import progress id",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "title": "Progress Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FszcProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Cancel Fszc Export",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
     "/v1/export/fszc/summary": {
       "post": {
         "operationId": "fszc_export_summary_v1_export_fszc_summary_post",
@@ -28203,6 +28578,54 @@
           }
         ],
         "summary": "Get",
+        "tags": [
+          "revision-simulator"
+        ]
+      }
+    },
+    "/v1/revision-simulations/{job_id}/cancel": {
+      "post": {
+        "description": "Cancel a running job; a terminal job is returned unchanged.",
+        "operationId": "cancel_v1_revision_simulations__job_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSimulationJobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Cancel",
         "tags": [
           "revision-simulator"
         ]

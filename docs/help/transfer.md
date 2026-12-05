@@ -239,16 +239,20 @@ change: its normative `index.html`, `CLAUDE.md`, `note_type.json`, samples, and
 ### Import progress and cancel
 
 A progress box appears beside the Import button while a container or archive is processed.
-It shows the records handled so far out of the run total (`n / N`), a dotted bar, the
-percentage, and the current record. After a few seconds it adds a throughput rate and a
-rough remaining time. For a split set, the count and percentage cover all parts and the box
-names the current part.
+It has two bars. The segmented overall bar shows where the run is across **Upload**, **Read**,
+**Media**, and **Records** (a split set shows **Stage parts** before the import stages). The
+detailed bar below it shows the current stage, the count, the current item, a throughput
+rate, and a rough remaining time. The overall count is **imported records**, never read
+sections or media items; those keep their own stage counts. A split set is measured in parts
+while it stages, then switches to records when it commits. After 15 seconds without an
+update the box says it is still working rather than pretending to advance.
 
 The stages are **Uploading**, **Reading**, **Preparing media**, **Importing records**,
-**Import complete**, **Import cancelled**, and **Import failed**. Cancel is cooperative: it
-stops between rows or media assets. A cancelled delimited import rolls back its single transaction
-and reports “No changes were made”; a cancelled archive or container keeps what was already
-committed and reports the partial count.
+**Import complete**, **Import cancelled**, and **Import failed**. A finished run is replaced
+by a short completion summary with the record, media, and part counts and the elapsed time.
+Cancel is cooperative: it stops between rows or media assets. A cancelled delimited import
+rolls back its single transaction and reports “No changes were made”; a cancelled archive or
+container keeps what was already committed and reports the partial count.
 
 ### Split sets
 
@@ -373,9 +377,12 @@ bytes. `media:<uuid>` references are rewritten to `asset:media/<sha>.<ext>`. The
 
 The panel asks for a save location before a long request when the platform supports it; the
 browser uses the File System Access picker or a normal download. Archives and containers use
-the platform binary writer and show the same progress box as imports. Cancel aborts the
-request; a partial file is removed by the platform adapter (desktop writes a `.part` file and
-renames it only on success). The browser fallback reports the download location.
+the platform binary writer and show the same two-bar progress box as imports. `.fsz` and
+`.fszd` report reading, media, and archive writing; `.fszc` reports reading records, media,
+and container build progress, and the final save bar is driven by the bytes written. A
+finished export is replaced by a completion summary. Cancel aborts the request and its
+progress id; a partial file is removed by the platform adapter (desktop writes a `.part`
+file and renames it only on success). The browser fallback reports the download location.
 
 ## Removed or API-only paths
 

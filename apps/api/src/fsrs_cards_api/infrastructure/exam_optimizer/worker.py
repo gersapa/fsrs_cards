@@ -68,7 +68,7 @@ def run_revision_job(payload: object, send: Send) -> None:
                 )
 
         def report(message: str) -> None:
-            _send(send, {"type": "progress", "phase": message})
+            _send(send, {"type": "progress", "phase": message, "message": message})
 
         def progress(update: dict[str, object]) -> None:
             _send(send, {"type": "progress", **update})

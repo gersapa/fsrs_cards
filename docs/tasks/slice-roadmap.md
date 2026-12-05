@@ -9,6 +9,16 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
 
+- **2026-12-05 — Shared staged progress and simulator cancel (ADR 0238).** The Revision
+  Simulator and import/export share a segmented overall bar plus a detailed stage bar,
+  built from structured `stage`/`overall` progress fields, with ETA, stall text, a
+  completion summary, and one throttled live region. Simulator segments count strategies
+  and are sized from planned work when computable; import overall counts records, never
+  media or sections. The Simulator gains an idempotent **Cancel simulation** endpoint.
+  Split-set commit and `.fszc` export now poll progress ids. Contract snapshot and
+  generated client regenerated; no database or migration change. Record:
+  [2026-12-05-shared-staged-progress](slices/2026-12-05-shared-staged-progress.md).
+
 - **2026-12-04 — Revision Simulator follow-up scoring depth (ADR 0237).** Adaptive
   scoring gains a 0–2 **Follow-up scoring depth** option, passed to the revision-planner
   library's `Options.follow_up_depth`. Depth 0 keeps the deterministic Good follow-up;

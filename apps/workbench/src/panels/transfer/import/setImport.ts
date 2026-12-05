@@ -27,6 +27,7 @@ export interface SetImportState {
   setId: string | null;
   format: "fszc" | "fszd" | null;
   partCount: number;
+  recordTotal: number;
   staged: string[];
   missing: string[];
   complete: boolean;
@@ -37,6 +38,7 @@ export const EMPTY_SET_IMPORT_STATE: SetImportState = {
   setId: null,
   format: null,
   partCount: 0,
+  recordTotal: 0,
   staged: [],
   missing: [],
   complete: false,
@@ -46,7 +48,12 @@ export const EMPTY_SET_IMPORT_STATE: SetImportState = {
 export interface SetImportDependencies {
   begin(parent: File): Promise<SetBegin>;
   addPart(setId: string, file: File): Promise<SetStaged>;
-  commit(setId: string, options: string): Promise<ImportReport>;
+  commit(
+    setId: string,
+    options: string,
+    progressId?: string,
+    signal?: AbortSignal,
+  ): Promise<ImportReport>;
   remove(setId: string): Promise<void>;
   resolve(
     parent: File,
@@ -59,6 +66,7 @@ export interface SetImportOptions {
   /** JSON-encoded FszImportOptions or FszcImportOptions. */
   options: string;
   signal?: AbortSignal;
+  progressId?: string;
   onState?: (state: SetImportState) => void;
 }
 
@@ -112,6 +120,10 @@ export async function runSetImport(
       setId: begin.set_id,
       format: begin.format,
       partCount: begin.part_count,
+      recordTotal: (begin.parts ?? []).reduce(
+        (sum, part) => sum + (part.notes ?? 0),
+        0,
+      ),
       staged: (begin.parts ?? [])
         .slice(0, 1)
         .map((part) => part.name),
@@ -156,7 +168,12 @@ export async function runSetImport(
 
     abortIfRequested();
     update({ phase: "committing", complete: true, missing: [] });
-    const report = await deps.commit(begin.set_id, options.options);
+    const report = await deps.commit(
+      begin.set_id,
+      options.options,
+      options.progressId,
+      options.signal,
+    );
     update({ phase: "committed" });
     return { kind: "imported", report, state };
   } catch (error) {

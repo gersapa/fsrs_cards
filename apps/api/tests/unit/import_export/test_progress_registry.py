@@ -41,6 +41,8 @@ def test_begin_advance_and_finish() -> None:
     assert snapshot.total == 10
     assert snapshot.current == "Question three"
     assert snapshot.done is False
+    assert snapshot.stage is None
+    assert snapshot.stage_count == 0
 
     clock.now = 2.0
     reporter.finish()
@@ -50,6 +52,78 @@ def test_begin_advance_and_finish() -> None:
     assert finished.processed == 10
     assert finished.done is True
     assert finished.cancelled is False
+
+
+def test_stage_table_exposes_stage_units_and_record_overall() -> None:
+    registry = ImportProgressRegistry()
+    reporter = registry.begin(
+        USER,
+        ID,
+        stages=(
+            ("reading", "sections", False),
+            ("media", "media", False),
+            ("notes", "records", True),
+        ),
+    )
+    assert reporter is not None
+    initial = registry.snapshot(USER, ID)
+    assert initial is not None
+    assert initial.stage_index == 0
+    assert initial.stage_count == 3
+
+    reporter.phase("reading", total=4)
+    reporter.advance(2)
+    reading = registry.snapshot(USER, ID)
+    assert reading is not None
+    assert reading.stage == "reading"
+    assert reading.stage_index == 1
+    assert reading.unit == "sections"
+    assert reading.overall_processed == 0
+
+    reporter.phase("media", total=3)
+    reporter.advance(3)
+    media = registry.snapshot(USER, ID)
+    assert media is not None
+    assert media.stage_index == 2
+    assert media.unit == "media"
+    assert media.overall_processed == 0
+
+    reporter.phase("notes", total=10)
+    reporter.advance(7)
+    notes = registry.snapshot(USER, ID)
+    assert notes is not None
+    assert notes.stage_index == 3
+    assert notes.unit == "records"
+    assert notes.overall_processed == 7
+
+    reporter.advance(4)
+    regression = registry.snapshot(USER, ID)
+    assert regression is not None
+    assert regression.overall_processed == 7
+
+    reporter.advance(9)
+    reporter.finish()
+    finished = registry.snapshot(USER, ID)
+    assert finished is not None
+    assert finished.phase == "done"
+    assert finished.stage_index == 3
+    assert finished.overall_processed == 10
+
+
+def test_explicit_overall_updates_without_a_records_unit() -> None:
+    registry = ImportProgressRegistry()
+    reporter = registry.begin(
+        USER,
+        ID,
+        stages=(("reading", "sections", True),),
+    )
+    assert reporter is not None
+    reporter.phase("reading", total=2)
+    reporter.advance(1, overall=40)
+    snapshot = registry.snapshot(USER, ID)
+    assert snapshot is not None
+    assert snapshot.unit == "sections"
+    assert snapshot.overall_processed == 40
 
 
 def test_cancel_marks_the_reporter_and_finishes_cancelled() -> None:

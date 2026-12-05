@@ -2740,3 +2740,143 @@ it("requests a bounded overview unless all time is selected", async () => {
     expect.anything(),
   );
 });
+
+describe("progress and cancellation calls", () => {
+  it("posts a simulator cancellation", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          job_id: "job-1",
+          status: "cancelled",
+          phase: "Cancelled",
+          completed: 0,
+          total: 0,
+          progress: null,
+          message: "Simulation cancelled",
+          workers: 1,
+          source: "synthetic",
+          created_at: "2026-12-05T12:00:00Z",
+          updated_at: "2026-12-05T12:00:01Z",
+          stages: [],
+          stage: null,
+          overall: null,
+          cancel_requested: true,
+          result: null,
+          error: null,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const job = await client.cancelRevisionSimulation("job-1");
+
+    expect(job.status).toBe("cancelled");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/revision-simulations/job-1/cancel",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("forwards the progress id on split-set commit", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          format: "fszd",
+          added: 1,
+          updated: 0,
+          unchanged: 0,
+          ignored: 0,
+          skipped: 0,
+          total_rows: 1,
+          cancelled: false,
+          rolled_back: false,
+          counts: {},
+          errors: [],
+          errors_total: 0,
+          duration_ms: 1,
+          undo_token: null,
+          report_id: "report-1",
+          dry_run: false,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+    const controller = new AbortController();
+
+    await client.commitImportSet(
+      "set-1",
+      '{"mode":"merge"}',
+      "progress-1",
+      controller.signal,
+    );
+
+    const init = (
+      fetchMock.mock.calls[0] as unknown as [
+        RequestInfo | URL,
+        RequestInit | undefined,
+      ]
+    )[1];
+    const body = init?.body as FormData;
+    expect(body.get("progress_id")).toBe("progress-1");
+    expect(init?.signal).toBe(controller.signal);
+  });
+
+  it("sends a progress id when exporting fszc and polls it", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/v1/export/fszc/progress/progress-1")) {
+        return new Response(
+          JSON.stringify({
+            phase: "writing",
+            processed: 1,
+            total: 2,
+            current: "records/0001.json",
+            done: false,
+            cancelled: false,
+            message: null,
+            stage: "writing",
+            stage_index: 3,
+            stage_count: 3,
+            unit: "records",
+            overall_processed: 1,
+            overall_unit: "records",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { "Content-Type": "application/zip" },
+      });
+    });
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.exportFszc(
+      {
+        scope: { kind: "collection" },
+        qbankId: "uworld_step1",
+        year: "2026",
+        progressId: "progress-1",
+      },
+    );
+    const init = (
+      fetchMock.mock.calls[0] as unknown as [
+        RequestInfo | URL,
+        RequestInit | undefined,
+      ]
+    )[1];
+    expect(JSON.parse(String(init?.body)).progress_id).toBe("progress-1");
+
+    const snapshot = await client.getFszcExportProgress("progress-1");
+    expect(snapshot.overall_processed).toBe(1);
+    expect(snapshot.stage).toBe("writing");
+  });
+});

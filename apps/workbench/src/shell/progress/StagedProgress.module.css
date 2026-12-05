@@ -1,0 +1,298 @@
+/* Shared staged progress: segmented overall bar plus current-stage bar. */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.overallBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.overallHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.overallLabel {
+  overflow: hidden;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overallSummary {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.overallTrack {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  min-width: 0;
+}
+
+.segment {
+  position: relative;
+  flex-basis: 0;
+  min-width: 4px;
+  overflow: hidden;
+  background: var(--surface-3);
+  border-radius: 999px;
+}
+
+.segmentFill {
+  display: block;
+  height: 100%;
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--progress-color, var(--accent)) 0 4px,
+    transparent 4px 8px
+  );
+  transition: width 180ms linear;
+}
+
+.segmentPending {
+  --progress-color: var(--border-strong);
+}
+
+.segmentActive {
+  --progress-color: var(--accent);
+}
+
+.segmentDone {
+  --progress-color: var(--success);
+}
+
+.segmentError {
+  --progress-color: var(--danger);
+}
+
+.segmentCancelled {
+  --progress-color: var(--warning);
+}
+
+.segmentIndeterminate .segmentFill {
+  animation: stage-march 1.2s ease-in-out infinite;
+}
+
+.stageBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.stageHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.stageLabel {
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stageMeta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.stageCount,
+.stageRate,
+.stageEta {
+  font-variant-numeric: tabular-nums;
+}
+
+.stageDetail {
+  margin: 0;
+  overflow: hidden;
+  font-size: 10px;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stageRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stageTrack {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 60px;
+  height: 8px;
+  overflow: hidden;
+  background-color: var(--surface-3);
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--border-strong) 0 4px,
+    transparent 4px 8px
+  );
+  border-radius: 999px;
+}
+
+.stageFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: 100%;
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--progress-color, var(--accent)) 0 4px,
+    transparent 4px 8px
+  );
+  transition: width 180ms linear;
+}
+
+.stagePercent {
+  flex: none;
+  min-width: 3.5ch;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.stalled {
+  margin: 0;
+  font-size: 10px;
+  color: var(--warning);
+}
+
+.ticker {
+  margin: 0;
+  overflow: hidden;
+  font-size: 10px;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cancel {
+  padding: 1px 6px;
+  font-size: 10px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.cancel:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--surface-3);
+}
+
+.cancel:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.toneActive {
+  --progress-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.toneSuccess {
+  --progress-color: var(--success);
+  color: var(--success);
+}
+
+.toneWarning {
+  --progress-color: var(--warning);
+  color: var(--warning);
+}
+
+.toneDanger {
+  --progress-color: var(--danger);
+  color: var(--danger);
+}
+
+.toneMuted {
+  --progress-color: var(--text-muted);
+  color: var(--text-muted);
+}
+
+.completion {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.completionTitle {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.completionDetail {
+  margin: 0;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.indeterminate .stageFill {
+  animation: stage-march 1.2s ease-in-out infinite;
+}
+
+@keyframes stage-march {
+  0% {
+    transform: translateX(-120%);
+  }
+
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stageFill,
+  .segmentFill {
+    transition: none;
+  }
+
+  .indeterminate .stageFill,
+  .segmentIndeterminate .segmentFill {
+    animation: none;
+    transform: none;
+  }
+}

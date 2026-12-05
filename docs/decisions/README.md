@@ -1,14 +1,14 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0237."
+summary: "Index of every architecture decision record, numbered 0001–0238."
 status: "Active"
-date: "2026-12-04"
+date: "2026-12-05"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 236 accepted records, numbered 0001–0237; this page indexes every ADR.
-- **Date:** 2026-12-04
+- **Status:** 237 accepted records, numbered 0001–0238; this page indexes every ADR.
+- **Date:** 2026-12-05
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -254,6 +254,7 @@ authority for its decision, status, and supersession history.
 | 0235 | [FSRS Stats: the fsrs4anki-helper report](0235-fsrs-stats-steps-report.md) |
 | 0236 | [Pronunciation custom words and stress-boundary spacing](0236-pronunciation-custom-words.md) |
 | 0237 | [Revision Simulator follow-up scoring depth](0237-revision-simulator-follow-up-scoring-depth.md) |
+| 0238 | [Staged progress contracts and simulator cancellation](0238-staged-progress-and-simulator-cancel.md) |
 
 ## Adding a decision
 

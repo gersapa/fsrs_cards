@@ -475,6 +475,12 @@ def _progress(snapshot: ProgressSnapshot) -> FszcProgressOut:
         done=snapshot.done,
         cancelled=snapshot.cancelled,
         message=snapshot.message,
+        stage=snapshot.stage,
+        stage_index=snapshot.stage_index,
+        stage_count=snapshot.stage_count,
+        unit=snapshot.unit,
+        overall_processed=snapshot.overall_processed,
+        overall_unit=snapshot.overall_unit,
     )
 
 
@@ -835,6 +841,7 @@ def export_fszc(
         year=payload.year,
         deck_path=payload.deck_path,
         include_media=payload.include_media,
+        progress_id=payload.progress_id,
     )
 
     def chunks() -> Iterator[bytes]:
@@ -861,6 +868,29 @@ def export_fszc(
             "X-Fszc-Media-Count": str(bundle.media_count),
         },
     )
+
+
+@router.get(
+    "/export/fszc/progress/{progress_id}", response_model=FszcProgressOut
+)
+def export_fszc_progress(
+    user: LocalUserDep,
+    service: ServiceDep,
+    progress_id: ProgressId,
+) -> FszcProgressOut:
+    return _progress(service.fsz_progress(user, progress_id))
+
+
+@router.post(
+    "/export/fszc/progress/{progress_id}/cancel",
+    response_model=FszcProgressOut,
+)
+def cancel_fszc_export(
+    user: LocalUserDep,
+    service: ServiceDep,
+    progress_id: ProgressId,
+) -> FszcProgressOut:
+    return _progress(service.cancel_fsz(user, progress_id))
 
 
 @router.post("/import/fszd/inspect", response_model=FszInspectOut)

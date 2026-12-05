@@ -71,7 +71,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 236 accepted records, numbered 0001–0237.
+- [ADR index](decisions/README.md) — 237 accepted records, numbered 0001–0238.
 
 ## Online help
 
@@ -106,6 +106,7 @@ authority.
 
 ## Slice records
 
+- [Shared staged progress for simulation and transfer](tasks/slices/2026-12-05-shared-staged-progress.md) — The Revision Simulator and import/export use one segmented overall bar plus a detailed stage bar, with structured progress fields, ETA, stall text, completion summaries, and simulator cancel.
 - [Revision Simulator follow-up scoring depth](tasks/slices/2026-12-04-revision-simulator-follow-up-depth.md) — A 0–2 option lets adaptive Revision Simulator scoring branch follow-up attempts for a more accurate gain estimate; depth 0 stays the default and nothing changes in the schema or API.
 - [Copy the whole Review card](tasks/slices/2026-12-03-review-copy-card.md) — Alt+C (or Ctrl+Alt+C) copies the whole Review card as plain text, drops a repeated front, and reports Card copied; Alt+C avoids the Windows AltGr conflict.
 - [Pronunciation custom words](tasks/slices/2026-12-03-pronunciation-custom-words.md) — A plain word/IPA file and a Settings form let the learner override the local voice for terms it mispronounces, with automatic spacing before stressed syllables.

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import subprocess
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-JobStatus = Literal["queued", "running", "succeeded", "failed"]
+JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
 SimulatorSource = Literal["profile", "synthetic"]
 
 SAVED_DEFAULT_SCHEMA_VERSION = 1
@@ -36,6 +36,17 @@ class RevisionSimulationJob:
     completed: int = 0
     total: int = 0
     message: str = "Preparing the simulation"
+    stage_plan: list[dict[str, Any]] = field(default_factory=list)
+    stage_id: str | None = None
+    stage_label: str | None = None
+    stage_index: int = 0
+    stage_count: int = 0
+    unit: str | None = None
+    current_done: int = 0
+    current_total: int = 0
+    mode: str = "forward"
+    weight_source: str = "equal"
+    cancel_requested: bool = False
     result: dict[str, Any] | None = None
     error_code: str | None = None
     error_message: str | None = None

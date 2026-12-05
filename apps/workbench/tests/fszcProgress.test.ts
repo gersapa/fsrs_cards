@@ -22,6 +22,12 @@ function snapshot(overrides: Partial<FszcProgress> = {}): FszcProgress {
     done: false,
     cancelled: false,
     message: null,
+    stage: null,
+    stage_index: 0,
+    stage_count: 0,
+    unit: null,
+    overall_processed: 0,
+    overall_unit: "records",
     ...overrides,
   };
 }

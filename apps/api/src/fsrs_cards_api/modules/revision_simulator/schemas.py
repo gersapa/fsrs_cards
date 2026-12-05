@@ -9,6 +9,8 @@ from pydantic import BaseModel, Field
 
 from fsrs_cards_api.modules.revision_simulator.models import JobStatus
 
+StageState = Literal["pending", "active", "done", "error", "cancelled"]
+
 
 class RevisionSimulationCreate(BaseModel):
     source: Literal["profile", "synthetic"] = "synthetic"
@@ -25,6 +27,37 @@ class RevisionSimulationErrorOut(BaseModel):
     message: str
 
 
+class RevisionSimulationStageOut(BaseModel):
+    id: str
+    label: str
+    index: int
+    count: int
+    state: StageState
+    weight: float | None = None
+    progress: float | None = None
+
+
+class RevisionSimulationStageProgressOut(BaseModel):
+    id: str | None = None
+    label: str | None = None
+    detail: str | None = None
+    index: int = 0
+    count: int = 0
+    unit: str | None = None
+    completed: int = 0
+    total: int = 0
+    progress: float | None = None
+    current_done: int = 0
+    current_total: int = 0
+
+
+class RevisionSimulationOverallOut(BaseModel):
+    completed_stages: int = 0
+    total_stages: int = 0
+    progress: float | None = None
+    unit: Literal["stages"] = "stages"
+
+
 class RevisionSimulationJobOut(BaseModel):
     job_id: str
     status: JobStatus
@@ -37,6 +70,10 @@ class RevisionSimulationJobOut(BaseModel):
     source: str
     created_at: datetime
     updated_at: datetime
+    stages: list[RevisionSimulationStageOut] = Field(default_factory=list)
+    stage: RevisionSimulationStageProgressOut | None = None
+    overall: RevisionSimulationOverallOut | None = None
+    cancel_requested: bool = False
     result: dict[str, Any] | None = None
     error: RevisionSimulationErrorOut | None = None
 

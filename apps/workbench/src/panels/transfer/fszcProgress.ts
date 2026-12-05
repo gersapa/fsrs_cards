@@ -11,6 +11,15 @@ export type ProgressPhase =
 
 export type ProgressTone = "active" | "success" | "warning" | "danger";
 
+export interface TransferLocalStage {
+  id: string;
+  label: string;
+  unit: string;
+  completed: number;
+  total: number | null;
+  ticker?: string | null;
+}
+
 export interface FszcProgressState {
   /** Zero-based index of the part currently importing. */
   partIndex: number;
@@ -21,6 +30,13 @@ export interface FszcProgressState {
   snapshot: FszcProgress | null;
   cancelling: boolean;
   failure: string | null;
+  startedAt?: number | null;
+  endedAt?: number | null;
+  samples?: readonly ProgressSample[];
+  lastActivityAt?: number | null;
+  lastKey?: string | null;
+  summary?: { records?: number; media?: number; parts?: number } | null;
+  localStage?: TransferLocalStage | null;
 }
 
 export interface ProgressView {
@@ -35,6 +51,7 @@ export interface ProgressView {
 export interface ProgressSample {
   at: number;
   processed: number;
+  stage?: string;
 }
 
 export interface Throughput {
