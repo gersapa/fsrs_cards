@@ -59,6 +59,7 @@ from dev_support import (
 ATTEMPTS = 6
 API_READY_TIMEOUT = 120.0
 WEB_READY_TIMEOUT = 120.0
+TAURI_CONFIG_RETENTION_SECONDS = 7 * 24 * 60 * 60
 
 
 def log(message: str) -> None:
@@ -206,6 +207,43 @@ def _forget_state(path: Path) -> None:
         path.unlink()
 
 
+def _prune_stale_states() -> None:
+    """Drop session state files left behind by a force-killed launcher."""
+    states = load_state()
+    if not states:
+        return
+    table = _process_table()
+    if not table:
+        return
+    removed = 0
+    for state in states:
+        pids: list[int] = []
+        for key in ("pid", "api_pid", "web_pid"):
+            value = state.get(key)
+            if isinstance(value, int):
+                pids.append(value)
+        if pids and not any(pid in table for pid in pids):
+            path = Path(str(state.get("_file", "")))
+            if path.is_file():
+                _forget_state(path)
+                removed += 1
+    if removed:
+        log(f"removed {removed} stale session state file(s)")
+
+
+def _prune_tauri_configs(keep: Path) -> None:
+    """Delete old generated --config overrides; each launch regenerates one."""
+    if not STATE_DIR.is_dir():
+        return
+    cutoff = time.time() - TAURI_CONFIG_RETENTION_SECONDS
+    for path in STATE_DIR.glob("tauri-dev-*.json"):
+        if path == keep:
+            continue
+        with contextlib.suppress(OSError):
+            if path.stat().st_mtime < cutoff:
+                path.unlink()
+
+
 def mode_api(args: argparse.Namespace) -> int:
     migrate()
     proc, port = start_api(log_dir=args.log_dir, reload=True)
@@ -293,6 +331,7 @@ def mode_desktop(args: argparse.Namespace) -> int:
     target = cargo_target_dir(shared=args.shared_target)
     config_path = STATE_DIR / f"tauri-dev-{port}.json"
     STATE_DIR.mkdir(parents=True, exist_ok=True)
+    _prune_tauri_configs(config_path)
     origin = f"http://127.0.0.1:{port}"
     config_path.write_text(
         json.dumps(
@@ -335,17 +374,29 @@ def mode_desktop(args: argparse.Namespace) -> int:
     log(f"Cargo target {target}")
 
     def run() -> int:
-        proc = spawn(
-            command,
-            cwd=ROOT,
-            env=environment,
-            unset=("FSRS_CARDS_API_URL", "FSRS_CARDS_API_TOKEN"),
+        state_path = write_state(
+            f"desktop-{api_port}",
+            {
+                "kind": "desktop",
+                "pid": api_proc.pid,
+                "port": api_port,
+                "url": api_origin,
+            },
         )
         try:
-            return _wait_until_exit([proc, api_proc])
+            proc = spawn(
+                command,
+                cwd=ROOT,
+                env=environment,
+                unset=("FSRS_CARDS_API_URL", "FSRS_CARDS_API_TOKEN"),
+            )
+            try:
+                return _wait_until_exit([proc, api_proc])
+            finally:
+                stop_process_tree(proc)
+                stop_process_tree(api_proc)
         finally:
-            stop_process_tree(proc)
-            stop_process_tree(api_proc)
+            _forget_state(state_path)
 
     try:
         if args.shared_target:
@@ -659,6 +710,8 @@ def main(argv: list[str] | None = None) -> int:
         "hosted-e2e": mode_hosted_e2e,
         "doctor": mode_doctor,
     }
+    if args.mode != "doctor":
+        _prune_stale_states()
     try:
         return modes[args.mode](args)
     except KeyboardInterrupt:
