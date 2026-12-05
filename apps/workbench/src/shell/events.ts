@@ -58,6 +58,11 @@ export interface WorkbenchEventMap {
     rating: number;
     sessionId?: string | null;
   };
+  // A panel asks the shell to open the read-only repetition history dialog.
+  "reviewHistory.openRequested": {
+    cardId: string;
+    cardLabel?: string | null;
+  };
   "library.changed": { imported: number };
   "decks.changed": Record<string, never>;
   "deck.selected": { deckId: string | null };

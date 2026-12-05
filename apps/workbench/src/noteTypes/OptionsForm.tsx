@@ -2,6 +2,7 @@ import type { NoteTypeOut } from "@fsrs-cards/api-client";
 import { useEffect, useState } from "react";
 
 import { useServices } from "../shell/PanelServicesContext";
+import { isSaveShortcutEvent } from "../shell/saveShortcut";
 import styles from "./editors.module.css";
 import { isQuickAddCompatible } from "./quickAdd";
 
@@ -59,7 +60,19 @@ export function OptionsForm({
   }
 
   return (
-    <div className={styles.editor}>
+    <div
+      className={styles.editor}
+      onKeyDown={(event) => {
+        if (!isSaveShortcutEvent(event)) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        if (!busy) {
+          void save();
+        }
+      }}
+    >
       <div className={styles.body}>
         <div className={styles.latexBadge}>Fast Add</div>
         <label className={styles.optionLine}>

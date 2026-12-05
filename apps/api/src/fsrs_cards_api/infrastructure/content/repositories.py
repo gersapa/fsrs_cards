@@ -72,7 +72,7 @@ from fsrs_cards_api.modules.content.models import (
     WeightProfile,
 )
 from fsrs_cards_api.modules.content.note_tags import MAX_TAG_LENGTH
-from fsrs_cards_api.modules.content.ports import Cursor
+from fsrs_cards_api.modules.content.ports import Cursor, ScheduleChangeRecord
 from fsrs_cards_api.modules.content.search import SearchExpression
 from fsrs_cards_api.modules.content.search_projection import (
     FieldSpec,
@@ -3166,6 +3166,32 @@ class SqlScheduleChangeRepository:
         if kind is not None:
             query = query.where(card_schedule_changes.c.kind == kind)
         return int(self._session.execute(query).scalar_one())
+
+    def list_for_card(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+    ) -> Sequence[ScheduleChangeRecord]:
+        rows = self._session.execute(
+            select(
+                card_schedule_changes.c.kind,
+                card_schedule_changes.c.created_at,
+                card_schedule_changes.c.days,
+            )
+            .where(
+                card_schedule_changes.c.user_id == user_id,
+                card_schedule_changes.c.card_id == card_id,
+            )
+            .order_by(card_schedule_changes.c.created_at)
+        )
+        return tuple(
+            ScheduleChangeRecord(
+                kind=str(row.kind),
+                created_at=row.created_at,
+                days=int(row.days),
+            )
+            for row in rows
+        )
 
 
 # The projection keeps wide search text (raw/folded fields, prefixes, sort and

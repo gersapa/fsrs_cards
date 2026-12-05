@@ -39,6 +39,10 @@ import { ContextMenu } from "../../shell/ContextMenu";
 import { FloatingWindow } from "../../shell/FloatingWindow";
 import { HelpButton } from "../../shell/HelpButton";
 import { NumberInput } from "../../shell/NumberInput";
+import {
+  resolveReviewHistoryOpenShortcut,
+  reviewShortcutOwnsTarget,
+} from "../../shell/reviewHistory";
 
 import { deckDisplayPath } from "../../shell/deckPath";
 import { RescheduleDialog } from "../../shell/reschedule/RescheduleDialog";
@@ -434,6 +438,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const nextCardRef = useRef<HTMLButtonElement | null>(null);
   const buryShortcutRef = useRef<() => void>(() => {});
   const editNoteShortcutRef = useRef<() => void>(() => {});
+  const historyShortcutRef = useRef<() => void>(() => {});
   const typedInputRef = useRef<HTMLInputElement | null>(null);
   const itemRef = useRef<ReviewCardView | null>(null);
   // The pre-flight summary is shown on mount, whenever this pane becomes the
@@ -2211,6 +2216,67 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     summaryOpen,
   ]);
 
+  // Alt+H opens the repetition history for the card on screen. A peeked past
+  // card keeps the key meaningful; the text-entry target rule is the same as
+  // Alt+B so an AltGr character still reaches a typed answer.
+  historyShortcutRef.current = () => {
+    const targetCardId = peekEntry?.card.cardId ?? cardId;
+    if (!targetCardId) {
+      return;
+    }
+    events.emit("reviewHistory.openRequested", {
+      cardId: targetCardId,
+      cardLabel: peekEntry?.card.content.question ?? item?.content.question ?? null,
+    });
+  };
+  useEffect(() => {
+    if (!active || summaryOpen) {
+      return;
+    }
+    const root = reviewRootRef.current;
+    const win = root?.ownerDocument.defaultView ?? window;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target =
+        event.target !== null &&
+        typeof (event.target as Element).closest === "function"
+          ? (event.target as Element)
+          : null;
+      if (
+        !resolveReviewHistoryOpenShortcut({
+          key: event.key,
+          code: event.code,
+          altKey: event.altKey,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          shiftKey: event.shiftKey,
+          repeat: event.repeat,
+          isComposing: event.isComposing,
+          altGraph: event.getModifierState("AltGraph"),
+          target,
+        })
+      ) {
+        return;
+      }
+      const owner = root?.ownerDocument ?? document;
+      const targetNode = event.target instanceof Node ? event.target : null;
+      if (!reviewShortcutOwnsTarget(root, targetNode, presentationMode)) {
+        return;
+      }
+      if (owner.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      if (presentationMode !== "normal") {
+        // Focus/Theater cover the shell; the visible card owns the chord even
+        // if another pane still holds focus.
+        event.stopPropagation();
+      }
+      event.preventDefault();
+      historyShortcutRef.current();
+    };
+    win.addEventListener("keydown", onKeyDown, true);
+    return () => win.removeEventListener("keydown", onKeyDown, true);
+  }, [active, presentationMode, summaryOpen]);
+
   // E opens the current note for editing, matching Edit note in the card menu.
   // A rating key configured as E keeps the key on the answer side.
   editNoteShortcutRef.current = () => {
@@ -3712,6 +3778,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         onOpenReschedule={() => void openReschedule()}
         onToggleSuspend={() => void toggleSuspendCard()}
         onCardInfo={showCurrentCardInfo}
+        onReviewHistory={() => historyShortcutRef.current()}
         onPreviousCardInfo={
           previousCardRef.current &&
           previousCardRef.current.cardId !== item.cardId

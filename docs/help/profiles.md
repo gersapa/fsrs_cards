@@ -24,7 +24,8 @@ focuses it rather than opening another. The panel lists every profile with an in
 avatar, name, last-used time, and badges for **Current**, **Password**, **Default**, and
 **Folder missing**.
 
-Every profile action opens a centered dialog. **Cancel**, `Esc`, or clicking outside the
+Every profile action opens a centered dialog. **Ctrl/Cmd+S** confirms the open
+dialog, the same as its primary button. **Cancel**, `Esc`, or clicking outside the
 dialog closes it without changing anything; while the action is running, those are
 disabled. Errors and validation stay inside the dialog.
 

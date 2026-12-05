@@ -156,6 +156,43 @@ question and answer auto-advance timers wait until you return. The trail covers 
 this run, holds the newest 50 cards, and clears when the review scope, ad-hoc mode,
 cram round, or session changes. Undoing a grade removes that card from the trail.
 
+## Review history
+
+**Alt+H**, or **Review history** in the card actions menu, opens the repetition
+history for the card on screen. While comparing a past card, it opens that card's
+history instead. Browse, Quick Search, and the note editor use the same dialog on
+their focused card, so the columns and formatting stay identical. In **Focus** or
+**Theater**, the visible card owns the chord, so Alt+H works without clicking the
+card first.
+
+The first row, **Next**, describes the repetition the card is waiting on. Its
+**Rep** is the upcoming counter and current lapses (`3:0` after two completed
+reviews), **Date@Time** is the due date with **Future** in place of the clock
+time for New and Review cards — a Learning or Relearning card shows its real
+due time because that step is minutes or hours away — **Type** is the state the
+repetition will start in, **Post** counts postponements since the last review,
+**Int** is the ideal interval the last review scheduled for this repetition (so
+it matches the reviewed row above, and a sub-day step reads in minutes or
+hours; a reschedule changes **Date@Time**, not **Int**),
+**Dif**/**S** are the FSRS memory values the review will start from, and **Ret**
+is the expected retrievability at the due time. **Grade** reads **Future**, and
+**Time** (the answer duration) is empty because that repetition has not
+happened. Below it, the reviewed repetitions are newest first and show: **No**
+(the one-based repetition number, with `(f)` after a failed review), **Rep**
+(the repetition counter and accumulated lapses as `reps:lapses`), **Date@Time**
+in the timezone stored with that review, **Type** (Learning, Review, or
+Relearning), **Grade**, **Post** (postponements since the previous review),
+**Int** (the scheduled interval), **Dif** and **S** (the FSRS difficulty and
+stability written by that review), **Ret** (the estimated retrievability just
+before the answer), and **Time** (the recorded answer duration). About ten
+reviewed rows are visible; older history scrolls beneath the pinned **Next**
+row. The dialog is read-only and issues no writes.
+
+A dash is real absence, not a loading failure: **Time** is empty on **Next**
+because that repetition has not happened, **Ret** is empty for a card's very
+first review because there is no prior stability to measure recall from, and
+**Int** is empty for a card that has never been reviewed.
+
 ## Pronunciation
 
 With **Settings → Study → Pronunciation** enabled, Review can speak card text with an
@@ -183,7 +220,7 @@ The **⋯** button beside the card opens **Card actions** with four tabs:
 
 | Tab | Actions |
 |---|---|
-| Card | Flag, undo grade, bury card, reset card to new (review history kept), reschedule, suspend, card info, previous card info, importance, retention, assistant actions, delete card |
+| Card | Flag, undo grade, bury card, reset card to new (review history kept), reschedule, suspend, card info, review history, previous card info, importance, retention, assistant actions, delete card |
 | Note | Edit note, mark or unmark, bury note, suspend note, create a copy, delete note |
 | Deck | Open this card's deck options |
 | Media | Audio actions are placeholders until audio playback is available |

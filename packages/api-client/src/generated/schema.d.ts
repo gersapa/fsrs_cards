@@ -834,6 +834,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cards/{card_id}/history/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Next Review
+         * @description The schedule the card is currently waiting on (the Next row).
+         */
+        get: operations["next_review_v1_cards__card_id__history_next_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cards/{card_id}/importance": {
         parameters: {
             query?: never;
@@ -4525,7 +4545,7 @@ export interface components {
             burial: components["schemas"]["CardBurialOut"];
             flag: components["schemas"]["CardFlagOut"];
             /** History */
-            history: components["schemas"]["ReviewLogOut"][];
+            history: components["schemas"]["ReviewHistoryRowOut"][];
             importance: components["schemas"]["CardImportanceOut"];
             preview: components["schemas"]["PreviewOut"];
             retention: components["schemas"]["CardRetentionOut"];
@@ -6652,6 +6672,50 @@ export interface components {
             /** Preset Id */
             preset_id?: string | null;
         };
+        /**
+         * NextReviewOut
+         * @description The card's current schedule, rendered as the history dialog's Next row.
+         */
+        NextReviewOut: {
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /** Difficulty */
+            difficulty: number | null;
+            /**
+             * Due
+             * Format: date-time
+             */
+            due: string;
+            /** Lapses */
+            lapses: number;
+            /** Last Review */
+            last_review: string | null;
+            /** Postponements */
+            postponements: number;
+            /**
+             * Reps
+             * @description Number of the upcoming repetition (card.reps + 1).
+             */
+            reps: number;
+            /** Retrievability */
+            retrievability: number | null;
+            /** Review Type */
+            review_type: string;
+            /**
+             * Scheduled Interval Seconds
+             * @description Seconds of the interval scheduled by the most recent review; null for a card that has never been reviewed.
+             */
+            scheduled_interval_seconds: number | null;
+            /** Stability */
+            stability: number | null;
+            /** State */
+            state: number;
+            /** Utc Offset Minutes */
+            utc_offset_minutes: number | null;
+        };
         /** NoteBulkDeckOut */
         NoteBulkDeckOut: {
             /** Changes */
@@ -8422,6 +8486,77 @@ export interface components {
             state: number;
             /** Version */
             version: number;
+        };
+        /**
+         * ReviewHistoryRowOut
+         * @description One card-history row with the cumulative facts the dialog displays.
+         */
+        ReviewHistoryRowOut: {
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /** Difficulty After */
+            difficulty_after: number;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Elapsed Engine Days */
+            elapsed_engine_days: number;
+            /** Elapsed Study Days */
+            elapsed_study_days: number;
+            /** Lapses */
+            lapses: number;
+            /**
+             * Log Id
+             * Format: uuid
+             */
+            log_id: string;
+            /** Postponements */
+            postponements: number;
+            /**
+             * Preset Id
+             * Format: uuid
+             */
+            preset_id: string;
+            /** Preset Version */
+            preset_version: number;
+            /** Rating */
+            rating: number;
+            /** Reps */
+            reps: number;
+            /** Retrievability */
+            retrievability: number | null;
+            /**
+             * Review Time
+             * Format: date-time
+             */
+            review_time: string;
+            /** Review Type */
+            review_type: string;
+            /** Scheduled Interval Days */
+            scheduled_interval_days: number;
+            /** Scheduled Interval Seconds */
+            scheduled_interval_seconds: number;
+            /** Sequence */
+            sequence: number;
+            /** Stability After */
+            stability_after: number;
+            /** State After */
+            state_after: number;
+            /** State Before */
+            state_before: number;
+            /** Step After */
+            step_after: number | null;
+            /** Step Before */
+            step_before: number | null;
+            /**
+             * Study Day
+             * Format: date
+             */
+            study_day: string;
+            /** Utc Offset Minutes */
+            utc_offset_minutes: number;
         };
         /** ReviewLogOut */
         ReviewLogOut: {
@@ -11456,7 +11591,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReviewLogOut"][];
+                    "application/json": components["schemas"]["ReviewHistoryRowOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    next_review_v1_cards__card_id__history_next_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NextReviewOut"];
                 };
             };
             /** @description Validation Error */

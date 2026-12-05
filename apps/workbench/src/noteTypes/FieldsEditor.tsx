@@ -2,6 +2,8 @@ import type { NoteTypeOut } from "@fsrs-cards/api-client";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 
+import { isSaveShortcutEvent } from "../shell/saveShortcut";
+
 import { useServices } from "../shell/PanelServicesContext";
 import { NumberInput } from "../shell/NumberInput";
 import { fieldDescription } from "./preview";
@@ -335,7 +337,20 @@ export function FieldsEditor({
   }
 
   return (
-    <div className={styles.editor}>
+    <div
+      className={styles.editor}
+      onKeyDown={(event) => {
+        if (!isSaveShortcutEvent(event)) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        if (prompt || busy) {
+          return;
+        }
+        void save();
+      }}
+    >
       <div className={styles.body}>
         <div
           className={styles.fieldsSplit}

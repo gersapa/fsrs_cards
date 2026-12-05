@@ -2439,7 +2439,7 @@
           },
           "history": {
             "items": {
-              "$ref": "#/components/schemas/ReviewLogOut"
+              "$ref": "#/components/schemas/ReviewHistoryRowOut"
             },
             "title": "History",
             "type": "array"
@@ -8549,6 +8549,127 @@
         "title": "NewDeckSchema",
         "type": "object"
       },
+      "NextReviewOut": {
+        "description": "The card's current schedule, rendered as the history dialog's Next row.",
+        "properties": {
+          "card_id": {
+            "format": "uuid",
+            "title": "Card Id",
+            "type": "string"
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difficulty"
+          },
+          "due": {
+            "format": "date-time",
+            "title": "Due",
+            "type": "string"
+          },
+          "lapses": {
+            "title": "Lapses",
+            "type": "integer"
+          },
+          "last_review": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Review"
+          },
+          "postponements": {
+            "title": "Postponements",
+            "type": "integer"
+          },
+          "reps": {
+            "description": "Number of the upcoming repetition (card.reps + 1).",
+            "title": "Reps",
+            "type": "integer"
+          },
+          "retrievability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retrievability"
+          },
+          "review_type": {
+            "title": "Review Type",
+            "type": "string"
+          },
+          "scheduled_interval_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds of the interval scheduled by the most recent review; null for a card that has never been reviewed.",
+            "title": "Scheduled Interval Seconds"
+          },
+          "stability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stability"
+          },
+          "state": {
+            "title": "State",
+            "type": "integer"
+          },
+          "utc_offset_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Utc Offset Minutes"
+          }
+        },
+        "required": [
+          "card_id",
+          "state",
+          "due",
+          "last_review",
+          "reps",
+          "lapses",
+          "stability",
+          "difficulty",
+          "scheduled_interval_seconds",
+          "postponements",
+          "retrievability",
+          "review_type",
+          "utc_offset_minutes"
+        ],
+        "title": "NextReviewOut",
+        "type": "object"
+      },
       "NoteBulkDeckOut": {
         "properties": {
           "changes": {
@@ -13438,6 +13559,173 @@
           "difficulty"
         ],
         "title": "ReviewCardOut",
+        "type": "object"
+      },
+      "ReviewHistoryRowOut": {
+        "description": "One card-history row with the cumulative facts the dialog displays.",
+        "properties": {
+          "card_id": {
+            "format": "uuid",
+            "title": "Card Id",
+            "type": "string"
+          },
+          "difficulty_after": {
+            "title": "Difficulty After",
+            "type": "number"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "elapsed_engine_days": {
+            "title": "Elapsed Engine Days",
+            "type": "integer"
+          },
+          "elapsed_study_days": {
+            "title": "Elapsed Study Days",
+            "type": "integer"
+          },
+          "lapses": {
+            "title": "Lapses",
+            "type": "integer"
+          },
+          "log_id": {
+            "format": "uuid",
+            "title": "Log Id",
+            "type": "string"
+          },
+          "postponements": {
+            "title": "Postponements",
+            "type": "integer"
+          },
+          "preset_id": {
+            "format": "uuid",
+            "title": "Preset Id",
+            "type": "string"
+          },
+          "preset_version": {
+            "title": "Preset Version",
+            "type": "integer"
+          },
+          "rating": {
+            "title": "Rating",
+            "type": "integer"
+          },
+          "reps": {
+            "title": "Reps",
+            "type": "integer"
+          },
+          "retrievability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retrievability"
+          },
+          "review_time": {
+            "format": "date-time",
+            "title": "Review Time",
+            "type": "string"
+          },
+          "review_type": {
+            "title": "Review Type",
+            "type": "string"
+          },
+          "scheduled_interval_days": {
+            "title": "Scheduled Interval Days",
+            "type": "integer"
+          },
+          "scheduled_interval_seconds": {
+            "title": "Scheduled Interval Seconds",
+            "type": "integer"
+          },
+          "sequence": {
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "stability_after": {
+            "title": "Stability After",
+            "type": "number"
+          },
+          "state_after": {
+            "title": "State After",
+            "type": "integer"
+          },
+          "state_before": {
+            "title": "State Before",
+            "type": "integer"
+          },
+          "step_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step After"
+          },
+          "step_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Before"
+          },
+          "study_day": {
+            "format": "date",
+            "title": "Study Day",
+            "type": "string"
+          },
+          "utc_offset_minutes": {
+            "title": "Utc Offset Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "log_id",
+          "card_id",
+          "preset_id",
+          "preset_version",
+          "sequence",
+          "rating",
+          "review_time",
+          "study_day",
+          "state_before",
+          "step_before",
+          "state_after",
+          "step_after",
+          "scheduled_interval_days",
+          "scheduled_interval_seconds",
+          "duration_ms",
+          "elapsed_study_days",
+          "elapsed_engine_days",
+          "reps",
+          "lapses",
+          "postponements",
+          "retrievability",
+          "stability_after",
+          "difficulty_after",
+          "utc_offset_minutes",
+          "review_type"
+        ],
+        "title": "ReviewHistoryRowOut",
         "type": "object"
       },
       "ReviewLogOut": {
@@ -19825,7 +20113,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/ReviewLogOut"
+                    "$ref": "#/components/schemas/ReviewHistoryRowOut"
                   },
                   "title": "Response Card History V1 Cards  Card Id  History Get",
                   "type": "array"
@@ -19851,6 +20139,55 @@
           }
         ],
         "summary": "Card History",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/v1/cards/{card_id}/history/next": {
+      "get": {
+        "description": "The schedule the card is currently waiting on (the Next row).",
+        "operationId": "next_review_v1_cards__card_id__history_next_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextReviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Next Review",
         "tags": [
           "reviews"
         ]

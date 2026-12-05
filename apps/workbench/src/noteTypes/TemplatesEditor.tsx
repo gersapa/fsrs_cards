@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import { useServices } from "../shell/PanelServicesContext";
+import { isSaveShortcutEvent } from "../shell/saveShortcut";
 import { OcclusionCard } from "./OcclusionCard";
 import { TemplateSegments } from "./TemplateSegments";
 import {
@@ -952,7 +953,20 @@ export function TemplatesEditor({
   );
 
   return (
-    <div className={styles.editor}>
+    <div
+      className={styles.editor}
+      onKeyDown={(event) => {
+        if (!isSaveShortcutEvent(event)) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        if (prompt || busy) {
+          return;
+        }
+        void save();
+      }}
+    >
       {prompt ? (
         <form
           className={styles.promptRow}

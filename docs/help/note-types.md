@@ -28,7 +28,8 @@ The activity bar's **Note types** item opens its sidebar; choose **Open Note Typ
 for a filterable list of note types and Fields / Templates / Options tabs for the selected
 type. It is the same editing surface as the dialogs in the Notes panel. The list scrolls
 when it is long, and the divider beside it can be dragged to make the list wider; the width
-is remembered in this browser.
+is remembered in this browser. While a **Fields**, **Templates**, or **Options** tab has
+focus, **Ctrl/Cmd+S** saves the note type.
 
 The ☰ menu holds **Clone…**, **Rename…**, **Delete…**, a divider, **Export…**, **Import…**,
 another divider, and **Restore…**.

@@ -1063,10 +1063,28 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   surfaces, dialogs, menus, IME composition, and when an arrow is configured as a rating
   key on the live answer side. Nothing is written: review logs remain append-only and no
   scheduling state changes.
+- **Review history dialog:** Alt+H, or **Review history** in the card actions menu, opens
+  one shell-level read-only dialog for the focused card in Review (including a peeked past
+  card), Browse, Quick Search, and the note editor. The request travels on the
+  `reviewHistory.openRequested` event, so panels never import each other and the dialog
+  fetches `GET /v1/cards/{card_id}/history` and `.../history/next` itself. The top
+  **Next** row describes the waiting repetition (the upcoming counter and current
+  lapses, due date with **Future** as its time unless the card is in a learning
+  step, the interval the last review scheduled (`scheduled_interval_seconds`),
+  type, memory state, and expected retrievability at due); its Grade reads
+  **Future**. The rest show
+  No, Rep, Date@Time, Type, Grade, Post, Int, Dif, S, Ret, and Time. The Next row
+  stays pinned under the header, and about ten reviewed rows are visible before
+  the table scrolls. Focus and Theater cover the shell, so their visible card
+  owns Alt+H even if another control still holds focus. The backend adds cumulative reps/lapses,
+  postponements since the previous review, the review type, the stability and difficulty
+  written by that review, and the retrievability evaluated by `fsrs_core` just before the
+  answer. Nothing is written.
 - **Card actions:** a three-dot button sits in the card's bottom bar and opens a tabbed
   dialog — **Card**, **Note**, **Deck**, and **Media** — with a fixed tab strip and one
   scrolling panel (ADR 0104). **Card** carries flag, bury, reset, reschedule, suspend,
-  card info, previous card info, forget (placeholder), importance, retention, and delete
+  card info, review history (Alt+H), previous card info, forget (placeholder), importance,
+  retention, and delete
   card; **Note** carries edit, mark, bury, suspend, create copy, change note type
   (placeholder), and delete note. Importance/Retention and Assistant are sub-views of Card
   with a Back item. **Media** holds the audio placeholders. The Deck tab's first item is
@@ -1442,6 +1460,10 @@ payloads carry IDs; panels fetch through their services.
   (open when absent, focus when present, no duplicate), with the same active styling.
   **Recycle Bin** is a regular activity (trash icon) whose contextual sidebar opens the
   `recycle-bin` pane; it is otherwise independent of the current activity.
+- Save chord: Ctrl/Cmd+S is claimed by the editor that owns focus — the note
+  editor, the note-type fields/templates/options editor, a profile dialog, or
+  Fast Add. The shell's window handler only prevents the browser's Save Page
+  dialog when no editor claims the chord; it never saves on its own.
 - Central workspace: one panel per group, no tab strip (ADR 0038). Opening any panel
   replaces the active one; same-type panels are focused instead. A slim bar at the top
   right of the workspace splits the active pane vertically (side-by-side) or horizontally

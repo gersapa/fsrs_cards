@@ -77,6 +77,7 @@ import {
   subscribeHoverPreviewOwner,
 } from "../../shell/hoverPreviewOwner";
 import { ownerWindowOf } from "../../shell/portalTarget";
+import { resolveReviewHistoryOpenShortcut } from "../../shell/reviewHistory";
 import { getReviewCardDeck } from "../../shell/reviewCardScope";
 import { getReviewScope } from "../../shell/reviewScope";
 import { setBrowseSelection } from "../../shell/browseSelection";
@@ -5461,6 +5462,39 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       return;
     }
     const target = event.target as Element | null;
+    // Alt+H opens the focused card's repetition history. It is allowed inside
+    // the search box because it is not a character-producing chord.
+    if (
+      resolveReviewHistoryOpenShortcut(
+        {
+          key: event.key,
+          code: event.code,
+          altKey: event.altKey,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          shiftKey: event.shiftKey,
+          repeat: event.repeat,
+          isComposing: event.nativeEvent.isComposing,
+          altGraph: event.getModifierState?.("AltGraph") ?? false,
+          target,
+        },
+        { allowEditable: true },
+      )
+    ) {
+      const row =
+        (page?.items ?? []).find(
+          (candidate) => candidate.card_id === focusedCardId,
+        ) ?? activeRow;
+      if (row) {
+        event.preventDefault();
+        event.stopPropagation();
+        events.emit("reviewHistory.openRequested", {
+          cardId: row.card_id,
+          cardLabel: row.sort_field,
+        });
+      }
+      return;
+    }
     if (
       target?.closest(
         "input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu'], [data-testid='browser-edit-card'], [data-testid='notes-panel']",

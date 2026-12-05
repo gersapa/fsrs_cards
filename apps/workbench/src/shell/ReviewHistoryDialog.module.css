@@ -1,0 +1,174 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-floating-dialog);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: var(--scrim);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(64rem, 100%);
+  max-height: min(85vh, 46rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-0);
+  box-shadow: var(--shadow-overlay);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1rem 0.65rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.title {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--text-primary);
+}
+
+.subtitle {
+  margin: 0.2rem 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.close {
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.close:hover {
+  border-color: var(--border);
+  background: var(--surface-2);
+  color: var(--text-primary);
+}
+
+.state,
+.error {
+  margin: 0;
+  padding: 1.5rem 1rem;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.error {
+  color: var(--danger);
+}
+
+.tableWrap {
+  --history-row-height: 2.15rem;
+  min-height: 0;
+  /* Sticky header + Next row + about 10 reviewed rows; older rows scroll. */
+  max-height: calc(var(--history-row-height) * 12);
+  overflow: auto;
+  padding: 0 0.5rem 0.5rem;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.table th,
+.table td {
+  box-sizing: border-box;
+  height: var(--history-row-height);
+  padding: 0.4rem 0.55rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  font-weight: 600;
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.table tbody tr:hover {
+  background: var(--surface-2);
+}
+
+.nextRow td {
+  position: sticky;
+  top: var(--history-row-height);
+  z-index: 1;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-0));
+}
+
+.nextRow:hover td {
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface-0));
+}
+
+.nextLabel {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.future {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.number {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.date {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.grade {
+  font-weight: 600;
+}
+
+.gradeAgain {
+  color: var(--danger);
+}
+
+.gradeHard {
+  color: var(--warning);
+}
+
+.gradeGood {
+  color: var(--state-review);
+}
+
+.gradeEasy {
+  color: var(--accent-text);
+}

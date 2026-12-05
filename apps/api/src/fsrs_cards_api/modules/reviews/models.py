@@ -112,6 +112,42 @@ class ReviewUndoSnapshot:
 
 
 @dataclass(frozen=True, slots=True)
+class ReviewHistoryRow:
+    """One review log plus the cumulative facts the history dialog shows."""
+
+    log: ReviewLog
+    reps: int
+    lapses: int
+    postponements: int
+    retrievability: float | None
+    review_type: str
+
+
+@dataclass(frozen=True, slots=True)
+class NextReviewRow:
+    """The card's current schedule: what the next repetition will look like.
+
+    ``reps`` is the number of the upcoming repetition (the card's completed
+    count plus one), and ``scheduled_interval_seconds`` is the ideal interval
+    the most recent review scheduled, not the elapsed wait to ``due``.
+    """
+
+    card_id: UUID
+    state: int
+    due: datetime
+    last_review: datetime | None
+    reps: int
+    lapses: int
+    stability: float | None
+    difficulty: float | None
+    scheduled_interval_seconds: int | None
+    postponements: int
+    retrievability: float | None
+    review_type: str
+    utc_offset_minutes: int | None
+
+
+@dataclass(frozen=True, slots=True)
 class ReviewUndo:
     log: ReviewLog
     card: Card
@@ -155,6 +191,8 @@ class StatsReport:
 
 __all__ = [
     "CramSubmission",
+    "NextReviewRow",
+    "ReviewHistoryRow",
     "ReviewLog",
     "ReviewPreview",
     "ReviewSubmission",

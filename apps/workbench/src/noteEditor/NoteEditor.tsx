@@ -103,6 +103,8 @@ import { rememberLastFlag } from "../shell/flags";
 import { FloatingWindow } from "../shell/FloatingWindow";
 import { HelpButton } from "../shell/HelpButton";
 import { ownerWindowOf } from "../shell/portalTarget";
+import { resolveReviewHistoryOpenShortcut } from "../shell/reviewHistory";
+import { isSaveShortcutEvent } from "../shell/saveShortcut";
 import {
   appendSuggestedTag,
   filterSuggestedTags,
@@ -434,6 +436,7 @@ export function NoteEditor({
   const media = useMediaContext();
   const tagsInputRef = useRef<HTMLInputElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const saveRef = useRef<() => void>(() => {});
   // Per-note-type drafts keep both the field values and the legacy option rows
   // when the user switches type and switches back. A type change is local until
   // Save, so a value the target cannot hold is not discarded before the user
@@ -1847,6 +1850,91 @@ export function NoteEditor({
       ownerDocument.removeEventListener("keydown", onKeyDown);
     };
   }, [isImageOcclusion]);
+
+  // Alt+H opens the repetition history for the card currently selected in the
+  // preview. Field editors keep ordinary characters, but this chord is not a
+  // character-producing one, so it works while authoring.
+  useEffect(() => {
+    const root = bodyRef.current;
+    if (!root || !ready || !activeSavedCardId) {
+      return;
+    }
+    const doc = root.ownerDocument;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) {
+        return;
+      }
+      const target = event.target as Element | null;
+      const active = doc.activeElement;
+      if (!root.contains(target) && !(active && root.contains(active))) {
+        return;
+      }
+      if (doc.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      if (
+        !resolveReviewHistoryOpenShortcut(
+          {
+            key: event.key,
+            code: event.code,
+            altKey: event.altKey,
+            ctrlKey: event.ctrlKey,
+            metaKey: event.metaKey,
+            shiftKey: event.shiftKey,
+            repeat: event.repeat,
+            isComposing: event.isComposing,
+            altGraph: event.getModifierState?.("AltGraph") ?? false,
+            target,
+          },
+          { allowEditable: true },
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      events.emit("reviewHistory.openRequested", {
+        cardId: activeSavedCardId,
+        cardLabel: selectedNote ? previewText(selectedNote) : null,
+      });
+    };
+    doc.addEventListener("keydown", onKeyDown, true);
+    return () => doc.removeEventListener("keydown", onKeyDown, true);
+  }, [activeSavedCardId, events, ready, selectedNote]);
+
+  // Ctrl/Cmd+S saves the open note (and through it, its cards). The editor's
+  // body owns the chord; a modal note-type editor handles its own save and is
+  // left alone.
+  saveRef.current = () => {
+    if (!busy) {
+      void save();
+    }
+  };
+  useEffect(() => {
+    const root = bodyRef.current;
+    if (!root || !ready) {
+      return;
+    }
+    const doc = root.ownerDocument;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || !isSaveShortcutEvent(event)) {
+        return;
+      }
+      const target = event.target instanceof Element ? event.target : null;
+      const active = doc.activeElement;
+      if (!root.contains(target) && !(active && root.contains(active))) {
+        return;
+      }
+      if (doc.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      saveRef.current();
+    };
+    doc.addEventListener("keydown", onKeyDown, true);
+    return () => doc.removeEventListener("keydown", onKeyDown, true);
+  }, [ready]);
 
   async function removeNote() {
     if (!selectedNote) {

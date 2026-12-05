@@ -56,7 +56,8 @@ The Notes panel is a create/edit window, not a library list.
   template CSS starts left aligned, and its Front and Back first lines share the
   card origin; the note type's own CSS can override that.
 - **Bottom actions:** Open…, New, Save, Cancel (plus Delete note when
-  editing) sit at the right edge of the editor's bottom bar. Save always responds: if the
+  editing) sit at the right edge of the editor's bottom bar. **Ctrl/Cmd+S** saves
+  the open note from anywhere in the editor. Save always responds: if the
   note cannot be saved it reports what is missing (for example choose a deck, or mark a
   correct Multiple Choice answer). On its left, read-only blue
   status text shows the current retention (Inherit, a percentage, or Mixed) and importance

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
-from typing import cast
+from typing import Protocol, cast
 from uuid import UUID, uuid4
 
 from fsrs_core.application.review_service import ReviewService as CoreReviewService
@@ -15,6 +16,7 @@ from fsrs_core.domain.card import Card
 from fsrs_core.domain.dto import ReviewPreview, ReviewResult
 from fsrs_core.domain.review_log import ReviewLog
 from fsrs_core.kernel.clock import Clock
+from fsrs_core.kernel.defaults import FSRS_DEFAULT_DECAY
 from fsrs_core.kernel.enums import Rating, State
 from fsrs_core.kernel.errors import (
     CardNotFound,
@@ -60,6 +62,8 @@ from .errors import (
 from .models import (
     CramSubmission,
     HistoryRescheduleItem,
+    NextReviewRow,
+    ReviewHistoryRow,
     ReviewSubmission,
     ReviewUndo,
     StatsReport,
@@ -68,6 +72,66 @@ from .models import (
 from .presentation_service import PresentationService
 
 logger = logging.getLogger(__name__)
+
+
+def _decay_for_preset(parameters: Sequence[float] | None) -> float:
+    """The preset's negative FSRS-6 decay, with the default as a fallback."""
+
+    if parameters:
+        decay = -float(parameters[-1])
+        if math.isfinite(decay) and decay < 0:
+            return decay
+    return -FSRS_DEFAULT_DECAY
+
+
+def _review_type(log: ReviewLog) -> str:
+    """The revlog type the history dialog groups a review under."""
+
+    if log.state_before in (State.NEW, State.LEARNING):
+        return "Learning"
+    if log.state_before is State.REVIEW:
+        return "Relearning" if log.rating is Rating.AGAIN else "Review"
+    return "Relearning"
+
+
+class _RetrievabilityEngine(Protocol):
+    def retrievability_at(
+        self,
+        stability: float,
+        elapsed_days: int,
+        decay: float,
+    ) -> float: ...
+
+
+def _next_review_type(state: State) -> str:
+    """The state the next repetition starts in, shown in the Next row."""
+
+    if state is State.NEW:
+        return "New"
+    if state is State.REVIEW:
+        return "Review"
+    if state is State.LEARNING:
+        return "Learning"
+    return "Relearning"
+
+
+def _review_retrievability(
+    log: ReviewLog,
+    engine: _RetrievabilityEngine,
+    decay: float | None,
+) -> float | None:
+    """Recall probability just before the answer, evaluated by ``fsrs_core``.
+
+    The first review of a card has no prior stability, so it has no estimate.
+    """
+
+    if log.stability_before is None or log.state_before is State.NEW:
+        return None
+    return engine.retrievability_at(
+        log.stability_before,
+        log.elapsed_engine_days,
+        decay if decay is not None else -FSRS_DEFAULT_DECAY,
+    )
 
 
 def _close(left: float | None, right: float | None) -> bool:
@@ -948,6 +1012,174 @@ class ReviewSubmissionService:
                 limit=max(1, min(limit, 200)),
             )
             return tuple(logs)
+
+    def history_rows(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        limit: int = 50,
+    ) -> tuple[ReviewHistoryRow, ...]:
+        resolved_limit = max(1, min(limit, 200))
+        with self._content.unit_of_work() as uow:
+            logs = tuple(
+                uow.review_logs.list_for_card(
+                    user_id,
+                    CardId(card_id),
+                    ascending=True,
+                    limit=None,
+                )
+            )
+            presets = {preset.id: preset for preset in uow.presets.list_for_user(user_id)}
+            changes = uow.schedule_changes.list_for_card(user_id, card_id)
+
+        if not logs:
+            return ()
+
+        decays = {
+            preset_id: _decay_for_preset(preset.scheduler.parameters)
+            for preset_id, preset in presets.items()
+        }
+
+        # Cumulative lapses and the explicit postponements since the previous
+        # review are historical facts, so they are computed over the whole
+        # history and only then sliced to the requested page.
+        rows: list[ReviewHistoryRow] = []
+        lapses = 0
+        next_change = 0
+        for index, log in enumerate(logs):
+            previous_time = logs[index - 1].review_time if index > 0 else None
+            postponements = 0
+            while (
+                next_change < len(changes)
+                and changes[next_change].created_at <= log.review_time
+            ):
+                change = changes[next_change]
+                if change.kind == "postponed" and (
+                    previous_time is None or change.created_at > previous_time
+                ):
+                    postponements += 1
+                next_change += 1
+            if log.rating is Rating.AGAIN and log.state_before is State.REVIEW:
+                lapses += 1
+            rows.append(
+                ReviewHistoryRow(
+                    log=log,
+                    reps=log.sequence + 1,
+                    lapses=lapses,
+                    postponements=postponements,
+                    retrievability=None,
+                    review_type=_review_type(log),
+                )
+            )
+
+        selected = rows[-resolved_limit:]
+        enriched = [
+            replace(
+                row,
+                retrievability=_review_retrievability(
+                    row.log,
+                    cast(_RetrievabilityEngine, self._engine),
+                    decays.get(row.log.preset_id),
+                ),
+            )
+            for row in selected
+        ]
+        enriched.reverse()
+        return tuple(enriched)
+
+    def next_review_row(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+    ) -> NextReviewRow:
+        """The schedule the card is currently waiting on.
+
+        This is the history dialog's synthetic ``Next`` row: the due instant,
+        the interval that produced it, and the memory state a future review
+        will start from. It is read-only and never schedules anything.
+        """
+
+        with self._content.unit_of_work() as uow:
+            card = uow.cards.get(user_id, CardId(card_id))
+            if card is None:
+                raise CardNotFound(card_id)
+            presets = {preset.id: preset for preset in uow.presets.list_for_user(user_id)}
+            changes = uow.schedule_changes.list_for_card(user_id, card_id)
+            last_logs = uow.review_logs.list_for_card(
+                user_id,
+                CardId(card_id),
+                ascending=False,
+                limit=1,
+            )
+            settings = uow.settings.get(user_id)
+
+        last_log = last_logs[0] if last_logs else None
+        # The next due lies in the future, so render it with the clock offset
+        # the calendar will use then (DST included), not the last review's.
+        next_offset: int | None = None
+        if settings is not None:
+            calendar = settings.calendar
+            delta = calendar.tz.utcoffset(card.due)
+            if delta is not None:
+                next_offset = int(delta.total_seconds() // 60)
+        if next_offset is None and last_log is not None:
+            next_offset = last_log.utc_offset_minutes
+        since = last_log.review_time if last_log is not None else card.created_at
+        postponements = sum(
+            1
+            for change in changes
+            if change.kind == "postponed" and change.created_at > since
+        )
+
+        # The ideal interval is the one the last review scheduled. It is not
+        # `due - last_review`, because a review card's due instant is the next
+        # day-start, so a 2-day interval would otherwise read as 1 day.
+        scheduled_interval_seconds: int | None = None
+        if card.state is not State.NEW and last_log is not None:
+            scheduled_interval_seconds = max(
+                0,
+                last_log.scheduled_interval_seconds,
+            )
+
+        retrievability: float | None = None
+        if (
+            card.state is not State.NEW
+            and card.stability is not None
+            and card.last_review is not None
+        ):
+            elapsed_days = max(
+                0,
+                int((card.due - card.last_review).total_seconds() // 86_400),
+            )
+            preset = presets.get(card.preset_id)
+            decay = (
+                _decay_for_preset(preset.scheduler.parameters)
+                if preset is not None
+                else -FSRS_DEFAULT_DECAY
+            )
+            retrievability = cast(_RetrievabilityEngine, self._engine).retrievability_at(
+                card.stability,
+                elapsed_days,
+                decay,
+            )
+
+        return NextReviewRow(
+            card_id=card_id,
+            state=int(card.state),
+            due=card.due,
+            last_review=card.last_review,
+            # The Next row describes the repetition that is still to come.
+            reps=card.reps + 1,
+            lapses=card.lapses,
+            stability=card.stability,
+            difficulty=card.difficulty,
+            scheduled_interval_seconds=scheduled_interval_seconds,
+            postponements=postponements,
+            retrievability=retrievability,
+            review_type=_next_review_type(card.state),
+            utc_offset_minutes=next_offset,
+        )
 
     # -- statistics --------------------------------------------------------
 

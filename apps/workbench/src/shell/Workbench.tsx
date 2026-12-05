@@ -23,6 +23,7 @@ import { resolveActivityClick } from "./activity";
 import { CommandPalette, type WorkbenchCommand } from "./CommandPalette";
 import { FastAddDialog } from "./fastAdd/FastAddDialog";
 import { FloatingWindow } from "./FloatingWindow";
+import { ReviewHistoryDialog } from "./ReviewHistoryDialog";
 import { ContextualSidebar } from "./ContextualSidebar";
 import { ExternalBackupBanner } from "./ExternalBackupBanner";
 import { defaultLayout, migrateLayout } from "./layout/migrate";
@@ -60,6 +61,7 @@ import {
   type QuickSearchIntent,
 } from "./quickSearchIntent";
 import { resetReviewScope, setReviewScope } from "./reviewScope";
+import { resolveSaveShortcut } from "./saveShortcut";
 import { getReviewCardDeck } from "./reviewCardScope";
 import { switchToProfile } from "./profile/profileSwitch";
 import { SecondarySidebar } from "./SecondarySidebar";
@@ -263,6 +265,10 @@ export function Workbench({
     ...DEFAULT_DECK_COLUMNS,
   });
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [historyTarget, setHistoryTarget] = useState<{
+    cardId: string;
+    cardLabel?: string | null;
+  } | null>(null);
   const [profilePickerOpen, setProfilePickerOpen] = useState(false);
   const [profilePickerCreate, setProfilePickerCreate] = useState(false);
   const [profileDisplayName, setProfileDisplayName] = useState(
@@ -436,6 +442,23 @@ export function Workbench({
         return;
       }
       const commandKey = event.ctrlKey || event.metaKey;
+      if (
+        resolveSaveShortcut({
+          key: event.key,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          altKey: event.altKey,
+          shiftKey: event.shiftKey,
+          repeat: event.repeat,
+          isComposing: event.isComposing,
+          altGraph: event.getModifierState("AltGraph"),
+        })
+      ) {
+        // The focused editor performs the save. This handler only keeps the
+        // browser's Save Page dialog out of the app when nothing claims it.
+        event.preventDefault();
+        return;
+      }
       if (
         commandKey &&
         event.altKey &&
@@ -1064,6 +1087,14 @@ export function Workbench({
 
   useEffect(() => {
     return services.events.on("status.hint", ({ text }) => setStatusHint(text));
+  }, [services.events]);
+
+  // Any panel can ask the shell for the shared read-only history dialog.
+  useEffect(() => {
+    return services.events.on(
+      "reviewHistory.openRequested",
+      (request) => setHistoryTarget(request),
+    );
   }, [services.events]);
 
   // A panel can ask the assistant to open with a card or selection attached.
@@ -2136,6 +2167,13 @@ export function Workbench({
       />
       {paletteOpen ? (
         <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />
+      ) : null}
+      {historyTarget ? (
+        <ReviewHistoryDialog
+          cardId={historyTarget.cardId}
+          cardLabel={historyTarget.cardLabel}
+          onClose={() => setHistoryTarget(null)}
+        />
       ) : null}
       {reviewDeckOptions ? (
         <FloatingWindow

@@ -26,6 +26,7 @@ can be added to its section without reorganizing the page. Actions listed as
 | Edit note | E (a rating key set to E wins on the answer side) |
 | Focus mode | F |
 | Theater mode | T |
+| Review history for the card on screen | Alt+H (also in Browse, Quick Search, and the note editor) |
 | Older graded card (read-only comparison) | Left arrow, or ‹ in the review card footer |
 | Newer graded card / return to current | Right arrow, or › in the review card footer |
 | Flip a past card | Space or Enter while a past card is showing |
@@ -34,6 +35,19 @@ can be added to its section without reorganizing the page. Actions listed as
 Rating keys are single characters and are kept with your profile. Change them
 under **Study → Review shortcuts**; the shortcuts pane shows the configured keys.
 A rating key set to F or T keeps that rating on the answer side.
+
+## Saving
+
+| Surface | Keys |
+|---|---|
+| Note editor (including a card opened from Review or Browse) | Ctrl+S (Cmd+S on macOS) |
+| Note type fields, templates, or options | Ctrl+S |
+| Profile dialogs | Ctrl+S |
+| Fast Add | Ctrl+S, or Ctrl+Enter to save and stay open |
+| Deck options and Settings sections | Their own **Save** buttons |
+
+Ctrl+S saves the editor that has focus and never opens the browser's Save Page
+dialog. When no editor owns focus, it does nothing.
 
 ## Overview
 
@@ -46,6 +60,7 @@ Clicking a deck, tag, or All decks row moves focus into the Overview pane.
 
 ## Card actions
 
+**Review history** is bound to **Alt+H** and is also in the review card menu.
 These menu actions have no shortcut yet and are listed as placeholders: Flag
 card, Reset card to new, Set due date, Suspend card, Card info, Previous card
 info, Forget card, Importance, Retention, and Delete card.

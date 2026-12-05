@@ -19,6 +19,7 @@ import {
 import { deckPathLabel } from "../deckPath";
 import type { WorkbenchEventBus } from "../events";
 import { HelpButton } from "../HelpButton";
+import { isSaveShortcutEvent } from "../saveShortcut";
 import {
   applyTextInsertion,
   captureTextInsertion,
@@ -887,6 +888,13 @@ export function FastAddDialog({
   }
 
   function onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (isSaveShortcutEvent(event)) {
+      event.preventDefault();
+      if (!busy) {
+        void save(false);
+      }
+      return;
+    }
     const native = event.nativeEvent;
     const action = fastAddKeyAction({
       key: event.key,

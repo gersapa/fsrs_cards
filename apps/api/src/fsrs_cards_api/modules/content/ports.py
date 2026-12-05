@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Protocol, Self
 from uuid import UUID
@@ -818,6 +819,15 @@ class SuggestionSettingsRepository(Protocol):
     ) -> None: ...
 
 
+@dataclass(frozen=True, slots=True)
+class ScheduleChangeRecord:
+    """One explicit due-date move, newest callers may bucket these by review."""
+
+    kind: str
+    created_at: datetime
+    days: int
+
+
 class ScheduleChangeRepository(Protocol):
     """Append-only explicit reschedules and their per-card counters."""
 
@@ -840,6 +850,12 @@ class ScheduleChangeRepository(Protocol):
         *,
         kind: str | None = None,
     ) -> int: ...
+
+    def list_for_card(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+    ) -> Sequence[ScheduleChangeRecord]: ...
 
 
 class BatchCardRepository(CardRepository, Protocol):

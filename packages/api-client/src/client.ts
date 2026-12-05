@@ -205,6 +205,8 @@ export type PreviewOut = Schemas["PreviewOut"];
 export type PreviewOutcomeOut = Schemas["PreviewOutcomeOut"];
 export type CardContextOut = Schemas["CardContextOut"];
 export type ReviewLogOut = Schemas["ReviewLogOut"];
+export type ReviewHistoryRowOut = Schemas["ReviewHistoryRowOut"];
+export type NextReviewOut = Schemas["NextReviewOut"];
 export type StatsSummaryOut = Schemas["StatsSummaryOut"];
 export type GraphicsStatsOut = Schemas["GraphicsStatsOut"];
 export type StepsStatsOut = Schemas["StepsStatsOut"];
@@ -797,7 +799,8 @@ export interface FsrsCardsClient {
   ): Promise<SubmitReviewOut>;
   undoReview(logId: string): Promise<UndoReviewOut>;
   previewReview(cardId: string): Promise<PreviewOut>;
-  getCardHistory(cardId: string, limit?: number): Promise<ReviewLogOut[]>;
+  getCardHistory(cardId: string, limit?: number): Promise<ReviewHistoryRowOut[]>;
+  getNextReview(cardId: string): Promise<NextReviewOut>;
   getReviewCardContext(cardId: string): Promise<CardContextOut>;
   getStatsSummary(options?: StatsRangeOptions): Promise<StatsSummaryOut>;
   getGraphicsStats(options?: GraphicsStatsOptions): Promise<GraphicsStatsOut>;
@@ -1801,7 +1804,9 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     previewReview: (cardId) =>
       call<PreviewOut>(`/v1/reviews/preview?card_id=${cardId}`),
     getCardHistory: (cardId, limit = 50) =>
-      call<ReviewLogOut[]>(`/v1/cards/${cardId}/history?limit=${limit}`),
+      call<ReviewHistoryRowOut[]>(`/v1/cards/${cardId}/history?limit=${limit}`),
+    getNextReview: (cardId) =>
+      call<NextReviewOut>(`/v1/cards/${cardId}/history/next`),
     getReviewCardContext: (cardId) =>
       call<CardContextOut>(`/v1/review/cards/${cardId}/context`),
     getStatsSummary: (options = {}) => {

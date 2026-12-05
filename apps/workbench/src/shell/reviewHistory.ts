@@ -1,0 +1,210 @@
+/**
+ * Review-history presentation and its Alt+H opener.
+ *
+ * The dialog is shared by Review, Browse, Quick Search, and the note editor, so
+ * the key chord and every value format live here and stay testable without
+ * rendering a panel.
+ */
+
+export interface ReviewHistoryShortcutInput {
+  key: string;
+  /** Physical key, used when `key` is layout-specific (Alt+H reports "h"). */
+  code?: string;
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  repeat?: boolean;
+  isComposing?: boolean;
+  /** AltGr reports Ctrl+Alt on many layouts. */
+  altGraph?: boolean;
+  target?: Element | null;
+}
+
+/** Surfaces that keep every key while they are open. */
+const BLOCKING_SELECTOR =
+  "[role='dialog'][aria-modal='true'], [role='menu'], [role='menubar']";
+
+/** Text entry, where Alt+H may be an AltGr character on some layouts. */
+const EDITABLE_SELECTOR =
+  "input, textarea, select, [contenteditable='true']";
+
+/**
+ * True when the event is plain Alt+H. Panels that only listen while the
+ * keyboard is in a search box or a field editor pass `allowEditable` so the
+ * chord still works there; Review keeps the default and lets a typing target
+ * own the key.
+ */
+export function resolveReviewHistoryOpenShortcut(
+  input: ReviewHistoryShortcutInput,
+  options: { allowEditable?: boolean } = {},
+): boolean {
+  if (input.repeat || input.isComposing || input.altGraph) {
+    return false;
+  }
+  if (!input.altKey || input.ctrlKey || input.metaKey || input.shiftKey) {
+    return false;
+  }
+  if (input.key.toLowerCase() !== "h" && input.code !== "KeyH") {
+    return false;
+  }
+  const target = input.target;
+  if (target?.closest(BLOCKING_SELECTOR) != null) {
+    return false;
+  }
+  if (!options.allowEditable && target?.closest(EDITABLE_SELECTOR) != null) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Whether an Alt+H keydown belongs to the Review surface.
+ *
+ * Focus and Theater cover the shell, so the visible card owns the key even
+ * when focus was left on the control that opened the mode (or on a command
+ * palette that has just closed). Normal mode only claims keys aimed inside the
+ * Review pane, so another pane's Alt+H stays its own.
+ */
+export function reviewShortcutOwnsTarget(
+  root: Element | null,
+  target: Node | null,
+  presentationMode: "normal" | "focus" | "theater",
+): boolean {
+  if (presentationMode !== "normal") {
+    return true;
+  }
+  if (root === null || target === null) {
+    return true;
+  }
+  const owner = root.ownerDocument;
+  return (
+    target === owner ||
+    target === owner.body ||
+    target === owner.documentElement ||
+    root.contains(target)
+  );
+}
+
+const GRADES = ["Again", "Hard", "Good", "Easy"] as const;
+
+export function historyGradeLabel(rating: number): string {
+  return GRADES[rating - 1] ?? `Rating ${rating}`;
+}
+
+/** The review-log sequence is zero-based; the dialog shows a one-based No. */
+export function formatHistoryNo(sequence: number, rating: number): string {
+  return `${sequence + 1}${rating === 1 ? " (f)" : ""}`;
+}
+
+export function formatHistoryRep(reps: number, lapses: number): string {
+  return `${reps}:${lapses}`;
+}
+
+interface WallClock {
+  date: string;
+  time: string;
+}
+
+function wallClockParts(
+  instant: string,
+  utcOffsetMinutes: number,
+): WallClock | null {
+  const parsed = Date.parse(instant);
+  if (!Number.isFinite(parsed)) {
+    return null;
+  }
+  const shifted = new Date(parsed + utcOffsetMinutes * 60_000);
+  const year = shifted.getUTCFullYear();
+  const month = shifted.getUTCMonth() + 1;
+  const day = shifted.getUTCDate();
+  const hours = String(shifted.getUTCHours()).padStart(2, "0");
+  const minutes = String(shifted.getUTCMinutes()).padStart(2, "0");
+  const seconds = String(shifted.getUTCSeconds()).padStart(2, "0");
+  return {
+    date: `${year}.${month}.${day}`,
+    time: `${hours}:${minutes}:${seconds}`,
+  };
+}
+
+/**
+ * Render the review instant in the wall-clock offset stored with the log, so a
+ * later timezone change does not rewrite history.
+ */
+export function formatHistoryDateTime(
+  reviewTime: string,
+  utcOffsetMinutes: number,
+): string {
+  const parts = wallClockParts(reviewTime, utcOffsetMinutes);
+  return parts === null ? "—" : `${parts.date}/${parts.time}`;
+}
+
+/**
+ * The Next row shows the due date, but only a short-term (Learning or
+ * Relearning) card has a meaningful clock time; a later review can happen any
+ * time that day, so its time reads "Future".
+ */
+export function formatHistoryNextDateTime(
+  due: string,
+  utcOffsetMinutes: number,
+  showTime: boolean,
+): string {
+  const parts = wallClockParts(due, utcOffsetMinutes);
+  if (parts === null) {
+    return "—";
+  }
+  return `${parts.date}/${showTime ? parts.time : "Future"}`;
+}
+
+export function formatHistoryInterval(days: number): string {
+  if (days <= 0) {
+    return "<1 day";
+  }
+  return `${days} ${days === 1 ? "day" : "days"}`;
+}
+
+/**
+ * The Next row's wait is measured from the current due instant. Sub-day waits
+ * (learning steps, reschedules) read in minutes or hours instead of "<1 day".
+ */
+export function formatHistoryNextInterval(seconds: number | null): string {
+  if (seconds === null || !Number.isFinite(seconds) || seconds < 0) {
+    return "—";
+  }
+  if (seconds < 3_600) {
+    return `${Math.max(1, Math.round(seconds / 60))}m`;
+  }
+  if (seconds < 86_400) {
+    const hours = seconds / 3_600;
+    return `${hours < 10 ? hours.toFixed(1) : Math.round(hours)}h`;
+  }
+  const days = Math.max(1, Math.round(seconds / 86_400));
+  return `${days} ${days === 1 ? "day" : "days"}`;
+}
+
+export function formatHistoryDuration(milliseconds: number | null): string {
+  if (milliseconds === null || !Number.isFinite(milliseconds)) {
+    return "—";
+  }
+  if (milliseconds < 60_000) {
+    return `${(milliseconds / 1000).toFixed(1)}s`;
+  }
+  const totalSeconds = Math.round(milliseconds / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = String(totalSeconds % 60).padStart(2, "0");
+  return `${minutes}m ${seconds}s`;
+}
+
+export function formatHistoryRetrievability(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) {
+    return "—";
+  }
+  return `${(value * 100).toFixed(2)}%`;
+}
+
+export function formatHistoryMemory(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) {
+    return "—";
+  }
+  return value.toFixed(2);
+}

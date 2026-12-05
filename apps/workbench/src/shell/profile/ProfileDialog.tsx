@@ -9,6 +9,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { ownerDocumentOf, portalTargetOf } from "../portalTarget";
+import { isSaveShortcutEvent } from "../saveShortcut";
 import { useEscapeToClose } from "../useEscapeToClose";
 import { profileErrorText } from "./profileModel";
 import styles from "./ProfileDialog.module.css";
@@ -79,6 +80,13 @@ export function ProfileDialog({
   }, [container]);
 
   function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): void {
+    if (isSaveShortcutEvent(event)) {
+      event.preventDefault();
+      if (!busy) {
+        onConfirm();
+      }
+      return;
+    }
     if (event.key !== "Tab") {
       return;
     }

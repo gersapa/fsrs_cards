@@ -24,7 +24,9 @@ from fsrs_cards_api.modules.content.schemas import (
 from fsrs_cards_api.modules.reviews.models import (
     CramSubmission,
     HistoryRescheduleItem,
+    NextReviewRow,
     PresentationView,
+    ReviewHistoryRow,
     ReviewUndo,
     StatsReport,
 )
@@ -108,6 +110,44 @@ class ReviewLogOut(BaseModel):
     duration_ms: int | None
     elapsed_study_days: int
     elapsed_engine_days: int
+
+
+class ReviewHistoryRowOut(ReviewLogOut):
+    """One card-history row with the cumulative facts the dialog displays."""
+
+    reps: int
+    lapses: int
+    postponements: int
+    retrievability: float | None
+    stability_after: float
+    difficulty_after: float
+    utc_offset_minutes: int
+    review_type: str
+
+
+class NextReviewOut(BaseModel):
+    """The card's current schedule, rendered as the history dialog's Next row."""
+
+    card_id: UUID
+    state: int
+    due: datetime
+    last_review: datetime | None
+    reps: int = Field(
+        description="Number of the upcoming repetition (card.reps + 1).",
+    )
+    lapses: int
+    stability: float | None
+    difficulty: float | None
+    scheduled_interval_seconds: int | None = Field(
+        description=(
+            "Seconds of the interval scheduled by the most recent review; "
+            "null for a card that has never been reviewed."
+        ),
+    )
+    postponements: int
+    retrievability: float | None
+    review_type: str
+    utc_offset_minutes: int | None
 
 
 class ReviewCardOut(BaseModel):
@@ -248,6 +288,38 @@ def review_log_out(log: ReviewLog) -> ReviewLogOut:
         duration_ms=log.duration_ms,
         elapsed_study_days=log.elapsed_study_days,
         elapsed_engine_days=log.elapsed_engine_days,
+    )
+
+
+def next_review_out(row: NextReviewRow) -> NextReviewOut:
+    return NextReviewOut(
+        card_id=row.card_id,
+        state=row.state,
+        due=row.due,
+        last_review=row.last_review,
+        reps=row.reps,
+        lapses=row.lapses,
+        stability=row.stability,
+        difficulty=row.difficulty,
+        scheduled_interval_seconds=row.scheduled_interval_seconds,
+        postponements=row.postponements,
+        retrievability=row.retrievability,
+        review_type=row.review_type,
+        utc_offset_minutes=row.utc_offset_minutes,
+    )
+
+
+def review_history_row_out(row: ReviewHistoryRow) -> ReviewHistoryRowOut:
+    return ReviewHistoryRowOut(
+        **review_log_out(row.log).model_dump(),
+        reps=row.reps,
+        lapses=row.lapses,
+        postponements=row.postponements,
+        retrievability=row.retrievability,
+        stability_after=row.log.stability_after,
+        difficulty_after=row.log.difficulty_after,
+        utc_offset_minutes=row.log.utc_offset_minutes,
+        review_type=row.review_type,
     )
 
 
@@ -505,7 +577,7 @@ class CardContextOut(BaseModel):
     """One batch read of the per-card details the Review panel needs."""
 
     preview: PreviewOut
-    history: list[ReviewLogOut]
+    history: list[ReviewHistoryRowOut]
     flag: CardFlagOut
     burial: CardBurialOut
     suspension: CardSuspensionOut

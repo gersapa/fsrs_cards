@@ -25,9 +25,10 @@ from fsrs_cards_api.modules.reviews.schemas import (
     CramGradeSchema,
     HistoryRescheduleOut,
     HistoryRescheduleSchema,
+    NextReviewOut,
     PresentationOut,
     PreviewOut,
-    ReviewLogOut,
+    ReviewHistoryRowOut,
     ServePresentationSchema,
     StatsSummaryOut,
     SubmitReviewOut,
@@ -35,9 +36,10 @@ from fsrs_cards_api.modules.reviews.schemas import (
     UndoReviewOut,
     cram_grade_out,
     history_reschedule_out,
+    next_review_out,
     presentation_out,
     preview_out,
-    review_log_out,
+    review_history_row_out,
     stats_summary_out,
     submit_review_out,
     undo_review_out,
@@ -168,17 +170,34 @@ def preview_review(
     return preview_out(service.preview(user, card_id))
 
 
-@router.get("/cards/{card_id}/history", response_model=list[ReviewLogOut])
+@router.get(
+    "/cards/{card_id}/history",
+    response_model=list[ReviewHistoryRowOut],
+)
 def card_history(
     card_id: UUID,
     user: LocalUserDep,
     service: ServiceDep,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-) -> list[ReviewLogOut]:
+) -> list[ReviewHistoryRowOut]:
     return [
-        review_log_out(log)
-        for log in service.history(user, card_id, limit=limit)
+        review_history_row_out(row)
+        for row in service.history_rows(user, card_id, limit=limit)
     ]
+
+
+@router.get(
+    "/cards/{card_id}/history/next",
+    response_model=NextReviewOut,
+)
+def next_review(
+    card_id: UUID,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> NextReviewOut:
+    """The schedule the card is currently waiting on (the Next row)."""
+
+    return next_review_out(service.next_review_row(user, card_id))
 
 
 @router.get("/review/cards/{card_id}/context", response_model=CardContextOut)

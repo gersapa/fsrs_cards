@@ -22,6 +22,7 @@ import {
   subscribeHoverPreviewOwner,
 } from "../../shell/hoverPreviewOwner";
 import { ownerWindowOf } from "../../shell/portalTarget";
+import { resolveReviewHistoryOpenShortcut } from "../../shell/reviewHistory";
 import {
   adHocCardScope,
   adHocReviewRequest,
@@ -117,6 +118,7 @@ export function QuickSearchPanel(_props: PanelProps) {
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const menuTriggerRef = useRef<HTMLElement | null>(null);
+  const historyOpenRef = useRef<() => void>(() => {});
 
   const semanticActive =
     meaningQuery.trim() !== "" && retrieval?.available === true;
@@ -271,6 +273,48 @@ export function QuickSearchPanel(_props: PanelProps) {
       win.removeEventListener("blur", dismiss);
     };
   }, [preview, clearPreview]);
+
+  // Alt+H also works when focus has left the search box for a result row. The
+  // listener is scoped to the panel's own document and focus.
+  useEffect(() => {
+    const node = panelRef.current;
+    if (!node) {
+      return;
+    }
+    const doc = node.ownerDocument;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as Element | null;
+      if (
+        !node.contains(target) &&
+        !node.contains(doc.activeElement)
+      ) {
+        return;
+      }
+      if (
+        !resolveReviewHistoryOpenShortcut(
+          {
+            key: event.key,
+            code: event.code,
+            altKey: event.altKey,
+            ctrlKey: event.ctrlKey,
+            metaKey: event.metaKey,
+            shiftKey: event.shiftKey,
+            repeat: event.repeat,
+            isComposing: event.isComposing,
+            altGraph: event.getModifierState?.("AltGraph") ?? false,
+            target,
+          },
+          { allowEditable: true },
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+      historyOpenRef.current();
+    };
+    doc.addEventListener("keydown", onKeyDown, true);
+    return () => doc.removeEventListener("keydown", onKeyDown, true);
+  }, []);
 
   /** Escape dismisses a hover preview (and cancels a pending reveal). */
   useEffect(() => {
@@ -453,6 +497,51 @@ export function QuickSearchPanel(_props: PanelProps) {
     clearPreview();
     selectIndex(index, event.shiftKey, event.ctrlKey || event.metaKey);
   }
+
+  /** The result Alt+H describes: the active row, else a single selection. */
+  function activeHistoryResult(): QuickResult | null {
+    if (activeIndex >= 0 && results[activeIndex]) {
+      return results[activeIndex];
+    }
+    if (selectedIds.size === 1) {
+      return results.find((result) => selectedIds.has(result.id)) ?? null;
+    }
+    return null;
+  }
+
+  async function openHistoryForActive(): Promise<void> {
+    const result = activeHistoryResult();
+    if (!result) {
+      return;
+    }
+    if (result.kind === "card") {
+      events.emit("reviewHistory.openRequested", {
+        cardId: result.cardId,
+        cardLabel: result.primary,
+      });
+      return;
+    }
+    try {
+      const note = await client.getNote(result.noteId);
+      const card = note.cards[0];
+      if (card) {
+        events.emit("reviewHistory.openRequested", {
+          cardId: card.card_id,
+          cardLabel: result.primary,
+        });
+      }
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not load the note's cards.",
+      );
+    }
+  }
+
+  historyOpenRef.current = () => {
+    void openHistoryForActive();
+  };
 
   function handleInputKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
