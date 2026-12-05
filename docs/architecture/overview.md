@@ -39,7 +39,7 @@ fsrs_cards ─────► fsrs-exam-optimizer ─────► fsrs-full
 - `fsrs-full` (import package `fsrs_core`) is authoritative for FSRS-6 scheduling and
   parameter optimization. This repository never reimplements, copies, or patches that
   math, and never edits the sibling package.
-- `fsrs-exam-optimizer` ships the **Revision Planner 0.1.0** (import package
+- `fsrs-exam-optimizer` ships the **Revision Planner 0.2.1** (import package
   `revision_planner`). The app imports it only through `infrastructure/exam_optimizer/`
   (ADR 0174) and uses it behind the Revision Simulator for forward strategies and all five
   backward goals, on either a synthetic collection or the profile's own cards. It never
@@ -53,7 +53,7 @@ Both are editable path dependencies from `apps/api`:
 
 - `../../../Kuremo/fsrs-full` — package `fsrs_core`, authoritative FSRS-6 scheduling,
   parameter optimization, and persistence ports.
-- `../../../fsrs-exam-optimizer` — package `revision_planner`, the Revision Planner 0.1.0
+- `../../../fsrs-exam-optimizer` — package `revision_planner`, the Revision Planner 0.2.1
   over `fsrs-full`.
 
 Read before scheduling or planning work (paths are relative to the repository root):

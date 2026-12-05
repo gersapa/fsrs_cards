@@ -16,7 +16,7 @@ inputs:
   fsrs_exam_optimizer_ref:
     description: Commit SHA to check out for fsrs-exam-optimizer (Revision Planner).
     required: false
-    default: "76faaca9633e1e1fa4525fe93807fe8e98c9aa60"
+    default: "6806e467bf1f9b7b3ab21319ec923f9249a76a02"
   token:
     description: Read-only token with access to the private sibling repositories.
     required: true

@@ -87,7 +87,7 @@ All decisions support these objectives:
   scope until a separate decision.
 - `fsrs-full` (import package `fsrs_core`) is the authoritative FSRS-6 scheduler and
   parameter optimizer. It may not be modified from this repository or reimplemented here.
-  `fsrs-exam-optimizer` ships Revision Planner 0.1.0 (package `revision_planner`). The app
+  `fsrs-exam-optimizer` ships Revision Planner 0.2.1 (package `revision_planner`). The app
   imports it only through the read-only `infrastructure/exam_optimizer/` adapter; the Exam
   activity's Simulator forecasts and searches must never write cards, `due`, review logs,
   presets, or sessions (ADR 0225). The Revision Scheduler remains a placeholder.
@@ -385,9 +385,10 @@ not in a checked-in file. The frozen desktop backend must be rebuilt so its `_na
 extension includes the current native functions.
 
 CI and E2E use `fsrs-exam-optimizer` commit
-`959de903d8268e51127eee06b31d9ccd8ad43cde` (Revision Planner 0.1.0; ADR 0225). The
+`6806e467bf1f9b7b3ab21319ec923f9249a76a02` (Revision Planner 0.2.1, including the
+follow-up-depth handoff and distribution memoization; ADR 0225). The
 distribution is `revision-planner` and the import package is `revision_planner`; the app
-requires `revision-planner==0.1.0`. To update the pin, change the default
+requires `revision-planner==0.2.1`. To update the pin, change the default
 `fsrs_exam_optimizer_ref` in `.github/actions/checkout-siblings/action.yml` and rerun the
 backend and E2E checks.
 

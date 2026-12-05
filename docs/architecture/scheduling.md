@@ -24,7 +24,7 @@ date: "2026-11-23"
    extract scheduler in this product.
 
 The old exam planner was removed (ADRs 0172, 0215, 0216). `fsrs-exam-optimizer` now ships
-Revision Planner 0.1.0 (package `revision_planner`); the app uses it read-only through
+Revision Planner 0.2.1 (package `revision_planner`); the app uses it read-only through
 `infrastructure/exam_optimizer/` for the Revision Simulator, on either a synthetic
 collection or the profile's cards (ADR 0225). Planning never writes cards, `due`, logs, or
 presets, and the Revision Scheduler is still a placeholder. Real reviews still go through
