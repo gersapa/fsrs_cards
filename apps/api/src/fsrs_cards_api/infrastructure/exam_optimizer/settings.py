@@ -15,6 +15,8 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, cast
 
+from revision_planner import MAX_FOLLOW_UP_DEPTH
+
 SETTINGS_PATH = Path(__file__).with_name("revision_simulator.json")
 
 OPTIONAL_MAXIMUM = {
@@ -189,6 +191,7 @@ def _validate_settings(settings: Mapping[str, object]) -> None:
         ("duration", 1, _INTEGER_MAX),
         ("rollouts", 1, _INTEGER_MAX),
         ("seed", 0, 2**32 - 1),
+        ("follow_up_depth", 0, MAX_FOLLOW_UP_DEPTH),
     ):
         scenario = _mapping(settings["scenario"], "scenario")
         spec = _mapping(scenario[key], f"scenario.{key}")

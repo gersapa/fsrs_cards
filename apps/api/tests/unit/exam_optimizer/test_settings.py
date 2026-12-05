@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from revision_planner import MAX_FOLLOW_UP_DEPTH
 
 from fsrs_cards_api.infrastructure.exam_optimizer.settings import (
     default_scenario,
@@ -42,6 +43,14 @@ def test_document_matches_fsrs2000_defaults() -> None:
         "intake",
         "frontier",
     ]
+
+
+def test_follow_up_depth_bound_matches_the_planner_limit() -> None:
+    document = settings_document()
+    spec = document["settings"]["scenario"]["follow_up_depth"]
+
+    assert spec["min"] == 0
+    assert spec["max"] == MAX_FOLLOW_UP_DEPTH
 
 
 def test_tier_split_uses_one_three_four() -> None:

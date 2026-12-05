@@ -68,6 +68,11 @@ The option is read-only and scoped to the optimized Forward strategies and Backw
 
 ## Sibling library handoff
 
+> **Delivered 2026-12-05 in Revision Planner 0.2.0 (`76faaca`).** The app pin, lock,
+> `MAX_FOLLOW_UP_DEPTH` validation, and CI ref move to 0.2.0. See the
+> [dedicated handoff](../handoffs/2026-12-05-fsrs-exam-optimizer-follow-up-depth.md).
+> The original handoff items remain below for history.
+
 - Add independent depth-1/2 goldens or a non-mirroring oracle; today
   `test_scoring_branching.py::_reference` repeats the implementation policy, and the native
   fast path is excluded (`uses_native_memory=False`).
