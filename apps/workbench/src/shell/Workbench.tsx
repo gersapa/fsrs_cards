@@ -61,7 +61,10 @@ import {
   type QuickSearchIntent,
 } from "./quickSearchIntent";
 import { resetReviewScope, setReviewScope } from "./reviewScope";
-import { resolveSaveShortcut } from "./saveShortcut";
+import {
+  resolveCloseShortcut,
+  resolveSaveShortcut,
+} from "./saveShortcut";
 import { getReviewCardDeck } from "./reviewCardScope";
 import { switchToProfile } from "./profile/profileSwitch";
 import { SecondarySidebar } from "./SecondarySidebar";
@@ -456,6 +459,23 @@ export function Workbench({
       ) {
         // The focused editor performs the save. This handler only keeps the
         // browser's Save Page dialog out of the app when nothing claims it.
+        event.preventDefault();
+        return;
+      }
+      if (
+        resolveCloseShortcut({
+          key: event.key,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          altKey: event.altKey,
+          shiftKey: event.shiftKey,
+          repeat: event.repeat,
+          isComposing: event.isComposing,
+          altGraph: event.getModifierState("AltGraph"),
+        })
+      ) {
+        // The focused editor or window performs the close. This handler only
+        // keeps the browser from closing its tab or window when nothing does.
         event.preventDefault();
         return;
       }

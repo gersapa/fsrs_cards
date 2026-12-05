@@ -36,7 +36,7 @@ Rating keys are single characters and are kept with your profile. Change them
 under **Study → Review shortcuts**; the shortcuts pane shows the configured keys.
 A rating key set to F or T keeps that rating on the answer side.
 
-## Saving
+## Saving and closing
 
 | Surface | Keys |
 |---|---|
@@ -45,9 +45,12 @@ A rating key set to F or T keeps that rating on the answer side.
 | Profile dialogs | Ctrl+S |
 | Fast Add | Ctrl+S, or Ctrl+Enter to save and stay open |
 | Deck options and Settings sections | Their own **Save** buttons |
+| Close the focused editor or window | Ctrl+W (Cmd+W on macOS) |
 
 Ctrl+S saves the editor that has focus and never opens the browser's Save Page
-dialog. When no editor owns focus, it does nothing.
+dialog. Ctrl+W runs the same close path as the window's close button; an editor
+with unsaved changes asks before discarding them. When no editor owns focus,
+both chords do nothing instead of closing the browser tab or window.
 
 ## Overview
 

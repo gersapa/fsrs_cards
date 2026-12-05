@@ -57,7 +57,8 @@ The Notes panel is a create/edit window, not a library list.
   card origin; the note type's own CSS can override that.
 - **Bottom actions:** Open…, New, Save, Cancel (plus Delete note when
   editing) sit at the right edge of the editor's bottom bar. **Ctrl/Cmd+S** saves
-  the open note from anywhere in the editor. Save always responds: if the
+  the open note from anywhere in the editor; **Ctrl/Cmd+W** runs the same close
+  path as Cancel, including the unsaved-changes confirmation. Save always responds: if the
   note cannot be saved it reports what is missing (for example choose a deck, or mark a
   correct Multiple Choice answer). On its left, read-only blue
   status text shows the current retention (Inherit, a percentage, or Mixed) and importance

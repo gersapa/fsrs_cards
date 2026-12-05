@@ -2,6 +2,10 @@ import { useRef } from "react";
 import { createPortal } from "react-dom";
 
 import { portalTargetOf } from "./portalTarget";
+import {
+  isCloseShortcutEvent,
+  isSaveShortcutEvent,
+} from "./saveShortcut";
 import { useFocusTrap } from "./useFocusTrap";
 import styles from "./ConfirmDialog.module.css";
 
@@ -52,6 +56,21 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={messageId}
+        onKeyDown={(event) => {
+          if (isSaveShortcutEvent(event)) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
+          if (!isCloseShortcutEvent(event)) {
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          if (!busy) {
+            onCancel();
+          }
+        }}
       >
         <h2 id={titleId} className={styles.title}>
           {confirmation.title}

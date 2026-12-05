@@ -9,7 +9,10 @@ import {
 import { createPortal } from "react-dom";
 
 import { ownerDocumentOf, portalTargetOf } from "../portalTarget";
-import { isSaveShortcutEvent } from "../saveShortcut";
+import {
+  isCloseShortcutEvent,
+  isSaveShortcutEvent,
+} from "../saveShortcut";
 import { useEscapeToClose } from "../useEscapeToClose";
 import { profileErrorText } from "./profileModel";
 import styles from "./ProfileDialog.module.css";
@@ -85,6 +88,11 @@ export function ProfileDialog({
       if (!busy) {
         onConfirm();
       }
+      return;
+    }
+    if (isCloseShortcutEvent(event)) {
+      event.preventDefault();
+      cancelWhenIdle();
       return;
     }
     if (event.key !== "Tab") {

@@ -69,7 +69,8 @@ upload finishes. Unsupported or oversized files are reported inline.
   click-only and skipped by Tab.
 - **Enter** inserts a newline in a field, saves on the Save button, and saves in
   the Tags input.
-- **Ctrl/Cmd+S** saves and stays open, like **Ctrl/Cmd+Enter**. **Ctrl/Cmd+Shift+Enter** saves and
+- **Ctrl/Cmd+S** saves and stays open, like **Ctrl/Cmd+Enter**. **Ctrl/Cmd+W**
+  closes the window like its close button. **Ctrl/Cmd+Shift+Enter** saves and
   closes. **Escape** closes and returns focus to where it was before the dialog
   opened.
 - Save requires a question (and a cloze deletion for a Cloze note). The answer

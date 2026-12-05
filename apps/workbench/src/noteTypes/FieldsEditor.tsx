@@ -1,8 +1,12 @@
 import type { NoteTypeOut } from "@fsrs-cards/api-client";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-import { isSaveShortcutEvent } from "../shell/saveShortcut";
+import { ConfirmDialog } from "../shell/ConfirmDialog";
+import {
+  isCloseShortcutEvent,
+  isSaveShortcutEvent,
+} from "../shell/saveShortcut";
 
 import { useServices } from "../shell/PanelServicesContext";
 import { NumberInput } from "../shell/NumberInput";
@@ -90,6 +94,7 @@ export function FieldsEditor({
     value: string;
   } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
   const [organize, setOrganize] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
@@ -118,6 +123,24 @@ export function FieldsEditor({
   }, [noteType]);
 
   const selected = drafts[index];
+  const dirty = useMemo(
+    () =>
+      JSON.stringify(drafts) !== JSON.stringify(draftsFrom(noteType)) ||
+      JSON.stringify(sortIndex) !== JSON.stringify(sortIndexFrom(noteType)) ||
+      multipleCorrect !== noteType.allows_multiple_correct,
+    [drafts, sortIndex, multipleCorrect, noteType],
+  );
+
+  function requestClose() {
+    if (!onClose) {
+      return;
+    }
+    if (dirty) {
+      setConfirmClose(true);
+      return;
+    }
+    onClose();
+  }
   // The note type owns one typography for every field; the menu edits them all
   // together and the first field carries the displayed value.
   const noteFontName = drafts[0]?.fontName ?? "Segoe UI";
@@ -340,15 +363,20 @@ export function FieldsEditor({
     <div
       className={styles.editor}
       onKeyDown={(event) => {
-        if (!isSaveShortcutEvent(event)) {
+        if (isSaveShortcutEvent(event)) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (prompt || busy) {
+            return;
+          }
+          void save();
           return;
         }
-        event.preventDefault();
-        event.stopPropagation();
-        if (prompt || busy) {
-          return;
+        if (isCloseShortcutEvent(event)) {
+          event.preventDefault();
+          event.stopPropagation();
+          requestClose();
         }
-        void save();
       }}
     >
       <div className={styles.body}>
@@ -706,11 +734,25 @@ export function FieldsEditor({
           {busy ? "Saving…" : "Save"}
         </button>
         {showClose && onClose ? (
-          <button className={styles.secondary} type="button" onClick={onClose}>
+          <button className={styles.secondary} type="button" onClick={requestClose}>
             Cancel
           </button>
         ) : null}
       </div>
+      {confirmClose && onClose ? (
+        <ConfirmDialog
+          confirmation={{
+            title: "Discard unsaved field changes?",
+            message: "The field list has changes that have not been saved.",
+            confirmLabel: "Discard",
+          }}
+          busy={false}
+          danger
+          testIdPrefix="fields-discard"
+          onCancel={() => setConfirmClose(false)}
+          onConfirm={onClose}
+        />
+      ) : null}
     </div>
   );
 }

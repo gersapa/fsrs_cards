@@ -16,6 +16,7 @@ import {
   type FloatingLimits,
 } from "../../shell/floatingWindowGeometry";
 import { ownerWindowOf, portalTargetOf } from "../../shell/portalTarget";
+import { isCloseShortcutEvent } from "../../shell/saveShortcut";
 import { BrowserEditCard } from "./BrowserEditCard";
 import styles from "./BrowsePanel.module.css";
 
@@ -61,6 +62,7 @@ export function EditorWindow({
   );
   const cleanupRef = useRef<(() => void) | null>(null);
   const closeRequestRef = useRef<(() => void) | null>(null);
+  const windowRef = useRef<HTMLElement | null>(null);
 
   /** The editor's close path (dirty check when it supplies one), else close. */
   const requestWindowClose = useCallback(() => {
@@ -73,13 +75,26 @@ export function EditorWindow({
   }, [onClose]);
 
   useEffect(() => {
+    const win = ownerWindowOf(container);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) {
+      if (event.defaultPrevented) {
         return;
       }
+      if (event.key !== "Escape" && !isCloseShortcutEvent(event)) {
+        return;
+      }
+      const active = win.document.activeElement;
+      if (
+        !windowRef.current ||
+        !(active instanceof Node) ||
+        !windowRef.current.contains(active)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
       requestWindowClose();
     };
-    const win = ownerWindowOf(container);
     win.addEventListener("keydown", onKeyDown);
     return () => {
       win.removeEventListener("keydown", onKeyDown);
@@ -123,6 +138,7 @@ export function EditorWindow({
   return createPortal(
     <div className={styles.windowLayer}>
       <section
+        ref={windowRef}
         className={styles.editorWindow}
         role="dialog"
         aria-label="Card editor window"

@@ -1460,10 +1460,11 @@ payloads carry IDs; panels fetch through their services.
   (open when absent, focus when present, no duplicate), with the same active styling.
   **Recycle Bin** is a regular activity (trash icon) whose contextual sidebar opens the
   `recycle-bin` pane; it is otherwise independent of the current activity.
-- Save chord: Ctrl/Cmd+S is claimed by the editor that owns focus — the note
-  editor, the note-type fields/templates/options editor, a profile dialog, or
-  Fast Add. The shell's window handler only prevents the browser's Save Page
-  dialog when no editor claims the chord; it never saves on its own.
+- Save and close chords: Ctrl/Cmd+S and Ctrl/Cmd+W are claimed by the editor
+  that owns focus — the note editor, the note-type fields/templates/options
+  editor, a profile dialog, Fast Add, or a floating window. The shell's window
+  handler only prevents the browser's Save Page dialog and its tab/window close
+  when no editor claims the chord; it never saves or closes on its own.
 - Central workspace: one panel per group, no tab strip (ADR 0038). Opening any panel
   replaces the active one; same-type panels are focused instead. A slim bar at the top
   right of the workspace splits the active pane vertically (side-by-side) or horizontally

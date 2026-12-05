@@ -22,6 +22,7 @@ import {
   type FloatingLimits,
 } from "./floatingWindowGeometry";
 import { ownerDocumentOf, ownerWindowOf, portalTargetOf } from "./portalTarget";
+import { isCloseShortcutEvent } from "./saveShortcut";
 import styles from "./FloatingWindow.module.css";
 import {
   createFloatingWindowStack,
@@ -173,25 +174,33 @@ export function FloatingWindow({
     );
     stackHandleRef.current = handle;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) {
+      if (event.defaultPrevented) {
         return;
       }
-      // One Escape closes only the topmost window in this document; the next
-      // Escape reaches the host's normal handler.
+      const escape = closeOnEscape && event.key === "Escape";
+      const close = isCloseShortcutEvent(event);
+      if (!escape && !close) {
+        return;
+      }
+      // One chord closes only the topmost window in this document; the next
+      // reaches the host's normal handler.
       if (!handle.isTop()) {
         return;
+      }
+      if (close) {
+        const section = sectionRef.current;
+        const active = doc.activeElement;
+        if (!section || !active || !section.contains(active)) {
+          return;
+        }
       }
       event.preventDefault();
       event.stopImmediatePropagation();
       handle.entry.close();
     };
-    if (closeOnEscape) {
-      doc.addEventListener("keydown", onKeyDown);
-    }
+    doc.addEventListener("keydown", onKeyDown);
     return () => {
-      if (closeOnEscape) {
-        doc.removeEventListener("keydown", onKeyDown);
-      }
+      doc.removeEventListener("keydown", onKeyDown);
       handle.remove();
       if (stackHandleRef.current === handle) {
         stackHandleRef.current = null;

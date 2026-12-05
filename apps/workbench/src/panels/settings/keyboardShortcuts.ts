@@ -53,6 +53,11 @@ export function buildKeyboardShortcuts(
         { action: "Focus mode", keys: "F" },
         { action: "Theater mode", keys: "T" },
         {
+          action: "Review history",
+          keys: "Alt+H",
+          note: "also in Browse, Quick Search, and the note editor",
+        },
+        {
           action: "Older graded card",
           keys: "←",
           note: "read-only comparison on both sides of the card",
@@ -70,6 +75,24 @@ export function buildKeyboardShortcuts(
           action: "Review navigation",
           keys: "Escape",
           note: "past card → current; answer → question → summary; leaves Focus/Theater from the summary",
+        },
+      ],
+    },
+    {
+      id: "editing",
+      title: "Saving and closing",
+      description:
+        "Ctrl/Cmd chords for the focused editor or window. A surface that owns focus handles the chord; Ctrl+W asks before discarding unsaved changes.",
+      entries: [
+        {
+          action: "Save the focused editor",
+          keys: "Ctrl+S",
+          note: "also Cmd+S on macOS; note, note type, profile, and Fast Add",
+        },
+        {
+          action: "Close the focused editor or window",
+          keys: "Ctrl+W",
+          note: "also Cmd+W on macOS; works like the close button",
         },
       ],
     },

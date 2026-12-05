@@ -1,15 +1,15 @@
 /**
- * Ctrl/Cmd+S is the product-wide save chord.
+ * Product-wide editing chords: Ctrl/Cmd+S saves, Ctrl/Cmd+W closes.
  *
- * Each editor handles it while its own surface owns focus; the workbench uses
- * the same predicate only to keep the browser's Save Page dialog out of the
- * app. AltGr reports Ctrl+Alt on some layouts, so that combination is never a
- * save.
+ * Each editor or window handles the chord while its own surface owns focus; the
+ * workbench uses the save predicate only to keep the browser's Save Page dialog
+ * out of the app. AltGr reports Ctrl+Alt on some layouts, so that combination
+ * is never a shortcut.
  */
 
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 
-export interface SaveShortcutInput {
+export interface CommandShortcutInput {
   key: string;
   ctrlKey: boolean;
   metaKey: boolean;
@@ -20,7 +20,10 @@ export interface SaveShortcutInput {
   altGraph?: boolean;
 }
 
-export function resolveSaveShortcut(input: SaveShortcutInput): boolean {
+function matchesCommandChord(
+  input: CommandShortcutInput,
+  key: string,
+): boolean {
   if (input.repeat || input.isComposing || input.altGraph) {
     return false;
   }
@@ -30,15 +33,22 @@ export function resolveSaveShortcut(input: SaveShortcutInput): boolean {
   if (input.altKey || input.shiftKey) {
     return false;
   }
-  return input.key.toLowerCase() === "s";
+  return input.key.toLowerCase() === key;
 }
 
-/** The same predicate for a React or native keyboard event. */
-export function isSaveShortcutEvent(
+export function resolveSaveShortcut(input: CommandShortcutInput): boolean {
+  return matchesCommandChord(input, "s");
+}
+
+export function resolveCloseShortcut(input: CommandShortcutInput): boolean {
+  return matchesCommandChord(input, "w");
+}
+
+function shortcutInput(
   event: ReactKeyboardEvent | KeyboardEvent,
-): boolean {
+): CommandShortcutInput {
   const native = "nativeEvent" in event ? event.nativeEvent : event;
-  return resolveSaveShortcut({
+  return {
     key: event.key,
     ctrlKey: event.ctrlKey,
     metaKey: event.metaKey,
@@ -50,5 +60,18 @@ export function isSaveShortcutEvent(
       typeof native.getModifierState === "function"
         ? native.getModifierState("AltGraph")
         : false,
-  });
+  };
+}
+
+/** The same predicates for a React or native keyboard event. */
+export function isSaveShortcutEvent(
+  event: ReactKeyboardEvent | KeyboardEvent,
+): boolean {
+  return resolveSaveShortcut(shortcutInput(event));
+}
+
+export function isCloseShortcutEvent(
+  event: ReactKeyboardEvent | KeyboardEvent,
+): boolean {
+  return resolveCloseShortcut(shortcutInput(event));
 }

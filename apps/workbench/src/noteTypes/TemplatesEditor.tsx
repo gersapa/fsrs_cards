@@ -9,7 +9,8 @@ import {
 } from "react";
 
 import { useServices } from "../shell/PanelServicesContext";
-import { isSaveShortcutEvent } from "../shell/saveShortcut";
+import { ConfirmDialog } from "../shell/ConfirmDialog";
+import { isCloseShortcutEvent, isSaveShortcutEvent } from "../shell/saveShortcut";
 import { OcclusionCard } from "./OcclusionCard";
 import { TemplateSegments } from "./TemplateSegments";
 import {
@@ -135,6 +136,7 @@ export function TemplatesEditor({
     null,
   );
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [previewOptionsOpen, setPreviewOptionsOpen] = useState(false);
   const [fillEmptyFields, setFillEmptyFields] = useState(false);
@@ -165,6 +167,21 @@ export function TemplatesEditor({
   }, [noteType]);
 
   const selected = drafts[index];
+  const dirty = useMemo(
+    () => JSON.stringify(drafts) !== JSON.stringify(draftsFrom(noteType)),
+    [drafts, noteType],
+  );
+
+  function requestClose() {
+    if (!onClose) {
+      return;
+    }
+    if (dirty) {
+      setConfirmClose(true);
+      return;
+    }
+    onClose();
+  }
   const clozeFieldName = clozeFieldNameOf(noteType);
   const previewFields = useMemo(() => {
     const base =
@@ -956,15 +973,20 @@ export function TemplatesEditor({
     <div
       className={styles.editor}
       onKeyDown={(event) => {
-        if (!isSaveShortcutEvent(event)) {
+        if (isSaveShortcutEvent(event)) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (prompt || busy) {
+            return;
+          }
+          void save();
           return;
         }
-        event.preventDefault();
-        event.stopPropagation();
-        if (prompt || busy) {
-          return;
+        if (isCloseShortcutEvent(event)) {
+          event.preventDefault();
+          event.stopPropagation();
+          requestClose();
         }
-        void save();
       }}
     >
       {prompt ? (
@@ -1129,11 +1151,25 @@ export function TemplatesEditor({
           {busy ? "Saving…" : "Save"}
         </button>
         {showClose && onClose ? (
-          <button className={styles.secondary} type="button" onClick={onClose}>
+          <button className={styles.secondary} type="button" onClick={requestClose}>
             Cancel
           </button>
         ) : null}
       </div>
+      {confirmClose && onClose ? (
+        <ConfirmDialog
+          confirmation={{
+            title: "Discard unsaved template changes?",
+            message: "The templates have changes that have not been saved.",
+            confirmLabel: "Discard",
+          }}
+          busy={false}
+          danger
+          testIdPrefix="templates-discard"
+          onCancel={() => setConfirmClose(false)}
+          onConfirm={onClose}
+        />
+      ) : null}
     </div>
   );
 }

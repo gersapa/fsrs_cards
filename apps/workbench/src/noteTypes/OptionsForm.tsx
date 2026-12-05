@@ -1,8 +1,9 @@
 import type { NoteTypeOut } from "@fsrs-cards/api-client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
+import { ConfirmDialog } from "../shell/ConfirmDialog";
 import { useServices } from "../shell/PanelServicesContext";
-import { isSaveShortcutEvent } from "../shell/saveShortcut";
+import { isCloseShortcutEvent, isSaveShortcutEvent } from "../shell/saveShortcut";
 import styles from "./editors.module.css";
 import { isQuickAddCompatible } from "./quickAdd";
 
@@ -28,6 +29,27 @@ export function OptionsForm({
   const [quickAdd, setQuickAdd] = useState(noteType.quick_add);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const dirty = useMemo(
+    () =>
+      header !== (noteType.latex_header ?? "") ||
+      footer !== (noteType.latex_footer ?? "") ||
+      svg !== noteType.latex_svg ||
+      multipleCorrect !== noteType.allows_multiple_correct ||
+      quickAdd !== noteType.quick_add,
+    [header, footer, svg, multipleCorrect, quickAdd, noteType],
+  );
+
+  function requestClose() {
+    if (!onClose) {
+      return;
+    }
+    if (dirty) {
+      setConfirmClose(true);
+      return;
+    }
+    onClose();
+  }
 
   useEffect(() => {
     setHeader(noteType.latex_header ?? "");
@@ -63,13 +85,18 @@ export function OptionsForm({
     <div
       className={styles.editor}
       onKeyDown={(event) => {
-        if (!isSaveShortcutEvent(event)) {
+        if (isSaveShortcutEvent(event)) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!busy) {
+            void save();
+          }
           return;
         }
-        event.preventDefault();
-        event.stopPropagation();
-        if (!busy) {
-          void save();
+        if (isCloseShortcutEvent(event)) {
+          event.preventDefault();
+          event.stopPropagation();
+          requestClose();
         }
       }}
     >
@@ -140,11 +167,25 @@ export function OptionsForm({
           {busy ? "Saving…" : "Save"}
         </button>
         {showClose && onClose ? (
-          <button className={styles.secondary} type="button" onClick={onClose}>
+          <button className={styles.secondary} type="button" onClick={requestClose}>
             Close
           </button>
         ) : null}
       </div>
+      {confirmClose && onClose ? (
+        <ConfirmDialog
+          confirmation={{
+            title: "Discard unsaved option changes?",
+            message: "The options have changes that have not been saved.",
+            confirmLabel: "Discard",
+          }}
+          busy={false}
+          danger
+          testIdPrefix="options-discard"
+          onCancel={() => setConfirmClose(false)}
+          onConfirm={onClose}
+        />
+      ) : null}
     </div>
   );
 }

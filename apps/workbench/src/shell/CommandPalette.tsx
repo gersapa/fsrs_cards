@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 
 import styles from "./CommandPalette.module.css";
+import { isCloseShortcutEvent } from "./saveShortcut";
 import { useFocusTrap } from "./useFocusTrap";
 
 export interface WorkbenchCommand {
@@ -46,6 +47,13 @@ export function CommandPalette({
         aria-modal="true"
         aria-label="Command palette"
         onMouseDown={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          if (!isCloseShortcutEvent(event)) {
+            return;
+          }
+          event.preventDefault();
+          onClose();
+        }}
       >
         <input
           className={styles.input}

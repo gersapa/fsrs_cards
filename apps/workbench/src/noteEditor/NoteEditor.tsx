@@ -104,7 +104,7 @@ import { FloatingWindow } from "../shell/FloatingWindow";
 import { HelpButton } from "../shell/HelpButton";
 import { ownerWindowOf } from "../shell/portalTarget";
 import { resolveReviewHistoryOpenShortcut } from "../shell/reviewHistory";
-import { isSaveShortcutEvent } from "../shell/saveShortcut";
+import { isCloseShortcutEvent, isSaveShortcutEvent } from "../shell/saveShortcut";
 import {
   appendSuggestedTag,
   filterSuggestedTags,
@@ -437,6 +437,7 @@ export function NoteEditor({
   const tagsInputRef = useRef<HTMLInputElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const saveRef = useRef<() => void>(() => {});
+  const closeRef = useRef<() => void>(() => {});
   // Per-note-type drafts keep both the field values and the legacy option rows
   // when the user switches type and switches back. A type change is local until
   // Save, so a value the target cannot hold is not discarded before the user
@@ -1713,10 +1714,10 @@ export function NoteEditor({
     newDeckOpen ||
     openMenu !== null;
 
-  // One Escape path for every editor overlay, in both the Notes panel and the
-  // floating window: close the topmost one and keep the event from reaching a
-  // host window's own Escape-to-close listener. Bind to the editor's owning
-  // document so a detached pane closes its own overlays.
+  // One Escape/Ctrl+W path for every editor overlay, in both the Notes panel
+  // and the floating window: close the topmost one and keep the event from
+  // reaching a host window's own Escape-to-close listener. Bind to the editor's
+  // owning document so a detached pane closes its own overlays.
   useEffect(() => {
     if (!editorOverlayOpen) {
       return;
@@ -1724,14 +1725,15 @@ export function NoteEditor({
     const win = ownerWindowOf(bodyRef.current);
     const doc = win.document;
     const onKeyDown = (event: KeyboardEvent) => {
+      const closeChord = isCloseShortcutEvent(event);
       if (
-        event.key !== "Escape" ||
+        (event.key !== "Escape" && !closeChord) ||
         event.defaultPrevented
       ) {
         return;
       }
-      // Floating windows own Escape through their own stack. This handler is
-      // only for the editor's custom overlays above them.
+      // Floating windows own the chord through their own stack. This handler
+      // is only for the editor's custom overlays above them.
       const target = event.target as HTMLElement | null;
       if (target?.closest("[data-floating-window]")) {
         return;
@@ -1902,14 +1904,15 @@ export function NoteEditor({
     return () => doc.removeEventListener("keydown", onKeyDown, true);
   }, [activeSavedCardId, events, ready, selectedNote]);
 
-  // Ctrl/Cmd+S saves the open note (and through it, its cards). The editor's
-  // body owns the chord; a modal note-type editor handles its own save and is
-  // left alone.
+  // Ctrl/Cmd+S saves the open note (and through it, its cards); Ctrl/Cmd+W
+  // runs the same close path as the Close button and its unsaved-changes
+  // confirmation. A modal note-type editor handles its own save and close.
   saveRef.current = () => {
     if (!busy) {
       void save();
     }
   };
+  closeRef.current = requestClose;
   useEffect(() => {
     const root = bodyRef.current;
     if (!root || !ready) {
@@ -1917,7 +1920,12 @@ export function NoteEditor({
     }
     const doc = root.ownerDocument;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !isSaveShortcutEvent(event)) {
+      if (event.defaultPrevented) {
+        return;
+      }
+      const save = isSaveShortcutEvent(event);
+      const close = isCloseShortcutEvent(event);
+      if (!save && !close) {
         return;
       }
       const target = event.target instanceof Element ? event.target : null;
@@ -1930,7 +1938,11 @@ export function NoteEditor({
       }
       event.preventDefault();
       event.stopPropagation();
-      saveRef.current();
+      if (save) {
+        saveRef.current();
+      } else {
+        closeRef.current();
+      }
     };
     doc.addEventListener("keydown", onKeyDown, true);
     return () => doc.removeEventListener("keydown", onKeyDown, true);

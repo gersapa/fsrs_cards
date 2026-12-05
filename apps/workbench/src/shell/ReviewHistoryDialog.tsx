@@ -18,6 +18,7 @@ import {
   formatHistoryRetrievability,
   historyGradeLabel,
 } from "./reviewHistory";
+import { isCloseShortcutEvent } from "./saveShortcut";
 import { useFocusTrap } from "./useFocusTrap";
 import styles from "./ReviewHistoryDialog.module.css";
 
@@ -98,6 +99,13 @@ export function ReviewHistoryDialog({
         aria-modal="true"
         aria-label="Review history"
         data-testid="review-history-dialog"
+        onKeyDown={(event) => {
+          if (!isCloseShortcutEvent(event)) {
+            return;
+          }
+          event.preventDefault();
+          onClose();
+        }}
       >
         <header className={styles.header}>
           <div>

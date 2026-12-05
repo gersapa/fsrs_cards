@@ -45,9 +45,9 @@ export function KeyboardShortcutsSection({ ratingKeys }: { ratingKeys: RatingKey
   return (
     <section className={panelStyles.block} data-testid="keyboard-shortcuts">
       <p className={panelStyles.blockHint}>
-        Keys that work on the Review card, followed by the card, note, deck,
-        media, and assistant actions that have no binding yet. Placeholders are
-        listed for future assignment.
+        Keys that work on the Review card and in the focused editor, followed by
+        the card, note, deck, media, and assistant actions that have no binding
+        yet. Placeholders are listed for future assignment.
       </p>
       {sections.map((section) => (
         <div
