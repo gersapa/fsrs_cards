@@ -1,7 +1,7 @@
 ---
 title: "Optimizer-side handoff for real fitting"
 summary: "Read-only sibling boundary, the missing license decision, optimizer CI and pin, the real-fitting acceptance checklist, owner decisions, and the app follow-up after SLICE-07B."
-status: "Delivered"
+status: "Archived"
 date: "2026-11-24"
 ---
 
@@ -12,12 +12,13 @@ date: "2026-11-24"
   `revision-planner`, import package `revision_planner` (ADR 0225). Read every
   `fsrs_exam_optimizer` name below as the same read-only sibling under its new package name.
 - **Date:** 2026-11-24
+- **Archived:** 2026-12-05
 - **State as of 2026-11-24:** app `master` `915acdb`, optimizer pin `8ac6ed0`, schema 52; the export is
   consumed through ADR 0191 and stored models are aggregate-only and local-mode.
 - **Related:** [ADR 0184](../decisions/0184-read-only-calibration-readiness.md),
   [ADR 0187](../decisions/0187-calibration-observations-export.md), and the
   calibration export slice
-  ([record](slices/2026-11-23-calibration-export.md)).
+  ([record](../tasks/slices/2026-11-23-calibration-export.md)).
 - **Owner:** the `fsrs-exam-optimizer` maintainer; the app side is gated on it.
 - **Live mode:** the app-side SLICE-11 live/plan-aware queue work is implemented
   ([ADR 0195](../decisions/0195-live-optimizer-replan.md)): an opt-in refresh adopts a fresh

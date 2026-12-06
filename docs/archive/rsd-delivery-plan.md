@@ -1,16 +1,18 @@
 ---
 title: "RSD delivery plan"
 summary: "Executable slice plan for the RSD Browser column and derived scope filter, with ordered workstreams, file maps, gates, and handoff instructions."
-status: "Active"
+status: "Archived"
 date: "2026-11-22"
 ---
 
 # RSD delivery plan
 
+- **Archived:** 2026-12-05
+
 ## Purpose
 
 This is the execution plan for ADR 0170 and the
-[RSD slice record](slices/2026-11-21-rsd-retention-at-specific-date.md). It breaks the work
+[RSD slice record](../tasks/slices/2026-11-21-rsd-retention-at-specific-date.md). It breaks the work
 into ordered slices so a fresh session can execute without improvising. The ADR is the
 design authority; the slice record is the delivery contract; this plan is the work order.
 
@@ -460,7 +462,7 @@ You are executing the RSD delivery plan in D:\_Projects\fsrs_cards.
    - CLAUDE.md
    - docs/SDLC-GOVERNANCE.md
    - docs/tasks/ownership.md
-   - docs/tasks/rsd-delivery-plan.md (the work order)
+   - docs/archive/rsd-delivery-plan.md (the work order)
    - docs/decisions/0170-rsd-retention-at-specific-date.md (design authority)
    - docs/tasks/slices/2026-11-21-rsd-retention-at-specific-date.md (delivery contract)
 

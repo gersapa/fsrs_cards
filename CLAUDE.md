@@ -14,7 +14,7 @@ FastAPI modular monolith over a portable SQLite library pair (PostgreSQL when ho
 
 This is a fresh repository: do not import or copy code from the sibling `learning-app`;
 reuse its proven patterns only. Current state is in the [roadmap](docs/tasks/slice-roadmap.md);
-completed slices are in the [delivery log](docs/tasks/delivered-log.md) and [archive](docs/tasks/slice-roadmap-archive.md);
+completed slices are in the [delivery log](docs/tasks/delivered-log.md) and [archive](docs/archive/slice-roadmap-archive.md);
 schema versions are in [Database](docs/architecture/database.md) and decisions in the [ADR index](docs/decisions/README.md).
 
 ## Read before you work
@@ -168,6 +168,8 @@ over broad repository searches.
   `Wscrap_Editor/uworld-fsrs-cards-export`; the documentation test enforces the gates.
 - Dialogs carry no Help button: use `HelpButton` (`?`), which emits `status.hint` and opens
   `docs/help/<topic>.md`.
+- Archived documents under `docs/archive/` are read only when tracing history; they are
+  excluded from the default read set. Completed point-in-time records move there.
 - Runtime artifacts (`__pycache__`, `.venv`, `node_modules`, `dist`, caches, `data/`) are
   not source. Lockfiles are committed and updated only by the package managers.
 
@@ -175,7 +177,7 @@ over broad repository searches.
 
 - Read a section, not a document: `rg` first, then `Read` with offset/limit; never read a
   `docs/` file over ~20 KB end to end. Delivered history is in the
-  [archive](docs/tasks/slice-roadmap-archive.md).
+  [archive](docs/archive/slice-roadmap-archive.md).
 - Run one combined gate; cap output with `head`/`tail`, keep the exit code visible.
 - Batch independent tool calls, and send broad searches and log triage to a subagent.
 - Start a fresh session or `/clear` per slice; don't resume a session above ~200k tokens.

@@ -536,6 +536,26 @@ implemented, tested, integrated, release-ready, and released are distinct.
 - Use the repository’s existing style: H1, `**Status:**`/`**Date:**`, numbered sections,
   tables, and `text` diagrams.
 
+### 11.3 Document lifecycle and archival
+
+Every document belongs to one retention class:
+
+| Class | Examples | Retention |
+|---|---|---|
+| Current reference | `architecture/`, `product/`, `help/`, `testing.md` | Keep current; trim or split at the 1,000-line budget; move rationale into an ADR. Never archive by age. |
+| Decision record | `decisions/` | Permanent; never edit an accepted record; supersede it with a new ADR. |
+| Delivery record | `tasks/slices/`, `tasks/delivered-log.md` | Permanent and append-only. |
+| Point-in-time work | completed plans, audits, handoffs, program reports, closed workstreams | Move to `archive/` after delivery and record the outcome in an ADR or delivery record. Open or deferred work stays in `tasks/`. |
+
+Archived records are read-only and are read only when tracing an earlier decision. The
+generated `archive/README.md` indexes them; `docs/README.md` links only that index. Never
+move an ADR or a slice record.
+
+Every slice updates the owning documents and archives any point-in-time record it finishes.
+Every ten delivered slices, and at each release, run `pnpm docs:audit` and hold a docs garden
+pass. The audit reports over-budget living documents and archive candidates; it never moves
+or deletes anything.
+
 ## 12. Risk, change, and dependency management
 
 ### 12.1 Risk register
@@ -589,7 +609,8 @@ Establish ongoing processes for:
 - Database and schema migrations.
 - Technical-debt assessment and architecture reviews.
 - Feature deprecation and migration.
-- Documentation and test-suite maintenance.
+- Documentation and test-suite maintenance: keep living references within budget, archive
+  completed point-in-time records, and run the scheduled garden pass (§11.3).
 - Release support and incident response.
 
 Introduce diagnostics and telemetry only with user consent. Monitor real failures, not only
@@ -630,8 +651,10 @@ compensating control. Record them in the risk register.
 
 At the start of every substantial session:
 
-1. Read `CLAUDE.md`, this document, the initialization report, the roadmap, and
-   `docs/README.md`; then the routed architecture and ADR documents.
+1. Read `CLAUDE.md`, then only the routed sections: the current work in the slice roadmap,
+   the owned workstream in ownership, and the owning architecture and ADRs. Treat
+   `docs/README.md` as a map, not a document. Read the initialization report only when
+   auditing the baseline; never read the full ADR set.
 2. Inspect repository status and recent changes.
 3. Identify the active milestone and slice.
 4. Review dependencies and unfinished work.

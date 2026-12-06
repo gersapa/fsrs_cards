@@ -79,7 +79,7 @@ current library-total behavior while a search is active; with no query and no RS
 counts equal today’s totals.
 
 The detailed work order, file map, gates, and executor instructions are in the
-[RSD delivery plan](../rsd-delivery-plan.md).
+[RSD delivery plan](../../archive/rsd-delivery-plan.md).
 
 ## Future (not this slice)
 

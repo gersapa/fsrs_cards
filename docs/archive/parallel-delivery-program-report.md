@@ -1,12 +1,14 @@
 ---
 title: "Parallel delivery program report"
 summary: "Status, problems, diagnostics, plan, results, benchmarks, hardware scaling, and a reusable playbook from the parallel-delivery program."
-status: "Delivered"
+status: "Archived"
 date: "2026-11-13"
 schema: "42"
 ---
 
 # Parallel delivery program report
+
+- **Archived:** 2026-12-05
 
 This report is the durable reference for the workstream, E2E isolation, generated
 documentation, panel self-registration, and god-file program run on 2026-11-13. It records

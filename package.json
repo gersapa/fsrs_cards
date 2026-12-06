@@ -23,6 +23,7 @@
     "db:reset": "cd apps/api && uv run alembic downgrade base && uv run alembic upgrade head",
     "docs:generate": "cd apps/api && uv run python ../../scripts/generate_docs.py",
     "docs:check": "cd apps/api && uv run python ../../scripts/generate_docs.py --check",
+    "docs:audit": "cd apps/api && uv run python ../../scripts/generate_docs.py --audit",
     "openapi:export": "cd apps/api && uv run python ../../scripts/export_openapi.py",
     "client:generate": "pnpm --filter @fsrs-cards/api-client generate",
     "client:typecheck": "pnpm --filter @fsrs-cards/api-client typecheck",

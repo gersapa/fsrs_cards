@@ -1,10 +1,10 @@
-"""Enforce documentation index coverage, link resolution, and the CLAUDE.md budget.
+"""Enforce documentation index coverage, link resolution, and document size budgets.
 
-The documentation index (``docs/README.md``) and the ADR index
-(``docs/decisions/README.md``) are the single navigation surface for the
-repository. This module fails when a document is unindexed, a relative link
-breaks, the help-topic union drifts from ``docs/help``, or ``CLAUDE.md`` grows
-past its always-on budget.
+The documentation index (``docs/README.md``), the ADR index
+(``docs/decisions/README.md``), and the archive index (``docs/archive/README.md``)
+are the navigation surfaces for the repository. This module fails when a document is
+unindexed, a relative link breaks, a living document exceeds its budget, the help-topic
+union drifts from ``docs/help``, or ``CLAUDE.md`` grows past its always-on budget.
 """
 
 from __future__ import annotations
@@ -22,6 +22,8 @@ DOCS = REPO_ROOT / "docs"
 DOCS_INDEX = DOCS / "README.md"
 DECISIONS = DOCS / "decisions"
 DECISIONS_INDEX = DECISIONS / "README.md"
+ARCHIVE = DOCS / "archive"
+ARCHIVE_INDEX = ARCHIVE / "README.md"
 CLAUDE = REPO_ROOT / "CLAUDE.md"
 ROOT_README = REPO_ROOT / "README.md"
 HELP_TS = REPO_ROOT / "apps" / "workbench" / "src" / "shell" / "help.ts"
@@ -127,18 +129,42 @@ def test_claude_md_stays_within_line_budget() -> None:
     )
 
 
+def test_living_documents_stay_within_line_budget() -> None:
+    generator = load_docs_generator()
+    cap = generator.LIVING_DOC_MAX_LINES
+    over: list[str] = []
+    for path in generator.living_document_paths():
+        count = len(read(path).splitlines())
+        if count > cap:
+            over.append(
+                f"  {path.relative_to(REPO_ROOT).as_posix()}: {count} lines (cap {cap})"
+            )
+    assert not over, (
+        "Living documents exceed the size budget. Split the document or move history "
+        "into an ADR.\n" + "\n".join(over)
+    )
+
+
 def test_docs_index_lists_every_document() -> None:
     assert DOCS_INDEX.is_file(), "docs/README.md is the documentation index."
     assert DECISIONS_INDEX.is_file(), "docs/decisions/README.md is the ADR index."
 
     indexed = resolved_links(DOCS_INDEX)
     exemptions = {DOCS_INDEX.resolve(), DECISIONS_INDEX.resolve()}
-    required = markdown_files(DOCS) - markdown_files(DECISIONS) - exemptions
+    required = (
+        markdown_files(DOCS)
+        - markdown_files(DECISIONS)
+        - markdown_files(ARCHIVE)
+        - exemptions
+    )
     missing = required - indexed
     assert not missing, "Unindexed documents:\n" + _missing(missing, DOCS_INDEX)
 
     assert DECISIONS_INDEX.resolve() in indexed, (
         "docs/README.md must link the ADR index at docs/decisions/README.md."
+    )
+    assert ARCHIVE_INDEX.resolve() in indexed, (
+        "docs/README.md must link the archive index at docs/archive/README.md."
     )
     assert DOCS_INDEX.resolve() in resolved_links(CLAUDE), "CLAUDE.md must link docs/README.md."
     assert DOCS_INDEX.resolve() in resolved_links(ROOT_README), (
@@ -150,6 +176,14 @@ def test_decisions_index_lists_every_adr() -> None:
     adrs = markdown_files(DECISIONS) - {DECISIONS_INDEX.resolve()}
     missing = adrs - resolved_links(DECISIONS_INDEX)
     assert not missing, "Unindexed ADRs:\n" + _missing(missing, DECISIONS_INDEX)
+
+
+def test_archive_index_lists_every_archived_document() -> None:
+    archived = markdown_files(ARCHIVE) - {ARCHIVE_INDEX.resolve()}
+    missing = archived - resolved_links(ARCHIVE_INDEX)
+    assert not missing, "Unindexed archived documents:\n" + _missing(
+        missing, ARCHIVE_INDEX
+    )
 
 
 def test_relative_markdown_links_resolve() -> None:

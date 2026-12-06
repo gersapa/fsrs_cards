@@ -11,18 +11,18 @@ date: "2026-11-28"
 - **Date:** 2026-11-28
 
 This file holds delivered-program records and the old delivery log that used to sit in
-[the slice roadmap](slice-roadmap.md). The roadmap keeps current work, resume instructions,
+[the slice roadmap](../tasks/slice-roadmap.md). The roadmap keeps current work, resume instructions,
 planned slices, and guardrails. Read this archive only when tracing an earlier decision.
 
 ## Delivered program — Exam optimizer completion
 
 - **2026-11-23 — Exam optimizer completion (ADRs 0181–0184).** Four tracks delivered:
   **A** cadence/rollover and typed session budget
-  ([record](slices/2026-11-23-optimizer-cadence.md)); **B** planner scenario controls with
+  ([record](../tasks/slices/2026-11-23-optimizer-cadence.md)); **B** planner scenario controls with
   review-time caps hidden per optimizer ADR-0015/0034
-  ([record](slices/2026-11-23-planner-scenario-controls.md)); **C** read-only four-policy
-  comparison ([record](slices/2026-11-23-four-policy-comparison.md)); **D** calibration
-  readiness ([record](slices/2026-11-23-calibration-readiness.md)). The contract was
+  ([record](../tasks/slices/2026-11-23-planner-scenario-controls.md)); **C** read-only four-policy
+  comparison ([record](../tasks/slices/2026-11-23-four-policy-comparison.md)); **D** calibration
+  readiness ([record](../tasks/slices/2026-11-23-calibration-readiness.md)). The contract was
   regenerated; backend 1296 passed / 7 skipped and the frontend gate pass. The shared plan
   and integration order are in [the parallel plan](exam-optimizer-parallel-plan.md). Item 6
   (hosted PostgreSQL all-attempt ledger) remains a separate migration-bearing slice.
@@ -33,13 +33,13 @@ planned slices, and guardrails. Read this archive only when tracing an earlier d
   log, undo identifies the latest review by the highest sequence and restores
   `reps = post_reps - 1`, and full-history rescheduling replays only the current reset
   episode. No schema, migration, API, or frontend change. Record:
-  [2026-11-23-reset-safe-review-sequences](slices/2026-11-23-reset-safe-review-sequences.md).
+  [2026-11-23-reset-safe-review-sequences](../tasks/slices/2026-11-23-reset-safe-review-sequences.md).
 - **2026-11-23 — Sibling pin reconciliation (optimizer SLICE-14, `fsrs-full` 0.4.1).**
   App CI now pins optimizer `4dfc53c` (fuzz sensitivity preview plus optimizer ADR-0031)
   and `fsrs-full` `5e3910e` (0.4.1, injected `fuzz_draw`). The direct floor is
   `fsrs-full>=0.4.1,<0.5`, `apps/api/uv.lock` resolves 0.4.1, and both GitHub variables
   were moved together. No app code, API, OpenAPI, migration, or schema change. Record:
-  [2026-11-23-sibling-pin-0-4-1](slices/2026-11-23-sibling-pin-0-4-1.md).
+  [2026-11-23-sibling-pin-0-4-1](../tasks/slices/2026-11-23-sibling-pin-0-4-1.md).
 - **2026-11-23 — Explicit optimizer session (ADR 0179).** Added the `optimizer` session
   mode and item kind (migration `0052`, schema **50**). Starting with `optimizer: true` or
   an explicit plan builds today's plan queue after re-validating eligibility; stale,
@@ -51,7 +51,7 @@ planned slices, and guardrails. Read this archive only when tracing an earlier d
   Verification: backend full suite (1261 passed, 7 skipped), migration round-trip,
   OpenAPI/client (55 tests), workbench typecheck/Vitest (1169), Study Mode E2E, and docs
   gates. Record:
-  [2026-11-23-optimizer-session](slices/2026-11-23-optimizer-session.md).
+  [2026-11-23-optimizer-session](../tasks/slices/2026-11-23-optimizer-session.md).
 - **2026-11-23 — Advisory exam-plan mode (ADR 0178).** The plan read now carries a
   re-validated `next_action` and today's `budget`, derived from current snapshot cards and
   review logs since plan creation. Stale/exhausted/no-plan states return a typed
@@ -59,14 +59,14 @@ planned slices, and guardrails. Read this archive only when tracing an earlier d
   review-path, or queue change; preset limits remain authoritative. Verification:
   `ci:backend` (1253 passed, 7 skipped), `ci:frontend`, exam-planner E2E, docs gates, and
   desktop smoke at schema 49. Record:
-  [2026-11-23-advisory-mode](slices/2026-11-23-advisory-mode.md).
+  [2026-11-23-advisory-mode](../tasks/slices/2026-11-23-advisory-mode.md).
 - **2026-11-23 — Advisory plan staleness (ADR 0177).** Each plan stores a stable app
   content fingerprint (cards, presets, settings, scope, flags, retention). `GET latest` and
   `GET by id` compare it with the current snapshot and return `stale`; the pane shows a
   banner. Replan or rolling replan refreshes it; nothing is automatic and no scheduling
   state changes. Verification: `ci:backend` (1251 passed, 7 skipped), `ci:frontend`, docs
   gates, and desktop smoke at schema 49. Record:
-  [2026-11-23-plan-staleness](slices/2026-11-23-plan-staleness.md).
+  [2026-11-23-plan-staleness](../tasks/slices/2026-11-23-plan-staleness.md).
 - **2026-11-23 — Manual rolling replan from real reviews (ADR 0176).** Added a
   `ProgressLedger` built from `review_logs` since plan creation and
   `POST /v1/exam-plans/{id}/rolling-replan`. It runs the optimizer's SLICE-10 rolling
@@ -76,7 +76,7 @@ planned slices, and guardrails. Read this archive only when tracing an earlier d
   change. Verification: `ci:backend` (1251 passed, 7 skipped), `ci:frontend`, rolling E2E,
   docs gates, desktop smoke at schema 49; optimizer pin
   `d812ba8` (SLICE-10D, `replan_at`). Record:
-  [2026-11-23-rolling-replan](slices/2026-11-23-rolling-replan.md).
+  [2026-11-23-rolling-replan](../tasks/slices/2026-11-23-rolling-replan.md).
 - **2026-11-23 — Advisory exam plan store, API, and pane (ADR 0175).** Added the
   app-owned `exam_plans` snapshot table (migration `0051`, schema **49**), the
   `/v1/exam-plans` create/latest/get/replan API, and an **Exam planner** pane with greedy
@@ -85,7 +85,7 @@ planned slices, and guardrails. Read this archive only when tracing an earlier d
   are updated; full `.fsz` archives carry the plans, fresh restores strip them.
   Verification: `ci:backend` (1250 passed, 7 skipped), `ci:frontend`, migration round-trip,
   workbench/e2e, docs gates, and desktop smoke at schema 49. Record:
-  [2026-11-23-advisory-exam-plan-store](slices/2026-11-23-advisory-exam-plan-store.md).
+  [2026-11-23-advisory-exam-plan-store](../tasks/slices/2026-11-23-advisory-exam-plan-store.md).
 - **2026-11-23 — Read-only four-policy shadow comparison (ADR 0174).** Added
   `compare_for_user` over the same neutral snapshot and scenario, returning an app-owned
   `PolicyComparisonView`; no route, pane, persistence, or review-path change. Re-verified
@@ -93,7 +93,7 @@ planned slices, and guardrails. Read this archive only when tracing an earlier d
   to `33881b1e895c18214ce410c655209c5413acdb50`. Gate 3 smoke: all four policies and five
   comparisons on a synthetic library, with zero writes. Verification: `ci:backend`
   (1247 passed, 7 skipped), `ci:frontend`, desktop smoke at schema 48. Record:
-  [2026-11-23-exam-optimizer-shadow-comparison](slices/2026-11-23-exam-optimizer-shadow-comparison.md).
+  [2026-11-23-exam-optimizer-shadow-comparison](../tasks/slices/2026-11-23-exam-optimizer-shadow-comparison.md).
 - **2026-11-23 — Read-only fsrs-exam-optimizer adapter (ADR 0174).** Added the optimizer
   as an editable dependency behind `infrastructure/exam_optimizer/`: neutral snapshot from
   `cards`/`presets`/`user_settings`/`browser_cards`, scenario from the app calendar,
@@ -101,14 +101,14 @@ planned slices, and guardrails. Read this archive only when tracing an earlier d
   zero writes. No API route, pane, plan store, or review-path change yet. Verification:
   `ci:backend` (1246 passed, 7 skipped), `ci:frontend`, Gate 2 (2), architecture gates (26),
   desktop smoke at schema 48, and isolated `cargo check`. Record:
-  [2026-11-23-exam-optimizer-adapter](slices/2026-11-23-exam-optimizer-adapter.md).
+  [2026-11-23-exam-optimizer-adapter](../tasks/slices/2026-11-23-exam-optimizer-adapter.md).
 - **2026-11-22 — Profiles panel (ADR 0173).** Home's **Profiles…** and the palette's
   **Manage profiles…** now open or focus a dockable **Profiles** panel in the middle pane
   instead of a floating window. The list and actions moved into a shared
   `ProfileManagerBody`; dialogs portal into the pane's document, and an active rename emits
   `profile.renamed` so the library label updates. No API or schema change. Verification:
   `ci:frontend`, docs/help gates. Record:
-  [2026-11-22-profiles-panel](slices/2026-11-22-profiles-panel.md).
+  [2026-11-22-profiles-panel](../tasks/slices/2026-11-22-profiles-panel.md).
 - **2026-11-22 — Retire exam_revision and the old exam planner (ADR 0172).** Removed the
   `exam_revision` dependency, backend planning module and `/v1/plans*` API, six `revision_*`
   tables (migration `0050`, schema **48**), Planner pane/help/layout support, and the
@@ -117,7 +117,7 @@ planned slices, and guardrails. Read this archive only when tracing an earlier d
   read-only planner pane is the next slice. Verification: `ci:backend` (1243 passed,
   7 skipped), `ci:frontend`, migration round-trip, docs/help gates, and desktop smoke at
   schema 48; the gated PostgreSQL suite was not run because `TEST_POSTGRES_URL` is unset.
-  Record: [2026-11-22-retire-exam-revision](slices/2026-11-22-retire-exam-revision.md).
+  Record: [2026-11-22-retire-exam-revision](../tasks/slices/2026-11-22-retire-exam-revision.md).
 
 ## Previous program — program complete (Phase 7 delivered)
 
@@ -140,14 +140,14 @@ planned slices, and guardrails. Read this archive only when tracing an earlier d
   neither skips nor repeats a review, and an architecture test rejects a local order or
   sort that omits the rule. No schema, API, or migration change; existing libraries need no
   repair. Updated the domain invariant and the
-  [one-step undo record](slices/2026-11-20-one-step-review-undo.md).
+  [one-step undo record](../tasks/slices/2026-11-20-one-step-review-undo.md).
 - **RSD — retention at a specific date (2026-11-22, delivered):** the inactive-by-default
   Browser column for predicted recall on a chosen study day and the date-first RSD filter
   row are implemented on `rsd-retention-at-specific-date`. RSD is a derived scope filter,
   deliberately outside the SQL search grammar: the same `{ query, rsd }` scope carries into
   counts, facet counts, search-scoped exports, and sessions, saved searches and pins store
   it, and a per-card cache keeps repeat work in milliseconds. Design is ADR 0170; evidence
-  is in [the slice record](slices/2026-11-21-rsd-retention-at-specific-date.md) and the
+  is in [the slice record](../tasks/slices/2026-11-21-rsd-retention-at-specific-date.md) and the
   [RSD delivery plan](rsd-delivery-plan.md). Facet counts are scope-aware (query + RSD);
   with no query and no RSD they equal the library-wide totals. No design decisions remain
   open.
@@ -161,20 +161,20 @@ planned slices, and guardrails. Read this archive only when tracing an earlier d
   Rename, and Delete in one manager. The rows write one canonical grammar group, so typed
   text, the pin, saved searches, and export scopes keep working; the sidebar preserves the
   group through facet clicks. ADR 0167; no schema or API change. Evidence is in the
-  [slice record](slices/2026-11-21-browse-element-filter.md).
+  [slice record](../tasks/slices/2026-11-21-browse-element-filter.md).
 - **Exact tag filter (2026-11-21):** `tag:` now matches only the tag or child tags, not
   arbitrary substrings inside a longer tag name; `tag:*heart*` remains the wildcard broad
   search. Added `tagexact:` for exactly one tag and a Tag filter row with **Include child
   tags**. Python and SQL semantics are covered by the corpus/parity tests. ADR 0169; no
   schema or API change. Evidence is in the
-  [slice record](slices/2026-11-21-exact-tag-filter.md).
+  [slice record](../tasks/slices/2026-11-21-exact-tag-filter.md).
 - **Shared search fields (2026-11-21):** Browse and Quick Search now render one shared
   `shell/SearchFields` row: grammar input, meaning field with sparkle, Aa, Clear, and Help.
   Browse supplies Go, Live, Pin, and Filter through slots; Quick Search stays an
   always-live launcher with Enter-to-review and no filter/pin/saved-search controls. The
   fields stretch into the available toolbar width and wrap when narrow. ADR 0168; no
   backend or schema change. Evidence is in the
-  [slice record](slices/2026-11-21-shared-search-fields.md).
+  [slice record](../tasks/slices/2026-11-21-shared-search-fields.md).
 - **Compact deck sidebar (2026-11-20):** the primary sidebar's default width drops from
   350px to 310px with a 6px left inset, and the Decks/Pinned tables cap the deck-name
   track at 160px and size their New/Learn/Due tracks to the header labels (28px, 30px,
@@ -188,19 +188,19 @@ planned slices, and guardrails. Read this archive only when tracing an earlier d
   Atom One Light, Gruvbox Light, Nord Light, Quiet Light, Material Lighter, Blue Topaz, and
   Things). Every palette is solved to WCAG AA for text, accent text, status, semantic hues,
   button foregrounds, and the activity bar. Evidence is in the
-  [slice record](slices/2026-11-20-expanded-theme-gallery.md).
+  [slice record](../tasks/slices/2026-11-20-expanded-theme-gallery.md).
 - **Semantic index auto-maintenance (2026-11-20):** the workbench keeps the derived
   semantic index current while idle, writes through single saves, requires an explicit
   build for a 1,000-note backlog or a model change, and exposes one Browser dialog plus a
   status-bar chip. `status`/`index_batch` use hash-only reads; `index-notes` targets explicit
   notes with a post-embed re-check (ADR 0161). Evidence is in the
-  [slice record](slices/2026-11-20-semantic-index-maintenance.md).
+  [slice record](../tasks/slices/2026-11-20-semantic-index-maintenance.md).
 - **Capture shortcuts (2026-11-20):** Fast Add and the note editor convert
   `==answer|hint==` to native cloze markers and split `question::answer` (including a
   standalone `::` line) on paste and save, with guarded type switching, an Undo notice, and
   two profile-local toggles in Settings → Study (ADR 0163). Fast Add shows a one-line tip
   and a `?`; the note editor has the same `?` beside its field status line. Evidence is in
-  the [slice record](slices/2026-11-20-capture-shortcuts.md).
+  the [slice record](../tasks/slices/2026-11-20-capture-shortcuts.md).
 - **Help coverage P0 — Review, Decks, Session history (2026-11-20):** new **Review**,
   **Decks**, and **Session history** help topics, with in-context `?` entries in the Review
   panel and Card actions menu, the Decks sidebar and deck actions menu, and Session
@@ -222,7 +222,7 @@ planned slices, and guardrails. Read this archive only when tracing an earlier d
   optimizer, exports, and the daily allowance. Stream, active, and paused reviews are
   eligible; a manually ended set, a newer session, or a newer review refuses. Schema 46
   (ADR 0164). Evidence is
-  in the [slice record](slices/2026-11-20-one-step-review-undo.md).
+  in the [slice record](../tasks/slices/2026-11-20-one-step-review-undo.md).
 - **Serial suite:** a one-worker full run passed 277/281 in 33m 24s. The four failures all
   pass in isolation and at four workers: one Browse focus assertion whose snapshot showed a
   lost search state, one transient `ECONNREFUSED` to a worker API, and two media tests that
@@ -242,61 +242,61 @@ planned slices, and guardrails. Read this archive only when tracing an earlier d
   FSZC fixture. The dispatched Ubuntu E2E workflow passed: local mode 280 passed plus one
   timing flake that passed on retry (`browse-interaction.spec.ts:722`), and hosted auth
   1/1. Details:
-  [Release environment verification](slices/2026-11-13-release-environment-verification.md).
+  [Release environment verification](../tasks/slices/2026-11-13-release-environment-verification.md).
 - **Program report:** the workflow status, problems and diagnoses, plan, results,
   benchmarks, hardware scaling, and a reusable ten-step playbook are collected in
   [Parallel delivery program report](parallel-delivery-program-report.md).
 - **GPU embedding (2026-11-13):** local semantic retrieval selects a GPU ONNX execution
   provider when one is available and falls back to CPU automatically; the Windows desktop
   backend ships `onnxruntime-windowsml` (ADR 0143). Evidence is in the
-  [slice record](slices/2026-11-13-gpu-embedding.md).
+  [slice record](../tasks/slices/2026-11-13-gpu-embedding.md).
 - **Adaptive embedding policy (2026-11-14):** the first indexing run measures CPU vs GPU
   once per hardware fingerprint; queries and indexing route to the measured-fastest
   provider, with CPU defaults for queries and GPU for indexing when available. The result
   is cached beside the model and re-measured after RAM/storage/CPU/GPU upgrades (ADR 0145).
   Evidence is in the
-  [slice record](slices/2026-11-14-adaptive-embedding-policy.md).
+  [slice record](../tasks/slices/2026-11-14-adaptive-embedding-policy.md).
 - **Profile lifecycle (2026-11-17):** deleting, erasing, or forgetting the last desktop
   profile now creates and opens a new empty Default instead of dead-ending the picker; the
   registry stays `profiles.json`, and switching still restarts the backend and reloads the
   workbench (ADR 0150). Evidence is in the
-  [slice record](slices/2026-11-17-last-profile-lifecycle.md).
+  [slice record](../tasks/slices/2026-11-17-last-profile-lifecycle.md).
 - **Profile action modals (2026-11-20):** switch, create, rename, password set/change/
   remove, delete, erase, and remove-missing-folder now use one shared floating dialog
   across the Profiles window, picker, Settings, and lock screen. Escape/backdrop cancel,
   busy blocks dismissal, and validation stays inside the dialog. Evidence is in the
-  [slice record](slices/2026-11-20-profile-modal-dialogs.md).
+  [slice record](../tasks/slices/2026-11-20-profile-modal-dialogs.md).
 - **Profile list order (2026-11-20):** the current profile stays first and the rest sort
   case-insensitively A–Z (numeric-aware), so switching no longer reshuffles the list.
-  Evidence is in the [slice record](slices/2026-11-20-profile-sort-order.md).
+  Evidence is in the [slice record](../tasks/slices/2026-11-20-profile-sort-order.md).
 - **Full collection archive (2026-11-17):** Slice 31 adds a media-inclusive,
   section-based `.fsz` archive with full and fresh modes, restore/merge import, streamed
   saving, and progress/cancel (ADR 0151), plus an editable media description in companion
   schema 6. Evidence is in the
-  [slice record](slices/2026-11-17-full-collection-export.md).
+  [slice record](../tasks/slices/2026-11-17-full-collection-export.md).
 - **Q&A delimited import/export (2026-11-18):** CSV/TSV is now the one-note-type Q&A
   interchange format with an advisory `#key:value` header block, header hints, a drag/drop
   or dropdown mapping preview for fields plus GUID/tags/priority/retention, deck and
   collection scopes, and deck-path creation. Notes JSON and the full-metadata CSV were
   retired from the UI here and removed by ADR 0154 below. Evidence is in the
-  [slice record](slices/2026-11-18-qa-delimited-import-export.md); ADR 0153 amends
+  [slice record](../tasks/slices/2026-11-18-qa-delimited-import-export.md); ADR 0153 amends
   0011, 0052, 0054, 0055, 0125, and 0151.
 - **Legacy transfer formats removed (2026-11-18):** Notes JSON and full-metadata CSV are
   gone from the API, client, and workbench menus; old Notes JSON files get `422
   notes_json_retired`, the CSV `"full"` format is 422, and the legacy CSV GET is 405. Q&A
   CSV is the default, and the AI record workflow uses scoped Library JSON. Evidence is in
-  the [slice record](slices/2026-11-18-retire-notes-json-and-full-metadata-csv.md);
+  the [slice record](../tasks/slices/2026-11-18-retire-notes-json-and-full-metadata-csv.md);
   ADR 0154 supersedes the ADR 0153 compatibility clauses.
 - **Content Recycle Bin (2026-11-18):** Slice 32 adds a separate Recycle Bin activity for
   deleted notes and cards, exact batch restore, blocked-restore reasons, and a confirmed
   permanent delete that erases review history (schema 45, ADR 0152). Evidence is in the
-  [slice record](slices/2026-11-18-content-recycle-bin.md).
+  [slice record](../tasks/slices/2026-11-18-content-recycle-bin.md).
 - **Deck archive (2026-11-18):** a `.fszd` is the section archive scoped to a deck subtree
   or note set, with full/fresh modes, media, auto/restore/merge import, progress/cancel,
   and independent split parts plus a `.fszd-set.json` manifest (ADR 0155). The Transfer
   panel has deck export/import blocks, and `scripts/split_fszd.py` produces verified parts.
   Whole-collection `.fsz` splitting remains a documented TODO. Evidence is in the
-  [slice record](slices/2026-11-18-deck-archive.md).
+  [slice record](../tasks/slices/2026-11-18-deck-archive.md).
 - **Front-matter rules:** values are JSON-quoted flat YAML. ADR status and date come from
   the existing metadata (the date may be embedded in the Status line); other documents use
   their recognized status word or `Active`; help topics and undated documents use
@@ -311,14 +311,14 @@ planned slices, and guardrails. Read this archive only when tracing an earlier d
   Show in Browser, notes/cards table exports, UWorld `.fszc` v2 with app export, and `partNN`
   split sets with atomic set import (ADRs 0156, 0157). Slices 0–11 are delivered on branch
   `transfer-redesign`; slice 12 adds the documentation and the release verification. Evidence
-  is in [the slice record](slices/2026-11-19-transfer-redesign.md) and the separately committed
+  is in [the slice record](../tasks/slices/2026-11-19-transfer-redesign.md) and the separately committed
   slice records listed there.
 - **Browse whole-match selection (2026-11-20):** when a result spans pages, **Select all N
   matching** resolves the whole set through the existing paged endpoint (200 per request,
   capped at 2,000 rows) and actions apply to it while the table keeps one page; row-scoped
   actions are disabled, page sizes stay 50/100/200, and the help's stale "100 per page"
   statement is corrected (ADR 0158). Evidence is in
-  [the slice record](slices/2026-11-20-browse-match-selection.md).
+  [the slice record](../tasks/slices/2026-11-20-browse-match-selection.md).
 - **Browse sidebar single-scroll accordion and full tag tree (2026-11-20):** the Browse
   filter sidebar is a single-scroll accordion with natural-height sections, sticky
   headers, remembered collapse, all-collapsed support, Collapse All / Expand All in the
@@ -326,13 +326,13 @@ planned slices, and guardrails. Read this archive only when tracing an earlier d
   whole collection with no 300-tag cap, backed by an indexed tree builder and memoized
   rows. The Decks sidebar keeps its resizable stack and also offers Collapse All / Expand
   All (ADR 0159). Evidence is in
-  [the slice record](slices/2026-11-20-browse-sidebar-stack.md).
+  [the slice record](../tasks/slices/2026-11-20-browse-sidebar-stack.md).
 - **Tab/Pipe delimited transfer grammar (2026-11-20):** delimited fields are Tab or Pipe
   only; tag lists always use commas, with RFC-4180-style quoting for a tag that contains a
   comma or quote; one shared codec covers the editor, Fast Add, media tags, suggestions,
   Browse dialogs, and transfer. The tag-separator option is removed, Tab exports are `.tsv`,
   and Pipe exports are `.txt` (ADR 0160). Evidence is in
-  [the slice record](slices/2026-11-20-delimited-transfer-grammar.md).
+  [the slice record](../tasks/slices/2026-11-20-delimited-transfer-grammar.md).
 - **Browser identity columns (2026-11-20):** the Browser row payload now carries the
   note's stable `guid` (joined from `notes`; no schema migration), and the right-click
   header chooser offers **Note GUID** and **Card ID**, both unchecked and display-only.
@@ -349,7 +349,7 @@ planned slices, and guardrails. Read this archive only when tracing an earlier d
   matching rows; the Cards menu's Reschedule also works on a whole-match selection because
   each row carries its due state.
 - **Next:** review-log storage compaction (slices 22–24, ADR 0142). Declare owned paths in
-  [Ownership](ownership.md) and run the scoped checks, not the full baseline.
+  [Ownership](../tasks/ownership.md) and run the scoped checks, not the full baseline.
 - **Resume:**
 
   ```powershell
@@ -369,7 +369,7 @@ planned slices, and guardrails. Read this archive only when tracing an earlier d
 ## Delivery log
 
 Historical delivery entries follow. New records are in
-[Delivered Slice Log](delivered-log.md); add a file under `slices/`.
+[Delivered Slice Log](../tasks/delivered-log.md); add a file under `slices/`.
 
 - **Status:** All v1 slices (0–19) are complete: v1 slices (0–9), desktop packaging
   (10), hosted identity (11), library safety (12), review stream (13), note-type integrity
@@ -1620,7 +1620,7 @@ Historical delivery entries follow. New records are in
   counts exclude suspended and buried cards, matching the Today buckets and Overview
   (ADR 0079, ADR 0087). No schema, API, or migration change.
 - **AI assistant (2026-11-04):** the capability plan is in
-  [ai-assistant-roadmap.md](ai-assistant-roadmap.md). Phase 0 is complete (brief revision,
+  [ai-assistant-roadmap.md](../tasks/ai-assistant-roadmap.md). Phase 0 is complete (brief revision,
   ADRs 0059–0062, `docs/architecture/assistant.md`). **Slice A1 is delivered:** the context
   bridge and **Explain this card** are implemented. `shell/assistantContext.ts` defines a
   review-card or browse-selection context with bounds and a provider prompt block; panels

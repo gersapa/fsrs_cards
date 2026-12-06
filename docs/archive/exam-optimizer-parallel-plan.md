@@ -1,16 +1,18 @@
 ---
 title: "Exam optimizer completion — parallel delivery plan"
 summary: "Phase 0 contracts, four concurrent tracks, owned paths, shared files, and integration order for the optimizer cadence, planner controls, comparison, and calibration work."
-status: "Complete"
+status: "Archived"
 date: "2026-11-24"
 ---
 
 # Exam optimizer completion — parallel delivery plan
 
+- **Archived:** 2026-12-05
+
 - **Status:** Complete; Phase 0 contracts fixed 2026-11-23, integration and pin move finished
   2026-11-24 (app `915acdb`, optimizer `8ac6ed0`).
 - **Process:** [SDLC governance](../SDLC-GOVERNANCE.md) and
-  [Workstream ownership](ownership.md) (ADR 0138).
+  [Workstream ownership](../tasks/ownership.md) (ADR 0138).
 - **ADRs:** [0181](../decisions/0181-optimizer-cadence-and-rollover.md),
   [0182](../decisions/0182-planner-scenario-controls-and-time-cap-boundary.md),
   [0183](../decisions/0183-four-policy-comparison-surface.md), and

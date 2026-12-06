@@ -1,11 +1,13 @@
 ---
 title: "WebScrapBook UWorld export: .fszc v3 importance handoff"
 summary: "The app's .fszc container moves to v3: records carry an importance tier (a/b/c) instead of the retired 1–5 priority. The external WebScrapBook package must emit the new field and accept v2 on read."
-status: "Delivered"
+status: "Archived"
 date: "2026-11-24"
 ---
 
 # WebScrapBook UWorld export: .fszc v3 importance handoff
+
+- **Archived:** 2026-12-05
 
 ## What changed in the app
 

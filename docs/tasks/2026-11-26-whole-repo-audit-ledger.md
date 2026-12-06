@@ -34,7 +34,7 @@ Mechanical checks: `pnpm docs:generate`, `pnpm docs:check`, and
 | DOC-05 | Mojibake em-dashes in five ADR titles and bodies | ADRs 0007, 0030, 0032, 0033, 0034 | Encoding repaired; index regenerated | Done |
 | DOC-06 | Roadmap front-matter date and two "Current work" headings stale | `docs/tasks/slice-roadmap.md:5,10,182` | Date and headings corrected | Done |
 | DOC-07 | Documentation index dated 2026-11-13 despite 2026-11-26 entries | `docs/README.md:5,12` | Bumped to 2026-11-26 | Done |
-| DOC-08 | Point-in-time program reports read as current | `parallel-delivery-program-report.md:34`, `ai-assistant-roadmap.md:27`, `optimizer-side-handoff.md:12` | Added "as of" labels; values kept | Done |
+| DOC-08 | Point-in-time program reports read as current | `docs/archive/parallel-delivery-program-report.md:34`, `ai-assistant-roadmap.md:27`, `docs/archive/optimizer-side-handoff.md:12` | Added "as of" labels; values kept | Done |
 | DOC-09 | Handoffs marked Open although the app side shipped | `docs/tasks/handoffs/2026-11-24-importance-tiers-*` | Added status note; still open for sibling acknowledgement | Done |
 | DOC-10 | Two ADRs shared number 0204; index said "0001–0207" for 208 files | `docs/decisions/0204-ad-hoc-sessionless-review.md`, `docs/decisions/0208-promote-builtin-note-types.md` | Renumbered the promotion record to 0208 | Done |
 | DOC-11 | Promote-builtin delivery record had no `adrs`/`schema`; generated log showed "—" | `docs/tasks/slices/2026-11-26-promote-builtin-note-types.md` | Added `0208` and schema 56 | Done |

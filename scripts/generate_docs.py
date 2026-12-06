@@ -1,7 +1,8 @@
 """Generate the documentation indexes and delivered log.
 
-Stdlib only and deterministic: sort every input, never read the clock. Run with
-``--check`` to compare without writing; a stale file exits nonzero with a diff.
+Stdlib only and deterministic: sort every input. The generated files never read the
+clock; ``--audit`` reads it only for its age report. Run with ``--check`` to compare
+without writing; a stale file exits nonzero with a diff.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ import difflib
 import json
 import re
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +21,8 @@ SLICES = DOCS / "tasks" / "slices"
 DOCS_INDEX = DOCS / "README.md"
 DECISIONS_INDEX = DECISIONS / "README.md"
 DELIVERED_LOG = DOCS / "tasks" / "delivered-log.md"
+ARCHIVE = DOCS / "archive"
+ARCHIVE_INDEX = ARCHIVE / "README.md"
 
 BEGIN_MARKER = "<!-- docs-index:begin -->"
 END_MARKER = "<!-- docs-index:end -->"
@@ -31,6 +35,16 @@ DELIVERED_TITLE = "Delivered Slice Log"
 DELIVERED_SUMMARY = (
     "Append-only delivery records for work delivered under the workstream policy."
 )
+ARCHIVE_TITLE = "Documentation Archive"
+ARCHIVE_SUMMARY = (
+    "Historical plans, handoffs, and closed work records; read only when tracing an "
+    "earlier decision."
+)
+ARCHIVE_FALLBACK_DATE = "2026-12-05"
+
+# Living references stay current and must fit the budget; archive, ADRs, and slice
+# records are exempt because they are historical or append-only.
+LIVING_DOC_MAX_LINES = 1000
 
 
 def read_text(path: Path) -> str:
@@ -114,6 +128,72 @@ def delivered_metadata() -> dict[str, str]:
         "status": "Active",
         "date": latest,
     }
+
+
+def archive_records() -> list[tuple[Path, dict[str, str]]]:
+    records: list[tuple[Path, dict[str, str]]] = []
+    for path in sorted(ARCHIVE.glob("*.md")):
+        if path == ARCHIVE_INDEX:
+            continue
+        records.append((path, metadata(path)))
+    return records
+
+
+def living_document_paths() -> list[Path]:
+    generated = {DOCS_INDEX, DECISIONS_INDEX, DELIVERED_LOG, ARCHIVE_INDEX}
+    excluded = (DECISIONS, ARCHIVE, SLICES)
+    paths: list[Path] = []
+    for path in sorted(DOCS.rglob("*.md")):
+        if path in generated:
+            continue
+        if any(directory in path.parents for directory in excluded):
+            continue
+        paths.append(path)
+    return paths
+
+
+def audit_report(today: date) -> list[str]:
+    lines = [f"Documentation audit - {today.isoformat()}", ""]
+
+    over_budget: list[str] = []
+    for path in living_document_paths():
+        count = len(read_text(path).splitlines())
+        if count > LIVING_DOC_MAX_LINES:
+            over_budget.append(
+                f"  {path.relative_to(REPO_ROOT).as_posix()}: {count} lines "
+                f"(cap {LIVING_DOC_MAX_LINES})"
+            )
+    lines.append(f"Living docs over {LIVING_DOC_MAX_LINES} lines:")
+    lines.extend(over_budget or ["  none"])
+    lines.append("")
+
+    cutoff = today - timedelta(days=30)
+    candidates: list[str] = []
+    for path in sorted((DOCS / "tasks").rglob("*.md")):
+        if SLICES in path.parents or path == DELIVERED_LOG:
+            continue
+        values = metadata(path)
+        if values["status"].lower() not in {"plan", "complete", "delivered"}:
+            continue
+        try:
+            document_date = date.fromisoformat(values["date"])
+        except ValueError:
+            continue
+        if document_date < cutoff:
+            candidates.append(
+                f"  {path.relative_to(REPO_ROOT).as_posix()} — "
+                f"{values['status']}, {values['date']}"
+            )
+    lines.append("Archive candidates (plan/complete/delivered, older than 30 days):")
+    lines.extend(candidates or ["  none"])
+    lines.append("")
+
+    archived = [
+        path for path in ARCHIVE.rglob("*.md") if path != ARCHIVE_INDEX
+    ]
+    total_bytes = sum(path.stat().st_size for path in archived)
+    lines.append(f"Archive: {len(archived)} records, {total_bytes:,} bytes.")
+    return lines
 
 
 def render_decisions_index() -> str:
@@ -203,10 +283,48 @@ def render_delivered_log() -> str:
     return "\n".join(lines)
 
 
-def doc_line(path: Path, values: dict[str, str] | None = None) -> str:
-    relative = path.relative_to(DOCS).as_posix()
+def doc_line(
+    path: Path,
+    values: dict[str, str] | None = None,
+    base: Path = DOCS,
+) -> str:
+    relative = path.relative_to(base).as_posix()
     values = values or metadata(path)
     return f'- [{values["title"]}]({relative}) — {values["summary"]}'
+
+
+def render_archive_index() -> str:
+    records = archive_records()
+    latest = max(
+        (values["date"] for _, values in records), default=ARCHIVE_FALLBACK_DATE
+    )
+    count = len(records)
+    lines = [
+        "---",
+        f'title: "{ARCHIVE_TITLE}"',
+        f'summary: "{ARCHIVE_SUMMARY}"',
+        'status: "Active"',
+        f'date: "{latest}"',
+        "---",
+        "",
+        f"# {ARCHIVE_TITLE}",
+        "",
+        f"- **Status:** {count} archived record{'s' if count != 1 else ''}; historical "
+        "and read-only.",
+        f"- **Date:** {latest}",
+        "",
+        "Read these only when tracing an earlier decision. Active work lives in the",
+        "[slice roadmap](../tasks/slice-roadmap.md) and the owning documents.",
+        "",
+        "## Archived records",
+        "",
+    ]
+    ordered = sorted(
+        records, key=lambda item: (item[1]["date"], item[0].name), reverse=True
+    )
+    lines.extend(doc_line(path, values, base=ARCHIVE) for path, values in ordered)
+    lines.append("")
+    return "\n".join(lines)
 
 
 def docs_index_region() -> str:
@@ -279,6 +397,12 @@ def docs_index_region() -> str:
             )
     else:
         lines.append("No slice records yet.")
+    lines += [
+        "",
+        "## Archive",
+        "",
+        f"- [Documentation Archive](archive/README.md) — {ARCHIVE_SUMMARY}",
+    ]
     lines.append("")
     return "\n".join(lines)
 
@@ -301,10 +425,14 @@ def render_all() -> dict[str, str]:
         "docs/decisions/README.md": render_decisions_index(),
         "docs/README.md": render_docs_index(),
         "docs/tasks/delivered-log.md": render_delivered_log(),
+        "docs/archive/README.md": render_archive_index(),
     }
 
 
 def main(argv: list[str]) -> int:
+    if "--audit" in argv:
+        print("\n".join(audit_report(date.today())))
+        return 0
     check = "--check" in argv
     expected = render_all()
     if check:

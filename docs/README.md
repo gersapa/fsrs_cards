@@ -38,7 +38,7 @@ authority.
 - [Project Initialization Report](PROJECT-INITIALIZATION-REPORT.md) — FSRS Cards is a feature-complete v1, not a prototype. Slices 0–12 delivered content authoring, FSRS scheduling, every session mode with daily accounting,…
 - [Testing and Verification](testing.md) — Test layers, local gates, per-area expectations, E2E operations, and reporting.
 - [Slice Roadmap and Handoff](tasks/slice-roadmap.md) — Current work, resume instructions, planned slices, guardrails, and the link to the delivered-history archive.
-- [Workstream Ownership](tasks/ownership.md) — This document is the mechanism behind SDLC governance §15. A slice is the unit of delivery. A workstream is one session working one slice with declared owned…
+- [Workstream Ownership](tasks/ownership.md) — Active ownership register, concurrency rules, and scoped verification matrix; closed records are archived.
 - [Delivered Slice Log](tasks/delivered-log.md) — Append-only delivery records for work delivered under the workstream policy.
 - [AI Assistant Capability Plan and Roadmap](tasks/ai-assistant-roadmap.md) — The assistant is a browser-local chat with a bounded tool loop. It is not a backend service, and it has no write path.
 - [Audit Decided Work Plan](tasks/2026-11-26-audit-decided-work-plan.md) — Ordered delivery plan for the 29 recorded audit decisions: documentation, data-loss security, review and session correctness, performance, tooling, and exam accuracy.
@@ -47,15 +47,6 @@ authority.
 - [Post-Audit Follow-Up Plan](tasks/2026-11-26-post-audit-followup-plan.md) — Plan for the remaining non-PostgreSQL decisions: statistics lifecycle, collision-proof dev tooling, and the hosted multi-account review.
 - [Post-Audit Performance Plan](tasks/2026-11-26-post-audit-performance-plan.md) — Plan for the two remaining decisions: a next-card delta after grading and exact precomputed statistics projections with a reversible migration.
 - [Whole-Repository Audit Ledger](tasks/2026-11-26-whole-repo-audit-ledger.md) — Documentation, code review, and performance audit of fsrs_cards: verified drift fixed, findings with suggested fixes, sibling handouts, and a done/pending/future-attention ledger.
-- [Exam optimizer completion — parallel delivery plan](tasks/exam-optimizer-parallel-plan.md) — Phase 0 contracts, four concurrent tracks, owned paths, shared files, and integration order for the optimizer cadence, planner controls, comparison, and calibration work.
-- [WebScrapBook UWorld export: .fszc v3 importance handoff](tasks/handoffs/2026-11-24-fszc-v3-webscrapbook.md) — The app's .fszc container moves to v3: records carry an importance tier (a/b/c) instead of the retired 1–5 priority. The external WebScrapBook package must emit the new field and accept v2 on read.
-- [Importance tiers: fsrs-exam-optimizer boundary handoff](tasks/handoffs/2026-11-24-importance-tiers-fsrs-exam-optimizer.md) — The app passes importance tiers 1–3 as user_priority scope metadata and renames app-facing plan actions to plan_order. No optimizer contract change is requested.
-- [Importance tiers: fsrs-full boundary handoff](tasks/handoffs/2026-11-24-importance-tiers-fsrs-full.md) — The app replaces card priority with importance tiers a/b/c. Scheduling is unchanged and user_priority stays scope metadata. Confirm the queue policy is app-owned and no fsrs_core API change is needed.
-- [Follow-up scoring depth: Revision Planner 0.2.1 handoff](tasks/handoffs/2026-12-05-fsrs-exam-optimizer-follow-up-depth.md) — Revision Planner 0.2.1 delivers the follow-up-depth handoff and memoized distributions; the app pins 0.2.1, validates MAX_FOLLOW_UP_DEPTH, and moves the CI ref.
-- [Optimizer-side handoff for real fitting](tasks/optimizer-side-handoff.md) — Read-only sibling boundary, the missing license decision, optimizer CI and pin, the real-fitting acceptance checklist, owner decisions, and the app follow-up after SLICE-07B.
-- [Parallel delivery program report](tasks/parallel-delivery-program-report.md) — Status, problems, diagnostics, plan, results, benchmarks, hardware scaling, and a reusable playbook from the parallel-delivery program.
-- [RSD delivery plan](tasks/rsd-delivery-plan.md) — Executable slice plan for the RSD Browser column and derived scope filter, with ordered workstreams, file maps, gates, and handoff instructions.
-- [Slice Roadmap Archive](tasks/slice-roadmap-archive.md) — Delivered slices and historical program records moved out of the active slice roadmap.
 
 ## Architecture
 
@@ -67,7 +58,11 @@ authority.
 - [Scheduling](architecture/scheduling.md) — Memory scheduling and parameter optimization — fsrs-full (import package fsrscore). Decides when a card is due and owns stability, difficulty, state, reps,…
 - [Simulation and Forecasting](architecture/simulation.md) — fsrs-full commit a1c10c45d81c8fffd0272a6063997fea25e3800b adds simulation, workload forecasting, retention experiments, and synthetic histories. The…
 - [Note identity and future synchronization](architecture/synchronization.md) — This document describes the identity/versioning foundation implemented in schema 21 and the master → student synchronization model the application is prepared…
-- [Frontend Workbench](architecture/workbench.md) — Workbench shell, self-registering panel contracts, layout, events, assistant, design tokens, and platform adapters.
+- [Workbench Panel Contracts](architecture/workbench-panels.md) — Panel registration, config, lifecycle, and per-panel contracts in the workbench.
+- [Workbench Platform](architecture/workbench-platform.md) — Platform adapters, import and export UI, and the API client boundary.
+- [Workbench Sessions](architecture/workbench-session.md) — Session start, study flow, review UI, summary, and pronunciation behavior.
+- [Workbench Shell](architecture/workbench-shell.md) — Desktop profiles, events, layout persistence, activity bar, sidebar, command palette, and Fast Add.
+- [Frontend Workbench](architecture/workbench.md) — Hub for the workbench architecture: regions, panel catalog, design tokens, and testing, with links to panel, session, shell, and platform details.
 
 ## Decisions
 
@@ -196,14 +191,19 @@ authority.
 - [Generated documentation](tasks/slices/2026-11-13-generated-documentation.md) — YAML front matter across docs, generated indexes and delivered log, append-only slice records, and a docs:check gate.
 - [E2E worker isolation](tasks/slices/2026-11-13-e2e-worker-isolation.md) — One API and temporary library per Playwright worker, a DEV-only browser base override, fresh request contexts, split specs, and a 281-test parallel suite.
 
+## Archive
+
+- [Documentation Archive](archive/README.md) — Historical plans, handoffs, and closed work records; read only when tracing an earlier decision.
+
 <!-- docs-index:end -->
 
 ## Maintenance
 
 - Adding, moving, or deleting a Markdown document under `docs/` requires front matter and
   then `pnpm docs:generate`; the documentation test fails on an unindexed file.
-- The region between the two `docs-index` markers and both generated indexes are not edited
-  by hand. `pnpm docs:check` fails when they are stale.
+- The region between the two `docs-index` markers and the generated indexes
+  (`docs/decisions/README.md`, `docs/archive/README.md`, and `docs/tasks/delivered-log.md`)
+  are not edited by hand. `pnpm docs:check` fails when they are stale.
 - Adding an ADR requires a file in `decisions/` with front matter; the generator adds the
   index row.
 - A delivered slice adds a record under `tasks/slices/YYYY-MM-DD-<slug>.md`; never edit a

@@ -349,8 +349,9 @@ date: "2026-11-28"
   `plan_order`; the read-only optimizer keeps `priority`/`user_priority` and receives the
   resolved tier as scope metadata. No sibling repository change. Record:
   [2026-11-24-importance-tiers](slices/2026-11-24-importance-tiers.md). Sibling handoffs:
-  [fsrs-full](handoffs/2026-11-24-importance-tiers-fsrs-full.md) and
-  [fsrs-exam-optimizer](handoffs/2026-11-24-importance-tiers-fsrs-exam-optimizer.md).
+  [fsrs-full](../archive/2026-11-24-importance-tiers-fsrs-full.md) and
+  [fsrs-exam-optimizer](../archive/2026-11-24-importance-tiers-fsrs-exam-optimizer.md)
+  (both closed 2026-12-06).
 
 - **2026-11-24 — Review Focus and Theater modes (ADR 0200).** Review gains two
   session-only presentation modes. **Focus** makes the mounted Review panel a fixed
@@ -432,7 +433,7 @@ date: "2026-11-28"
   `personalized: false`, with the real-fitting gate stated. Real fitting remains blocked on
   optimizer SLICE-07B; the `grade_model` seam is deliberately deferred. The optimizer-side
   license, CI, and real-fit decisions are in the
-  [handoff note](optimizer-side-handoff.md). Record:
+  [handoff note](../archive/optimizer-side-handoff.md). Record:
   [2026-11-23-calibration-export](slices/2026-11-23-calibration-export.md).
 - **2026-11-23 — Opt-in automatic mid-review rollover (P3, ADR 0186).** A default-off profile
   setting lets the shell end an expired exam session, refresh the plan once (never an
@@ -453,7 +454,7 @@ date: "2026-11-28"
 ## Delivered history
 
 Delivered slices and earlier program records moved to the
-[slice roadmap archive](slice-roadmap-archive.md). Read it only when tracing an earlier
+[slice roadmap archive](../archive/slice-roadmap-archive.md). Read it only when tracing an earlier
 decision; the current state is above.
 
 ## How to resume a workstream
@@ -527,10 +528,13 @@ not describe what exists or which decisions are settled.
       a routing-table row.
 - [ ] `pnpm docs:check` passes, then
       `cd apps/api && uv run pytest tests/architecture/test_documentation.py`.
+- [ ] A finished point-in-time record (plan, audit, handoff, or program report) is marked
+      `Archived`, moved to `docs/archive/`, and picked up by `pnpm docs:generate`.
+- [ ] No living document exceeds the 1,000-line budget; split it or move history into an ADR.
 
 Generated files: `docs/decisions/README.md`, the region between the `docs-index` markers in
-`docs/README.md`, and `docs/tasks/delivered-log.md`. Never hand-edit those regions; run
-`pnpm docs:generate` instead.
+`docs/README.md`, `docs/archive/README.md`, and `docs/tasks/delivered-log.md`. Never
+hand-edit those regions; run `pnpm docs:generate` instead.
 
 CI is defined at `.github/workflows/ci.yml` (PR gate) and `.github/workflows/e2e.yml`
 (nightly/manual Playwright). It requires the two GitHub repositories, the `FSRS_FULL_*`

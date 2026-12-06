@@ -1,11 +1,13 @@
 ---
 title: "Follow-up scoring depth: Revision Planner 0.2.1 handoff"
 summary: "Revision Planner 0.2.1 delivers the follow-up-depth handoff and memoized distributions; the app pins 0.2.1, validates MAX_FOLLOW_UP_DEPTH, and moves the CI ref."
-status: "Delivered"
+status: "Archived"
 date: "2026-12-05"
 ---
 
 # Follow-up scoring depth: Revision Planner 0.2.1 handoff
+
+- **Archived:** 2026-12-05
 
 ## What the library delivered
 
