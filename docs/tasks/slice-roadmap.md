@@ -9,6 +9,13 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
 
+- **2026-12-05 — Note-field presentation.** Fields named like a user note or AI
+  note render as labelled, role-tinted blocks on cards and previews, with matching
+  accents in the note editor and Browser; blank fields render nothing. Template
+  segments gain `user_note`/`ai_note`, and data-only migration 0067 removes the
+  old UWorld Qbank headings from shared built-ins (schema stays 64). Record:
+  [2026-12-05-note-field-presentation](slices/2026-12-05-note-field-presentation.md).
+
 - **2026-12-05 — Shared staged progress and simulator cancel (ADR 0238).** The Revision
   Simulator and import/export share a segmented overall bar plus a detailed stage bar,
   built from structured `stage`/`overall` progress fields, with ETA, stall text, a

@@ -1620,6 +1620,29 @@
   gap: 4px;
 }
 
+/* User-note and AI-note fields carry the same role accents as the card block. */
+.noteFieldUser,
+.noteFieldAi {
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--note-accent);
+  border-radius: 2px;
+}
+
+.noteFieldUser {
+  --note-accent: var(--note-user-accent);
+  background: var(--note-user-bg);
+}
+
+.noteFieldAi {
+  --note-accent: var(--note-ai-accent);
+  background: var(--note-ai-bg);
+}
+
+.noteFieldUser .fieldToggle,
+.noteFieldAi .fieldToggle {
+  color: var(--note-accent);
+}
+
 .fieldHeader {
   display: flex;
   gap: 8px;

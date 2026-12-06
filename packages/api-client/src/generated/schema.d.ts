@@ -10032,14 +10032,15 @@ export interface components {
          * @description A rendered template run or a marker the client fills in.
          *
          *     ``choices`` and ``correct_answers`` are virtual markers; ``text`` runs are
-         *     the template text with field tokens already substituted.
+         *     the template text with field tokens already substituted. ``user_note`` and
+         *     ``ai_note`` are text runs from a note field, rendered as labelled blocks.
          */
         TemplateSegmentOut: {
             /**
              * Kind
              * @enum {string}
              */
-            kind: "text" | "choices" | "correct_answers" | "hint" | "type";
+            kind: "text" | "choices" | "correct_answers" | "hint" | "type" | "user_note" | "ai_note";
             /**
              * Modifiers
              * @default []

@@ -329,8 +329,11 @@ guarantee the reshuffle rule against the previous completed presentation. Correc
 are assigned random display positions first; the client labels positions `a)`, `b)`, `c)`, …
 in display order. A single-answer presentation stores one selected option; a multi-answer
 clone stores the exact set and is correct only on an exact match (ADR 0046). The served card
-content also carries rendered template segments (`text`, `choices`, `correct_answers`) so
-the client places the virtual token blocks in the template order (ADR 0050).
+content also carries rendered template segments (`text`, `choices`, `correct_answers`,
+`hint`, `type`, `user_note`, `ai_note`) so the client places the virtual token blocks in the
+template order (ADR 0050). `user_note` and `ai_note` mark runs from fields named like a user
+note or an AI note; the role is inferred from the field name at render time and is never
+stored, so renaming the field removes the treatment.
 
 ## Relationships and lifecycles
 

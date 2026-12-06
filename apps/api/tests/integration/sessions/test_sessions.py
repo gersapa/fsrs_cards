@@ -603,6 +603,52 @@ def test_rendering_for_each_note_type(
         "text",
     ]
 
+    noted = content.create_note(
+        user,  # type: ignore[arg-type]
+        CreateNoteCommand(
+            note_type_key="basic_user_ai_note",
+            deck_id=_deck_id(content, user),  # type: ignore[arg-type]
+            fields={
+                "front": "Question",
+                "back": "Answer",
+                "source": "",
+                "User Note": "my mnemonic",
+                "AI Note": "drafted explanation",
+            },
+        ),
+    )
+    noted_view = content.card_contents(
+        user,  # type: ignore[arg-type]
+        (CardId(noted.cards[0].card.id),),
+    )[CardId(noted.cards[0].card.id)]
+    noted_kinds = [segment.kind for segment in noted_view.answer_segments]
+    assert "user_note" in noted_kinds
+    assert "ai_note" in noted_kinds
+    assert "my mnemonic" in noted_view.answer
+    assert "drafted explanation" in noted_view.answer
+
+    blank_note = content.create_note(
+        user,  # type: ignore[arg-type]
+        CreateNoteCommand(
+            note_type_key="basic_user_ai_note",
+            deck_id=_deck_id(content, user),  # type: ignore[arg-type]
+            fields={
+                "front": "Question",
+                "back": "Answer",
+                "source": "",
+                "User Note": "",
+                "AI Note": "drafted only",
+            },
+        ),
+    )
+    blank_view = content.card_contents(
+        user,  # type: ignore[arg-type]
+        (CardId(blank_note.cards[0].card.id),),
+    )[CardId(blank_note.cards[0].card.id)]
+    blank_kinds = [segment.kind for segment in blank_view.answer_segments]
+    assert "user_note" not in blank_kinds
+    assert "ai_note" in blank_kinds
+
 
 def test_buried_cards_leave_new_sessions(
     content: ContentService,

@@ -486,8 +486,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   `noteTypes/fieldText.ts` (`fieldDisplayText`) as one line of learner-facing text: links
   keep their label, embedded images their alt text, HTML tags and entities are removed, and
   whitespace collapses to one space; a replaced link or embed gains a space where it would
-  otherwise touch a word. Sorting and search keep the stored value; every card
-  face renders the field as Markdown. Reschedule… appears in
+  otherwise touch a word. A field column whose name marks a user note or an AI note carries
+  the role accent in its header and cells, and its hover preview renders the labelled note
+  block. Sorting and search keep the stored value; every card face renders the field as
+  Markdown. Reschedule… appears in
   the Review card menu, the Browser row menu, and the Cards menu (single or multiple
   selected cards): one shared dialog sets an absolute study day from a short duration or an
   inline calendar and classifies each card against its own due day as postponed, advanced,
@@ -678,7 +680,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   “Empty back” in place of its content. For field-based
   Multiple Choice the face renders the template segments, so `{{choices}}` and
   `{{correct_answers}}` appear where the template places them (ADR 0050); previews use
-  authored choice order. The Cards window offers the generated tokens in its insert menu,
+  authored choice order. A non-empty field named like a user note or an AI note renders as a
+  labelled role-tinted block (amber **User note**, violet **AI note**); a blank field
+  renders nothing, and renaming the field removes the treatment. Cloze and Image Occlusion
+  cards build their answer strings directly, so they do not render these blocks. The Cards window offers the generated tokens in its insert menu,
   shows a **Generated** chip row under the template editor (`{{choices}}`; also
   `{{correct_answers}}` on the back) that inserts or removes each token and marks the ones
   in use, and offers a factory-template restore. Templates also accept Anki's special

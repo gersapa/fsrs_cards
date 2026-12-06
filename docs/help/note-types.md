@@ -130,6 +130,12 @@ token into a template to use it.
 | Uworld Qbank | front, stem_media, choice_1…choice_12, correct, explanation, explanation_media, user_notes, agent_notes, source, question_id | one Multiple Choice card; the back shows the correct answer, explanation, notes, and Subject/System/Topic read from `uworld::subject`, `uworld::system`, and `uworld::topic` tags |
 | Uworld Tests | front, stem_media, choice_1…choice_12, correct, explanation, explanation_media, user_notes, agent_notes, source, question_id | one Multiple Choice card; the question ID, question, media, choices, correct answer, explanation, notes, source, and question ID are laid out by the template |
 
+Fields named like `User Note`/`User Notes`, `AI Note`/`AI Notes`, or
+`Agent Note`/`Agent Notes` (case, spaces, hyphens, and underscores are ignored) render as
+labelled blocks on every card face and preview: amber **User note** and violet **AI note**.
+Only a non-empty field renders a block, and renaming it removes the treatment. The default
+types spell them `User Note`/`AI Note` and `user_notes`/`agent_notes`.
+
 Every built-in back ends with the note's `source`, separated from the answer by a
 blank line; the cloze and image-occlusion renderers append it after the generated
 answer. An empty source adds nothing.

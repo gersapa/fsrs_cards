@@ -123,10 +123,19 @@ class TemplateSegmentOut(BaseModel):
     """A rendered template run or a marker the client fills in.
 
     ``choices`` and ``correct_answers`` are virtual markers; ``text`` runs are
-    the template text with field tokens already substituted.
+    the template text with field tokens already substituted. ``user_note`` and
+    ``ai_note`` are text runs from a note field, rendered as labelled blocks.
     """
 
-    kind: Literal["text", "choices", "correct_answers", "hint", "type"]
+    kind: Literal[
+        "text",
+        "choices",
+        "correct_answers",
+        "hint",
+        "type",
+        "user_note",
+        "ai_note",
+    ]
     text: str = ""
     modifiers: list[str] = []
 
@@ -233,7 +242,15 @@ class ReviewStreamOut(BaseModel):
 
 
 def _segment_out(segment: TemplateSegment) -> TemplateSegmentOut:
-    kind: Literal["text", "choices", "correct_answers", "hint", "type"]
+    kind: Literal[
+        "text",
+        "choices",
+        "correct_answers",
+        "hint",
+        "type",
+        "user_note",
+        "ai_note",
+    ]
     if segment.kind == "choices":
         kind = "choices"
     elif segment.kind == "correct_answers":
@@ -242,6 +259,10 @@ def _segment_out(segment: TemplateSegment) -> TemplateSegmentOut:
         kind = "hint"
     elif segment.kind == "type":
         kind = "type"
+    elif segment.kind == "user_note":
+        kind = "user_note"
+    elif segment.kind == "ai_note":
+        kind = "ai_note"
     else:
         kind = "text"
     return TemplateSegmentOut(

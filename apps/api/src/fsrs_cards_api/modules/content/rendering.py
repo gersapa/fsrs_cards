@@ -26,6 +26,7 @@ from .models import (
     TemplateSegment,
 )
 from .multiple_choice import choice_spec
+from .note_fields import TEXTUAL_RUN_KINDS
 from .note_types import CLOZE_PATTERN, SOURCE_FIELD
 from .occlusion import (
     MODE_HIDE_ALL_REVEAL_ALL,
@@ -119,7 +120,12 @@ def render_template_segments(
 
 
 def segments_text(segments: Sequence[TemplateSegment]) -> str:
-    return "".join(segment.text for segment in segments if segment.kind == "text")
+    """Join textual segments; note blocks are card content, not markers."""
+    return "".join(
+        segment.text
+        for segment in segments
+        if segment.kind in TEXTUAL_RUN_KINDS
+    )
 
 
 def format_correct_answers(letters: Sequence[str]) -> str:
@@ -406,19 +412,21 @@ def build_card_content(
         answer = language_runs_text(answer_runs).rstrip()
         # The answer without FrontSide or the appended source is the answer a
         # learner types or an export shows; the rendered answer may repeat the
-        # question and still ends with the source line.
+        # question and still ends with the source line. Notes stay in the
+        # exported answer but never become the expected typed text.
+        answer_only_runs = _render_runs(
+            SOURCE_SUFFIX.sub("", answer_template),
+            fields,
+            specials=specials,
+        )
         answer_only = ANSWER_SEPARATOR.sub(
-            "",
-            language_runs_text(
-                _render_runs(
-                    SOURCE_SUFFIX.sub("", answer_template),
-                    fields,
-                    specials=specials,
-                )
-            ),
+            "", language_runs_text(answer_only_runs)
         ).strip()
         if answer_mode == "typed":
-            typed_answer = answer_only
+            typed_answer = ANSWER_SEPARATOR.sub(
+                "",
+                language_runs_text(answer_only_runs, include_notes=False),
+            ).strip()
         if kind == "multiple_choice":
             # Legacy option-row types keep the joined correct-option answer.
             correct = [option.text for option in options if option.is_correct]

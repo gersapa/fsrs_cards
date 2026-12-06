@@ -363,7 +363,9 @@ displays its alt text, HTML tags and entities are removed, and runs of whitespac
 to one space. A link that touches a word keeps them apart, so a sentence ending in `man`
 immediately followed by a link to media reads `man media`. Sorting, filtering, and search
 still use the stored values, so cleaning never changes which cards match or how they sort.
-Use the hover preview or the editor when you want the rendered media.
+Use the hover preview or the editor when you want the rendered media. A note-field column
+for a user note or AI note carries the same amber/violet role accent in its header and
+cells; its hover preview renders the labelled note block.
 
 Click a column header to sort ascending, again for descending, and a third time to
 return to the unsorted collection order. Rows with no value always sort below rows that

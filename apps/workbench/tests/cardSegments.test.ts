@@ -10,6 +10,7 @@ import {
   formatCorrectAnswers,
   groupSegments,
   renderTemplateSegments,
+  segmentsText,
 } from "../src/noteTypes/cardSegments";
 
 describe("card segments", () => {
@@ -23,6 +24,38 @@ describe("card segments", () => {
       { kind: "text", text: "Question\n" },
       { kind: "choices" },
       { kind: "text", text: "\nAnswer" },
+    ]);
+  });
+
+  it("marks note fields and flushes surrounding text into separate groups", () => {
+    const segments = renderTemplateSegments(
+      "before {{User Note}} after",
+      { "User Note": "mine" },
+      VIRTUAL_TOKENS,
+    );
+
+    expect(segments).toEqual([
+      { kind: "text", text: "before " },
+      { kind: "user_note", text: "mine" },
+      { kind: "text", text: " after" },
+    ]);
+    expect(groupSegments(segments)).toEqual([
+      { kind: "markdown", parts: [{ kind: "text", text: "before " }] },
+      { kind: "user_note", text: "mine" },
+      { kind: "markdown", parts: [{ kind: "text", text: " after" }] },
+    ]);
+    expect(segmentsText(segments)).toBe("before mine after");
+  });
+
+  it("omits a blank note field from the groups", () => {
+    const segments = renderTemplateSegments(
+      "x{{agent_notes}}y",
+      { agent_notes: "" },
+      VIRTUAL_TOKENS,
+    );
+
+    expect(groupSegments(segments)).toEqual([
+      { kind: "markdown", parts: [{ kind: "text", text: "xy" }] },
     ]);
   });
 

@@ -7,7 +7,7 @@ date: "2026-12-05"
 
 # Delivered Slice Log
 
-- **Status:** 88 delivery records; newest first.
+- **Status:** 89 delivery records; newest first.
 - **Date:** 2026-12-05
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
@@ -15,6 +15,7 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
 | 2026-12-05 | [Shared staged progress for simulation and transfer](slices/2026-12-05-shared-staged-progress.md) | Delivered | 0238 | — |
+| 2026-12-05 | [Note-field presentation](slices/2026-12-05-note-field-presentation.md) | Delivered | — | — |
 | 2026-12-04 | [Revision Simulator follow-up scoring depth](slices/2026-12-04-revision-simulator-follow-up-depth.md) | Delivered | 0237 | — |
 | 2026-12-03 | [Copy the whole Review card](slices/2026-12-03-review-copy-card.md) | Delivered | — | — |
 | 2026-12-03 | [Pronunciation custom words](slices/2026-12-03-pronunciation-custom-words.md) | Delivered | 0236 | — |

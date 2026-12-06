@@ -15,6 +15,53 @@
   white-space: inherit;
 }
 
+/* User-note and AI-note fields form their own labelled callout block. */
+.note {
+  --note-accent: var(--note-user-accent);
+  --note-bg: var(--note-user-bg);
+  margin: 12px 0;
+  padding: 8px 12px;
+  background: var(--note-bg);
+  border-inline-start: 3px solid var(--note-accent);
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+
+.noteUser {
+  --note-accent: var(--note-user-accent);
+  --note-bg: var(--note-user-bg);
+}
+
+.noteAi {
+  --note-accent: var(--note-ai-accent);
+  --note-bg: var(--note-ai-bg);
+}
+
+.noteHeading {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0 0 4px;
+  font-size: 0.78em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-primary);
+  text-transform: uppercase;
+}
+
+.noteDot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  background: var(--note-accent);
+  border-radius: 50%;
+}
+
+.noteBody {
+  font-size: inherit;
+  line-height: 1.5;
+}
+
 .choices {
   display: flex;
   flex-direction: column;

@@ -20,6 +20,8 @@ export const VIRTUAL_TOKENS: ReadonlySet<string> = new Set([
 
 export type CardSegment =
   | { kind: "text"; text: string }
+  | { kind: "user_note"; text: string }
+  | { kind: "ai_note"; text: string }
   | { kind: "choices" }
   | { kind: "correct_answers"; text: string }
   | { kind: "hint"; text: string }
@@ -35,6 +37,8 @@ export type CardTextPart =
  */
 export type CardSegmentGroup =
   | { kind: "markdown"; parts: CardTextPart[] }
+  | { kind: "user_note"; text: string }
+  | { kind: "ai_note"; text: string }
   | { kind: "choices" }
   | { kind: "hint"; text: string }
   | { kind: "type"; text: string; modifiers: string[] };
@@ -74,6 +78,14 @@ export function groupSegments(
   for (const segment of segments) {
     if (segment.kind === "text") {
       appendText(segment.text);
+    } else if (
+      segment.kind === "user_note" ||
+      segment.kind === "ai_note"
+    ) {
+      flush();
+      if (segment.text.trim()) {
+        groups.push({ kind: segment.kind, text: segment.text });
+      }
     } else if (segment.kind === "correct_answers") {
       parts.push({
         kind: "correct_answers",
@@ -121,6 +133,9 @@ function toRuns(segments: CardSegment[]): RenderRun[] {
     if (segment.kind === "type") {
       return { kind: "type", text: segment.text, modifiers: segment.modifiers };
     }
+    if (segment.kind === "user_note" || segment.kind === "ai_note") {
+      return { kind: segment.kind, text: segment.text };
+    }
     return { kind: segment.kind, text: "text" in segment ? segment.text : "" };
   });
 }
@@ -159,14 +174,25 @@ export function renderTemplateSegments(
         modifiers: run.modifiers ?? [],
       };
     }
+    if (run.kind === "user_note" || run.kind === "ai_note") {
+      return { kind: run.kind, text: run.text ?? "" };
+    }
     return { kind: "text", text: run.text ?? "" };
   });
 }
 
 export function segmentsText(segments: CardSegment[]): string {
   return segments
-    .filter((segment): segment is { kind: "text"; text: string } =>
-      segment.kind === "text",
+    .filter(
+      (
+        segment,
+      ): segment is
+        | { kind: "text"; text: string }
+        | { kind: "user_note"; text: string }
+        | { kind: "ai_note"; text: string } =>
+        segment.kind === "text" ||
+        segment.kind === "user_note" ||
+        segment.kind === "ai_note",
     )
     .map((segment) => segment.text)
     .join("");

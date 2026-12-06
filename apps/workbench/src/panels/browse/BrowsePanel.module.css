@@ -1680,6 +1680,29 @@
   white-space: pre-wrap;
 }
 
+/* Note-field columns carry the same role accent as Review and the editor. */
+.noteFieldUser {
+  --note-accent: var(--note-user-accent);
+}
+
+.noteFieldAi {
+  --note-accent: var(--note-ai-accent);
+}
+
+th.noteFieldUser,
+th.noteFieldAi,
+td.noteFieldUser,
+td.noteFieldAi {
+  box-shadow: inset 2px 0 0 var(--note-accent);
+}
+
+th.noteFieldUser .headerButton,
+th.noteFieldAi .headerButton,
+td.noteFieldUser,
+td.noteFieldAi {
+  color: var(--note-accent);
+}
+
 /* Off-screen measurement layer for content-aware column minima. */
 .measureLayer {
   position: fixed;

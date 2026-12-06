@@ -113,6 +113,15 @@
   --preview-night-text: #e6e6e6;
 }
 
+/* Note-field accents resolve against the active palette, so the user-note and
+   AI-note blocks follow every theme without repeating these names per palette. */
+:root {
+  --note-user-accent: var(--warning);
+  --note-ai-accent: var(--chart-purple);
+  --note-user-bg: color-mix(in srgb, var(--note-user-accent) 14%, transparent);
+  --note-ai-bg: color-mix(in srgb, var(--note-ai-accent) 14%, transparent);
+}
+
 [data-theme="light"] {
   color-scheme: light;
 

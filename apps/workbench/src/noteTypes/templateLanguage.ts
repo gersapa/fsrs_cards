@@ -7,6 +7,8 @@
  * in lockstep with the Python one; both are exercised by the shared fixture table.
  */
 
+import { NOTE_FIELD_KINDS, noteFieldKind } from "./noteFields";
+
 export const SPECIAL_FIELDS: ReadonlySet<string> = new Set([
   "FrontSide",
   "Tags",
@@ -54,7 +56,14 @@ export type TemplateNode =
   | { kind: "conditional"; name: string; positive: boolean; children: TemplateNode[] };
 
 export interface RenderRun {
-  kind: "text" | "choices" | "correct_answers" | "hint" | "type";
+  kind:
+    | "text"
+    | "choices"
+    | "correct_answers"
+    | "hint"
+    | "type"
+    | "user_note"
+    | "ai_note";
   text?: string;
   modifiers?: string[];
 }
@@ -378,8 +387,13 @@ function filterRun(
   }
   const raw = resolveRaw(node.argument, fields, specials) ?? "";
   switch (node.name) {
-    case "text":
-      return { kind: "text", text: escapeHtml(htmlToText(raw)) };
+    case "text": {
+      const value = escapeHtml(htmlToText(raw));
+      const noteKind = noteFieldKind(node.argument);
+      return noteKind && value.trim()
+        ? { kind: noteKind, text: value }
+        : { kind: "text", text: value };
+    }
     case "hint":
       return raw ? { kind: "hint", text: raw } : null;
     case "type": {
@@ -440,7 +454,13 @@ export function renderTemplateRuns(
       ) {
         appendText(escapeHtml(specials[node.name] ?? ""));
       } else {
-        appendText(fields[node.name] ?? "");
+        const value = fields[node.name] ?? "";
+        const noteKind = noteFieldKind(node.name);
+        if (noteKind && htmlToText(value).trim()) {
+          runs.push({ kind: noteKind, text: value });
+        } else {
+          appendText(value);
+        }
       }
     } else if (node.kind === "filter") {
       const run = filterRun(node, fields, specials);
@@ -467,9 +487,16 @@ export function renderTemplateRuns(
   return runs;
 }
 
-export function runsText(runs: RenderRun[]): string {
+export function runsText(
+  runs: RenderRun[],
+  { includeNotes = true }: { includeNotes?: boolean } = {},
+): string {
   return runs
-    .filter((run) => run.kind === "text")
+    .filter(
+      (run) =>
+        run.kind === "text" ||
+        (includeNotes && NOTE_FIELD_KINDS.has(run.kind)),
+    )
     .map((run) => run.text ?? "")
     .join("");
 }

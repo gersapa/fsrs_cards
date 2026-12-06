@@ -926,7 +926,10 @@ fields and restores the previous template text. `0065_retire_exam_planner` delet
 optimizer sessions and drops both planner tables, and bumps to **63** (ADR 0215); the
 downgrade recreates the empty tables. `0066_revision_simulator_defaults` adds the
 per-user saved-default table and bumps to **64** (ADR 0226); the downgrade drops the table
-and restores **63**.
+and restores **63**. `0067_note_field_headings` is data-only: it removes the manual
+`<h2>Note:</h2>` / `<h2>AI Note:</h2>` headings from the shared UWorld Qbank back template
+when the row still holds the old text, and leaves user-owned copies and
+`library_meta.schema_version` at **64**; the downgrade restores the headings.
 Each downgrade reverses its changes and restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on

@@ -4,6 +4,7 @@ import cases from "./fixtures/templateLanguage.json";
 import {
   parseTemplate,
   renderTemplateRuns,
+  runsText,
   TemplateSyntaxError,
   type RenderRun,
 } from "../src/noteTypes/templateLanguage";
@@ -44,4 +45,12 @@ describe("shared template-language fixtures", () => {
       );
     });
   }
+
+  it("joins note text unless notes are excluded", () => {
+    const runs = renderTemplateRuns(parseTemplate("x{{User Note}}"), {
+      fields: { "User Note": "mine" },
+    });
+    expect(runsText(runs)).toBe("xmine");
+    expect(runsText(runs, { includeNotes: false })).toBe("x");
+  });
 });

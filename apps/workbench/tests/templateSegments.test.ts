@@ -66,4 +66,45 @@ describe("TemplateSegments with Markdown", () => {
     expect(html).toContain("Shuffling options");
     expect(html).not.toContain("data-choice-key");
   });
+
+  it("renders a user note as a labelled block", () => {
+    const html = renderToStaticMarkup(
+      createElement(TemplateSegments, {
+        segments: [{ kind: "user_note", text: "**mine**" }],
+        mode: "static",
+      }),
+    );
+
+    expect(html).toContain('data-segment-kind="user_note"');
+    expect(html).toContain('data-note-role="user"');
+    expect(html).toContain("fsrs-note--user");
+    expect(html).toContain("User note");
+    expect(html).toContain("<strong>mine</strong>");
+  });
+
+  it("renders an AI note with its own subtitle", () => {
+    const html = renderToStaticMarkup(
+      createElement(TemplateSegments, {
+        segments: [{ kind: "ai_note", text: "drafted" }],
+        mode: "static",
+      }),
+    );
+
+    expect(html).toContain('data-segment-kind="ai_note"');
+    expect(html).toContain('data-note-role="ai"');
+    expect(html).toContain("fsrs-note--ai");
+    expect(html).toContain("AI note");
+  });
+
+  it("omits a blank note block", () => {
+    const html = renderToStaticMarkup(
+      createElement(TemplateSegments, {
+        segments: [{ kind: "user_note", text: "   " }],
+        mode: "static",
+      }),
+    );
+
+    expect(html).not.toContain("data-note-role");
+    expect(html).not.toContain("User note");
+  });
 });

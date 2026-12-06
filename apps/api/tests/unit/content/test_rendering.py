@@ -2,10 +2,22 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
+from uuid import uuid4
 
+from fsrs_core.kernel.ids import CardId, UserId
+
+from fsrs_cards_api.modules.content.models import (
+    CardDefinition,
+    CardTemplate,
+    Note,
+    NoteType,
+    NoteTypeField,
+)
 from fsrs_cards_api.modules.content.rendering import (
     _answer_key_separator,
+    build_card_content,
     cloze_answer,
     cloze_question,
     format_answer_key,
@@ -13,6 +25,92 @@ from fsrs_cards_api.modules.content.rendering import (
     render_template,
     render_template_segments,
 )
+
+
+def _note_content(
+    answer_template: str,
+    fields: dict[str, str],
+    *,
+    answer_mode: str | None = None,
+):
+    """A minimal custom note type whose forward template is under test."""
+    now = datetime.now(UTC)
+    template = CardTemplate(
+        id=uuid4(),
+        key="forward",
+        name="Forward",
+        ordinal=0,
+        render={
+            "kind": "basic",
+            "question": "{{front}}",
+            "answer": answer_template,
+            **({"answer_mode": answer_mode} if answer_mode else {}),
+        },
+    )
+    note_type = NoteType(
+        id=uuid4(),
+        user_id=None,
+        key="custom",
+        name="Custom",
+        schema_version=1,
+        fields=(
+            NoteTypeField("front", "text", True, 0),
+            NoteTypeField("User Note", "text", False, 1),
+            NoteTypeField("AI Note", "text", False, 2),
+        ),
+        templates=(template,),
+    )
+    note = Note(
+        id=uuid4(),
+        guid="guid",
+        user_id=UserId(uuid4()),
+        note_type_id=note_type.id,
+        note_type_key=note_type.key,
+        deck_id=uuid4(),
+        fields=fields,
+        content_hash="hash",
+        revision=1,
+        created_at=now,
+        updated_at=now,
+    )
+    definition = CardDefinition(
+        id=uuid4(),
+        user_id=note.user_id,
+        note_id=note.id,
+        template_id=template.id,
+        template_key=template.key,
+        fsrs_card_id=CardId(uuid4()),
+        ordinal=0,
+        created_at=now,
+        updated_at=now,
+    )
+    return build_card_content(definition, template, note, note_type, ())
+
+
+def test_render_marks_non_empty_note_fields_and_omits_blank_ones() -> None:
+    content = _note_content(
+        "{{front}}\n{{User Note}}\n{{AI Note}}",
+        {"front": "Q", "User Note": "mine", "AI Note": ""},
+    )
+
+    assert [(segment.kind, segment.text) for segment in content.answer_segments] == [
+        ("text", "Q\n"),
+        ("user_note", "mine"),
+        ("text", "\n"),
+    ]
+    assert "mine" in content.answer
+
+
+def test_typed_answer_excludes_notes_but_export_keeps_them() -> None:
+    content = _note_content(
+        "{{front}}\n{{User Note}}",
+        {"front": "A", "User Note": "keep in export"},
+        answer_mode="typed",
+    )
+
+    assert content.typed_answer == "A"
+    assert content.answer_only == "A\nkeep in export"
+    assert "keep in export" in content.answer
 
 
 def test_field_tokens_accept_spaces_and_hyphens() -> None:

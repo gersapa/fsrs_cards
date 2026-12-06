@@ -161,13 +161,10 @@ UWORLD_QBANK_BACK_TEMPLATE = """{{FrontSide}}
 
 {{#explanation_media}}{{explanation_media}}{{/explanation_media}}
 
-{{#user_notes}}<h2>Note:</h2>
+{{#user_notes}}{{user_notes}}{{/user_notes}}
 
-{{user_notes}}{{/user_notes}}
+{{#agent_notes}}{{agent_notes}}{{/agent_notes}}
 
-{{#agent_notes}}<h2>AI Note:</h2>
-
-{{agent_notes}}{{/agent_notes}}
 {{#Tags}}
 <dl>
   <dt>Subject:</dt><dd>{{tag:uworld::subject}}</dd>

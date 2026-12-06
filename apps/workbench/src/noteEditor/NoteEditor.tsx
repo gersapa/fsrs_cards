@@ -58,6 +58,7 @@ import {
   renderPreview,
 } from "../noteTypes/preview";
 import { normalizeExternalUrl } from "../noteTypes/cardMarkdownPolicy";
+import { noteFieldRole } from "../noteTypes/noteFields";
 import { getCapturePreferences } from "../noteTypes/capturePreferences";
 import {
   captureClozeType,
@@ -3827,8 +3828,19 @@ export function NoteEditor({
                   letter !== null && correctLettersOfCurrent().includes(letter);
                 const choiceEmpty =
                   isChoice && !(fields[field.name] ?? "").trim();
+                const noteRole = noteFieldRole(field.name);
                 return (
-              <div className={styles.fieldBlock} key={field.name}>
+              <div
+                className={[
+                  styles.fieldBlock,
+                  noteRole === "user" ? styles.noteFieldUser : "",
+                  noteRole === "ai" ? styles.noteFieldAi : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                data-note-role={noteRole ?? undefined}
+                key={field.name}
+              >
                 <div className={styles.fieldHeader}>
                   <button
                     className={styles.fieldToggle}

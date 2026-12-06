@@ -1,6 +1,10 @@
 import type { BrowserRowOut, BrowserSort } from "@fsrs-cards/api-client";
 
 import { fieldDisplayText } from "../../noteTypes/fieldText";
+import {
+  noteFieldRole,
+  type NoteFieldRole,
+} from "../../noteTypes/noteFields";
 import { displayDeckPath } from "../../shell/deckPath";
 import type { DueDisplay } from "./dueDisplay";
 import type { ImportanceDisplay } from "./importanceDisplay";
@@ -168,6 +172,8 @@ export interface BrowseColumn {
   sort?: BrowserSort;
   /** Character-based floor for the width, before the 8px side padding. */
   minChars: number;
+  /** A field column whose name marks it as a user note or AI note. */
+  noteRole?: NoteFieldRole;
 }
 
 export const BROWSE_COLUMNS: readonly BrowseColumn[] = [
@@ -488,6 +494,7 @@ export function fieldColumn(name: string): BrowseColumn {
     defaultVisible: false,
     sort: fieldColumnId(name),
     minChars: 20,
+    noteRole: noteFieldRole(name) ?? undefined,
   };
 }
 

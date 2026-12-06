@@ -158,6 +158,59 @@
       "fields": {},
       "specials": { "Tags": "qbank::uworld_step1" },
       "runs": [{ "kind": "text", "text": "ab" }]
+    },
+    {
+      "name": "user note splits the text stream",
+      "template": "before {{User Note}} after",
+      "fields": { "User Note": "mine" },
+      "runs": [
+        { "kind": "text", "text": "before " },
+        { "kind": "user_note", "text": "mine" },
+        { "kind": "text", "text": " after" }
+      ]
+    },
+    {
+      "name": "ai note aliases normalize case and separators",
+      "template": "{{agent_notes}}",
+      "fields": { "agent_notes": "drafted" },
+      "runs": [{ "kind": "ai_note", "text": "drafted" }]
+    },
+    {
+      "name": "blank note fields emit nothing",
+      "template": "x{{user_notes}}y",
+      "fields": { "user_notes": "" },
+      "runs": [{ "kind": "text", "text": "xy" }]
+    },
+    {
+      "name": "text filter keeps the note role",
+      "template": "{{text:AI Note}}",
+      "fields": { "AI Note": "<b>plain</b>" },
+      "runs": [{ "kind": "ai_note", "text": "plain" }]
+    },
+    {
+      "name": "conditionals include a non-empty note field",
+      "template": "{{#user_notes}}{{user_notes}}{{/user_notes}}",
+      "fields": { "user_notes": "kept" },
+      "runs": [{ "kind": "user_note", "text": "kept" }]
+    },
+    {
+      "name": "conditionals omit a blank note field",
+      "template": "{{#user_notes}}{{user_notes}}{{/user_notes}}",
+      "fields": { "user_notes": "" },
+      "runs": []
+    },
+    {
+      "name": "FrontSide carries note runs",
+      "template": "{{FrontSide}}",
+      "fields": {},
+      "frontSide": [{ "kind": "user_note", "text": "mine" }],
+      "runs": [{ "kind": "user_note", "text": "mine" }]
+    },
+    {
+      "name": "an ordinary note-named field stays text",
+      "template": "{{Note}}",
+      "fields": { "Note": "plain" },
+      "runs": [{ "kind": "text", "text": "plain" }]
     }
   ],
   "errors": [

@@ -13,4 +13,4 @@ EXPECTED_SCHEMA_VERSION = 64
 # including data-only revisions (for example 0031 and 0032), which deliberately
 # do not change ``library_meta.schema_version``. The desktop sidecar uses it to
 # skip a no-op migration on launch; a test compares it with the migration head.
-EXPECTED_ALEMBIC_REVISION = "0066_revision_simulator_defaults"
+EXPECTED_ALEMBIC_REVISION = "0067_note_field_headings"

@@ -11,6 +11,7 @@ import {
   deckSearch,
   dueCellTitle,
   dueCellTone,
+  fieldColumn,
   flagColor,
   formatDueCell,
   formatDueDisplay,
@@ -1264,5 +1265,13 @@ describe("browse drag action builders", () => {
         request.kind === "tag" ? request.body.note_ids.length : -1,
       ),
     ).toEqual([500, 1]);
+  });
+
+  it("marks user-note and AI-note field columns", () => {
+    expect(fieldColumn("user_notes").noteRole).toBe("user");
+    expect(fieldColumn("User Note").noteRole).toBe("user");
+    expect(fieldColumn("agent_notes").noteRole).toBe("ai");
+    expect(fieldColumn("AI Note").noteRole).toBe("ai");
+    expect(fieldColumn("front").noteRole).toBeUndefined();
   });
 });

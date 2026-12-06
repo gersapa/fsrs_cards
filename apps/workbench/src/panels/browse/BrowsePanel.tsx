@@ -6935,11 +6935,23 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                     <th
                       key={column.id}
                       role="columnheader"
-                      className={columnClasses(
-                        column.id,
-                        column.numeric === true,
-                        true,
-                      )}
+                      data-note-role={column.noteRole}
+                      className={
+                        [
+                          columnClasses(
+                            column.id,
+                            column.numeric === true,
+                            true,
+                          ),
+                          column.noteRole === "user"
+                            ? styles.noteFieldUser
+                            : column.noteRole === "ai"
+                              ? styles.noteFieldAi
+                              : undefined,
+                        ]
+                          .filter(Boolean)
+                          .join(" ") || undefined
+                      }
                       aria-label={column.label}
                       style={pinnedStyle(column.id)}
                       aria-sort={
@@ -7136,6 +7148,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                       <td
                         key={column.id}
                         role="gridcell"
+                        data-note-role={column.noteRole}
                         className={[
                           columnClasses(
                             column.id,
@@ -7145,6 +7158,11 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
                           isIdentifierColumn(column.id)
                             ? styles.identifierCell
                             : undefined,
+                          column.noteRole === "user"
+                            ? styles.noteFieldUser
+                            : column.noteRole === "ai"
+                              ? styles.noteFieldAi
+                              : undefined,
                         ]
                           .filter(Boolean)
                           .join(" ") || undefined}

@@ -6,6 +6,7 @@ import {
   type CardSegment,
   type ChoiceRow,
 } from "./cardSegments";
+import { NOTE_FIELD_LABELS, type NoteFieldRole } from "./noteFields";
 import styles from "./TemplateSegments.module.css";
 
 export interface TemplateSegmentsProps {
@@ -32,6 +33,42 @@ export interface TemplateSegmentsProps {
 
 export function typeSegmentKey(modifiers: string[], expected: string): string {
   return `${modifiers.join(",")}|${expected}`;
+}
+
+/**
+ * A user-note or AI-note field rendered as its own labelled block.
+ *
+ * The role is decided by the field name at render time; the stable
+ * `fsrs-note--*` classes let a card type's scoped CSS adjust the block without
+ * depending on hashed module names.
+ */
+function NoteGroup({ role, text }: { role: NoteFieldRole; text: string }) {
+  if (!text.trim()) {
+    return null;
+  }
+  return (
+    <section
+      className={[
+        styles.note,
+        role === "user" ? styles.noteUser : styles.noteAi,
+        `fsrs-note fsrs-note--${role}`,
+      ].join(" ")}
+      data-segment-kind={role === "user" ? "user_note" : "ai_note"}
+      data-note-role={role}
+    >
+      <div
+        className={styles.noteHeading}
+        role="heading"
+        aria-level={3}
+      >
+        <span className={styles.noteDot} aria-hidden="true" />
+        {NOTE_FIELD_LABELS[role]}
+      </div>
+      <div className={styles.noteBody}>
+        <CardMarkdown content={text} />
+      </div>
+    </section>
+  );
 }
 
 function HintGroup({ text }: { text: string }) {
@@ -206,6 +243,15 @@ export function TemplateSegments({
                 );
               })}
             </div>
+          );
+        }
+        if (group.kind === "user_note" || group.kind === "ai_note") {
+          return (
+            <NoteGroup
+              key={index}
+              role={group.kind === "user_note" ? "user" : "ai"}
+              text={group.text}
+            />
           );
         }
         if (group.kind === "hint") {

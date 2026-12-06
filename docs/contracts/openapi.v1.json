@@ -17383,7 +17383,7 @@
         "type": "object"
       },
       "TemplateSegmentOut": {
-        "description": "A rendered template run or a marker the client fills in.\n\n``choices`` and ``correct_answers`` are virtual markers; ``text`` runs are\nthe template text with field tokens already substituted.",
+        "description": "A rendered template run or a marker the client fills in.\n\n``choices`` and ``correct_answers`` are virtual markers; ``text`` runs are\nthe template text with field tokens already substituted. ``user_note`` and\n``ai_note`` are text runs from a note field, rendered as labelled blocks.",
         "properties": {
           "kind": {
             "enum": [
@@ -17391,7 +17391,9 @@
               "choices",
               "correct_answers",
               "hint",
-              "type"
+              "type",
+              "user_note",
+              "ai_note"
             ],
             "title": "Kind",
             "type": "string"

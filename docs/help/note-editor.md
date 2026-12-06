@@ -144,7 +144,9 @@ inline, and **Upload from this device…** adds a new file (an image PNG, JPEG, 
 or dropped onto a field. The reference renders an inline image, a video player, or an audio
 player.
 Math and abbreviation remain unavailable. The `<>` button on a field header toggles the
-raw Markdown source for that field. Field headers collapse with their chevron.
+raw Markdown source for that field. Field headers collapse with their chevron. A field
+named like a user note or AI note keeps its field block and header tinted with the role
+accent, matching the block the card face shows.
 
 **Link selection to media** turns text into a link to an image, video, or audio file in the
 library, which is handy in an explanation or Back Extra field. Select the words in the

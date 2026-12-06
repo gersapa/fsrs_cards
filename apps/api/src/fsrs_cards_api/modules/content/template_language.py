@@ -23,6 +23,8 @@ import re
 from collections.abc import Container, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
+from .note_fields import NOTE_FIELD_KINDS, note_field_kind
+
 TOKEN_PATTERN = re.compile(r"\{\{([^{}]+?)\}\}")
 
 SPECIAL_FIELDS = frozenset(
@@ -90,7 +92,7 @@ Node = Text | Name | Filter | Conditional
 
 @dataclass(frozen=True, slots=True)
 class RenderRun:
-    """One rendered piece: text, a generated marker, or an interactive segment."""
+    """One rendered piece: text, a note block, a marker, or an interactive run."""
 
     kind: str
     text: str = ""
@@ -353,6 +355,9 @@ def _filter_run(
         text = raw
     if node.name == "text":
         value = _escaped(html_to_text(text))
+        note_kind = note_field_kind(node.argument)
+        if note_kind is not None and value.strip():
+            return RenderRun(note_kind, value)
         return RenderRun("text", value)
     if node.name == "hint":
         return RenderRun("hint", text) if text else None
@@ -411,7 +416,12 @@ def render_template_runs(
             elif specials is not None and name in specials:
                 append_text(_escaped(specials[name]))
             else:
-                append_text(fields.get(name, ""))
+                value = fields.get(name, "")
+                note_kind = note_field_kind(name)
+                if note_kind is not None and html_to_text(value).strip():
+                    runs.append(RenderRun(note_kind, value))
+                else:
+                    append_text(value)
         elif isinstance(node, Filter):
             run = _filter_run(node, fields=fields, specials=specials)
             if run is not None:
@@ -440,8 +450,16 @@ def render_template_runs(
     return tuple(runs)
 
 
-def runs_text(runs: Sequence[RenderRun]) -> str:
-    return "".join(run.text for run in runs if run.kind == "text")
+def runs_text(
+    runs: Sequence[RenderRun], *, include_notes: bool = True
+) -> str:
+    """Join the textual runs; note runs are content unless explicitly excluded."""
+    return "".join(
+        run.text
+        for run in runs
+        if run.kind == "text"
+        or (include_notes and run.kind in NOTE_FIELD_KINDS)
+    )
 
 
 def rewrite_template(
