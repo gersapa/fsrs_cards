@@ -231,6 +231,12 @@ export interface NoteEditorProps {
   /** Set by the Notes panel; the editor renders the panel title and config. */
   instance?: PanelInstance;
   /**
+   * True while the Notes pane is Dockview's active pane. The save and close
+   * chords still apply when focus sits on the pane body, such as after a mouse
+   * save moved it off the disabled button.
+   */
+  active?: boolean;
+  /**
    * The Notes panel publishes the open note for the assistant's on-demand
    * read. Embedded editors leave this off.
    */
@@ -302,6 +308,7 @@ function PreviewMenuButton() {
 
 export function NoteEditor({
   instance,
+  active = false,
   assistantContext = false,
   noteId,
   embedded = false,
@@ -404,6 +411,10 @@ export function NoteEditor({
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const saveButtonRef = useRef<HTMLButtonElement | null>(null);
+  // Disabling the clicked Save button drops focus to the document body, which
+  // would leave Ctrl+S and Ctrl+W unclaimed until the user clicks back in.
+  const restoreFocusAfterSaveRef = useRef(false);
   const [captureNotice, setCaptureNotice] = useState<CaptureNotice | null>(
     null,
   );
@@ -1598,9 +1609,24 @@ export function NoteEditor({
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save the note.");
     } finally {
+      const ownerDoc = bodyRef.current?.ownerDocument;
+      restoreFocusAfterSaveRef.current = Boolean(
+        ownerDoc && ownerDoc.activeElement === ownerDoc.body,
+      );
       setBusy(false);
     }
   }
+
+  // A mouse save disables the clicked Save button, which drops focus to the
+  // document body and leaves Ctrl+S/Ctrl+W unclaimed until the user clicks back
+  // in. Put focus on the re-enabled button so the editor keeps the chords.
+  useEffect(() => {
+    if (busy || !restoreFocusAfterSaveRef.current) {
+      return;
+    }
+    restoreFocusAfterSaveRef.current = false;
+    saveButtonRef.current?.focus();
+  }, [busy]);
 
   function closeEditor() {
     setConfirmClose(false);
@@ -1930,8 +1956,15 @@ export function NoteEditor({
         return;
       }
       const target = event.target instanceof Element ? event.target : null;
-      const active = doc.activeElement;
-      if (!root.contains(target) && !(active && root.contains(active))) {
+      const activeElement = doc.activeElement;
+      const focusInsideEditor =
+        root.contains(target) ||
+        (activeElement !== null && root.contains(activeElement));
+      const focusOnChrome =
+        activeElement === null ||
+        activeElement === doc.body ||
+        activeElement === doc.documentElement;
+      if (!focusInsideEditor && !(active && focusOnChrome)) {
         return;
       }
       if (doc.querySelector('[role="dialog"][aria-modal="true"]')) {
@@ -1947,7 +1980,7 @@ export function NoteEditor({
     };
     doc.addEventListener("keydown", onKeyDown, true);
     return () => doc.removeEventListener("keydown", onKeyDown, true);
-  }, [ready]);
+  }, [active, ready]);
 
   async function removeNote() {
     if (!selectedNote) {
@@ -4277,6 +4310,7 @@ export function NoteEditor({
                 New
               </button>
               <button
+                ref={saveButtonRef}
                 className={styles.primary}
                 type="submit"
                 form={formId}

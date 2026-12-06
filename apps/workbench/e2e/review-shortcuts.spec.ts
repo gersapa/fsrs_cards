@@ -468,3 +468,67 @@ test("closing a detached editor window returns to the review card", async ({
   await expect(page.getByTestId("notes-panel")).toHaveCount(0);
   await expect(page.getByTestId("review-panel").getByText(front)).toBeVisible();
 });
+
+test("Ctrl+S saves and Ctrl+W returns to Review from the editor", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Editor chords deck ${stamp}`);
+  const front = `Editor chords card ${stamp}`;
+  await createCard(request, deckId, front);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(front)).toBeVisible();
+
+  await page.keyboard.press("e");
+  const notes = page.getByTestId("notes-panel");
+  const back = notes.getByRole("textbox", { name: /back/i });
+  await back.fill(`Edited back ${stamp}`);
+
+  await page.keyboard.press("Control+s");
+  // A successful save turns the draft into a saved note (edit-only actions).
+  await expect(notes.getByRole("button", { name: "Delete note" })).toBeVisible();
+  await expect(notes.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+
+  // Saved work closes without the discard prompt and returns to the card.
+  await page.keyboard.press("Control+w");
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+  await expect(
+    page.getByTestId("review-panel").getByText(front),
+  ).toBeVisible();
+});
+
+test("clicking Save keeps Ctrl+W working and returns to Review", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Mouse save deck ${stamp}`);
+  const front = `Mouse save card ${stamp}`;
+  await createCard(request, deckId, front);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(front)).toBeVisible();
+
+  await page.keyboard.press("e");
+  const notes = page.getByTestId("notes-panel");
+  await notes.getByRole("textbox", { name: /back/i }).fill(`Mouse save back ${stamp}`);
+  await notes.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(notes.getByRole("button", { name: "Delete note" })).toBeVisible();
+  // Disabling the clicked Save button drops focus; wait for the re-enabled
+  // button (and the focus restore) before the close chord.
+  await expect(notes.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+
+  await page.keyboard.press("Control+w");
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+  await expect(
+    page.getByTestId("review-panel").getByText(front),
+  ).toBeVisible();
+});
