@@ -46,8 +46,8 @@ date: "2026-11-24"
 
 - **No sibling code was changed.** This session did not edit, commit, or push in
   `fsrs-exam-optimizer`.
-- The optimizer's `priority` / `user_priority` contract, request/response shapes,
-  `greedy_v2` engine, grade-model selection, and calibration artifacts are unchanged.
+- The optimizer's `user_priority` tier input, request/response shapes, `greedy_v2` engine,
+  grade-model selection, and calibration artifacts are unchanged.
 
 ## Request to the fsrs-exam-optimizer owners
 
@@ -65,8 +65,9 @@ contract change is required; `user_priority` 1–3 is the optimizer's existing t
 - `CardMemoryState.user_priority` accepts the tier (`src/revision_planner/models.py:243`);
   the planner maps it to tiers and requires 1–3 (`orchestrator.py:327-330`).
   `docs/INTEGRATION.md:30` documents "`user_priority` 1–3 for tiering."
-- The optimizer contract keeps `priority` (`models.py:1087`); there is no `plan_order` in
-  the optimizer. The app-facing rename does not change the optimizer contract.
+- The optimizer has no active `priority` contract; `PlannedAction.priority` is an
+  unexported legacy model with no active constructor (`models.py:1089`). There is no
+  `plan_order` in the optimizer.
 - No optimizer objective, weight, parameter, or policy changed. Passing tiers 1–3 is the
   intended tier input, not opaque metadata.
 
