@@ -159,6 +159,8 @@ Time spent comparing is not counted in the current card's answer time, and the
 question and answer auto-advance timers wait until you return. The trail covers only
 this run, holds the newest 50 cards, and clears when the review scope, ad-hoc mode,
 cram round, or session changes. Undoing a grade removes that card from the trail.
+Opening the Notes editor from Review and closing it returns to the same card with the
+trail intact.
 
 ## Review history
 

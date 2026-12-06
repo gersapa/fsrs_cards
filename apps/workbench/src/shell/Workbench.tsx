@@ -67,6 +67,10 @@ import {
 } from "./saveShortcut";
 import { getReviewCardDeck } from "./reviewCardScope";
 import { requestReviewResume } from "./reviewResume";
+import {
+  clearReviewTrail,
+  resetReviewTrails,
+} from "../panels/review/reviewTrailStore";
 import { switchToProfile } from "./profile/profileSwitch";
 import { SecondarySidebar } from "./SecondarySidebar";
 import { StatusBar } from "./StatusBar";
@@ -1726,6 +1730,7 @@ export function Workbench({
     }
     editorReturnRef.current = null;
     api.clear();
+    resetReviewTrails();
     const next = defaultLayout();
     setPanels(next.panels);
     setActivePanel(next.activePanelId);
@@ -1816,6 +1821,11 @@ export function Workbench({
       });
       event.api.onDidRemovePanel((panel) => {
         panelLocationsRef.current.delete(panel.id);
+        // Opening the Notes editor from Review removes the Review pane for the
+        // round trip; its trail must survive until the editor closes.
+        if (panel.id !== editorReturnRef.current?.id) {
+          clearReviewTrail(panel.id);
+        }
         dismissReviewDeckOptions(panel.id);
         setPanels(panelsRef.current.filter((candidate) => candidate.id !== panel.id));
         scheduleSave();

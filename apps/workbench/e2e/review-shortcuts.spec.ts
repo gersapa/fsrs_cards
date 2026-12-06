@@ -441,6 +441,51 @@ test("closing the editor opened from Review returns to the same card", async ({
   await expect(review.getByText(shown)).toBeVisible();
 });
 
+test("editing a card keeps the earlier-card trail", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Editor trail deck ${stamp}`);
+  const firstFront = `Editor trail first ${stamp}`;
+  const secondFront = `Editor trail second ${stamp}`;
+  await createCard(request, deckId, firstFront);
+  await createCard(request, deckId, secondFront);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await enableReviewPause(page);
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(firstFront)).toBeVisible();
+
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("button", { name: /Good/ }).click();
+  await review.getByTestId("review-next").click();
+  await expect(review.getByText(secondFront)).toBeVisible();
+  await expect(review.getByTestId("review-history-position")).toContainText(
+    "1 earlier",
+  );
+
+  await page.keyboard.press("e");
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  await notes.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+  await expect(review.getByText(secondFront)).toBeVisible();
+  await expect(review.getByTestId("review-history-position")).toContainText(
+    "1 earlier",
+  );
+
+  await page.keyboard.press("ArrowLeft");
+  await expect(review.getByTestId("review-peek")).toContainText(
+    "Past card 1 of 1",
+  );
+  await expect(
+    review.getByTestId("review-peek-card").getByText(firstFront),
+  ).toBeVisible();
+});
+
 test("closing a detached editor window returns to the review card", async ({
   page,
   request,

@@ -113,6 +113,7 @@ import {
   type PeekSide,
   type ReviewHistoryEntry,
 } from "./reviewPeekHistory";
+import { readReviewTrail, writeReviewTrail } from "./reviewTrailStore";
 import {
   escapeActionFor,
   reviewViewFor,
@@ -456,8 +457,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   // Review history peek: snapshots of cards graded in this run. It is read-only
   // and never touches a review log, the scheduler, or the live card's surface.
-  const [historyTrail, setHistoryTrail] = useState<ReviewHistoryEntry[]>([]);
-  const historyTrailRef = useRef<ReviewHistoryEntry[]>([]);
+  // The trail lives outside the pane so the Notes editor round trip, which
+  // remounts this pane, does not clear it.
+  const [historyTrail, setHistoryTrail] = useState<ReviewHistoryEntry[]>(() =>
+    readReviewTrail(instance.id),
+  );
+  const historyTrailRef = useRef<ReviewHistoryEntry[]>(historyTrail);
   const [peekIndex, setPeekIndex] = useState<number | null>(null);
   const peekIndexRef = useRef<number | null>(null);
   const [peekSide, setPeekSide] = useState<PeekSide>("back");
@@ -473,6 +478,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   function commitTrail(next: ReviewHistoryEntry[]) {
     historyTrailRef.current = next;
+    writeReviewTrail(instance.id, next);
     setHistoryTrail(next);
   }
 
