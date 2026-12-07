@@ -26,15 +26,17 @@ The Notes panel is a create/edit window, not a library list.
   modes.
 - **Footer card controls:** three icons sit beside the retention/importance status. The
   **flag** shows the flag of the card currently selected by the
-  **Card type** control. Click it once to toggle: an unflagged card takes the last color
-  you chose (Red the first time), and a flagged card is cleared. Double-click it, press
-  ArrowDown while it is focused, or right-click it to open the Red, Orange, Green, Blue,
-  Yellow, White, and No flag palette; Escape closes it. Changing **Card type** moves the
+  **Card type** control. A left click opens the Red, Orange, Green, Blue,
+  Yellow, White, and No flag palette; **F** does the same when focus is not in a field,
+  and **Alt+F** works while you are typing. A right click clears the flag. In the palette,
+  Left and Right move, Space selects or deselects the highlighted choice, Enter commits,
+  and Escape cancels; clicking a color commits at once. Changing **Card type** moves the
   flag target to that card. A new note, or a card that has not been saved yet, shows the
   control disabled with a save-first hint. Flagging a card does not change the note's
   content or mark the editor dirty. The **sliders** icon opens **Card properties** and the
-  **⋮** icon opens **Card actions** (both described under Bottom actions). The same trio
-  is in the Browser's embedded editor and its floating editor window.
+  **⋮** icon opens **Card actions** (both described under Bottom actions); **P** and **M**
+  open them, or **Alt+P** and **Alt+M** while a field has focus. The same trio and keys
+  are in the Browser's embedded editor and its floating editor window.
 - **Preview (left):** the selected generated card with **Front** and **Back** tabs. Front
   is selected whenever a card is opened; the face you choose stays while you edit and
   save, and opening another card (New, a different note, Card type, or Note type) starts

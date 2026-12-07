@@ -37,7 +37,7 @@ describe("keyboard shortcuts model", () => {
         ?.keys,
     ).toBe("Space / Enter");
     expect(review.entries.find((entry) => entry.action === "Focus mode")?.keys).toBe(
-      "F",
+      "O",
     );
     expect(
       review.entries.find((entry) => entry.action === "Theater mode")?.keys,
@@ -58,6 +58,7 @@ describe("keyboard shortcuts model", () => {
     expect(sections.map((section) => section.id)).toEqual([
       "review",
       "editing",
+      "card-tools",
       "overview",
       "card",
       "note",
@@ -71,6 +72,20 @@ describe("keyboard shortcuts model", () => {
     ]);
     expect(editing.entries[0]?.keys).toBe("Ctrl+S");
     expect(editing.entries[1]?.keys).toBe("Ctrl+W");
+    const cardTools = sections.find((section) => section.id === "card-tools")!;
+    expect(cardTools.title).toBe("Card tools");
+    expect(
+      Object.fromEntries(
+        cardTools.entries.map((entry) => [entry.action, entry.keys]),
+      ),
+    ).toEqual({
+      "Open the flag palette": "F",
+      "Open Card properties": "P",
+      "Open Card actions": "M",
+    });
+    expect(
+      cardTools.entries.every((entry) => entry.note?.includes("Alt")),
+    ).toBe(true);
     const overview = sections.find((section) => section.id === "overview")!;
     expect(
       overview.entries.find((entry) => entry.action === "Study Now")?.keys,

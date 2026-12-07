@@ -88,14 +88,14 @@ Appearance → Review theater** sets the backdrop transparency (default 30%) and
 the maximum width (default 60%). Neither mode pauses the session or resets the
 card, answer side, typed answer, timer, queue, or saved layout.
 
-Press **F** for Focus and **T** for Theater; press the active key again, the same
+Press **O** for Focus and **T** for Theater; press the active key again, the same
 header button, or **Review: Exit focus/theater** in the command palette to
 return. The modes leave no trace in the saved layout and are not restored after
 a reload. Escape backs out one step in a mode: the answer side returns to the
 question side, the question side returns to the summary, and Escape on that
 summary leaves the mode. Clicking the dark area outside a Theater window does
 nothing; use **T**, the header button, the window's close control, or Escape. A
-typed answer field, an open menu or dialog, or a rating key configured as F/T
+typed answer field, an open menu or dialog, or a rating key configured as O/T
 keeps its letter.
 
 ## Action bar
@@ -107,9 +107,12 @@ answer side. The rating row is centered and capped at four buttons of about
 width and height, so the action never jumps between the summary, front, and
 back. The rating labels and intervals are centered. Three tools sit beside it:
 the **flag**, the **Card properties** sliders, and the **⋯** **Card actions**
-menu, in that order. **Card properties** opens importance, retention, note type,
-card type, and deck for the card; a note type or deck change asks first because
-it may take the card out of this review, then applies immediately.
+menu, in that order. **F** opens the flag palette, **P** the properties menu, and
+**M** the card actions menu for the card on screen; hold Alt while a rating key
+owns the letter on the answer side. **Card properties** opens importance,
+retention, note type, card type, and deck for the card; a note type or deck
+change asks first because it may take the card out of this review, then applies
+immediately.
 
 The rating hues use the style chosen under **Settings → Appearance → Grading
 buttons** — **Tinted fill**, **Soft wash** (default), or **Tinted outline**. The
@@ -160,7 +163,8 @@ current card.
 
 The card tools stay available on a past card and target that stored card, not
 the one you are reviewing: the flag, **Card properties** (importance, retention,
-note type, card type, deck), and **Card actions** menu. They behave exactly as
+note type, card type, deck), and **Card actions** menu. **F**, **P**, and **M**
+open them for the past card too. They behave exactly as
 they do on the current card, including the confirmation before a note type or
 deck change applies; **Undo grade** is disabled. Changes apply immediately, and a
 note type or deck change returns you to the current card because the queue
@@ -260,7 +264,9 @@ on the answer side instead. Closing that editor returns to Review on the same ca
 including when the editor was in its own detached window. See
 [Keyboard shortcuts](keyboard-shortcuts.md) for the other keys.
 
-The flag button in the card footer sets a flag directly. The card's meta line shows
+The flag button in the card footer opens the flag palette on a left click and
+clears the flag on a right click; **F** does the same as the click, and Alt+F
+works while a rating key owns F. The card's meta line shows
 `Importance: <label>`, and **Importance** and **Retention** open their pickers inside the
 menu. Importance offers **a**, **b**, **c**, and **Use note importance** (which clears the
 card override so the card inherits its note tier, then **c**); the picker shows where the

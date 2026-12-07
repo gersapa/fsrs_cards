@@ -96,13 +96,13 @@ test("the browser editor footer exposes flag, properties, and card actions", asy
   await expect(actions).toBeVisible();
 
   // The flag glyph opens the six-color palette from the footer.
-  await flag.dblclick();
+  await flag.click();
   const palette = page.getByTestId("flag-palette");
   await expect(palette).toBeVisible();
   await palette.getByRole("menuitemradio", { name: "Green" }).click();
-  await expect(flag).toHaveAttribute("aria-label", "Card flag: Green");
-  await flag.click();
-  await expect(flag).toHaveAttribute("aria-label", "Card flag: No flag");
+  await expect(flag).toHaveAttribute("aria-label", "Flags: Green");
+  await flag.click({ button: "right" });
+  await expect(flag).toHaveAttribute("aria-label", "Flags: No flag");
 
   // Card properties opens from its icon and Escape returns focus to it.
   await properties.click();
@@ -235,9 +235,13 @@ test("the full notes editor uses the same footer trio", async ({
   await menu.getByRole("menuitem", { name: "Unsuspend card" }).click();
   await expect.poll(() => cardSuspension(request, forward!.card_id)).toBe(false);
 
-  // The flag still toggles from the footer control.
+  // The flag still opens from the footer control.
   await flag.click();
-  await expect(flag).toHaveAttribute("aria-label", "Card flag: Red");
+  await page
+    .getByTestId("flag-palette")
+    .getByRole("menuitemradio", { name: "Red" })
+    .click();
+  await expect(flag).toHaveAttribute("aria-label", "Flags: Red");
   const flagResponse = await request.get(
     `/v1/cards/${forward!.card_id}/flag`,
   );

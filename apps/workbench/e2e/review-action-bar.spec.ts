@@ -106,9 +106,9 @@ test("review action bar geometry and shortcuts in the stream", async ({
 
   await review.getByTestId("review-summary-next").click();
   await expect(show).toBeVisible();
-  await page.keyboard.press("f");
+  await page.keyboard.press("o");
   await expect(review).toHaveAttribute("data-review-presentation", "focus");
-  await page.keyboard.press("f");
+  await page.keyboard.press("o");
   await expect(review).toHaveAttribute("data-review-presentation", "normal");
   await page.keyboard.press("Escape");
   await expect(review.getByTestId("review-summary")).toBeVisible();

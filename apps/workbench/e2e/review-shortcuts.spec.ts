@@ -321,6 +321,10 @@ test("Settings lists the active keys and classified placeholders", async ({
   await expect(
     pane.getByTestId("shortcut-group-overview").getByText("Study Now"),
   ).toBeVisible();
+  const tools = pane.getByTestId("shortcut-group-card-tools");
+  await expect(tools.getByText("Open the flag palette")).toBeVisible();
+  await expect(tools.getByText("Open Card properties")).toBeVisible();
+  await expect(tools.getByText("Open Card actions")).toBeVisible();
   const card = pane.getByTestId("shortcut-group-card");
   await expect(card.getByText("Delete card")).toBeVisible();
   await expect(card.getByText("Not assigned").first()).toBeVisible();
@@ -401,6 +405,64 @@ test("a rating key set to E wins on the answer side", async ({
       })
       .toBe(3);
     await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+  } finally {
+    const current = (await (await request.get(`/v1/settings`)).json()) as {
+      version: number;
+    };
+    await request.patch(`/v1/settings`, {
+      data: {
+        version: current.version,
+        rating_keys: { "1": "1", "2": "2", "3": "3", "4": "4" },
+      },
+    });
+  }
+});
+
+test("a rating key set to P wins on the answer side but Alt+P opens properties", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Tool precedence deck ${stamp}`);
+  const front = `Tool precedence card ${stamp}`;
+  const card = await createCard(request, deckId, front);
+  await startSession(request, deckId);
+
+  const initial = (await (await request.get(`/v1/settings`)).json()) as {
+    version: number;
+  };
+  const seeded = await request.patch(`/v1/settings`, {
+    data: {
+      version: initial.version,
+      rating_keys: { "1": "1", "2": "2", "3": "p", "4": "4" },
+    },
+  });
+  expect(seeded.ok()).toBeTruthy();
+
+  try {
+    await page.goto("/");
+    await openActivityPanel(page, "Review", "Review");
+    const review = page.getByTestId("review-panel");
+    await expect(review.getByText(front)).toBeVisible();
+    await review.getByRole("button", { name: "Show answer" }).click();
+    await expect(review.getByRole("button", { name: /Good/ })).toBeVisible();
+
+    // Alt reaches the tool even while the rating key owns the plain letter.
+    await page.keyboard.press("Alt+p");
+    const properties = page.getByTestId("card-properties-menu");
+    await expect(properties).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(properties).toHaveCount(0);
+
+    // The plain letter still rates Good.
+    await page.keyboard.press("p");
+    await expect
+      .poll(async () => {
+        const response = await request.get(`/v1/cards/${card.cardId}/history`);
+        const logs = (await response.json()) as Array<{ rating: number }>;
+        return logs.length ? logs[logs.length - 1]!.rating : 0;
+      })
+      .toBe(3);
   } finally {
     const current = (await (await request.get(`/v1/settings`)).json()) as {
       version: number;

@@ -130,6 +130,7 @@ import {
   type CardPropertiesRow,
 } from "../shell/CardPropertiesMenu";
 import { CardActionsMenu } from "./CardActionsMenu";
+import { resolveCardToolShortcut } from "../shell/cardToolShortcuts";
 import { CardInfoDialog } from "./CardInfoDialog";
 import { CardTypeDialog } from "./CardTypeDialog";
 import { ManageNoteTypesDialog } from "./NoteTypeDialogs";
@@ -410,6 +411,8 @@ export function NoteEditor({
   const [pendingTypeChange, setPendingTypeChange] = useState<string | null>(null);
   const [manageTypesOpen, setManageTypesOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<MenuId>(null);
+  const [flagOpen, setFlagOpen] = useState(false);
+  const flagTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [pickerQuery, setPickerQuery] = useState("");
   const [pickerNotes, setPickerNotes] = useState<NoteOut[]>([]);
   const [pickerBusy, setPickerBusy] = useState(false);
@@ -425,6 +428,10 @@ export function NoteEditor({
   /** Row to focus when Card properties reopens after a picker or dialog. */
   const [propertiesFocusRow, setPropertiesFocusRow] =
     useState<CardPropertiesRow | null>(null);
+  /** The P shortcut opens the menu on the current importance tier. */
+  const [propertiesInitialFocus, setPropertiesInitialFocus] = useState<
+    "importance" | null
+  >(null);
   /** The row whose picker is open, so closing it returns to the menu. */
   const [propertiesReturnRow, setPropertiesReturnRow] =
     useState<CardPropertiesRow | null>(null);
@@ -1772,6 +1779,11 @@ export function NoteEditor({
       setPreviewOpen(false);
       return true;
     }
+    if (flagOpen) {
+      setFlagOpen(false);
+      flagTriggerRef.current?.focus();
+      return true;
+    }
     if (openMenu !== null) {
       const trigger =
         openMenu === "properties"
@@ -1837,6 +1849,7 @@ export function NoteEditor({
     cardTypeOpen ||
     deckPickerOpen ||
     newDeckOpen ||
+    flagOpen ||
     openMenu !== null;
 
   // One Escape/Ctrl+W path for every editor overlay, in both the Notes panel
@@ -2083,6 +2096,104 @@ export function NoteEditor({
     doc.addEventListener("keydown", onKeyDown, true);
     return () => doc.removeEventListener("keydown", onKeyDown, true);
   }, [active, ready]);
+
+  // F, P, and M open the footer card tools. Alt+letter is the fallback while
+  // typing or when the image-occlusion canvas owns the plain key; each shortcut
+  // toggles its own menu and any other editor overlay keeps every key.
+  useEffect(() => {
+    const root = bodyRef.current;
+    if (!root || !ready) {
+      return;
+    }
+    const doc = root.ownerDocument;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const activeElement = doc.activeElement;
+      if (doc.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      const openTool = flagOpen
+        ? "flags"
+        : openMenu === "properties"
+          ? "properties"
+          : openMenu === "actions"
+            ? "actions"
+            : null;
+      const otherOverlayOpen =
+        editorOverlayOpen &&
+        !(flagOpen || openMenu === "properties" || openMenu === "actions");
+      const plainUnavailable = Boolean(
+        target?.closest(
+          "input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu'], [data-testid='image-occlusion-editor']",
+        ),
+      );
+      const match = resolveCardToolShortcut(
+        {
+          key: event.key,
+          code: event.code,
+          altKey: event.altKey,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          shiftKey: event.shiftKey,
+          repeat: event.repeat,
+          isComposing: event.isComposing,
+          altGraph: event.getModifierState?.("AltGraph") ?? false,
+          defaultPrevented: event.defaultPrevented,
+        },
+        { plainUnavailable, otherOverlayOpen, openTool },
+      );
+      if (!match) {
+        return;
+      }
+      // A trio menu is portaled outside the editor root; any key while one is
+      // open belongs to this editor (its own letter closes it, another switches
+      // menus). Everything else must come from this editor.
+      if (!openTool) {
+        const focusInsideEditor =
+          (target !== null && root.contains(target)) ||
+          (activeElement !== null && root.contains(activeElement));
+        const focusOnChrome =
+          activeElement === null ||
+          activeElement === doc.body ||
+          activeElement === doc.documentElement;
+        if (!focusInsideEditor && !(active && focusOnChrome)) {
+          return;
+        }
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      if (match.tool === "flags") {
+        if (flagOpen) {
+          setFlagOpen(false);
+          flagTriggerRef.current?.focus();
+        } else {
+          setOpenMenu(null);
+          setFlagOpen(true);
+        }
+        return;
+      }
+      if (match.tool === "properties") {
+        if (openMenu === "properties") {
+          setOpenMenu(null);
+          propertiesTriggerRef.current?.focus();
+        } else {
+          setFlagOpen(false);
+          setPropertiesInitialFocus("importance");
+          setOpenMenu("properties");
+        }
+        return;
+      }
+      if (openMenu === "actions") {
+        setOpenMenu(null);
+        actionsTriggerRef.current?.focus();
+      } else {
+        setFlagOpen(false);
+        setOpenMenu("actions");
+      }
+    };
+    doc.addEventListener("keydown", onKeyDown, true);
+    return () => doc.removeEventListener("keydown", onKeyDown, true);
+  }, [active, editorOverlayOpen, flagOpen, openMenu, ready]);
 
   /** Delete the loaded note and every card generated from it. */
   async function deleteNoteConfirmed() {
@@ -4455,6 +4566,14 @@ export function NoteEditor({
               <span className={styles.footerTrio}>
               <FlagButton
                 value={activeFlag}
+                open={flagOpen}
+                onOpenChange={(open) => {
+                  if (open) {
+                    setOpenMenu(null);
+                  }
+                  setFlagOpen(open);
+                }}
+                triggerRef={flagTriggerRef}
                 onChange={(value) => void setActiveCardFlag(value)}
                 disabled={!activeSavedCardId}
                 busy={busy || flagBusy}
@@ -4484,11 +4603,16 @@ export function NoteEditor({
                 cardTypeLabel={cardTypeLabel}
                 focusRow={propertiesFocusRow}
                 onFocusRowDone={() => setPropertiesFocusRow(null)}
-                onToggle={() =>
-                  setOpenMenu((current) =>
-                    current === "properties" ? null : "properties",
-                  )
-                }
+                initialFocus={propertiesInitialFocus}
+                onInitialFocusDone={() => setPropertiesInitialFocus(null)}
+                onToggle={() => {
+                  if (openMenu === "properties") {
+                    setOpenMenu(null);
+                  } else {
+                    setFlagOpen(false);
+                    setOpenMenu("properties");
+                  }
+                }}
                 onClose={() => {
                   setOpenMenu(null);
                   propertiesTriggerRef.current?.focus();
@@ -4524,11 +4648,14 @@ export function NoteEditor({
                       : "Save the note before acting on its cards."
                     : undefined
                 }
-                onToggle={() =>
-                  setOpenMenu((current) =>
-                    current === "actions" ? null : "actions",
-                  )
-                }
+                onToggle={() => {
+                  if (openMenu === "actions") {
+                    setOpenMenu(null);
+                  } else {
+                    setFlagOpen(false);
+                    setOpenMenu("actions");
+                  }
+                }}
                 onClose={closeCardActions}
                 onBury={() => void setActiveCardBuried(true)}
                 onUnbury={() => void setActiveCardBuried(false)}

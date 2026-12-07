@@ -187,7 +187,11 @@ test("a rating leaves the graded card on screen until Next card", async ({
   await expect(review.getByTestId("review-next")).toBeVisible();
 
   // A card action during the pause does not pull the graded card away.
-  await review.getByRole("button", { name: /^Card flag:/ }).click();
+  await review.getByTestId("flag-button").click();
+  await review
+    .getByTestId("flag-palette")
+    .getByRole("menuitemradio", { name: "Red" })
+    .click();
   await expect(review.locator('[title^="Flagged:"]')).toBeVisible();
   await expect(review.getByTestId("review-next")).toBeVisible();
   await expect(review.getByText(shown)).toBeVisible();

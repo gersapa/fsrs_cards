@@ -574,9 +574,11 @@ note, and **Open** picks another. Opening the pane from a row selects that row's
 just its note: the **Card type** control and the flag button start on the card you clicked.
 Changing **Card type** moves the flag target to the newly previewed card. The editor's
 footer carries the flag, the **Card properties** sliders, and the **⋮** **Card actions**
-menu. The flag single-clicks on/off (the last color you chose, Red the
-first time) and opens its six-color palette plus No flag on a double-click, ArrowDown, or
-right-click. A new note or an unsaved card shows the flag disabled. Card actions offers
+menu. A left click opens the six-color palette plus No flag, and a right click clears the
+flag. **F** opens the palette (Alt+F while typing), **P** opens Card properties, and **M**
+opens Card actions (Alt+P and Alt+M while typing). In the palette, Left and Right move,
+Space selects or deselects, Enter commits, and Escape cancels. A new note or an unsaved
+card shows the flag disabled. Card actions offers
 bury/unbury, suspend/unsuspend, reset to new, card info, review history, the two copy
 actions, and delete note for the previewed card. The formatting tools hide behind the grab bar above the
 first field until you hover or focus it. To return after hiding, click the always-visible

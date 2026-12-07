@@ -196,10 +196,15 @@ test("a past card offers card properties and actions without touching the live c
   await page.keyboard.press("ArrowLeft");
   await expect(review.getByTestId("review-peek")).toBeVisible();
 
+  // The shortcuts act on the past card's tools.
+  await page.keyboard.press("f");
+  const peekPalette = review.getByTestId("flag-palette");
+  await expect(peekPalette).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(peekPalette).toHaveCount(0);
+
   // Importance writes the stored card, not the live one.
-  await review
-    .getByRole("button", { name: "Card properties", exact: true })
-    .click();
+  await page.keyboard.press("p");
   const properties = page.getByTestId("card-properties-menu");
   await expect(properties).toBeVisible();
   await properties.getByRole("menuitemradio", { name: /^A — / }).click();
@@ -214,9 +219,7 @@ test("a past card offers card properties and actions without touching the live c
   ).toBeVisible();
 
   // Retention writes the same card and reads back on the next open.
-  await review
-    .getByRole("button", { name: "Card properties", exact: true })
-    .click();
+  await page.keyboard.press("p");
   await expect(properties).toBeVisible();
   await properties.getByRole("menuitemradio", { name: "85%", exact: true }).click();
   await expect
@@ -228,9 +231,7 @@ test("a past card offers card properties and actions without touching the live c
     .toBe(0.85);
 
   // The past card's actions menu buries it and leaves the live card alone.
-  await review
-    .getByRole("button", { name: "Card actions", exact: true })
-    .click();
+  await page.keyboard.press("m");
   const menu = review.getByRole("dialog", { name: "Card actions" });
   await expect(menu).toBeVisible();
   await expect(

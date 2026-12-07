@@ -116,7 +116,7 @@ test("the pre-flight summary follows the presentation modes", async ({
   await expect(review).toHaveAttribute("data-review-presentation", "normal");
   await expect(theater).toHaveCount(0);
 
-  await page.keyboard.press("f");
+  await page.keyboard.press("o");
   await expect(review).toHaveAttribute("data-review-presentation", "focus");
   const focusBox = await review.boundingBox();
   expect(focusBox).not.toBeNull();
@@ -158,7 +158,7 @@ test("Focus fills the window and Theater opens a floating review window", async 
   expect(initialBox).not.toBeNull();
   const initialLayout = await layoutSnapshot(page);
 
-  await page.keyboard.press("f");
+  await page.keyboard.press("o");
   await expect(review).toHaveAttribute("data-review-presentation", "focus");
   const viewport = page.viewportSize();
   const focusBox = await review.boundingBox();
@@ -177,7 +177,7 @@ test("Focus fills the window and Theater opens a floating review window", async 
     ),
   ).toBe(true);
 
-  await page.keyboard.press("f");
+  await page.keyboard.press("o");
   await expect(review).toHaveAttribute("data-review-presentation", "normal");
   const restoredBox = await review.boundingBox();
   expect(restoredBox).not.toBeNull();
@@ -273,7 +273,7 @@ test("Escape backs out one step before leaving a mode", async ({
 }) => {
   const { review } = await openReview(page, request);
   await review.focus();
-  await page.keyboard.press("f");
+  await page.keyboard.press("o");
   await expect(review).toHaveAttribute("data-review-presentation", "focus");
 
   await review.getByRole("button", { name: "Show answer" }).click();

@@ -4,15 +4,13 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type RefObject,
 } from "react";
 
-import { createFlagGesture, type FlagGesture } from "./flagGesture";
 import {
   FLAG_OPTIONS,
   flagLabel,
-  readLastFlag,
   rememberLastFlag,
-  toggleFlag,
 } from "./flags";
 import { ownerDocumentOf, ownerWindowOf } from "./portalTarget";
 import styles from "./FlagButton.module.css";
@@ -20,6 +18,9 @@ import styles from "./FlagButton.module.css";
 export interface FlagButtonProps {
   /** Current stored flag; 0 means no flag. */
   value: number;
+  /** The host owns the palette's open state so F can toggle it. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   /** The parent owns the API write and the card's local state. */
   onChange: (flag: number) => void | Promise<void>;
   disabled?: boolean;
@@ -29,65 +30,82 @@ export interface FlagButtonProps {
   placement?: "above" | "below";
   /** Tooltip explaining a disabled control (new or unsaved card). */
   disabledReason?: string;
-  /** Accessible name; defaults to "Card flag". */
+  /** Accessible name; defaults to "Flags". */
   label?: string;
   testId?: string;
+  /** Optional outer ref so a shortcut can restore focus to the trigger. */
+  triggerRef?: RefObject<HTMLButtonElement | null>;
 }
 
 /**
  * The shared card-flag control.
  *
- * Single click toggles the flag (using the last color the user chose); a
- * double-click, ArrowDown, or the context-menu key opens the six-color palette
- * plus No flag. The short delay lets the second click win without ever writing
- * twice.
+ * Left-click opens the palette and right-click clears the flag. In the palette
+ * Left/Right move, Space selects or deselects the pending choice (deselecting
+ * clears), Enter commits, and Escape cancels. A click on a color commits at
+ * once. The stored flag changes only on commit.
  */
 export function FlagButton({
   value,
+  open,
+  onOpenChange,
   onChange,
   disabled = false,
   busy = false,
   placement = "below",
   disabledReason,
-  label = "Card flag",
+  label = "Flags",
   testId = "flag-button",
+  triggerRef,
 }: FlagButtonProps) {
-  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(value);
   const anchorRef = useRef<HTMLSpanElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const localTriggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const gestureRef = useRef<FlagGesture | null>(null);
-  const valueRef = useRef(value);
+  const onOpenChangeRef = useRef(onOpenChange);
   const onChangeRef = useRef(onChange);
+  const valueRef = useRef(value);
   const blockedRef = useRef(false);
-  valueRef.current = value;
+  onOpenChangeRef.current = onOpenChange;
   onChangeRef.current = onChange;
+  valueRef.current = value;
   blockedRef.current = disabled || busy;
 
+  function setTriggerNode(node: HTMLButtonElement | null) {
+    localTriggerRef.current = node;
+    if (triggerRef) {
+      triggerRef.current = node;
+    }
+  }
+
+  function focusTrigger() {
+    localTriggerRef.current?.focus();
+  }
+
+  function close() {
+    onOpenChangeRef.current(false);
+  }
+
+  function paletteItems(): HTMLButtonElement[] {
+    return Array.from(
+      menuRef.current?.querySelectorAll<HTMLButtonElement>(
+        "button[data-flag]",
+      ) ?? [],
+    );
+  }
+
+  // Seed the pending choice and land focus on the stored color when opening.
   useEffect(() => {
-    const gesture = createFlagGesture({
-      onToggle: () => {
-        if (blockedRef.current) {
-          return;
-        }
-        const next = toggleFlag(valueRef.current, readLastFlag());
-        if (next > 0) {
-          rememberLastFlag(next);
-        }
-        void onChangeRef.current(next);
-      },
-      onOpenPalette: () => {
-        if (!blockedRef.current) {
-          setOpen(true);
-        }
-      },
-    });
-    gestureRef.current = gesture;
-    return () => {
-      gesture.dispose();
-      gestureRef.current = null;
-    };
-  }, []);
+    if (!open) {
+      return;
+    }
+    setPending(valueRef.current);
+    const items = paletteItems();
+    const current = items.find(
+      (item) => Number(item.dataset.flag) === valueRef.current,
+    );
+    (current ?? items[0])?.focus();
+  }, [open]);
 
   useEffect(() => {
     if (!open) {
@@ -97,17 +115,18 @@ export function FlagButton({
     const win = ownerWindowOf(anchorRef.current);
     const onPointerDown = (event: PointerEvent) => {
       if (!anchorRef.current?.contains(event.target as Node)) {
-        setOpen(false);
+        close();
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         event.stopPropagation();
-        setOpen(false);
-        triggerRef.current?.focus();
+        close();
+        focusTrigger();
       }
     };
-    const onDismiss = () => setOpen(false);
+    const onDismiss = () => close();
     doc.addEventListener("pointerdown", onPointerDown);
     doc.addEventListener("keydown", onKeyDown);
     win.addEventListener("scroll", onDismiss, true);
@@ -120,63 +139,71 @@ export function FlagButton({
     };
   }, [open]);
 
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const items = Array.from(
-      menuRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? [],
-    );
-    const current = items.find(
-      (item) => item.getAttribute("aria-checked") === "true",
-    );
-    (current ?? items[0])?.focus();
-  }, [open]);
-
-  function choose(next: number) {
+  function commit(next: number) {
     if (next > 0) {
       rememberLastFlag(next);
     }
-    void onChange(next);
-    setOpen(false);
-    triggerRef.current?.focus();
+    if (next !== valueRef.current) {
+      void onChangeRef.current(next);
+    }
+    close();
+    focusTrigger();
   }
 
   function handleClick(event: ReactMouseEvent<HTMLButtonElement>) {
     if (disabled || busy) {
       return;
     }
-    if (open) {
-      setOpen(false);
+    if (open && event.detail > 1) {
+      // The second click of a double-click must not close a palette the first
+      // click just opened.
       return;
     }
-    gestureRef.current?.click(event.detail);
+    onOpenChange(!open);
   }
 
   function handleMenuKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    const items = Array.from(
-      menuRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? [],
-    );
+    const items = paletteItems();
     if (items.length === 0) {
       return;
     }
-    const current = items.indexOf(
-      ownerDocumentOf(menuRef.current).activeElement as HTMLButtonElement,
-    );
-    const move = (next: number) => {
+    if (event.key === "Tab") {
+      close();
+      return;
+    }
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
       event.preventDefault();
-      items[(next + items.length) % items.length]?.focus();
-    };
-    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
-      move(current + 1);
-    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
-      move(current - 1);
-    } else if (event.key === "Home") {
-      move(0);
-    } else if (event.key === "End") {
-      move(items.length - 1);
-    } else if (event.key === "Tab") {
-      setOpen(false);
+      const focused = event.target as HTMLElement | null;
+      const focusedItem =
+        focused?.closest<HTMLButtonElement>("[data-flag]") ?? null;
+      const current = focusedItem ? items.indexOf(focusedItem) : -1;
+      const delta = event.key === "ArrowRight" ? 1 : -1;
+      const next =
+        current < 0
+          ? delta > 0
+            ? 0
+            : items.length - 1
+          : (current + delta + items.length) % items.length;
+      items[next]?.focus();
+      return;
+    }
+    if (event.key === " " || event.key === "Spacebar") {
+      event.preventDefault();
+      event.stopPropagation();
+      const item = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+        "[data-flag]",
+      );
+      if (!item) {
+        return;
+      }
+      const focused = Number(item.dataset.flag ?? "0");
+      setPending((current) => (current === focused ? 0 : focused));
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      event.stopPropagation();
+      commit(pending);
     }
   }
 
@@ -185,42 +212,46 @@ export function FlagButton({
   const title =
     (disabled || busy) && disabledReason
       ? disabledReason
-      : `${currentLabel}. Click to ${
-          value > 0 ? "clear" : "set"
-        }; double-click to choose a color.`;
+      : `${currentLabel}. Choose a flag (F). Right-click clears.`;
 
   return (
     <span className={styles.anchor} ref={anchorRef}>
       <button
-        ref={triggerRef}
+        ref={setTriggerNode}
         className={styles.trigger}
         type="button"
         aria-label={`${label}: ${currentLabel}`}
         aria-pressed={value > 0}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-keyshortcuts="F Alt+F"
         title={title}
         data-flag={dotFlag}
         data-testid={testId}
         disabled={disabled || busy}
         onClick={handleClick}
-        onDoubleClick={() => {
-          if (!disabled && !busy) {
-            gestureRef.current?.click(2);
-          }
-        }}
         onContextMenu={(event) => {
-          if (!disabled && !busy) {
-            event.preventDefault();
-            setOpen(true);
+          if (disabled || busy) {
+            return;
           }
+          event.preventDefault();
+          if (open) {
+            close();
+          }
+          if (value !== 0) {
+            void onChangeRef.current(0);
+          }
+          focusTrigger();
         }}
         onKeyDown={(event) => {
-          if (event.key === "ArrowDown" || event.key === "ContextMenu") {
+          if (
+            (event.key === "ArrowDown" || event.key === "ContextMenu") &&
+            !open &&
+            !disabled &&
+            !busy
+          ) {
             event.preventDefault();
-            if (!disabled && !busy) {
-              setOpen(true);
-            }
+            onOpenChange(true);
           }
         }}
       >
@@ -255,7 +286,7 @@ export function FlagButton({
             placement === "above" ? styles.menuAbove : styles.menuBelow
           }`}
           role="menu"
-          aria-label={`${label} color`}
+          aria-label={`${label} palette`}
           data-testid="flag-palette"
           onKeyDown={handleMenuKeyDown}
         >
@@ -267,15 +298,15 @@ export function FlagButton({
                 className={styles.swatch}
                 type="button"
                 role="menuitemradio"
-                aria-checked={value === option.value}
+                aria-checked={pending === option.value}
                 aria-label={option.name}
                 title={option.name}
                 data-flag={option.value}
-                onClick={() => choose(option.value)}
+                onClick={() => commit(option.value)}
               >
                 <span
                   className={`${styles.dot} ${
-                    value === option.value ? styles.dotChecked : ""
+                    pending === option.value ? styles.dotChecked : ""
                   }`}
                   data-flag={option.value}
                   aria-hidden="true"
@@ -287,8 +318,9 @@ export function FlagButton({
             className={styles.noFlag}
             type="button"
             role="menuitemradio"
-            aria-checked={value === 0}
-            onClick={() => choose(0)}
+            aria-checked={pending === 0}
+            data-flag="0"
+            onClick={() => commit(0)}
           >
             No flag
           </button>

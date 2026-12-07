@@ -38,7 +38,7 @@ async function cardFlag(
   return ((await response.json()) as { flag: number }).flag;
 }
 
-test("the review flag button toggles and opens the palette", async ({
+test("the review flag button opens the palette and follows the keyboard", async ({
   page,
   request,
 }) => {
@@ -59,34 +59,68 @@ test("the review flag button toggles and opens the palette", async ({
     await expect(review).toBeVisible();
 
     const flag = review.getByTestId("flag-button");
-    await expect(flag).toHaveAttribute("aria-label", "Card flag: No flag");
+    const palette = review.getByTestId("flag-palette");
+    await expect(flag).toHaveAttribute("aria-label", "Flags: No flag");
 
+    // Left click opens the palette; a color click writes and closes.
     await flag.click();
-    await expect(flag).toHaveAttribute("aria-label", "Card flag: Red");
+    await expect(palette).toBeVisible();
+    await palette.getByRole("menuitemradio", { name: "Red" }).click();
+    await expect(flag).toHaveAttribute("aria-label", "Flags: Red");
     await expect(review.locator('[title="Flagged: Red"]')).toBeVisible();
 
-    await flag.click();
-    await expect(flag).toHaveAttribute("aria-label", "Card flag: No flag");
+    // Right click clears the flag without opening the palette.
+    await flag.click({ button: "right" });
+    await expect(flag).toHaveAttribute("aria-label", "Flags: No flag");
+    await expect(review.locator('[title^="Flagged:"]')).toHaveCount(0);
+    await expect(palette).toHaveCount(0);
+
+    // F opens the palette; Left/Right move, Space stages, Enter commits.
+    await flag.focus();
+    await page.keyboard.press("f");
+    await expect(palette).toBeVisible();
+    await expect(
+      palette.getByRole("menuitemradio", { name: "No flag" }),
+    ).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await expect(
+      palette.getByRole("menuitemradio", { name: "White" }),
+    ).toBeFocused();
+    await page.keyboard.press(" ");
+    await expect(
+      palette.getByRole("menuitemradio", { name: "White" }),
+    ).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Enter");
+    await expect(palette).toHaveCount(0);
+    await expect(flag).toHaveAttribute("aria-label", "Flags: White");
+    await expect(review.locator('[title="Flagged: White"]')).toBeVisible();
+
+    // Space on the checked color deselects it; Enter commits the cleared flag.
+    await page.keyboard.press("f");
+    await expect(palette).toBeVisible();
+    await page.keyboard.press(" ");
+    await expect(
+      palette.getByRole("menuitemradio", { name: "No flag" }),
+    ).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Enter");
+    await expect(flag).toHaveAttribute("aria-label", "Flags: No flag");
     await expect(review.locator('[title^="Flagged:"]')).toHaveCount(0);
 
-    await flag.dblclick();
-    const palette = review.getByTestId("flag-palette");
+    // Escape cancels a staged choice without writing.
+    await page.keyboard.press("f");
     await expect(palette).toBeVisible();
-    await palette.getByRole("menuitemradio", { name: "Green" }).click();
-    await expect(flag).toHaveAttribute("aria-label", "Card flag: Green");
-    await expect(review.locator('[title="Flagged: Green"]')).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press(" ");
+    await page.keyboard.press("Escape");
+    await expect(palette).toHaveCount(0);
+    await expect(flag).toHaveAttribute("aria-label", "Flags: No flag");
+    await expect(flag).toBeFocused();
 
-    // Clearing and clicking again reuses the last palette choice.
-    await flag.click();
-    await expect(flag).toHaveAttribute("aria-label", "Card flag: No flag");
-    await flag.click();
-    await expect(flag).toHaveAttribute("aria-label", "Card flag: Green");
-
-    await flag.focus();
     await page.keyboard.press("ArrowDown");
     await expect(palette).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(palette).toHaveCount(0);
+    await expect(flag).toBeFocused();
   } finally {
     await endSession(request, sessionId);
   }
@@ -134,23 +168,31 @@ test("the browser editor flags the selected card and follows the card type", asy
   });
   await expect(cardType).toHaveValue("1");
   const flag = editor.getByTestId("flag-button");
-  await expect(flag).toHaveAttribute("aria-label", "Card flag: No flag");
+  await expect(flag).toHaveAttribute("aria-label", "Flags: No flag");
 
   await flag.click();
-  await expect(flag).toHaveAttribute("aria-label", "Card flag: Red");
+  await editor
+    .getByTestId("flag-palette")
+    .getByRole("menuitemradio", { name: "Red" })
+    .click();
+  await expect(flag).toHaveAttribute("aria-label", "Flags: Red");
   expect(await cardFlag(request, reverse!.card_id)).toBe(1);
   expect(await cardFlag(request, forward!.card_id)).toBe(0);
 
   // Changing the preview moves the flag target to the other card.
   await cardType.selectOption("0");
-  await expect(flag).toHaveAttribute("aria-label", "Card flag: No flag");
+  await expect(flag).toHaveAttribute("aria-label", "Flags: No flag");
   await flag.click();
-  await expect(flag).toHaveAttribute("aria-label", "Card flag: Red");
+  await editor
+    .getByTestId("flag-palette")
+    .getByRole("menuitemradio", { name: "Red" })
+    .click();
+  await expect(flag).toHaveAttribute("aria-label", "Flags: Red");
   expect(await cardFlag(request, forward!.card_id)).toBe(1);
   expect(await cardFlag(request, reverse!.card_id)).toBe(1);
 
   await cardType.selectOption("1");
-  await expect(flag).toHaveAttribute("aria-label", "Card flag: Red");
+  await expect(flag).toHaveAttribute("aria-label", "Flags: Red");
 
   // The floating window opens on the editor's current card, not the first one.
   await editor
@@ -160,7 +202,7 @@ test("the browser editor flags the selected card and follows the card type", asy
   await expect(floating).toBeVisible();
   await expect(floating.getByTestId("flag-button")).toHaveAttribute(
     "aria-label",
-    "Card flag: Red",
+    "Flags: Red",
   );
   await floating
     .getByRole("button", { name: "Close card editor window" })
@@ -198,6 +240,10 @@ test("the full notes editor flags its first card", async ({ page, request }) => 
   const flag = notes.getByTestId("flag-button");
   await expect(flag).toBeEnabled();
   await flag.click();
-  await expect(flag).toHaveAttribute("aria-label", "Card flag: Red");
+  await notes
+    .getByTestId("flag-palette")
+    .getByRole("menuitemradio", { name: "Red" })
+    .click();
+  await expect(flag).toHaveAttribute("aria-label", "Flags: Red");
   expect(await cardFlag(request, forward!.card_id)).toBe(1);
 });

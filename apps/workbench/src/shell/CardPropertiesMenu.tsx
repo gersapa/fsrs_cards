@@ -89,6 +89,8 @@ export function CardPropertiesMenu({
   cardTypeLabel,
   focusRow: focusRequest,
   onFocusRowDone,
+  initialFocus,
+  onInitialFocusDone,
   onToggle,
   onClose,
   onRetention,
@@ -114,6 +116,9 @@ export function CardPropertiesMenu({
   /** A row to focus instead of the current importance tier when the menu opens. */
   focusRow?: CardPropertiesRow | null;
   onFocusRowDone?: () => void;
+  /** Keyboard shortcut opening: land on the resolved current importance tier. */
+  initialFocus?: "importance" | null;
+  onInitialFocusDone?: () => void;
   onToggle: () => void;
   onClose: () => void;
   onRetention: (value: number | null) => void;
@@ -124,7 +129,9 @@ export function CardPropertiesMenu({
 }) {
   const menuRef = useRef<HTMLDivElement | null>(null);
   const onFocusRowDoneRef = useRef(onFocusRowDone);
+  const onInitialFocusDoneRef = useRef(onInitialFocusDone);
   onFocusRowDoneRef.current = onFocusRowDone;
+  onInitialFocusDoneRef.current = onInitialFocusDone;
 
   /**
    * The first Down enters the menu on the current importance tier: the note's
@@ -157,6 +164,21 @@ export function CardPropertiesMenu({
     focusRow(menu, focusRequest);
     onFocusRowDoneRef.current?.();
   }, [open, focusRequest]);
+
+  // Opening from the P shortcut lands on the tier the card resolves to, the
+  // same place the trigger's first Down would go. The menu's options are
+  // disabled while its data loads, so wait for that first.
+  useEffect(() => {
+    if (!open || initialFocus !== "importance") {
+      onInitialFocusDoneRef.current?.();
+      return;
+    }
+    if (busy) {
+      return;
+    }
+    focusCurrentImportance();
+    onInitialFocusDoneRef.current?.();
+  }, [busy, open, initialFocus]);
 
   function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): void {
     const container = event.currentTarget;
@@ -237,9 +259,10 @@ export function CardPropertiesMenu({
         className={styles.footerIcon}
         type="button"
         aria-label="Card properties"
-        title="Card properties"
+        title="Card properties (P)"
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-keyshortcuts="P Alt+P"
         data-testid="card-properties-trigger"
         disabled={busy}
         onClick={onToggle}

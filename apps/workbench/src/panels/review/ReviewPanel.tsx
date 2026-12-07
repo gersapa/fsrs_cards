@@ -43,6 +43,7 @@ import {
 } from "../../shell/CardPropertiesMenu";
 import { ContextMenu } from "../../shell/ContextMenu";
 import { DeckPickerDialog } from "../../shell/DeckPickerDialog";
+import { resolveCardToolShortcut } from "../../shell/cardToolShortcuts";
 import { DialogFrame } from "../../shell/DialogFrame";
 import { FloatingWindow } from "../../shell/FloatingWindow";
 import { HelpButton } from "../../shell/HelpButton";
@@ -422,6 +423,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const propertiesOverlayOpenRef = useRef(false);
   const [propertiesFocusRow, setPropertiesFocusRow] =
     useState<CardPropertiesRow | null>(null);
+  const [propertiesInitialFocus, setPropertiesInitialFocus] = useState<
+    "importance" | null
+  >(null);
+  const [flagOpen, setFlagOpen] = useState(false);
+  const flagTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const actionsTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [propertiesReturnRow, setPropertiesReturnRow] =
     useState<CardPropertiesRow | null>(null);
   const [propertiesLoading, setPropertiesLoading] = useState(false);
@@ -469,6 +477,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const peekPropertiesTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [peekPropertiesFocusRow, setPeekPropertiesFocusRow] =
     useState<CardPropertiesRow | null>(null);
+  const [peekPropertiesInitialFocus, setPeekPropertiesInitialFocus] = useState<
+    "importance" | null
+  >(null);
+  const [peekFlagOpen, setPeekFlagOpen] = useState(false);
+  const peekFlagTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [peekActionsOpen, setPeekActionsOpen] = useState(false);
+  const peekActionsTriggerRef = useRef<HTMLButtonElement | null>(null);
   // The Deck tab's floating options window pauses the reviewer; closing it
   // restarts the current repetition.
   const [deckOptionsOpen, setDeckOptionsOpen] = useState(false);
@@ -628,6 +643,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       peekClockRef.current = null;
       peekCardKeyRef.current = null;
       commitPeekIndex(null);
+      setPeekFlagOpen(false);
+      setPeekActionsOpen(false);
+      setPeekPropertiesOpen(false);
+      setPeekPropertiesInitialFocus(null);
       if (options.restoreFocus !== false) {
         const opener = peekReturnFocusRef.current;
         peekReturnFocusRef.current = null;
@@ -652,6 +671,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     if (index < 0 || index >= historyTrailRef.current.length) {
       return;
     }
+    setFlagOpen(false);
+    setActionsOpen(false);
+    setPropertiesOpen(false);
+    setPropertiesInitialFocus(null);
     if (peekIndexRef.current !== null) {
       commitPeekIndex(index);
       return;
@@ -1129,6 +1152,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const propertiesOverlayOpen =
     propertiesOpen ||
     peekPropertiesOpen ||
+    flagOpen ||
+    peekFlagOpen ||
+    actionsOpen ||
+    peekActionsOpen ||
     noteTypePickerTarget !== null ||
     deckPickerOpen ||
     newDeckOpen ||
@@ -2518,9 +2545,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     summaryOpen,
   ]);
 
-  // F and T switch the Review presentation. Like E, a key configured as a
-  // rating key keeps its rating meaning on the answer side; typing targets,
-  // menus, and dialogs keep the key.
+  // O and T switch the Review presentation (F now opens the flag palette).
+  // Like E, a key configured as a rating key keeps its rating meaning on the
+  // answer side; typing targets, menus, and dialogs keep the key.
   useEffect(() => {
     if (!active) {
       return;
@@ -2539,7 +2566,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         return;
       }
       const key = event.key.toLowerCase();
-      if (key !== "f" && key !== "t") {
+      if (key !== "o" && key !== "t") {
         return;
       }
       if (revealed && !paused) {
@@ -2579,7 +2606,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }
       event.preventDefault();
       const nextMode: ReviewPresentationMode =
-        key === "f" ? "focus" : "theater";
+        key === "o" ? "focus" : "theater";
       setPresentationMode((current) =>
         togglePresentation(current, nextMode),
       );
@@ -2587,6 +2614,219 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     win.addEventListener("keydown", onKeyDown);
     return () => win.removeEventListener("keydown", onKeyDown);
   }, [active, paused, presentationMode, ratingKeys, revealed]);
+
+  // F, P, and M open the flag palette, Card properties, and Card actions for
+  // the card on screen (the past card while comparing). Alt+letter is the
+  // fallback when typing, a rating key owns the plain letter, or a menu has
+  // focus. Each shortcut toggles its own menu; another dialog blocks all three.
+  useEffect(() => {
+    if (!active || summaryOpen || !item) {
+      return;
+    }
+    const root = reviewRootRef.current;
+    const win = root?.ownerDocument.defaultView ?? window;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const targetNode = event.target instanceof Node ? event.target : null;
+      const owner = root?.ownerDocument;
+      if (!root || !targetNode) {
+        return;
+      }
+      if (owner?.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      const peekingNow = peekIndexRef.current !== null;
+      const openTool = peekingNow
+        ? peekFlagOpen
+          ? "flags"
+          : peekPropertiesOpen
+            ? "properties"
+            : peekActionsOpen
+              ? "actions"
+              : null
+        : flagOpen
+          ? "flags"
+          : propertiesOpen
+            ? "properties"
+            : actionsOpen
+              ? "actions"
+              : null;
+      const otherOverlayOpen =
+        cardInfo !== null ||
+        rescheduleCard !== null ||
+        deckOptionsOpen ||
+        pronounceMenu !== null ||
+        noteTypePickerTarget !== null ||
+        deckPickerOpen ||
+        newDeckOpen ||
+        pendingTypeChange !== null ||
+        pendingDeckChange !== null;
+      const target = targetNode instanceof HTMLElement ? targetNode : null;
+      let plainUnavailable = Boolean(
+        target?.closest(
+          "input, textarea, select, audio, video, [contenteditable='true'], [role='dialog'], [role='menu']",
+        ),
+      );
+      if (!peekingNow && revealed && !paused && !plainUnavailable) {
+        plainUnavailable = [1, 2, 3, 4].some(
+          (rating) =>
+            (ratingKeys[rating] ?? "").toLowerCase() ===
+            event.key.toLowerCase(),
+        );
+      }
+      const match = resolveCardToolShortcut(
+        {
+          key: event.key,
+          code: event.code,
+          altKey: event.altKey,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          shiftKey: event.shiftKey,
+          repeat: event.repeat,
+          isComposing: event.isComposing,
+          altGraph: event.getModifierState?.("AltGraph") ?? false,
+          defaultPrevented: event.defaultPrevented,
+        },
+        { plainUnavailable, otherOverlayOpen, openTool },
+      );
+      if (!match) {
+        return;
+      }
+      // A trio menu is portaled outside the review root; any key while one is
+      // open belongs to this surface (its own letter closes it, another
+      // switches menus). Everything else must come from inside.
+      if (!openTool) {
+        const interactionRoot =
+          presentationMode === "theater"
+            ? root.closest('[data-floating-window="true"]') ?? root
+            : root;
+        if (
+          !interactionRoot.contains(targetNode) &&
+          targetNode !== owner?.body &&
+          targetNode !== owner?.documentElement
+        ) {
+          return;
+        }
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      if (match.tool === "flags") {
+        if (peekingNow) {
+          const wasOpen = peekFlagOpen;
+          if (!wasOpen) {
+            setPeekPropertiesOpen(false);
+            setPeekActionsOpen(false);
+          }
+          setPeekFlagOpen(!wasOpen);
+          if (wasOpen) {
+            peekFlagTriggerRef.current?.focus();
+          }
+        } else {
+          const wasOpen = flagOpen;
+          if (!wasOpen) {
+            setPropertiesOpen(false);
+            setActionsOpen(false);
+          }
+          setFlagOpen(!wasOpen);
+          if (wasOpen) {
+            flagTriggerRef.current?.focus();
+          }
+        }
+        return;
+      }
+      if (match.tool === "properties") {
+        if (peekingNow) {
+          if (peekPropertiesOpen) {
+            setPeekPropertiesOpen(false);
+            peekPropertiesTriggerRef.current?.focus();
+          } else {
+            setPeekFlagOpen(false);
+            setPeekActionsOpen(false);
+            setPeekPropertiesInitialFocus("importance");
+            setPeekPropertiesOpen(true);
+            void ensurePropertiesData();
+          }
+        } else if (propertiesOpen) {
+          setPropertiesOpen(false);
+          propertiesTriggerRef.current?.focus();
+        } else {
+          setFlagOpen(false);
+          setActionsOpen(false);
+          setPropertiesInitialFocus("importance");
+          setPropertiesOpen(true);
+          void ensurePropertiesData();
+        }
+        return;
+      }
+      if (peekingNow) {
+        const wasOpen = peekActionsOpen;
+        if (!wasOpen) {
+          setPeekFlagOpen(false);
+          setPeekPropertiesOpen(false);
+        }
+        setPeekActionsOpen(!wasOpen);
+        if (wasOpen) {
+          peekActionsTriggerRef.current?.focus();
+        }
+      } else {
+        const wasOpen = actionsOpen;
+        if (!wasOpen) {
+          setFlagOpen(false);
+          setPropertiesOpen(false);
+        }
+        setActionsOpen(!wasOpen);
+        if (wasOpen) {
+          actionsTriggerRef.current?.focus();
+        }
+      }
+    };
+    win.addEventListener("keydown", onKeyDown, true);
+    return () => win.removeEventListener("keydown", onKeyDown, true);
+  }, [
+    actionsOpen,
+    active,
+    cardInfo,
+    deckOptionsOpen,
+    deckPickerOpen,
+    flagOpen,
+    item,
+    newDeckOpen,
+    noteTypePickerTarget,
+    paused,
+    peekActionsOpen,
+    peekFlagOpen,
+    peekPropertiesOpen,
+    pendingDeckChange,
+    pendingTypeChange,
+    presentationMode,
+    pronounceMenu,
+    propertiesOpen,
+    ratingKeys,
+    rescheduleCard,
+    revealed,
+    summaryOpen,
+  ]);
+
+  // Clicking anywhere else closes Card properties; the flag palette and the
+  // card actions menu already own their own outside dismissal.
+  useEffect(() => {
+    if (!propertiesOpen && !peekPropertiesOpen) {
+      return;
+    }
+    const doc = reviewRootRef.current?.ownerDocument ?? document;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest('[data-testid="card-properties-menu"]') ||
+        target?.closest('[data-testid="card-properties-trigger"]')
+      ) {
+        return;
+      }
+      setPropertiesOpen(false);
+      setPeekPropertiesOpen(false);
+    };
+    doc.addEventListener("pointerdown", onPointerDown);
+    return () => doc.removeEventListener("pointerdown", onPointerDown);
+  }, [peekPropertiesOpen, propertiesOpen]);
 
   // Alt+C (or Ctrl/Cmd+Alt+C) copies the whole card: the question, then the
   // answer with a leading repeat of the question dropped. The status hint is
@@ -3437,6 +3677,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       setPropertiesOpen(false);
       return;
     }
+    setFlagOpen(false);
+    setActionsOpen(false);
     setPropertiesOpen(true);
     await ensurePropertiesData();
   }
@@ -3446,6 +3688,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       setPeekPropertiesOpen(false);
       return;
     }
+    setPeekFlagOpen(false);
+    setPeekActionsOpen(false);
     setPeekPropertiesOpen(true);
     await ensurePropertiesData();
   }
@@ -4473,6 +4717,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     <Fragment key="live">
       <FlagButton
         value={flag}
+        open={flagOpen}
+        onOpenChange={(open) => {
+          if (open) {
+            setPropertiesOpen(false);
+            setActionsOpen(false);
+          }
+          setFlagOpen(open);
+        }}
+        triggerRef={flagTriggerRef}
         onChange={(value) => void setCardFlagValue(value)}
         disabled={!cardId}
         busy={busy || actionBusy}
@@ -4495,6 +4748,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         cardTypeLabel={item.content.template_name}
         focusRow={propertiesFocusRow}
         onFocusRowDone={() => setPropertiesFocusRow(null)}
+        initialFocus={propertiesInitialFocus}
+        onInitialFocusDone={() => setPropertiesInitialFocus(null)}
         onToggle={() => void togglePropertiesMenu()}
         onClose={closePropertiesMenu}
         onRetention={(value) => {
@@ -4532,6 +4787,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         onOpenCardType={() => openNoteForTemplates(item?.content.note_id ?? null)}
       />
       <CardActionsMenu
+        open={actionsOpen}
+        onOpenChange={(open) => {
+          if (open) {
+            setPropertiesOpen(false);
+            setFlagOpen(false);
+          }
+          setActionsOpen(open);
+        }}
+        triggerRef={actionsTriggerRef}
         cardState={cardState}
         flag={flag}
         buried={buriedUntil !== null}
@@ -4651,6 +4915,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     <Fragment key="peek">
       <FlagButton
         value={peekFlagValue}
+        open={peekFlagOpen}
+        onOpenChange={(open) => {
+          if (open) {
+            setPeekPropertiesOpen(false);
+            setPeekActionsOpen(false);
+          }
+          setPeekFlagOpen(open);
+        }}
+        triggerRef={peekFlagTriggerRef}
         onChange={(value) => setPeekFlagValue(value)}
         disabled={!peekState}
         busy={peekActionBusy}
@@ -4673,6 +4946,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         cardTypeLabel={peekEntry.card.content.template_name}
         focusRow={peekPropertiesFocusRow}
         onFocusRowDone={() => setPeekPropertiesFocusRow(null)}
+        initialFocus={peekPropertiesInitialFocus}
+        onInitialFocusDone={() => setPeekPropertiesInitialFocus(null)}
         onToggle={() => void togglePeekPropertiesMenu()}
         onClose={closePeekPropertiesMenu}
         onRetention={(value) => {
@@ -4690,6 +4965,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         }
       />
       <CardActionsMenu
+        open={peekActionsOpen}
+        onOpenChange={(open) => {
+          if (open) {
+            setPeekPropertiesOpen(false);
+            setPeekFlagOpen(false);
+          }
+          setPeekActionsOpen(open);
+        }}
+        triggerRef={peekActionsTriggerRef}
         cardState={peekEntry.card.state}
         flag={peekFlagValue}
         buried={peekBuried}
@@ -4802,7 +5086,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             <HelpButton
               topic="review"
               subject="Review"
-              hint="Show answer, rate with 1–4, use F/T for Focus and Theater, and open the card actions menu."
+              hint="Show answer, rate with 1–4, use O/T for Focus and Theater, F for flags, and open the card actions menu."
             />
           </div>
         </div>
@@ -5075,7 +5359,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         <h2>Preview</h2>
         {preview ? (
           <p className={styles.muted}>
-            Retrievability {(preview.retrievability * 100).toFixed(1)}% · retention{" "}
+            Retrievability {(preview.retrievability * 100).toFixed(1)}% · desired
+            retention{" "}
             {(preview.effective_desired_retention * 100).toFixed(0)}% ({preview.retention_source})
           </p>
         ) : (

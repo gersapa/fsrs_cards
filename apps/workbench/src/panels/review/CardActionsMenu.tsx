@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  RefObject,
+} from "react";
 
 import { FLAG_OPTIONS } from "../../shell/flags";
 import { HelpButton } from "../../shell/HelpButton";
@@ -30,6 +33,10 @@ const AUDIO_PLACEHOLDERS = [
 ] as const;
 
 export interface CardActionsMenuProps {
+  /** The host owns the dialog's open state so M can toggle it. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
   cardState: number;
   flag: number;
   buried: boolean;
@@ -77,7 +84,7 @@ export interface CardActionsMenuProps {
 type View = "tab" | "importance" | "retention" | "assistant";
 
 export function CardActionsMenu(props: CardActionsMenuProps) {
-  const [open, setOpen] = useState(false);
+  const { open } = props;
   const [tab, setTab] = useState<CardActionsTab>("card");
   const [view, setView] = useState<View>("tab");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -88,19 +95,24 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
     {},
   );
 
+  function close() {
+    props.onOpenChange(false);
+  }
+
   useEffect(() => {
     if (!open) {
       return;
     }
     const onPointerDown = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) {
-        setOpen(false);
+        close();
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        setOpen(false);
+        close();
+        props.triggerRef?.current?.focus();
       }
     };
     const doc = ownerDocumentOf(rootRef.current);
@@ -129,10 +141,6 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
       tabRefs.current[tab]?.focus();
     }
   }, [open, tab]);
-
-  function close() {
-    setOpen(false);
-  }
 
   function run(action: () => void) {
     action();
@@ -179,13 +187,17 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
   return (
     <div className={styles.anchor} ref={rootRef}>
       <button
+        ref={props.triggerRef}
         className={styles.trigger}
         type="button"
         aria-label="Card actions"
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-keyshortcuts="M Alt+M"
+        title="Card actions (M)"
+        data-testid="card-actions-trigger"
         disabled={props.busy}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => props.onOpenChange(!open)}
       >
         ⋮
       </button>

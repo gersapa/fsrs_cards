@@ -50,7 +50,7 @@ export function buildKeyboardShortcuts(
         { action: "Next card after a rating", keys: "Space / Enter" },
         { action: "Bury card", keys: "Alt+B" },
         { action: "Copy card contents", keys: "Alt+C" },
-        { action: "Focus mode", keys: "F" },
+        { action: "Focus mode", keys: "O" },
         { action: "Theater mode", keys: "T" },
         {
           action: "Review history",
@@ -97,6 +97,21 @@ export function buildKeyboardShortcuts(
       ],
     },
     {
+      id: "card-tools",
+      title: "Card tools",
+      description:
+        "Work in the note editor and during review. Hold Alt for the same key while typing or when a rating key owns the plain letter.",
+      entries: [
+        {
+          action: "Open the flag palette",
+          keys: "F",
+          note: "Alt+F while typing; right-click the flag clears it",
+        },
+        { action: "Open Card properties", keys: "P", note: "Alt+P while typing" },
+        { action: "Open Card actions", keys: "M", note: "Alt+M while typing" },
+      ],
+    },
+    {
       id: "overview",
       title: "Overview",
       description: "Keys that work while the Overview pane is active.",
@@ -113,7 +128,6 @@ export function buildKeyboardShortcuts(
       title: "Card actions",
       description: "Card menu actions that have no shortcut yet.",
       entries: [
-        planned("Flag card"),
         planned("Reset card to new"),
         planned("Set due date"),
         planned("Suspend card"),

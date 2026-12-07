@@ -74,7 +74,7 @@ export interface ReviewHistoryShortcutInput {
 /**
  * ArrowLeft walks older and ArrowRight walks newer; right from the newest past
  * card returns to the live card. An arrow configured as a rating key keeps its
- * rating meaning on the live answer side, mirroring the E/F/T precedence.
+ * rating meaning on the live answer side, mirroring the E/O/T precedence.
  */
 export function resolveReviewHistoryShortcut(
   input: ReviewHistoryShortcutInput,
