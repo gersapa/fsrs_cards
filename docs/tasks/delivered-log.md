@@ -7,13 +7,14 @@ date: "2026-12-07"
 
 # Delivered Slice Log
 
-- **Status:** 91 delivery records; newest first.
+- **Status:** 92 delivery records; newest first.
 - **Date:** 2026-12-07
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
 
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
+| 2026-12-07 | [Common time zones in Settings](slices/2026-12-07-timezone-selector.md) | Delivered | — | — |
 | 2026-12-07 | [Review history uses each log's preset decay](slices/2026-12-07-review-history-preset-decay.md) | Delivered | — | — |
 | 2026-12-06 | [Review history shows the interval behind each repetition](slices/2026-12-06-review-history-previous-interval.md) | Delivered | — | — |
 | 2026-12-05 | [Shared staged progress for simulation and transfer](slices/2026-12-05-shared-staged-progress.md) | Delivered | 0238 | — |

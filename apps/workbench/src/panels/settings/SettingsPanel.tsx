@@ -54,6 +54,7 @@ import { TagSuggestionSettingsSection } from "./TagSuggestionSettingsSection";
 import { MediaTagSuggestionSettingsSection } from "./MediaTagSuggestionSettingsSection";
 import { MediaThumbnailSettingsSection } from "./MediaThumbnailSettingsSection";
 import { ThemeSettingsSection } from "./ThemeSettingsSection";
+import { DEFAULT_TIME_ZONE, timeZoneGroups } from "./timeZones";
 import styles from "./SettingsPanel.module.css";
 
 interface PresetDraft {
@@ -225,7 +226,7 @@ export function SettingsPanel({ instance }: PanelProps) {
     DEFAULT_IMPORTANCE_LABELS,
   );
   const [drafts, setDrafts] = useState<Record<string, PresetDraft>>({});
-  const [timezone, setTimezone] = useState("UTC");
+  const [timezone, setTimezone] = useState(DEFAULT_TIME_ZONE);
   const [dayStart, setDayStart] = useState(4);
   const [defaultPreset, setDefaultPreset] = useState("");
   const [retentionChoices, setRetentionChoices] = useState<Array<number | null>>([
@@ -650,8 +651,21 @@ export function SettingsPanel({ instance }: PanelProps) {
                 <h2>Study calendar</h2>
                 <div className={styles.row}>
                   <label>
-                    IANA timezone
-                    <input value={timezone} onChange={(event) => setTimezone(event.target.value)} />
+                    Time zone
+                    <select
+                      value={timezone}
+                      onChange={(event) => setTimezone(event.target.value)}
+                    >
+                      {timeZoneGroups(timezone).map((group) => (
+                        <optgroup key={group.label} label={group.label}>
+                          {group.options.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
                   </label>
                   <label>
                     Day starts at hour
@@ -678,6 +692,11 @@ export function SettingsPanel({ instance }: PanelProps) {
                     </select>
                   </label>
                 </div>
+                <p className={styles.hint}>
+                  The time zone and day-start hour define which study day a review
+                  belongs to. The choice is saved in this profile; a new profile
+                  starts with your device's time zone.
+                </p>
                 <p className={styles.hint}>
                   Card retention choices shown in the review card options. Use up to five whole
                   percentages between 80 and 97; leave a field blank to show fewer choices.

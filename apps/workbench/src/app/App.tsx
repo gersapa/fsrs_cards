@@ -37,6 +37,7 @@ import {
 import { BootScreen } from "./BootScreen";
 import { LoginScreen, type LoginValues } from "./LoginScreen";
 import { createPanelServices } from "./services";
+import { adoptDetectedTimeZone } from "./timeZoneDetection";
 
 type Phase = "booting" | "profiles" | "locked" | "login" | "ready" | "error";
 
@@ -251,6 +252,17 @@ export function App() {
         } else {
           setProfileStorageScope(null, false);
         }
+        // A profile that has never saved settings starts on the seeded UTC
+        // value; adopt the device zone once so its study days match the user's
+        // local calendar. Any saved version is left alone.
+        try {
+          await adoptDetectedTimeZone(client);
+        } catch {
+          // Best effort; the seeded UTC zone stays in place.
+        }
+        if (cancelled) {
+          return;
+        }
         setAuth({ token: selected.token, source: selected.source, user });
         const panelServices = createPanelServices(
           { baseUrl: info.baseUrl, token: selected.token ?? undefined },
@@ -343,6 +355,11 @@ export function App() {
         await unlockHostedAccount(panelServices.client, token.user.user_id);
       } else {
         clearHostedStorageKey();
+      }
+      try {
+        await adoptDetectedTimeZone(panelServices.client);
+      } catch {
+        // Best effort; the seeded UTC zone stays in place.
       }
       setServices(panelServices);
       setPhase("ready");

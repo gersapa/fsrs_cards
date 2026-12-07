@@ -9,6 +9,13 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
 
+- **2026-12-07 — Common time zones in Settings.** The study calendar's
+  free-text IANA field becomes a grouped select of common zones; a new profile
+  adopts the device time zone at boot (UTC remains the seed and fallback), and
+  an unfamiliar saved zone stays selectable so a profile keeps its choice. No
+  schema, API, or scheduler change. Record:
+  [2026-12-07-timezone-selector](slices/2026-12-07-timezone-selector.md).
+
 - **2026-12-07 — Review history uses each log's preset decay.** Historical **Ret** now
   resolves the FSRS weights from the preset version recorded on the review, so an
   optimization no longer rewrites older rows with the new decay. The stale UWorld handoff

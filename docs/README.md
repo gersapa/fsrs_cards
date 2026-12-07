@@ -101,6 +101,7 @@ authority.
 
 ## Slice records
 
+- [Common time zones in Settings](tasks/slices/2026-12-07-timezone-selector.md) — Settings' study calendar now offers common IANA time zones in a grouped select, and a new profile adopts the device time zone at boot while keeping an unrecognized saved zone selectable.
 - [Review history uses each log's preset decay](tasks/slices/2026-12-07-review-history-preset-decay.md) — Historical retrievability resolves the FSRS decay from the preset version recorded on each review; the stale handoff test path and the Next interval wording are fixed too.
 - [Review history shows the interval behind each repetition](tasks/slices/2026-12-06-review-history-previous-interval.md) — Reviewed history rows show the interval the previous review scheduled (sub-day steps in minutes or hours); Next keeps the pending interval and the Review panel lists agree.
 - [Shared staged progress for simulation and transfer](tasks/slices/2026-12-05-shared-staged-progress.md) — The Revision Simulator and import/export use one segmented overall bar plus a detailed stage bar, with structured progress fields, ETA, stall text, completion summaries, and simulator cancel.

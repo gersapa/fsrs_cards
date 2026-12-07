@@ -58,8 +58,11 @@ guide.
   [Keyboard shortcuts](keyboard-shortcuts.md).
 - **Capture shortcuts** — the two Fast Add/editor shortcuts and their toggles.
   See [Capture shortcuts](capture-shortcuts.md).
-- **Study calendar** — timezone, day-start hour, default preset, and the card
-  retention choices shown in review.
+- **Study calendar** — time zone chosen from a list of common IANA zones,
+  day-start hour, default preset, and the card retention choices shown in
+  review. A new profile starts with the device's time zone (UTC is the
+  fallback). The time zone and day-start hour define the study day and are
+  saved in the active profile.
 - **Presets** — FSRS parameters, desired retention, new/review daily limits,
   maximum interval, and fuzzing.
 - **Review shortcuts** — the four rating keys. See [Review](review.md).

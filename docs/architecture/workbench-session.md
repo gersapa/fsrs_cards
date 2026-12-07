@@ -298,7 +298,9 @@ date: "2026-12-07"
   surfaces, so the choice is independent of the color theme; labels and intervals are
   centered. The single **Next card** / **Show answer** slot follows the same style with the
   theme accent and keeps its 504 × 45 geometry.
-- **Settings:** study timezone and day-start hour, default preset, preset retention/daily
+- **Settings:** study time zone (a grouped select of common IANA zones; a new
+  profile adopts the device zone, with UTC as the fallback) and day-start hour,
+  default preset, preset retention/daily
   limits, card retention choices (one to five whole percentages 80–97; defaults 80, 85,
   90, 95, 97), and importance labels use the content APIs. The importance section edits the
   three global rows (label and value 1.0–9.9) and rejects a save that breaks a > b > c. The
