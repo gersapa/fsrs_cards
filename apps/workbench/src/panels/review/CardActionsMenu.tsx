@@ -10,6 +10,7 @@ import { ownerDocumentOf } from "../../shell/portalTarget";
 import {
   CARD_ACTION_TABS,
   edgeCardActionsTab,
+  nextCardActionsItemIndex,
   nextCardActionsTab,
   type CardActionsTab,
 } from "./cardActionsMenuModel";
@@ -31,6 +32,16 @@ const AUDIO_PLACEHOLDERS = [
   "Record own voice",
   "Replay own voice",
 ] as const;
+
+/** Enabled buttons inside one panel, in DOM order. */
+function enabledItems(container: HTMLElement | null): HTMLButtonElement[] {
+  if (container === null) {
+    return [];
+  }
+  return Array.from(
+    container.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"),
+  );
+}
 
 export interface CardActionsMenuProps {
   /** The host owns the dialog's open state so M can toggle it. */
@@ -94,6 +105,11 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
   const tabRefs = useRef<Partial<Record<CardActionsTab, HTMLButtonElement | null>>>(
     {},
   );
+  const panelRefs = useRef<Partial<Record<CardActionsTab, HTMLDivElement | null>>>(
+    {},
+  );
+  // Set when a view change unmounts the entry that was focused.
+  const pendingFocusRef = useRef(false);
 
   function close() {
     props.onOpenChange(false);
@@ -126,6 +142,7 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
 
   useEffect(() => {
     if (!open) {
+      pendingFocusRef.current = false;
       setTab("card");
       setView("tab");
       setConfirmDelete(false);
@@ -142,6 +159,21 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
     }
   }, [open, tab]);
 
+  // A view change unmounts the entry that opened it (Back unmounts itself),
+  // so move focus to the first enabled entry of the new view. Tab switches
+  // started inside a panel take the same path, keeping focus in the list.
+  useEffect(() => {
+    if (!open || !pendingFocusRef.current) {
+      return;
+    }
+    pendingFocusRef.current = false;
+    focusFirstItem();
+  }, [open, tab, view]);
+
+  function focusFirstItem() {
+    enabledItems(panelRefs.current[tab] ?? null)[0]?.focus();
+  }
+
   function run(action: () => void) {
     action();
     close();
@@ -155,7 +187,26 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
     setConfirmReset(false);
   }
 
+  function openView(next: Exclude<View, "tab">) {
+    pendingFocusRef.current = true;
+    setView(next);
+  }
+
+  function backToTab() {
+    pendingFocusRef.current = true;
+    setView("tab");
+  }
+
   function handleTabKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      const items = enabledItems(panelRefs.current[tab] ?? null);
+      if (items.length === 0) {
+        return;
+      }
+      event.preventDefault();
+      (event.key === "ArrowDown" ? items[0] : items[items.length - 1])?.focus();
+      return;
+    }
     let next: CardActionsTab | null = null;
     if (event.key === "ArrowRight") {
       next = nextCardActionsTab(tab, 1);
@@ -172,6 +223,35 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
     event.preventDefault();
     selectTab(next);
     tabRefs.current[next]?.focus();
+  }
+
+  function handlePanelKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const key = event.key;
+    if (key === "ArrowLeft" || key === "ArrowRight") {
+      event.preventDefault();
+      pendingFocusRef.current = true;
+      selectTab(nextCardActionsTab(tab, key === "ArrowRight" ? 1 : -1));
+      return;
+    }
+    if (
+      key === "ArrowDown" ||
+      key === "ArrowUp" ||
+      key === "Home" ||
+      key === "End"
+    ) {
+      const items = enabledItems(event.currentTarget);
+      if (items.length === 0) {
+        return;
+      }
+      event.preventDefault();
+      const current = items.indexOf(
+        event.currentTarget.ownerDocument.activeElement as HTMLButtonElement,
+      );
+      const next = nextCardActionsItemIndex(current, items.length, key);
+      if (next !== null) {
+        items[next]?.focus();
+      }
+    }
   }
 
   const rescheduleDisabled = props.cardState === 0;
@@ -242,10 +322,14 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
 
           <div
             id="card-actions-panel-card"
+            ref={(element) => {
+              panelRefs.current.card = element;
+            }}
             className={styles.panel}
             role="tabpanel"
             aria-labelledby="card-actions-tab-card"
             hidden={tab !== "card"}
+            onKeyDown={handlePanelKeyDown}
           >
             {view === "tab" ? (
               <div className={styles.panelContent}>
@@ -391,7 +475,7 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 <button
                   className={styles.item}
                   type="button"
-                  onClick={() => setView("importance")}
+                  onClick={() => openView("importance")}
                 >
                   <span>Importance</span>
                   <span className={styles.itemHint}>
@@ -407,7 +491,7 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 <button
                   className={styles.item}
                   type="button"
-                  onClick={() => setView("retention")}
+                  onClick={() => openView("retention")}
                 >
                   <span>Retention</span>
                   <span className={styles.itemHint}>
@@ -423,7 +507,7 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 <button
                   className={styles.item}
                   type="button"
-                  onClick={() => setView("assistant")}
+                  onClick={() => openView("assistant")}
                 >
                   <span>Assistant</span>
                   <span className={styles.itemArrow} aria-hidden="true">
@@ -494,7 +578,7 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 <button
                   className={styles.item}
                   type="button"
-                  onClick={() => setView("tab")}
+                  onClick={backToTab}
                 >
                   <span className={styles.itemArrow} aria-hidden="true">
                     ‹
@@ -550,7 +634,7 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 <button
                   className={styles.item}
                   type="button"
-                  onClick={() => setView("tab")}
+                  onClick={backToTab}
                 >
                   <span className={styles.itemArrow} aria-hidden="true">
                     ‹
@@ -580,7 +664,7 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 <button
                   className={styles.item}
                   type="button"
-                  onClick={() => setView("tab")}
+                  onClick={backToTab}
                 >
                   <span className={styles.itemArrow} aria-hidden="true">
                     ‹
@@ -593,10 +677,14 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
 
           <div
             id="card-actions-panel-note"
+            ref={(element) => {
+              panelRefs.current.note = element;
+            }}
             className={styles.panel}
             role="tabpanel"
             aria-labelledby="card-actions-tab-note"
             hidden={tab !== "note"}
+            onKeyDown={handlePanelKeyDown}
           >
             <div className={styles.panelContent}>
               <button
@@ -666,10 +754,14 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
 
           <div
             id="card-actions-panel-deck"
+            ref={(element) => {
+              panelRefs.current.deck = element;
+            }}
             className={styles.panel}
             role="tabpanel"
             aria-labelledby="card-actions-tab-deck"
             hidden={tab !== "deck"}
+            onKeyDown={handlePanelKeyDown}
           >
             <div className={styles.panelContent}>
               <button
@@ -693,10 +785,14 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
 
           <div
             id="card-actions-panel-media"
+            ref={(element) => {
+              panelRefs.current.media = element;
+            }}
             className={styles.panel}
             role="tabpanel"
             aria-labelledby="card-actions-tab-media"
             hidden={tab !== "media"}
+            onKeyDown={handlePanelKeyDown}
           >
             <div className={styles.panelContent}>
               {AUDIO_PLACEHOLDERS.map((label) => (

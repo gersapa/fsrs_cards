@@ -139,7 +139,11 @@
 .item:hover,
 .item:focus-visible {
   background: var(--accent-soft);
-  outline: none;
+}
+
+.item:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
 }
 
 .item[aria-checked="true"],
@@ -205,7 +209,11 @@
 .flagSwatch:hover,
 .flagSwatch:focus-visible {
   background: var(--accent-soft);
-  outline: none;
+}
+
+.flagSwatch:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
 
 .optionGrid {
@@ -242,8 +250,14 @@
   border-radius: var(--radius-sm);
 }
 
-.flagItem:hover {
+.flagItem:hover,
+.flagItem:focus-visible {
   background: var(--accent-soft);
+}
+
+.flagItem:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
 }
 
 .flagDot {

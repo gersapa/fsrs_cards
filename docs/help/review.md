@@ -266,6 +266,10 @@ note. Deleting a note moves it to the Recycle Bin. **Reschedule** is disabled fo
 new cards because the new-card limit introduces them. While comparing a past
 card, the menu targets that card and **Undo grade** is disabled.
 
+With the menu open, **Up** and **Down** move through its enabled entries, **Home**
+and **End** jump to the first or last entry, **Left** and **Right** switch tabs,
+and **Space** or **Enter** runs the focused entry. **Escape** closes the menu.
+
 **Alt+B** buries the current card without opening the menu; it does the same as
 **Bury card** and advances the queue. It works on the question side, the answer
 side, and the graded **Next card** pause; a text field, an open menu or dialog,

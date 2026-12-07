@@ -81,6 +81,39 @@ test("review card-actions menu flags, marks, shows info, and buries", async ({
     await expect(
       menu.getByRole("button", { name: /Set due date|Postpone/ }),
     ).toHaveCount(0);
+
+    // Arrow keys move through entries and switch tabs; Space runs the
+    // focused entry. The menu opened on the Card tab, so Down enters the list.
+    await page.keyboard.press("ArrowDown");
+    await expect(
+      menu.getByRole("button", { name: "Flag Red", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(
+      menu.getByRole("button", { name: "Flag Orange", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(
+      menu.getByRole("button", { name: "Flag Red", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(
+      menu.getByRole("tab", { name: "Note", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(
+      menu.getByRole("button", { name: "Edit note", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await expect(
+      menu.getByRole("tab", { name: "Card", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(
+      menu.getByRole("button", { name: "Flag Red", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(review.locator('[title="Flagged: Red"]')).toBeVisible();
+    await review.getByRole("button", { name: "Card actions", exact: true }).click();
+
     await review.getByRole("button", { name: "Flag Green", exact: true }).click();
     await expect(review.locator('[title="Flagged: Green"]')).toBeVisible();
 

@@ -41,3 +41,32 @@ export function edgeCardActionsTab(edge: "first" | "last"): CardActionsTab {
   }
   return CARD_ACTION_TABS[CARD_ACTION_TABS.length - 1]?.id ?? "card";
 }
+
+export type CardActionsItemKey = "ArrowDown" | "ArrowUp" | "Home" | "End";
+
+/**
+ * The next enabled menu entry, wrapping at both ends.
+ *
+ * `current` is the focused entry's index in DOM order, or -1 when focus is not
+ * on an entry yet. Space and Enter activation stays with the native button.
+ */
+export function nextCardActionsItemIndex(
+  current: number,
+  count: number,
+  key: CardActionsItemKey,
+): number | null {
+  if (count <= 0) {
+    return null;
+  }
+  if (key === "Home") {
+    return 0;
+  }
+  if (key === "End") {
+    return count - 1;
+  }
+  if (current < 0) {
+    return key === "ArrowDown" ? 0 : count - 1;
+  }
+  const delta = key === "ArrowDown" ? 1 : -1;
+  return (current + delta + count) % count;
+}
