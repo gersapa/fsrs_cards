@@ -35,7 +35,8 @@ The Notes panel is a create/edit window, not a library list.
   control disabled with a save-first hint. Flagging a card does not change the note's
   content or mark the editor dirty. The **sliders** icon opens **Card properties** and the
   **⋮** icon opens **Card actions** (both described under Bottom actions); **P** and **M**
-  open them, or **Alt+P** and **Alt+M** while a field has focus. The same trio and keys
+  open them, or **Alt+P** and **Alt+M** while a field has focus. **S** opens the card's
+  **Card info** (Alt+S while typing). The same trio and keys
   are in the Browser's embedded editor and its floating editor window.
 - **Preview (left):** the selected generated card with **Front** and **Back** tabs. Front
   is selected whenever a card is opened; the face you choose stays while you edit and

@@ -82,6 +82,7 @@ describe("keyboard shortcuts model", () => {
       "Open the flag palette": "F",
       "Open Card properties": "P",
       "Open Card actions": "M",
+      "Open card stats": "S",
     });
     expect(
       cardTools.entries.every((entry) => entry.note?.includes("Alt")),

@@ -418,6 +418,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [cardRetention, setCardRetention] = useState<CardRetentionOut | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [cardInfo, setCardInfo] = useState<CardInfoData | null>(null);
+  // The keydown handlers are rebound in a passive effect, so they read the
+  // dialog state from a ref to stay in step with an async open.
+  const cardInfoRef = useRef<CardInfoData | null>(null);
   const [propertiesOpen, setPropertiesOpen] = useState(false);
   const propertiesTriggerRef = useRef<HTMLButtonElement | null>(null);
   const propertiesOverlayOpenRef = useRef(false);
@@ -1340,6 +1343,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   nextCardEnabledRef.current = nextCardEnabled;
   displayKeyRef.current = displayKey;
   itemRef.current = item;
+  cardInfoRef.current = cardInfo;
   propertiesOverlayOpenRef.current = propertiesOverlayOpen;
   summaryOpenRef.current = summaryOpen;
   revealedRef.current = revealed;
@@ -2631,6 +2635,27 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       if (!root || !targetNode) {
         return;
       }
+      const eventInput = {
+        key: event.key,
+        code: event.code,
+        altKey: event.altKey,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        shiftKey: event.shiftKey,
+        repeat: event.repeat,
+        isComposing: event.isComposing,
+        altGraph: event.getModifierState?.("AltGraph") ?? false,
+        defaultPrevented: event.defaultPrevented,
+      };
+      // S closes the card-info dialog it opened; every other key belongs to it.
+      if (cardInfoRef.current) {
+        if (resolveCardToolShortcut(eventInput)?.tool === "stats") {
+          event.preventDefault();
+          event.stopPropagation();
+          setCardInfo(null);
+        }
+        return;
+      }
       if (owner?.querySelector('[role="dialog"][aria-modal="true"]')) {
         return;
       }
@@ -2673,21 +2698,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             event.key.toLowerCase(),
         );
       }
-      const match = resolveCardToolShortcut(
-        {
-          key: event.key,
-          code: event.code,
-          altKey: event.altKey,
-          ctrlKey: event.ctrlKey,
-          metaKey: event.metaKey,
-          shiftKey: event.shiftKey,
-          repeat: event.repeat,
-          isComposing: event.isComposing,
-          altGraph: event.getModifierState?.("AltGraph") ?? false,
-          defaultPrevented: event.defaultPrevented,
-        },
-        { plainUnavailable, otherOverlayOpen, openTool },
-      );
+      const match = resolveCardToolShortcut(eventInput, {
+        plainUnavailable,
+        otherOverlayOpen,
+        openTool,
+      });
       if (!match) {
         return;
       }
@@ -2709,6 +2724,23 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }
       event.preventDefault();
       event.stopPropagation();
+      if (match.tool === "stats") {
+        setFlagOpen(false);
+        setPropertiesOpen(false);
+        setActionsOpen(false);
+        if (peekingNow) {
+          setPeekFlagOpen(false);
+          setPeekPropertiesOpen(false);
+          setPeekActionsOpen(false);
+          showPeekCardInfo();
+        } else {
+          setStatsOpen((open) => {
+            persistStatsOpen(!open);
+            return !open;
+          });
+        }
+        return;
+      }
       if (match.tool === "flags") {
         if (peekingNow) {
           const wasOpen = peekFlagOpen;
@@ -5086,7 +5118,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             <HelpButton
               topic="review"
               subject="Review"
-              hint="Show answer, rate with 1–4, use O/T for Focus and Theater, F for flags, and open the card actions menu."
+              hint="Show answer, rate with 1–4, use O/T for Focus and Theater, F for flags, S for stats, P/M for the card tools, and open the card actions menu."
             />
           </div>
         </div>

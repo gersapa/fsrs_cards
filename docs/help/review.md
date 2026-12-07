@@ -107,12 +107,12 @@ answer side. The rating row is centered and capped at four buttons of about
 width and height, so the action never jumps between the summary, front, and
 back. The rating labels and intervals are centered. Three tools sit beside it:
 the **flag**, the **Card properties** sliders, and the **⋯** **Card actions**
-menu, in that order. **F** opens the flag palette, **P** the properties menu, and
-**M** the card actions menu for the card on screen; hold Alt while a rating key
-owns the letter on the answer side. **Card properties** opens importance,
-retention, note type, card type, and deck for the card; a note type or deck
-change asks first because it may take the card out of this review, then applies
-immediately.
+menu, in that order. **F** opens the flag palette, **P** the properties menu, **M**
+the card actions menu, and **S** toggles the Stats panel for the card on screen;
+hold Alt while a rating key owns the letter on the answer side. **Card properties**
+opens importance, retention, note type, card type, and deck for the card; a note
+type or deck change asks first because it may take the card out of this review,
+then applies immediately.
 
 The rating hues use the style chosen under **Settings → Appearance → Grading
 buttons** — **Tinted fill**, **Soft wash** (default), or **Tinted outline**. The
@@ -164,11 +164,11 @@ current card.
 The card tools stay available on a past card and target that stored card, not
 the one you are reviewing: the flag, **Card properties** (importance, retention,
 note type, card type, deck), and **Card actions** menu. **F**, **P**, and **M**
-open them for the past card too. They behave exactly as
-they do on the current card, including the confirmation before a note type or
-deck change applies; **Undo grade** is disabled. Changes apply immediately, and a
-note type or deck change returns you to the current card because the queue
-reloads.
+open them for the past card too, and **S** opens its **Card info**. They behave
+exactly as they do on the current card, including the confirmation before a note
+type or deck change applies; **Undo grade** is disabled. Changes apply
+immediately, and a note type or deck change returns you to the current card
+because the queue reloads.
 
 Time spent comparing is not counted in the current card's answer time, and the
 question and answer auto-advance timers wait until you return. The trail covers only
@@ -297,8 +297,9 @@ the target. The panel's **?** opens this page.
 ## Summary and statistics
 
 The summary card shows what is in scope and how much remains. **Next card**
-starts or resumes the queue. The statistics button opens the session's side
-panel without leaving Review.
+starts or resumes the queue. The statistics button, or **S**, opens the session's
+side panel without leaving Review; **S** again closes it. While comparing a past
+card, **S** opens that card's **Card info** instead.
 
 ## Keyboard and help
 

@@ -79,6 +79,16 @@ test("review shortcuts open and toggle the card tools", async ({
     await expect(actions).toBeVisible();
     await review.getByText(front).click();
     await expect(actions).toHaveCount(0);
+
+    // S toggles the card statistics panel.
+    const stats = review.getByRole("button", { name: "Stats", exact: true });
+    await page.keyboard.press("s");
+    await expect(stats).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      review.getByRole("heading", { name: "Preview", exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press("s");
+    await expect(stats).toHaveAttribute("aria-pressed", "false");
   } finally {
     await endSession(request, sessionId);
   }
@@ -137,6 +147,14 @@ test("editor shortcuts use Alt while a field has focus", async ({
   await page.keyboard.press("f");
   await expect(palette).toHaveCount(0);
 
+  // S opens the card's facts and toggles them closed.
+  const info = page.getByRole("dialog", { name: "Card info" });
+  await page.keyboard.press("s");
+  await expect(info).toBeVisible();
+  await page.keyboard.press("s");
+  await expect(info).toHaveCount(0);
+  await expect(notes.getByTestId("card-actions-trigger")).toBeFocused();
+
   // Only one menu stays open: another shortcut switches, a click outside closes.
   await page.keyboard.press("p");
   await expect(properties).toBeVisible();
@@ -172,4 +190,11 @@ test("editor shortcuts use Alt while a field has focus", async ({
   await expect(palette).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(palette).toHaveCount(0);
+
+  await front.press("s");
+  await expect(info).toHaveCount(0);
+  await page.keyboard.press("Alt+s");
+  await expect(info).toBeVisible();
+  await page.keyboard.press("Alt+s");
+  await expect(info).toHaveCount(0);
 });

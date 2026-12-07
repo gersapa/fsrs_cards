@@ -109,6 +109,11 @@ export function buildKeyboardShortcuts(
         },
         { action: "Open Card properties", keys: "P", note: "Alt+P while typing" },
         { action: "Open Card actions", keys: "M", note: "Alt+M while typing" },
+        {
+          action: "Open card stats",
+          keys: "S",
+          note: "Alt+S while typing; Review shows Stats, the editors show Card info",
+        },
       ],
     },
     {

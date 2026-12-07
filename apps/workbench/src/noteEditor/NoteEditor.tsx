@@ -358,6 +358,9 @@ export function NoteEditor({
   const [flagBusy, setFlagBusy] = useState(false);
   const [cardActionBusy, setCardActionBusy] = useState(false);
   const [cardInfoOpen, setCardInfoOpen] = useState(false);
+  // The keydown listener is rebound in a passive effect; a ref keeps the
+  // dialog state it reads in step with the render that opened it.
+  const cardInfoOpenRef = useRef(false);
   const [typeKey, setTypeKey] = useState("basic");
   const [deckId, setDeckId] = useState(initialDeckId);
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -2100,6 +2103,7 @@ export function NoteEditor({
   // F, P, and M open the footer card tools. Alt+letter is the fallback while
   // typing or when the image-occlusion canvas owns the plain key; each shortcut
   // toggles its own menu and any other editor overlay keeps every key.
+  cardInfoOpenRef.current = cardInfoOpen;
   useEffect(() => {
     const root = bodyRef.current;
     if (!root || !ready) {
@@ -2109,6 +2113,28 @@ export function NoteEditor({
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target instanceof Element ? event.target : null;
       const activeElement = doc.activeElement;
+      const eventInput = {
+        key: event.key,
+        code: event.code,
+        altKey: event.altKey,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        shiftKey: event.shiftKey,
+        repeat: event.repeat,
+        isComposing: event.isComposing,
+        altGraph: event.getModifierState?.("AltGraph") ?? false,
+        defaultPrevented: event.defaultPrevented,
+      };
+      // S closes the card-info dialog it opened; every other key belongs to it.
+      if (cardInfoOpenRef.current) {
+        if (resolveCardToolShortcut(eventInput)?.tool === "stats") {
+          event.preventDefault();
+          event.stopPropagation();
+          setCardInfoOpen(false);
+          actionsTriggerRef.current?.focus();
+        }
+        return;
+      }
       if (doc.querySelector('[role="dialog"][aria-modal="true"]')) {
         return;
       }
@@ -2127,21 +2153,11 @@ export function NoteEditor({
           "input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu'], [data-testid='image-occlusion-editor']",
         ),
       );
-      const match = resolveCardToolShortcut(
-        {
-          key: event.key,
-          code: event.code,
-          altKey: event.altKey,
-          ctrlKey: event.ctrlKey,
-          metaKey: event.metaKey,
-          shiftKey: event.shiftKey,
-          repeat: event.repeat,
-          isComposing: event.isComposing,
-          altGraph: event.getModifierState?.("AltGraph") ?? false,
-          defaultPrevented: event.defaultPrevented,
-        },
-        { plainUnavailable, otherOverlayOpen, openTool },
-      );
+      const match = resolveCardToolShortcut(eventInput, {
+        plainUnavailable,
+        otherOverlayOpen,
+        openTool,
+      });
       if (!match) {
         return;
       }
@@ -2162,6 +2178,15 @@ export function NoteEditor({
       }
       event.preventDefault();
       event.stopPropagation();
+      if (match.tool === "stats") {
+        if (!activeSavedCard) {
+          return;
+        }
+        setFlagOpen(false);
+        setOpenMenu(null);
+        setCardInfoOpen(true);
+        return;
+      }
       if (match.tool === "flags") {
         if (flagOpen) {
           setFlagOpen(false);

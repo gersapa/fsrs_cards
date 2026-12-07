@@ -42,16 +42,18 @@ reach the card tool instead. A rating key set to O or T keeps its rating too.
 
 ## Card tools
 
-The flag, Card properties, and Card actions controls in the note editor (including
-Browse's docked and floating editors) and Review share one set of keys. Holding Alt
-reaches the same control while a text field or the image-occlusion canvas has the
-plain key.
+The flag, Card properties, Card actions, and card stats controls in the note editor
+(including Browse's docked and floating editors) and Review share one set of keys.
+Holding Alt reaches the same control while a text field or the image-occlusion
+canvas has the plain key. S toggles the Stats panel during Review and opens Card
+info in the editors.
 
 | Action | Keys |
 |---|---|
 | Open the flag palette | F; Alt+F while typing or in the occlusion canvas |
 | Open Card properties | P; Alt+P while typing |
 | Open Card actions | M; Alt+M while typing |
+| Open card stats | S; Alt+S while typing |
 
 Inside the flag palette, Left and Right move between colors and No flag, Space
 selects or deselects the highlighted choice (deselecting clears the flag), Enter

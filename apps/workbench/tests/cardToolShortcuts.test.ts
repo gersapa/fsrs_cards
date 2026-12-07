@@ -21,10 +21,11 @@ function key(
 }
 
 describe("card tool shortcuts", () => {
-  it("maps the three letters to their tools", () => {
+  it("maps the card tool letters", () => {
     expect(cardToolForLetter("f")).toBe("flags");
     expect(cardToolForLetter("P")).toBe("properties");
     expect(cardToolForLetter("m")).toBe("actions");
+    expect(cardToolForLetter("s")).toBe("stats");
     expect(cardToolForLetter("e")).toBeNull();
   });
 
@@ -70,6 +71,22 @@ describe("card tool shortcuts", () => {
     expect(
       resolveCardToolShortcut(key("p", { altKey: true }), context),
     ).toEqual({ tool: "properties", alt: true });
+  });
+
+  it("resolves stats, including while a trio menu is open", () => {
+    expect(resolveCardToolShortcut(key("s"))).toEqual({
+      tool: "stats",
+      alt: false,
+    });
+    expect(
+      resolveCardToolShortcut(key("s"), {
+        openTool: "properties",
+        plainUnavailable: true,
+      }),
+    ).toEqual({ tool: "stats", alt: false });
+    expect(
+      resolveCardToolShortcut(key("s"), { plainUnavailable: true }),
+    ).toBeNull();
   });
 
   it("lets the open trio menu toggle and switches to another tool", () => {

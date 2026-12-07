@@ -325,6 +325,7 @@ test("Settings lists the active keys and classified placeholders", async ({
   await expect(tools.getByText("Open the flag palette")).toBeVisible();
   await expect(tools.getByText("Open Card properties")).toBeVisible();
   await expect(tools.getByText("Open Card actions")).toBeVisible();
+  await expect(tools.getByText("Open card stats")).toBeVisible();
   const card = pane.getByTestId("shortcut-group-card");
   await expect(card.getByText("Delete card")).toBeVisible();
   await expect(card.getByText("Not assigned").first()).toBeVisible();

@@ -197,6 +197,12 @@ test("a past card offers card properties and actions without touching the live c
   await expect(review.getByTestId("review-peek")).toBeVisible();
 
   // The shortcuts act on the past card's tools.
+  await page.keyboard.press("s");
+  const pastInfo = review.getByRole("dialog", { name: "Card info" });
+  await expect(pastInfo).toBeVisible();
+  await page.keyboard.press("s");
+  await expect(pastInfo).toHaveCount(0);
+
   await page.keyboard.press("f");
   const peekPalette = review.getByTestId("flag-palette");
   await expect(peekPalette).toBeVisible();

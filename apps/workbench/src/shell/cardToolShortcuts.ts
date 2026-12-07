@@ -4,7 +4,10 @@
  * owned by typing, the image-occlusion canvas, or a Review rating key.
  */
 
-export type CardTool = "flags" | "properties" | "actions";
+export type CardTool = "flags" | "properties" | "actions" | "stats";
+
+/** The three menus; stats is a separate toggle. */
+export type CardMenuTool = Exclude<CardTool, "stats">;
 
 export interface CardToolShortcutInput {
   key: string;
@@ -28,7 +31,7 @@ export interface CardToolShortcutContext {
   /** A dialog or menu outside the trio is open. */
   otherOverlayOpen?: boolean;
   /** The trio menu that is already open, if any. */
-  openTool?: CardTool | null;
+  openTool?: CardMenuTool | null;
 }
 
 export interface CardToolShortcut {
@@ -40,6 +43,7 @@ const CODE_TOOLS: Record<string, CardTool> = {
   KeyF: "flags",
   KeyP: "properties",
   KeyM: "actions",
+  KeyS: "stats",
 };
 
 /** Map a single typed letter to its tool, without considering modifiers. */
@@ -51,6 +55,8 @@ export function cardToolForLetter(value: string): CardTool | null {
       return "properties";
     case "m":
       return "actions";
+    case "s":
+      return "stats";
     default:
       return null;
   }
