@@ -218,9 +218,11 @@ date: "2026-12-07"
   type, memory state, and expected retrievability at due); its Grade reads
   **Future**. Its **DR** is the card's current desired retention, while a reviewed
   row's **DR** is the value stored with that review. The rest show
-  No, Rep, Date@Time, Type, DR, Grade, Post, Int, Dif, S, Ret, and Time. **Date@Time**
+  No, Rep, Date Time, Type, DR, Grade, Post, Int, Dif, S, Ret, and Time. **Date Time**
   renders the date in fixed-width `yyyy.mm.dd` and the time in a lighter tone, separated
-  by a gap rather than a punctuation mark; a **Future** placeholder keeps the accent. On
+  by a gap rather than a punctuation mark; a **Future** placeholder keeps the accent. The
+  **Date Time** header mirrors the two-part cell. Fixed column widths total 59rem, so
+  switching cards never shifts the columns, and a narrow dialog scrolls horizontally. On
   reviewed rows **Int** is the interval the previous review scheduled
   (`previous_scheduled_interval_seconds`) — the interval the card was on when
   the repetition happened; on **Next** it remains the last review's

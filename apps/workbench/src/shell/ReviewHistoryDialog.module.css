@@ -11,7 +11,7 @@
 .dialog {
   display: flex;
   flex-direction: column;
-  width: min(64rem, 100%);
+  width: min(62rem, 100%);
   max-height: min(85vh, 46rem);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -82,15 +82,31 @@
   /* Sticky header + Next row + about 10 reviewed rows; older rows scroll. */
   max-height: calc(var(--history-row-height) * 12);
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: 0 0.5rem 0.5rem;
 }
 
 .table {
-  width: 100%;
+  width: 59rem;
+  min-width: 59rem;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: var(--text-sm);
   white-space: nowrap;
 }
+
+.colNo { width: 5rem; }
+.colRep { width: 4.5rem; }
+.colDate { width: 10.5rem; }
+.colType { width: 5.5rem; }
+.colRetention { width: 3.2rem; }
+.colGrade { width: 3.7rem; }
+.colPost { width: 3rem; }
+.colInterval { width: 4.9rem; }
+.colDifficulty { width: 3.7rem; }
+.colStability { width: 5.1rem; }
+.colRetrievability { width: 4.7rem; }
+.colTime { width: 5.2rem; }
 
 .table th,
 .table td {
@@ -151,6 +167,16 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
+}
+
+.dateHeading {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.38em;
+}
+
+.dateHeadingTime {
+  color: var(--text-muted);
 }
 
 .dateTime {

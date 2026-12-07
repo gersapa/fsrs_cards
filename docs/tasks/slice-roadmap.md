@@ -14,7 +14,9 @@ date: "2026-11-28"
   by changing the setting is visible; the **Next** row shows the card's current effective
   retention. Dates use the fixed-width `yyyy.mm.dd` form so the times align; the date stays
   primary, the time is muted, and a `Future` placeholder keeps the accent, with a gap instead
-  of a separator. Browse's **RI** heading becomes **DR**, and **Ret** stays retrievability. The
+  of a separator. The **Date Time** header mirrors the two-part cell; fixed columns keep the
+  table at 59rem and a narrow window scrolls it sideways. Browse's **RI** heading becomes
+  **DR**, and **Ret** stays retrievability. The
   history contract gains `effective_desired_retention` and `retention_source`; the OpenAPI
   snapshot and generated client are regenerated. No database or migration change. Record:
   [2026-12-07-review-history-desired-retention](slices/2026-12-07-review-history-desired-retention.md).

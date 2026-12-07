@@ -27,6 +27,8 @@ now renders them instead of leaving the cause invisible.
   **Ret** header now explains that it is retrievability, not a setting. Dates render in the
   fixed-width `yyyy.mm.dd` form so the times align; the date stays primary, the time is
   muted, and a `Future` placeholder keeps the accent, with a gap instead of a separator.
+  The **Date Time** header mirrors the two-part cell, and fixed column widths (59rem total)
+  keep the table from shifting between cards; a narrow dialog scrolls horizontally.
 - **Standardized heading:** Browse's **RI** heading becomes **DR**; retrievability keeps
   **Ret** in both surfaces, with the full names unchanged in tooltips and the column
   chooser.

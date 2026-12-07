@@ -188,21 +188,21 @@ card first.
 
 The first row, **Next**, describes the repetition the card is waiting on. Its
 **Rep** is the upcoming counter and current lapses (`3:0` after two completed
-reviews), **Date@Time** is the due date with **Future** in place of the clock
+reviews), **Date Time** is the due date with **Future** in place of the clock
 time for New and Review cards — a Learning or Relearning card shows its real
 due time because that step is minutes or hours away — **Type** is the state the
 repetition will start in, **DR** is the card's current desired retention (the
 setting the next review will use, resolved from the card, deck, or preset; hover
 to see which one), **Post** counts postponements since the last review,
 **Int** is the interval the last review scheduled for this repetition (a
-sub-day step reads in minutes or hours; a reschedule changes **Date@Time**,
+sub-day step reads in minutes or hours; a reschedule changes **Date Time**,
 not **Int**),
 **Dif**/**S** are the FSRS memory values the review will start from, and **Ret**
 is the expected retrievability at the due time. **Grade** reads **Future**, and
 **Time** (the answer duration) is empty because that repetition has not
 happened. Below it, the reviewed repetitions are newest first and show: **No**
 (the one-based repetition number, with `(f)` after a failed review), **Rep**
-(the repetition counter and accumulated lapses as `reps:lapses`), **Date@Time**
+(the repetition counter and accumulated lapses as `reps:lapses`), **Date Time**
 in the timezone stored with that review, **Type** (Learning, Review, or
 Relearning), **DR** (the desired retention stored with that review, with its
 source on hover; a later setting change never rewrites past rows), **Grade**, **Post**
@@ -215,7 +215,9 @@ before the answer), and **Time** (the recorded answer duration). About ten
 reviewed rows are visible; older history scrolls beneath the pinned **Next**
 row. The dialog is read-only and issues no writes. Dates use the fixed-width
 `yyyy.mm.dd` form; the time follows in a lighter tone, separated by a gap rather than
-a punctuation mark, and a `Future` placeholder takes the accent. **DR** is a setting
+a punctuation mark, and a `Future` placeholder takes the accent. The **Date Time**
+header mirrors that two-part cell. Column widths stay the same for every card, and a
+narrow window scrolls the table sideways instead of squeezing it. **DR** is a setting
 (desired retention); **Ret** is the computed retrievability, so they answer
 different questions: one is the target you chose, the other is the estimated
 chance you would recall the card.

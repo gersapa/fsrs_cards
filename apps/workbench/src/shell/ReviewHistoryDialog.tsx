@@ -170,11 +170,30 @@ export function ReviewHistoryDialog({
         ) : (
           <div className={styles.tableWrap}>
             <table className={styles.table} aria-label="Review history">
+              <colgroup>
+                <col className={styles.colNo} />
+                <col className={styles.colRep} />
+                <col className={styles.colDate} />
+                <col className={styles.colType} />
+                <col className={styles.colRetention} />
+                <col className={styles.colGrade} />
+                <col className={styles.colPost} />
+                <col className={styles.colInterval} />
+                <col className={styles.colDifficulty} />
+                <col className={styles.colStability} />
+                <col className={styles.colRetrievability} />
+                <col className={styles.colTime} />
+              </colgroup>
               <thead>
                 <tr>
                   <th scope="col">No</th>
                   <th scope="col">Rep</th>
-                  <th scope="col">Date@Time</th>
+                  <th scope="col">
+                    <span className={styles.dateHeading}>
+                      <span>Date</span>
+                      <span className={styles.dateHeadingTime}>Time</span>
+                    </span>
+                  </th>
                   <th scope="col">Type</th>
                   <th
                     scope="col"
