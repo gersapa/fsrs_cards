@@ -118,6 +118,14 @@ class ReviewHistoryRowOut(ReviewLogOut):
     reps: int
     lapses: int
     postponements: int
+    previous_scheduled_interval_seconds: int | None = Field(
+        description=(
+            "Seconds of the interval the previous review scheduled for this "
+            "repetition. Null when no previous scheduled interval owns the "
+            "due date: the card's first repetition, or the first repetition "
+            "after a reset."
+        ),
+    )
     retrievability: float | None
     stability_after: float
     difficulty_after: float
@@ -315,6 +323,7 @@ def review_history_row_out(row: ReviewHistoryRow) -> ReviewHistoryRowOut:
         reps=row.reps,
         lapses=row.lapses,
         postponements=row.postponements,
+        previous_scheduled_interval_seconds=row.previous_scheduled_interval_seconds,
         retrievability=row.retrievability,
         stability_after=row.log.stability_after,
         difficulty_after=row.log.difficulty_after,

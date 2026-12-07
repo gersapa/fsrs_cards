@@ -27,8 +27,7 @@ from tests.support import API_ROOT, sqlite_url, upgrade
 _ARCHIVE_REPO_PATH = (
     API_ROOT.parents[1]
     / "docs"
-    / "tasks"
-    / "handoffs"
+    / "archive"
     / "2026-11-24-fszc-v3-webscrapbook.md"
 )
 

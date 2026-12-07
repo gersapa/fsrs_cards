@@ -9,10 +9,9 @@ import { useServices } from "./PanelServicesContext";
 import {
   formatHistoryDateTime,
   formatHistoryDuration,
-  formatHistoryInterval,
+  formatHistoryIntervalSeconds,
   formatHistoryMemory,
   formatHistoryNextDateTime,
-  formatHistoryNextInterval,
   formatHistoryNo,
   formatHistoryRep,
   formatHistoryRetrievability,
@@ -117,7 +116,7 @@ export function ReviewHistoryDialog({
           <div className={styles.headerActions}>
             <HelpButton
               topic="review"
-              hint="Every repetition for this card, including the rating, interval, and FSRS memory state it produced."
+              hint="Every repetition for this card, including the rating, the interval it came from, and the FSRS memory state it produced."
               subject="Review history"
             />
             <button
@@ -154,7 +153,12 @@ export function ReviewHistoryDialog({
                   <th scope="col">Type</th>
                   <th scope="col">Grade</th>
                   <th scope="col">Post</th>
-                  <th scope="col">Int</th>
+                  <th
+                    scope="col"
+                    title="Scheduled interval this repetition came from. Reviewed rows show the previous review's interval; Next shows the interval the last review scheduled."
+                  >
+                    Int
+                  </th>
                   <th scope="col">Dif</th>
                   <th scope="col">S</th>
                   <th scope="col">Ret</th>
@@ -181,7 +185,7 @@ export function ReviewHistoryDialog({
                     <td className={styles.future}>Future</td>
                     <td className={styles.number}>{next.postponements}</td>
                     <td>
-                      {formatHistoryNextInterval(
+                      {formatHistoryIntervalSeconds(
                         next.scheduled_interval_seconds,
                       )}
                     </td>
@@ -216,7 +220,11 @@ export function ReviewHistoryDialog({
                       {historyGradeLabel(row.rating)}
                     </td>
                     <td className={styles.number}>{row.postponements}</td>
-                    <td>{formatHistoryInterval(row.scheduled_interval_days)}</td>
+                    <td>
+                      {formatHistoryIntervalSeconds(
+                        row.previous_scheduled_interval_seconds,
+                      )}
+                    </td>
                     <td className={styles.number}>
                       {formatHistoryMemory(row.difficulty_after)}
                     </td>

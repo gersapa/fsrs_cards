@@ -156,18 +156,13 @@ export function formatHistoryNextDateTime(
   return `${parts.date}/${showTime ? parts.time : "Future"}`;
 }
 
-export function formatHistoryInterval(days: number): string {
-  if (days <= 0) {
-    return "<1 day";
-  }
-  return `${days} ${days === 1 ? "day" : "days"}`;
-}
-
 /**
- * The Next row's wait is measured from the current due instant. Sub-day waits
- * (learning steps, reschedules) read in minutes or hours instead of "<1 day".
+ * A scheduled interval in seconds as minutes, hours, or whole days. Reviewed
+ * rows show the interval that brought the repetition in and Next shows the
+ * pending one; a sub-day step reads in minutes or hours, and null reads as a
+ * dash.
  */
-export function formatHistoryNextInterval(seconds: number | null): string {
+export function formatHistoryIntervalSeconds(seconds: number | null): string {
   if (seconds === null || !Number.isFinite(seconds) || seconds < 0) {
     return "—";
   }

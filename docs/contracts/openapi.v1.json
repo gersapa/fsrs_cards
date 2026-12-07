@@ -13670,6 +13670,18 @@
             "title": "Preset Version",
             "type": "integer"
           },
+          "previous_scheduled_interval_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds of the interval the previous review scheduled for this repetition. Null when no previous scheduled interval owns the due date: the card's first repetition, or the first repetition after a reset.",
+            "title": "Previous Scheduled Interval Seconds"
+          },
           "rating": {
             "title": "Rating",
             "type": "integer"
@@ -13775,6 +13787,7 @@
           "reps",
           "lapses",
           "postponements",
+          "previous_scheduled_interval_seconds",
           "retrievability",
           "stability_after",
           "difficulty_after",

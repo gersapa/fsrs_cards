@@ -177,9 +177,9 @@ reviews), **Date@Time** is the due date with **Future** in place of the clock
 time for New and Review cards — a Learning or Relearning card shows its real
 due time because that step is minutes or hours away — **Type** is the state the
 repetition will start in, **Post** counts postponements since the last review,
-**Int** is the ideal interval the last review scheduled for this repetition (so
-it matches the reviewed row above, and a sub-day step reads in minutes or
-hours; a reschedule changes **Date@Time**, not **Int**),
+**Int** is the interval the last review scheduled for this repetition (a
+sub-day step reads in minutes or hours; a reschedule changes **Date@Time**,
+not **Int**),
 **Dif**/**S** are the FSRS memory values the review will start from, and **Ret**
 is the expected retrievability at the due time. **Grade** reads **Future**, and
 **Time** (the answer duration) is empty because that repetition has not
@@ -188,7 +188,9 @@ happened. Below it, the reviewed repetitions are newest first and show: **No**
 (the repetition counter and accumulated lapses as `reps:lapses`), **Date@Time**
 in the timezone stored with that review, **Type** (Learning, Review, or
 Relearning), **Grade**, **Post** (postponements since the previous review),
-**Int** (the scheduled interval), **Dif** and **S** (the FSRS difficulty and
+**Int** (the interval the previous review scheduled — the interval the card
+was on when this repetition happened; a sub-day step reads in minutes or
+hours), **Dif** and **S** (the FSRS difficulty and
 stability written by that review), **Ret** (the estimated retrievability just
 before the answer), and **Time** (the recorded answer duration). About ten
 reviewed rows are visible; older history scrolls beneath the pinned **Next**
@@ -197,7 +199,9 @@ row. The dialog is read-only and issues no writes.
 A dash is real absence, not a loading failure: **Time** is empty on **Next**
 because that repetition has not happened, **Ret** is empty for a card's very
 first review because there is no prior stability to measure recall from, and
-**Int** is empty for a card that has never been reviewed.
+**Int** is empty on **Next** for a card that has never been reviewed and on a
+card's first reviewed row, including after a reset, because no earlier review
+scheduled an interval for it.
 
 ## Pronunciation
 

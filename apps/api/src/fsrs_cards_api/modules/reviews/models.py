@@ -113,12 +113,18 @@ class ReviewUndoSnapshot:
 
 @dataclass(frozen=True, slots=True)
 class ReviewHistoryRow:
-    """One review log plus the cumulative facts the history dialog shows."""
+    """One review log plus the cumulative facts the history dialog shows.
+
+    ``previous_scheduled_interval_seconds`` is the interval the previous review
+    scheduled for this repetition (the interval the card was on when it
+    happened); it is null on the first repetition and after a reset.
+    """
 
     log: ReviewLog
     reps: int
     lapses: int
     postponements: int
+    previous_scheduled_interval_seconds: int | None
     retrievability: float | None
     review_type: str
 

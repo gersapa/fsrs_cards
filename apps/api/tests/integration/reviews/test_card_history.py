@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+from datetime import UTC, datetime
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
+
+from fsrs_cards_api.composition import AppContext
+from fsrs_cards_api.modules.content.models import PresetOptimization
 
 
 def _create_basic(client: TestClient) -> dict:
@@ -60,15 +66,121 @@ def test_card_history_adds_cumulative_and_fsrs_facts(
     assert 0.0 <= newest["retrievability"] <= 1.0
     assert isinstance(newest["utc_offset_minutes"], int)
 
-    # The first review has no prior stability, so no recall estimate exists.
+    # The first review has no prior stability, so no recall estimate exists,
+    # and no earlier review scheduled an interval for it.
     assert oldest["sequence"] == 0
     assert oldest["reps"] == 1
     assert oldest["retrievability"] is None
+    assert oldest["previous_scheduled_interval_seconds"] is None
+    assert (
+        newest["previous_scheduled_interval_seconds"]
+        == oldest["scheduled_interval_seconds"]
+    )
 
     limited = client.get(f"/v1/cards/{card_id}/history?limit=1").json()
     assert len(limited) == 1
     assert limited[0]["sequence"] == 1
     assert limited[0]["reps"] == 2
+    # The page boundary must not drop the predecessor of its oldest row.
+    assert (
+        limited[0]["previous_scheduled_interval_seconds"]
+        == oldest["scheduled_interval_seconds"]
+    )
+
+
+def test_history_after_reset_has_no_previous_interval(client: TestClient) -> None:
+    note = _create_basic(client)
+    card_id = note["cards"][0]["card_id"]
+    _review(client, card_id, 3)
+
+    reset = client.post(f"/v1/cards/{card_id}/reset")
+    assert reset.status_code == 204, reset.text
+
+    _review(client, card_id, 3)
+    rows = client.get(f"/v1/cards/{card_id}/history").json()
+    assert [row["sequence"] for row in rows] == [1, 0]
+    # The reset re-dated the card, so the pre-reset interval owns nothing.
+    assert rows[0]["previous_scheduled_interval_seconds"] is None
+
+
+def _expected_retrievability(
+    parameters: tuple[float, ...],
+    stability: float,
+    elapsed_days: int,
+) -> float:
+    decay = -parameters[20]
+    factor = 0.9 ** (1 / decay) - 1
+    return (1 + factor * elapsed_days / stability) ** decay
+
+
+def test_history_retrievability_uses_the_logs_preset_version(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    note = _create_basic(client)
+    card_id = note["cards"][0]["card_id"]
+    _review(client, card_id, 3)
+    _review(client, card_id, 3)
+
+    user_id = context.local_profile_id()
+    with context.content_service.unit_of_work() as uow:
+        preset = uow.presets.list_for_user(user_id)[0]
+        old_parameters = tuple(preset.scheduler.parameters)
+        new_parameters = (*old_parameters[:-1], 0.25)
+        uow.presets.save(
+            user_id,
+            replace(
+                preset,
+                scheduler=replace(preset.scheduler, parameters=new_parameters),
+                version=preset.version + 1,
+                updated_at=datetime.now(UTC),
+            ),
+            expected_version=preset.version,
+        )
+        uow.optimizations.add(
+            user_id,
+            PresetOptimization(
+                id=uuid4(),
+                user_id=user_id,
+                preset_id=preset.id,
+                preset_version_before=preset.version,
+                preset_version_after=preset.version + 1,
+                review_count=0,
+                card_count=0,
+                duration_ms=0,
+                parameters=new_parameters,
+                previous_parameters=old_parameters,
+                created_at=datetime.now(UTC),
+            ),
+        )
+        uow.commit()
+
+    _review(client, card_id, 3)
+    rows = {
+        row["sequence"]: row
+        for row in client.get(f"/v1/cards/{card_id}/history").json()
+    }
+    older = rows[1]
+    newer = rows[2]
+    assert older["preset_version"] == preset.version
+    assert newer["preset_version"] == preset.version + 1
+
+    older_stability = rows[0]["stability_after"]
+    assert older["retrievability"] == pytest.approx(
+        _expected_retrievability(
+            old_parameters,
+            older_stability,
+            older["elapsed_engine_days"],
+        )
+    )
+    newer_stability = older["stability_after"]
+    assert newer["retrievability"] == pytest.approx(
+        _expected_retrievability(
+            new_parameters,
+            newer_stability,
+            newer["elapsed_engine_days"],
+        )
+    )
 
 
 def test_next_review_describes_the_waiting_schedule(client: TestClient) -> None:

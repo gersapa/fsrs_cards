@@ -33,6 +33,7 @@ from fsrs_cards_api.modules.content.errors import (
     CardDefinitionNotFound,
     CardSuspended,
 )
+from fsrs_cards_api.modules.content.models import PresetOptimization
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.sessions.errors import (
     SessionItemNotFound,
@@ -82,6 +83,36 @@ def _decay_for_preset(parameters: Sequence[float] | None) -> float:
         if math.isfinite(decay) and decay < 0:
             return decay
     return -FSRS_DEFAULT_DECAY
+
+
+def _decay_for_history_version(
+    *,
+    current_parameters: Sequence[float],
+    current_version: int,
+    optimizations: Sequence[PresetOptimization],
+    version: int,
+) -> float:
+    """The decay (w20) in effect when a log written at ``version`` was recorded.
+
+    Preset edits bump the version without changing the FSRS weights, and
+    optimize records are the only weight history. The current weights apply at
+    and after the current version, while older logs resolve through the
+    recorded chain, which is ordered oldest first.
+    """
+
+    if version >= current_version or not optimizations:
+        return _decay_for_preset(current_parameters)
+    previous: PresetOptimization | None = None
+    for record in optimizations:
+        if version >= record.preset_version_after:
+            previous = record
+        elif version >= record.preset_version_before:
+            return _decay_for_preset(record.previous_parameters)
+        else:
+            break
+    if previous is not None:
+        return _decay_for_preset(previous.parameters)
+    return _decay_for_preset(optimizations[0].previous_parameters)
 
 
 def _review_type(log: ReviewLog) -> str:
@@ -1032,14 +1063,24 @@ class ReviewSubmissionService:
             )
             presets = {preset.id: preset for preset in uow.presets.list_for_user(user_id)}
             changes = uow.schedule_changes.list_for_card(user_id, card_id)
+            optimizations = {
+                preset_id: tuple(uow.optimizations.list_for_preset(user_id, preset_id))
+                for preset_id in presets
+            }
 
         if not logs:
             return ()
 
-        decays = {
-            preset_id: _decay_for_preset(preset.scheduler.parameters)
-            for preset_id, preset in presets.items()
-        }
+        def decay_for(log: ReviewLog) -> float | None:
+            preset = presets.get(log.preset_id)
+            if preset is None:
+                return None
+            return _decay_for_history_version(
+                current_parameters=preset.scheduler.parameters,
+                current_version=preset.version,
+                optimizations=optimizations.get(preset.id, ()),
+                version=log.preset_version,
+            )
 
         # Cumulative lapses and the explicit postponements since the previous
         # review are historical facts, so they are computed over the whole
@@ -1048,7 +1089,16 @@ class ReviewSubmissionService:
         lapses = 0
         next_change = 0
         for index, log in enumerate(logs):
-            previous_time = logs[index - 1].review_time if index > 0 else None
+            previous = logs[index - 1] if index > 0 else None
+            previous_time = previous.review_time if previous is not None else None
+            # The interval that owns this repetition's due date was scheduled
+            # by the previous review. A reset returns the card to NEW and
+            # re-dates it, so the old interval no longer owns anything.
+            previous_scheduled_interval_seconds = (
+                previous.scheduled_interval_seconds
+                if previous is not None and log.state_before is not State.NEW
+                else None
+            )
             postponements = 0
             while (
                 next_change < len(changes)
@@ -1068,6 +1118,7 @@ class ReviewSubmissionService:
                     reps=log.sequence + 1,
                     lapses=lapses,
                     postponements=postponements,
+                    previous_scheduled_interval_seconds=previous_scheduled_interval_seconds,
                     retrievability=None,
                     review_type=_review_type(log),
                 )
@@ -1080,7 +1131,7 @@ class ReviewSubmissionService:
                 retrievability=_review_retrievability(
                     row.log,
                     cast(_RetrievabilityEngine, self._engine),
-                    decays.get(row.log.preset_id),
+                    decay_for(row.log),
                 ),
             )
             for row in selected

@@ -9,6 +9,21 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
 
+- **2026-12-07 — Review history uses each log's preset decay.** Historical **Ret** now
+  resolves the FSRS weights from the preset version recorded on the review, so an
+  optimization no longer rewrites older rows with the new decay. The stale UWorld handoff
+  test path is fixed, and the **Next** `Int` wording no longer calls the fuzzed interval
+  "ideal". Record:
+  [2026-12-07-review-history-preset-decay](slices/2026-12-07-review-history-preset-decay.md).
+
+- **2026-12-06 — Review history shows the interval behind each repetition.** Reviewed
+  rows now show the interval the previous review scheduled (sub-day steps in minutes or
+  hours), while **Next** keeps the interval the card is waiting on; the Review panel's
+  compact history lists use the same value. The history contract gains
+  `previous_scheduled_interval_seconds`; the OpenAPI snapshot and generated client are
+  regenerated. No database or migration change. Record:
+  [2026-12-06-review-history-previous-interval](slices/2026-12-06-review-history-previous-interval.md).
+
 - **2026-12-05 — Note-field presentation.** Fields named like a user note or AI
   note render as labelled, role-tinted blocks on cards and previews, with matching
   accents in the note editor and Browser; blank fields render nothing. Template

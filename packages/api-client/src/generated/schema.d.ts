@@ -8602,6 +8602,11 @@ export interface components {
             preset_id: string;
             /** Preset Version */
             preset_version: number;
+            /**
+             * Previous Scheduled Interval Seconds
+             * @description Seconds of the interval the previous review scheduled for this repetition. Null when no previous scheduled interval owns the due date: the card's first repetition, or the first repetition after a reset.
+             */
+            previous_scheduled_interval_seconds: number | null;
             /** Rating */
             rating: number;
             /** Reps */

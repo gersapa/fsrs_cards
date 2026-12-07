@@ -2,13 +2,13 @@
 title: "Workbench Sessions"
 summary: "Session start, study flow, review UI, summary, and pronunciation behavior."
 status: "Active"
-date: "2026-12-05"
+date: "2026-12-07"
 ---
 
 # Workbench Sessions
 
 - **Status:** Session UI and pronunciation behavior in the workbench.
-- **Date:** 2026-12-05
+- **Date:** 2026-12-07
 
 ## Session UI
 
@@ -217,13 +217,18 @@ date: "2026-12-05"
   step, the interval the last review scheduled (`scheduled_interval_seconds`),
   type, memory state, and expected retrievability at due); its Grade reads
   **Future**. The rest show
-  No, Rep, Date@Time, Type, Grade, Post, Int, Dif, S, Ret, and Time. The Next row
+  No, Rep, Date@Time, Type, Grade, Post, Int, Dif, S, Ret, and Time. On
+  reviewed rows **Int** is the interval the previous review scheduled
+  (`previous_scheduled_interval_seconds`) — the interval the card was on when
+  the repetition happened; on **Next** it remains the last review's
+  `scheduled_interval_seconds`. The Next row
   stays pinned under the header, and about ten reviewed rows are visible before
   the table scrolls. Focus and Theater cover the shell, so their visible card
   owns Alt+H even if another control still holds focus. The backend adds cumulative reps/lapses,
-  postponements since the previous review, the review type, the stability and difficulty
-  written by that review, and the retrievability evaluated by `fsrs_core` just before the
-  answer. Nothing is written.
+  postponements since the previous review, the previous scheduled interval, the review type,
+  the stability and difficulty written by that review, and the retrievability evaluated by
+  `fsrs_core` just before the answer with the preset weights recorded on that review.
+  Nothing is written.
 - **Card actions:** a three-dot button sits in the card's bottom bar and opens a tabbed
   dialog — **Card**, **Note**, **Deck**, and **Media** — with a fixed tab strip and one
   scrolling panel (ADR 0104). **Card** carries flag, bury, reset, reschedule, suspend,

@@ -3,10 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   formatHistoryDateTime,
   formatHistoryDuration,
-  formatHistoryInterval,
+  formatHistoryIntervalSeconds,
   formatHistoryMemory,
   formatHistoryNextDateTime,
-  formatHistoryNextInterval,
   formatHistoryNo,
   formatHistoryRep,
   formatHistoryRetrievability,
@@ -100,9 +99,6 @@ describe("review history formatting", () => {
   });
 
   it("formats intervals, memory, retention, and review time", () => {
-    expect(formatHistoryInterval(0)).toBe("<1 day");
-    expect(formatHistoryInterval(1)).toBe("1 day");
-    expect(formatHistoryInterval(2)).toBe("2 days");
     expect(formatHistoryMemory(2.345)).toBe("2.35");
     expect(formatHistoryMemory(null)).toBe("—");
     expect(formatHistoryRetrievability(0.9322)).toBe("93.22%");
@@ -124,10 +120,14 @@ describe("review history formatting", () => {
     expect(formatHistoryNextDateTime("not a date", 0, false)).toBe("—");
   });
 
-  it("formats the Next wait in minutes, hours, or days", () => {
-    expect(formatHistoryNextInterval(null)).toBe("—");
-    expect(formatHistoryNextInterval(600)).toBe("10m");
-    expect(formatHistoryNextInterval(5_400)).toBe("1.5h");
-    expect(formatHistoryNextInterval(172_800)).toBe("2 days");
+  it("formats scheduled intervals in minutes, hours, or days", () => {
+    expect(formatHistoryIntervalSeconds(null)).toBe("—");
+    expect(formatHistoryIntervalSeconds(0)).toBe("1m");
+    expect(formatHistoryIntervalSeconds(600)).toBe("10m");
+    expect(formatHistoryIntervalSeconds(3_600)).toBe("1.0h");
+    expect(formatHistoryIntervalSeconds(5_400)).toBe("1.5h");
+    expect(formatHistoryIntervalSeconds(15_120)).toBe("4.2h");
+    expect(formatHistoryIntervalSeconds(86_400)).toBe("1 day");
+    expect(formatHistoryIntervalSeconds(172_800)).toBe("2 days");
   });
 });

@@ -9,7 +9,7 @@ import {
   PresentationOut,
   PreviewOut,
   PreviewOutcomeOut,
-  ReviewLogOut,
+  ReviewHistoryRowOut,
   ReviewStreamOut,
   SessionStateOut,
 } from "@fsrs-cards/api-client";
@@ -40,6 +40,7 @@ import { FloatingWindow } from "../../shell/FloatingWindow";
 import { HelpButton } from "../../shell/HelpButton";
 import { NumberInput } from "../../shell/NumberInput";
 import {
+  formatHistoryIntervalSeconds,
   resolveReviewHistoryOpenShortcut,
   reviewShortcutOwnsTarget,
 } from "../../shell/reviewHistory";
@@ -244,7 +245,7 @@ interface CardInfoData {
   item: ReviewCardView;
   note: NoteOut | null;
   preview: PreviewOut | null;
-  history: ReviewLogOut[];
+  history: ReviewHistoryRowOut[];
   flag: number;
   buriedUntil: string | null;
   suspended: boolean;
@@ -346,7 +347,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [selectedOptionIds, setSelectedOptionIds] = useState<string[]>([]);
   const [typedInput, setTypedInput] = useState("");
   const [typedInputs, setTypedInputs] = useState<Record<string, string>>({});
-  const [history, setHistory] = useState<ReviewLogOut[]>([]);
+  const [history, setHistory] = useState<ReviewHistoryRowOut[]>([]);
   // The graded card stays on screen until Next card; its queue update waits.
   const [pendingAdvance, setPendingAdvance] = useState<PendingAdvance | null>(null);
   const pendingAdvanceRef = useRef<PendingAdvance | null>(null);
@@ -2801,7 +2802,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           client.previewReview(gradedCardId).catch(() => null),
           client
             .getCardHistory(gradedCardId, 5)
-            .catch(() => [] as ReviewLogOut[]),
+            .catch(() => [] as ReviewHistoryRowOut[]),
         ]).then(([nextPreview, nextHistory]) => {
           if (
             pendingAdvanceRef.current === null ||
@@ -4220,7 +4221,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               <li key={log.log_id}>
                 <span>{RATING_LABELS[log.rating] ?? log.rating}</span>
                 <span>{new Date(log.review_time).toLocaleString()}</span>
-                <span>{log.scheduled_interval_days}d</span>
+                <span>
+                  {formatHistoryIntervalSeconds(
+                    log.previous_scheduled_interval_seconds,
+                  )}
+                </span>
               </li>
             ))}
           </ul>
@@ -4337,7 +4342,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
                     <li key={log.log_id}>
                       <span>{RATING_LABELS[log.rating] ?? log.rating}</span>
                       <span>{new Date(log.review_time).toLocaleString()}</span>
-                      <span>{log.scheduled_interval_days}d</span>
+                      <span>
+                        {formatHistoryIntervalSeconds(
+                          log.previous_scheduled_interval_seconds,
+                        )}
+                      </span>
                     </li>
                   ))}
                 </ul>

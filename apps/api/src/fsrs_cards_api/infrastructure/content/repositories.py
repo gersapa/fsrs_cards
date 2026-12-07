@@ -2804,6 +2804,25 @@ class SqlPresetOptimizationRepository:
             latest.setdefault(value.preset_id, value)
         return tuple(latest.values())
 
+    def list_for_preset(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+    ) -> Sequence[PresetOptimization]:
+        rows = self._session.execute(
+            select(preset_optimizations)
+            .where(
+                preset_optimizations.c.user_id == user_id,
+                preset_optimizations.c.preset_id == preset_id,
+            )
+            .order_by(
+                preset_optimizations.c.preset_version_after,
+                preset_optimizations.c.created_at,
+                preset_optimizations.c.optimization_id,
+            )
+        ).mappings()
+        return tuple(self._from_row(row) for row in rows)
+
     def review_stats(self, user_id: UserId, preset_id: UUID) -> tuple[int, int]:
         reviews, cards_seen = self._session.execute(
             select(

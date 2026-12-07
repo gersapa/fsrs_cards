@@ -588,6 +588,12 @@ class PresetOptimizationRepository(Protocol):
 
     def latest_for_user(self, user_id: UserId) -> Sequence[PresetOptimization]: ...
 
+    def list_for_preset(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+    ) -> Sequence[PresetOptimization]: ...
+
     def review_stats(
         self,
         user_id: UserId,
