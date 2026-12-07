@@ -65,6 +65,10 @@ def test_card_history_adds_cumulative_and_fsrs_facts(
     assert isinstance(newest["retrievability"], float)
     assert 0.0 <= newest["retrievability"] <= 1.0
     assert isinstance(newest["utc_offset_minutes"], int)
+    assert newest["effective_desired_retention"] == pytest.approx(0.9)
+    assert newest["retention_source"] == "preset"
+    assert oldest["effective_desired_retention"] == pytest.approx(0.9)
+    assert oldest["retention_source"] == "preset"
 
     # The first review has no prior stability, so no recall estimate exists,
     # and no earlier review scheduled an interval for it.
@@ -86,6 +90,32 @@ def test_card_history_adds_cumulative_and_fsrs_facts(
         limited[0]["previous_scheduled_interval_seconds"]
         == oldest["scheduled_interval_seconds"]
     )
+
+
+def test_card_history_keeps_each_reviews_desired_retention(
+    client: TestClient,
+) -> None:
+    note = _create_basic(client)
+    card_id = note["cards"][0]["card_id"]
+    _review(client, card_id, 3)
+
+    changed = client.put(
+        f"/v1/cards/{card_id}/retention",
+        json={"retention": 0.85},
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["source"] == "card"
+
+    _review(client, card_id, 3)
+
+    rows = client.get(f"/v1/cards/{card_id}/history").json()
+    newest, oldest = rows
+    # The setting is captured on each log: the second review uses the card
+    # override, while the first keeps the preset value it was graded under.
+    assert newest["effective_desired_retention"] == pytest.approx(0.85)
+    assert newest["retention_source"] == "card"
+    assert oldest["effective_desired_retention"] == pytest.approx(0.9)
+    assert oldest["retention_source"] == "preset"
 
 
 def test_history_after_reset_has_no_previous_interval(client: TestClient) -> None:

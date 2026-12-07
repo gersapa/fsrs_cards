@@ -8582,6 +8582,11 @@ export interface components {
             difficulty_after: number;
             /** Duration Ms */
             duration_ms: number | null;
+            /**
+             * Effective Desired Retention
+             * @description Desired retention in effect when the review was graded, stored on the log so later setting changes never rewrite history.
+             */
+            effective_desired_retention: number;
             /** Elapsed Engine Days */
             elapsed_engine_days: number;
             /** Elapsed Study Days */
@@ -8611,6 +8616,11 @@ export interface components {
             rating: number;
             /** Reps */
             reps: number;
+            /**
+             * Retention Source
+             * @description Where that retention came from: card, deck, or preset.
+             */
+            retention_source: string;
             /** Retrievability */
             retrievability: number | null;
             /**
@@ -8653,6 +8663,11 @@ export interface components {
             card_id: string;
             /** Duration Ms */
             duration_ms: number | null;
+            /**
+             * Effective Desired Retention
+             * @description Desired retention in effect when the review was graded, stored on the log so later setting changes never rewrite history.
+             */
+            effective_desired_retention: number;
             /** Elapsed Engine Days */
             elapsed_engine_days: number;
             /** Elapsed Study Days */
@@ -8671,6 +8686,11 @@ export interface components {
             preset_version: number;
             /** Rating */
             rating: number;
+            /**
+             * Retention Source
+             * @description Where that retention came from: card, deck, or preset.
+             */
+            retention_source: string;
             /**
              * Review Time
              * Format: date-time

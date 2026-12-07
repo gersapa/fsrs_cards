@@ -116,12 +116,13 @@ function wallClockParts(
   }
   const shifted = new Date(parsed + utcOffsetMinutes * 60_000);
   const year = shifted.getUTCFullYear();
-  const month = shifted.getUTCMonth() + 1;
-  const day = shifted.getUTCDate();
+  const month = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(shifted.getUTCDate()).padStart(2, "0");
   const hours = String(shifted.getUTCHours()).padStart(2, "0");
   const minutes = String(shifted.getUTCMinutes()).padStart(2, "0");
   const seconds = String(shifted.getUTCSeconds()).padStart(2, "0");
   return {
+    // Fixed-width yyyy.mm.dd keeps the separator and time aligned across rows.
     date: `${year}.${month}.${day}`,
     time: `${hours}:${minutes}:${seconds}`,
   };
@@ -129,14 +130,24 @@ function wallClockParts(
 
 /**
  * Render the review instant in the wall-clock offset stored with the log, so a
- * later timezone change does not rewrite history.
+ * later timezone change does not rewrite history. The date and time stay
+ * separate so the two-tone cell can mute the time.
  */
-export function formatHistoryDateTime(
+export interface HistoryDateTimeParts {
+  date: string;
+  time: string;
+  /** True when ``time`` is the "Future" placeholder, not a clock time. */
+  future: boolean;
+}
+
+export function historyDateTimeParts(
   reviewTime: string,
   utcOffsetMinutes: number,
-): string {
+): HistoryDateTimeParts | null {
   const parts = wallClockParts(reviewTime, utcOffsetMinutes);
-  return parts === null ? "—" : `${parts.date}/${parts.time}`;
+  return parts === null
+    ? null
+    : { date: parts.date, time: parts.time, future: false };
 }
 
 /**
@@ -144,16 +155,19 @@ export function formatHistoryDateTime(
  * Relearning) card has a meaningful clock time; a later review can happen any
  * time that day, so its time reads "Future".
  */
-export function formatHistoryNextDateTime(
+export function historyNextDateTimeParts(
   due: string,
   utcOffsetMinutes: number,
   showTime: boolean,
-): string {
+): HistoryDateTimeParts | null {
   const parts = wallClockParts(due, utcOffsetMinutes);
-  if (parts === null) {
-    return "—";
-  }
-  return `${parts.date}/${showTime ? parts.time : "Future"}`;
+  return parts === null
+    ? null
+    : {
+        date: parts.date,
+        time: showTime ? parts.time : "Future",
+        future: !showTime,
+      };
 }
 
 /**
@@ -203,3 +217,42 @@ export function formatHistoryMemory(value: number | null): string {
   }
   return value.toFixed(2);
 }
+
+export function formatHistoryRetention(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) {
+    return "—";
+  }
+  return `${Math.round(value * 100)}%`;
+}
+
+export function historyRetentionSourceLabel(
+  source: string | null | undefined,
+): string {
+  switch (source) {
+    case "card":
+      return "card override";
+    case "deck":
+      return "deck override";
+    case "preset":
+      return "preset default";
+    default:
+      return "unknown source";
+  }
+}
+
+export type HistoryRetentionScope = "next" | "review";
+
+export function historyRetentionTitle(
+  value: number | null,
+  source: string | null | undefined,
+  scope: HistoryRetentionScope,
+): string {
+  if (value === null || !Number.isFinite(value)) {
+    return "Desired retention is unavailable for this repetition.";
+  }
+  const origin = historyRetentionSourceLabel(source);
+  return scope === "next"
+    ? `Current desired retention (${origin}); it will govern the next review. Int came from the last review's setting.`
+    : `Desired retention in effect when this review was graded (${origin}). Its resulting interval appears on the newer row's Int.`;
+}
+

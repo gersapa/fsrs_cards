@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type {
+  CardRetentionOut,
   NextReviewOut,
   ReviewHistoryRowOut,
 } from "@fsrs-cards/api-client";
@@ -7,16 +8,19 @@ import type {
 import { HelpButton } from "./HelpButton";
 import { useServices } from "./PanelServicesContext";
 import {
-  formatHistoryDateTime,
   formatHistoryDuration,
   formatHistoryIntervalSeconds,
   formatHistoryMemory,
-  formatHistoryNextDateTime,
   formatHistoryNo,
   formatHistoryRep,
+  formatHistoryRetention,
   formatHistoryRetrievability,
+  historyDateTimeParts,
   historyGradeLabel,
+  historyNextDateTimeParts,
+  historyRetentionTitle,
 } from "./reviewHistory";
+import type { HistoryDateTimeParts } from "./reviewHistory";
 import { isCloseShortcutEvent } from "./saveShortcut";
 import { useFocusTrap } from "./useFocusTrap";
 import styles from "./ReviewHistoryDialog.module.css";
@@ -29,6 +33,24 @@ export interface ReviewHistoryDialogProps {
 }
 
 const HISTORY_LIMIT = 200;
+
+/**
+ * One date/time cell: the date stays primary and the time recedes, so the two
+ * values separate without a punctuation glyph. A placeholder time is accented.
+ */
+function HistoryDateCell({ value }: { value: HistoryDateTimeParts | null }) {
+  if (value === null) {
+    return <>—</>;
+  }
+  return (
+    <span className={styles.dateTime}>
+      <span className={styles.datePart}>{value.date}</span>
+      <span className={value.future ? styles.timeFuture : styles.timePart}>
+        {value.time}
+      </span>
+    </span>
+  );
+}
 
 /**
  * Read-only repetition history for one card. Every opener (Review, Browse,
@@ -44,6 +66,7 @@ export function ReviewHistoryDialog({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const [rows, setRows] = useState<ReviewHistoryRowOut[]>([]);
   const [next, setNext] = useState<NextReviewOut | null>(null);
+  const [retention, setRetention] = useState<CardRetentionOut | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   useFocusTrap(dialogRef, onClose);
@@ -55,11 +78,13 @@ export function ReviewHistoryDialog({
     Promise.all([
       client.getCardHistory(cardId, HISTORY_LIMIT),
       client.getNextReview(cardId),
+      client.getCardRetention(cardId).catch(() => null),
     ])
-      .then(([history, upcoming]) => {
+      .then(([history, upcoming, currentRetention]) => {
         if (!cancelled) {
           setRows(history);
           setNext(upcoming);
+          setRetention(currentRetention);
         }
       })
       .catch((caught: unknown) => {
@@ -116,7 +141,7 @@ export function ReviewHistoryDialog({
           <div className={styles.headerActions}>
             <HelpButton
               topic="review"
-              hint="Every repetition for this card, including the rating, the interval it came from, and the FSRS memory state it produced."
+              hint="Every repetition for this card, including the desired retention it was graded under, the rating, the interval it came from, and the FSRS memory state it produced."
               subject="Review history"
             />
             <button
@@ -151,6 +176,12 @@ export function ReviewHistoryDialog({
                   <th scope="col">Rep</th>
                   <th scope="col">Date@Time</th>
                   <th scope="col">Type</th>
+                  <th
+                    scope="col"
+                    title="Desired retention in effect for this repetition — a setting, not retrievability (Ret)."
+                  >
+                    DR
+                  </th>
                   <th scope="col">Grade</th>
                   <th scope="col">Post</th>
                   <th
@@ -161,7 +192,12 @@ export function ReviewHistoryDialog({
                   </th>
                   <th scope="col">Dif</th>
                   <th scope="col">S</th>
-                  <th scope="col">Ret</th>
+                  <th
+                    scope="col"
+                    title="Retrievability: estimated probability of recall just before the answer."
+                  >
+                    Ret
+                  </th>
                   <th scope="col">Time</th>
                 </tr>
               </thead>
@@ -173,15 +209,27 @@ export function ReviewHistoryDialog({
                       {formatHistoryRep(next.reps, next.lapses)}
                     </td>
                     <td className={styles.date}>
-                      {formatHistoryNextDateTime(
-                        next.due,
-                        next.utc_offset_minutes ??
-                          -new Date().getTimezoneOffset(),
-                        next.review_type === "Learning" ||
-                          next.review_type === "Relearning",
-                      )}
+                      <HistoryDateCell
+                        value={historyNextDateTimeParts(
+                          next.due,
+                          next.utc_offset_minutes ??
+                            -new Date().getTimezoneOffset(),
+                          next.review_type === "Learning" ||
+                            next.review_type === "Relearning",
+                        )}
+                      />
                     </td>
                     <td>{next.review_type}</td>
+                    <td
+                      className={styles.number}
+                      title={historyRetentionTitle(
+                        retention?.retention ?? null,
+                        retention?.source,
+                        "next",
+                      )}
+                    >
+                      {formatHistoryRetention(retention?.retention ?? null)}
+                    </td>
                     <td className={styles.future}>Future</td>
                     <td className={styles.number}>{next.postponements}</td>
                     <td>
@@ -210,12 +258,24 @@ export function ReviewHistoryDialog({
                       {formatHistoryRep(row.reps, row.lapses)}
                     </td>
                     <td className={styles.date}>
-                      {formatHistoryDateTime(
-                        row.review_time,
-                        row.utc_offset_minutes,
-                      )}
+                      <HistoryDateCell
+                        value={historyDateTimeParts(
+                          row.review_time,
+                          row.utc_offset_minutes,
+                        )}
+                      />
                     </td>
                     <td>{row.review_type}</td>
+                    <td
+                      className={styles.number}
+                      title={historyRetentionTitle(
+                        row.effective_desired_retention,
+                        row.retention_source,
+                        "review",
+                      )}
+                    >
+                      {formatHistoryRetention(row.effective_desired_retention)}
+                    </td>
                     <td className={`${styles.grade} ${gradeClass(row.rating)}`}>
                       {historyGradeLabel(row.rating)}
                     </td>

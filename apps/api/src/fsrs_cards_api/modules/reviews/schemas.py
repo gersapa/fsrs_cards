@@ -110,6 +110,15 @@ class ReviewLogOut(BaseModel):
     duration_ms: int | None
     elapsed_study_days: int
     elapsed_engine_days: int
+    effective_desired_retention: float = Field(
+        description=(
+            "Desired retention in effect when the review was graded, stored on "
+            "the log so later setting changes never rewrite history."
+        ),
+    )
+    retention_source: str = Field(
+        description="Where that retention came from: card, deck, or preset.",
+    )
 
 
 class ReviewHistoryRowOut(ReviewLogOut):
@@ -296,6 +305,8 @@ def review_log_out(log: ReviewLog) -> ReviewLogOut:
         duration_ms=log.duration_ms,
         elapsed_study_days=log.elapsed_study_days,
         elapsed_engine_days=log.elapsed_engine_days,
+        effective_desired_retention=float(log.effective_desired_retention),
+        retention_source=log.retention_source.value,
     )
 
 

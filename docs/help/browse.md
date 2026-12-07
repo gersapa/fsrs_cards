@@ -351,7 +351,7 @@ tags beyond any previous display limit.
 ## Columns, sorting, and selection
 
 The table starts with the scheduling columns you need most: **Sort Field**, **Decks**,
-**Importance** (label and value), **RI** (desired retention), **Due** (next repetition), **Int**
+**Importance** (label and value), **DR** (desired retention), **Due** (next repetition), **Int**
 (interval), **NR** (last repetition), **1R** (first repetition), **Rep**, **Rev**,
 **Lap**, **Pos** (postponed), **Ret** (retrievability), **Dif**, and **Sta**. Hover a
 short header to see its full name and description. Every other column is available from
@@ -427,7 +427,7 @@ relative offset.
 nearest label for a note average — with each card's tier, value, and source in the hover
 title. Right-click any header and choose **Importance.labels** (the default) or
 **Importance.values** under Importance display. The choice is remembered in this browser
-profile, and the column keeps the label-mode width in both modes. **RI** shows the
+profile, and the column keeps the label-mode width in both modes. **DR** shows the
 effective desired
 retention (card, then deck, then preset). **Int** is the days from the last repetition to
 the current due date, so a reschedule changes it. **NR** and **1R** are study days. **Rev**

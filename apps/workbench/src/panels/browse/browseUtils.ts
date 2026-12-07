@@ -209,7 +209,7 @@ export const BROWSE_COLUMNS: readonly BrowseColumn[] = [
   },
   {
     id: "retention",
-    heading: "RI",
+    heading: "DR",
     label: "Desired Retention",
     description: "Effective desired retention (card, deck, then preset).",
     defaultVisible: true,

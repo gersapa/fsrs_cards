@@ -13640,6 +13640,11 @@
             ],
             "title": "Duration Ms"
           },
+          "effective_desired_retention": {
+            "description": "Desired retention in effect when the review was graded, stored on the log so later setting changes never rewrite history.",
+            "title": "Effective Desired Retention",
+            "type": "number"
+          },
           "elapsed_engine_days": {
             "title": "Elapsed Engine Days",
             "type": "integer"
@@ -13689,6 +13694,11 @@
           "reps": {
             "title": "Reps",
             "type": "integer"
+          },
+          "retention_source": {
+            "description": "Where that retention came from: card, deck, or preset.",
+            "title": "Retention Source",
+            "type": "string"
           },
           "retrievability": {
             "anyOf": [
@@ -13784,6 +13794,8 @@
           "duration_ms",
           "elapsed_study_days",
           "elapsed_engine_days",
+          "effective_desired_retention",
+          "retention_source",
           "reps",
           "lapses",
           "postponements",
@@ -13815,6 +13827,11 @@
             ],
             "title": "Duration Ms"
           },
+          "effective_desired_retention": {
+            "description": "Desired retention in effect when the review was graded, stored on the log so later setting changes never rewrite history.",
+            "title": "Effective Desired Retention",
+            "type": "number"
+          },
           "elapsed_engine_days": {
             "title": "Elapsed Engine Days",
             "type": "integer"
@@ -13840,6 +13857,11 @@
           "rating": {
             "title": "Rating",
             "type": "integer"
+          },
+          "retention_source": {
+            "description": "Where that retention came from: card, deck, or preset.",
+            "title": "Retention Source",
+            "type": "string"
           },
           "review_time": {
             "format": "date-time",
@@ -13911,7 +13933,9 @@
           "scheduled_interval_seconds",
           "duration_ms",
           "elapsed_study_days",
-          "elapsed_engine_days"
+          "elapsed_engine_days",
+          "effective_desired_retention",
+          "retention_source"
         ],
         "title": "ReviewLogOut",
         "type": "object"

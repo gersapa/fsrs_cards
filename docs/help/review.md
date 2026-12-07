@@ -191,7 +191,9 @@ The first row, **Next**, describes the repetition the card is waiting on. Its
 reviews), **Date@Time** is the due date with **Future** in place of the clock
 time for New and Review cards — a Learning or Relearning card shows its real
 due time because that step is minutes or hours away — **Type** is the state the
-repetition will start in, **Post** counts postponements since the last review,
+repetition will start in, **DR** is the card's current desired retention (the
+setting the next review will use, resolved from the card, deck, or preset; hover
+to see which one), **Post** counts postponements since the last review,
 **Int** is the interval the last review scheduled for this repetition (a
 sub-day step reads in minutes or hours; a reschedule changes **Date@Time**,
 not **Int**),
@@ -202,14 +204,21 @@ happened. Below it, the reviewed repetitions are newest first and show: **No**
 (the one-based repetition number, with `(f)` after a failed review), **Rep**
 (the repetition counter and accumulated lapses as `reps:lapses`), **Date@Time**
 in the timezone stored with that review, **Type** (Learning, Review, or
-Relearning), **Grade**, **Post** (postponements since the previous review),
+Relearning), **DR** (the desired retention stored with that review, with its
+source on hover; a later setting change never rewrites past rows), **Grade**, **Post**
+(postponements since the previous review),
 **Int** (the interval the previous review scheduled — the interval the card
 was on when this repetition happened; a sub-day step reads in minutes or
 hours), **Dif** and **S** (the FSRS difficulty and
 stability written by that review), **Ret** (the estimated retrievability just
 before the answer), and **Time** (the recorded answer duration). About ten
 reviewed rows are visible; older history scrolls beneath the pinned **Next**
-row. The dialog is read-only and issues no writes.
+row. The dialog is read-only and issues no writes. Dates use the fixed-width
+`yyyy.mm.dd` form; the time follows in a lighter tone, separated by a gap rather than
+a punctuation mark, and a `Future` placeholder takes the accent. **DR** is a setting
+(desired retention); **Ret** is the computed retrievability, so they answer
+different questions: one is the target you chose, the other is the estimated
+chance you would recall the card.
 
 A dash is real absence, not a loading failure: **Time** is empty on **Next**
 because that repetition has not happened, **Ret** is empty for a card's very

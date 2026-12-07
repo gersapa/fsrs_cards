@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  formatHistoryDateTime,
   formatHistoryDuration,
   formatHistoryIntervalSeconds,
   formatHistoryMemory,
-  formatHistoryNextDateTime,
   formatHistoryNo,
   formatHistoryRep,
+  formatHistoryRetention,
   formatHistoryRetrievability,
+  historyDateTimeParts,
   historyGradeLabel,
+  historyNextDateTimeParts,
+  historyRetentionSourceLabel,
+  historyRetentionTitle,
   resolveReviewHistoryOpenShortcut,
   reviewShortcutOwnsTarget,
 } from "../src/shell/reviewHistory";
@@ -92,10 +95,18 @@ describe("review history formatting", () => {
 
   it("renders the stored wall clock rather than the current timezone", () => {
     // 2026-12-04T10:15:45Z at +14:00 is the next day at 00:15:45.
-    expect(formatHistoryDateTime("2026-12-04T10:15:45Z", 840)).toBe(
-      "2026.12.5/00:15:45",
-    );
-    expect(formatHistoryDateTime("not a date", 0)).toBe("—");
+    expect(historyDateTimeParts("2026-12-04T10:15:45Z", 840)).toEqual({
+      date: "2026.12.05",
+      time: "00:15:45",
+      future: false,
+    });
+    // Single-digit months and days keep the same eight-digit date width.
+    expect(historyDateTimeParts("2026-01-02T03:04:05Z", 0)).toEqual({
+      date: "2026.01.02",
+      time: "03:04:05",
+      future: false,
+    });
+    expect(historyDateTimeParts("not a date", 0)).toBeNull();
   });
 
   it("formats intervals, memory, retention, and review time", () => {
@@ -110,14 +121,37 @@ describe("review history formatting", () => {
     expect(historyGradeLabel(4)).toBe("Easy");
   });
 
+  it("formats desired retention and names where the setting came from", () => {
+    expect(formatHistoryRetention(0.9)).toBe("90%");
+    expect(formatHistoryRetention(0.855)).toBe("86%");
+    expect(formatHistoryRetention(null)).toBe("—");
+    expect(formatHistoryRetention(Number.NaN)).toBe("—");
+    expect(historyRetentionSourceLabel("card")).toBe("card override");
+    expect(historyRetentionSourceLabel("deck")).toBe("deck override");
+    expect(historyRetentionSourceLabel("preset")).toBe("preset default");
+    expect(historyRetentionSourceLabel("other")).toBe("unknown source");
+    expect(historyRetentionSourceLabel(null)).toBe("unknown source");
+    expect(historyRetentionTitle(0.9, "card", "next")).toContain(
+      "Current desired retention",
+    );
+    expect(historyRetentionTitle(0.9, "preset", "review")).toContain(
+      "when this review was graded",
+    );
+    expect(historyRetentionTitle(null, null, "next")).toContain("unavailable");
+  });
+
   it("renders the Next due date with Future unless the step is short-term", () => {
-    expect(
-      formatHistoryNextDateTime("2026-11-15T02:00:00Z", 0, false),
-    ).toBe("2026.11.15/Future");
-    expect(
-      formatHistoryNextDateTime("2026-11-15T02:00:00Z", 0, true),
-    ).toBe("2026.11.15/02:00:00");
-    expect(formatHistoryNextDateTime("not a date", 0, false)).toBe("—");
+    expect(historyNextDateTimeParts("2026-11-15T02:00:00Z", 0, false)).toEqual({
+      date: "2026.11.15",
+      time: "Future",
+      future: true,
+    });
+    expect(historyNextDateTimeParts("2026-11-15T02:00:00Z", 0, true)).toEqual({
+      date: "2026.11.15",
+      time: "02:00:00",
+      future: false,
+    });
+    expect(historyNextDateTimeParts("not a date", 0, false)).toBeNull();
   });
 
   it("formats scheduled intervals in minutes, hours, or days", () => {

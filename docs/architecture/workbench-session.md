@@ -216,8 +216,11 @@ date: "2026-12-07"
   lapses, due date with **Future** as its time unless the card is in a learning
   step, the interval the last review scheduled (`scheduled_interval_seconds`),
   type, memory state, and expected retrievability at due); its Grade reads
-  **Future**. The rest show
-  No, Rep, Date@Time, Type, Grade, Post, Int, Dif, S, Ret, and Time. On
+  **Future**. Its **DR** is the card's current desired retention, while a reviewed
+  row's **DR** is the value stored with that review. The rest show
+  No, Rep, Date@Time, Type, DR, Grade, Post, Int, Dif, S, Ret, and Time. **Date@Time**
+  renders the date in fixed-width `yyyy.mm.dd` and the time in a lighter tone, separated
+  by a gap rather than a punctuation mark; a **Future** placeholder keeps the accent. On
   reviewed rows **Int** is the interval the previous review scheduled
   (`previous_scheduled_interval_seconds`) — the interval the card was on when
   the repetition happened; on **Next** it remains the last review's

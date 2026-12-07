@@ -9,6 +9,16 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
 
+- **2026-12-07 — Review history shows desired retention.** A new **DR** column before
+  **Grade** shows the desired retention stored with each review, so an interval jump caused
+  by changing the setting is visible; the **Next** row shows the card's current effective
+  retention. Dates use the fixed-width `yyyy.mm.dd` form so the times align; the date stays
+  primary, the time is muted, and a `Future` placeholder keeps the accent, with a gap instead
+  of a separator. Browse's **RI** heading becomes **DR**, and **Ret** stays retrievability. The
+  history contract gains `effective_desired_retention` and `retention_source`; the OpenAPI
+  snapshot and generated client are regenerated. No database or migration change. Record:
+  [2026-12-07-review-history-desired-retention](slices/2026-12-07-review-history-desired-retention.md).
+
 - **2026-12-07 — Common time zones in Settings.** The study calendar's
   free-text IANA field becomes a grouped select of common zones; a new profile
   adopts the device time zone at boot (UTC remains the seed and fallback), and

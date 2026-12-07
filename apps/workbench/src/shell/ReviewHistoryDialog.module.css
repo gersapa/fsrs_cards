@@ -153,6 +153,25 @@
   color: var(--text-secondary);
 }
 
+.dateTime {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.38em;
+}
+
+.datePart {
+  color: var(--text-primary);
+}
+
+.timePart {
+  color: var(--text-muted);
+}
+
+.timeFuture {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
 .grade {
   font-weight: 600;
 }

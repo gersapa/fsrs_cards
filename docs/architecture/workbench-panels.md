@@ -258,7 +258,7 @@ date: "2026-12-05"
   Rows
   carry a flag, suspended, or marked accent in that precedence. The table uses
   Anki-style short headers with the full name and description in the tooltip and
-  accessible name: Sort Field, Decks, p, RI, Due, Int, NR, 1R, Rep, Rev, Lap, Pos,
+  accessible name: Sort Field, Decks, p, DR, Due, Int, NR, 1R, Rep, Rev, Lap, Pos,
   Ret, Dif, ED, Sta, Back, Card, Type, Note, Note GUID, Card ID, State, Tags, Flag,
   Added, Edited, and Time. **Note GUID** is the note's stable identity, shared by every
   card generated from it; **Card ID** is the row's own `card_id`. Both are display-only
