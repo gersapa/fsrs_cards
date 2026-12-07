@@ -99,6 +99,8 @@
   --scrim: rgb(0 0 0 / 45%);
   --scrim-strong: rgb(0 0 0 / 72%);
   --z-command-palette: 100;
+  /* Footer menus portal above panes but below the command palette. */
+  --z-popover: 96;
   /* Review Focus/Theater sit above the shell but below the palette and dialogs. */
   --z-review-scrim: 90;
   --z-review-surface: 95;

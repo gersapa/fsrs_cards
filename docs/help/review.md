@@ -105,8 +105,11 @@ and after a rating, **Show answer** on the front, and the four ratings on the
 answer side. The rating row is centered and capped at four buttons of about
 120px each and 45px tall; **Next card** and **Show answer** match the row's
 width and height, so the action never jumps between the summary, front, and
-back. The rating labels and intervals are centered. The flag and card-actions
-controls sit beside it.
+back. The rating labels and intervals are centered. Three tools sit beside it:
+the **flag**, the **Card properties** sliders, and the **⋯** **Card actions**
+menu, in that order. **Card properties** opens importance, retention, note type,
+card type, and deck for the card; a note type or deck change asks first because
+it may take the card out of this review, then applies immediately.
 
 The rating hues use the style chosen under **Settings → Appearance → Grading
 buttons** — **Tinted fill**, **Soft wash** (default), or **Tinted outline**. The
@@ -148,12 +151,20 @@ The `‹` and `›` buttons in the card footer, beside the timer, or the **Left*
 and returns to the card you are currently reviewing. The oldest card stops there. The
 trail appears once at least one card has been graded.
 
-A past card is read-only. It opens on its answer side and shows the rating it
-received, with its own **Side** control (**Front** / **Back**); the active side is
-filled with the accent color. **Space** or **Enter** flips the side while a button or
-text field does not have focus. You cannot rate, bury, edit, or otherwise act on a
-past card, so comparing does not add a review, change scheduling, or affect the FSRS
-evaluation. **Escape** returns to the current card.
+A past card opens on its answer side and shows the rating it received, with its
+own **Side** control (**Front** / **Back**); the active side is filled with the
+accent color. **Space** or **Enter** flips the side while a button or text field
+does not have focus. You cannot rate it, so comparing never adds a review,
+changes scheduling, or affects the FSRS evaluation. **Escape** returns to the
+current card.
+
+The card tools stay available on a past card and target that stored card, not
+the one you are reviewing: the flag, **Card properties** (importance, retention,
+note type, card type, deck), and **Card actions** menu. They behave exactly as
+they do on the current card, including the confirmation before a note type or
+deck change applies; **Undo grade** is disabled. Changes apply immediately, and a
+note type or deck change returns you to the current card because the queue
+reloads.
 
 Time spent comparing is not counted in the current card's answer time, and the
 question and answer auto-advance timers wait until you return. The trail covers only
@@ -237,7 +248,8 @@ The **⋯** button beside the card opens **Card actions** with four tabs:
 
 Deleting a card deletes only that card; deleting the last card also deletes the
 note. Deleting a note moves it to the Recycle Bin. **Reschedule** is disabled for
-new cards because the new-card limit introduces them.
+new cards because the new-card limit introduces them. While comparing a past
+card, the menu targets that card and **Undo grade** is disabled.
 
 **Alt+B** buries the current card without opening the menu; it does the same as
 **Bury card** and advances the queue. It works on the question side, the answer

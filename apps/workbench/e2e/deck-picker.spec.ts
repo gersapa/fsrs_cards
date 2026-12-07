@@ -60,7 +60,7 @@ test("the editor's deck picker creates a deck and reopens with it selected", asy
 
   const name = `EditorPicker-${Date.now()}`;
   await notes.getByRole("button", { name: "Card properties" }).click();
-  await notes.getByRole("menuitem", { name: /^Deck/ }).click();
+  await page.getByRole("menuitem", { name: /^Deck/ }).click();
   const picker = notes.getByRole("dialog", { name: "Choose deck" });
   await expect(picker).toBeVisible();
 
@@ -79,9 +79,9 @@ test("the editor's deck picker creates a deck and reopens with it selected", asy
   await picker.getByRole("button", { name: "Choose" }).click();
   await expect(picker).toHaveCount(0);
   // Choosing a deck returns to Card properties on the Deck row.
-  await expect(notes.getByRole("menu", { name: "Card properties" })).toBeVisible();
+  await expect(page.getByRole("menu", { name: "Card properties" })).toBeVisible();
   await expect(
-    notes.getByRole("menuitem", { name: /^Deck/ }),
+    page.getByRole("menuitem", { name: /^Deck/ }),
   ).toBeFocused();
   const decks = (await (await request.get("/v1/decks")).json()) as Array<{
     deck_id: string;

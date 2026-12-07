@@ -1,0 +1,16 @@
+.popover {
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 4px;
+  color: var(--text-primary);
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-overlay);
+}
+
+/* Portaled menus sit above panes but below the command palette. */
+.popoverFloating {
+  z-index: var(--z-popover);
+}

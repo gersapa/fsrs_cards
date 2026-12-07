@@ -572,10 +572,13 @@ the table (border drag changes its width); **Dock bottom** returns it below (bor
 changes its height). The selected row's note loads automatically; **New** starts a fresh
 note, and **Open** picks another. Opening the pane from a row selects that row's card, not
 just its note: the **Card type** control and the flag button start on the card you clicked.
-Changing **Card type** moves the flag target to the newly previewed card. The flag button
-in the editor's top action bar single-clicks on/off (the last color you chose, Red the
+Changing **Card type** moves the flag target to the newly previewed card. The editor's
+footer carries the flag, the **Card properties** sliders, and the **⋮** **Card actions**
+menu. The flag single-clicks on/off (the last color you chose, Red the
 first time) and opens its six-color palette plus No flag on a double-click, ArrowDown, or
-right-click. A new note or an unsaved card shows the button disabled. The formatting tools hide behind the grab bar above the
+right-click. A new note or an unsaved card shows the flag disabled. Card actions offers
+bury/unbury, suspend/unsuspend, reset to new, card info, review history, the two copy
+actions, and delete note for the previewed card. The formatting tools hide behind the grab bar above the
 first field until you hover or focus it. To return after hiding, click the always-visible
 **pane toggle icon** in the browser's top search row (next to Columns) — it works even with
 no row selected — or choose a row and use **Edit** in the selection bar.

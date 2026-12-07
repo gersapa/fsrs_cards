@@ -24,14 +24,17 @@ The Notes panel is a create/edit window, not a library list.
   message and leaves the note's current type selected. Warning text lists values with no
   matching position before you confirm. Type and Deck are available in both new and edit
   modes.
-- **Flag button (top action bar):** shows the flag of the card currently selected by the
+- **Footer card controls:** three icons sit beside the retention/importance status. The
+  **flag** shows the flag of the card currently selected by the
   **Card type** control. Click it once to toggle: an unflagged card takes the last color
   you chose (Red the first time), and a flagged card is cleared. Double-click it, press
   ArrowDown while it is focused, or right-click it to open the Red, Orange, Green, Blue,
   Yellow, White, and No flag palette; Escape closes it. Changing **Card type** moves the
   flag target to that card. A new note, or a card that has not been saved yet, shows the
-  button disabled with a save-first hint. Flagging a card does not change the note's
-  content or mark the editor dirty.
+  control disabled with a save-first hint. Flagging a card does not change the note's
+  content or mark the editor dirty. The **sliders** icon opens **Card properties** and the
+  **⋮** icon opens **Card actions** (both described under Bottom actions). The same trio
+  is in the Browser's embedded editor and its floating editor window.
 - **Preview (left):** the selected generated card with **Front** and **Back** tabs. Front
   is selected whenever a card is opened; the face you choose stays while you edit and
   save, and opening another card (New, a different note, Card type, or Note type) starts
@@ -65,7 +68,7 @@ The Notes panel is a create/edit window, not a library list.
   note cannot be saved it reports what is missing (for example choose a deck, or mark a
   correct Multiple Choice answer). On its left, read-only blue
   status text shows the current retention (Inherit, a percentage, or Mixed) and importance
-  label. The **⋯** button beside it is **Card properties**, one keyboard-navigable menu:
+  label. The **sliders** button beside it is **Card properties**, one keyboard-navigable menu:
   it opens with no item focused; the first Down selects the current importance tier (the
   profile default when the note has none), and the first Up selects Deck. After that,
   Up/Down move between sections (wrapping from Importance to Deck), Left/Right stay inside
@@ -84,6 +87,15 @@ The Notes panel is a create/edit window, not a library list.
   the Cards… window; the preview choice applies immediately and is not saved. The menu
   warns when sibling cards override the note (“N of M cards override this note”).
   Retention, importance, note type, and deck are draft changes applied by **Save**.
+  The **⋮** button opens **Card actions** on the card the preview shows, starting with its
+  first entry: **Bury card**/**Unbury card**, **Suspend card**/**Unsuspend card**, **Reset
+  card to new**, **Card info…**, **Review history** (also Alt+H), **Copy note GUID**,
+  **Copy card ID**, and **Delete note…**. Up/Down move through the entries and Escape closes
+  the menu and returns focus to the button. Bury, suspend, and reset apply immediately and
+  report in the notice above the editor; reset and delete ask for a second click on the
+  same entry. Card info is read-only, and copying writes to the clipboard without changing
+  the note. None of these actions marks the note dirty; deleting removes the note and its
+  cards just like the top bar's delete.
   Open… opens a searchable window. Preview sits at the end of the tags row and opens the
   review-style card window.
 - **Editor (right):** the note-type fields (each starts one line tall and grows with its

@@ -78,7 +78,7 @@ export function ReviewHistoryFooter({
           >
             ›
           </button>
-          {peeking ? <span className={styles.readonlyChip}>read only</span> : null}
+          {peeking ? <span className={styles.readonlyChip}>past card</span> : null}
         </div>
       ) : null}
       {timer}
@@ -95,8 +95,8 @@ export interface ReviewPeekBannerProps {
 }
 
 /**
- * Marks the surface as a read-only earlier card and gives it its own
- * Front/Back control, independent of the live card's face.
+ * Marks the surface as an earlier card and gives it its own Front/Back
+ * control, independent of the live card's face.
  */
 export function ReviewPeekBanner({
   position,
@@ -110,7 +110,7 @@ export function ReviewPeekBanner({
       <span className={styles.peekLabel} role="status" aria-live="polite">
         Past card {position} of {total}
         {ratingLabel ? ` · rated ${ratingLabel}` : ""} ·{" "}
-        {side === "front" ? "question side" : "answer side"} · read only
+        {side === "front" ? "question side" : "answer side"} · past card
       </span>
       <span className={styles.sideLabel}>Side</span>
       <div className={styles.segmented} role="group" aria-label="Past card side">

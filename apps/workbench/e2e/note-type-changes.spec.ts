@@ -119,7 +119,7 @@ test("changing to a type with a different field count warns first", async ({
 
   // The same warning opened from Card properties returns to its Note type row.
   const properties = notes.getByRole("button", { name: "Card properties" });
-  const propertiesMenu = notes.getByRole("menu", { name: "Card properties" });
+  const propertiesMenu = page.getByRole("menu", { name: "Card properties" });
   await properties.click();
   await propertiesMenu.getByRole("menuitem", { name: /^Note type/ }).click();
   await picker

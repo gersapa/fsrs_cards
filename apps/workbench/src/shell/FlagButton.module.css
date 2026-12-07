@@ -32,6 +32,20 @@
   opacity: 0.55;
 }
 
+.flagGlyph {
+  display: inline-flex;
+  color: var(--text-muted);
+  flex: 0 0 auto;
+}
+
+.flagGlyph[data-flag="1"] { color: var(--flag-1); }
+.flagGlyph[data-flag="2"] { color: var(--flag-2); }
+.flagGlyph[data-flag="3"] { color: var(--flag-3); }
+.flagGlyph[data-flag="4"] { color: var(--flag-4); }
+.flagGlyph[data-flag="5"] { color: var(--flag-5); }
+.flagGlyph[data-flag="6"] { color: var(--flag-6); }
+.flagGlyph[data-flag="7"] { color: var(--flag-7); }
+
 .dot {
   display: inline-block;
   width: 12px;

@@ -59,7 +59,8 @@ test("the notes editor previews fields and edits card options", async ({ page })
   await expect(notes.getByRole("button", { name: "Save" })).toBeVisible();
 
   const properties = notes.getByRole("button", { name: "Card properties" });
-  const propertiesMenu = notes.getByRole("menu", { name: "Card properties" });
+  // The menu is portaled so a pane cannot clip it.
+  const propertiesMenu = page.getByRole("menu", { name: "Card properties" });
   // With no note tier, the first Down lands on the resolved default (c).
   await properties.click();
   await expect(properties).toBeFocused();

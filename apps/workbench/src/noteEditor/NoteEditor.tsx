@@ -128,12 +128,12 @@ import { NewDeckDialog } from "../shell/NewDeckDialog";
 import {
   CardPropertiesMenu,
   type CardPropertiesRow,
-} from "./CardPropertiesMenu";
+} from "../shell/CardPropertiesMenu";
+import { CardActionsMenu } from "./CardActionsMenu";
+import { CardInfoDialog } from "./CardInfoDialog";
 import { CardTypeDialog } from "./CardTypeDialog";
-import {
-  ManageNoteTypesDialog,
-  NoteTypePickerDialog,
-} from "./NoteTypeDialogs";
+import { ManageNoteTypesDialog } from "./NoteTypeDialogs";
+import { NoteTypePickerDialog } from "../shell/NoteTypePickerDialog";
 import { MediaPickerDialog } from "./MediaPickerDialog";
 import { previewWindowBoxPreference } from "./previewWindowPreferences";
 import {
@@ -156,7 +156,7 @@ import {
 import styles from "./NoteEditor.module.css";
 
 type Mode = "new" | "edit";
-type MenuId = "properties" | "notes" | null;
+type MenuId = "properties" | "actions" | "notes" | null;
 
 interface FieldSelection {
   field: string;
@@ -350,7 +350,13 @@ export function NoteEditor({
   const [mode, setMode] = useState<Mode>("new");
   const [selectedNote, setSelectedNote] = useState<NoteOut | null>(null);
   const [cardFlags, setCardFlags] = useState<Record<string, number>>({});
+  const [cardSuspensions, setCardSuspensions] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [cardBurials, setCardBurials] = useState<Record<string, boolean>>({});
   const [flagBusy, setFlagBusy] = useState(false);
+  const [cardActionBusy, setCardActionBusy] = useState(false);
+  const [cardInfoOpen, setCardInfoOpen] = useState(false);
   const [typeKey, setTypeKey] = useState("basic");
   const [deckId, setDeckId] = useState(initialDeckId);
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -415,6 +421,7 @@ export function NoteEditor({
   );
   const [cardTypeOpen, setCardTypeOpen] = useState(false);
   const propertiesTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const actionsTriggerRef = useRef<HTMLButtonElement | null>(null);
   /** Row to focus when Card properties reopens after a picker or dialog. */
   const [propertiesFocusRow, setPropertiesFocusRow] =
     useState<CardPropertiesRow | null>(null);
@@ -625,6 +632,12 @@ export function NoteEditor({
   const activeFlag = activeSavedCardId
     ? cardFlags[activeSavedCardId] ?? 0
     : 0;
+  const activeSuspended = activeSavedCardId
+    ? cardSuspensions[activeSavedCardId] ?? false
+    : false;
+  const activeBuried = activeSavedCardId
+    ? cardBurials[activeSavedCardId] ?? false
+    : false;
   const preview = useMemo(() => {
     const deck = deckById.get(deckId);
     return renderPreview(selectedType, activeCard, fields, options, {
@@ -891,11 +904,23 @@ export function NoteEditor({
     [replaceFields, resetFieldHistory],
   );
 
-  const refreshCardFlags = useCallback(
+  /** Read flags, suspension, and burial for every card in the loaded note. */
+  const refreshCardState = useCallback(
     async (cardsToRead: readonly CardOut[]) => {
       const version = ++flagRequestRef.current;
       const results = await Promise.allSettled(
-        cardsToRead.map((card) => client.getCardFlag(card.card_id)),
+        cardsToRead.map(async (card) => {
+          const [flag, suspension, burial] = await Promise.all([
+            client.getCardFlag(card.card_id),
+            client.getCardSuspension(card.card_id),
+            client.getCardBurial(card.card_id),
+          ]);
+          return {
+            flag: flag.flag,
+            suspended: suspension.suspended,
+            buried: burial.buried,
+          };
+        }),
       );
       if (version !== flagRequestRef.current) {
         return;
@@ -911,6 +936,28 @@ export function NoteEditor({
         });
         return next;
       });
+      setCardSuspensions((current) => {
+        const next: Record<string, boolean> = {};
+        cardsToRead.forEach((card, index) => {
+          const result = results[index];
+          next[card.card_id] =
+            result?.status === "fulfilled"
+              ? result.value.suspended
+              : current[card.card_id] ?? false;
+        });
+        return next;
+      });
+      setCardBurials((current) => {
+        const next: Record<string, boolean> = {};
+        cardsToRead.forEach((card, index) => {
+          const result = results[index];
+          next[card.card_id] =
+            result?.status === "fulfilled"
+              ? result.value.buried
+              : current[card.card_id] ?? false;
+        });
+        return next;
+      });
     },
     [client],
   );
@@ -919,10 +966,12 @@ export function NoteEditor({
     if (!selectedNote) {
       flagRequestRef.current += 1;
       setCardFlags({});
+      setCardSuspensions({});
+      setCardBurials({});
       return;
     }
-    void refreshCardFlags(selectedNote.cards);
-  }, [refreshCardFlags, selectedNote]);
+    void refreshCardState(selectedNote.cards);
+  }, [refreshCardState, selectedNote]);
 
   const startEdit = useCallback((note: NoteOut) => {
     typeDraftsRef.current = {};
@@ -1078,9 +1127,9 @@ export function NoteEditor({
       return;
     }
     return events.on("cards.changed", () => {
-      void refreshCardFlags(selectedNote.cards);
+      void refreshCardState(selectedNote.cards);
     });
-  }, [events, refreshCardFlags, selectedNote]);
+  }, [events, refreshCardState, selectedNote]);
 
   // A Browser row can name the saved card to open. Apply that once per
   // (note, card) pair so a later Card type change is not overridden.
@@ -1130,6 +1179,7 @@ export function NoteEditor({
       // note…) must not be torn down by the click that lands inside it.
       if (
         !target?.closest(`.${styles.chipWrap}`) &&
+        !target?.closest("[data-editor-popover]") &&
         !target?.closest(`.${styles.dialogBackdrop}`)
       ) {
         setOpenMenu(null);
@@ -1701,6 +1751,11 @@ export function NoteEditor({
       dismissConfirmClose();
       return true;
     }
+    if (cardInfoOpen) {
+      setCardInfoOpen(false);
+      actionsTriggerRef.current?.focus();
+      return true;
+    }
     if (cardTypeOpen) {
       closeCardTypeDialog();
       return true;
@@ -1718,10 +1773,14 @@ export function NoteEditor({
       return true;
     }
     if (openMenu !== null) {
+      const trigger =
+        openMenu === "properties"
+          ? propertiesTriggerRef
+          : openMenu === "actions"
+            ? actionsTriggerRef
+            : null;
       setOpenMenu(null);
-      if (openMenu === "properties") {
-        propertiesTriggerRef.current?.focus();
-      }
+      trigger?.current?.focus();
       return true;
     }
     return false;
@@ -1774,6 +1833,7 @@ export function NoteEditor({
     typePickerOpen ||
     pendingTypeChange !== null ||
     confirmClose ||
+    cardInfoOpen ||
     cardTypeOpen ||
     deckPickerOpen ||
     newDeckOpen ||
@@ -1831,6 +1891,7 @@ export function NoteEditor({
     typePickerOpen,
     pendingTypeChange,
     confirmClose,
+    cardInfoOpen,
     cardTypeOpen,
     deckPickerOpen,
     newDeckOpen,
@@ -2023,12 +2084,9 @@ export function NoteEditor({
     return () => doc.removeEventListener("keydown", onKeyDown, true);
   }, [active, ready]);
 
-  async function removeNote() {
+  /** Delete the loaded note and every card generated from it. */
+  async function deleteNoteConfirmed() {
     if (!selectedNote) {
-      return;
-    }
-    if (!confirmDelete) {
-      setConfirmDelete(true);
       return;
     }
     setBusy(true);
@@ -2046,6 +2104,17 @@ export function NoteEditor({
     } finally {
       setBusy(false);
     }
+  }
+
+  function removeNote() {
+    if (!selectedNote) {
+      return;
+    }
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    void deleteNoteConfirmed();
   }
 
   async function removeCard(cardDefinitionId: string) {
@@ -2100,6 +2169,116 @@ export function NoteEditor({
     } finally {
       setFlagBusy(false);
     }
+  }
+
+  function closeCardActions() {
+    setOpenMenu(null);
+    actionsTriggerRef.current?.focus();
+  }
+
+  async function setActiveCardSuspended(next: boolean) {
+    const cardId = activeSavedCardId;
+    if (!cardId || cardActionBusy) {
+      return;
+    }
+    setCardActionBusy(true);
+    setError(null);
+    try {
+      if (next) {
+        await client.suspendCard(cardId);
+      } else {
+        await client.unsuspendCard(cardId);
+      }
+      setCardSuspensions((current) => ({ ...current, [cardId]: next }));
+      setNotice(next ? "Card suspended." : "Card unsuspended.");
+      events.emit("cards.changed", {});
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not change the suspension.",
+      );
+    } finally {
+      setCardActionBusy(false);
+    }
+  }
+
+  async function setActiveCardBuried(next: boolean) {
+    const cardId = activeSavedCardId;
+    if (!cardId || cardActionBusy) {
+      return;
+    }
+    setCardActionBusy(true);
+    setError(null);
+    try {
+      if (next) {
+        await client.buryCard(cardId);
+      } else {
+        await client.unburyCard(cardId);
+      }
+      setCardBurials((current) => ({ ...current, [cardId]: next }));
+      setNotice(next ? "Card buried." : "Card unburied.");
+      events.emit("cards.changed", {});
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not change the burial.",
+      );
+    } finally {
+      setCardActionBusy(false);
+    }
+  }
+
+  async function resetActiveCard() {
+    const cardId = activeSavedCardId;
+    const note = selectedNote;
+    if (!cardId || cardActionBusy) {
+      return;
+    }
+    setCardActionBusy(true);
+    setError(null);
+    try {
+      await client.resetCard(cardId);
+      if (note) {
+        try {
+          setSelectedNote(await client.getNote(note.note_id));
+        } catch {
+          // The card facts are stale, but the reset itself succeeded.
+        }
+      }
+      setNotice("Card reset to new.");
+      events.emit("cards.changed", {});
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not reset the card.");
+    } finally {
+      setCardActionBusy(false);
+    }
+  }
+
+  async function copyIdentifier(value: string, label: string) {
+    try {
+      await ownerWindowOf(bodyRef.current).navigator.clipboard.writeText(value);
+      setError(null);
+      setNotice(`${label} copied.`);
+    } catch {
+      setError(`Could not copy the ${label.toLowerCase()}.`);
+    }
+  }
+
+  /**
+   * The card's stored importance, with the tier that supplied it. The draft
+   * note tier in the properties menu may not be saved yet, so it is not used
+   * here.
+   */
+  function storedImportanceText(card: CardOut): string {
+    const entry = labels.find((label) => label.tier === card.importance_tier);
+    const name = entry
+      ? `${entry.label} (${entry.value.toFixed(1)})`
+      : card.importance_tier.toUpperCase();
+    const source =
+      card.importance_source === "card"
+        ? "this card"
+        : card.importance_source === "note"
+          ? "note"
+          : "profile default";
+    return `${name} · ${source}`;
   }
 
   function exportNote(format: ExportFormat) {
@@ -3209,21 +3388,6 @@ export function NoteEditor({
         ) : null}
 
         <div className={styles.topActions}>
-          <span className={styles.topDivider} aria-hidden="true" />
-          <FlagButton
-            value={activeFlag}
-            onChange={(value) => void setActiveCardFlag(value)}
-            disabled={!activeSavedCardId}
-            busy={busy || flagBusy}
-            disabledReason={
-              !activeSavedCardId
-                ? selectedNote
-                  ? "Save the note before flagging this card."
-                  : "Save the note before flagging its cards."
-                : undefined
-            }
-            placement="below"
-          />
           {browserControls ? (
             <>
               <button
@@ -3348,7 +3512,7 @@ export function NoteEditor({
         </p>
       ) : null}
       {notice ? (
-        <p className={styles.hint} data-testid="note-export-notice">
+        <p className={styles.hint} data-testid="note-notice">
           {notice}
         </p>
       ) : null}
@@ -4288,6 +4452,21 @@ export function NoteEditor({
                   {choiceError}
                 </span>
               ) : null}
+              <span className={styles.footerTrio}>
+              <FlagButton
+                value={activeFlag}
+                onChange={(value) => void setActiveCardFlag(value)}
+                disabled={!activeSavedCardId}
+                busy={busy || flagBusy}
+                disabledReason={
+                  !activeSavedCardId
+                    ? selectedNote
+                      ? "Save the note before flagging this card."
+                      : "Save the note before flagging its cards."
+                    : undefined
+                }
+                placement="above"
+              />
               <CardPropertiesMenu
                 open={openMenu === "properties"}
                 triggerRef={propertiesTriggerRef}
@@ -4330,6 +4509,55 @@ export function NoteEditor({
                   setCardTypeOpen(true);
                 }}
               />
+              <CardActionsMenu
+                open={openMenu === "actions"}
+                triggerRef={actionsTriggerRef}
+                busy={busy || cardActionBusy}
+                cardId={activeSavedCardId}
+                noteGuid={selectedNote?.guid ?? null}
+                suspended={activeSuspended}
+                buried={activeBuried}
+                disabledReason={
+                  !activeSavedCardId
+                    ? selectedNote
+                      ? "Save the note before acting on this card."
+                      : "Save the note before acting on its cards."
+                    : undefined
+                }
+                onToggle={() =>
+                  setOpenMenu((current) =>
+                    current === "actions" ? null : "actions",
+                  )
+                }
+                onClose={closeCardActions}
+                onBury={() => void setActiveCardBuried(true)}
+                onUnbury={() => void setActiveCardBuried(false)}
+                onSuspend={() => void setActiveCardSuspended(true)}
+                onUnsuspend={() => void setActiveCardSuspended(false)}
+                onReset={() => void resetActiveCard()}
+                onCardInfo={() => setCardInfoOpen(true)}
+                onReviewHistory={() => {
+                  if (!activeSavedCardId) {
+                    return;
+                  }
+                  events.emit("reviewHistory.openRequested", {
+                    cardId: activeSavedCardId,
+                    cardLabel: selectedNote ? previewText(selectedNote) : null,
+                  });
+                }}
+                onCopyNoteGuid={() => {
+                  if (selectedNote) {
+                    void copyIdentifier(selectedNote.guid, "Note GUID");
+                  }
+                }}
+                onCopyCardId={() => {
+                  if (activeSavedCardId) {
+                    void copyIdentifier(activeSavedCardId, "Card ID");
+                  }
+                }}
+                onDeleteNote={() => void deleteNoteConfirmed()}
+              />
+              </span>
               <span className={styles.actionsSpacer} aria-hidden="true" />
               <div className={styles.chipWrap}>
                 <button
@@ -4856,6 +5084,25 @@ export function NoteEditor({
           onConfirm={confirmDeck}
           onNewDeck={() => openNewDeck(true)}
           onClose={closeDeckPicker}
+        />
+      ) : null}
+
+      {cardInfoOpen && activeSavedCard && selectedNote ? (
+        <CardInfoDialog
+          card={activeSavedCard}
+          noteTypeName={selectedType?.name ?? selectedNote.note_type}
+          cardTypeLabel={cardTypeLabel}
+          deckLabel={deckLabel}
+          importanceText={storedImportanceText(activeSavedCard)}
+          flag={activeFlag}
+          suspended={activeSuspended}
+          buried={activeBuried}
+          noteGuid={selectedNote.guid}
+          onCopy={(value, label) => void copyIdentifier(value, label)}
+          onClose={() => {
+            setCardInfoOpen(false);
+            actionsTriggerRef.current?.focus();
+          }}
         />
       ) : null}
 

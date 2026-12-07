@@ -75,7 +75,7 @@ test.afterEach(async ({ request }) => {
   await endAllSessions(request);
 });
 
-test("a past card is read-only, flips sides, and returns to the live card", async ({
+test("a past card stays ungradeable, flips sides, and returns to the live card", async ({
   page,
   request,
 }) => {
@@ -111,13 +111,17 @@ test("a past card is read-only, flips sides, and returns to the live card", asyn
   const peekCard = review.getByTestId("review-peek-card");
   await expect(peek).toBeVisible();
   await expect(peek).toContainText("Past card 1 of 1");
-  await expect(peek).toContainText("read only");
+  await expect(peek).toContainText("past card");
   await expect(review.getByTestId("review-peek-return")).toBeVisible();
   await expect(review.getByRole("button", { name: /Good/ })).toHaveCount(0);
   await expect(review.getByRole("button", { name: "Show answer" })).toHaveCount(0);
+  // The trio targets the stored card; only ratings stay locked.
   await expect(
     review.getByRole("button", { name: "Card actions", exact: true }),
-  ).toHaveCount(0);
+  ).toBeVisible();
+  await expect(
+    review.getByRole("button", { name: "Card properties", exact: true }),
+  ).toBeVisible();
   await expect(
     review.getByRole("button", { name: "Stats", exact: true }),
   ).toHaveCount(0);
@@ -134,7 +138,8 @@ test("a past card is read-only, flips sides, and returns to the live card", asyn
   );
   await expect(peekCard.getByText(shown!)).toBeVisible();
 
-  // No write path is reachable from the read-only surface.
+  // Ratings and shortcuts stay locked on the past card; writes go through its
+  // own tools, which target the stored card.
   const before = await historyLength(request, shownId);
   await page.keyboard.press("1");
   await page.keyboard.press("Alt+B");
@@ -156,6 +161,97 @@ test("a past card is read-only, flips sides, and returns to the live card", asyn
   await page.keyboard.press("Escape");
   await expect(peek).toHaveCount(0);
   await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
+});
+
+test("a past card offers card properties and actions without touching the live card", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `Peek tools deck ${suffix}`);
+  const first = `Peek tools A ${suffix}`;
+  const second = `Peek tools B ${suffix}`;
+  const firstId = await createCard(request, deckId, first);
+  const secondId = await createCard(request, deckId, second);
+  await startSession(request, deckId);
+  const [shown, live] = await sessionOrder(request, {
+    [firstId]: first,
+    [secondId]: second,
+  });
+  const shownId = shown === first ? firstId : secondId;
+  const liveId = shown === first ? secondId : firstId;
+
+  await page.goto("/");
+  await setReviewPause(page, true);
+  const review = await openReview(page);
+  await expect(review.getByText(shown!)).toBeVisible();
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("button", { name: /Good/ }).click();
+  await expect(review.getByTestId("review-next")).toBeVisible();
+  await review.getByTestId("review-next").click();
+  await expect(review.getByText(live!)).toBeVisible();
+
+  await settleReviewFrame(page);
+  await page.keyboard.press("ArrowLeft");
+  await expect(review.getByTestId("review-peek")).toBeVisible();
+
+  // Importance writes the stored card, not the live one.
+  await review
+    .getByRole("button", { name: "Card properties", exact: true })
+    .click();
+  const properties = page.getByTestId("card-properties-menu");
+  await expect(properties).toBeVisible();
+  await properties.getByRole("menuitemradio", { name: /^A — / }).click();
+  await expect
+    .poll(async () => {
+      const response = await request.get(`/v1/cards/${shownId}/importance`);
+      return ((await response.json()) as { tier: string }).tier;
+    })
+    .toBe("a");
+  await expect(
+    review.getByTestId("review-peek-card").getByText(/Importance: Vital/),
+  ).toBeVisible();
+
+  // Retention writes the same card and reads back on the next open.
+  await review
+    .getByRole("button", { name: "Card properties", exact: true })
+    .click();
+  await expect(properties).toBeVisible();
+  await properties.getByRole("menuitemradio", { name: "85%", exact: true }).click();
+  await expect
+    .poll(async () => {
+      const response = await request.get(`/v1/cards/${shownId}/retention`);
+      return ((await response.json()) as { source: string; retention: number })
+        .retention;
+    })
+    .toBe(0.85);
+
+  // The past card's actions menu buries it and leaves the live card alone.
+  await review
+    .getByRole("button", { name: "Card actions", exact: true })
+    .click();
+  const menu = review.getByRole("dialog", { name: "Card actions" });
+  await expect(menu).toBeVisible();
+  await expect(
+    menu.getByRole("button", { name: /^Undo/ }),
+  ).toBeDisabled();
+  await menu.getByRole("button", { name: "Bury card", exact: true }).click();
+  await expect
+    .poll(async () => {
+      const response = await request.get(`/v1/cards/${shownId}/burial`);
+      return ((await response.json()) as { buried: boolean }).buried;
+    })
+    .toBe(true);
+  await expect(review.getByTestId("review-peek")).toBeVisible();
+  const liveBurial = await request.get(`/v1/cards/${liveId}/burial`);
+  expect(((await liveBurial.json()) as { buried: boolean }).buried).toBe(false);
+
+  // Returning to live keeps the live card unrevealed and gradable.
+  await page.keyboard.press("Escape");
+  await expect(review.getByTestId("review-peek")).toHaveCount(0);
+  await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
+  await expect(review.getByText(live!)).toBeVisible();
 });
 
 test("ArrowLeft walks older graded cards and ArrowRight returns to live", async ({

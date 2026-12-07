@@ -225,10 +225,27 @@ export function FlagButton({
         }}
       >
         <span
-          className={`${styles.dot} ${value === 0 ? styles.dotEmpty : ""}`}
+          className={styles.flagGlyph}
           data-flag={dotFlag}
           aria-hidden="true"
-        />
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16">
+            <path
+              d="M4 14.25V2"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+            <path
+              d="M4.9 2.6h6.6L10 5l1.5 2.4H4.9z"
+              fill={value > 0 ? "currentColor" : "none"}
+              stroke="currentColor"
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
       </button>
 
       {open ? (

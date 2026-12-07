@@ -23,7 +23,7 @@ export interface EscapeContext {
 }
 
 /**
- * What Escape does in the current view. A read-only past card goes back to the
+ * What Escape does in the current view. A past card goes back to the
  * current card first. The question side goes back to the pre-flight summary;
  * the answer side cancels the repetition and returns to the question side; the
  * graded pause leaves the written grade alone and goes back to the summary.

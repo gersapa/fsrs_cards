@@ -4,8 +4,9 @@
  * Ordinary review is often sessionless, and a graded card is removed from the
  * local queue immediately. The server keeps no content snapshot for a stream,
  * so the only faithful source for a past card is what the panel already
- * rendered. These entries are read-only snapshots: nothing here writes a
- * review, a log, or a scheduling field.
+ * rendered. These entries are snapshots the comparison never rates: showing a
+ * past card writes no review or log, though its card tools still edit the
+ * stored card.
  */
 
 import type { PresentationOut } from "@fsrs-cards/api-client";

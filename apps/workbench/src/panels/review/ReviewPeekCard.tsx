@@ -116,7 +116,7 @@ export function ReviewPeekCard({
       tabIndex={-1}
       aria-label={`Past card ${position} of ${total}${
         ratingLabel ? `, rated ${ratingLabel}` : ""
-      }, ${side} side, read only`}
+      }, ${side} side, past card`}
     >
       <style>{cardCss}</style>
       <div className={styles.cardBody}>

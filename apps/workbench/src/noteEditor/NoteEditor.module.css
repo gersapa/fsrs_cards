@@ -305,159 +305,10 @@
   white-space: nowrap;
 }
 
-.menuChevron {
-  flex: 0 0 auto;
-  font-size: 13px;
-  line-height: 1;
-  color: var(--text-muted);
-}
-
 .divider {
   height: 1px;
   margin: 4px 2px;
   background: var(--border);
-}
-
-.importanceRow {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  padding: 2px;
-}
-
-.importanceBox {
-  position: relative;
-  height: 42px;
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: 0.02em;
-  color: var(--text-primary);
-  cursor: pointer;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-
-.importanceBox:hover {
-  border-color: var(--focus);
-}
-
-.importanceBox[aria-checked="true"] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--focus);
-}
-
-.importanceBox[aria-checked="true"]::after {
-  content: "✓";
-  position: absolute;
-  top: 2px;
-  right: 5px;
-  font-size: 9px;
-  color: var(--accent-text);
-}
-
-.importanceBox:disabled {
-  color: var(--text-muted);
-  cursor: default;
-}
-
-.importanceBox:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-}
-
-.weightLegend {
-  margin: 6px 6px 2px;
-  font-size: 10px;
-  line-height: 1.55;
-  color: var(--text-muted);
-}
-
-.legendPart {
-  white-space: nowrap;
-}
-
-.legendPart b {
-  font-weight: 650;
-  color: var(--text-secondary);
-}
-
-.legendWeight {
-  margin-left: 2px;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  color: var(--text-secondary);
-}
-
-.legendCurrent b,
-.legendCurrent .legendWeight {
-  color: var(--accent-text);
-}
-
-.legendDot {
-  margin: 0 3px;
-}
-
-.legendNote {
-  display: block;
-  margin-top: 1px;
-}
-
-.propertiesHint {
-  margin: 2px 6px 0;
-  font-size: 10px;
-  line-height: 1.45;
-  color: var(--text-muted);
-}
-
-.retentionRow {
-  display: flex;
-  gap: 3px;
-  padding: 2px;
-}
-
-.retentionBox {
-  flex: 1 1 0;
-  padding: 6px 2px;
-  font-size: 11px;
-  color: var(--text-primary);
-  text-align: center;
-  cursor: pointer;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-
-.retentionBox:hover {
-  border-color: var(--focus);
-}
-
-.retentionBox[aria-checked="true"] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--focus);
-}
-
-.retentionBox:disabled {
-  color: var(--text-muted);
-  cursor: default;
-}
-
-.retentionBox:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-}
-
-.inheritBox {
-  flex: 1.45 1 0;
-}
-
-.propertiesMenu {
-  min-width: 240px;
-  max-width: min(340px, 92vw);
-  max-height: min(520px, calc(100vh - 96px));
-  overflow-y: auto;
 }
 
 .notePicker {
@@ -2200,6 +2051,132 @@
   min-width: 0;
 }
 
+/* The footer icon trio: flag, card properties, card actions. */
+.footerTrio {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  align-items: center;
+}
+
+.footerIcon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+}
+
+.footerIcon:hover,
+.footerIcon:focus-visible,
+.footerIcon[aria-expanded="true"] {
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  outline: none;
+}
+
+.footerIcon:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* The Card actions menu hugs the right edge so its items stay on screen. */
+.actionsMenu {
+  right: 0;
+  left: auto;
+  min-width: 230px;
+}
+
+.menuItemDanger {
+  color: var(--danger);
+}
+
+.menuItemDanger:hover {
+  background: var(--surface-3);
+}
+
+.menuConfirm {
+  padding: 4px 8px 2px;
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--danger);
+}
+
+/* Narrower dialog for the read-only card facts. */
+.cardInfoDialog {
+  width: min(460px, 100%);
+}
+
+.cardInfoGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+
+.cardInfoRow {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  gap: 12px;
+  padding: 4px 2px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.cardInfoRow:last-child {
+  border-bottom: none;
+}
+
+.cardInfoRow dt {
+  color: var(--text-muted);
+}
+
+.cardInfoRow dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cardInfoIdentifier {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.cardInfoIdentifierValue {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardInfoCopy {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  font-size: 10px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.cardInfoCopy:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
 .moreButton {
   flex: 0 0 auto;
   width: 30px;
@@ -2257,15 +2234,6 @@
   align-items: center;
   height: 32px;
   padding: 0 12px;
-}
-
-.menuHeading {
-  margin: 4px 8px 2px;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-  text-transform: uppercase;
 }
 
 .actionsSpacer {

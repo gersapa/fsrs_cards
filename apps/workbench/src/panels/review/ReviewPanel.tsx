@@ -4,6 +4,7 @@ import {
   type DeckOut,
   type ImportanceLabelOut,
   NoteOut,
+  type NoteTypeOut,
   OverviewStatsOut,
   PresetOptionsOut,
   PresentationOut,
@@ -14,6 +15,7 @@ import {
   SessionStateOut,
 } from "@fsrs-cards/api-client";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -35,9 +37,17 @@ import {
 import { scopedCss } from "../../noteTypes/scopedCss";
 import { htmlToText } from "../../noteTypes/templateLanguage";
 import { useServices } from "../../shell/PanelServicesContext";
+import {
+  CardPropertiesMenu,
+  type CardPropertiesRow,
+} from "../../shell/CardPropertiesMenu";
 import { ContextMenu } from "../../shell/ContextMenu";
+import { DeckPickerDialog } from "../../shell/DeckPickerDialog";
+import { DialogFrame } from "../../shell/DialogFrame";
 import { FloatingWindow } from "../../shell/FloatingWindow";
 import { HelpButton } from "../../shell/HelpButton";
+import { NewDeckDialog } from "../../shell/NewDeckDialog";
+import { NoteTypePickerDialog } from "../../shell/NoteTypePickerDialog";
 import { NumberInput } from "../../shell/NumberInput";
 import {
   formatHistoryIntervalSeconds,
@@ -237,7 +247,7 @@ const RATING_LABELS: Record<number, string> = {
   3: "Good",
   4: "Easy",
 };
-/** A past card is read-only: buttons keep Space/Enter for their own action. */
+/** A past card cannot be rated: buttons keep Space/Enter for their own action. */
 const PEEK_FLIP_KEEPS_KEY =
   "input, textarea, select, audio, video, [contenteditable='true'], [role='dialog'], [role='menu'], button";
 
@@ -407,6 +417,58 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [cardRetention, setCardRetention] = useState<CardRetentionOut | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [cardInfo, setCardInfo] = useState<CardInfoData | null>(null);
+  const [propertiesOpen, setPropertiesOpen] = useState(false);
+  const propertiesTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const propertiesOverlayOpenRef = useRef(false);
+  const [propertiesFocusRow, setPropertiesFocusRow] =
+    useState<CardPropertiesRow | null>(null);
+  const [propertiesReturnRow, setPropertiesReturnRow] =
+    useState<CardPropertiesRow | null>(null);
+  const [propertiesLoading, setPropertiesLoading] = useState(false);
+  const [noteTypes, setNoteTypes] = useState<NoteTypeOut[] | null>(null);
+  const [noteTypePickerTarget, setNoteTypePickerTarget] = useState<{
+    noteId: string;
+    selectedKey: string;
+  } | null>(null);
+  const [deckPickerTarget, setDeckPickerTarget] = useState<{
+    noteId: string;
+    currentDeckId: string | null;
+  } | null>(null);
+  const [deckPickerOpen, setDeckPickerOpen] = useState(false);
+  const [deckPickerInitialId, setDeckPickerInitialId] = useState<string | null>(
+    null,
+  );
+  const [newDeckOpen, setNewDeckOpen] = useState(false);
+  const [newDeckOrigin, setNewDeckOrigin] = useState<"deck-picker" | null>(null);
+  const [propertiesOrigin, setPropertiesOrigin] = useState<"live" | "peek">(
+    "live",
+  );
+  const [pendingTypeChange, setPendingTypeChange] = useState<{
+    key: string;
+    name: string;
+    noteId: string;
+  } | null>(null);
+  const [pendingDeckChange, setPendingDeckChange] = useState<{
+    deckId: string;
+    label: string;
+    noteId: string;
+  } | null>(null);
+  const [changeBusy, setChangeBusy] = useState(false);
+  const [changeNotice, setChangeNotice] = useState<string | null>(null);
+  const [peekState, setPeekState] = useState<{
+    note: NoteOut | null;
+    flag: number;
+    buried: boolean;
+    suspended: boolean;
+    importance: CardImportanceOut | null;
+    retention: CardRetentionOut | null;
+  } | null>(null);
+  const [peekStateLoading, setPeekStateLoading] = useState(false);
+  const [peekActionBusy, setPeekActionBusy] = useState(false);
+  const [peekPropertiesOpen, setPeekPropertiesOpen] = useState(false);
+  const peekPropertiesTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [peekPropertiesFocusRow, setPeekPropertiesFocusRow] =
+    useState<CardPropertiesRow | null>(null);
   // The Deck tab's floating options window pauses the reviewer; closing it
   // restarts the current repetition.
   const [deckOptionsOpen, setDeckOptionsOpen] = useState(false);
@@ -456,8 +518,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [workload, setWorkload] = useState<OverviewStatsOut | null>(null);
   const [workloadLoading, setWorkloadLoading] = useState(false);
 
-  // Review history peek: snapshots of cards graded in this run. It is read-only
-  // and never touches a review log, the scheduler, or the live card's surface.
+  // Review history peek: snapshots of cards graded in this run. Comparing never
+  // writes a review log or touches the live card's surface; the card tools can
+  // still edit the stored card.
   // The trail lives outside the pane so the Notes editor round trip, which
   // remounts this pane, does not clear it.
   const [historyTrail, setHistoryTrail] = useState<ReviewHistoryEntry[]>(() =>
@@ -476,6 +539,51 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const peeking = peekIndex !== null && historyTrail[peekIndex] !== undefined;
   const peekEntry =
     peeking && peekIndex !== null ? historyTrail[peekIndex] ?? null : null;
+  const peekCardId = peekEntry?.card.cardId ?? null;
+  const peekNoteId = peekEntry?.card.content.note_id ?? null;
+
+  // The trail keeps only the rendered snapshot, so the controls on a past card
+  // load its stored flag, suspension, burial, importance, retention, and note.
+  useEffect(() => {
+    if (!peekCardId) {
+      setPeekState(null);
+      return;
+    }
+    let cancelled = false;
+    setPeekStateLoading(true);
+    setPeekPropertiesOpen(false);
+    void Promise.all([
+      peekNoteId
+        ? client.getNote(peekNoteId).catch(() => null)
+        : Promise.resolve(null),
+      client.getCardFlag(peekCardId).catch(() => ({ flag: 0 })),
+      client.getCardBurial(peekCardId).catch(() => ({ buried: false })),
+      client.getCardSuspension(peekCardId).catch(() => ({ suspended: false })),
+      client.getCardImportance(peekCardId).catch(() => null),
+      client.getCardRetention(peekCardId).catch(() => null),
+    ]).then(
+      ([noteResult, flagResult, burialResult, suspensionResult, importance, retention]) => {
+        if (cancelled) {
+          return;
+        }
+        setPeekState({
+          note: noteResult,
+          flag: flagResult.flag,
+          buried: burialResult.buried,
+          suspended: suspensionResult.suspended,
+          importance,
+          retention,
+        });
+      },
+    ).finally(() => {
+      if (!cancelled) {
+        setPeekStateLoading(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [client, peekCardId, peekNoteId]);
 
   function commitTrail(next: ReviewHistoryEntry[]) {
     historyTrailRef.current = next;
@@ -1018,6 +1126,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }, [state]);
   const cardId = item?.cardId ?? null;
   const noteId = item?.content.note_id ?? null;
+  const propertiesOverlayOpen =
+    propertiesOpen ||
+    peekPropertiesOpen ||
+    noteTypePickerTarget !== null ||
+    deckPickerOpen ||
+    newDeckOpen ||
+    pendingTypeChange !== null ||
+    pendingDeckChange !== null;
   const isMultipleChoice = item?.content.kind === "multiple_choice";
   const occlusion = occlusionViewFromContent(item?.content.occlusion);
   const isImageOcclusion = occlusion !== null;
@@ -1189,9 +1305,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         : null;
   const shownKeyRef = useRef<string | null>(null);
 
+  // A change notice describes the card that was on screen when it was made.
+  useEffect(() => {
+    setChangeNotice(null);
+  }, [displayKey]);
+
   nextCardEnabledRef.current = nextCardEnabled;
   displayKeyRef.current = displayKey;
   itemRef.current = item;
+  propertiesOverlayOpenRef.current = propertiesOverlayOpen;
   summaryOpenRef.current = summaryOpen;
   revealedRef.current = revealed;
   pendingAdvanceRef.current = pendingAdvance;
@@ -1529,7 +1651,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       ) {
         return;
       }
-      if (event.defaultPrevented || deckOptionsOpen || cardInfo || rescheduleCard) {
+      if (
+        event.defaultPrevented ||
+        deckOptionsOpen ||
+        cardInfo ||
+        rescheduleCard ||
+        propertiesOverlayOpenRef.current
+      ) {
         return;
       }
       const currentRoot = reviewRootRef.current;
@@ -1590,7 +1718,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }
       event.preventDefault();
       if (action === "exit-peek") {
-        // A read-only past card is the innermost Escape layer.
+        // A past card is the innermost Escape layer.
         exitPeekRef.current();
         return;
       }
@@ -2001,6 +2129,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       deckOptionsOpen ||
       cardInfo ||
       rescheduleCard ||
+      propertiesOverlayOpenRef.current ||
       busy ||
       actionBusy
     ) {
@@ -2090,6 +2219,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       deckOptionsOpen ||
       cardInfo ||
       rescheduleCard ||
+      propertiesOverlayOpenRef.current ||
       busy ||
       actionBusy
     ) {
@@ -2175,6 +2305,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         deckOptionsOpen ||
         cardInfo ||
         rescheduleCard ||
+        propertiesOverlayOpenRef.current ||
         peekIndexRef.current !== null ||
         !cardId
       ) {
@@ -2338,6 +2469,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         deckOptionsOpen ||
         cardInfo ||
         rescheduleCard ||
+        propertiesOverlayOpenRef.current ||
         peekIndexRef.current !== null ||
         !noteId
       ) {
@@ -3196,14 +3328,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     });
   }
 
-  async function openReschedule() {
-    if (!cardId) {
+  async function openRescheduleFor(targetCardId: string | null) {
+    if (!targetCardId) {
       return;
     }
     try {
-      const context = await client.getCardRescheduleContext(cardId);
+      const context = await client.getCardRescheduleContext(targetCardId);
       setRescheduleCard({
-        cardId,
+        cardId: targetCardId,
         state: context.state,
         dueDay: context.due_day,
         daysUntilDue: context.days_until_due,
@@ -3248,6 +3380,531 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       const updated = await client.setCardRetention(cardId, { retention: value });
       setCardRetention(updated);
     });
+  }
+
+  function leavePropertiesFor(
+    row: CardPropertiesRow,
+    origin: "live" | "peek",
+  ) {
+    setPropertiesOrigin(origin);
+    setPropertiesReturnRow(row);
+    setPropertiesOpen(false);
+    setPeekPropertiesOpen(false);
+  }
+
+  function restoreProperties() {
+    const row = propertiesReturnRow;
+    if (row === null) {
+      return;
+    }
+    setPropertiesReturnRow(null);
+    if (propertiesOrigin === "peek") {
+      setPeekPropertiesOpen(true);
+      setPeekPropertiesFocusRow(row);
+    } else {
+      setPropertiesOpen(true);
+      setPropertiesFocusRow(row);
+    }
+  }
+
+  async function ensurePropertiesData(): Promise<boolean> {
+    if (noteTypes !== null && decks.length > 0) {
+      return true;
+    }
+    setPropertiesLoading(true);
+    try {
+      const [types, deckList] = await Promise.all([
+        noteTypes === null ? client.listNoteTypes() : Promise.resolve(noteTypes),
+        decks.length === 0 ? client.listDecks() : Promise.resolve(decks),
+      ]);
+      setNoteTypes(types);
+      setDecks(deckList);
+      return true;
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not load the note types and decks.",
+      );
+      return false;
+    } finally {
+      setPropertiesLoading(false);
+    }
+  }
+
+  async function togglePropertiesMenu() {
+    if (propertiesOpen) {
+      setPropertiesOpen(false);
+      return;
+    }
+    setPropertiesOpen(true);
+    await ensurePropertiesData();
+  }
+
+  async function togglePeekPropertiesMenu() {
+    if (peekPropertiesOpen) {
+      setPeekPropertiesOpen(false);
+      return;
+    }
+    setPeekPropertiesOpen(true);
+    await ensurePropertiesData();
+  }
+
+  function closePropertiesMenu() {
+    setPropertiesOpen(false);
+    propertiesTriggerRef.current?.focus();
+  }
+
+  function closePeekPropertiesMenu() {
+    setPeekPropertiesOpen(false);
+    peekPropertiesTriggerRef.current?.focus();
+  }
+
+  async function openNoteTypePicker(
+    target: { noteId: string; selectedKey: string },
+    origin: "live" | "peek",
+  ) {
+    leavePropertiesFor("note-type", origin);
+    if (noteTypes !== null) {
+      setNoteTypePickerTarget(target);
+      return;
+    }
+    setPropertiesLoading(true);
+    try {
+      setNoteTypes(await client.listNoteTypes());
+      setNoteTypePickerTarget(target);
+    } catch (caught) {
+      restoreProperties();
+      setError(
+        caught instanceof Error ? caught.message : "Could not load the note types.",
+      );
+    } finally {
+      setPropertiesLoading(false);
+    }
+  }
+
+  function closeNoteTypePicker() {
+    setNoteTypePickerTarget(null);
+    restoreProperties();
+  }
+
+  function chooseNoteType(key: string) {
+    const target = noteTypePickerTarget;
+    const chosen = noteTypes?.find((type) => type.key === key);
+    setNoteTypePickerTarget(null);
+    if (!target || key === target.selectedKey) {
+      restoreProperties();
+      return;
+    }
+    setPendingTypeChange({
+      key,
+      name: chosen?.name ?? key,
+      noteId: target.noteId,
+    });
+  }
+
+  function cancelTypeChange() {
+    setPendingTypeChange(null);
+    restoreProperties();
+  }
+
+  async function applyTypeChange() {
+    if (!pendingTypeChange || changeBusy) {
+      return;
+    }
+    const target = pendingTypeChange;
+    setChangeBusy(true);
+    setError(null);
+    try {
+      await client.updateNote(target.noteId, { note_type: target.key });
+      setPendingTypeChange(null);
+      setPropertiesReturnRow(null);
+      setChangeNotice(`Note type changed to ${target.name}.`);
+      exitPeekRef.current({ restoreTimer: false, restoreFocus: false });
+      events.emit("cards.changed", {});
+      events.emit("noteTypes.changed", {});
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not change the note type.",
+      );
+    } finally {
+      setChangeBusy(false);
+    }
+  }
+
+  async function openDeckPicker(
+    target: { noteId: string; currentDeckId: string | null },
+    origin: "live" | "peek",
+  ) {
+    leavePropertiesFor("deck", origin);
+    try {
+      const deckList = await client.listDecks();
+      setDecks(deckList);
+      setDeckPickerTarget(target);
+      setDeckPickerInitialId(target.currentDeckId);
+      setDeckPickerOpen(true);
+    } catch (caught) {
+      restoreProperties();
+      setError(caught instanceof Error ? caught.message : "Could not load the decks.");
+    }
+  }
+
+  function closeDeckPicker() {
+    setDeckPickerOpen(false);
+    setDeckPickerTarget(null);
+    setDeckPickerInitialId(null);
+    restoreProperties();
+  }
+
+  function openNewDeckFromPicker() {
+    setDeckPickerOpen(false);
+    setDeckPickerInitialId(null);
+    setNewDeckOrigin("deck-picker");
+    setNewDeckOpen(true);
+  }
+
+  function closeNewDeck() {
+    setNewDeckOpen(false);
+    const cameFromPicker = newDeckOrigin === "deck-picker";
+    setNewDeckOrigin(null);
+    if (cameFromPicker) {
+      setDeckPickerOpen(true);
+    } else {
+      restoreProperties();
+    }
+  }
+
+  function handleNewDeckCreated(deckId: string, updatedDecks: DeckOut[]) {
+    setDecks(updatedDecks);
+    setNewDeckOpen(false);
+    setNewDeckOrigin(null);
+    setDeckPickerInitialId(deckId);
+    setDeckPickerOpen(true);
+  }
+
+  function chooseDeck(deckId: string) {
+    const target = deckPickerTarget;
+    setDeckPickerOpen(false);
+    setDeckPickerTarget(null);
+    setDeckPickerInitialId(null);
+    if (!target || deckId === target.currentDeckId) {
+      restoreProperties();
+      return;
+    }
+    setPendingDeckChange({
+      deckId,
+      label: deckLabel(deckId) ?? "the selected deck",
+      noteId: target.noteId,
+    });
+  }
+
+  function cancelDeckChange() {
+    setPendingDeckChange(null);
+    restoreProperties();
+  }
+
+  async function applyDeckChange() {
+    if (!pendingDeckChange || changeBusy) {
+      return;
+    }
+    const target = pendingDeckChange;
+    setChangeBusy(true);
+    setError(null);
+    try {
+      await client.moveNotesToDeck({
+        note_ids: [target.noteId],
+        deck_id: target.deckId,
+      });
+      setPendingDeckChange(null);
+      setPropertiesReturnRow(null);
+      setChangeNotice(`Moved to ${target.label}.`);
+      exitPeekRef.current({ restoreTimer: false, restoreFocus: false });
+      events.emit("decks.changed", {});
+      events.emit("cards.changed", {});
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not move the note.",
+      );
+    } finally {
+      setChangeBusy(false);
+    }
+  }
+
+  function openNoteForTemplates(targetNoteId: string | null) {
+    if (!targetNoteId) {
+      return;
+    }
+    setPropertiesOpen(false);
+    setPeekPropertiesOpen(false);
+    events.emit("note.editRequested", { noteId: targetNoteId });
+  }
+
+  async function runPeekAction(action: () => Promise<void>) {
+    if (peekActionBusy) {
+      return;
+    }
+    setPeekActionBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not update the past card.",
+      );
+    } finally {
+      setPeekActionBusy(false);
+    }
+  }
+
+  function setPeekFlagValue(value: number) {
+    const target = peekCardId;
+    if (!target) {
+      return;
+    }
+    void runPeekAction(async () => {
+      const result = await client.setCardFlag(target, { flag: value });
+      if (value > 0) {
+        rememberLastFlag(value);
+      }
+      setPeekState((current) =>
+        current ? { ...current, flag: result.flag } : current,
+      );
+    });
+  }
+
+  function setPeekBuried(next: boolean) {
+    const target = peekCardId;
+    if (!target) {
+      return;
+    }
+    void runPeekAction(async () => {
+      if (next) {
+        await client.buryCard(target);
+      } else {
+        await client.unburyCard(target);
+      }
+      setPeekState((current) =>
+        current ? { ...current, buried: next } : current,
+      );
+    });
+  }
+
+  function setPeekSuspended(next: boolean) {
+    const target = peekCardId;
+    if (!target) {
+      return;
+    }
+    void runPeekAction(async () => {
+      if (next) {
+        await client.suspendCard(target);
+      } else {
+        await client.unsuspendCard(target);
+      }
+      setPeekState((current) =>
+        current ? { ...current, suspended: next } : current,
+      );
+    });
+  }
+
+  function resetPeekCard() {
+    const target = peekCardId;
+    if (!target) {
+      return;
+    }
+    void runPeekAction(async () => {
+      await client.resetCard(target);
+      setChangeNotice("Card reset to new.");
+    });
+  }
+
+  function setPeekImportance(tier: "a" | "b" | "c" | null) {
+    const target = peekCardId;
+    if (!target) {
+      return;
+    }
+    void runPeekAction(async () => {
+      const updated = await client.setCardImportance(target, { tier });
+      setPeekState((current) =>
+        current ? { ...current, importance: updated } : current,
+      );
+    });
+  }
+
+  function setPeekRetention(value: number | null) {
+    const target = peekCardId;
+    if (!target) {
+      return;
+    }
+    void runPeekAction(async () => {
+      const updated = await client.setCardRetention(target, { retention: value });
+      setPeekState((current) =>
+        current ? { ...current, retention: updated } : current,
+      );
+    });
+  }
+
+  function editPeekNote() {
+    if (peekNoteId) {
+      events.emit("note.editRequested", { noteId: peekNoteId });
+    }
+  }
+
+  function togglePeekMarked() {
+    const target = peekState?.note;
+    if (!target) {
+      return;
+    }
+    const marked = target.tags.includes("marked");
+    void runPeekAction(async () => {
+      const result = await client.setNoteMarked(target.note_id, { marked: !marked });
+      setPeekState((current) =>
+        current
+          ? { ...current, note: { ...target, tags: result.tags } }
+          : current,
+      );
+    });
+  }
+
+  function buryPeekNote() {
+    if (!peekNoteId) {
+      return;
+    }
+    void runPeekAction(async () => {
+      await client.buryNote(peekNoteId);
+      setChangeNotice("Note buried.");
+    });
+  }
+
+  function togglePeekNoteSuspended() {
+    const target = peekNoteId;
+    if (!target) {
+      return;
+    }
+    const next = !(peekState?.suspended ?? false);
+    void runPeekAction(async () => {
+      if (next) {
+        await client.suspendNote(target);
+      } else {
+        await client.unsuspendNote(target);
+      }
+      setPeekState((current) =>
+        current ? { ...current, suspended: next } : current,
+      );
+    });
+  }
+
+  function deletePeekCard() {
+    const target = peekCardId;
+    if (!target) {
+      return;
+    }
+    void runPeekAction(async () => {
+      await client.deleteCard(target);
+      const nextTrail = removeHistoryCard(historyTrailRef.current, target);
+      commitTrail(nextTrail);
+      const index = peekIndexRef.current ?? 0;
+      if (nextTrail.length === 0) {
+        exitPeekRef.current({ restoreTimer: false, restoreFocus: false });
+      } else {
+        commitPeekIndex(Math.min(index, nextTrail.length - 1));
+      }
+      setChangeNotice("Card deleted.");
+      events.emit("cards.changed", {});
+    });
+  }
+
+  function deletePeekNote() {
+    const target = peekState?.note;
+    if (!target) {
+      return;
+    }
+    void runPeekAction(async () => {
+      await client.deleteNote(target.note_id);
+      const nextTrail = historyTrailRef.current.filter(
+        (entry) => entry.card.content.note_id !== target.note_id,
+      );
+      commitTrail(nextTrail);
+      setChangeNotice("Note deleted.");
+      events.emit("note.deleted", { noteId: target.note_id });
+      events.emit("cards.changed", {});
+      if (nextTrail.length === 0) {
+        exitPeekRef.current({ restoreTimer: false, restoreFocus: false });
+      } else {
+        const index = peekIndexRef.current ?? 0;
+        commitPeekIndex(Math.min(index, nextTrail.length - 1));
+      }
+    });
+  }
+
+  function openPeekDeckOptions() {
+    const target = peekState?.note;
+    if (!target) {
+      return;
+    }
+    events.emit("review.deckOptionsRequested", {
+      deckId: target.deck_id,
+      panelId: instance.id,
+    });
+  }
+
+  function explainPeekCard() {
+    const card = peekEntry?.card;
+    if (!card) {
+      return;
+    }
+    events.emit("assistant.openRequested", {
+      prompt: EXPLAIN_CARD_PROMPT,
+      context: {
+        kind: "review_card",
+        noteId: card.content.note_id,
+        cardId: card.cardId,
+        deckId: peekState?.note?.deck_id ?? null,
+        label: `${card.content.note_type_name} · ${card.content.template_name}`,
+      },
+    });
+  }
+
+  function rewritePeekCard() {
+    const card = peekEntry?.card;
+    if (!card) {
+      return;
+    }
+    events.emit("assistant.openRequested", {
+      prompt: REWRITE_CARD_PROMPT,
+      context: {
+        kind: "review_card",
+        noteId: card.content.note_id,
+        cardId: card.cardId,
+        deckId: peekState?.note?.deck_id ?? null,
+        label: `${card.content.note_type_name} · ${card.content.template_name}`,
+      },
+    });
+  }
+
+  function openPeekNoteTypePicker() {
+    if (!peekEntry || !peekNoteId) {
+      return;
+    }
+    void openNoteTypePicker(
+      {
+        noteId: peekNoteId,
+        selectedKey: peekEntry.card.content.note_type,
+      },
+      "peek",
+    );
+  }
+
+  function openPeekDeckPicker() {
+    if (!peekNoteId) {
+      return;
+    }
+    void openDeckPicker(
+      {
+        noteId: peekNoteId,
+        currentDeckId: peekState?.note?.deck_id ?? null,
+      },
+      "peek",
+    );
   }
 
   async function toggleSuspendCard() {
@@ -3301,24 +3958,24 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     });
   }
 
-  async function createCopy() {
-    if (!note || actionBusy) {
+  async function createCopy(source: NoteOut | null = note) {
+    if (!source || actionBusy) {
       return;
     }
     setActionBusy(true);
     setError(null);
     try {
       const created = await client.createNote({
-        note_type: note.note_type,
-        deck_id: note.deck_id,
-        fields: { ...note.fields },
-        options: note.options.map((option) => ({
+        note_type: source.note_type,
+        deck_id: source.deck_id,
+        fields: { ...source.fields },
+        options: source.options.map((option) => ({
           option_id: option.option_id,
           text: option.text,
           is_correct: option.is_correct,
         })),
-        tags: [...note.tags],
-        importance_tier: note.importance_tier,
+        tags: [...source.tags],
+        importance_tier: source.importance_tier,
       });
       events.emit("cards.changed", {});
       events.emit("note.editRequested", { noteId: created.note_id });
@@ -3344,24 +4001,20 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     });
   }
 
-  async function showPreviousCardInfo() {
-    const previousItem = previousCardRef.current;
-    if (!previousItem) {
-      return;
-    }
+  async function showCardInfoFor(card: ReviewCardView) {
     setActionBusy(true);
     try {
       const [previewResult, historyResult, flagResult, burialResult, suspensionResult, noteResult] =
         await Promise.all([
-          client.previewReview(previousItem.cardId),
-          client.getCardHistory(previousItem.cardId, 5),
-          client.getCardFlag(previousItem.cardId),
-          client.getCardBurial(previousItem.cardId),
-          client.getCardSuspension(previousItem.cardId),
-          client.getNote(previousItem.content.note_id).catch(() => null),
+          client.previewReview(card.cardId),
+          client.getCardHistory(card.cardId, 5),
+          client.getCardFlag(card.cardId),
+          client.getCardBurial(card.cardId),
+          client.getCardSuspension(card.cardId),
+          client.getNote(card.content.note_id).catch(() => null),
         ]);
       setCardInfo({
-        item: previousItem,
+        item: card,
         note: noteResult,
         preview: previewResult,
         history: historyResult,
@@ -3371,10 +4024,23 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       });
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Could not load the previous card.",
+        caught instanceof Error ? caught.message : "Could not load the card info.",
       );
     } finally {
       setActionBusy(false);
+    }
+  }
+
+  function showPreviousCardInfo() {
+    const previousItem = previousCardRef.current;
+    if (previousItem) {
+      void showCardInfoFor(previousItem);
+    }
+  }
+
+  function showPeekCardInfo() {
+    if (peekEntry) {
+      void showCardInfoFor(peekEntry.card);
     }
   }
 
@@ -3644,6 +4310,67 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       ? progressState?.items.find((entry) => entry.card_id === item?.cardId)
           ?.state
       : undefined) ?? item.state;
+  const propertiesNoteImportance = (() => {
+    const tier = note?.importance_tier;
+    if (!note || !tier) {
+      return null;
+    }
+    const entry = importanceLabels.find((label) => label.tier === tier);
+    return {
+      note_id: note.note_id,
+      tier,
+      label: entry?.label ?? tier.toUpperCase(),
+      value: entry?.value ?? 0,
+      source: "note" as const,
+    };
+  })();
+  const propertiesRetention =
+    cardRetention && cardRetention.source === "card"
+      ? cardRetention.retention
+      : null;
+  const propertiesDeckLabel = note
+    ? deckLabel(note.deck_id) ?? "Deck"
+    : "Choose a deck…";
+  const propertiesOverridingCards = note
+    ? note.cards.filter((entry) => entry.importance_source === "card").length
+    : 0;
+  const propertiesTotalCards = note?.cards.length ?? 0;
+  // Past-card values mirror the live derivations but read the peek snapshot;
+  // while it loads the trail entry supplies the card-only facts.
+  const peekNote = peekState?.note ?? null;
+  const peekFlagValue = peekState?.flag ?? 0;
+  const peekBuried = peekState?.buried ?? false;
+  const peekSuspended = peekState?.suspended ?? false;
+  const peekImportanceTier =
+    peekState?.importance?.tier ?? peekEntry?.card.importanceTier ?? "c";
+  const peekImportanceLabel =
+    peekState?.importance?.label ??
+    formatImportanceLabel(importanceLabels, peekImportanceTier);
+  const peekRetention =
+    peekState?.retention && peekState.retention.source === "card"
+      ? peekState.retention.retention
+      : null;
+  const peekNoteImportance = (() => {
+    const tier = peekNote?.importance_tier;
+    if (!peekNote || !tier) {
+      return null;
+    }
+    const entry = importanceLabels.find((label) => label.tier === tier);
+    return {
+      note_id: peekNote.note_id,
+      tier,
+      label: entry?.label ?? tier.toUpperCase(),
+      value: entry?.value ?? 0,
+      source: "note" as const,
+    };
+  })();
+  const peekDeckLabel = peekNote
+    ? deckLabel(peekNote.deck_id) ?? "Deck"
+    : "Choose a deck…";
+  const peekOverridingCards = peekNote
+    ? peekNote.cards.filter((entry) => entry.importance_source === "card").length
+    : 0;
+  const peekTotalCards = peekNote?.cards.length ?? 0;
 
   // One action slot for every repetition state. The rating row and the single
   // primary button share the same width and height; the card tools sit beside
@@ -3743,13 +4470,66 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   );
 
   const cardTools = (
-    <>
+    <Fragment key="live">
       <FlagButton
         value={flag}
         onChange={(value) => void setCardFlagValue(value)}
         disabled={!cardId}
         busy={busy || actionBusy}
         placement="above"
+      />
+      <CardPropertiesMenu
+        open={propertiesOpen}
+        triggerRef={propertiesTriggerRef}
+        busy={busy || actionBusy || propertiesLoading || changeBusy}
+        retention={propertiesRetention}
+        retentionMixed={false}
+        retentionOptions={retentionOptions}
+        importance={importanceTier}
+        importanceLabels={importanceLabels}
+        noteImportance={propertiesNoteImportance}
+        overridingCards={propertiesOverridingCards}
+        totalCards={propertiesTotalCards}
+        noteTypeName={item.content.note_type_name}
+        deckLabel={propertiesDeckLabel}
+        cardTypeLabel={item.content.template_name}
+        focusRow={propertiesFocusRow}
+        onFocusRowDone={() => setPropertiesFocusRow(null)}
+        onToggle={() => void togglePropertiesMenu()}
+        onClose={closePropertiesMenu}
+        onRetention={(value) => {
+          setPropertiesOpen(false);
+          void setCardRetentionValue(value);
+        }}
+        onImportance={(value) => {
+          setPropertiesOpen(false);
+          void setCardImportanceValue(value);
+        }}
+        onOpenNoteType={() => {
+          if (!item) {
+            return;
+          }
+          void openNoteTypePicker(
+            {
+              noteId: item.content.note_id,
+              selectedKey: item.content.note_type,
+            },
+            "live",
+          );
+        }}
+        onOpenDeck={() => {
+          if (!item) {
+            return;
+          }
+          void openDeckPicker(
+            {
+              noteId: item.content.note_id,
+              currentDeckId: note?.deck_id ?? null,
+            },
+            "live",
+          );
+        }}
+        onOpenCardType={() => openNoteForTemplates(item?.content.note_id ?? null)}
       />
       <CardActionsMenu
         cardState={cardState}
@@ -3800,7 +4580,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             );
           }
         }}
-        onOpenReschedule={() => void openReschedule()}
+        onOpenReschedule={() => void openRescheduleFor(cardId)}
         onToggleSuspend={() => void toggleSuspendCard()}
         onCardInfo={showCurrentCardInfo}
         onReviewHistory={() => historyShortcutRef.current()}
@@ -3862,13 +4642,98 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           }
         }}
       />
-    </>
+    </Fragment>
   );
+
+  // The same trio while comparing a past card: ratings stay locked, but every
+  // card and note action targets the stored card, not the live one.
+  const peekTools = peekEntry ? (
+    <Fragment key="peek">
+      <FlagButton
+        value={peekFlagValue}
+        onChange={(value) => setPeekFlagValue(value)}
+        disabled={!peekState}
+        busy={peekActionBusy}
+        placement="above"
+      />
+      <CardPropertiesMenu
+        open={peekPropertiesOpen}
+        triggerRef={peekPropertiesTriggerRef}
+        busy={peekActionBusy || peekStateLoading || changeBusy}
+        retention={peekRetention}
+        retentionMixed={false}
+        retentionOptions={retentionOptions}
+        importance={peekImportanceTier}
+        importanceLabels={importanceLabels}
+        noteImportance={peekNoteImportance}
+        overridingCards={peekOverridingCards}
+        totalCards={peekTotalCards}
+        noteTypeName={peekEntry.card.content.note_type_name}
+        deckLabel={peekDeckLabel}
+        cardTypeLabel={peekEntry.card.content.template_name}
+        focusRow={peekPropertiesFocusRow}
+        onFocusRowDone={() => setPeekPropertiesFocusRow(null)}
+        onToggle={() => void togglePeekPropertiesMenu()}
+        onClose={closePeekPropertiesMenu}
+        onRetention={(value) => {
+          setPeekPropertiesOpen(false);
+          setPeekRetention(value);
+        }}
+        onImportance={(value) => {
+          setPeekPropertiesOpen(false);
+          setPeekImportance(value);
+        }}
+        onOpenNoteType={openPeekNoteTypePicker}
+        onOpenDeck={openPeekDeckPicker}
+        onOpenCardType={() =>
+          openNoteForTemplates(peekEntry.card.content.note_id)
+        }
+      />
+      <CardActionsMenu
+        cardState={peekEntry.card.state}
+        flag={peekFlagValue}
+        buried={peekBuried}
+        suspended={peekSuspended}
+        noteSuspended={peekSuspended}
+        marked={peekNote?.tags.includes("marked") ?? false}
+        importanceTier={peekImportanceTier}
+        importanceOverridden={peekState?.importance?.source === "card"}
+        importanceLabels={importanceLabels}
+        retention={peekState?.retention ?? null}
+        retentionOptions={retentionOptions}
+        busy={peekActionBusy || peekStateLoading}
+        undoLabel={null}
+        onUndo={() => {}}
+        onFlag={(value) => setPeekFlagValue(value)}
+        onBuryCard={() => setPeekBuried(!peekBuried)}
+        onResetCard={resetPeekCard}
+        onDeleteCard={deletePeekCard}
+        onOpenReschedule={() =>
+          void openRescheduleFor(peekEntry.card.cardId)
+        }
+        onToggleSuspend={() => setPeekSuspended(!peekSuspended)}
+        onCardInfo={showPeekCardInfo}
+        onReviewHistory={() => historyShortcutRef.current()}
+        onPreviousCardInfo={null}
+        onEdit={editPeekNote}
+        onToggleMarked={togglePeekMarked}
+        onBuryNote={buryPeekNote}
+        onToggleNoteSuspended={togglePeekNoteSuspended}
+        onCreateCopy={() => void createCopy(peekNote)}
+        onExplain={explainPeekCard}
+        onRewrite={rewritePeekCard}
+        onDeckOptions={peekNote ? openPeekDeckOptions : null}
+        onImportance={(tier) => setPeekImportance(tier)}
+        onRetention={(value) => setPeekRetention(value)}
+        onDeleteNote={deletePeekNote}
+      />
+    </Fragment>
+  ) : null;
 
   const actionBar = (
     <ReviewActionBar
       primary={primaryAction}
-      tools={summaryOpen || peeking ? null : cardTools}
+      tools={summaryOpen ? null : peeking ? peekTools : cardTools}
       withSidebar={statsOpen && !summaryOpen && !peeking}
       styleClassName={GRADING_STYLE_CLASS[gradingStyle]}
       gradingStyle={gradingStyle}
@@ -3973,6 +4838,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           {error}
         </p>
       ) : null}
+      {changeNotice ? (
+        <p className={styles.reviewNotice} role="status" data-testid="review-change-notice">
+          {changeNotice}
+        </p>
+      ) : null}
       {reminder ? <p className={styles.warning}>{reminder}</p> : null}
       <div className={styles.content}>
         {summaryOpen ? (
@@ -4005,10 +4875,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               `State ${peekEntry.card.state}`
             }
             stateClassName={STATE_CLASSES[peekEntry.card.state]}
-            importanceLabel={formatImportanceLabel(
-              importanceLabels,
-              peekEntry.card.importanceTier,
-            )}
+            importanceLabel={peekImportanceLabel}
             ratingLabel={RATING_LABELS[peekEntry.rating] ?? null}
             articleRef={peekArticleRef}
             footer={historyFooter}
@@ -4239,6 +5106,109 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       )}
       </div>
       {actionBar}
+
+      {noteTypePickerTarget && noteTypes ? (
+        <NoteTypePickerDialog
+          noteTypes={noteTypes}
+          selectedKey={noteTypePickerTarget.selectedKey}
+          onChoose={chooseNoteType}
+          onClose={closeNoteTypePicker}
+        />
+      ) : null}
+
+      {deckPickerOpen && deckPickerTarget ? (
+        <DeckPickerDialog
+          decks={decks}
+          currentDeckId={deckPickerTarget.currentDeckId}
+          initialDeckId={deckPickerInitialId}
+          title="Change deck"
+          submitLabel="Move"
+          helpTopic="review"
+          subject="review card deck"
+          hint="Move this note to a deck."
+          busy={changeBusy}
+          canSubmit
+          onConfirm={chooseDeck}
+          onNewDeck={openNewDeckFromPicker}
+          onClose={closeDeckPicker}
+        />
+      ) : null}
+
+      {newDeckOpen ? (
+        <NewDeckDialog
+          decks={decks}
+          onCreated={handleNewDeckCreated}
+          onClose={closeNewDeck}
+        />
+      ) : null}
+
+      {pendingTypeChange ? (
+        <DialogFrame
+          title="Change note type?"
+          subject="note type change"
+          hint="The note type decides which cards the note generates."
+          helpTopic="note-types"
+          testId="review-type-change-confirm"
+          onClose={cancelTypeChange}
+        >
+          <p className={styles.confirmText}>
+            Change this note to {pendingTypeChange.name}? Its cards are
+            regenerated, so the card on screen may leave the current review.
+          </p>
+          <div className={styles.confirmActions}>
+            <button
+              className={styles.primary}
+              type="button"
+              disabled={changeBusy}
+              onClick={() => void applyTypeChange()}
+            >
+              {changeBusy ? "Changing…" : "Change note type"}
+            </button>
+            <button
+              className={styles.ghost}
+              type="button"
+              disabled={changeBusy}
+              onClick={cancelTypeChange}
+            >
+              Cancel
+            </button>
+          </div>
+        </DialogFrame>
+      ) : null}
+
+      {pendingDeckChange ? (
+        <DialogFrame
+          title="Move note?"
+          subject="review card deck"
+          hint="Moving a note changes the deck for all of its cards."
+          helpTopic="decks"
+          testId="review-deck-change-confirm"
+          onClose={cancelDeckChange}
+        >
+          <p className={styles.confirmText}>
+            Move this note to {pendingDeckChange.label}? The card may leave the
+            current review.
+          </p>
+          <div className={styles.confirmActions}>
+            <button
+              className={styles.primary}
+              type="button"
+              disabled={changeBusy}
+              onClick={() => void applyDeckChange()}
+            >
+              {changeBusy ? "Moving…" : "Move note"}
+            </button>
+            <button
+              className={styles.ghost}
+              type="button"
+              disabled={changeBusy}
+              onClick={cancelDeckChange}
+            >
+              Cancel
+            </button>
+          </div>
+        </DialogFrame>
+      ) : null}
 
       {cardInfo ? (
         <div className={styles.dialogBackdrop} role="presentation" onClick={() => setCardInfo(null)}>

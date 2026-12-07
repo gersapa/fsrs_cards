@@ -10,7 +10,8 @@ import {
   type RefObject,
 } from "react";
 
-import styles from "./NoteEditor.module.css";
+import styles from "./CardPropertiesMenu.module.css";
+import { AnchoredPopover } from "./AnchoredPopover";
 
 type ImportanceTier = "a" | "b" | "c";
 
@@ -233,12 +234,13 @@ export function CardPropertiesMenu({
     <div className={styles.chipWrap}>
       <button
         ref={triggerRef}
-        className={styles.moreButton}
+        className={styles.footerIcon}
         type="button"
         aria-label="Card properties"
         title="Card properties"
         aria-haspopup="menu"
         aria-expanded={open}
+        data-testid="card-properties-trigger"
         disabled={busy}
         onClick={onToggle}
         onKeyDown={(event) => {
@@ -260,17 +262,28 @@ export function CardPropertiesMenu({
           }
         }}
       >
-        ⋯
+        <svg width="17" height="17" viewBox="0 0 16 16" aria-hidden="true">
+          <path
+            d="M2 4.5h12M2 11.5h12"
+            stroke="currentColor"
+            strokeWidth="1.3"
+            strokeLinecap="round"
+          />
+          <circle cx="6" cy="4.5" r="1.8" fill="currentColor" />
+          <circle cx="10" cy="11.5" r="1.8" fill="currentColor" />
+        </svg>
       </button>
-      {open ? (
-        <div
-          ref={menuRef}
-          className={`${styles.popover} ${styles.popoverUp} ${styles.propertiesMenu}`}
-          role="menu"
-          aria-label="Card properties"
-          data-testid="card-properties-menu"
-          onKeyDown={handleKeyDown}
-        >
+      <AnchoredPopover
+        open={open}
+        anchorRef={triggerRef}
+        contentRef={menuRef}
+        align="left"
+        className={styles.propertiesMenu}
+        role="menu"
+        ariaLabel="Card properties"
+        testId="card-properties-menu"
+        onKeyDown={handleKeyDown}
+      >
           <p className={styles.menuHeading}>Importance</p>
           <div
             className={styles.importanceRow}
@@ -413,8 +426,7 @@ export function CardPropertiesMenu({
               ›
             </span>
           </button>
-        </div>
-      ) : null}
+      </AnchoredPopover>
     </div>
   );
 }

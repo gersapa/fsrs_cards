@@ -148,6 +148,7 @@ export function EditorWindow({
         className={styles.editorWindow}
         role="dialog"
         aria-label="Card editor window"
+        data-editor-popover-host=""
         tabIndex={-1}
         style={{
           left: box.x,
