@@ -26,7 +26,21 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${webPort}`,
     trace: "on-first-retry",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+      // The simulator asserts the empty-profile state. Give that spec its own
+      // project so its workers start with a fresh library instead of inheriting
+      // cards from earlier tests on the same worker.
+      testIgnore: /revision-simulator\.spec\.ts/,
+    },
+    {
+      name: "revision-simulator",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: /revision-simulator\.spec\.ts/,
+    },
+  ],
   webServer: {
     command: `pnpm exec vite --port ${webPort} --strictPort`,
     url: `http://127.0.0.1:${webPort}`,

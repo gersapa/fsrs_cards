@@ -7,14 +7,14 @@ import {
 import { expectFieldValue } from "./support/fields";
 
 
-// The suite shares one library; earlier files leave more cards than the
-// default 100-row page. A wider page keeps rows created by a test on page one
-// when the test asserts them without first searching.
+// Tests on one worker share a library; earlier tests leave cards behind. Use
+// the largest supported page so rows created by this test stay on page one
+// after the pin is cleared, even late in a full-suite worker.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem(
       "fsrs-cards.search.v1",
-      JSON.stringify({ pageSize: 200 }),
+      JSON.stringify({ pageSize: 1000 }),
     );
   });
 });
@@ -140,7 +140,23 @@ test("a pinned filter survives clearing and scopes the next search", async ({
   await expect(
     reloaded.locator("tbody tr", { hasText: matchedFront }),
   ).toHaveCount(1);
+  const taggedCount = await reloaded
+    .getByTestId("browse-card-count")
+    .innerText();
   await reloaded.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(reloaded.getByTestId("browse-card-count")).toHaveText(
+    /\d+ cards?/,
+  );
+  await expect(
+    reloaded.getByTestId("browse-card-count"),
+  ).not.toHaveText(taggedCount);
+  // The table virtualizes rows, so bring this test's notes into view instead
+  // of assuming they are among the first rendered rows.
+  const stampSearch = String(stamp);
+  await reloaded.getByRole("searchbox", { name: "Search cards" }).fill(
+    stampSearch,
+  );
+  await reloaded.getByRole("searchbox", { name: "Search cards" }).press("Enter");
   await expect(
     reloaded.locator("tbody tr", { hasText: matchedFront }),
   ).toHaveCount(1);

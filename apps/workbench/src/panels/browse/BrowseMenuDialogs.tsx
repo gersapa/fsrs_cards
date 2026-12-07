@@ -1,12 +1,11 @@
 import { useState } from "react";
 
-import type { BrowserRowOut, DeckOut, NoteTypeOut } from "@fsrs-cards/api-client";
+import type { BrowserRowOut, NoteTypeOut } from "@fsrs-cards/api-client";
 
 import {
   droppedPositionalValues,
   noteTypeChangeBlocked,
 } from "../../noteEditor/noteTypeMapping";
-import { deckPathLabel } from "../../shell/deckPath";
 import { parseTagList } from "../../tags/tagList";
 import styles from "./BrowsePanel.module.css";
 
@@ -92,95 +91,6 @@ export function BrowseTagsDialog({
             disabled={tags.length === 0 || busy || noteCount === 0}
           >
             {mode === "add" ? "Add tags" : "Remove tags"}
-          </button>
-          <button type="button" className={styles.textButton} onClick={onClose}>
-            Cancel
-          </button>
-        </div>
-      </form>
-    </div>
-  );
-}
-
-/** Move every selected note to one deck. */
-export function BrowseDeckDialog({
-  decks,
-  noteCount,
-  busy,
-  onSubmit,
-  onClose,
-}: {
-  decks: DeckOut[];
-  noteCount: number;
-  busy: boolean;
-  onSubmit: (deckId: string) => void;
-  onClose: () => void;
-}) {
-  const byId = new Map(decks.map((deck) => [deck.deck_id, deck]));
-  const options = decks
-    .map((deck) => ({ id: deck.deck_id, path: deckPathLabel(deck, byId) }))
-    .sort((left, right) => left.path.localeCompare(right.path));
-  const [deckId, setDeckId] = useState(options[0]?.id ?? "");
-
-  return (
-    <div
-      className={styles.modalBackdrop}
-      onPointerDown={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose();
-        }
-      }}
-    >
-      <form
-        className={styles.modal}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Change deck"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (deckId === "" || busy || noteCount === 0) {
-            return;
-          }
-          onSubmit(deckId);
-        }}
-      >
-        <div className={styles.modalHeader}>
-          <h2 className={styles.modalTitle}>Change deck</h2>
-          <button
-            type="button"
-            className={styles.removeSaved}
-            aria-label="Close change deck"
-            onClick={onClose}
-          >
-            ×
-          </button>
-        </div>
-        <p className={styles.modalHint}>
-          Moves {noteCount} selected note{noteCount === 1 ? "" : "s"} and all of
-          their cards. Each card takes its new deck&apos;s preset.
-        </p>
-        <label className={styles.modalLabel} htmlFor="browse-change-deck">
-          Deck
-        </label>
-        <select
-          id="browse-change-deck"
-          className={styles.modalInput}
-          value={deckId}
-          onChange={(event) => setDeckId(event.target.value)}
-        >
-          {options.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.path}
-            </option>
-          ))}
-        </select>
-        <div className={styles.modalActions}>
-          <button
-            type="submit"
-            className={styles.searchButton}
-            disabled={deckId === "" || busy || noteCount === 0}
-          >
-            Move
           </button>
           <button type="button" className={styles.textButton} onClick={onClose}>
             Cancel

@@ -74,6 +74,12 @@ export function EditorWindow({
     onClose();
   }, [onClose]);
 
+  // Opening the window moves focus into it, so Escape and Ctrl/Cmd+W reach
+  // the window's close path (which asks before discarding edits).
+  useEffect(() => {
+    windowRef.current?.focus({ preventScroll: true });
+  }, []);
+
   useEffect(() => {
     const win = ownerWindowOf(container);
     const onKeyDown = (event: KeyboardEvent) => {
@@ -142,6 +148,7 @@ export function EditorWindow({
         className={styles.editorWindow}
         role="dialog"
         aria-label="Card editor window"
+        tabIndex={-1}
         style={{
           left: box.x,
           top: box.y,

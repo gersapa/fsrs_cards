@@ -165,18 +165,22 @@ test("the editor inserts existing library media from the picker", async ({
   page,
   request,
 }) => {
-  const token = `pick-${Date.now()}`;
+  const stamp = Date.now();
+  const token = `pick-${stamp}`;
+  // Upload de-duplicates by content, so the picker's search token must be part
+  // of the bytes, not just the filename, to stay independent of earlier tests
+  // on this worker.
   const imageId = await uploadThroughApi(
     request,
     `${token}-diagram.png`,
     "image/png",
-    PNG_1X1,
+    pngWithMarker(token),
   );
   const videoId = await uploadThroughApi(
     request,
     `${token}-clip.mp4`,
     "video/mp4",
-    mp4WithVideo(320, 240, 1000),
+    mp4WithVideo(320, 240, 1000 + (stamp % 500)),
   );
   const audioId = await uploadThroughApi(
     request,

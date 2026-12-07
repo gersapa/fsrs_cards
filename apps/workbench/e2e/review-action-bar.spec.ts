@@ -1,7 +1,12 @@
 import { expect, test } from "./fixtures/test";
 
-import { openActivityPanel } from "./support/activity";
-import { createCard, createDeck } from "./support/sessions";
+import { openOverviewFromDecksMenu } from "./support/activity";
+import {
+  createCard,
+  createDeck,
+  endAllSessions,
+  raiseDailyLimits,
+} from "./support/sessions";
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
@@ -10,12 +15,26 @@ test("review action bar geometry and shortcuts in the stream", async ({
   request,
 }) => {
   const stamp = Date.now();
-  const deckId = await createDeck(request, `Action bar deck ${stamp}`);
+  // Scope the stream to a fresh deck so the created card is the first (only)
+  // due card, independent of what other specs left in the shared library.
+  const deckName = `Action bar deck ${stamp}`;
+  const deckId = await createDeck(request, deckName);
   const front = `Action bar card ${stamp}`;
   await createCard(request, deckId, front);
 
+  await endAllSessions(request);
+  await raiseDailyLimits(request);
+
   await page.goto("/");
-  await openActivityPanel(page, "Review", "Review", { keepSummary: true });
+  await openOverviewFromDecksMenu(page);
+  const overview = page.getByTestId("overview-panel");
+  await expect(overview).toBeVisible();
+  await page
+    .getByTestId("contextual-sidebar")
+    .getByRole("button", { name: deckName, exact: true })
+    .click();
+  await overview.getByRole("button", { name: "Study Now" }).click();
+
   const review = page.getByTestId("review-panel");
   await expect(review.getByTestId("review-summary")).toBeVisible();
   const summaryNext = review.getByTestId("review-summary-next");

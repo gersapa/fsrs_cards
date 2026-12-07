@@ -16,7 +16,7 @@ interface SeededNote {
  */
 async function seed(
   request: import("@playwright/test").APIRequestContext,
-): Promise<{ deckName: string; notes: SeededNote[] }> {
+): Promise<{ deckName: string; deckId: string; notes: SeededNote[] }> {
   const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     preset_id: string;
   }>;
@@ -43,7 +43,7 @@ async function seed(
     };
     notes.push({ noteId: note.note_id, cardId: note.cards[0]!.card_id });
   }
-  return { deckName, notes };
+  return { deckName, deckId, notes };
 }
 
 async function openBrowse(page: Page, deckName: string) {
@@ -208,7 +208,7 @@ test("Review now studies the selection without a session", async ({
   page,
   request,
 }) => {
-  const { deckName } = await seed(request);
+  const { deckName, deckId, notes } = await seed(request);
   const browse = await openBrowse(page, deckName);
   const rows = browse.locator("tbody tr");
   const menu = page.getByRole("menu", { name: "Card actions" });
@@ -232,7 +232,19 @@ test("Review now studies the selection without a session", async ({
     await expect(
       review.getByText(new RegExp(`${deckName} [A-D]`)).first(),
     ).toBeVisible();
-    expect(await (await request.get("/v1/sessions")).json()).toEqual([]);
+    // Other tests in this worker may have sessions; only this deck and these
+    // cards must stay outside the session store.
+    const sessions = (await (await request.get("/v1/sessions")).json()) as Array<{
+      scope?: { deck_ids?: string[]; card_ids?: string[] };
+    }>;
+    const cardIds = new Set(notes.map((note) => note.cardId));
+    expect(
+      sessions.some(
+        (session) =>
+          session.scope?.deck_ids?.includes(deckId) === true ||
+          session.scope?.card_ids?.some((id) => cardIds.has(id)) === true,
+      ),
+    ).toBe(false);
   } finally {
     await endAllSessions(request);
   }

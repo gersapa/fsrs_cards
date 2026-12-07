@@ -1,78 +1,14 @@
 import type { NoteTypeOut } from "@fsrs-cards/api-client";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { DialogFrame } from "../shell/DialogFrame";
 import { isQuickAddCompatible } from "../noteTypes/quickAdd";
-import { HelpButton } from "../shell/HelpButton";
 import { useServices } from "../shell/PanelServicesContext";
+import pickerStyles from "../shell/Picker.module.css";
 import styles from "./NoteTypeDialogs.module.css";
 
 function message(caught: unknown, fallback: string): string {
   return caught instanceof Error && caught.message ? caught.message : fallback;
-}
-
-function useEscape(onEscape: () => void) {
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        onEscape();
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onEscape]);
-}
-
-function Frame({
-  title,
-  subject,
-  hint,
-  className,
-  onClose,
-  children,
-}: {
-  title: string;
-  subject: string;
-  hint: string;
-  className?: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  useEscape(onClose);
-  return (
-    <div
-      className={styles.backdrop}
-      data-testid="note-type-dialog"
-      onPointerDown={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose();
-        }
-      }}
-    >
-      <div
-        className={`${styles.window} ${className ?? ""}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
-        <header className={styles.header}>
-          <h2>{title}</h2>
-          <div className={styles.headerActions}>
-            <HelpButton topic="note-types" hint={hint} subject={subject} />
-            <button
-              className={styles.close}
-              type="button"
-              aria-label={`Close ${subject}`}
-              onClick={onClose}
-            >
-              ×
-            </button>
-          </div>
-        </header>
-        {children}
-      </div>
-    </div>
-  );
 }
 
 export function NoteTypePickerDialog({
@@ -144,14 +80,16 @@ export function NoteTypePickerDialog({
   }, [blockedMessage]);
 
   return (
-    <Frame
+    <DialogFrame
+      helpTopic="note-types"
+      testId="note-type-dialog"
       title="Choose Note Type"
       subject="note type picker"
       hint="Pick the note type that decides which cards this note creates."
-      className={styles.pickerWindow}
+      className={pickerStyles.pickerWindow}
       onClose={handleClose}
     >
-      <label className={styles.filterField}>
+      <label className={pickerStyles.filterField}>
         <span>Filter</span>
         <input
           ref={filterRef}
@@ -178,11 +116,11 @@ export function NoteTypePickerDialog({
           }}
         />
       </label>
-      <ul className={styles.list} role="listbox" aria-label="Note types">
+      <ul className={pickerStyles.list} role="listbox" aria-label="Note types">
         {results.map((type, index) => (
           <li key={type.note_type_id}>
             <button
-              className={index === highlight ? styles.rowActive : styles.row}
+              className={index === highlight ? pickerStyles.rowActive : pickerStyles.row}
               type="button"
               role="option"
               aria-selected={index === highlight}
@@ -190,30 +128,30 @@ export function NoteTypePickerDialog({
               onDoubleClick={() => choose(type.key)}
             >
               <span>{type.name}</span>
-              <span className={styles.rowMeta}>
+              <span className={pickerStyles.rowMeta}>
                 {`${type.note_count} note${type.note_count === 1 ? "" : "s"}`}
               </span>
             </button>
           </li>
         ))}
         {results.length === 0 ? (
-          <li className={styles.empty}>No note type matches this filter.</li>
+          <li className={pickerStyles.empty}>No note type matches this filter.</li>
         ) : null}
       </ul>
-      <footer className={styles.footer}>
+      <footer className={pickerStyles.footer}>
         <button
-          className={styles.primary}
+          className={pickerStyles.primary}
           type="button"
           disabled={!active}
           onClick={() => active && choose(active.key)}
         >
           Choose
         </button>
-        <button className={styles.secondary} type="button" onClick={onManage}>
+        <button className={pickerStyles.secondary} type="button" onClick={onManage}>
           Manage…
         </button>
-        <span className={styles.spacer} />
-        <button className={styles.secondary} type="button" onClick={onClose}>
+        <span className={pickerStyles.spacer} />
+        <button className={pickerStyles.secondary} type="button" onClick={onClose}>
           Cancel
         </button>
       </footer>
@@ -240,7 +178,7 @@ export function NoteTypePickerDialog({
             <div className={styles.messageActions}>
               <button
                 autoFocus
-                className={styles.primary}
+                className={pickerStyles.primary}
                 type="button"
                 onClick={() => setBlockedMessage(null)}
               >
@@ -250,7 +188,7 @@ export function NoteTypePickerDialog({
           </div>
         </div>
       ) : null}
-    </Frame>
+    </DialogFrame>
   );
 }
 
@@ -382,7 +320,9 @@ export function ManageNoteTypesDialog({
   }
 
   return (
-    <Frame
+    <DialogFrame
+      helpTopic="note-types"
+      testId="note-type-dialog"
       title="Note Types"
       subject="note types"
       hint="Add, rename, delete, or configure the note types in this library."
@@ -390,14 +330,14 @@ export function ManageNoteTypesDialog({
       onClose={onClose}
     >
       <div className={styles.manageBody}>
-        <ul className={styles.list} role="listbox" aria-label="Note types">
+        <ul className={pickerStyles.list} role="listbox" aria-label="Note types">
           {noteTypes.map((type) => (
             <li key={type.note_type_id}>
               <button
                 className={
                   type.note_type_id === selected?.note_type_id
-                    ? styles.rowActive
-                    : styles.row
+                    ? pickerStyles.rowActive
+                    : pickerStyles.row
                 }
                 type="button"
                 role="option"
@@ -408,19 +348,19 @@ export function ManageNoteTypesDialog({
                 }}
               >
                 <span>{type.name}</span>
-                <span className={styles.rowMeta}>
+                <span className={pickerStyles.rowMeta}>
                   {type.note_count} note{type.note_count === 1 ? "" : "s"}
                 </span>
               </button>
             </li>
           ))}
           {noteTypes.length === 0 ? (
-            <li className={styles.empty}>No note types in this library.</li>
+            <li className={pickerStyles.empty}>No note types in this library.</li>
           ) : null}
         </ul>
         <div className={styles.manageButtons}>
           <button
-            className={styles.secondary}
+            className={pickerStyles.secondary}
             type="button"
             disabled={busy}
             onClick={() => {
@@ -431,7 +371,7 @@ export function ManageNoteTypesDialog({
             Add…
           </button>
           <button
-            className={styles.secondary}
+            className={pickerStyles.secondary}
             type="button"
             disabled={busy || !selected}
             onClick={() => {
@@ -442,7 +382,7 @@ export function ManageNoteTypesDialog({
             Rename…
           </button>
           <button
-            className={styles.secondary}
+            className={pickerStyles.secondary}
             type="button"
             disabled={busy || !selected}
             onClick={() => void removeSelected()}
@@ -450,7 +390,7 @@ export function ManageNoteTypesDialog({
             {confirmDelete ? "Confirm delete" : "Delete"}
           </button>
           <button
-            className={styles.secondary}
+            className={pickerStyles.secondary}
             type="button"
             disabled={busy || !selected}
             onClick={() => {
@@ -463,18 +403,18 @@ export function ManageNoteTypesDialog({
         </div>
       </div>
       {error ? (
-        <p className={styles.error} role="alert">
+        <p className={pickerStyles.error} role="alert">
           {error}
         </p>
       ) : null}
-      {notice ? <p className={styles.notice}>{notice}</p> : null}
-      <footer className={styles.footer}>
-        <span className={styles.spacer} />
-        <button className={styles.primary} type="button" onClick={onClose}>
+      {notice ? <p className={pickerStyles.notice}>{notice}</p> : null}
+      <footer className={pickerStyles.footer}>
+        <span className={pickerStyles.spacer} />
+        <button className={pickerStyles.primary} type="button" onClick={onClose}>
           Close
         </button>
       </footer>
-    </Frame>
+    </DialogFrame>
   );
 }
 
@@ -500,15 +440,17 @@ function NoteTypeNameDialog({
   const isAdd = initialName === "";
 
   return (
-    <Frame
+    <DialogFrame
+      helpTopic="note-types"
+      testId="note-type-dialog"
       title={title}
       subject="note type name"
       hint="The name appears in the note-type list; a new type is filled in from a copy."
-      className={styles.smallWindow}
+      className={pickerStyles.smallWindow}
       onClose={onCancel}
     >
       <form
-        className={styles.form}
+        className={pickerStyles.form}
         onSubmit={(event) => {
           event.preventDefault();
           if (!name.trim() || busy) {
@@ -524,7 +466,7 @@ function NoteTypeNameDialog({
           );
         }}
       >
-        <label className={styles.field}>
+        <label className={pickerStyles.field}>
           <span>Name</span>
           <input
             autoFocus
@@ -534,7 +476,7 @@ function NoteTypeNameDialog({
           />
         </label>
         {isAdd ? (
-          <label className={styles.field}>
+          <label className={pickerStyles.field}>
             <span>Copy fields and cards from</span>
             <select
               aria-label="Copy fields and cards from"
@@ -550,25 +492,25 @@ function NoteTypeNameDialog({
           </label>
         ) : null}
         {error ? (
-          <p className={styles.error} role="alert">
+          <p className={pickerStyles.error} role="alert">
             {error}
           </p>
         ) : null}
-        <footer className={styles.footer}>
-          <span className={styles.spacer} />
+        <footer className={pickerStyles.footer}>
+          <span className={pickerStyles.spacer} />
           <button
-            className={styles.primary}
+            className={pickerStyles.primary}
             type="submit"
             disabled={busy || !name.trim()}
           >
             {busy ? "Saving…" : submitLabel}
           </button>
-          <button className={styles.secondary} type="button" onClick={onCancel}>
+          <button className={pickerStyles.secondary} type="button" onClick={onCancel}>
             Cancel
           </button>
         </footer>
       </form>
-    </Frame>
+    </DialogFrame>
   );
 }
 
@@ -590,7 +532,9 @@ export function NoteTypeOptionsDialog({
   const [error, setError] = useState<string | null>(null);
 
   return (
-    <Frame
+    <DialogFrame
+      helpTopic="note-types"
+      testId="note-type-dialog"
       title={`Options for ${noteType.name}`}
       subject={`options for ${noteType.name}`}
       hint="Fast Add availability and LaTeX settings for this note type. Cards do not render math yet; the LaTeX values are stored for later."
@@ -620,7 +564,7 @@ export function NoteTypeOptionsDialog({
         />
         Create scalable images with dvisvgm
       </label>
-      <label className={styles.field}>
+      <label className={pickerStyles.field}>
         <span>Header</span>
         <textarea
           className={styles.codeArea}
@@ -629,7 +573,7 @@ export function NoteTypeOptionsDialog({
           onChange={(event) => setHeader(event.target.value)}
         />
       </label>
-      <label className={styles.field}>
+      <label className={pickerStyles.field}>
         <span>Footer</span>
         <textarea
           className={`${styles.codeArea} ${styles.codeAreaShort}`}
@@ -639,14 +583,14 @@ export function NoteTypeOptionsDialog({
         />
       </label>
       {error ? (
-        <p className={styles.error} role="alert">
+        <p className={pickerStyles.error} role="alert">
           {error}
         </p>
       ) : null}
-      <footer className={styles.footer}>
-        <span className={styles.spacer} />
+      <footer className={pickerStyles.footer}>
+        <span className={pickerStyles.spacer} />
         <button
-          className={styles.primary}
+          className={pickerStyles.primary}
           type="button"
           disabled={busy}
           onClick={() => {
@@ -668,10 +612,10 @@ export function NoteTypeOptionsDialog({
         >
           {busy ? "Saving…" : "Save"}
         </button>
-        <button className={styles.secondary} type="button" onClick={onCancel}>
+        <button className={pickerStyles.secondary} type="button" onClick={onCancel}>
           Cancel
         </button>
       </footer>
-    </Frame>
+    </DialogFrame>
   );
 }

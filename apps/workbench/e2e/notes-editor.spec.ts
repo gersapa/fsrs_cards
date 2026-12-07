@@ -58,26 +58,162 @@ test("the notes editor previews fields and edits card options", async ({ page })
   await expect(preview).toBeVisible();
   await expect(notes.getByRole("button", { name: "Save" })).toBeVisible();
 
-  await notes.getByRole("button", { name: "Retention and importance" }).click();
-  await notes.getByRole("menuitemradio", { name: /Vital/ }).click();
+  const properties = notes.getByRole("button", { name: "Card properties" });
+  const propertiesMenu = notes.getByRole("menu", { name: "Card properties" });
+  // With no note tier, the first Down lands on the resolved default (c).
+  await properties.click();
+  await expect(properties).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    propertiesMenu.getByRole("menuitemradio", { name: /Testable/ }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(properties).toBeFocused();
+
+  await properties.click();
+  await propertiesMenu.getByRole("menuitemradio", { name: /Vital/ }).click();
   await expect(notes.getByTestId("note-action-status")).toContainText(
     "Importance: Vital (9.0)",
   );
   const statusBox = await notes.getByTestId("note-action-status").boundingBox();
-  const menuBox = await notes
-    .getByRole("button", { name: "Retention and importance" })
-    .boundingBox();
+  const menuBox = await properties.boundingBox();
   // The status text sits on the same line as the retention control it describes;
   // the remaining buttons may wrap below at narrow editor widths.
   const statusCenter = statusBox!.y + statusBox!.height / 2;
   const menuCenter = menuBox!.y + menuBox!.height / 2;
   expect(Math.abs(statusCenter - menuCenter)).toBeLessThan(1.5);
 
-  await notes.getByRole("button", { name: "Retention and importance" }).click();
-  await notes.getByRole("menuitemradio", { name: "85%", exact: true }).click();
+  await properties.click();
+  await propertiesMenu.getByRole("menuitemradio", { name: "85%", exact: true }).click();
   await expect(notes.getByTestId("note-action-status")).toContainText(
     "Retention: 85%",
   );
+
+  // The menu opens with no item focused. The first Down selects the current
+  // importance tier, the first Up selects Deck; after that, Up/Down move
+  // between sections and wrap while Left/Right stay inside the row.
+  await properties.click();
+  await expect(properties).toBeFocused();
+  const importanceVital = propertiesMenu.getByRole("menuitemradio", {
+    name: /Vital/,
+  });
+  const retention80 = propertiesMenu.getByRole("menuitemradio", {
+    name: "80%",
+    exact: true,
+  });
+  const retention85 = propertiesMenu.getByRole("menuitemradio", {
+    name: "85%",
+    exact: true,
+  });
+  const deckItem = propertiesMenu.getByRole("menuitem", { name: /^Deck/ });
+  await page.keyboard.press("ArrowDown");
+  await expect(importanceVital).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(retention85).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(retention80).toBeFocused();
+  // Left clamps at the row's first item instead of wrapping into a section.
+  await page.keyboard.press("ArrowLeft");
+  await expect(retention80).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(retention85).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(importanceVital).toBeFocused();
+  // Up from the first section wraps to the last one.
+  await page.keyboard.press("ArrowUp");
+  await expect(deckItem).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(importanceVital).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(deckItem).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(propertiesMenu).toHaveCount(0);
+  await expect(properties).toBeFocused();
+
+  // The first Up from the trigger selects Deck directly.
+  await properties.click();
+  await expect(properties).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(deckItem).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(properties).toBeFocused();
+
+  // Enter chooses the focused option, like a click.
+  await properties.click();
+  await expect(properties).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(importanceVital).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  const importanceHighYield = propertiesMenu.getByRole("menuitemradio", {
+    name: /High-Yield/,
+  });
+  await expect(importanceHighYield).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(propertiesMenu).toHaveCount(0);
+  await expect(notes.getByTestId("note-action-status")).toContainText(
+    "Importance: High-Yield (5.0)",
+  );
+
+  // Every picker opened here returns to its row when it closes, whether a
+  // value was chosen or the picker was simply cancelled.
+  await properties.click();
+  const noteTypeItem = propertiesMenu.getByRole("menuitem", {
+    name: /^Note type/,
+  });
+  await noteTypeItem.click();
+  const typePicker = notes.getByRole("dialog", { name: "Choose Note Type" });
+  await expect(typePicker).toBeVisible();
+  await typePicker.getByRole("button", { name: "Cancel" }).click();
+  await expect(typePicker).toHaveCount(0);
+  await expect(propertiesMenu).toBeVisible();
+  await expect(noteTypeItem).toBeFocused();
+
+  await noteTypeItem.click();
+  await expect(typePicker).toBeVisible();
+  await typePicker.getByRole("option", { selected: true }).click();
+  await typePicker.getByRole("button", { name: "Choose", exact: true }).click();
+  await expect(typePicker).toHaveCount(0);
+  await expect(propertiesMenu).toBeVisible();
+  await expect(noteTypeItem).toBeFocused();
+
+  await deckItem.click();
+  const deckPicker = notes.getByRole("dialog", { name: "Choose deck" });
+  await expect(deckPicker).toBeVisible();
+  await expect(deckPicker.getByLabel("Filter decks")).toBeFocused();
+  await deckPicker.getByRole("option", { name: /\(current deck\)/ }).click();
+  await deckPicker.getByRole("button", { name: "Choose", exact: true }).click();
+  await expect(deckPicker).toHaveCount(0);
+  await expect(propertiesMenu).toBeVisible();
+  await expect(deckItem).toBeFocused();
+
+  const cardTypeItem = propertiesMenu.getByRole("menuitem", {
+    name: /^Card type/,
+  });
+  await cardTypeItem.click();
+  const cardTypeDialog = notes.getByRole("dialog", { name: "Card type" });
+  await expect(cardTypeDialog).toBeVisible();
+  await expect(
+    cardTypeDialog.getByRole("radio", { name: "Forward" }),
+  ).toBeChecked();
+  await cardTypeDialog
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
+  await expect(cardTypeDialog).toHaveCount(0);
+  await expect(propertiesMenu).toBeVisible();
+  await expect(cardTypeItem).toBeFocused();
+
+  await cardTypeItem.click();
+  await cardTypeDialog.getByRole("button", { name: "Edit templates…" }).click();
+  const templatesDialog = page.getByRole("dialog", {
+    name: "Card types for Basic",
+  });
+  await expect(templatesDialog).toBeVisible();
+  await templatesDialog
+    .getByRole("button", { name: "Close card types dialog" })
+    .click();
+  await expect(templatesDialog).toHaveCount(0);
+  await expect(propertiesMenu).toBeVisible();
+  await expect(cardTypeItem).toBeFocused();
 
   await notes.getByRole("button", { name: "Field options" }).click();
   const fieldsDialog = page.getByRole("dialog", { name: "Fields for Basic" });

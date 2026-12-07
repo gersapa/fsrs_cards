@@ -13,7 +13,8 @@ The Notes panel is a create/edit window, not a library list.
   the pane-layout icon. The bar runs the full width of the work area, above both the
   preview and the editor, and the swap icon toggles the preview without hiding it. Each of
   the first three controls has a ⋯ menu that opens Fields…, Card types…, or the New deck
-  window.
+  window. The footer's **Card properties** menu reaches the same note type, card type, and
+  deck choices along with retention and importance.
   Changing type keeps a separate draft for each type: fields map positionally (field 2 to
   field 2, and so on), typed values survive switching away and back, and the change is
   applied when you save. A new note may switch between every type. A saved note may change
@@ -64,11 +65,27 @@ The Notes panel is a create/edit window, not a library list.
   note cannot be saved it reports what is missing (for example choose a deck, or mark a
   correct Multiple Choice answer). On its left, read-only blue
   status text shows the current retention (Inherit, a percentage, or Mixed) and importance
-  label; the ⋯ button beside it sets both. The importance menu sets the note's importance
-  (**a**, **b**, or **c**) or **Default (c)**, shows whether the current value comes from
-  the note or the default **c**, and warns when sibling cards
-  override the note (“N of M cards override this note”). Open… opens a searchable window. Preview sits
-  at the end of the tags row and opens the review-style card window.
+  label. The **⋯** button beside it is **Card properties**, one keyboard-navigable menu:
+  it opens with no item focused; the first Down selects the current importance tier (the
+  profile default when the note has none), and the first Up selects Deck. After that,
+  Up/Down move between sections (wrapping from Importance to Deck), Left/Right stay inside
+  the focused row, Home/End jump to the first or last section, Enter or Space chooses, and
+  Escape closes it and returns focus to the button. **Importance** leads with **a**,
+  **b**, and **c** in one row and a legend of the
+  profile's labels and weights (higher weights rank first); the current tier is marked,
+  and a note without a tier says which profile default applies. **Retention** follows with
+  the profile's percentage options and **Inherit** at the end. **Note type**, **Card
+  type**, and **Deck** come last. Opening one of those three pickers returns to the menu
+  on that row when the picker or dialog closes, whether you choose a value or cancel.
+  **Note type** opens the same searchable picker as the top bar. **Deck** opens a
+  searchable list of deck paths with the current deck marked and a **New deck…** action;
+  the chosen deck is a draft change saved with the note. **Card type** lists the note's
+  generated cards to choose which one the preview shows, with **Edit templates…** opening
+  the Cards… window; the preview choice applies immediately and is not saved. The menu
+  warns when sibling cards override the note (“N of M cards override this note”).
+  Retention, importance, note type, and deck are draft changes applied by **Save**.
+  Open… opens a searchable window. Preview sits at the end of the tags row and opens the
+  review-style card window.
 - **Editor (right):** the note-type fields (each starts one line tall and grows with its
   text; hover a field to reveal its small × clear button), including the Multiple Choice
   choice fields `choice_1`…`choice_12` (the built-in ships six; `choice_1` and `choice_2`
@@ -194,7 +211,8 @@ app, and `media:` links open the image in a floating window.
 Undo (`↶`) and redo (`↷`) sit at the left of the editing toolbar. They cover the **field
 text of the open draft**: typing, paste/drop, formatting, links, image insertion, cloze,
 clear-field, and Multiple Choice correct-answer marks. Tags, deck, note type, retention,
-and importance are not in that history.
+and importance are not in that history; neither is the previewed card face, which is a
+preview choice rather than saved content.
 
 - While a field is focused, `Ctrl+Z` undoes and `Ctrl+Shift+Z` or `Ctrl+Y` redoes. The
   Tags input and dialog fields keep their own undo.
@@ -225,4 +243,6 @@ and options. **Cards…** edits the templates that create the note type's card t
 
 Retention and importance apply to every card the note generates. The note importance is
 the default for all sibling cards, while a card-level override in Review or Browse wins
-for that card. Saving content never changes a card's FSRS memory state.
+for that card. Note type, deck, retention, and importance are drafts until **Save**;
+choosing a previewed card face only changes the preview. Saving content never changes a
+card's FSRS memory state.

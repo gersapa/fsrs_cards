@@ -117,6 +117,27 @@ test("changing to a type with a different field count warns first", async ({
   await expect(warning).toHaveCount(0);
   await expect(typeButton).toContainText(noteType);
 
+  // The same warning opened from Card properties returns to its Note type row.
+  const properties = notes.getByRole("button", { name: "Card properties" });
+  const propertiesMenu = notes.getByRole("menu", { name: "Card properties" });
+  await properties.click();
+  await propertiesMenu.getByRole("menuitem", { name: /^Note type/ }).click();
+  await picker
+    .getByRole("option", {
+      name: /^Basic \(optional reversed card\)(?! \(restored\))/,
+    })
+    .click();
+  await picker.getByRole("button", { name: "Choose", exact: true }).click();
+  await expect(warning).toBeVisible();
+  await warning.getByRole("button", { name: "Cancel" }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(propertiesMenu).toBeVisible();
+  await expect(
+    propertiesMenu.getByRole("menuitem", { name: /^Note type/ }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(propertiesMenu).toHaveCount(0);
+
   await typeButton.click();
   await picker
     .getByRole("option", {

@@ -55,16 +55,15 @@ test("deleted note moves to the bin and restores", async ({ page, request }) => 
   const { noteId, deckName } = await seedNote(request, "Restore from bin");
   await deleteFromBrowse(page, deckName);
 
-  const bin = await openBin(page);
+  await openBin(page);
   const row = page.getByTestId(`recycle-row-note-${noteId}`);
   await expect(row).toBeVisible();
   await expect(row).toContainText("Restore from bin");
   await row.click();
   await page.getByTestId("recycle-bin-restore").click();
   await expect(row).toHaveCount(0);
-  await expect(bin.getByText("The Recycle Bin is empty.")).toBeVisible({
-    timeout: 15_000,
-  });
+  // Other specs share this worker's library, so the bin need not be empty
+  // after this note leaves it; only this row's restore is asserted.
 
   const restored = await request.get(`/v1/notes/${noteId}`);
   expect(restored.ok()).toBeTruthy();

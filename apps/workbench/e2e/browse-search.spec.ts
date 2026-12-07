@@ -291,7 +291,8 @@ test("the browse panel lists, searches, and filters cards", { tag: "@smoke" }, a
   await expect(cardsDialog).toHaveCount(0);
   await expect(floating).toBeVisible();
 
-  // Export and the retention menu close on Escape without closing the window.
+  // Export and the Card properties menu close on Escape without closing the
+  // window.
   await floating.getByRole("button", { name: /^Export/ }).click();
   const exportMenu = floating.getByRole("menu", { name: "Export format" });
   await expect(exportMenu).toBeVisible();
@@ -299,15 +300,28 @@ test("the browse panel lists, searches, and filters cards", { tag: "@smoke" }, a
   await expect(exportMenu).toHaveCount(0);
   await expect(floating).toBeVisible();
 
-  await floating
-    .getByRole("button", { name: "Retention and importance" })
-    .click();
-  const retentionMenu = floating.getByRole("menu", {
-    name: "Retention and importance",
+  await floating.getByRole("button", { name: "Card properties" }).click();
+  const propertiesMenu = floating.getByRole("menu", {
+    name: "Card properties",
   });
-  await expect(retentionMenu).toBeVisible();
+  await expect(propertiesMenu).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(retentionMenu).toHaveCount(0);
+  await expect(propertiesMenu).toHaveCount(0);
+  await expect(floating).toBeVisible();
+
+  await floating.getByRole("button", { name: "Card properties" }).click();
+  await floating.getByRole("menuitem", { name: /^Deck/ }).click();
+  const deckPicker = page.getByRole("dialog", { name: "Choose deck" });
+  await expect(deckPicker).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(deckPicker).toHaveCount(0);
+  // The properties menu returns on the Deck row instead of staying closed.
+  await expect(propertiesMenu).toBeVisible();
+  await expect(
+    floating.getByRole("menuitem", { name: /^Deck/ }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(propertiesMenu).toHaveCount(0);
   await expect(floating).toBeVisible();
 
   // The in-place editor dialogs do the same.

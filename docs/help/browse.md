@@ -29,8 +29,9 @@ right-click menu also stays in that window.
 - **Notes** — add, edit, edit in the Notes panel, copy, add/remove tags, mark, suspend or
   bury the note, change note type, manage note types, clear unused tags (soon), export,
   find duplicates, find & replace (soon), delete.
-- **Cards** — review the set now, change deck, reschedule, reset (forget), grade now
-  (soon), reposition (soon), suspend, bury, flag, importance, retention, card info.
+- **Cards** — review the set now, change deck (searchable picker with current and Mixed
+  marks), reschedule, reset (forget), grade now (soon), reposition (soon), suspend, bury,
+  flag, importance, retention, card info.
 - **Go** — find, sidebar filter, card list, first/previous/next/last card, quick search.
 - **Assistant** — ask, bulk edit, related notes, open the assistant, AI Inbox.
 - **Help** — this guide, the keyboard shortcut list, and the command palette.
@@ -490,6 +491,12 @@ bury, reset, reschedule, delete, review, export, and change note type apply to e
 selected card. Double-click a row (or press Enter) to load its note into the card editor
 pane.
 
+**Change deck** opens a searchable list of deck paths. When the action targets one card,
+the picker marks that card's current deck; when the selection spans decks it shows
+**Mixed decks** and marks none. The filter matches any part of a path. **New deck…**
+creates a `Parent::Child` deck and reopens the picker with it selected; **Move** then
+applies the change to every selected note and its cards.
+
 ### Keyboard
 
 The table is one tab stop: Tab focuses the last focused row (or the first one), and the
@@ -639,7 +646,9 @@ fields or review history. Soft-deleted notes are excluded from the scan; suspend
 are included. A long result says when only the first groups or per-group notes are shown.
 
 The card editor below or beside the table edits the first selected card's note, including
-its fields, tags, preview, type, deck, retention, and importance.
+its fields, tags, preview, type, deck, retention, and importance. Its **Card properties**
+footer menu also opens searchable note type and deck pickers and a card type chooser, and
+returns to the menu on the same row when they close.
 
 ## Dragging cards
 

@@ -1,5 +1,7 @@
 import { expect, test } from "./fixtures/test";
 
+import { raiseDailyLimits } from "./support/sessions";
+
 
 async function openDecks(page: import("@playwright/test").Page) {
   await page.goto("/");
@@ -452,7 +454,13 @@ test("Today rows open a filtered summary and review", async ({
     },
   });
   expect(created.ok()).toBeTruthy();
+  const cardId = (
+    (await created.json()) as { cards: Array<{ card_id: string }> }
+  ).cards[0]!.card_id;
   await endActiveSession(request);
+  // Other specs in this worker share the library and can spend the default
+  // deck's new-card allowance for the day; keep this test's card eligible.
+  await raiseDailyLimits(request);
 
   const sidebar = await openDecks(page);
   await sidebar.getByTestId("deck-section-today").click();
@@ -500,8 +508,14 @@ test("Today rows open a filtered summary and review", async ({
       return state?.session?.session_id ?? null;
     })
     .toBeNull();
+  // `added:2` matches every new card in the shared worker library; the stream
+  // picks new cards until the deck's daily allowance is spent, so scope the
+  // queue to this exact card to make the assertion independent of that order.
   const queue = await request.post(`/v1/review/queue`, {
-    data: { scope: { query: "added:2" }, mode: "standard" },
+    data: {
+      scope: { query: "added:2", card_ids: [cardId] },
+      mode: "standard",
+    },
   });
   expect(queue.ok()).toBeTruthy();
   const queued = (await queue.json()) as {

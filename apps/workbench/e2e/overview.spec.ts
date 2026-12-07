@@ -205,6 +205,7 @@ test("Space starts study after a sidebar row scopes the Overview", async ({
       name: deck!.name,
     }),
   ).toBeVisible();
+  await expect(overview).toBeFocused();
   await page.keyboard.press("Space");
 
   const review = page.getByTestId("review-panel");
@@ -247,6 +248,7 @@ test("Space starts study after clicking All decks again", async ({
     .getByTestId("contextual-sidebar")
     .getByTestId("decks-action-all")
     .click();
+  await expect(overview).toBeFocused();
   await page.keyboard.press("Space");
 
   const review = page.getByTestId("review-panel");

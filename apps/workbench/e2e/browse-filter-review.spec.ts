@@ -40,6 +40,9 @@ test("a tree row reviews its own set through the Review submenu", async ({
     },
   });
   expect(created.ok()).toBeTruthy();
+  const cardId = ((await created.json()) as {
+    cards: Array<{ card_id: string }>;
+  }).cards[0]!.card_id;
 
   const browse = await openBrowse(page);
   const filters = browse.getByLabel("Browse filters");
@@ -86,5 +89,16 @@ test("a tree row reviews its own set through the Review submenu", async ({
   await expect(review.getByTestId("review-adhoc-mode")).toContainText(tag);
   await dismissReviewSummary(page);
   await expect(review.getByText(front).first()).toBeVisible();
-  expect(await (await request.get("/v1/sessions")).json()).toEqual([]);
+  // Other tests in this worker may have sessions; only this card and tag must
+  // stay outside the session store.
+  const sessions = (await (await request.get("/v1/sessions")).json()) as Array<{
+    scope?: { card_ids?: string[]; tag?: string | null };
+  }>;
+  expect(
+    sessions.some(
+      (session) =>
+        session.scope?.tag === tag ||
+        session.scope?.card_ids?.includes(cardId) === true,
+    ),
+  ).toBe(false);
 });

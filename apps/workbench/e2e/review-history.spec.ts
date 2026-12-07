@@ -57,6 +57,20 @@ async function historyLength(
   return ((await response.json()) as unknown[]).length;
 }
 
+/**
+ * The history key listener is rebound in a passive effect after the review
+ * surface advances to the next card. Wait two frames so an arrow pressed right
+ * after the card text appears is not sent during the rebind gap.
+ */
+async function settleReviewFrame(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+}
+
 test.afterEach(async ({ request }) => {
   await endAllSessions(request);
 });
@@ -91,6 +105,7 @@ test("a past card is read-only, flips sides, and returns to the live card", asyn
   await expect(review.getByText(live!)).toBeVisible();
   await expect(review.getByTestId("review-peek")).toHaveCount(0);
 
+  await settleReviewFrame(page);
   await page.keyboard.press("ArrowLeft");
   const peek = review.getByTestId("review-peek");
   const peekCard = review.getByTestId("review-peek-card");
@@ -179,6 +194,7 @@ test("ArrowLeft walks older graded cards and ArrowRight returns to live", async 
   await expect(review.getByText(newest!)).toBeVisible();
 
   const peek = review.getByTestId("review-peek");
+  await settleReviewFrame(page);
   await page.keyboard.press("ArrowLeft");
   await expect(peek).toContainText("Past card 2 of 2");
   await page.keyboard.press("Space");

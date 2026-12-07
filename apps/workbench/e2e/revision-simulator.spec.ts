@@ -10,6 +10,9 @@ test("Revision Simulator runs a small synthetic scenario", async ({ page }) => {
   const panel = page.getByTestId("revision-simulator-panel");
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("heading", { name: "Revision simulator" })).toBeVisible();
+  // The initial source follows the profile; this test deliberately runs the
+  // synthetic collection regardless of whether the library has cards.
+  await panel.getByRole("button", { name: "Simulator defaults" }).click();
   await expect(
     panel.getByRole("button", { name: "Simulator defaults" }),
   ).toHaveAttribute("aria-pressed", "true");

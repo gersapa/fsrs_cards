@@ -122,11 +122,14 @@ import {
   useServices,
 } from "../shell/PanelServicesContext";
 import type { PanelInstance } from "../shell/types";
+import { deckPathLabel } from "../shell/deckPath";
+import { DeckPickerDialog } from "../shell/DeckPickerDialog";
+import { NewDeckDialog } from "../shell/NewDeckDialog";
 import {
-  createDeckPath,
-  deckPathLabel,
-  parseDeckPath,
-} from "../shell/deckPath";
+  CardPropertiesMenu,
+  type CardPropertiesRow,
+} from "./CardPropertiesMenu";
+import { CardTypeDialog } from "./CardTypeDialog";
 import {
   ManageNoteTypesDialog,
   NoteTypePickerDialog,
@@ -153,7 +156,7 @@ import {
 import styles from "./NoteEditor.module.css";
 
 type Mode = "new" | "edit";
-type MenuId = "fields" | "cards" | "importance" | "retention" | "notes" | null;
+type MenuId = "properties" | "notes" | null;
 
 interface FieldSelection {
   field: string;
@@ -404,9 +407,20 @@ export function NoteEditor({
   const [pickerQuery, setPickerQuery] = useState("");
   const [pickerNotes, setPickerNotes] = useState<NoteOut[]>([]);
   const [pickerBusy, setPickerBusy] = useState(false);
-  const [newDeckName, setNewDeckName] = useState("");
   const [newDeckOpen, setNewDeckOpen] = useState(false);
-  const [newDeckError, setNewDeckError] = useState<string | null>(null);
+  const [newDeckOrigin, setNewDeckOrigin] = useState<"deck-picker" | null>(null);
+  const [deckPickerOpen, setDeckPickerOpen] = useState(false);
+  const [deckPickerInitialId, setDeckPickerInitialId] = useState<string | null>(
+    null,
+  );
+  const [cardTypeOpen, setCardTypeOpen] = useState(false);
+  const propertiesTriggerRef = useRef<HTMLButtonElement | null>(null);
+  /** Row to focus when Card properties reopens after a picker or dialog. */
+  const [propertiesFocusRow, setPropertiesFocusRow] =
+    useState<CardPropertiesRow | null>(null);
+  /** The row whose picker is open, so closing it returns to the menu. */
+  const [propertiesReturnRow, setPropertiesReturnRow] =
+    useState<CardPropertiesRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -805,6 +819,11 @@ export function NoteEditor({
         .length
     : 0;
   const totalCards = selectedNote?.cards.length ?? 0;
+  const selectedDeck = deckId ? deckById.get(deckId) : undefined;
+  const deckLabel = selectedDeck
+    ? deckPathLabel(selectedDeck, deckById)
+    : "Choose a deck…";
+  const cardTypeLabel = activeCard?.label ?? "No card";
 
   const refreshReferenceData = useCallback(async () => {
     const [types, deckList, labelList, tagList, settings] = await Promise.all([
@@ -868,7 +887,6 @@ export function NoteEditor({
       setError(null);
       setCaptureNotice(null);
       setTypeManuallyChosen(false);
-      setNewDeckName("");
     },
     [replaceFields, resetFieldHistory],
   );
@@ -1209,18 +1227,18 @@ export function NoteEditor({
     setError(null);
   }
 
-  function requestTypeChange(nextKey: string): void {
+  function requestTypeChange(nextKey: string): boolean {
     if (nextKey === typeKey) {
-      return;
+      return false;
     }
     const target = noteTypes.find((candidate) => candidate.key === nextKey);
     if (!target) {
-      return;
+      return false;
     }
     const blocked = typeChangeBlocked(target);
     if (blocked) {
       setError(blocked);
-      return;
+      return false;
     }
     setTypeManuallyChosen(true);
     setCaptureNotice(null);
@@ -1228,7 +1246,7 @@ export function NoteEditor({
     // saved note needs the positional warning before the change is staged.
     if (mode !== "edit" || !selectedNote) {
       applyTypeChange(nextKey);
-      return;
+      return false;
     }
     const dropped = droppedPositionalValues(selectedType, target, fields);
     const crossToMc =
@@ -1240,9 +1258,10 @@ export function NoteEditor({
       crossToMc
     ) {
       setPendingTypeChange(nextKey);
-      return;
+      return true;
     }
     applyTypeChange(nextKey);
+    return false;
   }
 
   function switchToClozeCapture(value: string, auto: boolean): void {
@@ -1662,7 +1681,7 @@ export function NoteEditor({
       return true;
     }
     if (cardsDialog) {
-      setCardsDialog(false);
+      closeCardsDialog();
       return true;
     }
     if (manageTypesOpen) {
@@ -1671,19 +1690,27 @@ export function NoteEditor({
       return true;
     }
     if (typePickerOpen) {
-      setTypePickerOpen(false);
+      closeTypePicker();
       return true;
     }
     if (pendingTypeChange !== null) {
-      setPendingTypeChange(null);
+      closePendingTypeChange();
       return true;
     }
     if (confirmClose) {
-      setConfirmClose(false);
+      dismissConfirmClose();
+      return true;
+    }
+    if (cardTypeOpen) {
+      closeCardTypeDialog();
+      return true;
+    }
+    if (deckPickerOpen) {
+      closeDeckPicker();
       return true;
     }
     if (newDeckOpen) {
-      setNewDeckOpen(false);
+      closeNewDeck();
       return true;
     }
     if (previewOpen) {
@@ -1692,9 +1719,18 @@ export function NoteEditor({
     }
     if (openMenu !== null) {
       setOpenMenu(null);
+      if (openMenu === "properties") {
+        propertiesTriggerRef.current?.focus();
+      }
       return true;
     }
     return false;
+  }
+
+  /** Dismiss the close confirmation and leave focus inside the editor. */
+  function dismissConfirmClose() {
+    setConfirmClose(false);
+    saveButtonRef.current?.focus();
   }
 
   function requestClose() {
@@ -1738,6 +1774,8 @@ export function NoteEditor({
     typePickerOpen ||
     pendingTypeChange !== null ||
     confirmClose ||
+    cardTypeOpen ||
+    deckPickerOpen ||
     newDeckOpen ||
     openMenu !== null;
 
@@ -1793,7 +1831,10 @@ export function NoteEditor({
     typePickerOpen,
     pendingTypeChange,
     confirmClose,
+    cardTypeOpen,
+    deckPickerOpen,
     newDeckOpen,
+    newDeckOrigin,
     openMenu,
   ]);
 
@@ -2074,39 +2115,112 @@ export function NoteEditor({
     });
   }
 
-  async function createDeck() {
-    const parts = parseDeckPath(newDeckName);
-    const presetId = decks[0]?.preset_id;
-    if (!presetId) {
-      return;
+  function openNewDeck(fromPicker: boolean) {
+    if (fromPicker) {
+      setDeckPickerOpen(false);
+      setDeckPickerInitialId(null);
+      setNewDeckOrigin("deck-picker");
+    } else {
+      setNewDeckOrigin(null);
     }
-    if (parts === null) {
-      if (newDeckName.trim() !== "") {
-        setNewDeckError("Deck paths cannot contain empty segments. Use Name::Subdeck.");
-      }
-      return;
+    setNewDeckOpen(true);
+  }
+
+  function handleNewDeckCreated(deckId: string, updatedDecks: DeckOut[]) {
+    setDecks(updatedDecks);
+    setNewDeckOpen(false);
+    if (newDeckOrigin === "deck-picker") {
+      setNewDeckOrigin(null);
+      setDeckPickerInitialId(deckId);
+      setDeckPickerOpen(true);
+    } else {
+      setDeckId(deckId);
     }
-    setBusy(true);
-    setNewDeckError(null);
-    try {
-      const { deckId: finalDeckId } = await createDeckPath(
-        client,
-        parts,
-        presetId,
-        decks,
-      );
-      setNewDeckName("");
-      await refreshReferenceData();
-      setDeckId(finalDeckId);
-      setNewDeckOpen(false);
-      events.emit("decks.changed", {});
-    } catch (caught) {
-      setNewDeckError(
-        caught instanceof Error ? caught.message : "Could not create the deck.",
-      );
-    } finally {
-      setBusy(false);
+  }
+
+  function closeNewDeck() {
+    setNewDeckOpen(false);
+    if (newDeckOrigin === "deck-picker") {
+      setNewDeckOrigin(null);
+      setDeckPickerInitialId(null);
+      setDeckPickerOpen(true);
+    } else {
+      setNewDeckOrigin(null);
     }
+  }
+
+  /** Close Card properties and remember the row a picker was opened from. */
+  function leavePropertiesFor(row: CardPropertiesRow): void {
+    setPropertiesReturnRow(row);
+    setOpenMenu(null);
+  }
+
+  /**
+   * Reopen Card properties on the row whose picker just closed. Returns false
+   * when the picker was not opened from the menu, so the caller keeps its own
+   * focus behavior.
+   */
+  function restoreProperties(): boolean {
+    const row = propertiesReturnRow;
+    if (row === null) {
+      return false;
+    }
+    setPropertiesReturnRow(null);
+    setOpenMenu("properties");
+    setPropertiesFocusRow(row);
+    return true;
+  }
+
+  function closeTypePicker(): void {
+    setTypePickerOpen(false);
+    restoreProperties();
+  }
+
+  function closePendingTypeChange(): void {
+    setPendingTypeChange(null);
+    restoreProperties();
+  }
+
+  function closeCardsDialog(): void {
+    setCardsDialog(false);
+    restoreProperties();
+  }
+
+  function openDeckPicker() {
+    leavePropertiesFor("deck");
+    setDeckPickerInitialId(null);
+    setDeckPickerOpen(true);
+  }
+
+  function closeDeckPicker() {
+    setDeckPickerOpen(false);
+    setDeckPickerInitialId(null);
+    if (!restoreProperties()) {
+      propertiesTriggerRef.current?.focus();
+    }
+  }
+
+  function closeCardTypeDialog() {
+    setCardTypeOpen(false);
+    if (!restoreProperties()) {
+      propertiesTriggerRef.current?.focus();
+    }
+  }
+
+  function confirmDeck(deckId: string) {
+    setDeckId(deckId);
+    setDeckPickerOpen(false);
+    setDeckPickerInitialId(null);
+    if (!restoreProperties()) {
+      saveButtonRef.current?.focus();
+    }
+  }
+
+  function choosePreviewedCard(index: number) {
+    setPreviewIndex(index);
+    setPreviewFace("front");
+    setPreviewRevealed(false);
+    setPreviewSelected([]);
   }
 
   async function openNotePicker() {
@@ -2135,7 +2249,7 @@ export function NoteEditor({
 
   async function handleNoteTypeSaved(updated: NoteTypeOut) {
     setFieldsDialog(false);
-    setCardsDialog(false);
+    closeCardsDialog();
     await refreshReferenceData();
     setTypeKey(updated.key);
     if (mode === "edit" && selectedNote) {
@@ -2149,6 +2263,7 @@ export function NoteEditor({
     if (key) {
       applyTypeChange(key);
     }
+    restoreProperties();
   }
 
   async function handleFieldsSaved(
@@ -3011,12 +3126,9 @@ export function NoteEditor({
             <select
               aria-label="Card type"
               value={Math.min(previewIndex, Math.max(0, cards.length - 1))}
-              onChange={(event) => {
-                setPreviewIndex(Number(event.target.value));
-                setPreviewFace("front");
-                setPreviewRevealed(false);
-                setPreviewSelected([]);
-              }}
+              onChange={(event) =>
+                choosePreviewedCard(Number(event.target.value))
+              }
               disabled={cards.length === 0}
             >
               {cards.length === 0 ? (
@@ -3060,7 +3172,7 @@ export function NoteEditor({
               type="button"
               aria-label="New deck"
               title="New deck"
-              onClick={() => setNewDeckOpen(true)}
+              onClick={() => openNewDeck(false)}
             >
               New
             </button>
@@ -4176,120 +4288,48 @@ export function NoteEditor({
                   {choiceError}
                 </span>
               ) : null}
-              <div className={styles.chipWrap}>
-                <button
-                  className={styles.moreButton}
-                  type="button"
-                  aria-label="Retention and importance"
-                  aria-haspopup="menu"
-                  aria-expanded={openMenu === "retention"}
-                  onClick={() =>
-                    setOpenMenu((current) =>
-                      current === "retention" ? null : "retention",
-                    )
-                  }
-                >
-                  ⋯
-                </button>
-                {openMenu === "retention" ? (
-                  <div
-                    className={`${styles.popover} ${styles.popoverUp}`}
-                    role="menu"
-                    aria-label="Retention and importance"
-                  >
-                    <p className={styles.menuHeading}>Retention</p>
-                    <button
-                      className={styles.menuItem}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={retention === null && !retentionMixed}
-                      onClick={() => {
-                        setRetention(null);
-                        setRetentionMixed(false);
-                        setRetentionTouched(true);
-                        setOpenMenu(null);
-                      }}
-                    >
-                      <span>Inherit</span>
-                    </button>
-                    <div className={styles.retentionRow}>
-                      {[...retentionOptions]
-                        .sort((left, right) => left - right)
-                        .map((value) => (
-                          <button
-                            key={value}
-                            className={styles.retentionBox}
-                            type="button"
-                            role="menuitemradio"
-                            aria-checked={retention === value && !retentionMixed}
-                            onClick={() => {
-                              setRetention(value);
-                              setRetentionMixed(false);
-                              setRetentionTouched(true);
-                              setOpenMenu(null);
-                            }}
-                          >
-                            {Math.round(value * 100)}%
-                          </button>
-                        ))}
-                    </div>
-                    <div className={styles.divider} />
-                    <p className={styles.menuHeading}>Importance</p>
-                    <button
-                      className={styles.menuItem}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={importance === null}
-                      onClick={() => {
-                        setImportance(null);
-                        setOpenMenu(null);
-                      }}
-                    >
-                      <span>Default (c)</span>
-                      <span className={styles.menuHint}>
-                        {noteImportance
-                          ? `${noteImportance.label} (${noteImportance.value.toFixed(1)})`
-                          : "c — Testable"}
-                      </span>
-                    </button>
-                    {[...labels]
-                      .sort((left, right) =>
-                        left.tier < right.tier ? -1 : left.tier > right.tier ? 1 : 0,
-                      )
-                      .map((label) => (
-                        <button
-                          key={label.tier}
-                          className={styles.menuItem}
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={importance === label.tier}
-                          onClick={() => {
-                            setImportance(label.tier);
-                            setOpenMenu(null);
-                          }}
-                        >
-                          <span>
-                            {label.tier.toUpperCase()} — {label.label}
-                          </span>
-                          <span className={styles.menuHint}>
-                            {label.value.toFixed(1)}
-                          </span>
-                        </button>
-                      ))}
-                    {importance === null ? (
-                      <p className={styles.menuHint}>
-                        Without a note tier, cards fall back to the c default.
-                      </p>
-                    ) : null}
-                    {overridingCards > 0 ? (
-                      <p className={styles.menuHint}>
-                        {overridingCards} of {totalCards} cards override this
-                        note.
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
+              <CardPropertiesMenu
+                open={openMenu === "properties"}
+                triggerRef={propertiesTriggerRef}
+                busy={busy}
+                retention={retention}
+                retentionMixed={retentionMixed}
+                retentionOptions={retentionOptions}
+                importance={importance}
+                importanceLabels={labels}
+                noteImportance={noteImportance}
+                overridingCards={overridingCards}
+                totalCards={totalCards}
+                noteTypeName={selectedType?.name ?? "Choose…"}
+                deckLabel={deckLabel}
+                cardTypeLabel={cardTypeLabel}
+                focusRow={propertiesFocusRow}
+                onFocusRowDone={() => setPropertiesFocusRow(null)}
+                onToggle={() =>
+                  setOpenMenu((current) =>
+                    current === "properties" ? null : "properties",
+                  )
+                }
+                onClose={() => {
+                  setOpenMenu(null);
+                  propertiesTriggerRef.current?.focus();
+                }}
+                onRetention={(value) => {
+                  setRetention(value);
+                  setRetentionMixed(false);
+                  setRetentionTouched(true);
+                }}
+                onImportance={(value) => setImportance(value)}
+                onOpenNoteType={() => {
+                  leavePropertiesFor("note-type");
+                  setTypePickerOpen(true);
+                }}
+                onOpenDeck={openDeckPicker}
+                onOpenCardType={() => {
+                  leavePropertiesFor("card-type");
+                  setCardTypeOpen(true);
+                }}
+              />
               <span className={styles.actionsSpacer} aria-hidden="true" />
               <div className={styles.chipWrap}>
                 <button
@@ -4334,7 +4374,7 @@ export function NoteEditor({
           className={styles.dialogBackdrop}
           onPointerDown={(event) => {
             if (event.target === event.currentTarget) {
-              setConfirmClose(false);
+              dismissConfirmClose();
             }
           }}
         >
@@ -4360,9 +4400,10 @@ export function NoteEditor({
                 Discard and close
               </button>
               <button
+                autoFocus
                 className={styles.ghost}
                 type="button"
-                onClick={() => setConfirmClose(false)}
+                onClick={dismissConfirmClose}
               >
                 Keep editing
               </button>
@@ -4372,71 +4413,11 @@ export function NoteEditor({
       ) : null}
 
       {newDeckOpen ? (
-        <div
-          className={styles.dialogBackdrop}
-          onPointerDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setNewDeckOpen(false);
-            }
-          }}
-        >
-          <form
-            className={styles.dialog}
-            role="dialog"
-            aria-modal="true"
-            aria-label="New deck"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void createDeck();
-            }}
-          >
-            <header className={styles.dialogHeader}>
-              <h2>New deck</h2>
-              <div className={styles.dialogHeaderActions}>
-                <button
-                  className={styles.dialogClose}
-                  type="button"
-                  aria-label="Close new deck"
-                  onClick={() => setNewDeckOpen(false)}
-                >
-                  ×
-                </button>
-              </div>
-            </header>
-            <label className={styles.label}>
-              <span>Deck name</span>
-              <input
-                autoFocus
-                aria-label="New deck name"
-                placeholder="Parent::Child"
-                value={newDeckName}
-                onChange={(event) => setNewDeckName(event.target.value)}
-              />
-            </label>
-            {newDeckError ? (
-              <p className={styles.error} role="alert">
-                {newDeckError}
-              </p>
-            ) : null}
-            <footer className={styles.dialogActions}>
-              <span className={styles.dialogSpacer} />
-              <button
-                className={styles.primary}
-                type="submit"
-                disabled={busy || !newDeckName.trim() || decks.length === 0}
-              >
-                Add deck
-              </button>
-              <button
-                className={styles.ghost}
-                type="button"
-                onClick={() => setNewDeckOpen(false)}
-              >
-                Cancel
-              </button>
-            </footer>
-          </form>
-        </div>
+        <NewDeckDialog
+          decks={decks}
+          onCreated={handleNewDeckCreated}
+          onClose={closeNewDeck}
+        />
       ) : null}
 
       {openMenu === "notes" ? (
@@ -4710,7 +4691,7 @@ export function NoteEditor({
           className={styles.dialogBackdrop}
           onPointerDown={(event) => {
             if (event.target === event.currentTarget) {
-              setPendingTypeChange(null);
+              closePendingTypeChange();
             }
           }}
         >
@@ -4770,7 +4751,7 @@ export function NoteEditor({
               <button
                 className={styles.ghost}
                 type="button"
-                onClick={() => setPendingTypeChange(null)}
+                onClick={closePendingTypeChange}
               >
                 Cancel
               </button>
@@ -4848,13 +4829,47 @@ export function NoteEditor({
           }
           onChoose={(key) => {
             setTypePickerOpen(false);
-            requestTypeChange(key);
+            const pending = requestTypeChange(key);
+            if (!pending) {
+              restoreProperties();
+            }
           }}
           onManage={() => {
             setTypePickerOpen(false);
             setManageTypesOpen(true);
           }}
-          onClose={() => setTypePickerOpen(false)}
+          onClose={closeTypePicker}
+        />
+      ) : null}
+
+      {deckPickerOpen ? (
+        <DeckPickerDialog
+          decks={decks}
+          currentDeckId={deckId || null}
+          initialDeckId={deckPickerInitialId}
+          title="Choose deck"
+          submitLabel="Choose"
+          helpTopic="note-editor"
+          subject="deck picker"
+          hint="Pick the deck for this note. The change is saved with the note."
+          busy={busy}
+          onConfirm={confirmDeck}
+          onNewDeck={() => openNewDeck(true)}
+          onClose={closeDeckPicker}
+        />
+      ) : null}
+
+      {cardTypeOpen ? (
+        <CardTypeDialog
+          cards={cards}
+          selectedIndex={Math.min(previewIndex, Math.max(0, cards.length - 1))}
+          busy={busy}
+          onSelect={choosePreviewedCard}
+          onEditTemplates={() => {
+            setCardTypeOpen(false);
+            openCardsDialog();
+          }}
+          onClose={closeCardTypeDialog}
         />
       ) : null}
 
@@ -4953,7 +4968,7 @@ export function NoteEditor({
               }`}
               onPointerDown={(event) => {
                 if (event.target === event.currentTarget) {
-                  setCardsDialog(false);
+                  closeCardsDialog();
                 }
               }}
             >
@@ -5002,7 +5017,7 @@ export function NoteEditor({
                   className={styles.dialogClose}
                   type="button"
                   aria-label="Close card types dialog"
-                  onClick={() => setCardsDialog(false)}
+                  onClick={closeCardsDialog}
                 >
                   ×
                 </button>
@@ -5012,7 +5027,7 @@ export function NoteEditor({
               noteType={selectedType}
               sampleFields={fields}
               onSaved={handleNoteTypeSaved}
-              onClose={() => setCardsDialog(false)}
+              onClose={closeCardsDialog}
             />
             {selectedNote?.cards.length ? (
               <section className={styles.savedCards}>

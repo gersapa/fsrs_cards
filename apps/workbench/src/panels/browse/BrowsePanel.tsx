@@ -122,11 +122,10 @@ import {
   type AvailableField,
 } from "./BrowseColumnMenu";
 import { BrowseMenuBar } from "./BrowseMenuBar";
-import {
-  BrowseDeckDialog,
-  BrowseNoteTypeDialog,
-  BrowseTagsDialog,
-} from "./BrowseMenuDialogs";
+import { BrowseNoteTypeDialog, BrowseTagsDialog } from "./BrowseMenuDialogs";
+import { DeckPickerDialog } from "../../shell/DeckPickerDialog";
+import { selectionDeckState } from "../../shell/deckPickerModel";
+import { NewDeckDialog } from "../../shell/NewDeckDialog";
 import { SemanticIndexDialog } from "./SemanticIndexDialog";
 import { BrowseFilterStrip } from "./BrowseFilterStrip";
 import { BrowseFilterManagerDialog } from "./BrowseFilterManagerDialog";
@@ -796,7 +795,11 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   );
   const [activeRetention, setActiveRetention] = useState<number | null>(null);
   const [tagsDialog, setTagsDialog] = useState<"add" | "remove" | null>(null);
-  const [deckDialog, setDeckDialog] = useState(false);
+  const [deckPickerOpen, setDeckPickerOpen] = useState(false);
+  const [deckPickerInitialId, setDeckPickerInitialId] = useState<string | null>(
+    null,
+  );
+  const [newDeckOpen, setNewDeckOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   /** Needle committed with Enter: opens matching sections and tree ancestors. */
   const [sidebarReveal, setSidebarReveal] = useState("");
@@ -3915,6 +3918,10 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     () => [...new Set(selectedRows.map((row) => row.note_id))],
     [selectedRows],
   );
+  const selectionDeck = useMemo(
+    () => selectionDeckState(selectedRows.map((row) => row.deck_id)),
+    [selectedRows],
+  );
   // The editor, card info, and single-row actions stay page-scoped: a hidden
   // match-set row has no visible row to focus or preview.
   const activeRow = pageSelectedRows[0] ?? null;
@@ -4685,7 +4692,8 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
           deck_id: deckId,
         });
       }
-      setDeckDialog(false);
+      setDeckPickerOpen(false);
+      setDeckPickerInitialId(null);
       showMessage(
         `Moved ${selectedNoteIds.length} note${selectedNoteIds.length === 1 ? "" : "s"}.`,
       );
@@ -4698,6 +4706,30 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     } finally {
       setBusy(false);
     }
+  }
+
+  function closeDeckPicker() {
+    setDeckPickerOpen(false);
+    setDeckPickerInitialId(null);
+  }
+
+  function openNewDeckFromPicker() {
+    setDeckPickerOpen(false);
+    setDeckPickerInitialId(null);
+    setNewDeckOpen(true);
+  }
+
+  function handleNewDeckCreated(deckId: string, updatedDecks: DeckOut[]) {
+    setDecks(updatedDecks);
+    setNewDeckOpen(false);
+    setDeckPickerInitialId(deckId);
+    setDeckPickerOpen(true);
+  }
+
+  function closeNewDeckFromPicker() {
+    setNewDeckOpen(false);
+    setDeckPickerInitialId(null);
+    setDeckPickerOpen(true);
   }
 
   async function addTagsToSelection(tags: string[]) {
@@ -5031,7 +5063,8 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         requestAdHoc("cram");
         return;
       case "deck-change":
-        setDeckDialog(true);
+        setDeckPickerInitialId(null);
+        setDeckPickerOpen(true);
         return;
       case "reschedule":
         openRescheduleDialog();
@@ -6340,7 +6373,11 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
             </button>
           </span>
         </div>
-        <span className={styles.cardCount} aria-live="polite">
+        <span
+          className={styles.cardCount}
+          data-testid="browse-card-count"
+          aria-live="polite"
+        >
           {loading || (liveSearch && searchPending)
             ? "Searching…"
             : searchPending
@@ -7522,13 +7559,32 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         />
       ) : null}
 
-      {deckDialog ? (
-        <BrowseDeckDialog
+      {deckPickerOpen ? (
+        <DeckPickerDialog
           decks={decks}
-          noteCount={selectedNoteIds.length}
+          currentDeckId={selectionDeck.currentDeckId}
+          mixed={selectionDeck.mixed}
+          initialDeckId={deckPickerInitialId}
+          title="Change deck"
+          submitLabel="Move"
+          helpTopic="browse"
+          subject="change deck"
+          hint="Search the deck list, then move the selected notes and their cards."
           busy={busy}
-          onSubmit={(deckId) => void changeDeck(deckId)}
-          onClose={() => setDeckDialog(false)}
+          canSubmit={selectedNoteIds.length > 0}
+          coverViewport
+          onConfirm={(deckId) => void changeDeck(deckId)}
+          onNewDeck={openNewDeckFromPicker}
+          onClose={closeDeckPicker}
+        />
+      ) : null}
+
+      {newDeckOpen ? (
+        <NewDeckDialog
+          decks={decks}
+          coverViewport
+          onCreated={handleNewDeckCreated}
+          onClose={closeNewDeckFromPicker}
         />
       ) : null}
 

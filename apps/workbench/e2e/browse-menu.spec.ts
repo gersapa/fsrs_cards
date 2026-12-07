@@ -190,9 +190,13 @@ test("Notes adds tags, marks, and shows planned actions as soon", async ({
   await expect(page.getByText("Marked 1 note.")).toBeVisible();
 
   await openMenu(browse, "Notes");
-  for (const name of ["Find & Replace…", "Find Duplicates", "Clear Unused Tags"]) {
+  for (const name of ["Find & Replace…", "Clear Unused Tags"]) {
     await expect(browse.getByRole("menuitem", { name })).toBeDisabled();
   }
+  // Find Duplicates is implemented; only the two planned actions stay disabled.
+  await expect(
+    browse.getByRole("menuitem", { name: "Find Duplicates" }),
+  ).toBeEnabled();
   await expect(browse.getByText("soon").first()).toBeVisible();
 });
 
@@ -218,9 +222,11 @@ test("Cards changes deck, sets a flag, and shows card info", async ({
   await openMenu(browse, "Cards");
   await browse.getByRole("menuitem", { name: "Change Deck…" }).click();
   const deckDialog = browse.getByRole("dialog", { name: "Change deck" });
-  await deckDialog
-    .getByLabel("Deck", { exact: true })
-    .selectOption({ label: targetName });
+  await expect(
+    deckDialog.getByRole("option", { name: `${deckName} (current deck)` }),
+  ).toBeVisible();
+  await deckDialog.getByLabel("Filter decks").fill(targetName);
+  await deckDialog.getByRole("option", { name: new RegExp(targetName) }).click();
   await deckDialog.getByRole("button", { name: "Move" }).click();
   await expect(page.getByText("Moved 1 note.")).toBeVisible();
   const moved = (await (

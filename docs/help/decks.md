@@ -55,8 +55,10 @@ Right-click a deck row to open **Actions for &lt;deck&gt;**:
 - **Help** — this page.
 
 The top menu also has **New deck**. A deck name may use `Parent::Child` to
-create a nested deck. See [Note editor](note-editor.md) for the same deck picker
-inside the note editor.
+create a nested deck. The note editor's **Card properties → Deck** and the Browser's
+**Cards → Change Deck…** show the same searchable deck picker; its **New deck…** action
+creates a deck and returns to the picker with it selected. Closing the editor's picker
+returns to **Card properties** on the Deck row.
 
 ## Pinned decks and Today
 
