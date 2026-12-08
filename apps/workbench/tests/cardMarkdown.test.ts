@@ -23,6 +23,15 @@ describe("CardMarkdown", () => {
     expect(html).toContain("<td>1</td>");
   });
 
+  it("wraps a table in a horizontal scroll container", () => {
+    const html = render("| A | B |\n| - | - |\n| 1 | 2 |");
+    const wrapper = html.indexOf('data-testid="card-table-scroll"');
+
+    expect(wrapper).toBeGreaterThan(-1);
+    expect(html.indexOf("<table>", wrapper)).toBeGreaterThan(wrapper);
+    expect(html).toContain("<td>1</td>");
+  });
+
   it("turns a single newline into a line break", () => {
     const html = render("line one\nline two");
 

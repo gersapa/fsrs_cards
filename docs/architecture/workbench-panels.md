@@ -565,8 +565,10 @@ date: "2026-12-05"
   Multiple Choice the face renders the template segments, so `{{choices}}` and
   `{{correct_answers}}` appear where the template places them (ADR 0050); previews use
   authored choice order. A non-empty field named like a user note or an AI note renders as a
-  labelled role-tinted block (amber **User note**, violet **AI note**); a blank field
-  renders nothing, and renaming the field removes the treatment. Cloze and Image Occlusion
+  labelled role-tinted block (amber **User note**, violet **AI note**) set one step smaller
+  than the card text; a blank field renders nothing, and renaming the field removes the
+  treatment. Markdown tables fill the measure when they fit and scroll horizontally when
+  they do not. Cloze and Image Occlusion
   cards build their answer strings directly, so they do not render these blocks. The Cards window offers the generated tokens in its insert menu,
   shows a **Generated** chip row under the template editor (`{{choices}}`; also
   `{{correct_answers}}` on the back) that inserts or removes each token and marks the ones

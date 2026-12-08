@@ -66,8 +66,10 @@ the counts and a **Next card** button before the first card.
 - **Image Occlusion** cards show the masked image with the active masks hidden.
 - A field named like a **User Note** or **AI Note** renders as a labelled, tinted block
   on the card face: amber **User note**, violet **AI note**. The block appears only when
-  the field has content. Renaming the field removes the treatment; Cloze and Image
-  Occlusion cards do not add the block.
+  the field has content. Note text is set slightly smaller than the front and back,
+  and a table too wide for the column scrolls sideways instead of crushing its cells.
+  Renaming the field removes the treatment; Cloze and Image Occlusion cards do not
+  add the block.
 - Click the card, then press **Alt+C** to copy the whole card as plain text:
   the question, then the answer. When the answer repeats the front (the stock
   Basic back does), the repeat is left out, so the front appears once. A

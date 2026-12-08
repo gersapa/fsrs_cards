@@ -133,8 +133,10 @@ token into a template to use it.
 Fields named like `User Note`/`User Notes`, `AI Note`/`AI Notes`, or
 `Agent Note`/`Agent Notes` (case, spaces, hyphens, and underscores are ignored) render as
 labelled blocks on every card face and preview: amber **User note** and violet **AI note**.
-Only a non-empty field renders a block, and renaming it removes the treatment. The default
-types spell them `User Note`/`AI Note` and `user_notes`/`agent_notes`.
+Only a non-empty field renders a block, and renaming it removes the treatment. Note text
+is set slightly smaller than the front and back, and a table too wide for the column
+scrolls sideways instead of crushing its cells. The default types spell them
+`User Note`/`AI Note` and `user_notes`/`agent_notes`.
 
 Every built-in back ends with the note's `source`, separated from the answer by a
 blank line; the cloze and image-occlusion renderers append it after the generated

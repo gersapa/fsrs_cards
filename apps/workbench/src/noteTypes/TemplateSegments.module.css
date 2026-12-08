@@ -58,7 +58,8 @@
 }
 
 .noteBody {
-  font-size: inherit;
+  /* Secondary reference text: one step down from the tested front/back. */
+  font-size: 0.9em;
   line-height: 1.5;
 }
 

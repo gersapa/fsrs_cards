@@ -84,9 +84,18 @@
   border-left: 2px solid var(--border-strong);
 }
 
-.root table {
-  width: 100%;
+/* Wide GFM tables scroll inside the text measure instead of squeezing cells. */
+.tableScroll {
+  max-width: 100%;
   margin: 0 0 8px;
+  overflow-x: auto;
+}
+
+.root table {
+  /* Fill the measure when there is room; grow past it (and scroll) when not. */
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
   border-collapse: collapse;
 }
 

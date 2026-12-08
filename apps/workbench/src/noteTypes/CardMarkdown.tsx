@@ -39,6 +39,7 @@ export interface CardMarkdownProps {
 
 type AnchorProps = ComponentPropsWithoutRef<"a"> & { node?: unknown };
 type ImageProps = ComponentPropsWithoutRef<"img"> & { node?: unknown };
+type TableProps = ComponentPropsWithoutRef<"table"> & { node?: unknown };
 
 function openExternal(url: string): void {
   if (!isSafeLinkUrl(url)) {
@@ -135,6 +136,14 @@ export const CardMarkdown = memo(function CardMarkdown({
           </a>
         );
       },
+      table: ({ node: _node, children, ...props }: TableProps) => (
+        <div
+          className={styles.tableScroll}
+          data-testid="card-table-scroll"
+        >
+          <table {...props}>{children}</table>
+        </div>
+      ),
       img: ({ node: _node, src, alt, title, ...props }: ImageProps) => {
         const mediaId = src ? mediaIdFromUrl(src) : null;
         if (mediaId !== null) {
