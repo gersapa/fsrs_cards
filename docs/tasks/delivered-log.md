@@ -7,7 +7,7 @@ date: "2026-12-07"
 
 # Delivered Slice Log
 
-- **Status:** 93 delivery records; newest first.
+- **Status:** 95 delivery records; newest first.
 - **Date:** 2026-12-07
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
@@ -17,6 +17,8 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 | 2026-12-07 | [Common time zones in Settings](slices/2026-12-07-timezone-selector.md) | Delivered | — | — |
 | 2026-12-07 | [Review history uses each log's preset decay](slices/2026-12-07-review-history-preset-decay.md) | Delivered | — | — |
 | 2026-12-07 | [Review history shows desired retention](slices/2026-12-07-review-history-desired-retention.md) | Delivered | — | — |
+| 2026-12-07 | [Display Order drives the queue](slices/2026-12-07-display-order-queue.md) | Delivered | 0026 | — |
+| 2026-12-07 | [Deck options accuracy cleanup](slices/2026-12-07-deck-options-accuracy.md) | Delivered | — | — |
 | 2026-12-06 | [Review history shows the interval behind each repetition](slices/2026-12-06-review-history-previous-interval.md) | Delivered | — | — |
 | 2026-12-05 | [Shared staged progress for simulation and transfer](slices/2026-12-05-shared-staged-progress.md) | Delivered | 0238 | — |
 | 2026-12-05 | [Note-field presentation](slices/2026-12-05-note-field-presentation.md) | Delivered | — | — |

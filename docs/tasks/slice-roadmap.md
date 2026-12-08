@@ -9,6 +9,25 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
 
+- **2026-12-07 — Deck options accuracy cleanup (DO-10).** The optimizer status now
+  distinguishes `waiting` from “Optimized recently” and says “Not optimized yet” when no
+  status row exists. `Save preset` refuses to start when the preset-options payload has not
+  loaded or belongs to the previous preset, so it can no longer save preset fields and
+  silently skip the options PATCH. Branch-importance, Display Order, and maximum-answer
+  help now state their exact scope rules. Frontend-only; no API, schema, or migration
+  change. Record:
+  [2026-12-07-deck-options-accuracy](slices/2026-12-07-deck-options-accuracy.md).
+
+- **2026-12-07 — Display Order drives the queue.** The five deck-preset Display Order
+  values now order a single-deck review queue: new-card gather order selects the new
+  allowance, new sort order orders the block, new/review and interday/review order place
+  blocks before, after, or mixed into reviews, and review sort order covers due, deck,
+  interval, difficulty, retrievability, random, and added order. Importance stays primary;
+  the preset key orders within importance bands. A started session stores the resolved
+  values in `settings_json` (settings schema 3). Multi-deck, filtered, and weighted sets
+  keep the legacy order. No database migration. Record:
+  [2026-12-07-display-order-queue](slices/2026-12-07-display-order-queue.md).
+
 - **2026-12-07 — Review history shows desired retention.** A new **DR** column before
   **Grade** shows the desired retention stored with each review, so an interval jump caused
   by changing the setting is visible; the **Next** row shows the card's current effective
@@ -809,6 +828,9 @@ gate.
   the markdown stack (`lib`, 180 kB / 54 kB gzip) on every launch. Move it behind the
   existing lazy-panel pattern when hosted-webapp cold load starts to matter. This reduces
   first paint by roughly 60 kB gzip but does not silence the warning.
+- **Deck options pending work** — the ordered slice map for every disabled, placeholder,
+  or partially implemented control on the deck Options page is the
+  [Deck Options Pending Slice Map](deck-options-slice-map.md).
 - Other product-driven items remain in Open decisions.
 
 ## Open decisions
@@ -818,10 +840,10 @@ gate.
   triggered by >250k cards or Browse p95 above 250 ms. See the search entry above.
 - **Priority-weighted random curve** — pin the final curve shape; ADR 0025 settles the
   effective-weight model and ADR 0017's off/within-band/exploration modes remain.
-- **Display-order queue application** — ADR 0026 accepts the five preset defaults; the queue
-  still uses ADR 0012/0017 ordering until its dedicated wave.
-- **Easy Days** — waits for `fsrs_core` weekday-load support. Manual burying is implemented
-  by ADR 0028; automatic sibling burying remains with the display-order wave.
+- **Deck options** — the pending controls are tracked as DO-1…DO-10 in the
+  [Deck Options Pending Slice Map](deck-options-slice-map.md). Easy Days waits for
+  `fsrs_core` weekday-load support; manual burying is implemented by ADR 0028, while
+  automatic sibling burying is DO-1/DO-2.
 - **Preset reassignment flow** — removal stays blocked while a preset is in use; a guided
   "reassign decks, then remove" flow is future work.
 - **Postpone-driven priority** — the per-card `postponed_count` is now recorded

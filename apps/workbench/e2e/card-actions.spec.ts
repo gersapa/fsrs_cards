@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures/test";
 import { openActivityPanel } from "./support/activity";
 
 
-test("review card-actions menu flags, marks, shows info, and buries", async ({
+test("review card-actions menu exposes actions, tabs, and keyboard navigation", async ({
   page,
   request,
 }) => {
@@ -82,61 +82,76 @@ test("review card-actions menu flags, marks, shows info, and buries", async ({
       menu.getByRole("button", { name: /Set due date|Postpone/ }),
     ).toHaveCount(0);
 
-    // Arrow keys move through entries and switch tabs; Space runs the
-    // focused entry. The menu opened on the Card tab, so Down enters the list.
+    // Arrow keys follow the row schema: Up/Down move between rows and return
+    // to the tab strip, Left/Right stays in the row, Space activates.
+    // Undo is disabled for a new card, so the first Down lands on Bury card.
     await page.keyboard.press("ArrowDown");
     await expect(
-      menu.getByRole("button", { name: "Flag Red", exact: true }),
+      menu.getByRole("button", { name: "Bury card", exact: true }),
     ).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await expect(
-      menu.getByRole("button", { name: "Flag Orange", exact: true }),
+      menu.getByRole("button", { name: /^Reset card to new/ }),
     ).toBeFocused();
     await page.keyboard.press("ArrowUp");
     await expect(
-      menu.getByRole("button", { name: "Flag Red", exact: true }),
+      menu.getByRole("button", { name: "Bury card", exact: true }),
+    ).toBeFocused();
+    // Home returns to the tab strip, where Left/Right changes tabs.
+    await page.keyboard.press("Home");
+    await expect(
+      menu.getByRole("tab", { name: "Card", exact: true }),
     ).toBeFocused();
     await page.keyboard.press("ArrowRight");
     await expect(
       menu.getByRole("tab", { name: "Note", exact: true }),
     ).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ArrowDown");
     await expect(
       menu.getByRole("button", { name: "Edit note", exact: true }),
     ).toBeFocused();
+    // Space opens the Assistant sub-view; Space on Back returns to the list.
+    await page.keyboard.press("Home");
     await page.keyboard.press("ArrowLeft");
     await expect(
       menu.getByRole("tab", { name: "Card", exact: true }),
     ).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("End");
     await expect(
-      menu.getByRole("button", { name: "Flag Red", exact: true }),
+      menu.getByRole("button", { name: /^Delete card/ }),
+    ).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(
+      menu.getByRole("button", { name: "Assistant", exact: true }),
     ).toBeFocused();
     await page.keyboard.press("Space");
-    await expect(review.locator('[title="Flagged: Red"]')).toBeVisible();
-    await review.getByRole("button", { name: "Card actions", exact: true }).click();
-
-    await review.getByRole("button", { name: "Flag Green", exact: true }).click();
-    await expect(review.locator('[title="Flagged: Green"]')).toBeVisible();
-
-    // White is a flag color; clicking the active flag again clears it.
-    await review.getByRole("button", { name: "Card actions", exact: true }).click();
-    await review.getByRole("button", { name: "Flag White", exact: true }).click();
-    await expect(review.locator('[title="Flagged: White"]')).toBeVisible();
-    await review.getByRole("button", { name: "Card actions", exact: true }).click();
-    await review.getByRole("button", { name: "Flag White", exact: true }).click();
-    await expect(review.locator('[title^="Flagged:"]')).toHaveCount(0);
-
-    await review.getByRole("button", { name: "Card actions", exact: true }).click();
-    await menu.getByRole("button", { name: /^Importance/ }).click();
-    await menu.getByRole("radio", { name: /Vital/ }).click();
-    await expect(review.getByText(/Importance: Vital/)).toBeVisible();
-
-    await review.getByRole("button", { name: "Card actions", exact: true }).click();
-    await menu.getByRole("button", { name: /^Retention/ }).click();
-    await menu.getByRole("radio", { name: "85%", exact: true }).click();
-    await review.getByRole("button", { name: "Card actions", exact: true }).click();
     await expect(
-      menu.getByRole("button", { name: /^Retention/ }),
-    ).toContainText("85%");
+      menu.getByRole("button", { name: "Explain this card", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(
+      menu.getByRole("button", { name: "Back", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(
+      menu.getByRole("button", { name: "Bury card", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+
+    // Flags live in the footer control, not in this menu.
+    await review.getByRole("button", { name: "Card actions", exact: true }).click();
+    await expect(menu.getByRole("button", { name: /^Flag / })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // Importance, Retention, and note-type changes live in Card properties.
+    await review.getByRole("button", { name: "Card actions", exact: true }).click();
+    await expect(menu.getByRole("button", { name: /^Importance/ })).toHaveCount(0);
+    await expect(menu.getByRole("button", { name: /^Retention/ })).toHaveCount(0);
+    await menu.getByRole("tab", { name: "Note", exact: true }).click();
+    await expect(
+      menu.getByRole("button", { name: /Change note type/ }),
+    ).toHaveCount(0);
     await page.keyboard.press("Escape");
 
     await review.getByRole("button", { name: "Card actions", exact: true }).click();

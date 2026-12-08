@@ -37,6 +37,8 @@ import {
 import { scopedCss } from "../../noteTypes/scopedCss";
 import { htmlToText } from "../../noteTypes/templateLanguage";
 import { useServices } from "../../shell/PanelServicesContext";
+import { primeNoteEditor } from "../../shell/noteEditorSeed";
+import { primeReferenceData } from "../../shell/referenceData";
 import {
   CardPropertiesMenu,
   type CardPropertiesRow,
@@ -98,6 +100,7 @@ import type { PanelProps } from "../../shell/types";
 import { FlagButton } from "../../shell/FlagButton";
 import { flagLabel, rememberLastFlag } from "../../shell/flags";
 import { CardActionsMenu } from "./CardActionsMenu";
+import type { CardActionsTab } from "./cardActionsMenuModel";
 import {
   cardSelection,
   isIgnoredPronunciationTarget,
@@ -393,6 +396,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     setReviewCardDeck(note?.deck_id ?? null);
     return () => setReviewCardDeck(null);
   }, [note]);
+  // Warm the Notes editor's reference cache so E can paint fields from memory.
+  useEffect(() => {
+    primeReferenceData(client);
+  }, [client]);
   const [cardImportance, setCardImportance] = useState<CardImportanceOut | null>(
     null,
   );
@@ -433,6 +440,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const flagTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
   const actionsTriggerRef = useRef<HTMLButtonElement | null>(null);
+  /** The Card actions tab to reopen after the Deck options window closes. */
+  const [actionsReturnTab, setActionsReturnTab] = useState<CardActionsTab | null>(
+    null,
+  );
+  const deckOptionsFromActionsRef = useRef(false);
   const [propertiesReturnRow, setPropertiesReturnRow] =
     useState<CardPropertiesRow | null>(null);
   const [propertiesLoading, setPropertiesLoading] = useState(false);
@@ -921,6 +933,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         if (panelId === instance.id) {
           restartRepetitionRef.current();
         }
+      }),
+      // Deck options opened from the card menu returns there on close.
+      events.on("review.deckOptionsClosed", ({ panelId }) => {
+        if (panelId !== instance.id || !deckOptionsFromActionsRef.current) {
+          return;
+        }
+        deckOptionsFromActionsRef.current = false;
+        setActionsReturnTab("deck");
+        setActionsOpen(true);
       }),
       events.on(
         "review.presentationRequested",
@@ -2466,11 +2487,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   // E opens the current note for editing, matching Edit note in the card menu.
   // A rating key configured as E keeps the key on the answer side.
-  editNoteShortcutRef.current = () => {
-    if (noteId) {
-      events.emit("note.editRequested", { noteId });
-    }
-  };
+  editNoteShortcutRef.current = () => requestNoteEdit(noteId);
   useEffect(() => {
     if (!active || summaryOpen) {
       return;
@@ -2512,11 +2529,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         return;
       }
       const owner = root.ownerDocument;
-      if (
-        !root.contains(targetNode) &&
-        targetNode !== owner.body &&
-        targetNode !== owner.documentElement
-      ) {
+      // In Focus/Theater the visible card owns the chord even when its
+      // floating-window frame, rather than the Review section, has focus.
+      if (!reviewShortcutOwnsTarget(root, targetNode, presentationMode)) {
         return;
       }
       const target = targetNode instanceof HTMLElement ? targetNode : null;
@@ -2529,6 +2544,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }
       if (owner.querySelector('[role="dialog"][aria-modal="true"]')) {
         return;
+      }
+      if (presentationMode !== "normal") {
+        event.stopPropagation();
       }
       event.preventDefault();
       editNoteShortcutRef.current();
@@ -2543,6 +2561,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     deckOptionsOpen,
     noteId,
     paused,
+    presentationMode,
     ratingKeys,
     rescheduleCard,
     revealed,
@@ -3634,6 +3653,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     });
   }
 
+  /** Deck options opened from the card menu return to the menu on close. */
+  function openDeckOptionsFromMenu() {
+    if (!note) {
+      return;
+    }
+    deckOptionsFromActionsRef.current = true;
+    openDeckOptions();
+  }
+
   async function setCardImportanceValue(tier: "a" | "b" | "c" | null) {
     if (!cardId) {
       return;
@@ -3906,13 +3934,34 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     }
   }
 
+  /**
+   * Open a note in the Notes editor. When Review already holds the raw note
+   * (the displayed card or the peeked card), hand it over so the editor can
+   * paint immediately instead of re-fetching it.
+   */
+  function requestNoteEdit(targetNoteId: string | null) {
+    if (!targetNoteId) {
+      return;
+    }
+    const candidate =
+      note?.note_id === targetNoteId
+        ? note
+        : peekState?.note?.note_id === targetNoteId
+          ? peekState.note
+          : null;
+    if (candidate) {
+      primeNoteEditor(candidate);
+    }
+    events.emit("note.editRequested", { noteId: targetNoteId });
+  }
+
   function openNoteForTemplates(targetNoteId: string | null) {
     if (!targetNoteId) {
       return;
     }
     setPropertiesOpen(false);
     setPeekPropertiesOpen(false);
-    events.emit("note.editRequested", { noteId: targetNoteId });
+    requestNoteEdit(targetNoteId);
   }
 
   async function runPeekAction(action: () => Promise<void>) {
@@ -4020,9 +4069,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }
 
   function editPeekNote() {
-    if (peekNoteId) {
-      events.emit("note.editRequested", { noteId: peekNoteId });
-    }
+    requestNoteEdit(peekNoteId);
   }
 
   function togglePeekMarked() {
@@ -4254,6 +4301,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         importance_tier: source.importance_tier,
       });
       events.emit("cards.changed", {});
+      primeNoteEditor(created);
       events.emit("note.editRequested", { noteId: created.note_id });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not copy the note.");
@@ -4827,22 +4875,17 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           }
           setActionsOpen(open);
         }}
+        initialTab={actionsReturnTab}
+        onInitialTabApplied={() => setActionsReturnTab(null)}
         triggerRef={actionsTriggerRef}
         cardState={cardState}
-        flag={flag}
         buried={buriedUntil !== null}
         suspended={cardSuspended}
         noteSuspended={cardSuspended}
         marked={note?.tags.includes("marked") ?? false}
-        importanceTier={importanceTier}
-        importanceOverridden={cardImportance?.source === "card"}
-        importanceLabels={importanceLabels}
-        retention={cardRetention}
-        retentionOptions={retentionOptions}
         busy={busy || actionBusy}
         undoLabel={undoHint(lastGrade, RATING_LABELS)}
         onUndo={() => void undoGrade()}
-        onFlag={(value) => void setCardFlagValue(value)}
         onBuryCard={() => {
           if (cardId) {
             void applyAction(() => client.buryCard(cardId), {
@@ -4886,11 +4929,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             ? () => void showPreviousCardInfo()
             : null
         }
-        onEdit={() => {
-          if (noteId) {
-            events.emit("note.editRequested", { noteId });
-          }
-        }}
+        onEdit={() => requestNoteEdit(noteId)}
         onToggleMarked={() => void toggleMarked()}
         onBuryNote={() => {
           if (noteId) {
@@ -4923,9 +4962,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             },
           });
         }}
-        onDeckOptions={note ? openDeckOptions : null}
-        onImportance={(tier) => void setCardImportanceValue(tier)}
-        onRetention={(value) => void setCardRetentionValue(value)}
+        onDeckOptions={note ? openDeckOptionsFromMenu : null}
         onDeleteNote={() => {
           if (noteId) {
             void applyAction(
@@ -5007,20 +5044,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         }}
         triggerRef={peekActionsTriggerRef}
         cardState={peekEntry.card.state}
-        flag={peekFlagValue}
         buried={peekBuried}
         suspended={peekSuspended}
         noteSuspended={peekSuspended}
         marked={peekNote?.tags.includes("marked") ?? false}
-        importanceTier={peekImportanceTier}
-        importanceOverridden={peekState?.importance?.source === "card"}
-        importanceLabels={importanceLabels}
-        retention={peekState?.retention ?? null}
-        retentionOptions={retentionOptions}
         busy={peekActionBusy || peekStateLoading}
         undoLabel={null}
         onUndo={() => {}}
-        onFlag={(value) => setPeekFlagValue(value)}
         onBuryCard={() => setPeekBuried(!peekBuried)}
         onResetCard={resetPeekCard}
         onDeleteCard={deletePeekCard}
@@ -5039,8 +5069,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         onExplain={explainPeekCard}
         onRewrite={rewritePeekCard}
         onDeckOptions={peekNote ? openPeekDeckOptions : null}
-        onImportance={(tier) => setPeekImportance(tier)}
-        onRetention={(value) => setPeekRetention(value)}
         onDeleteNote={deletePeekNote}
       />
     </Fragment>

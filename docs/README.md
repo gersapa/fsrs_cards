@@ -47,6 +47,7 @@ authority.
 - [Post-Audit Follow-Up Plan](tasks/2026-11-26-post-audit-followup-plan.md) — Plan for the remaining non-PostgreSQL decisions: statistics lifecycle, collision-proof dev tooling, and the hosted multi-account review.
 - [Post-Audit Performance Plan](tasks/2026-11-26-post-audit-performance-plan.md) — Plan for the two remaining decisions: a next-card delta after grading and exact precomputed statistics projections with a reversible migration.
 - [Whole-Repository Audit Ledger](tasks/2026-11-26-whole-repo-audit-ledger.md) — Documentation, code review, and performance audit of fsrs_cards: verified drift fixed, findings with suggested fixes, sibling handouts, and a done/pending/future-attention ledger.
+- [Deck Options Pending Slice Map](tasks/deck-options-slice-map.md) — Ordered slice map for every behavior on the deck Options page that is still disabled, placeholder, or only partially implemented.
 
 ## Architecture
 
@@ -87,7 +88,7 @@ authority.
 - [Profiles](help/profiles.md) — A profile is a separate learner's library on this computer. Each profile has its own cards, notes, decks, review history, statistics, settings, media, and…
 - [Pronunciation](help/pronunciation.md) — Install a local voice once, enable the helper per profile, add custom word pronunciations, and speak words or selections in Review without a network request.
 - [Recycle Bin](help/recycle-bin.md) — Deleted notes and cards wait in a separate Recycle Bin panel, where they can be restored or permanently erased with their review history.
-- [Review](help/review.md) — Review is the study screen: show the answer, rate with 1–4, undo, pronounce words with a local voice, and use card actions for flags, bury, suspend, reschedule, importance, and retention.
+- [Review](help/review.md) — Review is the study screen: show the answer, rate 1–4, undo, speak words locally, and use flags and card actions for bury, suspend, and reschedule. Importance and retention sit in Card properties.
 - [Exam](help/revision-simulator.md) — The Exam activity holds the read-only Revision Simulator and the placeholder Revision Scheduler. The Simulator plans against your profile or a synthetic collection.
 - [Settings](help/settings.md) — Settings is the program's configuration index: theme, study calendar, presets, review shortcuts, pronunciation, search, automation, backups, and the desktop profile.
 - [Simulation](help/simulation.md) — The Simulation panel forecasts how much reviewing your current cards will cost and compares retention choices. It is read-only: it never schedules a card,…
@@ -104,6 +105,8 @@ authority.
 - [Common time zones in Settings](tasks/slices/2026-12-07-timezone-selector.md) — Settings' study calendar now offers common IANA time zones in a grouped select, and a new profile adopts the device time zone at boot while keeping an unrecognized saved zone selectable.
 - [Review history uses each log's preset decay](tasks/slices/2026-12-07-review-history-preset-decay.md) — Historical retrievability resolves the FSRS decay from the preset version recorded on each review; the stale handoff test path and the Next interval wording are fixed too.
 - [Review history shows desired retention](tasks/slices/2026-12-07-review-history-desired-retention.md) — Every reviewed row shows the desired retention stored on its log, the Next row shows the card's current setting, and Browse's RI heading becomes DR.
+- [Display Order drives the queue](tasks/slices/2026-12-07-display-order-queue.md) — The five deck-preset Display Order values now order a single-deck review queue: gather, sort, placement, interday learning, and review sort.
+- [Deck options accuracy cleanup](tasks/slices/2026-12-07-deck-options-accuracy.md) — The deck Options page now labels optimizer waiting separately, blocks partial preset saves, and states the branch-importance and timer scopes precisely.
 - [Review history shows the interval behind each repetition](tasks/slices/2026-12-06-review-history-previous-interval.md) — Reviewed history rows show the interval the previous review scheduled (sub-day steps in minutes or hours); Next keeps the pending interval and the Review panel lists agree.
 - [Shared staged progress for simulation and transfer](tasks/slices/2026-12-05-shared-staged-progress.md) — The Revision Simulator and import/export use one segmented overall bar plus a detailed stage bar, with structured progress fields, ETA, stall text, completion summaries, and simulator cancel.
 - [Note-field presentation](tasks/slices/2026-12-05-note-field-presentation.md) — User-note and AI-note fields render as labelled, role-tinted blocks on cards, previews, the editor, and Browse; blank fields render nothing.

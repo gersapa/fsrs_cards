@@ -23,6 +23,10 @@ import {
 } from "./dailyLimits";
 import styles from "./DeckOptionsPanel.module.css";
 import {
+  optimizationStatusLabel,
+  presetOptionsSaveError,
+} from "./deckOptionsStatus";
+import {
   formatSteps,
   parseStepField,
   type StepField,
@@ -204,6 +208,10 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
     if (!selectedPresetId) {
       return;
     }
+    // Drop the previous preset's options so a save can never PATCH stale
+    // values onto the newly selected preset while this request is in flight.
+    setPresetOptions(null);
+    setOptionDraft(null);
     let active = true;
     void client
       .getPresetOptions(selectedPresetId)
@@ -214,13 +222,16 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
         setPresetOptions(options);
         setOptionDraft(optionDraftFrom(options));
       })
-      .catch((caught: unknown) =>
+      .catch((caught: unknown) => {
+        if (!active) {
+          return;
+        }
         setError(
           caught instanceof Error
             ? caught.message
             : "Could not load preset options.",
-        ),
-      );
+        );
+      });
     return () => {
       active = false;
     };
@@ -357,6 +368,23 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
     const learning = parsedLearning.steps;
     const relearning = parsedRelearning.steps;
     const retention = Number(draft.desired_retention);
+    if (!presetOptions || !optionDraft) {
+      setError(
+        presetOptionsSaveError(preset.preset_id, presetOptions) ??
+          "Preset options have not loaded yet. Nothing was saved; try again in a moment.",
+      );
+      setMessage(null);
+      return;
+    }
+    const optionsError = presetOptionsSaveError(
+      preset.preset_id,
+      presetOptions,
+    );
+    if (optionsError) {
+      setError(optionsError);
+      setMessage(null);
+      return;
+    }
     setBusy(true);
     setError(null);
     setStepError(null);
@@ -372,30 +400,28 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
         maximum_interval: Number(draft.maximum_interval),
         enable_fuzzing: draft.enable_fuzzing,
       });
-      if (presetOptions && optionDraft) {
-        const nextOptions = await client.updatePresetOptions(
-          preset.preset_id,
-          {
-            version: presetOptions.version,
-            leech_threshold: Number(optionDraft.leechThreshold),
-            leech_action: optionDraft.leechAction,
-            max_answer_seconds: Number(optionDraft.maxAnswerSeconds),
-            show_timer: optionDraft.showTimer,
-            stop_timer_on_answer: optionDraft.stopTimerOnAnswer,
-            auto_advance_question_seconds: Number(optionDraft.autoQuestionSeconds),
-            auto_advance_answer_seconds: Number(optionDraft.autoAnswerSeconds),
-            auto_advance_question_action: optionDraft.autoQuestionAction,
-            auto_advance_answer_action: optionDraft.autoAnswerAction,
-            new_gather_order: optionDraft.newGatherOrder,
-            new_sort_order: optionDraft.newSortOrder,
-            new_review_order: optionDraft.newReviewOrder,
-            interday_order: optionDraft.interdayOrder,
-            review_sort_order: optionDraft.reviewSortOrder,
-          },
-        );
-        setPresetOptions(nextOptions);
-        setOptionDraft(optionDraftFrom(nextOptions));
-      }
+      const nextOptions = await client.updatePresetOptions(
+        preset.preset_id,
+        {
+          version: presetOptions.version,
+          leech_threshold: Number(optionDraft.leechThreshold),
+          leech_action: optionDraft.leechAction,
+          max_answer_seconds: Number(optionDraft.maxAnswerSeconds),
+          show_timer: optionDraft.showTimer,
+          stop_timer_on_answer: optionDraft.stopTimerOnAnswer,
+          auto_advance_question_seconds: Number(optionDraft.autoQuestionSeconds),
+          auto_advance_answer_seconds: Number(optionDraft.autoAnswerSeconds),
+          auto_advance_question_action: optionDraft.autoQuestionAction,
+          auto_advance_answer_action: optionDraft.autoAnswerAction,
+          new_gather_order: optionDraft.newGatherOrder,
+          new_sort_order: optionDraft.newSortOrder,
+          new_review_order: optionDraft.newReviewOrder,
+          interday_order: optionDraft.interdayOrder,
+          review_sort_order: optionDraft.reviewSortOrder,
+        },
+      );
+      setPresetOptions(nextOptions);
+      setOptionDraft(optionDraftFrom(nextOptions));
       setPresets((current) =>
         current.map((item) =>
           item.preset_id === updated.preset_id ? updated : item,
@@ -704,12 +730,7 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
     return <p className={styles.hint}>This deck no longer exists.</p>;
   }
 
-  const statusLabel =
-    optimization?.state === "due"
-      ? "Optimization is due"
-      : optimization?.state === "insufficient"
-        ? `Needs ${Math.max(0, 400 - (optimization?.review_count ?? 0))} more reviews`
-        : "Optimized recently";
+  const statusLabel = optimizationStatusLabel(optimization);
 
   return (
     <section className={styles.panel} data-testid="deck-options-panel">
@@ -1159,8 +1180,9 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
             </select>
           </label>
           <p className={styles.note}>
-            These are preset defaults. A session can still override the existing
-            category and importance ordering until the queue wave lands.
+            These preset defaults apply only when the review scope is exactly
+            one deck with no tag, group, query, or explicit-card filter. Every
+            other scope keeps the session's category and importance ordering.
           </p>
         </section>
 
@@ -1293,10 +1315,13 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
           </label>
           <p className={styles.note}>
             Saved by Save deck settings in the Daily Limits card. Branch
-            importance is relative to sibling branches (5.0 is neutral) and
-            only composes in single-deck sessions; filtered or multi-deck
-            sessions order by card importance alone. Notes and cards without
-            their own tier fall back to the global c default.
+            importance weights a first-level subdeck among its siblings (5.0 is
+            neutral). The deck you are studying uses its own value only when
+            you study its parent; cards directly in the studied deck use 5.0.
+            It composes only for a single-deck scope with no tag, group, query,
+            or explicit-card filter, and weighted sets order by card importance
+            alone. Notes and cards without their own tier fall back to the
+            global c default.
           </p>
         </section>
 
@@ -1324,6 +1349,10 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
               }
             />
           </label>
+          <p className={styles.note}>
+            Caps the answer time recorded with a review. The Review panel
+            applies the cap; the server stores the resulting duration.
+          </p>
           <label className={styles.checkRow}>
             <input
               type="checkbox"

@@ -42,31 +42,30 @@ export function edgeCardActionsTab(edge: "first" | "last"): CardActionsTab {
   return CARD_ACTION_TABS[CARD_ACTION_TABS.length - 1]?.id ?? "card";
 }
 
-export type CardActionsItemKey = "ArrowDown" | "ArrowUp" | "Home" | "End";
+export type CardActionsRowKey = "ArrowDown" | "ArrowUp" | "Home" | "End";
 
 /**
- * The next enabled menu entry, wrapping at both ends.
- *
- * `current` is the focused entry's index in DOM order, or -1 when focus is not
- * on an entry yet. Space and Enter activation stays with the native button.
+ * The next row in the menu. Row -1 is the tab strip above the panel; rows
+ * `0..count-1` are the enabled entries of the active tab. Up and Down wrap
+ * through the tab strip, and Home always returns to it. Space and Enter
+ * activation stays with the native button.
  */
-export function nextCardActionsItemIndex(
+export function nextCardActionsRowIndex(
   current: number,
   count: number,
-  key: CardActionsItemKey,
-): number | null {
-  if (count <= 0) {
-    return null;
-  }
+  key: CardActionsRowKey,
+): number {
   if (key === "Home") {
-    return 0;
+    return -1;
   }
   if (key === "End") {
-    return count - 1;
+    return count > 0 ? count - 1 : -1;
   }
-  if (current < 0) {
-    return key === "ArrowDown" ? 0 : count - 1;
+  if (count <= 0) {
+    return -1;
   }
+  const total = count + 1;
+  const position = current < 0 ? 0 : current + 1;
   const delta = key === "ArrowDown" ? 1 : -1;
-  return (current + delta + count) % count;
+  return (((position + delta) % total) + total) % total - 1;
 }

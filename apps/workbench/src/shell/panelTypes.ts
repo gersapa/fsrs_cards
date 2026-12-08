@@ -30,4 +30,9 @@ export interface PanelDefinition<K extends PanelType = PanelType> {
   title: string;
   defaultConfig: PanelConfigMap[K];
   component: ComponentType<PanelProps>;
+  /**
+   * Optional warm-up for a pane another pane opens often, so the first open
+   * does not wait for the lazy chunk.
+   */
+  preload?: () => Promise<unknown>;
 }

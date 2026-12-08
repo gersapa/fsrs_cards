@@ -146,6 +146,17 @@ test("Deck Options floats over Review and restarts the repetition on close", asy
       .click();
 
     await expect(dialog).toHaveCount(0);
+    // Closing Deck options returns to the Card actions Deck tab, on Options.
+    const returned = review.getByRole("dialog", { name: "Card actions" });
+    await expect(returned).toBeVisible();
+    await expect(
+      returned.getByRole("tab", { name: "Deck", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(
+      returned.getByRole("button", { name: "Options", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(returned).toHaveCount(0);
     await expect(review.getByText(front)).toBeVisible();
     // Full restart: question side, no selection, clock at zero.
     await expect(
@@ -161,6 +172,14 @@ test("Deck Options floats over Review and restarts the repetition on close", asy
     await expect(dialog).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
+    // Escape returns to the menu the same way the close button does.
+    await expect(returned).toBeVisible();
+    await expect(
+      returned.getByRole("tab", { name: "Deck", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(
+      returned.getByRole("button", { name: "Options", exact: true }),
+    ).toBeFocused();
     await expect(review.getByText(/Time: [0-1]\.\d/)).toBeVisible();
   } finally {
     await request.post(`/v1/sessions/${sessionId}/end`, {

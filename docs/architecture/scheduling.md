@@ -211,8 +211,19 @@ is held locally so repeat passes do not depend on server state.
   orders them with pure functions. `QueueService.get_counts`/`get_queue` are not used.
 - Category order A (learning → review → new) or B (learning → merged review/new);
   importance-first (tier a first) or due-first; learning always stays ordered first.
+- **Single-deck display order (ADR 0026).** A scope with exactly one deck and no tag,
+  group, explicit cards, query, or RSD resolves the five Display Order values from that
+  deck's preset. The ordinary review stream and a started single-deck session carry them;
+  the session stores the resolved values in `settings_json` (settings schema 3), so later
+  preset edits do not reorder a running session. Importance stays the primary key and the
+  preset key orders within importance bands: NEW gather order selects the new-card
+  allowance, NEW sort order orders it, NEW/review and interday/review order place blocks
+  (before, after, or proportionally mixed), and review sort order covers due/random,
+  deck, interval, difficulty, retrievability, random, and added order. Same-day learning
+  stays first. Multi-deck, filtered, and weighted sets keep the legacy A/B ordering.
 - Randomization modes off, within-band shuffle, and an exploration quota, all seeded from
-  the stored session seed. Randomization changes order only.
+  the stored session seed. Randomization changes order only. A resolved display order
+  supplies its own seeded random tie-breaks and does not layer the band shuffle on top.
 - Planned items persist with ordinals, original due, and the session study day. Reviews
   mark the item `reviewed` and link the append-only log in the same transaction as the card
   update; the session auto-ends when no planned items remain.
@@ -312,7 +323,9 @@ weighted, filtered, and ahead paths are unchanged.
   **Do not use `QueueService.get_counts`/`get_queue` for session composition:** its counts
   include ahead/filtered logs and its policy cannot change caps.
 - Normal ordering defaults to learning/relearning → review → new; within review/new the
-  order is importance-first (default) or due-first. Exact keys are in ADR 0205.
+  order is importance-first (default) or due-first. Exact keys are in ADR 0205. A
+  single-deck scope applies its preset's five Display Order values instead (ADR 0026,
+  above).
 - Weighted review allocates a target across decks by relative weights, respects per-preset
   due allowances, fills due then optional ahead, and redistributes only after deck/preset
   caps (ADR 0015).

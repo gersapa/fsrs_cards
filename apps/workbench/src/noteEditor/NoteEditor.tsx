@@ -57,6 +57,18 @@ import {
   previewIndexForSavedCard,
   renderPreview,
 } from "../noteTypes/preview";
+import { firstFocusableField, visibleFieldDefs } from "./fieldVisibility";
+import {
+  clearNoteEditorSeed,
+  readNoteEditorSeed,
+} from "../shell/noteEditorSeed";
+import {
+  DEFAULT_IMPORTANCE_LABELS,
+  DEFAULT_RETENTION_OPTIONS,
+  ensureReferenceData,
+  readReferenceData,
+  type ReferenceData,
+} from "../shell/referenceData";
 import { normalizeExternalUrl } from "../noteTypes/cardMarkdownPolicy";
 import { noteFieldRole } from "../noteTypes/noteFields";
 import { getCapturePreferences } from "../noteTypes/capturePreferences";
@@ -176,13 +188,6 @@ const STATE_CLASSES: readonly (string | undefined)[] = [
 const CLOZE_PATTERN = /\{\{c(\d+)::([\s\S]+?)\}\}/g;
 const FIELD_TOKEN = /\{\{(\w+)\}\}/g;
 type ImportanceTier = "a" | "b" | "c";
-
-const DEFAULT_IMPORTANCE_LABELS: ImportanceLabelOut[] = [
-  { tier: "a", label: "Vital", value: 9 },
-  { tier: "b", label: "High-Yield", value: 5 },
-  { tier: "c", label: "Testable", value: 2 },
-];
-const DEFAULT_RETENTION_OPTIONS = [0.8, 0.85, 0.9, 0.95, 0.97];
 
 const PREVIEW_WIDTH_KEY = "fsrs-cards.notes.preview-width.v1";
 const PANE_MODE_KEY = "fsrs-cards.notes.pane-mode.v1";
@@ -500,6 +505,12 @@ export function NoteEditor({
   const [fieldHistory] = useState(() => new FieldHistory());
   const fieldsRef = useRef<Record<string, string>>(fields);
   const lastFocusedFieldRef = useRef<string | null>(null);
+  // A synchronous "the user typed" flag. The `dirty` memo below is only read
+  // on render, which can lag the background note revalidation that follows a
+  // seeded open; this ref closes that gap.
+  const draftTouchedRef = useRef(false);
+  // The note whose first field was already focused by this editor instance.
+  const autoFocusedNoteRef = useRef<string | null>(null);
   const [historyState, setHistoryState] = useState({
     canUndo: false,
     canRedo: false,
@@ -541,6 +552,7 @@ export function NoteEditor({
     if (sameFields(current, value)) {
       return;
     }
+    draftTouchedRef.current = true;
     fieldHistory.record(current, Date.now(), options.boundary ?? false);
     replaceFields(value);
     syncHistoryButtons();
@@ -627,6 +639,66 @@ export function NoteEditor({
   const ioImageMediaId = ioSpec
     ? occlusionMediaId(fields[ioSpec.imageField] ?? "")
     : "";
+  const visibleFields = useMemo(
+    () =>
+      visibleFieldDefs(
+        selectedType?.fields,
+        choiceSpec?.correctField ?? null,
+        ioSpec ? [ioSpec.occlusionField, ioSpec.imageField] : [],
+      ),
+    [choiceSpec, ioSpec, selectedType],
+  );
+
+  // Opening the editor or switching notes puts the caret in the first field
+  // the user can type in. Revalidating the same note does not steal focus.
+  useEffect(() => {
+    if (
+      embedded ||
+      !active ||
+      !ready ||
+      selectedNote === null ||
+      selectedType === null ||
+      busy
+    ) {
+      return;
+    }
+    if (autoFocusedNoteRef.current === selectedNote.note_id) {
+      return;
+    }
+    const first = firstFocusableField(visibleFields, {
+      collapsed: collapsedFields,
+      hidden: Boolean(isImageOcclusion && ioMaskEditorVisible),
+    });
+    if (first === null) {
+      return;
+    }
+    const root = bodyRef.current;
+    const doc = root?.ownerDocument;
+    if (
+      doc?.activeElement &&
+      root?.contains(doc.activeElement) &&
+      doc.activeElement !== doc.body
+    ) {
+      autoFocusedNoteRef.current = selectedNote.note_id;
+      return;
+    }
+    autoFocusedNoteRef.current = selectedNote.note_id;
+    requestFieldFocus(first.name, (fields[first.name] ?? "").length);
+  }, [
+    active,
+    busy,
+    collapsedFields,
+    embedded,
+    fields,
+    ioMaskEditorVisible,
+    isImageOcclusion,
+    ready,
+    requestFieldFocus,
+    selectedNote,
+    selectedType,
+    visibleFields,
+  ]);
+
   const supportsOptions =
     selectedType?.kind === "multiple_choice" && choiceSpec === null;
   const cards = useMemo(() => previewCards(selectedType, fields), [fields, selectedType]);
@@ -793,6 +865,10 @@ export function NoteEditor({
     tagsText,
     typeKey,
   ]);
+  const dirtyRef = useRef(false);
+  useEffect(() => {
+    dirtyRef.current = dirty;
+  }, [dirty]);
   const dirtyRegistration = useId();
   useEffect(() => {
     setEditorDirty(dirtyRegistration, dirty);
@@ -848,25 +924,28 @@ export function NoteEditor({
     : "Choose a deck…";
   const cardTypeLabel = activeCard?.label ?? "No card";
 
-  const refreshReferenceData = useCallback(async () => {
-    const [types, deckList, labelList, tagList, settings] = await Promise.all([
-      client.listNoteTypes(),
-      client.listDecks(),
-      client.listImportanceLabels(),
-      client.listTags(),
-      client.getSettings(),
-    ]);
-    setNoteTypes(types);
-    setDecks(deckList);
-    setLabels(labelList.length ? labelList : DEFAULT_IMPORTANCE_LABELS);
-    setTags(tagList);
+  const applyReferenceData = useCallback((data: ReferenceData) => {
+    setNoteTypes(data.types);
+    setDecks(data.decks);
+    setLabels(
+      data.labels.length ? data.labels : DEFAULT_IMPORTANCE_LABELS,
+    );
+    setTags(data.tags);
     setRetentionOptions(
-      settings.retention_options.length
-        ? settings.retention_options
+      data.retentionOptions.length
+        ? data.retentionOptions
         : DEFAULT_RETENTION_OPTIONS,
     );
-    return { types, deckList };
-  }, [client]);
+  }, []);
+
+  const refreshReferenceData = useCallback(
+    async (maxAgeMs = 0) => {
+      const data = await ensureReferenceData(client, { maxAgeMs });
+      applyReferenceData(data);
+      return { types: data.types, deckList: data.decks };
+    },
+    [applyReferenceData, client],
+  );
 
   const beginNew = useCallback(
     (
@@ -1054,23 +1133,138 @@ export function NoteEditor({
     [client, startEdit],
   );
 
+  /** Replace a seeded note only with a newer read the user has not edited. */
+  const applyFreshNote = useCallback(
+    (fresh: NoteOut, seed: NoteOut | null) => {
+      if (seed === null || fresh.revision === seed.revision) {
+        return;
+      }
+      if (draftTouchedRef.current || dirtyRef.current) {
+        setNotice("This note changed elsewhere; your draft was kept.");
+        return;
+      }
+      startEdit(fresh);
+    },
+    [startEdit],
+  );
+
   useEffect(() => {
     let active = true;
-    (async () => {
-      try {
-        const { types, deckList } = await refreshReferenceData();
+    const seed = initialNoteId ? readNoteEditorSeed(initialNoteId) : null;
+    const cached = readReferenceData(client);
+    // Fields come from the note type; if the cached types do not contain the
+    // seeded type, the `beginNew` fallback would discard the seeded note.
+    const cacheFitsSeed =
+      cached !== null &&
+      (seed === null ||
+        cached.types.some((type) => type.key === seed.note_type));
+    const notePromise = initialNoteId
+      ? client.getNote(initialNoteId).catch((caught: unknown) => {
+          // A seeded view already satisfies the open; keep it on a failed read.
+          if (seed === null) {
+            setError(
+              caught instanceof Error ? caught.message : "Could not open the note.",
+            );
+          }
+          return null;
+        })
+      : null;
+    const revalidateReferences = () => {
+      void refreshReferenceData(10_000).catch(() => undefined);
+    };
+
+    if (cacheFitsSeed && seed !== null) {
+      // Warm, safe path: paint the note now, refresh behind it.
+      applyReferenceData(cached);
+      startEdit(seed);
+      setReady(true);
+      void notePromise
+        ?.then((fresh) => {
+          if (active && fresh) {
+            applyFreshNote(fresh, seed);
+          }
+        })
+        .finally(clearNoteEditorSeed);
+      revalidateReferences();
+      return () => {
+        active = false;
+      };
+    }
+
+    if (cacheFitsSeed && initialNoteId !== null && seed === null) {
+      // Warm note open without a seed: only the note read remains.
+      applyReferenceData(cached);
+      void (async () => {
+        const fresh = notePromise ? await notePromise : null;
         if (!active) {
           return;
         }
-        if (initialNoteId) {
-          loadNote(initialNoteId);
-        } else {
-          beginNew(types, deckList, undefined, initialDeckId);
+        if (
+          fresh &&
+          !cached.types.some((type) => type.key === fresh.note_type)
+        ) {
+          // A type created since the snapshot would trip the beginNew
+          // fallback and wipe the note; refresh before painting it.
+          try {
+            applyReferenceData(
+              await ensureReferenceData(client, { maxAgeMs: 0 }),
+            );
+          } catch {
+            // Fall through with the cached list; the note read decides.
+          }
+          if (!active) {
+            return;
+          }
+        }
+        if (fresh) {
+          startEdit(fresh);
         }
         setReady(true);
+      })();
+      revalidateReferences();
+      return () => {
+        active = false;
+      };
+    }
+
+    if (cacheFitsSeed && initialNoteId === null) {
+      applyReferenceData(cached);
+      beginNew(cached.types, cached.decks, undefined, initialDeckId);
+      setReady(true);
+      revalidateReferences();
+      return () => {
+        active = false;
+      };
+    }
+
+    // Cold start (or the cache lacks the seeded type): the note and reference
+    // reads run together; wait for references before painting the fields.
+    (async () => {
+      try {
+        const [refs, fresh] = await Promise.all([
+          refreshReferenceData(),
+          notePromise ?? Promise.resolve(null),
+        ]);
+        if (!active) {
+          return;
+        }
+        if (initialNoteId !== null) {
+          if (seed !== null) {
+            startEdit(seed);
+          }
+          if (fresh && (seed === null || fresh.revision !== seed.revision)) {
+            startEdit(fresh);
+          }
+        } else {
+          beginNew(refs.types, refs.deckList, undefined, initialDeckId);
+        }
+        setReady(true);
+        clearNoteEditorSeed();
       } catch (caught) {
         if (active) {
-          setError(caught instanceof Error ? caught.message : "Could not load the library.");
+          setError(
+            caught instanceof Error ? caught.message : "Could not load the library.",
+          );
           setReady(true);
         }
       }
@@ -1078,7 +1272,16 @@ export function NoteEditor({
     return () => {
       active = false;
     };
-  }, [beginNew, initialDeckId, initialNoteId, loadNote, refreshReferenceData]);
+  }, [
+    applyFreshNote,
+    applyReferenceData,
+    beginNew,
+    client,
+    initialDeckId,
+    initialNoteId,
+    refreshReferenceData,
+    startEdit,
+  ]);
 
   // The Settings toggle is a profile-local preference; every open editor reacts
   // without waiting for a server settings refresh.
@@ -4246,20 +4449,7 @@ export function NoteEditor({
               />
             ) : null}
             {!(isImageOcclusion && ioMaskEditorVisible) ? (
-            (selectedType?.fields ?? [])
-              .filter(
-                (field) =>
-                  !(choiceSpec !== null && field.name === choiceSpec.correctField),
-              )
-              .filter(
-                (field) =>
-                  !(
-                    ioSpec &&
-                    (field.name === ioSpec.occlusionField ||
-                      field.name === ioSpec.imageField)
-                  ),
-              )
-              .map((field) => {
+            visibleFields.map((field) => {
                 // Choice slots render exactly like any other field; the only
                 // extra control is the correct-answer radio in the header.
                 const number = choiceNumber(field.name);

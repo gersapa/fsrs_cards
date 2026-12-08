@@ -236,29 +236,29 @@ date: "2026-12-07"
   Nothing is written.
 - **Card actions:** a three-dot button sits in the card's bottom bar and opens a tabbed
   dialog — **Card**, **Note**, **Deck**, and **Media** — with a fixed tab strip and one
-  scrolling panel (ADR 0104). **Card** carries flag, bury, reset, reschedule, suspend,
-  card info, review history (Alt+H), previous card info, forget (placeholder), importance,
-  retention, and delete
-  card; **Note** carries edit, mark, bury, suspend, create copy, change note type
-  (placeholder), and delete note. Importance/Retention and Assistant are sub-views of Card
-  with a Back item. **Media** holds the audio placeholders. The Deck tab's first item is
+  scrolling panel (ADR 0104). **Card** carries bury, reset, reschedule, suspend,
+  card info, review history (Alt+H), previous card info, forget (placeholder), assistant,
+  and delete
+  card; **Note** carries edit, mark, bury, suspend, create copy, and delete note.
+  Assistant is a sub-view of Card with a Back item. Importance and Retention live in the
+  Card properties menu (**P**), not in Card actions; **Media** holds the audio
+  placeholders. The Deck tab's first item is
   **Options**; it opens Deck Options as a floating, resizable in-app window over the
   reviewer. The reviewer is paused while it is open, and closing it returns focus to the
   same Review pane and fully restarts the current repetition: question side, cleared
   typed input and multiple-choice selection, and the timer at zero. An answered
   multiple-choice presentation is re-served. Deck-row **Options** still opens the normal
   Dockview Deck Options pane.
-  The flag row carries six colored swatches (red, orange, green, blue, yellow, white);
-  setting a flag is one click and clicking the active one clears it, with no submenu
-  (ADR 0043). The footer also carries the shared flag button beside the ⋯ trigger: click
-  toggles the last-used color or clears the card, and double-click, ArrowDown, or
-  right-click opens the same palette (ADR 0100). The kicker dot and the in-menu swatches
-  remain. Entries whose backend is not built yet stay laid out but disabled with a
-  `soon` hint (Forget card, Change note type…). Delete card soft-deletes that card and
+  The shared flag button beside the ⋯ trigger opens the six-color palette (red,
+  orange, green, blue, yellow, white) on a left click and clears the flag on a right
+  click; double-click, ArrowDown, or **F** also opens it (ADR 0100). The kicker dot
+  shows the flag. The Card actions menu no longer repeats the flag row.
+  Entries whose backend is not built yet stay laid out but disabled with a
+  `soon` hint (Forget card). Delete card soft-deletes that card and
   keeps the note while other cards remain; deleting a note's last card deletes the note
   too. Delete note removes the whole note. Importance (tier a/b/c; **Use note importance**
-  clears the card override) and Retention (a card override in 80–95% or Inherit) are Card
-  sub-views. The popover floats above the
+  clears the card override) and Retention (a card override in 80–95% or Inherit) live in
+  the Card properties menu (**P**), not in Card actions. The popover floats above the
   trigger and never reflows the card. Actions that remove the current card call the
   session skip endpoint so the queue advances without a review log. `Edit note` (or the
   **E** key during review) emits
@@ -309,7 +309,7 @@ date: "2026-12-07"
   limits, card retention choices (one to five whole percentages 80–97; defaults 80, 85,
   90, 95, 97), and importance labels use the content APIs. The importance section edits the
   three global rows (label and value 1.0–9.9) and rejects a save that breaks a > b > c. The
-  card menu's retention
+  card properties menu's retention
   submenu lists only the configured choices, lowest to highest, plus Inherit. Study also
   carries the profile-local **Next card** preference.
 - **Settings layout and themes:** the panel is a two-column surface: a category list

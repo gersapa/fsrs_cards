@@ -80,6 +80,16 @@ saving a preset updates every deck that uses it. The sections are Daily Limits,
 New Cards, Lapses, Display Order, FSRS, Importance, Burying, Timers and Auto
 Advance, Advanced, Audio, and Easy Days. The panel's **?** opens this page.
 
+**Display Order** drives the queue for a review scope with exactly one deck (no tag,
+group, explicit cards, query, or RSD). **New card gather order** picks which new cards
+enter the daily allowance; **New card sort order** orders that block. **New/review
+order** and **Interday learning/review order** place new cards and cards whose learning
+step was scheduled on an earlier day before, after, or mixed into reviews. **Review sort
+order** orders review cards by due date, deck, interval, difficulty, retrievability,
+random, or added order. Importance stays the primary key, so each preset key orders
+within importance bands. A multi-deck or filtered set keeps the session's normal
+category/importance order. A started session keeps the values resolved when it began.
+
 **Learning steps** and **Relearning steps** take durations such as `1m`,
 `10m`, `1h`, or `1d`, separated by spaces or commas (`10m 2h` and `10m, 2h`
 are the same). A blank field means no steps.
@@ -102,11 +112,13 @@ reschedule option remain visible in both scopes.
 
 ## Importance
 
-**Branch importance** (1.0–9.9, default 5.0) is the deck's relative emphasis among its
-sibling branches. It composes with a card's importance value only in a session scoped to
-one deck; a multi-deck or filtered session uses the card value alone. It is saved with
-**Save deck settings**. A deck carries no default importance tier: a card with no
-card-level tier uses its note's importance, then **c**. See [Settings](settings.md) for
+**Branch importance** (1.0–9.9, default 5.0) weights a first-level subdeck among its
+sibling branches. The deck you are studying uses its own value only when you study its
+parent; cards directly in the studied deck use the neutral 5.0. It composes with a card's
+importance value only in a scope with exactly one deck and no tag, group, query, or
+explicit-card filter; other scopes and weighted sets use the card value alone. It is
+saved with **Save deck settings**. A deck carries no default importance tier: a card with
+no card-level tier uses its note's importance, then **c**. See [Settings](settings.md) for
 the three global labels and values, [Browse](browse.md) for the bulk note/card action, and
 [Review](review.md) for per-card overrides.
 

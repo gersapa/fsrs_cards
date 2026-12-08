@@ -146,8 +146,7 @@
   outline-offset: -1px;
 }
 
-.item[aria-checked="true"],
-.flagItem[aria-checked="true"] {
+.item[aria-checked="true"] {
   background: var(--accent-soft);
   box-shadow: inset 2px 0 0 var(--focus);
 }
@@ -175,107 +174,6 @@
   height: 1px;
   margin: 4px 0;
   background: var(--border);
-}
-
-.flagRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 4px 4px 8px;
-  font-size: 12px;
-  color: var(--text-primary);
-}
-
-.flagSwatches {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.flagSwatch {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  cursor: pointer;
-  background: transparent;
-  border: none;
-  border-radius: 50%;
-}
-
-.flagSwatch:hover,
-.flagSwatch:focus-visible {
-  background: var(--accent-soft);
-}
-
-.flagSwatch:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-}
-
-.optionGrid {
-  display: flex;
-  gap: 2px;
-  padding: 2px 4px 6px 6px;
-  margin-left: 8px;
-  border-left: 1px solid var(--border);
-}
-
-.optionGrid .flagItem {
-  flex: 1 1 0;
-  justify-content: center;
-  padding: 6px 2px;
-}
-
-.optionSeparator {
-  height: 1px;
-  margin: 6px 6px 8px 12px;
-  background: var(--border);
-}
-
-.flagItem {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 6px;
-  font-size: 12px;
-  color: var(--text-primary);
-  text-align: left;
-  cursor: pointer;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-sm);
-}
-
-.flagItem:hover,
-.flagItem:focus-visible {
-  background: var(--accent-soft);
-}
-
-.flagItem:focus-visible {
-  outline: 1px solid var(--focus);
-  outline-offset: -1px;
-}
-
-.flagDot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  flex: 0 0 auto;
-}
-
-.flag1 { background: var(--flag-1); }
-.flag2 { background: var(--flag-2); }
-.flag3 { background: var(--flag-3); }
-.flag4 { background: var(--flag-4); }
-.flag5 { background: var(--flag-5); }
-.flag6 { background: var(--flag-6); }
-
-.flagCurrent {
-  box-shadow: 0 0 0 2px var(--focus);
 }
 
 .form {

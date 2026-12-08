@@ -24,6 +24,7 @@ from fsrs_cards_api.modules.content.ports import (
     DeckRepository,
     ImportanceRepository,
     NoteRepository,
+    PresetOptionsRepository,
 )
 from fsrs_cards_api.modules.reviews.ports import ReviewUndoRepository
 
@@ -197,6 +198,7 @@ class SessionUnitOfWork(Protocol):
     cards: CardRepository
     session_cards: SessionCardRepository
     presets: PresetRepository
+    preset_options: PresetOptionsRepository
     settings: UserSettingsRepository
     review_logs: ReviewLogRepository
     importances: ImportanceRepository

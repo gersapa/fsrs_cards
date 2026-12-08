@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import random
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 
 from fsrs_core.kernel.ids import CardId, UserId
@@ -16,7 +16,7 @@ from fsrs_core.kernel.study_day import StudyDay
 
 from fsrs_cards_api.modules.content.importance import DEFAULT_IMPORTANCE_LABELS
 
-from .models import QueueCandidate, SessionSettings
+from .models import DisplayOrder, QueueCandidate, SessionSettings
 
 _TIER_DEFAULT_VALUES: dict[int, float] = {
     label.tier: float(label.value_tenths) for label in DEFAULT_IMPORTANCE_LABELS
@@ -117,11 +117,255 @@ def stream_seed(user_id: UserId, day: StudyDay) -> int:
     return int.from_bytes(digest, "big") & ((1 << 62) - 1)
 
 
+def _deck_key(candidate: QueueCandidate) -> tuple[tuple[int, str], ...]:
+    return candidate.meta.deck_path if candidate.meta is not None else ()
+
+
+def _note_id(candidate: QueueCandidate) -> str:
+    if candidate.meta is None or candidate.meta.note_id is None:
+        return ""
+    return str(candidate.meta.note_id)
+
+
+def _template_key(candidate: QueueCandidate) -> str:
+    if candidate.meta is None or candidate.meta.template_key is None:
+        return ""
+    return candidate.meta.template_key
+
+
+def _card_ordinal(candidate: QueueCandidate) -> int:
+    return candidate.meta.card_ordinal if candidate.meta is not None else 0
+
+
+def _interval_seconds(candidate: QueueCandidate) -> float:
+    last_review = candidate.card.last_review
+    if last_review is None:
+        return 0.0
+    return (candidate.card.due - last_review).total_seconds()
+
+
+def _difficulty(candidate: QueueCandidate) -> float:
+    return (
+        candidate.card.difficulty
+        if candidate.card.difficulty is not None
+        else 5.0
+    )
+
+
+def _retrievability(candidate: QueueCandidate) -> float:
+    return (
+        candidate.retrievability
+        if candidate.retrievability is not None
+        else 0.0
+    )
+
+
+def _random_ranks(
+    candidates: Sequence[QueueCandidate],
+    rng: random.Random,
+) -> dict[CardId, int]:
+    ids = sorted((candidate.card.id for candidate in candidates), key=str)
+    rng.shuffle(ids)
+    return {card_id: index for index, card_id in enumerate(ids)}
+
+
+def _note_ranks(
+    candidates: Sequence[QueueCandidate],
+    rng: random.Random,
+) -> dict[str, int]:
+    note_ids = sorted(
+        {
+            _note_id(candidate)
+            for candidate in candidates
+            if _note_id(candidate)
+        }
+    )
+    rng.shuffle(note_ids)
+    return {note_id: index for index, note_id in enumerate(note_ids)}
+
+
+def _review_sort_key(
+    candidate: QueueCandidate,
+    display: DisplayOrder,
+    random_rank: Mapping[CardId, int],
+) -> tuple[object, ...]:
+    order = display.review_sort_order
+    card = candidate.card
+    if order == "due_random":
+        return (card.due, random_rank.get(card.id, 0), str(card.id))
+    if order == "due_deck":
+        return (card.due, _deck_key(candidate), str(card.id))
+    if order == "deck_due":
+        return (_deck_key(candidate), card.due, str(card.id))
+    if order == "ascending_intervals":
+        return (_interval_seconds(candidate), card.due, str(card.id))
+    if order == "descending_intervals":
+        return (-_interval_seconds(candidate), card.due, str(card.id))
+    if order == "easy_first":
+        return (_difficulty(candidate), card.due, str(card.id))
+    if order == "difficult_first":
+        return (-_difficulty(candidate), card.due, str(card.id))
+    if order == "ascending_retrievability":
+        return (_retrievability(candidate), card.due, str(card.id))
+    if order == "descending_retrievability":
+        return (-_retrievability(candidate), card.due, str(card.id))
+    if order == "random":
+        return (random_rank.get(card.id, 0),)
+    if order == "order_added":
+        return (card.created_at, str(card.id))
+    # latest_added
+    return (-card.created_at.timestamp(), str(card.id))
+
+
+def _new_sort_key(
+    candidate: QueueCandidate,
+    display: DisplayOrder,
+    random_rank: Mapping[CardId, int],
+    note_rank: Mapping[str, int],
+) -> tuple[object, ...]:
+    order = display.new_sort_order
+    if order == "order_gathered":
+        return ()
+    if order == "card_type_order":
+        return (_template_key(candidate), _card_ordinal(candidate))
+    if order == "card_type_random":
+        return (
+            _template_key(candidate),
+            random_rank.get(candidate.card.id, 0),
+        )
+    if order == "random_note_card_type":
+        return (
+            note_rank.get(_note_id(candidate), 0),
+            _template_key(candidate),
+            _card_ordinal(candidate),
+        )
+    # random
+    return (random_rank.get(candidate.card.id, 0),)
+
+
+def _interleave(
+    reviews: Sequence[QueueCandidate],
+    mixed: Sequence[QueueCandidate],
+) -> list[QueueCandidate]:
+    """Spread ``mixed`` deterministically through ``reviews``."""
+    if not mixed:
+        return list(reviews)
+    if not reviews:
+        return list(mixed)
+    merged: list[QueueCandidate] = []
+    review_index = 0
+    mixed_index = 0
+    review_total = len(reviews)
+    mixed_total = len(mixed)
+    while review_index < review_total or mixed_index < mixed_total:
+        if mixed_index >= mixed_total or (
+            review_index < review_total
+            and (review_index + 1) * mixed_total
+            <= (mixed_index + 1) * review_total
+        ):
+            merged.append(reviews[review_index])
+            review_index += 1
+        else:
+            merged.append(mixed[mixed_index])
+            mixed_index += 1
+    return merged
+
+
+def _display_order_candidates(
+    candidates: Sequence[QueueCandidate],
+    display: DisplayOrder,
+    rng: random.Random,
+) -> list[QueueCandidate]:
+    random_rank = _random_ranks(candidates, rng)
+    note_rank = _note_ranks(candidates, rng)
+    same_day = sorted(
+        (
+            candidate
+            for candidate in candidates
+            if candidate.category == "learning" and not candidate.interday
+        ),
+        key=lambda candidate: (
+            candidate.card.due,
+            -_effective_importance(candidate),
+            candidate.card.id,
+        ),
+    )
+    interday = sorted(
+        (
+            candidate
+            for candidate in candidates
+            if candidate.category == "learning" and candidate.interday
+        ),
+        key=lambda candidate: (
+            candidate.card.due,
+            -_effective_importance(candidate),
+            candidate.card.id,
+        ),
+    )
+    reviews = sorted(
+        (
+            candidate
+            for candidate in candidates
+            if candidate.category == "review"
+        ),
+        key=lambda candidate: (
+            -_effective_importance(candidate),
+            *_review_sort_key(candidate, display, random_rank),
+        ),
+    )
+    new = sorted(
+        (candidate for candidate in candidates if candidate.category == "new"),
+        key=lambda candidate: (
+            -_effective_importance(candidate),
+            *_new_sort_key(candidate, display, random_rank, note_rank),
+        ),
+    )
+
+    mixed: list[QueueCandidate] = []
+    before: list[Sequence[QueueCandidate]] = []
+    after: list[Sequence[QueueCandidate]] = []
+    if display.interday_order == "before":
+        before.append(interday)
+    elif display.interday_order == "mix":
+        mixed.extend(interday)
+    if display.new_review_order == "before":
+        before.append(new)
+    elif display.new_review_order == "mix":
+        mixed.extend(new)
+    if display.interday_order == "after":
+        after.append(interday)
+    if display.new_review_order == "after":
+        after.append(new)
+
+    if mixed:
+        mixed.sort(
+            key=lambda candidate: (
+                -_effective_importance(candidate),
+                str(candidate.card.id),
+            )
+        )
+    review_block = _interleave(reviews, mixed)
+    ordered = list(same_day)
+    for block in before:
+        ordered.extend(block)
+    ordered.extend(review_block)
+    for block in after:
+        ordered.extend(block)
+    return ordered
+
+
 def order_candidates(
     candidates: Sequence[QueueCandidate],
     settings: SessionSettings,
     seed: int,
 ) -> list[QueueCandidate]:
+    if settings.display_order is not None:
+        return _display_order_candidates(
+            candidates,
+            settings.display_order,
+            random.Random(seed),
+        )
+
     rng = random.Random(seed)
     learning = sorted(
         (candidate for candidate in candidates if candidate.category == "learning"),

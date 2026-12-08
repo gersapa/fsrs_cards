@@ -524,7 +524,7 @@ not part of JSON/CSV export (like `card_suspensions`).
 `retention_options` (added by `0013_retention_options`) stores one to five whole
 percentages per user (`user_id`, `position` 1–5, `retention` 0.80–0.97). When a user has no
 rows, the API returns the defaults 80, 85, 90, 95, 97. The list is edited in Settings and
-drives the review card menu's Retention choices; the settings API exposes it as
+drives the Card properties menu's Retention choices; the settings API exposes it as
 `retention_options`.
 
 `review_rating_keys` (added by `0017_review_rating_keys`) stores one single-character key

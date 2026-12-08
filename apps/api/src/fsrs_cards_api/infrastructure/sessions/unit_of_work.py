@@ -23,6 +23,7 @@ from fsrs_cards_api.infrastructure.content.repositories import (
     SqlDeckRepository,
     SqlImportanceRepository,
     SqlNoteRepository,
+    SqlPresetOptionsRepository,
 )
 from fsrs_cards_api.infrastructure.fsrs_adapter.repositories import (
     SqlCardRepository,
@@ -41,6 +42,7 @@ from fsrs_cards_api.modules.content.ports import (
     DeckRepository,
     ImportanceRepository,
     NoteRepository,
+    PresetOptionsRepository,
 )
 from fsrs_cards_api.modules.reviews.ports import ReviewUndoRepository
 from fsrs_cards_api.modules.sessions.ports import (
@@ -83,6 +85,9 @@ class SqlSessionUnitOfWork:
         self.cards: CardRepository = card_repository
         self.session_cards: SessionCardRepository = card_repository
         self.presets: PresetRepository = SqlPresetRepository(self._session)
+        self.preset_options: PresetOptionsRepository = SqlPresetOptionsRepository(
+            self._session
+        )
         self.settings: UserSettingsRepository = SqlUserSettingsRepository(self._session)
         self.review_logs: ReviewLogRepository = SqlReviewLogRepository(
             self._session,

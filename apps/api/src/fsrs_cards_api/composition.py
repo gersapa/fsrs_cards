@@ -440,6 +440,7 @@ def create_app_context(
         session_uow_factory,
         content_service,
         app_clock,
+        engine=fsrs_engine,
     )
     presentation_service = PresentationService(
         SqlPresentationUnitOfWorkFactory(session_factory),

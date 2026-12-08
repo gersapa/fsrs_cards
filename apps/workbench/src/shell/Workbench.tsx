@@ -42,6 +42,7 @@ import {
 } from "./layout/schema";
 import { loadLayout, saveLayout } from "./layout/storage";
 import { PANEL_REGISTRY, createPanelInstance } from "./panelRegistry";
+import { ensureReferenceData } from "./referenceData";
 import {
   getOverviewDeck,
   setOverviewScope,
@@ -431,6 +432,40 @@ export function Workbench({
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [saveNow]);
+
+  // Keep the Notes editor's shared reference cache current even when no editor
+  // is open, so the next E never paints stale note types, decks, or tags.
+  useEffect(() => {
+    const refresh = () => {
+      void ensureReferenceData(services.client, { maxAgeMs: 0 }).catch(
+        () => undefined,
+      );
+    };
+    const unsubscribes = [
+      services.events.on("library.changed", refresh),
+      services.events.on("decks.changed", refresh),
+      services.events.on("settings.changed", refresh),
+      services.events.on("note.saved", refresh),
+    ];
+    return () => {
+      unsubscribes.forEach((unsubscribe) => unsubscribe());
+    };
+  }, [services.client, services.events]);
+
+  // The Notes chunk is the only panel E opens; warm it while Review is up so
+  // the first press does not wait for the module graph.
+  const notesPrewarmedRef = useRef(false);
+  const reviewPresent = panels.some((panel) => panel.type === "review");
+  useEffect(() => {
+    if (!reviewPresent || notesPrewarmedRef.current) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      notesPrewarmedRef.current = true;
+      void PANEL_REGISTRY["notes"].preload?.();
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [reviewPresent]);
 
   /** The deck a Fast Add started from: the active pane, else the sidebar. */
   const resolveContextDeck = useCallback((): string | null => {
@@ -1638,6 +1673,9 @@ export function Workbench({
     focusPanel(current.reviewPanelId);
     panel.api.getWindow().focus();
     services.events.emit("review.repetitionRestartRequested", {
+      panelId: current.reviewPanelId,
+    });
+    services.events.emit("review.deckOptionsClosed", {
       panelId: current.reviewPanelId,
     });
   }, [focusPanel, services.events, setReviewDeckOptions]);

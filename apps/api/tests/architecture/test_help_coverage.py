@@ -64,7 +64,7 @@ MENU_TOPICS: dict[str, str] = {
     "panels/graphicsStatistics/GraphicsStatisticsPanel.tsx": "graphics-statistics",
     "noteEditor/ImageOcclusionEditor.tsx": "note-editor",
     "noteEditor/NoteEditor.tsx": "note-editor",
-    "noteEditor/CardPropertiesMenu.tsx": "note-editor",
+    "noteEditor/CardActionsMenu.tsx": "note-editor",
     "shell/FlagButton.tsx": "review",
 }
 
@@ -72,6 +72,9 @@ MENU_TOPICS: dict[str, str] = {
 # the action list and its surrounding surface owns the help entry.
 IGNORED_MENU_FILES: dict[str, str] = {
     "shell/ContextMenu.tsx": "shared context-menu primitive used by several surfaces",
+    "shell/CardPropertiesMenu.tsx": (
+        "shared card-properties menu used by NoteEditor and ReviewPanel"
+    ),
 }
 
 # Menus whose help entry lives in a parent surface.
@@ -84,7 +87,7 @@ MENU_COVERED_BY: dict[str, str] = {
     "panels/quickSearch/QuickSearchPanel.tsx": "shell/SearchFields.tsx",
     "noteTypes/FieldsEditor.tsx": "panels/noteTypes/NoteTypesPanel.tsx",
     "noteTypes/TemplatesEditor.tsx": "panels/noteTypes/NoteTypesPanel.tsx",
-    "noteEditor/CardPropertiesMenu.tsx": "noteEditor/NoteEditor.tsx",
+    "noteEditor/CardActionsMenu.tsx": "noteEditor/NoteEditor.tsx",
     "shell/FlagButton.tsx": "panels/review/ReviewPanel.tsx",
 }
 

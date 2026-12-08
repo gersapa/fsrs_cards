@@ -1,6 +1,6 @@
 ---
 title: "Review"
-summary: "Review is the study screen: show the answer, rate with 1–4, undo, pronounce words with a local voice, and use card actions for flags, bury, suspend, reschedule, importance, and retention."
+summary: "Review is the study screen: show the answer, rate 1–4, undo, speak words locally, and use flags and card actions for bury, suspend, and reschedule. Importance and retention sit in Card properties."
 status: "Active"
 date: "2026-11-20"
 ---
@@ -256,7 +256,7 @@ The **⋯** button beside the card opens **Card actions** with four tabs:
 
 | Tab | Actions |
 |---|---|
-| Card | Flag, undo grade, bury card, reset card to new (review history kept), reschedule, suspend, card info, review history, previous card info, importance, retention, assistant actions, delete card |
+| Card | Undo grade, bury card, reset card to new (review history kept), reschedule, suspend, card info, review history, previous card info, assistant actions, delete card |
 | Note | Edit note, mark or unmark, bury note, suspend note, create a copy, delete note |
 | Deck | Open this card's deck options |
 | Media | Audio actions are placeholders until audio playback is available |
@@ -266,28 +266,32 @@ note. Deleting a note moves it to the Recycle Bin. **Reschedule** is disabled fo
 new cards because the new-card limit introduces them. While comparing a past
 card, the menu targets that card and **Undo grade** is disabled.
 
-With the menu open, **Up** and **Down** move through its enabled entries, **Home**
-and **End** jump to the first or last entry, **Left** and **Right** switch tabs,
-and **Space** or **Enter** runs the focused entry. **Escape** closes the menu.
+With the menu open, **Up** and **Down** move between enabled entries, skipping
+disabled ones and wrapping through the tab strip; the first **Down** from the tabs
+reaches the first enabled action. **Left** and **Right** switch tabs when the tab
+strip has focus. **Home** returns to the tab strip and **End** goes to the last row;
+**Space** or **Enter** runs the focused entry, and **Escape** closes the menu.
+Closing **Deck options** opened from this menu returns to it on the **Deck** tab.
 
 **Alt+B** buries the current card without opening the menu; it does the same as
 **Bury card** and advances the queue. It works on the question side, the answer
 side, and the graded **Next card** pause; a text field, an open menu or dialog,
 and another panel's focus keep the key. **E** opens the current note in the Notes
-editor, like **Edit note**; if a rating key is set to E, that key rates the card
-on the answer side instead. Closing that editor returns to Review on the same card,
-including when the editor was in its own detached window. See
+editor, like **Edit note**, with the caret in the first field; if a rating key is
+set to E, that key rates the card on the answer side instead. Closing that editor
+returns to Review on the same card, including when the editor was in its own
+detached window. See
 [Keyboard shortcuts](keyboard-shortcuts.md) for the other keys.
 
 The flag button in the card footer opens the flag palette on a left click and
 clears the flag on a right click; **F** does the same as the click, and Alt+F
 works while a rating key owns F. The card's meta line shows
-`Importance: <label>`, and **Importance** and **Retention** open their pickers inside the
-menu. Importance offers **a**, **b**, **c**, and **Use note importance** (which clears the
-card override so the card inherits its note tier, then **c**); the picker shows where the
-current value comes from. Retention shows **Inherit** when the card uses its deck or preset
-value. Importance is ordering-only: changing it never reschedules the card or edits its
-FSRS state.
+`Importance: <label>`. **Card properties** (**P**) holds **Importance** and
+**Retention**: Importance offers **a**, **b**, **c**, and **Use note importance**
+(which clears the card override so the card inherits its note tier, then **c**),
+and the picker shows where the current value comes from. Retention shows
+**Inherit** when the card uses its deck or preset value. Importance is
+ordering-only: changing it never reschedules the card or edits its FSRS state.
 
 ## Weighted review
 

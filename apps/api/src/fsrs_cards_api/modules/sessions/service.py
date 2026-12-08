@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import random
 import secrets
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -9,12 +11,19 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal, cast
 from uuid import UUID, uuid4
 
+from fsrs_core.application.effective_config import EffectiveConfigResolver
 from fsrs_core.domain.card import Card
+from fsrs_core.domain.config import SchedulerConfig
 from fsrs_core.kernel.clock import Clock
 from fsrs_core.kernel.enums import State
+from fsrs_core.kernel.errors import (
+    InvalidRetention,
+)
+from fsrs_core.kernel.errors import ValidationError as FsrsValidationError
 from fsrs_core.kernel.ids import CardId, UserId
 from fsrs_core.kernel.study_calendar import StudyCalendar
 from fsrs_core.kernel.study_day import StudyDay
+from fsrs_core.ports.scheduler_engine import SchedulerEngine
 
 from fsrs_cards_api.modules.content.daily_limits import resolve_deck_limits
 from fsrs_cards_api.modules.content.errors import DeckNotFound
@@ -42,7 +51,9 @@ from .horizon import ahead_eligible, local_day_end, order_ahead
 from .models import (
     SCOPE_SCHEMA_VERSION,
     SETTINGS_SCHEMA_VERSION,
+    DisplayOrder,
     QueueCandidate,
+    QueueMeta,
     ReviewSession,
     ReviewStream,
     ReviewStreamCounts,
@@ -189,10 +200,12 @@ class SessionService:
         unit_of_work: SessionUnitOfWorkFactory,
         content: ContentService,
         clock: Clock,
+        engine: SchedulerEngine | None = None,
     ) -> None:
         self._uow = unit_of_work
         self._content = content
         self._clock = clock
+        self._engine = engine
         # Last built state per (user, session, include_deleted). Any committed
         # write bumps the library generation and invalidates it.
         self._state_cache: dict[
@@ -370,6 +383,15 @@ class SessionService:
                     if card.id in scope_ids and card.id not in excluded_ids
                 )
 
+        display_order = settings.display_order
+        if display_order is not None and fetched:
+            fetched = self._gather_new_cards(
+                uow,
+                user_id,
+                fetched,
+                display_order,
+                day,
+            )
         budgets = self._deck_budgets(uow, user_id, day)
         deck_map = (
             uow.card_definitions.card_deck_map(
@@ -416,6 +438,11 @@ class SessionService:
             user_id,
             [card.id for card, _category in picked],
         )
+        meta = (
+            self._queue_meta(uow, user_id, [card for card, _category in picked])
+            if display_order is not None
+            else {}
+        )
         return _with_importance_values(
             [
                 QueueCandidate(
@@ -423,11 +450,286 @@ class SessionService:
                     category=category,
                     importance_tier=importances[card.id].tier,
                     importance_value=importances[card.id].value_tenths,
+                    meta=meta.get(card.id),
                 )
                 for card, category in picked
             ],
             inputs.branch_importance,
         )
+
+    # -- display order (ADR 0026) -----------------------------------------
+
+    @staticmethod
+    def _is_single_deck_scope(scope: SessionScope) -> bool:
+        return (
+            len(scope.deck_ids) == 1
+            and scope.tag is None
+            and scope.group_id is None
+            and not scope.card_ids
+            and scope.query is None
+            and scope.rsd is None
+        )
+
+    def _resolve_display_order(
+        self,
+        uow: SessionUnitOfWork,
+        user_id: UserId,
+        scope: SessionScope,
+    ) -> DisplayOrder | None:
+        """The deck preset's display order for a single-deck scope."""
+        if not self._is_single_deck_scope(scope):
+            return None
+        deck = uow.decks.get(user_id, scope.deck_ids[0])
+        if deck is None:
+            return None
+        options = uow.preset_options.get(user_id, deck.preset_id)
+        if options is None:
+            return None
+        return DisplayOrder.from_preset_options(options)
+
+    @staticmethod
+    def _display_seed(user_id: UserId, day: StudyDay) -> int:
+        payload = f"display-order-v1:{user_id}:{day.value}".encode()
+        digest = hashlib.blake2b(payload, digest_size=8).digest()
+        return int.from_bytes(digest, "big")
+
+    @staticmethod
+    def _deck_paths(decks: Sequence[Deck]) -> dict[UUID, tuple[tuple[int, str], ...]]:
+        by_id = {deck.id: deck for deck in decks}
+        cache: dict[UUID, tuple[tuple[int, str], ...]] = {}
+
+        def path(deck_id: UUID) -> tuple[tuple[int, str], ...]:
+            if deck_id in cache:
+                return cache[deck_id]
+            deck = by_id.get(deck_id)
+            if deck is None:
+                return ()
+            parent = path(deck.parent_id) if deck.parent_id is not None else ()
+            value = parent + ((deck.position, str(deck.id)),)
+            cache[deck_id] = value
+            return value
+
+        return {deck_id: path(deck_id) for deck_id in by_id}
+
+    def _queue_meta(
+        self,
+        uow: SessionUnitOfWork,
+        user_id: UserId,
+        cards: Sequence[Card],
+    ) -> dict[CardId, QueueMeta]:
+        if not cards:
+            return {}
+        definitions = {
+            definition.fsrs_card_id: definition
+            for definition in uow.card_definitions.list_active_for_card_ids(
+                user_id,
+                tuple(card.id for card in cards),
+            )
+        }
+        note_ids = tuple(
+            dict.fromkeys(
+                definition.note_id for definition in definitions.values()
+            )
+        )
+        notes = (
+            {note.id: note for note in uow.notes.get_many(user_id, note_ids)}
+            if note_ids
+            else {}
+        )
+        paths = self._deck_paths(uow.decks.list_for_user(user_id))
+        meta: dict[CardId, QueueMeta] = {}
+        for card in cards:
+            definition = definitions.get(card.id)
+            note = notes.get(definition.note_id) if definition is not None else None
+            deck_id = note.deck_id if note is not None else None
+            meta[card.id] = QueueMeta(
+                deck_id=deck_id,
+                deck_path=paths.get(deck_id, ()) if deck_id is not None else (),
+                note_id=definition.note_id if definition is not None else None,
+                note_created_at=note.created_at if note is not None else None,
+                template_key=(
+                    definition.template_key if definition is not None else None
+                ),
+                card_ordinal=definition.ordinal if definition is not None else 0,
+            )
+        return meta
+
+    def _gather_new_cards(
+        self,
+        uow: SessionUnitOfWork,
+        user_id: UserId,
+        fetched: Sequence[tuple[Card, Literal["learning", "review", "new"]]],
+        display: DisplayOrder,
+        day: StudyDay,
+    ) -> list[tuple[Card, Literal["learning", "review", "new"]]]:
+        """Order the NEW entries before the allowance picks from them."""
+        new_entries = [entry for entry in fetched if entry[1] == "new"]
+        if not new_entries:
+            return list(fetched)
+        meta = self._queue_meta(
+            uow,
+            user_id,
+            [card for card, _category in new_entries],
+        )
+        rng = random.Random(self._display_seed(user_id, day))
+        note_ids = sorted(
+            {
+                meta[card.id].note_id
+                for card, _category in new_entries
+                if meta[card.id].note_id is not None
+            },
+            key=str,
+        )
+        rng.shuffle(note_ids)
+        note_rank = {note_id: index for index, note_id in enumerate(note_ids)}
+        card_ids = sorted((card.id for card, _category in new_entries), key=str)
+        rng.shuffle(card_ids)
+        card_rank = {card_id: index for index, card_id in enumerate(card_ids)}
+
+        def key(
+            entry: tuple[Card, Literal["learning", "review", "new"]],
+        ) -> tuple[object, ...]:
+            card, _category = entry
+            item = meta[card.id]
+            note_ts = (
+                item.note_created_at.timestamp()
+                if item.note_created_at is not None
+                else 0.0
+            )
+            note_key = str(item.note_id)
+            order = display.new_gather_order
+            if order == "random_cards":
+                return (card_rank.get(card.id, 0), str(card.id))
+            if order == "random_notes":
+                return (
+                    note_rank.get(item.note_id, 0),
+                    item.card_ordinal,
+                    str(card.id),
+                )
+            if order == "ascending_position":
+                return (note_ts, note_key, item.card_ordinal, str(card.id))
+            if order == "descending_position":
+                return (-note_ts, note_key, item.card_ordinal, str(card.id))
+            if order == "deck_random_notes":
+                return (
+                    item.deck_path,
+                    note_rank.get(item.note_id, 0),
+                    item.card_ordinal,
+                    str(card.id),
+                )
+            return (
+                item.deck_path,
+                note_ts,
+                note_key,
+                item.card_ordinal,
+                str(card.id),
+            )
+
+        ordered_new = sorted(new_entries, key=key)
+        others = [entry for entry in fetched if entry[1] != "new"]
+        return others + ordered_new
+
+    def _retrievability_for_candidates(
+        self,
+        uow: SessionUnitOfWork,
+        user_id: UserId,
+        cards: Sequence[Card],
+        calendar: StudyCalendar,
+        at: datetime,
+    ) -> dict[CardId, float]:
+        if self._engine is None or not cards:
+            return {}
+        presets = {preset.id: preset for preset in uow.presets.list_for_user(user_id)}
+        resolver = EffectiveConfigResolver()
+        resolved: dict[
+            tuple[UUID, float | None], SchedulerConfig | None
+        ] = {}
+        values: dict[CardId, float] = {}
+        for card in cards:
+            if (
+                card.state is State.NEW
+                or card.last_review is None
+                or card.stability is None
+            ):
+                continue
+            preset = presets.get(card.preset_id)
+            if preset is None:
+                continue
+            elapsed = calendar.elapsed_study_days(card.last_review, at)
+            engine_days = (
+                0
+                if card.state in (State.LEARNING, State.RELEARNING)
+                and at - card.last_review < timedelta(days=1)
+                else elapsed
+            )
+            key = (card.preset_id, card.retention_override)
+            if key not in resolved:
+                try:
+                    resolved[key] = resolver.resolve(preset, card).scheduler
+                except (FsrsValidationError, InvalidRetention):
+                    resolved[key] = None
+            scheduler = resolved[key]
+            if scheduler is None:
+                continue
+            values[card.id] = self._engine.retrievability(
+                card,
+                at,
+                engine_days,
+                scheduler,
+            )
+        return values
+
+    def _apply_display_order(
+        self,
+        uow: SessionUnitOfWork,
+        user_id: UserId,
+        candidates: Sequence[QueueCandidate],
+        settings: SessionSettings,
+        *,
+        calendar: StudyCalendar,
+        day: StudyDay,
+        at: datetime,
+    ) -> list[QueueCandidate]:
+        display = settings.display_order
+        if display is None or not candidates:
+            return list(candidates)
+        meta = self._queue_meta(
+            uow,
+            user_id,
+            [candidate.card for candidate in candidates],
+        )
+        values: dict[CardId, float] = {}
+        if display.review_sort_order in (
+            "ascending_retrievability",
+            "descending_retrievability",
+        ):
+            values = self._retrievability_for_candidates(
+                uow,
+                user_id,
+                [
+                    candidate.card
+                    for candidate in candidates
+                    if candidate.category == "review"
+                ],
+                calendar,
+                at,
+            )
+        decorated: list[QueueCandidate] = []
+        for candidate in candidates:
+            interday = (
+                candidate.category == "learning"
+                and candidate.card.last_review is not None
+                and calendar.study_day(candidate.card.last_review) < day
+            )
+            decorated.append(
+                replace(
+                    candidate,
+                    interday=interday,
+                    meta=candidate.meta or meta.get(candidate.card.id),
+                    retrievability=values.get(candidate.card.id),
+                )
+            )
+        return decorated
 
     def _plan(
         self,
@@ -457,6 +759,15 @@ class SessionService:
                 day=day,
                 review_due_before=review_due_before,
                 inputs=inputs,
+            )
+            candidates = self._apply_display_order(
+                uow,
+                user_id,
+                candidates,
+                settings,
+                calendar=calendar,
+                day=day,
+                at=now,
             )
             ahead_candidates: list[QueueCandidate] = []
             if ahead_horizon_days is not None and inputs.card_ids:
@@ -552,6 +863,15 @@ class SessionService:
                     review_due_before=review_due_before,
                     inputs=inputs,
                 )
+            candidates = self._apply_display_order(
+                uow,
+                user_id,
+                candidates,
+                settings,
+                calendar=calendar,
+                day=day,
+                at=now,
+            )
         return candidates, day
 
     def _forced_candidates(
@@ -670,7 +990,11 @@ class SessionService:
     ) -> ReviewStream:
         """Build the read-only review stream without creating a session."""
         as_of = now or self._clock.now_utc()
-        settings = SessionSettings()
+        display: DisplayOrder | None = None
+        if mode == "standard":
+            with self._uow() as uow:
+                display = self._resolve_display_order(uow, user_id, scope)
+        settings = SessionSettings(display_order=display)
         candidates, day = self.stream_candidates(
             user_id,
             scope,
@@ -738,6 +1062,22 @@ class SessionService:
         weighted = (
             command.weights is not None or command.weight_profile_id is not None
         )
+        if (
+            not weighted
+            and not command.filtered
+            and command.settings.display_order is None
+        ):
+            with self._uow() as uow:
+                display = self._resolve_display_order(
+                    uow,
+                    user_id,
+                    command.scope,
+                )
+            if display is not None:
+                command = replace(
+                    command,
+                    settings=replace(command.settings, display_order=display),
+                )
         if weighted:
             return self._start_weighted(user_id, command)
         if command.filtered:

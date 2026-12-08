@@ -88,6 +88,9 @@ export interface WorkbenchEventMap {
   "deck.optionsRequested": { deckId: string };
   // Review asks the shell to float this card's Deck Options over the reviewer.
   "review.deckOptionsRequested": { deckId: string; panelId: string };
+  // The shell tells the Review pane that floated Deck Options closed, so a
+  // menu that opened it can return to the same place.
+  "review.deckOptionsClosed": { panelId: string };
   // The shell asks one Review pane to restart its current repetition after the
   // floating Deck Options window closed.
   "review.repetitionRestartRequested": { panelId: string };

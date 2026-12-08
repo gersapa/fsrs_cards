@@ -27,6 +27,7 @@ import {
 } from "../shell/sealedStorage";
 import { resetOverviewScope } from "../shell/overviewScope";
 import { resetReviewScope } from "../shell/reviewScope";
+import { clearNoteEditorSeed } from "../shell/noteEditorSeed";
 import type { PanelServices } from "../shell/types";
 import {
   authErrorText,
@@ -398,6 +399,7 @@ export function App() {
     clearHostedStorageKey();
     resetOverviewScope();
     resetReviewScope();
+    clearNoteEditorSeed();
     setProfileStorageScope(null, false);
     setServices(null);
     setAuth(EMPTY_AUTH);

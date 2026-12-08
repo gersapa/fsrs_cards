@@ -366,6 +366,8 @@ test("E opens the current note for editing during review", async ({
       ),
     )
     .toContain(front);
+  // The editor opens ready to type: the first field already owns the caret.
+  await expect(field).toBeFocused();
 });
 
 test("a rating key set to E wins on the answer side", async ({
@@ -547,6 +549,48 @@ test("editing a card keeps the earlier-card trail", async ({
   await expect(
     review.getByTestId("review-peek-card").getByText(firstFront),
   ).toBeVisible();
+});
+
+test("E opens the editor while Review is in Focus mode", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Focus edit deck ${stamp}`);
+  const front = `Focus edit card ${stamp}`;
+  await createCard(request, deckId, front);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(front)).toBeVisible();
+  await review.focus();
+  await page.keyboard.press("o");
+  await expect(review).toHaveAttribute("data-review-presentation", "focus");
+  await page.keyboard.press("e");
+  await expect(page.getByTestId("notes-panel")).toBeVisible();
+});
+
+test("E opens the editor while Review is in Theater mode", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Theater edit deck ${stamp}`);
+  const front = `Theater edit card ${stamp}`;
+  await createCard(request, deckId, front);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(front)).toBeVisible();
+  await review.focus();
+  await page.keyboard.press("t");
+  await expect(review).toHaveAttribute("data-review-presentation", "theater");
+  await page.keyboard.press("e");
+  await expect(page.getByTestId("notes-panel")).toBeVisible();
 });
 
 test("closing a detached editor window returns to the review card", async ({

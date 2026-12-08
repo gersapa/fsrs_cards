@@ -4,23 +4,16 @@ import type {
   RefObject,
 } from "react";
 
-import { FLAG_OPTIONS } from "../../shell/flags";
 import { HelpButton } from "../../shell/HelpButton";
 import { ownerDocumentOf } from "../../shell/portalTarget";
 import {
   CARD_ACTION_TABS,
   edgeCardActionsTab,
-  nextCardActionsItemIndex,
+  nextCardActionsRowIndex,
   nextCardActionsTab,
   type CardActionsTab,
 } from "./cardActionsMenuModel";
 import styles from "./CardActionsMenu.module.css";
-
-const FALLBACK_IMPORTANCE_LABELS = [
-  { tier: "a" as const, label: "Vital", value: 9 },
-  { tier: "b" as const, label: "High-Yield", value: 5 },
-  { tier: "c" as const, label: "Testable", value: 2 },
-];
 
 // Reminders for the future audio pipeline. The workbench has no playback or
 // recording yet, so these stay disabled instead of disappearing from the menu.
@@ -33,8 +26,8 @@ const AUDIO_PLACEHOLDERS = [
   "Replay own voice",
 ] as const;
 
-/** Enabled buttons inside one panel, in DOM order. */
-function enabledItems(container: HTMLElement | null): HTMLButtonElement[] {
+/** Enabled entries in one panel, in DOM order. */
+function menuItems(container: HTMLElement | null): HTMLButtonElement[] {
   if (container === null) {
     return [];
   }
@@ -43,31 +36,24 @@ function enabledItems(container: HTMLElement | null): HTMLButtonElement[] {
   );
 }
 
+function focusItem(item: HTMLButtonElement | undefined): void {
+  item?.focus();
+}
+
 export interface CardActionsMenuProps {
   /** The host owns the dialog's open state so M can toggle it. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
   triggerRef?: RefObject<HTMLButtonElement | null>;
   cardState: number;
-  flag: number;
   buried: boolean;
   suspended: boolean;
   noteSuspended: boolean;
   marked: boolean;
-  importanceTier: "a" | "b" | "c";
-  importanceOverridden: boolean;
-  importanceLabels: Array<{
-    tier: "a" | "b" | "c";
-    label: string;
-    value: number;
-  }>;
-  retention: { retention: number; source: string } | null;
-  retentionOptions: number[];
   busy: boolean;
   /** The latest grade's rating label, or null when there is nothing to undo. */
   undoLabel: string | null;
   onUndo: () => void;
-  onFlag: (flag: number) => void;
   onBuryCard: () => void;
   onResetCard: () => void;
   onDeleteCard: () => void;
@@ -87,12 +73,14 @@ export interface CardActionsMenuProps {
   onRewrite: () => void;
   onDeleteNote: () => void;
   onDeckOptions: (() => void) | null;
-  onImportance: (tier: "a" | "b" | "c" | null) => void;
-  onRetention: (retention: number | null) => void;
+  /** A tab to reopen on, used when a child window returns here. */
+  initialTab?: CardActionsTab | null;
+  /** Called once `initialTab` has been applied. */
+  onInitialTabApplied?: () => void;
 }
 
-/** The Card tab's sub-views; the other tabs show their action list directly. */
-type View = "tab" | "importance" | "retention" | "assistant";
+/** The Card tab's sub-view; the other tabs show their action list directly. */
+type View = "tab" | "assistant";
 
 export function CardActionsMenu(props: CardActionsMenuProps) {
   const { open } = props;
@@ -108,8 +96,12 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
   const panelRefs = useRef<Partial<Record<CardActionsTab, HTMLDivElement | null>>>(
     {},
   );
-  // Set when a view change unmounts the entry that was focused.
-  const pendingFocusRef = useRef(false);
+  // The tab whose first row takes focus after the next render: a view change
+  // unmounts the focused entry, and a child window can reopen the menu on
+  // another tab.
+  const pendingFocusRef = useRef<CardActionsTab | null>(null);
+  const onInitialTabAppliedRef = useRef(props.onInitialTabApplied);
+  onInitialTabAppliedRef.current = props.onInitialTabApplied;
 
   function close() {
     props.onOpenChange(false);
@@ -142,7 +134,7 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
 
   useEffect(() => {
     if (!open) {
-      pendingFocusRef.current = false;
+      pendingFocusRef.current = null;
       setTab("card");
       setView("tab");
       setConfirmDelete(false);
@@ -150,6 +142,20 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
       setConfirmReset(false);
     }
   }, [open]);
+
+  // A child window that opened from this menu reopens it on the tab it left.
+  useEffect(() => {
+    if (!open || props.initialTab == null) {
+      return;
+    }
+    pendingFocusRef.current = props.initialTab;
+    setTab(props.initialTab);
+    setView("tab");
+    setConfirmDelete(false);
+    setConfirmDeleteCard(false);
+    setConfirmReset(false);
+    onInitialTabAppliedRef.current?.();
+  }, [open, props.initialTab]);
 
   // Opening the popover lands keyboard focus on the selected tab, so the
   // tab strip is the first thing a keyboard user can move through.
@@ -160,18 +166,28 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
   }, [open, tab]);
 
   // A view change unmounts the entry that opened it (Back unmounts itself),
-  // so move focus to the first enabled entry of the new view. Tab switches
-  // started inside a panel take the same path, keeping focus in the list.
+  // so move focus to the first row of the new view once it has rendered.
   useEffect(() => {
-    if (!open || !pendingFocusRef.current) {
+    if (!open || pendingFocusRef.current === null) {
       return;
     }
-    pendingFocusRef.current = false;
+    if (pendingFocusRef.current !== tab) {
+      return;
+    }
+    pendingFocusRef.current = null;
     focusFirstItem();
   }, [open, tab, view]);
 
+  function focusTab() {
+    tabRefs.current[tab]?.focus();
+  }
+
+  function panelItems(): HTMLButtonElement[] {
+    return menuItems(panelRefs.current[tab] ?? null);
+  }
+
   function focusFirstItem() {
-    enabledItems(panelRefs.current[tab] ?? null)[0]?.focus();
+    focusItem(panelItems()[0]);
   }
 
   function run(action: () => void) {
@@ -188,23 +204,23 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
   }
 
   function openView(next: Exclude<View, "tab">) {
-    pendingFocusRef.current = true;
+    pendingFocusRef.current = tab;
     setView(next);
   }
 
   function backToTab() {
-    pendingFocusRef.current = true;
+    pendingFocusRef.current = tab;
     setView("tab");
   }
 
   function handleTabKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      const items = enabledItems(panelRefs.current[tab] ?? null);
+      event.preventDefault();
+      const items = panelItems();
       if (items.length === 0) {
         return;
       }
-      event.preventDefault();
-      (event.key === "ArrowDown" ? items[0] : items[items.length - 1])?.focus();
+      focusItem(event.key === "ArrowDown" ? items[0] : items[items.length - 1]);
       return;
     }
     let next: CardActionsTab | null = null;
@@ -227,42 +243,35 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
 
   function handlePanelKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     const key = event.key;
+    const items = menuItems(event.currentTarget);
+    const active = event.currentTarget.ownerDocument.activeElement;
+    const index =
+      active instanceof HTMLButtonElement ? items.indexOf(active) : -1;
+
+    // No horizontal rows remain in these panels; keep Left/Right from stepping
+    // through review history and leave tab switching to the tab strip.
     if (key === "ArrowLeft" || key === "ArrowRight") {
       event.preventDefault();
-      pendingFocusRef.current = true;
-      selectTab(nextCardActionsTab(tab, key === "ArrowRight" ? 1 : -1));
       return;
     }
+
     if (
       key === "ArrowDown" ||
       key === "ArrowUp" ||
       key === "Home" ||
       key === "End"
     ) {
-      const items = enabledItems(event.currentTarget);
-      if (items.length === 0) {
-        return;
-      }
       event.preventDefault();
-      const current = items.indexOf(
-        event.currentTarget.ownerDocument.activeElement as HTMLButtonElement,
-      );
-      const next = nextCardActionsItemIndex(current, items.length, key);
-      if (next !== null) {
-        items[next]?.focus();
+      const next = nextCardActionsRowIndex(index, items.length, key);
+      if (next < 0) {
+        focusTab();
+      } else {
+        focusItem(items[next]);
       }
     }
   }
 
   const rescheduleDisabled = props.cardState === 0;
-  const importanceEntries = props.importanceLabels.length
-    ? [...props.importanceLabels].sort((left, right) =>
-        left.tier < right.tier ? -1 : left.tier > right.tier ? 1 : 0,
-      )
-    : FALLBACK_IMPORTANCE_LABELS;
-  const importanceCurrent = importanceEntries.find(
-    (entry) => entry.tier === props.importanceTier,
-  );
 
   return (
     <div className={styles.anchor} ref={rootRef}>
@@ -333,41 +342,6 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
           >
             {view === "tab" ? (
               <div className={styles.panelContent}>
-                <div
-                  className={styles.flagRow}
-                  role="group"
-                  aria-label="Flag card"
-                >
-                  <span>Flag card</span>
-                  <span className={styles.flagSwatches}>
-                    {FLAG_OPTIONS.map((option) => {
-                      const current = props.flag === option.value;
-                      return (
-                        <button
-                          key={option.value}
-                          className={styles.flagSwatch}
-                          type="button"
-                          aria-label={`Flag ${option.name}`}
-                          aria-pressed={current}
-                          title={
-                            current
-                              ? `${option.name} flag (click to clear)`
-                              : `${option.name} flag`
-                          }
-                          onClick={() =>
-                            run(() => props.onFlag(current ? 0 : option.value))
-                          }
-                        >
-                          <span
-                            className={`${styles.flagDot} ${
-                              styles[`flag${option.value}`]
-                            } ${current ? styles.flagCurrent : ""}`}
-                          />
-                        </button>
-                      );
-                    })}
-                  </span>
-                </div>
                 <button
                   className={styles.item}
                   type="button"
@@ -475,38 +449,6 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 <button
                   className={styles.item}
                   type="button"
-                  onClick={() => openView("importance")}
-                >
-                  <span>Importance</span>
-                  <span className={styles.itemHint}>
-                    {importanceCurrent
-                      ? `${importanceCurrent.tier.toUpperCase()} · ${importanceCurrent.value.toFixed(1)}`
-                      : props.importanceTier.toUpperCase()}
-                    <span className={styles.itemArrow} aria-hidden="true">
-                      {" "}
-                      ›
-                    </span>
-                  </span>
-                </button>
-                <button
-                  className={styles.item}
-                  type="button"
-                  onClick={() => openView("retention")}
-                >
-                  <span>Retention</span>
-                  <span className={styles.itemHint}>
-                    {props.retention
-                      ? `${Math.round(props.retention.retention * 100)}%`
-                      : "—"}
-                    <span className={styles.itemArrow} aria-hidden="true">
-                      {" "}
-                      ›
-                    </span>
-                  </span>
-                </button>
-                <button
-                  className={styles.item}
-                  type="button"
                   onClick={() => openView("assistant")}
                 >
                   <span>Assistant</span>
@@ -534,112 +476,6 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                       last card deletes note
                     </span>
                   )}
-                </button>
-              </div>
-            ) : null}
-
-            {view === "importance" ? (
-              <div className={styles.panelContent}>
-                <p className={styles.sectionTitle}>Importance</p>
-                <div role="radiogroup" aria-label="Importance">
-                  <button
-                    className={styles.item}
-                    type="button"
-                    role="radio"
-                    aria-checked={!props.importanceOverridden}
-                    onClick={() => run(() => props.onImportance(null))}
-                  >
-                    <span>Use note importance</span>
-                    <span className={styles.itemHint}>
-                      {props.importanceOverridden ? "inherit" : "current"}
-                    </span>
-                  </button>
-                  {importanceEntries.map((entry) => (
-                    <button
-                      key={entry.tier}
-                      className={styles.item}
-                      type="button"
-                      role="radio"
-                      aria-checked={
-                        props.importanceOverridden &&
-                        props.importanceTier === entry.tier
-                      }
-                      onClick={() => run(() => props.onImportance(entry.tier))}
-                    >
-                      <span>
-                        {entry.tier.toUpperCase()} — {entry.label}
-                      </span>
-                      <span className={styles.itemHint}>
-                        {entry.value.toFixed(1)}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                <button
-                  className={styles.item}
-                  type="button"
-                  onClick={backToTab}
-                >
-                  <span className={styles.itemArrow} aria-hidden="true">
-                    ‹
-                  </span>
-                  <span>Back</span>
-                </button>
-              </div>
-            ) : null}
-
-            {view === "retention" ? (
-              <div className={styles.panelContent}>
-                <p className={styles.sectionTitle}>Retention</p>
-                <div role="radiogroup" aria-label="Retention">
-                  <button
-                    className={styles.item}
-                    type="button"
-                    role="radio"
-                    aria-checked={props.retention?.source !== "card"}
-                    onClick={() => run(() => props.onRetention(null))}
-                  >
-                    <span>Inherit</span>
-                    <span className={styles.itemHint}>
-                      {props.retention
-                        ? `${Math.round(props.retention.retention * 100)}% (${props.retention.source})`
-                        : "—"}
-                    </span>
-                  </button>
-                  <div className={styles.optionSeparator} />
-                  <div className={styles.optionGrid}>
-                    {[...props.retentionOptions]
-                      .sort((left, right) => left - right)
-                      .map((value) => {
-                        const percent = Math.round(value * 100);
-                        const current =
-                          props.retention?.source === "card" &&
-                          Math.round(props.retention.retention * 100) ===
-                            percent;
-                        return (
-                          <button
-                            key={percent}
-                            className={styles.flagItem}
-                            type="button"
-                            role="radio"
-                            aria-checked={current}
-                            onClick={() => run(() => props.onRetention(value))}
-                          >
-                            <span>{percent}%</span>
-                          </button>
-                        );
-                      })}
-                  </div>
-                </div>
-                <button
-                  className={styles.item}
-                  type="button"
-                  onClick={backToTab}
-                >
-                  <span className={styles.itemArrow} aria-hidden="true">
-                    ‹
-                  </span>
-                  <span>Back</span>
                 </button>
               </div>
             ) : null}
@@ -723,15 +559,6 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 onClick={() => run(props.onCreateCopy)}
               >
                 <span>Create copy</span>
-              </button>
-              <button
-                className={styles.item}
-                type="button"
-                disabled
-                title="Changing the note type from the reviewer is planned; the Notes editor already does it."
-              >
-                <span>Change note type…</span>
-                <span className={styles.itemHint}>soon</span>
               </button>
               <div className={styles.divider} />
               <button

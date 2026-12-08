@@ -13,7 +13,15 @@ from fsrs_core.kernel.ids import CardId, ReviewLogId, UserId
 from fsrs_core.kernel.study_day import StudyDay
 
 from fsrs_cards_api.modules.content.importance import DEFAULT_TIER
-from fsrs_cards_api.modules.content.models import CardContent, CardFilter
+from fsrs_cards_api.modules.content.models import (
+    CardContent,
+    CardFilter,
+    NewGatherOrder,
+    NewReviewOrder,
+    NewSortOrder,
+    PresetOptions,
+    ReviewSortOrder,
+)
 from fsrs_cards_api.modules.content.rsd import RsdCondition
 
 from .errors import InvalidSessionSettings
@@ -24,11 +32,106 @@ ItemKind = Literal["normal", "weighted", "ahead", "filtered", "optimizer"]
 ItemStatus = Literal["planned", "reviewed", "skipped"]
 
 SCOPE_SCHEMA_VERSION = 1
-SETTINGS_SCHEMA_VERSION = 2
+SETTINGS_SCHEMA_VERSION = 3
 
 CategoryOrder = Literal["learning_review_new", "learning_merged"]
 WithinCategoryOrder = Literal["importance_first", "due_first"]
 RandomizationMode = Literal["off", "within_band", "exploration"]
+
+
+@dataclass(frozen=True, slots=True)
+class DisplayOrder:
+    """A deck preset's Anki-style display-order defaults (ADR 0026).
+
+    ``None`` on :class:`SessionSettings` keeps the legacy ADR 0012/0017
+    ordering; a single-deck session resolves these values from its deck's
+    preset options and stores them with the session.
+    """
+
+    new_gather_order: NewGatherOrder = "random_notes"
+    new_sort_order: NewSortOrder = "order_gathered"
+    new_review_order: NewReviewOrder = "after"
+    interday_order: NewReviewOrder = "before"
+    review_sort_order: ReviewSortOrder = "due_random"
+
+    def __post_init__(self) -> None:
+        if self.new_gather_order not in (
+            "deck",
+            "deck_random_notes",
+            "ascending_position",
+            "descending_position",
+            "random_notes",
+            "random_cards",
+        ):
+            raise InvalidSessionSettings("invalid new gather order")
+        if self.new_sort_order not in (
+            "card_type_order",
+            "order_gathered",
+            "card_type_random",
+            "random_note_card_type",
+            "random",
+        ):
+            raise InvalidSessionSettings("invalid new sort order")
+        if self.new_review_order not in ("mix", "before", "after"):
+            raise InvalidSessionSettings("invalid new/review order")
+        if self.interday_order not in ("mix", "before", "after"):
+            raise InvalidSessionSettings("invalid interday learning/review order")
+        if self.review_sort_order not in (
+            "due_random",
+            "due_deck",
+            "deck_due",
+            "ascending_intervals",
+            "descending_intervals",
+            "easy_first",
+            "difficult_first",
+            "ascending_retrievability",
+            "descending_retrievability",
+            "random",
+            "order_added",
+            "latest_added",
+        ):
+            raise InvalidSessionSettings("invalid review sort order")
+
+    @classmethod
+    def from_preset_options(cls, options: PresetOptions) -> DisplayOrder:
+        return cls(
+            new_gather_order=options.new_gather_order,
+            new_sort_order=options.new_sort_order,
+            new_review_order=options.new_review_order,
+            interday_order=options.interday_order,
+            review_sort_order=options.review_sort_order,
+        )
+
+    def to_json(self) -> dict[str, str]:
+        return {
+            "new_gather_order": self.new_gather_order,
+            "new_sort_order": self.new_sort_order,
+            "new_review_order": self.new_review_order,
+            "interday_order": self.interday_order,
+            "review_sort_order": self.review_sort_order,
+        }
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> DisplayOrder:
+        return cls(
+            new_gather_order=data.get("new_gather_order", "random_notes"),
+            new_sort_order=data.get("new_sort_order", "order_gathered"),
+            new_review_order=data.get("new_review_order", "after"),
+            interday_order=data.get("interday_order", "before"),
+            review_sort_order=data.get("review_sort_order", "due_random"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class QueueMeta:
+    """App-owned ordering metadata loaded beside a queue candidate."""
+
+    deck_id: UUID | None = None
+    deck_path: tuple[tuple[int, str], ...] = ()
+    note_id: UUID | None = None
+    note_created_at: datetime | None = None
+    template_key: str | None = None
+    card_ordinal: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +201,9 @@ class SessionSettings:
     exploration_percent: int = 10
     new_limit: int | None = None
     review_limit: int | None = None
+    # Resolved from the deck's preset for a single-deck session; ``None`` keeps
+    # the legacy category/importance ordering for every other scope.
+    display_order: DisplayOrder | None = None
 
     def __post_init__(self) -> None:
         if self.category_order not in ("learning_review_new", "learning_merged"):
@@ -122,6 +228,11 @@ class SessionSettings:
             "exploration_percent": self.exploration_percent,
             "new_limit": self.new_limit,
             "review_limit": self.review_limit,
+            "display_order": (
+                self.display_order.to_json()
+                if self.display_order is not None
+                else None
+            ),
             "seed": seed,
         }
 
@@ -135,6 +246,7 @@ class SessionSettings:
         # ``to_json`` always writes the new key.
         if within_category_order == "priority_first":
             within_category_order = "importance_first"
+        display_order = data.get("display_order")
         return cls(
             category_order=data.get("category_order", "learning_review_new"),
             within_category_order=within_category_order,
@@ -145,6 +257,11 @@ class SessionSettings:
             ),
             review_limit=(
                 int(data["review_limit"]) if data.get("review_limit") is not None else None
+            ),
+            display_order=(
+                DisplayOrder.from_json(display_order)
+                if isinstance(display_order, Mapping)
+                else None
             ),
         )
 
@@ -219,6 +336,13 @@ class QueueCandidate:
     importance_value: int | None = None
     weight: float | None = None
     source_kind: ItemKind = "normal"
+    # A learning card whose current step was scheduled on an earlier study
+    # day. Display order treats it separately from same-day learning steps.
+    interday: bool = False
+    # Current FSRS retrievability; only populated when the preset's review
+    # sort order needs it.
+    retrievability: float | None = None
+    meta: QueueMeta | None = None
 
 
 @dataclass(frozen=True, slots=True)

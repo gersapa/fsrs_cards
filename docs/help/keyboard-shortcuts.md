@@ -89,14 +89,14 @@ Clicking a deck, tag, or All decks row moves focus into the Overview pane.
 ## Card actions
 
 **Review history** is bound to **Alt+H** and is also in the review card menu.
-These menu actions have no shortcut yet and are listed as placeholders: Flag
-card, Reset card to new, Set due date, Suspend card, Card info, Previous card
-info, Forget card, Importance, Retention, and Delete card.
+These menu actions have no shortcut yet and are listed as placeholders: Reset
+card to new, Set due date, Suspend card, Card info, Previous card info, Forget card,
+and Delete card.
 
 ## Note actions
 
 **Edit note** is bound to **E** during review. Mark note, Bury note, Suspend
-note, Create copy, Change note type, and Delete note are placeholders.
+note, Create copy, and Delete note are placeholders.
 
 ## Deck and media
 

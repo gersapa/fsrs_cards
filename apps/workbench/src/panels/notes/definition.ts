@@ -16,11 +16,13 @@ declare module "../../shell/panelTypes" {
   }
 }
 
+const loadNotesPanel = () =>
+  import("./NotesPanel").then((module) => ({ default: module.NotesPanel }));
+
 export const definition = {
   type: "notes",
   title: "Notes",
   defaultConfig: { kind: "notes" },
-  component: lazyPanel(() =>
-    import("./NotesPanel").then((module) => ({ default: module.NotesPanel })),
-  ),
+  component: lazyPanel(loadNotesPanel),
+  preload: loadNotesPanel,
 } satisfies PanelDefinition<"notes">;
