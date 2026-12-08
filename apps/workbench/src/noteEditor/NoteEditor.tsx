@@ -508,6 +508,11 @@ export function NoteEditor({
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const saveRef = useRef<() => void>(() => {});
   const closeRef = useRef<() => void>(() => {});
+  // A save is in flight from the chord until its result is committed. Ctrl/Cmd+W
+  // during that window waits for the save instead of asking to discard a draft
+  // that is already being written.
+  const savingRef = useRef(false);
+  const closeAfterSaveRef = useRef(false);
   // Per-note-type drafts keep both the field values and the legacy option rows
   // when the user switches type and switches back. A type change is local until
   // Save, so a value the target cannot hold is not discarded before the user
@@ -518,6 +523,9 @@ export function NoteEditor({
   // A flag read may finish after the user switched cards; the generation
   // counter keeps the newer read or write authoritative.
   const flagRequestRef = useRef(0);
+  // The note and card ids whose flag/suspension/burial state is already loaded,
+  // so a content save does not refetch three reads per unchanged card.
+  const cardStateKeyRef = useRef<string | null>(null);
   const appliedInitialCardRef = useRef<{
     noteId: string;
     cardId: string;
@@ -1104,11 +1112,22 @@ export function NoteEditor({
   useEffect(() => {
     if (!selectedNote) {
       flagRequestRef.current += 1;
+      cardStateKeyRef.current = null;
       setCardFlags({});
       setCardSuspensions({});
       setCardBurials({});
       return;
     }
+    // Editing content returns a new note object but keeps each card's state.
+    // Read again only when the note or its set of cards changed.
+    const key = `${selectedNote.note_id}|${selectedNote.cards
+      .map((card) => card.card_id)
+      .sort()
+      .join(",")}`;
+    if (cardStateKeyRef.current === key) {
+      return;
+    }
+    cardStateKeyRef.current = key;
     void refreshCardState(selectedNote.cards);
   }, [refreshCardState, selectedNote]);
 
@@ -1144,6 +1163,12 @@ export function NoteEditor({
     setTypeManuallyChosen(false);
   }, [replaceFields, resetFieldHistory]);
 
+  // A save returns a new note object even for a text-only edit. Key the read on
+  // what the resolved importance actually depends on so saving does not add a
+  // round trip that cannot change the result.
+  const noteImportanceKey = selectedNote
+    ? `${selectedNote.note_id}|${selectedNote.importance_tier ?? ""}`
+    : "";
   useEffect(() => {
     if (!selectedNote) {
       setNoteImportance(null);
@@ -1165,7 +1190,7 @@ export function NoteEditor({
     return () => {
       active = false;
     };
-  }, [client, selectedNote]);
+  }, [client, noteImportanceKey]);
 
   const loadNote = useCallback(
     (noteId: string) => {
@@ -1846,6 +1871,9 @@ export function NoteEditor({
   }
 
   async function save() {
+    if (savingRef.current) {
+      return;
+    }
     if (!selectedType || !deckId) {
       setError("Choose a deck before saving.");
       return;
@@ -1896,6 +1924,7 @@ export function NoteEditor({
         }
       }
     }
+    savingRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -1958,8 +1987,14 @@ export function NoteEditor({
       }
       setCaptureNotice(null);
       setTypeManuallyChosen(false);
-      await refreshReferenceData();
+      // Tags and note types are not on the save's critical path, and Workbench
+      // already refreshes them on note.saved; share that in-flight batch
+      // instead of keeping the editor busy for five unrelated reads.
+      void refreshReferenceData().catch(() => undefined);
     } catch (caught) {
+      // The save did not land. Keep the draft and let the user decide; do not
+      // treat a queued Ctrl+W as a request to close.
+      closeAfterSaveRef.current = false;
       setError(caught instanceof Error ? caught.message : "Could not save the note.");
     } finally {
       const ownerDoc = bodyRef.current?.ownerDocument;
@@ -2087,12 +2122,38 @@ export function NoteEditor({
     if (closeTopmostOverlay()) {
       return;
     }
+    // Ctrl/Cmd+S then Ctrl/Cmd+W is one intent, not "save, then maybe discard".
+    // Wait for the in-flight save and close once its result is committed.
+    if (savingRef.current) {
+      closeAfterSaveRef.current = true;
+      return;
+    }
     if (dirty) {
       setConfirmClose(true);
       return;
     }
     closeEditor();
   }
+
+  // Runs after the commit that settles a save: busy is false and `dirty` now
+  // reflects the saved note. A queued close then closes silently when the draft
+  // is clean, and asks as usual when the user edited while the save was in
+  // flight.
+  useEffect(() => {
+    if (busy) {
+      return;
+    }
+    savingRef.current = false;
+    if (!closeAfterSaveRef.current) {
+      return;
+    }
+    closeAfterSaveRef.current = false;
+    if (!dirty) {
+      closeEditor();
+    } else {
+      setConfirmClose(true);
+    }
+  }, [busy, dirty]);
 
   // The floating card window's × and Escape run this close path, so unsaved
   // edits are confirmed there too. Refreshed each render to keep `dirty` current.
@@ -2401,7 +2462,7 @@ export function NoteEditor({
   // runs the same close path as the Close button and its unsaved-changes
   // confirmation. A modal note-type editor handles its own save and close.
   saveRef.current = () => {
-    if (!busy) {
+    if (!busy && !savingRef.current) {
       void save();
     }
   };

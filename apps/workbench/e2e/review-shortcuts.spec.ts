@@ -684,6 +684,63 @@ test("Ctrl+S saves and Ctrl+W returns to Review from the editor", async ({
   ).toBeVisible();
 });
 
+test("Ctrl+W during an in-flight save waits for it instead of asking to discard", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `In-flight save deck ${stamp}`);
+  const front = `In-flight save card ${stamp}`;
+  await createCard(request, deckId, front);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(front)).toBeVisible();
+
+  await page.keyboard.press("e");
+  const notes = page.getByTestId("notes-panel");
+  await notes
+    .getByRole("textbox", { name: /back/i })
+    .fill(`Edited back ${stamp}`);
+
+  // Hold the note PATCH open so Ctrl+W lands while the save is still running.
+  let releaseSave = () => {};
+  let markSaveStarted = () => {};
+  const holdSave = new Promise<void>((resolve) => {
+    releaseSave = resolve;
+  });
+  const saveStarted = new Promise<void>((resolve) => {
+    markSaveStarted = resolve;
+  });
+  await page.route(/\/v1\/notes\/[^/]+$/, async (route) => {
+    if (route.request().method() !== "PATCH") {
+      await route.continue();
+      return;
+    }
+    markSaveStarted();
+    await holdSave;
+    await route.continue();
+  });
+
+  await page.keyboard.press("Control+s");
+  await saveStarted;
+  await page.keyboard.press("Control+w");
+  // Give the editor a render to show a prompt it must not show.
+  await page.waitForTimeout(150);
+  await expect(
+    notes.getByRole("dialog", { name: "Close without saving" }),
+  ).toHaveCount(0);
+  await expect(notes).toBeVisible();
+
+  releaseSave();
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+  await expect(
+    page.getByTestId("review-panel").getByText(front),
+  ).toBeVisible();
+});
+
 test("clicking Save keeps Ctrl+W working and returns to Review", async ({
   page,
   request,
