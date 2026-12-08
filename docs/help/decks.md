@@ -112,8 +112,15 @@ this deck (blank inherits the preset) and saves this deck's limits together with
 its retention override and branch importance through
 **Save deck settings**. **Today
 only** sets a total cap for the current study day only; it is ignored when the
-study day advances, and **Save today's limits** saves or clears it. Limits apply
-to each card's own deck; a parent deck's limit does not cap its subdecks.
+study day advances, and **Save today's limits** saves or clears it. A limit
+resolves today-only → deck → preset and applies to the card's own deck. Studying
+a deck that includes its subdecks also caps the whole set at that deck's limits,
+while each subdeck's own limit still caps its share.
+
+**Limits start from top** is off by default. Turn it on so studying a subdeck
+also obeys every higher-level deck's daily limits (the minimum along the chain),
+instead of only the selected subdeck's own limit. It never lowers a deck's own
+limit; it adds the higher-level caps on top.
 
 **FSRS** shows desired retention with **Preset** and **This deck** tabs.
 **Preset** edits the shared value and is saved by **Save preset**. **This deck**

@@ -7889,6 +7889,8 @@ export interface components {
             leech_action: "tag" | "suspend";
             /** Leech Threshold */
             leech_threshold: number;
+            /** Limits Start From Top */
+            limits_start_from_top: boolean;
             /** Max Answer Seconds */
             max_answer_seconds: number;
             /** New Cards Ignore Review Limit */
@@ -7952,6 +7954,8 @@ export interface components {
             leech_action?: ("tag" | "suspend") | null;
             /** Leech Threshold */
             leech_threshold?: number | null;
+            /** Limits Start From Top */
+            limits_start_from_top?: boolean | null;
             /** Max Answer Seconds */
             max_answer_seconds?: number | null;
             /** New Cards Ignore Review Limit */

@@ -950,14 +950,21 @@ class SqlReviewLogRepository:
                 "The study day changed during the review; retry the grade.",
             )
         if claim is not None:
-            # The deck's own limit supersedes the preset limit the core passed.
-            key: SlotKey = (user_id, claim.deck_id, kind, study_day)
-            used = self._count_slot_logs_by_deck(
+            # The deck's own limit supersedes the preset limit the core passed;
+            # subtree pools from "limits start from top" also apply.
+            pool_deck_ids = {
+                deck_id
+                for pool in claim.pools
+                for deck_id in pool.deck_ids
+            }
+            counts = self.count_daily_slots_by_deck(
                 user_id,
-                deck_id=claim.deck_id,
-                state=state,
                 study_day=study_day,
+                deck_ids=tuple(pool_deck_ids | {claim.deck_id}),
             )
+            index = 0 if kind is DailySlotKind.NEW else 1
+            key: SlotKey = (user_id, claim.deck_id, kind, study_day)
+            used = counts.get(claim.deck_id, (0, 0))[index]
             reserved = self._reservations.get(key, 0)
             effective_limit = (
                 claim.new_per_day
@@ -973,6 +980,30 @@ class SqlReviewLogRepository:
                     effective_limit,
                     used + reserved,
                 )
+            for pool in claim.pools:
+                pool_used = sum(
+                    counts.get(deck_id, (0, 0))[index]
+                    for deck_id in pool.deck_ids
+                )
+                pool_reserved = sum(
+                    self._reservations.get(
+                        (user_id, deck_id, kind, study_day),
+                        0,
+                    )
+                    for deck_id in pool.deck_ids
+                )
+                pool_limit = (
+                    pool.new_per_day
+                    if kind is DailySlotKind.NEW
+                    else pool.reviews_per_day
+                )
+                pool_limit = max(0, pool_limit)
+                if pool_used + pool_reserved >= pool_limit:
+                    raise DailyLimitExceeded(
+                        kind.value,
+                        pool_limit,
+                        pool_used + pool_reserved,
+                    )
             self._reservations[key] = reserved + 1
             return True
         key = (user_id, preset_id, kind, study_day)

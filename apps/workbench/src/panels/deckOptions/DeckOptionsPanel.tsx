@@ -64,6 +64,7 @@ function optionDraftFrom(options: PresetOptionsOut) {
     buryReviewSiblings: options.bury_review_siblings,
     buryInterdayLearningSiblings: options.bury_interday_learning_siblings,
     newCardsIgnoreReviewLimit: options.new_cards_ignore_review_limit,
+    limitsStartFromTop: options.limits_start_from_top,
   };
 }
 
@@ -428,6 +429,7 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
             optionDraft.buryInterdayLearningSiblings,
           new_cards_ignore_review_limit:
             optionDraft.newCardsIgnoreReviewLimit,
+          limits_start_from_top: optionDraft.limitsStartFromTop,
         },
       );
       setPresetOptions(nextOptions);
@@ -865,6 +867,22 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
                   }
                 />
               </label>
+              <label className={styles.checkRow}>
+                <input
+                  type="checkbox"
+                  checked={optionDraft?.limitsStartFromTop ?? false}
+                  onChange={(event) =>
+                    updateOption("limitsStartFromTop", event.target.checked)
+                  }
+                />
+                <span>Limits start from top</span>
+              </label>
+              <p className={styles.note}>
+                Off by default. A selected deck&apos;s limits always cap the total
+                gathered from its subdecks, and each subdeck&apos;s own limit
+                still caps its share. Turn this on so studying a subdeck also
+                obeys every higher-level deck&apos;s daily limits.
+              </p>
               <p className={styles.note}>
                 Saving the preset updates every deck that uses it.
               </p>
@@ -907,17 +925,10 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
                   }}
                 />
               </label>
-              <label className={styles.checkRow}>
-                <input type="checkbox" disabled />
-                <span>New cards ignore review limit (planned)</span>
-              </label>
-              <label className={styles.checkRow}>
-                <input type="checkbox" disabled />
-                <span>Limits start from top (planned)</span>
-              </label>
               <p className={styles.note}>
-                Blank inherits the preset. Applies only to cards directly in
-                this deck.
+                Blank inherits the preset. A deck&apos;s limits apply to cards
+                directly in it; studying that deck with subdecks also caps the
+                whole set at its limits.
               </p>
               <div className={styles.actions}>
                 <button

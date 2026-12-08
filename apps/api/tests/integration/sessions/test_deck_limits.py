@@ -194,7 +194,7 @@ def test_today_override_replaces_the_deck_limit(
     assert state.counts.planned == 5
 
 
-def test_parent_override_does_not_cap_its_subdeck(
+def test_parent_limit_caps_the_whole_subtree(
     content: ContentService,
     user: object,
     sessions: SessionService,
@@ -223,9 +223,9 @@ def test_parent_override_does_not_cap_its_subdeck(
         user,
         scope=SessionScope(deck_ids=(parent,)),
     )
-    # The parent gives one card; the child keeps its preset's five-card room.
-    assert state.session.coverage_json["new"] == 4
-    assert state.counts.planned == 4
+    # Anki's parent rule: the selected deck's limit caps the whole subtree.
+    assert state.session.coverage_json["new"] == 1
+    assert state.counts.planned == 1
 
 
 def test_session_new_override_is_one_total(

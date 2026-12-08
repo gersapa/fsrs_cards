@@ -9,6 +9,15 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
 
+- **2026-12-08 — Limits start from top (DO-4).** A selected deck's daily limits now cap
+  the total gathered from its subdecks, and the new preset switch makes a subdeck study
+  obey every higher-level deck's limits (the minimum along the chain). Pools count usage
+  across the whole subtree and are enforced by both the queue and commit claims; sessions
+  snapshot the policy, so grading uses the plan's policy. Multi-deck, filtered, and
+  weighted scopes keep per-deck limits, and old sessions add no pools. Migration `0070`,
+  schema 66 → 67; OpenAPI snapshot and generated client regenerated. Record:
+  [2026-12-08-limits-start-from-top](slices/2026-12-08-limits-start-from-top.md).
+
 - **2026-12-08 — New cards ignore review limit (DO-3).** The deck preset gains Anki's
   switch, default on, which keeps the new and review allowances independent. When a
   preset turns it off, each deck caps its new-card allowance at its remaining review

@@ -25,7 +25,12 @@ from fsrs_core.kernel.study_calendar import StudyCalendar
 from fsrs_core.kernel.study_day import StudyDay
 from fsrs_core.ports.scheduler_engine import SchedulerEngine
 
-from fsrs_cards_api.modules.content.daily_limits import resolve_deck_limits
+from fsrs_cards_api.modules.content.daily_limits import (
+    LimitPoolPolicy,
+    apply_new_review_clamp,
+    resolve_deck_limits,
+    resolve_limit_pools,
+)
 from fsrs_cards_api.modules.content.errors import DeckNotFound
 from fsrs_cards_api.modules.content.importance import (
     DEFAULT_IMPORTANCE_LABELS,
@@ -95,6 +100,20 @@ class _PlanInputs:
 class _DeckBudget:
     new_remaining: int
     review_remaining: int
+
+
+@dataclass(slots=True)
+class _PoolBudget:
+    deck_id: UUID
+    deck_ids: tuple[UUID, ...]
+    new_remaining: int
+    review_remaining: int
+
+
+@dataclass(slots=True)
+class _LimitBudgets:
+    by_deck: dict[UUID, _DeckBudget]
+    pools: tuple[_PoolBudget, ...]
 
 
 _TIER_DEFAULT_VALUES: dict[int, float] = {
@@ -181,10 +200,14 @@ def _settings_json(
     settings: SessionSettings,
     seed: int,
     composition: _SetComposition,
+    *,
+    limit_pool_policy: LimitPoolPolicy | None = None,
 ) -> dict[str, object]:
     data: dict[str, object] = dict(settings.to_json(seed))
     data["schema_version"] = SETTINGS_SCHEMA_VERSION
     data.update(composition.to_json())
+    if limit_pool_policy is not None:
+        data["limit_pool_policy"] = limit_pool_policy.to_json()
     return data
 
 
@@ -290,8 +313,9 @@ class SessionService:
         uow: SessionUnitOfWork,
         user_id: UserId,
         day: StudyDay,
-    ) -> dict[UUID, _DeckBudget]:
-        """Remaining new/review slots per immediate deck for the study day."""
+        scope: SessionScope | None = None,
+    ) -> _LimitBudgets:
+        """Remaining new/review slots per deck and per subtree pool."""
         decks = list(uow.decks.list_for_user(user_id))
         presets = {
             UUID(str(preset.id)): preset
@@ -311,7 +335,7 @@ class SessionService:
             study_day=day,
             deck_ids=tuple(limits),
         )
-        budgets: dict[UUID, _DeckBudget] = {}
+        budget_by_deck: dict[UUID, _DeckBudget] = {}
         preset_options = {
             preset_id: uow.preset_options.get(user_id, preset_id)
             for preset_id in presets
@@ -324,16 +348,73 @@ class SessionService:
             new_remaining = max(0, limit.new_per_day - new_used)
             review_remaining = max(0, limit.reviews_per_day - review_used)
             options = preset_options.get(deck.preset_id)
-            if options is not None and not options.new_cards_ignore_review_limit:
-                # Anki's unchecked state: new cards share the remaining
-                # review allowance, so a deck never introduces more new cards
-                # than it has review slots left for the day.
-                new_remaining = min(new_remaining, review_remaining)
-            budgets[deck.id] = _DeckBudget(
+            new_remaining = apply_new_review_clamp(
+                new_remaining,
+                review_remaining,
+                new_cards_ignore_review_limit=(
+                    options.new_cards_ignore_review_limit
+                    if options is not None
+                    else True
+                ),
+            )
+            budget_by_deck[deck.id] = _DeckBudget(
                 new_remaining=new_remaining,
                 review_remaining=review_remaining,
             )
-        return budgets
+
+        pools: tuple[_PoolBudget, ...] = ()
+        if scope is not None and scope.is_single_deck:
+            deck_by_id = {deck.id: deck for deck in decks}
+            selected = deck_by_id.get(scope.deck_ids[0])
+            if selected is not None:
+                selected_options = preset_options.get(selected.preset_id)
+                policy = LimitPoolPolicy(
+                    selected_deck_id=selected.id,
+                    include_subdecks=scope.include_subdecks,
+                    from_top=bool(
+                        selected_options is not None
+                        and selected_options.limits_start_from_top
+                    ),
+                )
+                built: list[_PoolBudget] = []
+                for pool in resolve_limit_pools(decks, limits, policy):
+                    new_used = sum(
+                        used.get(deck_id, (0, 0))[0]
+                        for deck_id in pool.deck_ids
+                    )
+                    review_used = sum(
+                        used.get(deck_id, (0, 0))[1]
+                        for deck_id in pool.deck_ids
+                    )
+                    new_remaining = max(0, pool.new_per_day - new_used)
+                    review_remaining = max(
+                        0,
+                        pool.reviews_per_day - review_used,
+                    )
+                    owner = deck_by_id.get(pool.deck_id)
+                    owner_options = (
+                        preset_options.get(owner.preset_id)
+                        if owner is not None
+                        else None
+                    )
+                    built.append(
+                        _PoolBudget(
+                            deck_id=pool.deck_id,
+                            deck_ids=pool.deck_ids,
+                            new_remaining=apply_new_review_clamp(
+                                new_remaining,
+                                review_remaining,
+                                new_cards_ignore_review_limit=(
+                                    owner_options.new_cards_ignore_review_limit
+                                    if owner_options is not None
+                                    else True
+                                ),
+                            ),
+                            review_remaining=review_remaining,
+                        )
+                    )
+                pools = tuple(built)
+        return _LimitBudgets(by_deck=budget_by_deck, pools=pools)
 
     def _due_candidates(
         self,
@@ -407,7 +488,9 @@ class SessionService:
                 display_order,
                 day,
             )
-        budgets = self._deck_budgets(uow, user_id, day)
+        limit_budgets = self._deck_budgets(uow, user_id, day, scope)
+        budgets = limit_budgets.by_deck
+        pools = limit_budgets.pools
         deck_map = (
             uow.card_definitions.card_deck_map(
                 user_id,
@@ -431,20 +514,28 @@ class SessionService:
             if category == "review":
                 if review_left is not None and review_left <= 0:
                     continue
+                if budget is not None and budget.review_remaining <= 0:
+                    continue
+                if any(pool.review_remaining <= 0 for pool in pools):
+                    continue
                 if budget is not None:
-                    if budget.review_remaining <= 0:
-                        continue
                     budget.review_remaining -= 1
+                for pool in pools:
+                    pool.review_remaining -= 1
                 picked.append((card, category))
                 if review_left is not None:
                     review_left -= 1
             else:
                 if new_left is not None and new_left <= 0:
                     continue
+                if budget is not None and budget.new_remaining <= 0:
+                    continue
+                if any(pool.new_remaining <= 0 for pool in pools):
+                    continue
                 if budget is not None:
-                    if budget.new_remaining <= 0:
-                        continue
                     budget.new_remaining -= 1
+                for pool in pools:
+                    pool.new_remaining -= 1
                 picked.append((card, category))
                 if new_left is not None:
                     new_left -= 1
@@ -476,14 +567,7 @@ class SessionService:
 
     @staticmethod
     def _is_single_deck_scope(scope: SessionScope) -> bool:
-        return (
-            len(scope.deck_ids) == 1
-            and scope.tag is None
-            and scope.group_id is None
-            and not scope.card_ids
-            and scope.query is None
-            and scope.rsd is None
-        )
+        return scope.is_single_deck
 
     def _resolve_display_order(
         self,
@@ -1144,6 +1228,15 @@ class SessionService:
             coverage["ahead_horizon_days"] = command.ahead_horizon_days
             coverage["ahead_target"] = command.ahead_target_count
         allow_ahead = command.allow_ahead or command.start_ahead
+        limit_pool_policy = (
+            self._content.limit_pool_policy(
+                user_id,
+                selected_deck_id=command.scope.deck_ids[0],
+                include_subdecks=command.scope.include_subdecks,
+            )
+            if command.scope.is_single_deck
+            else None
+        )
         composition = _SetComposition(
             filtered=False,
             weighted=False,
@@ -1163,7 +1256,12 @@ class SessionService:
             scope_schema_version=SCOPE_SCHEMA_VERSION,
             scope_json=command.scope.to_json(),
             settings_schema_version=SETTINGS_SCHEMA_VERSION,
-            settings_json=_settings_json(command.settings, seed, composition),
+            settings_json=_settings_json(
+                command.settings,
+                seed,
+                composition,
+                limit_pool_policy=limit_pool_policy,
+            ),
             seed=seed,
             target_count=command.target_count,
             coverage_json=coverage,
@@ -1521,7 +1619,8 @@ class SessionService:
                     if bucket_id is not None:
                         learning_by_bucket[bucket_id].append(card)
 
-            budgets = self._deck_budgets(uow, user_id, day)
+            # Weighted study has no single top deck, so subtree pools do not apply.
+            budgets = self._deck_budgets(uow, user_id, day).by_deck
             review_cards = [
                 card
                 for bucket_cards in due_by_bucket.values()

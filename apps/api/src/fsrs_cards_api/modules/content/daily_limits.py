@@ -6,8 +6,13 @@ A deck's effective new/review allowances resolve per field, in this order:
 2. persistent deck override,
 3. the deck's preset limit.
 
-The resolver intentionally does not walk deck ancestors: a deck's limit applies
-to cards directly in that deck, and subdecks use their own limits.
+The resolver intentionally does not walk deck ancestors for a deck's own limit: a
+deck's limit applies to cards directly in that deck, and subdecks use their own limits.
+Anki's "Limits start from top" adds subtree *pools* on top of those per-deck limits:
+
+- the selected deck's limit caps the total gathered from its subtree when subdecks are
+  included, and
+- when the switch is on, every higher-level deck's limit also caps that total.
 """
 
 from __future__ import annotations
@@ -15,7 +20,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
 
 from fsrs_core.kernel.study_day import StudyDay
@@ -58,6 +63,16 @@ class DeckDailyLimits:
 
 
 @dataclass(frozen=True, slots=True)
+class DailyLimitPool:
+    """One subtree-wide total cap (Anki's limits-start-from-top rule)."""
+
+    deck_id: UUID
+    deck_ids: tuple[UUID, ...]
+    new_per_day: int
+    reviews_per_day: int
+
+
+@dataclass(frozen=True, slots=True)
 class DailyLimitClaim:
     """The deck scope a single review submission claims against."""
 
@@ -65,6 +80,127 @@ class DailyLimitClaim:
     study_day: StudyDay
     new_per_day: int
     reviews_per_day: int
+    pools: tuple[DailyLimitPool, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class LimitPoolPolicy:
+    """The session-scoped decision about which subtree totals apply.
+
+    ``from_top`` mirrors the selected deck's preset switch; ``include_subdecks``
+    mirrors the study scope. Stored on a session so grading uses the policy the
+    plan used.
+    """
+
+    selected_deck_id: UUID
+    include_subdecks: bool
+    from_top: bool
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "selected_deck_id": str(self.selected_deck_id),
+            "include_subdecks": self.include_subdecks,
+            "from_top": self.from_top,
+        }
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> LimitPoolPolicy | None:
+        selected = data.get("selected_deck_id")
+        if not selected:
+            return None
+        return cls(
+            selected_deck_id=UUID(str(selected)),
+            include_subdecks=bool(data.get("include_subdecks", True)),
+            from_top=bool(data.get("from_top", False)),
+        )
+
+
+def descendant_deck_ids(
+    decks: Sequence[Deck],
+    roots: Sequence[UUID],
+    *,
+    include_subdecks: bool = True,
+) -> set[UUID]:
+    """The selected decks and, when included, every deck below them."""
+    known = {deck.id for deck in decks}
+    selected = [deck_id for deck_id in roots if deck_id in known]
+    if not include_subdecks:
+        return set(selected)
+    children: dict[UUID | None, list[UUID]] = {}
+    for deck in decks:
+        children.setdefault(deck.parent_id, []).append(deck.id)
+    resolved: set[UUID] = set()
+    stack = list(selected)
+    while stack:
+        current = stack.pop()
+        if current in resolved:
+            continue
+        resolved.add(current)
+        stack.extend(children.get(current, []))
+    return resolved
+
+
+def ancestor_deck_ids(decks: Sequence[Deck], deck_id: UUID) -> tuple[UUID, ...]:
+    """The deck and its ancestors, nearest first; stops at a missing parent."""
+    by_id = {deck.id: deck for deck in decks}
+    chain: list[UUID] = []
+    current: UUID | None = deck_id
+    while current is not None and current in by_id:
+        chain.append(current)
+        current = by_id[current].parent_id
+    return tuple(chain)
+
+
+def resolve_limit_pools(
+    decks: Sequence[Deck],
+    limits: Mapping[UUID, DeckDailyLimits],
+    policy: LimitPoolPolicy,
+) -> tuple[DailyLimitPool, ...]:
+    """The subtree total caps for a single-deck scope (Anki's rule)."""
+    known = {deck.id for deck in decks}
+    selected = policy.selected_deck_id
+    if selected not in known:
+        return ()
+    cap_ids: list[UUID] = []
+    if policy.include_subdecks:
+        subtree = descendant_deck_ids(decks, (selected,))
+        if len(subtree) > 1:
+            cap_ids.append(selected)
+    if policy.from_top:
+        for ancestor_id in ancestor_deck_ids(decks, selected)[1:]:
+            if ancestor_id not in cap_ids:
+                cap_ids.append(ancestor_id)
+    pools: list[DailyLimitPool] = []
+    for cap_id in cap_ids:
+        limit = limits.get(cap_id)
+        if limit is None:
+            continue
+        pools.append(
+            DailyLimitPool(
+                deck_id=cap_id,
+                deck_ids=tuple(
+                    sorted(
+                        descendant_deck_ids(decks, (cap_id,)),
+                        key=str,
+                    )
+                ),
+                new_per_day=limit.new_per_day,
+                reviews_per_day=limit.reviews_per_day,
+            )
+        )
+    return tuple(pools)
+
+
+def apply_new_review_clamp(
+    new_remaining: int,
+    review_remaining: int,
+    *,
+    new_cards_ignore_review_limit: bool,
+) -> int:
+    """DO-3's coupling, applied to remaining slots (never to raw limits)."""
+    if new_cards_ignore_review_limit:
+        return new_remaining
+    return min(new_remaining, review_remaining)
 
 
 def resolve_limit(

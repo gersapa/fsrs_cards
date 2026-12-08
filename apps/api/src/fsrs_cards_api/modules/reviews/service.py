@@ -41,6 +41,7 @@ from fsrs_cards_api.modules.sessions.errors import (
     SessionNotActive,
     SessionNotFound,
 )
+from fsrs_cards_api.modules.sessions.models import ReviewSession
 from fsrs_cards_api.modules.sessions.ports import (
     SessionReviewFactory,
     SessionReviewLogRepository,
@@ -218,7 +219,7 @@ class ReviewSubmissionService:
         user_id: UserId,
         session_id: UUID,
         command: SubmitReviewCommand,
-    ) -> tuple[bool, ReviewLogId, str]:
+    ) -> tuple[bool, ReviewLogId, str, ReviewSession]:
         with self._session_uow() as uow:
             session = uow.sessions.get(user_id, session_id)
             if session is None:
@@ -248,7 +249,7 @@ class ReviewSubmissionService:
                 if uow.review_logs.get(user_id, supplied_log) is not None:
                     raise DuplicateReview(supplied_log)
             source_kind = item.source_kind
-        return retry, supplied_log or ReviewLogId(uuid4()), source_kind
+        return retry, supplied_log or ReviewLogId(uuid4()), source_kind, session
 
     def _validate_presentation(
         self,
@@ -294,7 +295,7 @@ class ReviewSubmissionService:
         *,
         session_id: UUID,
     ) -> ReviewSubmission:
-        _retry, log_id, source_kind = self._preflight(
+        _retry, log_id, source_kind, session = self._preflight(
             user_id,
             session_id,
             command,
@@ -305,6 +306,9 @@ class ReviewSubmissionService:
             user_id,
             command.card_id,
             at=review_at,
+            pool_policy=(
+                session.limit_pool_policy if session.mode == "normal" else None
+            ),
         )
 
         def hook(uow: SessionUnitOfWork) -> None:
@@ -426,6 +430,7 @@ class ReviewSubmissionService:
             user_id,
             command.card_id,
             at=review_at,
+            derive_adhoc_pool_policy=True,
         )
 
         def hook(uow: SessionUnitOfWork) -> None:

@@ -29,7 +29,7 @@ Each schema-bearing slice below consumes the next migration number in the order 
 | DO-1 | Auto sibling burying — storage and API | Delivered 2026-12-08 | — | 0068 → 65 |
 | DO-2 | Auto sibling burying — queue behavior and UI | Delivered 2026-12-08 | DO-1 | None |
 | DO-3 | New cards ignore review limit | Delivered 2026-12-08 | Product spec | 0069 → 66 |
-| DO-4 | Limits start from top | Needs decision | Product spec | Unknown |
+| DO-4 | Limits start from top | Delivered 2026-12-08 | Anki manual | 0070 → 67 |
 | DO-5 | Preset reschedule on change | Needs decision | New ADR | None |
 | DO-6 | Audio playback foundation | Blocked | Card audio rendering | Likely |
 | DO-7 | Audio preset toggles | Blocked | DO-6 | Yes |
@@ -37,7 +37,8 @@ Each schema-bearing slice below consumes the next migration number in the order 
 | DO-9 | Auto Advance reminder polish | Optional | Product spec | None |
 | DO-10 | Deck options accuracy cleanup | Delivered 2026-12-07 | — | None |
 
-Suggested order: **DO-4 decision → DO-5 ADR → DO-9 → DO-6/DO-7 → DO-8**.
+Suggested order: **DO-5 ADR → DO-9 → DO-6/DO-7 → DO-8**.
+(DO-1, DO-2, DO-3, DO-4, and DO-10 are delivered.)
 (DO-1, DO-2, DO-3, and DO-10 are delivered.)
 
 ## DO-1 — Auto sibling burying: storage and API
@@ -125,19 +126,27 @@ review slots left offers no new cards, and a preset stores the choice.
 
 ## DO-4 — Limits start from top
 
-**Status: Needs decision.** Limits here apply to each card's immediate deck, and there is
-no cross-deck daily pool for a "top of the deck list" rule to govern. Define whether the
-option means deck-tree gathering order, study-scope order, or Anki's cross-deck limit
-application.
+**Status: Delivered 2026-12-08 (Anki-faithful).** Record:
+[2026-12-08-limits-start-from-top](slices/2026-12-08-limits-start-from-top.md).
 
-Decide one of:
+**Rule.** Applies only to a single-deck study scope (one deck, no tag/group/cards/query/
+RSD); multi-deck, filtered, and weighted scopes keep per-deck limits.
 
-1. **Not applicable.** Remove the planned checkbox and record why in the help text.
-2. **Define a concrete rule.** Write the rule, add storage, and apply it when a limit
-   caps candidates. This needs a product spec before any code.
+- A selected deck's resolved limits always cap the total gathered from its subdecks, and
+  each subdeck's own limit still caps its share (Anki's parent rule, option-independent).
+- With the preset's `limits_start_from_top` on, every ancestor's resolved limits also cap
+  the total, so the effective total is the minimum along the chain.
+- A pool's usage is today's new/review slots over its whole subtree; a candidate must
+  pass its immediate-deck budget and every pool.
+- A session snapshots the resolved policy in `settings_json` (settings schema 4); claims
+  reuse it, so grading never applies a setting the plan did not use. Old sessions without
+  the key add no pools.
+- Ad hoc grading derives a policy from the card's deck: option-on ancestor caps apply;
+  parent totals are queue-gated because the selected top deck is unknown.
 
-**Acceptance.** Either the control is gone with an explanation, or the specified rule is
-covered by queue tests.
+**Acceptance.** Parent studies cap at the selected deck's limit; subdecks ignore
+ancestors when off and obey all ancestors when on; tests cover today-only and deck
+overrides, multi-deck scopes, and claim rejection.
 
 ## DO-5 — Preset reschedule on change
 

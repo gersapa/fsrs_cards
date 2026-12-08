@@ -433,6 +433,7 @@ def _preset_options_out(options: PresetOptions) -> PresetOptionsOut:
             options.bury_interday_learning_siblings
         ),
         new_cards_ignore_review_limit=options.new_cards_ignore_review_limit,
+        limits_start_from_top=options.limits_start_from_top,
         updated_at=options.updated_at,
     )
 
@@ -1122,6 +1123,7 @@ def update_preset_options(
             payload.bury_interday_learning_siblings
         ),
         new_cards_ignore_review_limit=payload.new_cards_ignore_review_limit,
+        limits_start_from_top=payload.limits_start_from_top,
     )
     return _preset_options_out(options)
 

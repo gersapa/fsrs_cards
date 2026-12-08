@@ -1530,6 +1530,7 @@ def test_preset_options_round_trip(content: ContentService, user: UserId) -> Non
     assert options.bury_review_siblings is False
     assert options.bury_interday_learning_siblings is False
     assert options.new_cards_ignore_review_limit is True
+    assert options.limits_start_from_top is False
     updated = content.update_preset_options(
         user,
         preset.id,
@@ -1541,6 +1542,7 @@ def test_preset_options_round_trip(content: ContentService, user: UserId) -> Non
         bury_review_siblings=True,
         bury_interday_learning_siblings=True,
         new_cards_ignore_review_limit=False,
+        limits_start_from_top=True,
     )
     assert updated.version == 1
     assert updated.leech_threshold == 3
@@ -1550,12 +1552,14 @@ def test_preset_options_round_trip(content: ContentService, user: UserId) -> Non
     assert updated.bury_review_siblings is True
     assert updated.bury_interday_learning_siblings is True
     assert updated.new_cards_ignore_review_limit is False
+    assert updated.limits_start_from_top is True
     stored = content.get_preset_options(user, preset.id)
     assert stored.version == 1
     assert stored.bury_new_siblings is True
     assert stored.bury_review_siblings is True
     assert stored.bury_interday_learning_siblings is True
     assert stored.new_cards_ignore_review_limit is False
+    assert stored.limits_start_from_top is True
 
 
 def test_leech_action_tags_or_suspends_the_card(

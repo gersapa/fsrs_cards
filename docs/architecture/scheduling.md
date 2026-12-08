@@ -209,12 +209,20 @@ is held locally so repeat passes do not depend on server state.
   `CardRepository.list_due_cards`/`list_new_cards`, filters them through the content scope,
   applies per-deck new/review allowances and session overrides (unless filtered), then
   orders them with pure functions. `QueueService.get_counts`/`get_queue` are not used.
+- **Subtree limit pools (limits start from top).** A single-deck scope also enforces
+  subtree totals: the selected deck's resolved limits cap the total gathered from its
+  subdecks, and with the preset's `limits_start_from_top` on, every ancestor's limits also
+  apply (minimum along the chain). A pool's usage is today's slots over its whole subtree.
+  Candidates must pass both their immediate-deck budget and every pool. A session stores
+  the resolved policy in `settings_json` (settings schema 4) so grading uses the plan's
+  policy; sessions without the key, multi-deck scopes, and weighted/filtered sets add no
+  pools.
 - Category order A (learning → review → new) or B (learning → merged review/new);
   importance-first (tier a first) or due-first; learning always stays ordered first.
 - **Single-deck display order (ADR 0026).** A scope with exactly one deck and no tag,
   group, explicit cards, query, or RSD resolves the five Display Order values from that
   deck's preset. The ordinary review stream and a started single-deck session carry them;
-  the session stores the resolved values in `settings_json` (settings schema 3), so later
+  the session stores the resolved values in `settings_json` (settings schema 4), so later
   preset edits do not reorder a running session. Importance stays the primary key and the
   preset key orders within importance bands: NEW gather order selects the new-card
   allowance, NEW sort order orders it, NEW/review and interday/review order place blocks

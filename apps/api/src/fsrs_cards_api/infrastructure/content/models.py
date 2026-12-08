@@ -923,6 +923,12 @@ preset_options = Table(
         nullable=False,
         server_default="1",
     ),
+    Column(
+        "limits_start_from_top",
+        Boolean,
+        nullable=False,
+        server_default="0",
+    ),
     Column("updated_at", UtcDateTime(), nullable=False),
     ForeignKeyConstraint(
         ["user_id", "preset_id"],

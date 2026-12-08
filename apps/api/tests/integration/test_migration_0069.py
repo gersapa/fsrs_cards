@@ -39,7 +39,7 @@ def test_new_cards_ignore_review_limit_switch(tmp_path: Path) -> None:
         assert column[4] == "1"  # server default true
         assert connection.execute(
             "select schema_version from library_meta"
-        ).fetchone()[0] == 66
+        ).fetchone()[0] == 67
 
     command.downgrade(config, PREVIOUS)
 

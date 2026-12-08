@@ -514,6 +514,7 @@ class PresetOptions:
     bury_review_siblings: bool
     bury_interday_learning_siblings: bool
     new_cards_ignore_review_limit: bool
+    limits_start_from_top: bool
     updated_at: datetime
 
     @classmethod
@@ -540,6 +541,7 @@ class PresetOptions:
             bury_review_siblings=False,
             bury_interday_learning_siblings=False,
             new_cards_ignore_review_limit=True,
+            limits_start_from_top=False,
             updated_at=now,
         )
 

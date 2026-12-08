@@ -2894,6 +2894,7 @@ class SqlPresetOptionsRepository:
             new_cards_ignore_review_limit=bool(
                 row["new_cards_ignore_review_limit"]
             ),
+            limits_start_from_top=bool(row["limits_start_from_top"]),
             updated_at=row["updated_at"],
         )
 
@@ -2952,6 +2953,7 @@ def _preset_options_values(options: PresetOptions) -> dict[str, Any]:
             options.bury_interday_learning_siblings
         ),
         "new_cards_ignore_review_limit": options.new_cards_ignore_review_limit,
+        "limits_start_from_top": options.limits_start_from_top,
         "updated_at": options.updated_at,
     }
 

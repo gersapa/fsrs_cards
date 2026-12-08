@@ -75,9 +75,13 @@ from .browser_settings import (
 from .browser_sort import RSD_SORTS, sort_browser_rows
 from .daily_limits import (
     DailyLimitClaim,
+    DailyLimitPool,
     DeckDailyLimits,
     DeckTodayLimits,
+    LimitPoolPolicy,
+    descendant_deck_ids,
     resolve_deck_limits,
+    resolve_limit_pools,
 )
 from .deletion import SYSTEM, UNDO, USER, new_deletion_batch
 from .duplicates import (
@@ -5181,6 +5185,8 @@ class ContentService:
         card_id: UUID,
         *,
         at: datetime,
+        pool_policy: LimitPoolPolicy | None = None,
+        derive_adhoc_pool_policy: bool = False,
     ) -> tuple[float | None, DailyLimitClaim | None]:
         """The deck retention override and daily-limit claim for one card."""
         with self._uow() as uow:
@@ -5203,12 +5209,83 @@ class ContentService:
             ).get(context.deck_id)
             if limits is None:
                 return context.deck_retention_override, None
+            pools = self._claim_pools_in(
+                uow,
+                user_id,
+                study_day,
+                pool_policy,
+                context.deck_id,
+                derive_adhoc=derive_adhoc_pool_policy,
+            )
             return context.deck_retention_override, DailyLimitClaim(
                 deck_id=context.deck_id,
                 study_day=study_day,
                 new_per_day=limits.new_per_day,
                 reviews_per_day=limits.reviews_per_day,
+                pools=pools,
             )
+
+    def limit_pool_policy(
+        self,
+        user_id: UserId,
+        *,
+        selected_deck_id: UUID,
+        include_subdecks: bool,
+    ) -> LimitPoolPolicy | None:
+        """The pool policy for a single-deck study scope, or None."""
+        with self._uow() as uow:
+            deck = uow.decks.get(user_id, selected_deck_id)
+            if deck is None:
+                return None
+            options = uow.preset_options.get(user_id, deck.preset_id)
+            return LimitPoolPolicy(
+                selected_deck_id=selected_deck_id,
+                include_subdecks=include_subdecks,
+                from_top=bool(
+                    options is not None and options.limits_start_from_top
+                ),
+            )
+
+    def _claim_pools_in(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        study_day: StudyDay,
+        policy: LimitPoolPolicy | None,
+        card_deck_id: UUID,
+        *,
+        derive_adhoc: bool,
+    ) -> tuple[DailyLimitPool, ...]:
+        """Resolve the subtree total caps a claim must also respect."""
+        if policy is None and not derive_adhoc:
+            return ()
+        decks = list(uow.decks.list_for_user(user_id))
+        if policy is None:
+            deck = next(
+                (item for item in decks if item.id == card_deck_id),
+                None,
+            )
+            if deck is None:
+                return ()
+            options = uow.preset_options.get(user_id, deck.preset_id)
+            if options is None or not options.limits_start_from_top:
+                return ()
+            policy = LimitPoolPolicy(
+                selected_deck_id=card_deck_id,
+                include_subdecks=True,
+                from_top=True,
+            )
+        presets = {
+            UUID(str(preset.id)): preset
+            for preset in uow.presets.list_for_user(user_id)
+        }
+        today = uow.decks.today_limits(
+            user_id,
+            tuple(deck.id for deck in decks),
+            study_day,
+        )
+        limits = resolve_deck_limits(decks, presets, today, study_day)
+        return resolve_limit_pools(decks, limits, policy)
 
     def get_deck_today_limits(
         self,
@@ -5308,22 +5385,11 @@ class ContentService:
         *,
         include_subdecks: bool,
     ) -> set[UUID]:
-        known = {deck.id for deck in decks}
-        roots = [deck_id for deck_id in selected if deck_id in known]
-        if not include_subdecks:
-            return set(roots)
-        children: dict[UUID | None, list[UUID]] = {}
-        for deck in decks:
-            children.setdefault(deck.parent_id, []).append(deck.id)
-        resolved: set[UUID] = set()
-        stack = list(roots)
-        while stack:
-            current = stack.pop()
-            if current in resolved:
-                continue
-            resolved.add(current)
-            stack.extend(children.get(current, []))
-        return resolved
+        return descendant_deck_ids(
+            decks,
+            selected,
+            include_subdecks=include_subdecks,
+        )
 
     def _scope_card_ids(
         self,

@@ -12,6 +12,7 @@ from fsrs_core.domain.card import Card
 from fsrs_core.kernel.ids import CardId, ReviewLogId, UserId
 from fsrs_core.kernel.study_day import StudyDay
 
+from fsrs_cards_api.modules.content.daily_limits import LimitPoolPolicy
 from fsrs_cards_api.modules.content.importance import DEFAULT_TIER
 from fsrs_cards_api.modules.content.models import (
     CardContent,
@@ -32,7 +33,7 @@ ItemKind = Literal["normal", "weighted", "ahead", "filtered", "optimizer"]
 ItemStatus = Literal["planned", "reviewed", "skipped"]
 
 SCOPE_SCHEMA_VERSION = 1
-SETTINGS_SCHEMA_VERSION = 3
+SETTINGS_SCHEMA_VERSION = 4
 
 CategoryOrder = Literal["learning_review_new", "learning_merged"]
 WithinCategoryOrder = Literal["importance_first", "due_first"]
@@ -172,6 +173,18 @@ class SessionScope:
             rsd=self.rsd,
         )
 
+    @property
+    def is_single_deck(self) -> bool:
+        """Exactly one deck and no other selector (the pool-rule scope)."""
+        return (
+            len(self.deck_ids) == 1
+            and self.tag is None
+            and self.group_id is None
+            and not self.card_ids
+            and self.query is None
+            and self.rsd is None
+        )
+
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> SessionScope:
         rsd_data = data.get("rsd")
@@ -296,6 +309,14 @@ class ReviewSession:
     @property
     def settings(self) -> SessionSettings:
         return SessionSettings.from_json(self.settings_json)
+
+    @property
+    def limit_pool_policy(self) -> LimitPoolPolicy | None:
+        """The limits-start-from-top policy this session was planned with."""
+        data = self.settings_json.get("limit_pool_policy")
+        if not isinstance(data, Mapping):
+            return None
+        return LimitPoolPolicy.from_json(data)
 
 
 @dataclass(frozen=True, slots=True)

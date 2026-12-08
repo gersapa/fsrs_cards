@@ -173,7 +173,7 @@ def test_retire_exam_planner(tmp_path: Path) -> None:
         assert "exam_grade_models" not in tables
         assert connection.execute(
             "select schema_version from library_meta"
-        ).fetchone()[0] == 66
+        ).fetchone()[0] == 67
         assert connection.execute(
             "select count(*) from review_sessions where mode = 'optimizer'"
         ).fetchone()[0] == 0

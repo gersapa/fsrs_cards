@@ -11531,6 +11531,10 @@
             "title": "Leech Threshold",
             "type": "integer"
           },
+          "limits_start_from_top": {
+            "title": "Limits Start From Top",
+            "type": "boolean"
+          },
           "max_answer_seconds": {
             "title": "Max Answer Seconds",
             "type": "integer"
@@ -11633,6 +11637,7 @@
           "bury_review_siblings",
           "bury_interday_learning_siblings",
           "new_cards_ignore_review_limit",
+          "limits_start_from_top",
           "updated_at"
         ],
         "title": "PresetOptionsOut",
@@ -11772,6 +11777,17 @@
               }
             ],
             "title": "Leech Threshold"
+          },
+          "limits_start_from_top": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limits Start From Top"
           },
           "max_answer_seconds": {
             "anyOf": [
