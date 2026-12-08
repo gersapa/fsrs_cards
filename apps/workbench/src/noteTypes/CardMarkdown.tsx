@@ -25,6 +25,7 @@ import { MediaLinkViewer } from "../media/MediaLinkViewer";
 import {
   CARD_INLINE_ELEMENTS_WITH_MATH,
   KATEX_OPTIONS,
+  collapseDoubleBackslashMath,
 } from "./cardMath";
 import {
   cardSanitizeSchema,
@@ -87,6 +88,10 @@ export const CardMarkdown = memo(function CardMarkdown({
   onOpenLink,
 }: CardMarkdownProps) {
   const [viewer, setViewer] = useState<MediaViewerState | null>(null);
+  const normalizedContent = useMemo(
+    () => collapseDoubleBackslashMath(content),
+    [content],
+  );
   const openMedia = useCallback(
     (mediaId: string, label: string, container: Element | null) => {
       setViewer({ mediaId, label, container });
@@ -216,7 +221,7 @@ export const CardMarkdown = memo(function CardMarkdown({
           unwrapDisallowed={inline || undefined}
           components={components}
         >
-          {content}
+          {normalizedContent}
         </ReactMarkdown>
       </Wrapper>
       {viewer !== null ? (

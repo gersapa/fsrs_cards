@@ -22,6 +22,10 @@ medical content stay text.
   micromark layer with `backslashDelimiters: true` and `singleDollarTextMath: false`.
   CommonMark resolves `\(`/`\[` escapes before remark transformers, so a string normalizer
   or mdast transformer cannot recover them.
+- **ChatGPT's doubled backslash.** `collapseDoubleBackslashMath` collapses a matched
+  `\\[...\\]` or `\\(...\\)` pair before Markdown parsing. It skips code spans, fenced
+  code, existing math, and pairs that cross a blank line, so TeX line breaks and literal
+  code stay verbatim.
 - **Sanitize, then render.** `rehype-katex` 7.0.1 + KaTeX 0.16.47 run after
   `rehype-sanitize`; the sanitizer schema and class vocabulary stay unchanged. KaTeX uses
   `trust: false`, `strict: "ignore"`, `maxSize: 20`, `maxExpand: 1000` and renders
@@ -55,8 +59,8 @@ medical content stay text.
 ## Verification
 
 - `pnpm vitest run tests/cardMarkdown.test.ts tests/templateSegments.test.ts
-  tests/cardMarkdownPolicy.test.ts` — 35 passed.
-- `pnpm test` — 1,503 passed across 173 files.
+  tests/cardMarkdownPolicy.test.ts` — 38 passed.
+- `pnpm test` — 1,522 passed across 176 files.
 - `pnpm typecheck` — clean.
 - `pnpm build` — clean; KaTeX JS/CSS/fonts land in the lazy `TemplateSegments` chunk and
   the entry chunk contains no KaTeX code. The entry size still reflects the unrelated

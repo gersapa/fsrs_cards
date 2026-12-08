@@ -201,11 +201,11 @@ ARR is calculated as:
     expect(html).toContain(String.raw`\[x\]`);
   });
 
-  it("leaves escaped TeX delimiters literal", () => {
-    const html = render(String.raw`\\(x\\)`);
+  it("leaves an unmatched doubled-backslash delimiter literal", () => {
+    const html = render(String.raw`\\[x`);
 
     expect(html).not.toContain("katex");
-    expect(html).toContain(String.raw`\(x\)`);
+    expect(html).toContain(String.raw`\[x`);
   });
 
   it("does not turn a mid-line display delimiter into math", () => {
@@ -220,6 +220,29 @@ ARR is calculated as:
 
     expect(html).toContain("katex-error");
     expect(html).toContain("math");
+  });
+
+  it("collapses ChatGPT's doubled-backslash display delimiter", () => {
+    const html = render(
+      String.raw`\\[ \boxed{\text{Power}=1-\beta} \\]`,
+    );
+
+    expect(html).toContain("katex-display");
+    expect(html).toContain("menclose");
+    expect(html).not.toContain("\\\\[");
+  });
+
+  it("collapses ChatGPT's doubled-backslash inline delimiter", () => {
+    const html = render(String.raw`power is \\(1-\beta\\) here`);
+
+    expect(html).toContain('class="katex"');
+    expect(html).toContain("here");
+  });
+
+  it("does not collapse doubled delimiters inside code", () => {
+    const html = render("```\n\\\\[ x \\\\]\n```");
+
+    expect(html).not.toContain("katex");
   });
 
   it("keeps KaTeX's SVG radical in inline mode", () => {

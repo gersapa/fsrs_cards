@@ -266,8 +266,8 @@ escape Markdown characters with `\` and write angle brackets as `&lt;` and `&gt;
 Card faces render LaTeX with KaTeX. Use `\(...\)` for inline math and put `\[...\]` on
 its own block for display math; `$$...$$` also works, displaying when it starts its own
 block. Type or paste the delimiters
-directly — formulas copied from ChatGPT already use them. A display formula must start
-its block, and its closing `\]` must be followed only by spaces or a line ending; a
+directly — formulas copied from ChatGPT already use them; a doubled backslash such as
+`\\[ ... \\]` also works. A display formula must start its block, and its closing `\]` must be followed only by spaces or a line ending; a
 mid-line `\[...\]` stays ordinary text. Single dollars are not math, so `$5-$10` remains
 a price. A formula KaTeX cannot parse shows in red in place. The field keeps the raw
 source (use `<>` to edit it), while the preview and Review show the rendered formula.

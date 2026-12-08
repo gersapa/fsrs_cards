@@ -34,7 +34,10 @@ force a decision about dollar escaping.
   layer with `backslashDelimiters: true` and `singleDollarTextMath: false`:
   `\( ... \)` is inline math, `\[ ... \]` is display math when it starts a block and its
   `\]` is followed only by spaces or a line ending, and `$$ ... $$` remains dollar math.
-  A single `$...$` is never math, so prices in clinical text stay text.
+  A single `$...$` is never math, so prices in clinical text stay text. ChatGPT sometimes
+  copies a formula with a doubled delimiter backslash (`\\[ ... \\]`, `\\( ... \\)`);
+  `CardMarkdown` collapses a matched doubled pair before Markdown parsing, outside code
+  spans, fenced code, and existing math, so both forms render the same.
 - **Rendering.** `rehype-katex` 7.0.1 with KaTeX 0.16.47 runs **after**
   `rehype-sanitize`. KaTeX output is generated markup; sanitizing it first would strip
   its classes, styles, MathML and SVG. KaTeX uses `trust: false` (so `\href`, `\url`,
@@ -64,8 +67,10 @@ force a decision about dollar escaping.
 ## Consequences
 
 - Existing notes containing `\(` or `\[` change meaning: they are now math delimiters.
-  A literal backslash-parenthesis is written `\\(`, and unmatched delimiters fall back to
-  normal Markdown. Mid-line `\[...\]` is not display math; only a block-start form is.
+  A literal backslash-parenthesis cannot be written outside a code span because the
+  doubled form is also treated as math for ChatGPT compatibility. Unmatched delimiters
+  fall back to normal Markdown. Mid-line `\[...\]` is not display math; only a
+  block-start form is.
 - KaTeX CSS and fonts load with the lazy card-renderer chunk, so the entry bundle does
   not grow. The Tauri CSP already permits self-hosted fonts (`font-src 'self' data:`)
   and inline styles (`style-src 'self' 'unsafe-inline'`).

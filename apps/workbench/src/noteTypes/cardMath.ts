@@ -83,3 +83,79 @@ export const CARD_INLINE_ELEMENTS_WITH_MATH: readonly string[] = [
   ...CARD_INLINE_ELEMENTS,
   ...CARD_MATH_ELEMENTS,
 ];
+
+const PROTECTED = "\u0000FSRS_MATH_PROTECTED_";
+
+function protect(
+  source: string,
+  pattern: RegExp,
+  saved: string[],
+): string {
+  return source.replace(pattern, (match) => {
+    const index = saved.push(match) - 1;
+    return `${PROTECTED}${index}\u0000`;
+  });
+}
+
+/** Remove one backslash from each side of a matched doubled pair. */
+function collapsePairs(source: string, open: string, close: string): string {
+  let text = "";
+  let index = 0;
+  while (index < source.length) {
+    const start = source.indexOf(open, index);
+    if (start === -1) {
+      text += source.slice(index);
+      break;
+    }
+    const end = source.indexOf(close, start + open.length);
+    if (end === -1) {
+      text += source.slice(index);
+      break;
+    }
+    const body = source.slice(start + open.length, end);
+    if (body.includes("\u0000") || /\n[ \t]*\n/.test(body)) {
+      text += source.slice(index, start + open.length);
+      index = start + open.length;
+      continue;
+    }
+    text += source.slice(index, start);
+    text += open.slice(1) + body + close.slice(1);
+    index = end + close.length;
+  }
+  return text;
+}
+
+/**
+ * ChatGPT sometimes copies math with a doubled backslash
+ * (`\\[ ... \\]`, `\\( ... \\)`). CommonMark reads the first pair as an
+ * escaped backslash, so the math parser never sees the delimiter.
+ *
+ * Collapse only a matched double-backslash pair, and never touch code spans,
+ * fenced code, existing math, or a pair that crosses a blank line. Single
+ * backslashes and all TeX commands inside the formula are left verbatim.
+ */
+export function collapseDoubleBackslashMath(source: string): string {
+  const saved: string[] = [];
+  let text = source;
+
+  text = protect(
+    text,
+    /^ {0,3}(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}(?:`{3,}|~{3,})[ \t]*$/gm,
+    saved,
+  );
+  text = protect(text, /(`+)([\s\S]*?)\1/g, saved);
+  text = protect(text, /(?<!\\)\\\[[\s\S]*?(?<!\\)\\\]/g, saved);
+  text = protect(text, /(?<!\\)\\\([\s\S]*?(?<!\\)\\\)/g, saved);
+  text = protect(text, /\$\$[\s\S]*?\$\$/g, saved);
+
+  text = collapsePairs(text, "\\\\[", "\\\\]");
+  text = collapsePairs(text, "\\\\(", "\\\\)");
+
+  for (let index = 0; index < saved.length; index += 1) {
+    text = text.replace(
+      `${PROTECTED}${index}\u0000`,
+      () => saved[index] ?? "",
+    );
+  }
+  return text;
+}
