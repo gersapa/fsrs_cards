@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from fsrs_core.kernel.ids import UserId
+from httpx import Response
 from sqlalchemy import insert
 
 import fsrs_cards_api.modules.media.api as media_api
@@ -20,6 +21,7 @@ from fsrs_cards_api.modules.content.service import ContentService
 from tests.support import (
     JPEG_1X1,
     PNG_1X1,
+    SVG_DIAGRAM,
     WEBP_1X1,
     mp3_cbr,
     mp4_with_video,
@@ -35,7 +37,7 @@ def _upload(
     name: str = "pixel.png",
     mime: str = "image/png",
     **kwargs: object,
-) -> object:
+) -> Response:
     return client.post(
         "/v1/media",
         files={"file": (name, data, mime)},
@@ -105,6 +107,24 @@ def test_jpeg_and_webp_are_served_with_their_detected_type(
     media_id = uploaded.json()["media_id"]
     fetched = client.get(f"/v1/media/{media_id}/content")
     assert fetched.headers["content-type"] == expected
+
+
+def test_svg_is_served_with_a_script_blocking_policy(client: TestClient) -> None:
+    uploaded = _upload(client, SVG_DIAGRAM, "diagram.svg", "image/svg+xml")
+    assert uploaded.status_code == 201, uploaded.text
+    body = uploaded.json()
+    assert (body["mime_type"], body["width"], body["height"]) == (
+        "image/svg+xml",
+        320,
+        160,
+    )
+    fetched = client.get(f"/v1/media/{body['media_id']}/content")
+    assert fetched.status_code == 200
+    assert fetched.content == SVG_DIAGRAM
+    assert fetched.headers["content-type"] == "image/svg+xml"
+    policy = fetched.headers["content-security-policy"]
+    assert "script-src 'none'" in policy
+    assert "default-src 'none'" in policy
 
 
 def test_video_and_audio_upload_and_serve(client: TestClient) -> None:

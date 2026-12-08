@@ -1132,7 +1132,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "description": "PNG, JPEG, or WebP image; MP4 video; or MP3, WAV, M4A, AAC, OGG, or FLAC audio",
+            "description": "PNG, JPEG, WebP, or SVG image; MP4 video; or MP3, WAV, M4A, AAC, OGG, or FLAC audio",
             "title": "File",
             "type": "string"
           }
@@ -7799,6 +7799,7 @@
               "image/png",
               "image/jpeg",
               "image/webp",
+              "image/svg+xml",
               "video/mp4",
               "audio/mpeg",
               "audio/wav",
@@ -7998,6 +7999,7 @@
               "image/png",
               "image/jpeg",
               "image/webp",
+              "image/svg+xml",
               "video/mp4",
               "audio/mpeg",
               "audio/wav",
@@ -8188,6 +8190,7 @@
               "image/png",
               "image/jpeg",
               "image/webp",
+              "image/svg+xml",
               "video/mp4",
               "audio/mpeg",
               "audio/wav",
@@ -11532,6 +11535,10 @@
             "title": "Max Answer Seconds",
             "type": "integer"
           },
+          "new_cards_ignore_review_limit": {
+            "title": "New Cards Ignore Review Limit",
+            "type": "boolean"
+          },
           "new_gather_order": {
             "enum": [
               "deck",
@@ -11625,6 +11632,7 @@
           "bury_new_siblings",
           "bury_review_siblings",
           "bury_interday_learning_siblings",
+          "new_cards_ignore_review_limit",
           "updated_at"
         ],
         "title": "PresetOptionsOut",
@@ -11776,6 +11784,17 @@
               }
             ],
             "title": "Max Answer Seconds"
+          },
+          "new_cards_ignore_review_limit": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Cards Ignore Review Limit"
           },
           "new_gather_order": {
             "anyOf": [
@@ -25117,6 +25136,7 @@
               "audio/wav": {},
               "image/jpeg": {},
               "image/png": {},
+              "image/svg+xml": {},
               "image/webp": {},
               "video/mp4": {}
             },

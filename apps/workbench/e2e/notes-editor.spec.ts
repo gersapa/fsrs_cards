@@ -2,10 +2,12 @@ import { writeFileSync } from "node:fs";
 
 import { expect, test, type Locator } from "./fixtures/test";
 
+import { openActivityPanel } from "./support/activity";
 import {
   expectFieldValue,
   selectFieldRange,
 } from "./support/fields";
+import { createDeck } from "./support/sessions";
 
 async function chooseNoteType(notes: Locator, name: string) {
   await notes.getByRole("button", { name: "Note type" }).click();
@@ -450,7 +452,8 @@ test("Tab moves between field text and skips field header controls", async ({
   const front = notes.getByRole("textbox", { name: /front/i });
   const back = notes.getByRole("textbox", { name: /back/i });
 
-  await front.click();
+  // A new note opens with the caret already in its first field.
+  await expect(front).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(back).toBeFocused();
   await page.keyboard.type("answer typed after tab");
@@ -468,6 +471,54 @@ test("Tab moves between field text and skips field header controls", async ({
   await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
   await expect(back).toBeFocused();
+});
+
+test("opening a saved note puts the caret at the end of the first field", async ({
+  page,
+  request,
+}) => {
+  const deckId = await createDeck(request, `Editor focus ${Date.now()}`);
+  const stamp = `EditorFocus${Date.now()}`;
+  const created = await request.post(`/v1/notes`, {
+    data: {
+      note_type: "basic",
+      deck_id: deckId,
+      fields: { front: `${stamp} front`, back: `${stamp} back` },
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  const note = (await created.json()) as {
+    cards: Array<{ card_id: string }>;
+  };
+
+  await page.goto("/");
+  await openActivityPanel(page, "Browse", "Browse");
+  const browse = page.getByTestId("browse-panel");
+  await browse.getByLabel("Search cards").fill(`front:${stamp}`);
+  await browse.getByLabel("Search cards").press("Enter");
+  const row = browse.locator(`tr[data-card-id="${note.cards[0]!.card_id}"]`);
+  await expect(row).toBeVisible();
+  await row.click({ button: "right" });
+  await page.getByText("Edit in Notes panel", { exact: true }).click();
+
+  const notes = page.getByTestId("notes-panel");
+  const front = notes.getByRole("textbox", { name: /front/i });
+  const back = notes.getByRole("textbox", { name: /back/i });
+  await expect(front).toBeFocused();
+  await page.keyboard.type("!");
+  await expectFieldValue(front, `${stamp} front!`);
+
+  // Back has never been focused: Tab puts the caret at its end.
+  await page.keyboard.press("Tab");
+  await expect(back).toBeFocused();
+  await page.keyboard.type("!");
+  await expectFieldValue(back, `${stamp} back!`);
+
+  // Returning to Front restores the caret left there, also at the end.
+  await page.keyboard.press("Shift+Tab");
+  await expect(front).toBeFocused();
+  await page.keyboard.type("?");
+  await expectFieldValue(front, `${stamp} front!?`);
 });
 
 test("the editor toolbar previews, collapses fields, and formats text", async ({

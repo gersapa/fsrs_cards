@@ -570,7 +570,9 @@ test("resets the image occlusion after confirmation", async ({ page }) => {
   expect(dialogs[0]).toContain("reset this image occlusion");
 
   await expect(
-    editor.getByText("Choose a PNG, JPEG, or WebP image to start masking."),
+    editor.getByText(
+      "Choose a PNG, JPEG, WebP, or SVG image to start masking.",
+    ),
   ).toBeVisible();
   await expect(editor.locator("img[data-media-id]")).toHaveCount(0);
   await expect(reset).toBeDisabled();

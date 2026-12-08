@@ -24,6 +24,13 @@ JPEG_1X1 = base64.b64decode(
 WEBP_1X1 = base64.b64decode(
     "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA"
 )
+SVG_DIAGRAM = (
+    b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 160">'
+    b"<style>.box{fill:#fff;stroke:#888}</style>"
+    b'<rect class="box" x="10" y="10" width="120" height="50"/>'
+    b'<text x="20" y="40">Fed state</text>'
+    b"</svg>"
+)
 
 
 def png_with_dimensions(width: int, height: int) -> bytes:

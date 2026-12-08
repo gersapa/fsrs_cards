@@ -1,14 +1,14 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0239."
+summary: "Index of every architecture decision record, numbered 0001–0240."
 status: "Active"
-date: "2026-12-07"
+date: "2026-12-08"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 238 accepted records, numbered 0001–0239; this page indexes every ADR.
-- **Date:** 2026-12-07
+- **Status:** 239 accepted records, numbered 0001–0240; this page indexes every ADR.
+- **Date:** 2026-12-08
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -256,6 +256,7 @@ authority for its decision, status, and supersession history.
 | 0237 | [Revision Simulator follow-up scoring depth](0237-revision-simulator-follow-up-scoring-depth.md) |
 | 0238 | [Staged progress contracts and simulator cancellation](0238-staged-progress-and-simulator-cancel.md) |
 | 0239 | [Review presentation mode survives child panes](0239-review-presentation-survives-children.md) |
+| 0240 | [SVG diagrams are media, never inline field markup](0240-svg-diagrams-as-media.md) |
 
 ## Adding a decision
 

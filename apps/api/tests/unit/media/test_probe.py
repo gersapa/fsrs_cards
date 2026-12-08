@@ -47,6 +47,81 @@ def test_valid_webp_fixture() -> None:
     assert (info.mime_type, info.width, info.height) == ("image/webp", 1, 1)
 
 
+def test_svg_dimensions_come_from_viewbox() -> None:
+    info = probe_media(
+        b'<svg xmlns="http://www.w3.org/2000/svg" '
+        b'viewBox="0 0 910 430"></svg>'
+    )
+    assert (info.mime_type, info.width, info.height) == (
+        "image/svg+xml",
+        910,
+        430,
+    )
+
+
+def test_svg_uses_explicit_width_and_height() -> None:
+    info = probe_media(
+        b'<svg xmlns="http://www.w3.org/2000/svg" width="640px" '
+        b'height="480"></svg>'
+    )
+    assert (info.width, info.height) == (640, 480)
+
+
+def test_svg_percentage_width_falls_back_to_viewbox() -> None:
+    info = probe_media(
+        b'<svg xmlns="http://www.w3.org/2000/svg" width="100%" '
+        b'height="100%" viewBox="0,0,320,240"></svg>'
+    )
+    assert (info.width, info.height) == (320, 240)
+
+
+def test_svg_with_xml_prolog_comment_and_doctype_is_accepted() -> None:
+    info = probe_media(
+        b'<?xml version="1.0" encoding="UTF-8"?>\n'
+        b"<!-- diagram -->\n"
+        b'<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" '
+        b'"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n'
+        b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>'
+    )
+    assert (info.width, info.height) == (10, 10)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"<script>alert(1)</script>",
+        b'<a href="javascript:alert(1)">x</a>',
+        b'<a href="data:text/html,<script>alert(1)</script>">x</a>',
+        b'<a href="data:text/javascript,alert(1)">x</a>',
+        b'<use href="data:application/xhtml+xml,%3Cscript%3E">',
+        b'<a href="data:application/javascript,alert(1)">x</a>',
+    ],
+)
+def test_svg_with_active_content_is_rejected(payload: bytes) -> None:
+    with pytest.raises(InvalidMedia):
+        probe_media(
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+            + payload
+            + b"</svg>"
+        )
+
+
+def test_svg_without_dimensions_is_rejected() -> None:
+    with pytest.raises(InvalidMedia):
+        probe_media(b'<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+
+
+def test_svg_pixel_cap_is_enforced() -> None:
+    side = int(MAX_IMAGE_PIXELS**0.5) + 1
+    with pytest.raises(InvalidMedia):
+        probe_media(
+            (
+                f'<svg xmlns="http://www.w3.org/2000/svg" '
+                f'viewBox="0 0 {side} {side}"></svg>'
+            ).encode()
+        )
+
+
 @pytest.mark.parametrize(
     "builder",
     [

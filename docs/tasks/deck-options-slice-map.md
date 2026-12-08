@@ -26,9 +26,9 @@ Each schema-bearing slice below consumes the next migration number in the order 
 
 | Slice | Item | Status | Depends on | Schema |
 |---|---|---|---|---|
-| DO-1 | Auto sibling burying — storage and API | Ready | — | 0068 → 65 |
-| DO-2 | Auto sibling burying — queue behavior and UI | Ready | DO-1 | Maybe none |
-| DO-3 | New cards ignore review limit | Needs decision | Product spec | Unknown |
+| DO-1 | Auto sibling burying — storage and API | Delivered 2026-12-08 | — | 0068 → 65 |
+| DO-2 | Auto sibling burying — queue behavior and UI | Delivered 2026-12-08 | DO-1 | None |
+| DO-3 | New cards ignore review limit | Delivered 2026-12-08 | Product spec | 0069 → 66 |
 | DO-4 | Limits start from top | Needs decision | Product spec | Unknown |
 | DO-5 | Preset reschedule on change | Needs decision | New ADR | None |
 | DO-6 | Audio playback foundation | Blocked | Card audio rendering | Likely |
@@ -37,18 +37,23 @@ Each schema-bearing slice below consumes the next migration number in the order 
 | DO-9 | Auto Advance reminder polish | Optional | Product spec | None |
 | DO-10 | Deck options accuracy cleanup | Delivered 2026-12-07 | — | None |
 
-Suggested order: **DO-1 → DO-2 → DO-3/DO-4 decisions → DO-5 ADR → DO-9 → DO-6/DO-7 →
-DO-8**. (DO-10 is delivered.)
+Suggested order: **DO-4 decision → DO-5 ADR → DO-9 → DO-6/DO-7 → DO-8**.
+(DO-1, DO-2, DO-3, and DO-10 are delivered.)
 
 ## DO-1 — Auto sibling burying: storage and API
+
+**Status: Delivered 2026-12-08.** Record:
+[2026-12-08-burying-storage](slices/2026-12-08-burying-storage.md).
 
 **Goal.** Add the three preset switches and the burial metadata that DO-2 needs.
 
 - Add preset option booleans, default `false`: `bury_new_siblings`,
   `bury_review_siblings`, `bury_interday_learning_siblings`.
-- Extend `card_burials` with a source/reason discriminator (for example a nullable
-  `reason` `"manual" | "auto"`) so an undone review can remove only the burials it
-  created. Confirm whether a per-review group id is needed instead.
+- Extend `card_burials` with `reason` (`manual`/`auto`) and a nullable
+  `source_log_id` pointing at the review that created an automatic burial. Deleting
+  that review cascades away its automatic burials; manual burials have no source. An
+  automatic burial never replaces a manual one. (A per-review group id was unnecessary:
+  the review log id is the group.)
 - Migration `0068`; update `PresetOptions`, defaults, row mapping, schemas,
   `update_preset_options`, and `preset_options` table checks.
 - Keep the checkboxes disabled in the panel until DO-2 lands.
@@ -61,50 +66,62 @@ by the queue code; existing burials remain valid.
 
 ## DO-2 — Auto sibling burying: queue behavior and UI
 
+**Status: Delivered 2026-12-08.** Record:
+[2026-12-08-sibling-burying-behavior](slices/2026-12-08-sibling-burying-behavior.md).
+
 **Goal.** Honor the three switches while reviewing.
 
-- On the authoritative grade of a card, bury the same note's other active cards of the
-  matching class until the next study day:
-  - **New siblings** — other `NEW` cards of the same note when a new card is first
-    graded.
+- **Trigger:** the first grade of a card in the study day, in both the session and stream
+  paths, including Cram's authoritative first grade. Later grades that day do not bury
+  again.
+- On that grade, bury the same note's other active cards of the matching class until the
+  next study day:
+  - **New siblings** — other `NEW` cards of the same note when a new card is graded.
   - **Review siblings** — other `REVIEW` cards of the same note when a review card is
     graded.
-  - **Interday learning siblings** — other interday learning cards of the same note when
-    one is graded.
+  - **Interday learning siblings** — other `LEARNING`/`RELEARNING` cards of the same note
+    whose last review was on an earlier study day, when such a card is graded.
 - Never bury the graded card. A note is the sibling unit; cards in other notes are
   untouched even when they share a deck.
-- Burials share the existing `card_burials` path, so the normal, weighted, ahead, and
-  session queues already exclude them. Skip planned session items that become buried.
+- Burials share the existing `card_burials` path with `reason = auto` and
+  `source_log_id`, so the normal, weighted, ahead, and session queues already exclude
+  them. Skip planned session items that become buried.
 - Undo of the review restores the pre-review card and removes only the auto-burials
-  created by that review. Manual burials stay.
-- Enable the three checkboxes and add the help text; note that a burial expires at the
-  next study day.
-- Tests: each switch on/off, same-note boundary, deck-spanning note, next-day expiry,
-  interaction with manual bury, session skip, undo reversal, multi-deck/filtered scopes.
+  created by that review. Manual burials stay and are never replaced.
+- The three checkboxes are enabled with scope help; a burial expires at the next study
+  day.
+- Tests: each switch on/off, first-grade-only guard, interday vs same-day learning,
+  Cram trigger and repeat practice, provenance, next-day expiry, interaction with manual
+  bury, and undo reversal.
 
 **Acceptance.** With all three off the queue is unchanged. With a switch on, answering
 one card hides its same-class siblings for the rest of the study day.
 
-**Open decision.** Whether "first grade of the day" or "every grade" triggers the
-burial. Recommend first grade only, matching the day-scoped burial model.
+**Decision.** First grade of the study day only, matching the day-scoped burial model;
+Cram's first authoritative grade triggers it too.
 
 ## DO-3 — New cards ignore review limit
 
-**Status: Needs decision.** Today the new and review allowances are independent, so new
-cards already behave as if this option is on. Anki's checkbox only has an observable
-"off" behavior (withhold new cards once the review limit is exhausted), which this app
-does not model.
+**Status: Delivered 2026-12-08 (option 2).** Record:
+[2026-12-08-new-cards-review-limit](slices/2026-12-08-new-cards-review-limit.md).
 
-Decide one of:
+**Goal.** Add Anki's switch, default **on**, which keeps today's behavior: the new and
+review allowances are independent.
 
-1. **Current behavior is the intended "on".** Remove the disabled checkbox and document
-   that limits are independent. No schema.
-2. **Add the switch.** Add `new_cards_ignore_review_limit` (default `true`) and, when
-   off, gate new-card introduction on the deck's remaining review allowance. This couples
-   two budgets and needs queue plus claim tests.
+- Preset boolean `new_cards_ignore_review_limit`, default `true` (migration `0069`,
+  schema 65 → 66).
+- When **off**, a deck's new allowance is capped by its remaining review allowance for
+  the study day: `new_remaining = min(new_remaining, review_remaining)` per deck, after
+  the normal today-only → deck → preset resolution and today's used counts.
+- The cap is applied when a session or read-only queue is planned, matching Anki's
+  queue-time behavior. Grading still claims only the new slot, so a session planned
+  under the old allowance is never rejected mid-way.
+- Enable the checkbox in **New Cards** with help that explains the coupling.
+- Tests: flag round-trip, on/off, remaining-review cap, today-only limit, started
+  session, grading a planned new card, and migration up/down.
 
-**Acceptance (option 2).** The flag round-trips; queue and daily-claim behavior agree;
-today-only and deck overrides are honored; the help text explains the coupling.
+**Acceptance.** With the switch on the queue is unchanged. With it off, a deck with no
+review slots left offers no new cards, and a preset stores the choice.
 
 ## DO-4 — Limits start from top
 

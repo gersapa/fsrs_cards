@@ -98,6 +98,7 @@ import {
 } from "../media/editorMedia";
 import { useMediaContext } from "../media/MediaContext";
 import { MediaLinkViewer } from "../media/MediaLinkViewer";
+import { extractPastedDiagrams } from "../media/pastedDiagram";
 import { TemplatesEditor } from "../noteTypes/TemplatesEditor";
 import { OcclusionCard } from "../noteTypes/OcclusionCard";
 import { scopedCss } from "../noteTypes/scopedCss";
@@ -690,16 +691,13 @@ export function NoteEditor({
     if (
       !(openFocusRequested || (!embedded && active)) ||
       !ready ||
-      selectedNote === null ||
       selectedType === null ||
       busy
     ) {
       return;
     }
-    if (
-      !openFocusRequested &&
-      autoFocusedNoteRef.current === selectedNote.note_id
-    ) {
+    const focusNoteId = selectedNote?.note_id ?? "new";
+    if (!openFocusRequested && autoFocusedNoteRef.current === focusNoteId) {
       return;
     }
     const first = firstFocusableField(visibleFields, {
@@ -721,10 +719,10 @@ export function NoteEditor({
       root?.contains(doc.activeElement) &&
       doc.activeElement !== doc.body
     ) {
-      autoFocusedNoteRef.current = selectedNote.note_id;
+      autoFocusedNoteRef.current = focusNoteId;
       return;
     }
-    autoFocusedNoteRef.current = selectedNote.note_id;
+    autoFocusedNoteRef.current = focusNoteId;
     requestFieldFocus(first.name, (fields[first.name] ?? "").length);
     if (openFocusRequested) {
       openFocusConsumedRef.current = true;
@@ -1031,6 +1029,10 @@ export function NoteEditor({
       setPreviewIndex(0);
       setPreviewFace("front");
       setFocusedField(null);
+      // A fresh note is a fresh focus session: the open effect puts the caret
+      // in its first field even if the previous draft was already new.
+      autoFocusedNoteRef.current = null;
+      visitedFieldsRef.current = {};
       setIoMaskEditorVisible(true);
       setIoResetGeneration((value) => value + 1);
       setConfirmDelete(false);
@@ -1760,6 +1762,27 @@ export function NoteEditor({
       target.start + text.length,
       "paste",
     );
+  }
+
+  function handleFieldPasteHtml(
+    fieldName: string,
+    target: { start: number; end: number; snapshot: string },
+    html: string,
+  ): boolean {
+    const result = extractPastedDiagrams(html);
+    if (result.status === "none") {
+      return false;
+    }
+    if (result.files.length > 0) {
+      insertMediaFromFiles(fieldName, target, result.files);
+    } else {
+      events.emit("status.hint", {
+        text:
+          "That diagram could not be captured. Copy it as an image or save " +
+          "it and paste the file.",
+      });
+    }
+    return true;
   }
 
   function captureNoticeMessage(notice: CaptureNotice): string {
@@ -4720,6 +4743,9 @@ export function NoteEditor({
                       }
                       setFocusedField(field.name);
                     }}
+                    onPasteHtml={(target, html) =>
+                      handleFieldPasteHtml(field.name, target, html)
+                    }
                     onPasteText={(target, text) =>
                       handleFieldPaste(field.name, target, text)
                     }

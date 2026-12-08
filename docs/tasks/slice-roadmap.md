@@ -9,6 +9,43 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
 
+- **2026-12-08 — New cards ignore review limit (DO-3).** The deck preset gains Anki's
+  switch, default on, which keeps the new and review allowances independent. When a
+  preset turns it off, each deck caps its new-card allowance at its remaining review
+  slots for the study day, after the normal today-only → deck → preset resolution. The
+  cap is applied when a session or queue is planned, so grading never rejects a planned
+  card. Migration `0069`, schema 65 → 66; OpenAPI snapshot and generated client
+  regenerated. Record:
+  [2026-12-08-new-cards-review-limit](slices/2026-12-08-new-cards-review-limit.md).
+
+- **2026-12-08 — SVG diagrams from clipboard HTML (ADR 0240).** Pasted diagrams keep
+  their vector form: the note editor and Fast Add read clipboard `text/html`, capture an
+  inline `<svg>` or `data:` image, strip active markup, normalize dimensions and a white
+  background, upload it as `image/svg+xml` media, and insert the normal
+  `![alt](media:<uuid>)` reference. SVG is rendered only through `<img>` and never
+  inlined into a field; the content endpoint adds a script-blocking CSP. The media
+  companion schema moves 6 → 7 for the MIME check, with no main schema or Alembic
+  migration; the OpenAPI snapshot and generated client are regenerated. Record:
+  [2026-12-08-svg-clipboard-diagrams](slices/2026-12-08-svg-clipboard-diagrams.md).
+
+- **2026-12-08 — Auto sibling burying behavior (DO-2).** The first grade of a card in the
+  study day now buries that note's other active cards of the matching class: `NEW`,
+  `REVIEW`, or interday learning, according to the three preset switches. Cram's first
+  authoritative grade triggers it too, later grades bury nothing, and undo removes
+  exactly the automatic burials its review created while manual burials stay. The deck
+  Options checkboxes are enabled with scope help. No schema, migration, OpenAPI, or
+  client-contract change. Record:
+  [2026-12-08-sibling-burying-behavior](slices/2026-12-08-sibling-burying-behavior.md).
+
+- **2026-12-08 — Auto sibling burying storage (DO-1).** The deck preset now stores the
+  three sibling-burying switches, all off by default. `card_burials` records `manual` vs
+  `auto` provenance and, for automatic rows, the review log that caused the burial;
+  deleting that review cascades away exactly its automatic burials, while manual burials
+  survive and are never replaced by an automatic one. Migration `0068`, schema 64 → 65;
+  OpenAPI snapshot and generated client regenerated. No queue or review behavior changes
+  yet; the three checkboxes remain disabled until DO-2. Record:
+  [2026-12-08-burying-storage](slices/2026-12-08-burying-storage.md).
+
 - **2026-12-07 — Review presentation survives child panes.** Focus and Theater are now
   remembered per Review pane for the session and restored after the Notes editor, Browse,
   or another child pane replaces Review; the child itself opens normally. An inactive
@@ -850,8 +887,9 @@ gate.
   effective-weight model and ADR 0017's off/within-band/exploration modes remain.
 - **Deck options** — the pending controls are tracked as DO-1…DO-10 in the
   [Deck Options Pending Slice Map](deck-options-slice-map.md). Easy Days waits for
-  `fsrs_core` weekday-load support; manual burying is implemented by ADR 0028, while
-  automatic sibling burying is DO-1/DO-2.
+  `fsrs_core` weekday-load support; manual burying is implemented by ADR 0028;
+  automatic sibling burying is delivered as DO-1/DO-2, and the new-cards/review-limit
+  coupling is delivered as DO-3.
 - **Preset reassignment flow** — removal stays blocked while a preset is in use; a guided
   "reassign decks, then remove" flow is future work.
 - **Postpone-driven priority** — the per-card `postponed_count` is now recorded

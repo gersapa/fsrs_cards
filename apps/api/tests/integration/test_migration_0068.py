@@ -56,7 +56,7 @@ def test_burying_options_and_burial_provenance(tmp_path: Path) -> None:
 
         assert connection.execute(
             "select schema_version from library_meta"
-        ).fetchone()[0] == 65
+        ).fetchone()[0] == 66
 
     command.downgrade(config, PREVIOUS)
 

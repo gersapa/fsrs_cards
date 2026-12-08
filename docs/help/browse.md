@@ -570,8 +570,10 @@ space before the divider (the show/hide toggle is the pane
 icon in the browser's top search row). **Dock right** moves it beside
 the table (border drag changes its width); **Dock bottom** returns it below (border drag
 changes its height). The selected row's note loads automatically; **New** starts a fresh
-note, and **Open** picks another. Opening the pane from a row selects that row's card, not
-just its note: the **Card type** control and the flag button start on the card you clicked.
+note, and **Open** picks another. Opening the pane focuses the first field, while later row
+selections keep keyboard focus in the table. Opening the pane from a row selects that
+row's card, not just its note: the **Card type** control and the flag button start on the
+card you clicked.
 Changing **Card type** moves the flag target to the newly previewed card. The editor's
 footer carries the flag, the **Card properties** sliders, and the **⋮** **Card actions**
 menu. A left click opens the six-color palette plus No flag, and a right click clears the

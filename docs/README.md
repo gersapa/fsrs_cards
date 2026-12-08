@@ -67,7 +67,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 238 accepted records, numbered 0001–0239.
+- [ADR index](decisions/README.md) — 239 accepted records, numbered 0001–0240.
 
 ## Online help
 
@@ -102,6 +102,10 @@ authority.
 
 ## Slice records
 
+- [SVG diagrams from clipboard HTML](tasks/slices/2026-12-08-svg-clipboard-diagrams.md) — Pasted SVG diagrams become image/svg+xml media and render as Markdown image references, without putting raw SVG into card fields.
+- [Auto sibling burying behavior](tasks/slices/2026-12-08-sibling-burying-behavior.md) — The three preset switches now hide same-note siblings after the first grade of a study day, stamp automatic burials with their review, and let undo restore exactly those cards.
+- [New cards ignore review limit](tasks/slices/2026-12-08-new-cards-review-limit.md) — A preset switch now lets a deck cap its new cards at the remaining review slots for the study day, while the default keeps the two allowances independent.
+- [Auto sibling burying storage](tasks/slices/2026-12-08-burying-storage.md) — The preset stores the three sibling-burying switches and card_burials records manual vs automatic provenance; nothing hides yet.
 - [Common time zones in Settings](tasks/slices/2026-12-07-timezone-selector.md) — Settings' study calendar now offers common IANA time zones in a grouped select, and a new profile adopts the device time zone at boot while keeping an unrecognized saved zone selectable.
 - [Review presentation survives child panes](tasks/slices/2026-12-07-review-presentation-round-trip.md) — Focus and Theater are remembered per Review pane for the session, so the Notes editor, Browse, or another child pane returns to the same mode.
 - [Review history uses each log's preset decay](tasks/slices/2026-12-07-review-history-preset-decay.md) — Historical retrievability resolves the FSRS decay from the preset version recorded on each review; the stale handoff test path and the Next interval wording are fixed too.

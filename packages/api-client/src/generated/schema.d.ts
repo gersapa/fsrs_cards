@@ -4086,7 +4086,7 @@ export interface components {
         Body_upload_media_v1_media_post: {
             /**
              * File
-             * @description PNG, JPEG, or WebP image; MP4 video; or MP3, WAV, M4A, AAC, OGG, or FLAC audio
+             * @description PNG, JPEG, WebP, or SVG image; MP4 video; or MP3, WAV, M4A, AAC, OGG, or FLAC audio
              */
             file: string;
         };
@@ -6497,7 +6497,7 @@ export interface components {
              * Mime Type
              * @enum {string}
              */
-            mime_type: "image/png" | "image/jpeg" | "image/webp" | "video/mp4" | "audio/mpeg" | "audio/wav" | "audio/mp4" | "audio/aac" | "audio/ogg" | "audio/flac";
+            mime_type: "image/png" | "image/jpeg" | "image/webp" | "image/svg+xml" | "video/mp4" | "audio/mpeg" | "audio/wav" | "audio/mp4" | "audio/aac" | "audio/ogg" | "audio/flac";
             /** Original Name */
             original_name: string;
             /** Tags */
@@ -6560,7 +6560,7 @@ export interface components {
              * Mime Type
              * @enum {string}
              */
-            mime_type: "image/png" | "image/jpeg" | "image/webp" | "video/mp4" | "audio/mpeg" | "audio/wav" | "audio/mp4" | "audio/aac" | "audio/ogg" | "audio/flac";
+            mime_type: "image/png" | "image/jpeg" | "image/webp" | "image/svg+xml" | "video/mp4" | "audio/mpeg" | "audio/wav" | "audio/mp4" | "audio/aac" | "audio/ogg" | "audio/flac";
             /** Original Name */
             original_name: string;
             /** Tags */
@@ -6621,7 +6621,7 @@ export interface components {
              * Mime Type
              * @enum {string}
              */
-            mime_type: "image/png" | "image/jpeg" | "image/webp" | "video/mp4" | "audio/mpeg" | "audio/wav" | "audio/mp4" | "audio/aac" | "audio/ogg" | "audio/flac";
+            mime_type: "image/png" | "image/jpeg" | "image/webp" | "image/svg+xml" | "video/mp4" | "audio/mpeg" | "audio/wav" | "audio/mp4" | "audio/aac" | "audio/ogg" | "audio/flac";
             /** Original Name */
             original_name: string;
             /** Tags */
@@ -7891,6 +7891,8 @@ export interface components {
             leech_threshold: number;
             /** Max Answer Seconds */
             max_answer_seconds: number;
+            /** New Cards Ignore Review Limit */
+            new_cards_ignore_review_limit: boolean;
             /**
              * New Gather Order
              * @enum {string}
@@ -7952,6 +7954,8 @@ export interface components {
             leech_threshold?: number | null;
             /** Max Answer Seconds */
             max_answer_seconds?: number | null;
+            /** New Cards Ignore Review Limit */
+            new_cards_ignore_review_limit?: boolean | null;
             /** New Gather Order */
             new_gather_order?: ("deck" | "deck_random_notes" | "ascending_position" | "descending_position" | "random_notes" | "random_cards") | null;
             /** New Review Order */
@@ -14878,6 +14882,7 @@ export interface operations {
                     "audio/wav": unknown;
                     "image/jpeg": unknown;
                     "image/png": unknown;
+                    "image/svg+xml": unknown;
                     "image/webp": unknown;
                     "video/mp4": unknown;
                 };

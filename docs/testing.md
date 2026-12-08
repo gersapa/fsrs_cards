@@ -626,9 +626,10 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   with media UUIDs, tags and descriptions intact, fresh export/restore with new cards and
   default settings, merge with fresh cards, stored field-based Multiple Choice choices,
   soft-deleted deck preservation, media-excluded archives, and the HTTP stream/inspect
-  routes. Media companion schema 6 is covered by
-  `tests/integration/media/test_media_migration.py` (v5→v6 additive description column),
-  and media ingest by `tests/integration/media/test_media_bulk_import.py`.
+  routes. Media companion schema 7 is covered by
+  `tests/integration/media/test_media_migration.py` (description preservation and the
+  v6→v7 `image/svg+xml` MIME check, through both migration entry points), and media
+  ingest by `tests/integration/media/test_media_bulk_import.py`.
   Workbench export helpers and `e2e/transfer-fsz.spec.ts` cover the collection format and
   preflight; `e2e/transfer.spec.ts` covers the notes/cards tables and deck-archive intent.
 - **Deck archives:** `tests/integration/transfer/test_fszd_round_trip.py` covers a scoped

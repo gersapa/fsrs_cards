@@ -58,8 +58,9 @@ and the two Settings toggles.
 
 ## Images
 
-Paste or drop PNG, JPEG, or WebP images into either field, up to 10 MB each. Each
-file uploads and inserts `![name](media:<uuid>)` at the cursor. A muted upload
+Paste or drop PNG, JPEG, WebP, or SVG images into either field, up to 10 MB each. A
+diagram copied from a rendered explanation keeps its SVG. Each file uploads and inserts
+`![name](media:<uuid>)` at the cursor. A muted upload
 line appears while files are in flight; Save and Ctrl/Cmd+Enter wait until the
 upload finishes. Unsupported or oversized files are reported inline.
 

@@ -197,15 +197,16 @@ In delimited text and in every workbench tag input, tags are a comma-separated l
 quotes with internal quotes doubled (`cardio, "high yield, boards"`). Commas are therefore
 valid inside a stored tag; `::` nesting is literal and never interpreted by the list codec.
 
-**Media** — an image (PNG/JPEG/WebP), an MP4 video, or an audio file (MP3/WAV/M4A/AAC/
+**Media** — an image (PNG/JPEG/WebP/SVG), an MP4 video, or an audio file (MP3/WAV/M4A/AAC/
 OGG/FLAC) with metadata in the companion `library.media.sqlite` and bytes in the
 content-addressed `library.media/` folder: `media_id`, owner, SHA-256, canonical MIME type,
 original name, storage name, byte size, dimensions (images and video; NULL for audio),
 duration (video and audio; best-effort and nullable), and creation time. Notes reference it
 from field text as `media:<uuid>`; the reference is content and participates in the note's
 canonical hash, while the bytes do not. An embed (`![alt](media:<uuid>)`) renders according
-to the stored kind; a link (`[text](media:<uuid>)`) opens the floating viewer. Identical
-bytes are stored once per user. Media is library-local and user-scoped, and a row is
+to the stored kind; a link (`[text](media:<uuid>)`) opens the floating viewer. SVG is an
+opaque image rendered only through `<img>`, never as inline field HTML (ADR 0240).
+Identical bytes are stored once per user. Media is library-local and user-scoped, and a row is
 hard-deleted only when no live note references it (ADR 0105, ADR 0129). The Media Library
 browser filters and sorts by a derived `kind` (`image`/`audio`/`video`/`other`) and by
 usage, and lists the notes that reference an item; `kind` is computed from the MIME type and

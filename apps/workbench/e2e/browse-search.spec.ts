@@ -154,6 +154,10 @@ test("the browse panel lists, searches, and filters cards", { tag: "@smoke" }, a
   await browse.getByRole("button", { name: "Show card editor pane" }).click();
   const editor = browse.getByTestId("browser-edit-card");
   await expect(editor).toBeVisible();
+  // An explicit open puts the caret in the first field.
+  await expect(
+    editor.getByRole("textbox", { name: /front/i }),
+  ).toBeFocused();
   await expectFieldValue(
     editor.getByRole("textbox", { name: /back/i }),
     "Browse answer",
@@ -231,6 +235,9 @@ test("the browse panel lists, searches, and filters cards", { tag: "@smoke" }, a
   await expect(floating).toBeVisible();
   // The embedded pane steps aside while the floating editor is open.
   await expect(browse.getByTestId("browser-edit-card")).toHaveCount(0);
+  await expect(
+    floating.getByRole("textbox", { name: /front/i }),
+  ).toBeFocused();
   await expectFieldValue(
     floating.getByRole("textbox", { name: /front/i }),
     front,

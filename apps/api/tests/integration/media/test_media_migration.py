@@ -781,3 +781,159 @@ def test_v5_companion_gains_description_additively(tmp_path: Path) -> None:
         assert row == ("pixel.png", None)
     finally:
         connection.close()
+
+
+def _v6_companion(media_path: Path, library_id: str) -> None:
+    connection = sqlite3.connect(media_path)
+    try:
+        connection.execute(
+            "CREATE TABLE media_meta (id INTEGER PRIMARY KEY, "
+            "schema_version INTEGER NOT NULL, library_id TEXT, created_at TEXT)"
+        )
+        connection.execute(
+            "INSERT INTO media_meta VALUES (1, 6, ?, ?)",
+            (library_id, NOW),
+        )
+        connection.execute(
+            "CREATE TABLE media_files ("
+            "media_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, "
+            "sha256 TEXT NOT NULL, mime_type TEXT NOT NULL, "
+            "original_name TEXT NOT NULL, description TEXT, "
+            "byte_size INTEGER NOT NULL, width INTEGER, height INTEGER, "
+            "duration_ms INTEGER, content BLOB, storage_name TEXT, "
+            "created_at TEXT NOT NULL, deleted_at TEXT, "
+            "UNIQUE (user_id, sha256), "
+            "CHECK (byte_size > 0), "
+            "CHECK (mime_type IN ('image/png', 'image/jpeg', 'image/webp', "
+            "'video/mp4', 'audio/mpeg', 'audio/wav', 'audio/mp4', "
+            "'audio/aac', 'audio/ogg', 'audio/flac'))"
+            ")"
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def test_v6_companion_gains_svg_and_keeps_descriptions(tmp_path: Path) -> None:
+    _library_path, library_id = _library(tmp_path)
+    media_path = tmp_path / "library.media.sqlite"
+    _v6_companion(media_path, library_id)
+    media_id = uuid4().hex
+    connection = sqlite3.connect(media_path)
+    try:
+        connection.execute(
+            "INSERT INTO media_files (media_id, user_id, sha256, mime_type, "
+            "original_name, description, byte_size, width, height, duration_ms, "
+            "content, storage_name, created_at, deleted_at) VALUES (?, ?, ?, "
+            "'image/png', 'pixel.png', 'kept', 1, 1, 1, NULL, NULL, "
+            "'2026/11/20261110-pixel.png', ?, NULL)",
+            (media_id, uuid4().hex, "a" * 64, NOW),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    blob_store = MediaBlobStore(media_blob_root_for(media_path))
+    migrate_companion_if_needed(
+        media_path,
+        blob_store,
+        SystemClock(),
+        library_id=None,
+    )
+
+    connection = sqlite3.connect(media_path)
+    try:
+        assert connection.execute(
+            "SELECT schema_version FROM media_meta"
+        ).fetchone() == (MEDIA_SCHEMA_VERSION,)
+        assert connection.execute(
+            "SELECT description FROM media_files WHERE media_id = ?",
+            (media_id,),
+        ).fetchone() == ("kept",)
+        connection.execute(
+            "INSERT INTO media_files (media_id, user_id, sha256, mime_type, "
+            "original_name, description, byte_size, width, height, duration_ms, "
+            "content, storage_name, created_at, deleted_at) VALUES (?, ?, ?, "
+            "'image/svg+xml', 'diagram.svg', NULL, 10, 320, 160, NULL, NULL, "
+            "'2026/11/20261110-diagram.svg', ?, NULL)",
+            (uuid4().hex, uuid4().hex, "b" * 64, NOW),
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "INSERT INTO media_files (media_id, user_id, sha256, mime_type, "
+                "original_name, byte_size, width, height, created_at) VALUES "
+                "(?, ?, ?, 'image/tiff', 'scan.tiff', 10, 1, 1, ?)",
+                (uuid4().hex, uuid4().hex, "c" * 64, NOW),
+            )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def test_build_media_store_upgrades_the_v6_mime_check(tmp_path: Path) -> None:
+    from fsrs_cards_api.infrastructure.database.engine import create_db_engine
+    from fsrs_cards_api.infrastructure.database.session import (
+        create_session_factory,
+    )
+    from fsrs_cards_api.infrastructure.media.store import build_media_store
+
+    library_path, library_id = _library(tmp_path)
+    media_path = tmp_path / "library.media.sqlite"
+    _v6_companion(media_path, library_id)
+    media_id = uuid4().hex
+    storage_name = "2026/11/20261110-pixel.png"
+    MediaBlobStore(media_blob_root_for(media_path)).write(
+        storage_name, PNG_1X1
+    )
+    connection = sqlite3.connect(media_path)
+    try:
+        connection.execute(
+            "INSERT INTO media_files (media_id, user_id, sha256, mime_type, "
+            "original_name, description, byte_size, width, height, duration_ms, "
+            "content, storage_name, created_at, deleted_at) VALUES (?, ?, ?, "
+            "'image/png', 'pixel.png', 'kept', ?, 1, 1, NULL, NULL, ?, ?, NULL)",
+            (
+                media_id,
+                uuid4().hex,
+                hashlib.sha256(PNG_1X1).hexdigest(),
+                len(PNG_1X1),
+                storage_name,
+                NOW,
+            ),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    main_url = sqlite_url(library_path)
+    engine = create_db_engine(main_url)
+    try:
+        store = build_media_store(
+            main_url,
+            engine,
+            create_session_factory(engine),
+            SystemClock(),
+            library_id=None,
+        )
+        assert store.blob_root is not None
+    finally:
+        engine.dispose()
+
+    connection = sqlite3.connect(media_path)
+    try:
+        assert connection.execute(
+            "SELECT schema_version FROM media_meta"
+        ).fetchone() == (MEDIA_SCHEMA_VERSION,)
+        assert connection.execute(
+            "SELECT description FROM media_files WHERE media_id = ?",
+            (media_id,),
+        ).fetchone() == ("kept",)
+        connection.execute(
+            "INSERT INTO media_files (media_id, user_id, sha256, mime_type, "
+            "original_name, byte_size, width, height, created_at) VALUES "
+            "(?, ?, ?, 'image/svg+xml', 'diagram.svg', 10, 320, 160, ?)",
+            (uuid4().hex, uuid4().hex, "b" * 64, NOW),
+        )
+        connection.commit()
+    finally:
+        connection.close()

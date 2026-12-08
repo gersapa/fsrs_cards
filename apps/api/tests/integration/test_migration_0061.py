@@ -138,7 +138,7 @@ def test_migration_0061_backfills_and_downgrades(tmp_path: Path) -> None:
         # Head is 0066, so the upgrade also applies later revisions.
         assert connection.execute(
             "select schema_version from library_meta"
-        ).fetchone()[0] == 65
+        ).fetchone()[0] == 66
         columns = {
             row[1]
             for row in connection.execute(

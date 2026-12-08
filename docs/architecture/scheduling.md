@@ -230,6 +230,11 @@ is held locally so repeat passes do not depend on server state.
 - **One running set:** a partial unique index enforces one active status per user. Starting
   another set **pauses** the running one, and resuming a paused set **pauses** whichever
   set is running. Several sets may be paused; none is abandoned by another starting.
+- **Automatic sibling burying:** after the first grade of a card in the study day, the
+  preset's burying switches hide that note's other active cards of the matching class
+  (new, review, or interday learning) until the next study day. The burial uses the
+  manual-burial path with `reason = auto` and the review log as `source_log_id`, so undo
+  removes exactly the burials that review created and leaves manual burials alone.
 - **Reconciliation on open and resume:** every planned item is checked against current
   state whenever an active set's state is read and when a paused set is resumed (browsing
   history does not mutate a paused set). Missing/soft-deleted, suspended, or buried cards

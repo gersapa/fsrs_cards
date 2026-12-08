@@ -2,7 +2,8 @@
 
 import { mediaUrl } from "./mediaSource";
 
-export const IMAGE_ACCEPT = "image/png,image/jpeg,image/webp";
+export const IMAGE_ACCEPT =
+  "image/png,image/jpeg,image/webp,image/svg+xml";
 export const VIDEO_ACCEPT = "video/mp4";
 export const AUDIO_ACCEPT =
   "audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/aac," +
@@ -11,7 +12,7 @@ export const MEDIA_ACCEPT = [
   IMAGE_ACCEPT,
   VIDEO_ACCEPT,
   AUDIO_ACCEPT,
-  ".png,.jpg,.jpeg,.webp,.mp4,.mp3,.wav,.m4a,.aac,.ogg,.flac",
+  ".png,.jpg,.jpeg,.webp,.svg,.mp4,.mp3,.wav,.m4a,.aac,.ogg,.flac",
 ].join(",");
 
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -22,7 +23,12 @@ export const MAX_MEDIA_BYTES = MAX_IMAGE_BYTES;
 
 export type UploadMediaKind = "image" | "video" | "audio";
 
-const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const IMAGE_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/svg+xml",
+]);
 const VIDEO_TYPES = new Set(["video/mp4"]);
 const AUDIO_TYPES = new Set([
   "audio/mpeg",
@@ -53,6 +59,7 @@ const EXTENSION_TYPES: Record<string, string> = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
   webp: "image/webp",
+  svg: "image/svg+xml",
   mp4: "video/mp4",
   mp3: "audio/mpeg",
   wav: "audio/wav",
@@ -166,7 +173,7 @@ export function mediaRejectionHint(
     return null;
   }
   const parts = [
-    "PNG, JPEG, or WebP images up to 10 MB",
+    "PNG, JPEG, WebP, or SVG images up to 10 MB",
     ...(options.allowVideo === false
       ? []
       : ["MP4 videos up to 250 MB"]),

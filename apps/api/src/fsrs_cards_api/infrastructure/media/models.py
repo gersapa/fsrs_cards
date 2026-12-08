@@ -70,8 +70,8 @@ media_files = Table(
     ),
     CheckConstraint(
         "mime_type IN ('image/png', 'image/jpeg', 'image/webp', "
-        "'video/mp4', 'audio/mpeg', 'audio/wav', 'audio/mp4', "
-        "'audio/aac', 'audio/ogg', 'audio/flac')",
+        "'image/svg+xml', 'video/mp4', 'audio/mpeg', 'audio/wav', "
+        "'audio/mp4', 'audio/aac', 'audio/ogg', 'audio/flac')",
         name="ck_media_files_mime_type",
     ),
 )

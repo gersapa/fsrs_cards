@@ -9,6 +9,8 @@ become ``None`` rather than an error.
 
 from __future__ import annotations
 
+import math
+import re
 from dataclasses import dataclass
 
 from .errors import InvalidMedia, UnsupportedMediaType
@@ -21,7 +23,7 @@ MAX_IMAGE_PIXELS = 50_000_000
 MAX_VIDEO_PIXELS = 100_000_000
 MAX_DURATION_MS = 24 * 60 * 60 * 1000
 
-IMAGE_MIME_TYPES = ("image/png", "image/jpeg", "image/webp")
+IMAGE_MIME_TYPES = ("image/png", "image/jpeg", "image/webp", "image/svg+xml")
 VIDEO_MIME_TYPES = ("video/mp4",)
 AUDIO_MIME_TYPES = (
     "audio/mpeg",
@@ -141,16 +143,111 @@ def probe_media(data: bytes) -> MediaInfo:
         return _parse_mp3(data)
     if _is_adts_frame(data, 0):
         return _parse_adts(data)
+    if _looks_like_svg(data):
+        return _parse_svg(data)
     raise UnsupportedMediaType()
 
 
 # --- Images ---------------------------------------------------------------
+
+_SVG_PREFIX_RE = re.compile(
+    r"^\ufeff?\s*(?:<\?[^>]*\?>\s*)*(?:<!--.*?-->\s*)*"
+    r"(?:<!DOCTYPE[^>]*>\s*)?(?:<!--.*?-->\s*)*<svg\b",
+    re.IGNORECASE | re.DOTALL,
+)
+_SVG_ROOT_RE = re.compile(r"<svg\b[^>]*>", re.IGNORECASE | re.DOTALL)
+_SVG_ATTRIBUTE_RE = re.compile(
+    r"""([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')"""
+)
+_SVG_LENGTH_RE = re.compile(
+    r"^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*(?:px)?\s*$"
+)
+_SVG_VIEWBOX_SPLIT_RE = re.compile(r"[\s,]+")
+# Stored SVGs are rendered only through ``<img>`` and served under a script
+# blocking CSP. Rejecting active markup here keeps imported packages honest.
+_SVG_ACTIVE_RE = re.compile(
+    r"<\s*script\b|\bjavascript\s*:|\bdata:text/(?:html|javascript)"
+    r"|\bdata:application/(?:xhtml\+xml|javascript|ecmascript)",
+    re.IGNORECASE,
+)
 
 
 def _checked_image(mime_type: str, width: int, height: int) -> MediaInfo:
     if width <= 0 or height <= 0 or width * height > MAX_IMAGE_PIXELS:
         raise InvalidMedia()
     return MediaInfo(mime_type=mime_type, width=width, height=height)
+
+
+def _decode_svg(data: bytes) -> str:
+    """Decode SVG markup best-effort; only ASCII metadata is inspected."""
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        try:
+            return data.decode("utf-16")
+        except UnicodeDecodeError as exc:
+            raise InvalidMedia() from exc
+    return data.decode("utf-8-sig", errors="ignore")
+
+
+def _looks_like_svg(data: bytes) -> bool:
+    return _SVG_PREFIX_RE.match(_decode_svg(data[:65536])) is not None
+
+
+def _svg_length(value: str | None) -> float | None:
+    if value is None:
+        return None
+    match = _SVG_LENGTH_RE.match(value)
+    if match is None:
+        return None
+    try:
+        number = float(match.group(1))
+    except ValueError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _svg_viewbox(value: str | None) -> tuple[float, float] | None:
+    if value is None:
+        return None
+    parts = [part for part in _SVG_VIEWBOX_SPLIT_RE.split(value.strip()) if part]
+    if len(parts) != 4:
+        return None
+    try:
+        numbers = [float(part) for part in parts]
+    except ValueError:
+        return None
+    if not all(math.isfinite(number) for number in numbers):
+        return None
+    width, height = numbers[2], numbers[3]
+    if width <= 0 or height <= 0:
+        return None
+    return width, height
+
+
+def _parse_svg(data: bytes) -> MediaInfo:
+    # Anything larger than the image cap is refused by the service; decoding
+    # only that prefix keeps a mislabeled 250 MB upload cheap to reject.
+    text = _decode_svg(data[: MAX_IMAGE_BYTES + 1])
+    if _SVG_ACTIVE_RE.search(text):
+        raise InvalidMedia()
+    match = _SVG_ROOT_RE.search(text[:65536])
+    if match is None:
+        raise InvalidMedia()
+    attributes: dict[str, str] = {}
+    for attribute in _SVG_ATTRIBUTE_RE.finditer(match.group(0)):
+        value = attribute.group(2)
+        if value is None:
+            value = attribute.group(3)
+        attributes[attribute.group(1).lower()] = value or ""
+    viewbox = _svg_viewbox(attributes.get("viewbox"))
+    width = _svg_length(attributes.get("width"))
+    height = _svg_length(attributes.get("height"))
+    if viewbox is not None and (width is None or height is None):
+        width, height = viewbox
+    if width is None or height is None:
+        raise InvalidMedia()
+    width = int(round(width))
+    height = int(round(height))
+    return _checked_image("image/svg+xml", width, height)
 
 
 def _parse_png(data: bytes) -> MediaInfo:

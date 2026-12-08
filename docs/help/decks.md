@@ -90,9 +90,21 @@ random, or added order. Importance stays the primary key, so each preset key ord
 within importance bands. A multi-deck or filtered set keeps the session's normal
 category/importance order. A started session keeps the values resolved when it began.
 
+**Burying** hides the other cards of the same note after the first grade of a study day.
+**Bury new siblings**, **Bury review siblings**, and **Bury interday learning siblings**
+each cover one class; all three are off by default. The graded card is never buried,
+cards from other notes are untouched, and a buried card returns on the next study day.
+Undoing the review that hid the siblings unburies exactly those cards, while a card you
+buried yourself stays buried.
+
 **Learning steps** and **Relearning steps** take durations such as `1m`,
 `10m`, `1h`, or `1d`, separated by spaces or commas (`10m 2h` and `10m, 2h`
 are the same). A blank field means no steps.
+
+**New cards ignore review limit** is on by default: the new and review allowances stay
+independent. Turn it off to cap a deck's new cards at its remaining review slots for the
+day, so the deck introduces no new cards once that review allowance is used up. The cap
+is decided when a session or queue is planned; it never rejects a card already planned.
 
 **Daily Limits** has three scopes. **Preset** edits the shared preset limits and
 is saved by **Save preset**. **This deck** sets persistent overrides for just

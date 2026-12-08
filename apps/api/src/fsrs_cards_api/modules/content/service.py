@@ -6443,6 +6443,100 @@ class ContentService:
             self._bury(uow, user_id, (CardId(card_id),))
             uow.commit()
 
+    def bury_review_siblings(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        log_id: UUID,
+        state_before: State,
+        interday: bool,
+        study_day: StudyDay,
+    ) -> None:
+        """Bury the reviewed card's same-note siblings for the preset class.
+
+        ``NEW`` covers other new cards, ``REVIEW`` covers other review cards,
+        and an interday learning grade covers other learning cards whose step
+        was scheduled on an earlier day. The reviewed card is never buried.
+        """
+        with self._uow() as uow:
+            card = uow.cards.get(user_id, CardId(card_id))
+            if card is None:
+                return
+            options = uow.preset_options.get(user_id, card.preset_id)
+            if options is None:
+                return
+            lookups = uow.card_definitions.list_active_for_card_ids(
+                user_id,
+                (CardId(card_id),),
+            )
+            if not lookups:
+                return
+            note_id = lookups[0].note_id
+            settings = uow.settings.get(user_id)
+            if settings is None:
+                return
+            calendar = settings.calendar
+            sibling_ids = [
+                definition.fsrs_card_id
+                for definition in uow.card_definitions.list_active_for_note(
+                    user_id,
+                    note_id,
+                )
+                if definition.fsrs_card_id != CardId(card_id)
+            ]
+            if not sibling_ids:
+                return
+            siblings = {
+                sibling.id: sibling
+                for sibling in cast(BatchCardRepository, uow.cards).get_many(
+                    user_id, sibling_ids
+                )
+            }
+            targets: list[CardId] = []
+            if state_before is State.NEW and options.bury_new_siblings:
+                targets = [
+                    sibling_id
+                    for sibling_id in sibling_ids
+                    if sibling_id in siblings
+                    and siblings[sibling_id].state is State.NEW
+                ]
+            elif state_before is State.REVIEW and options.bury_review_siblings:
+                targets = [
+                    sibling_id
+                    for sibling_id in sibling_ids
+                    if sibling_id in siblings
+                    and siblings[sibling_id].state is State.REVIEW
+                ]
+            elif (
+                state_before in (State.LEARNING, State.RELEARNING)
+                and interday
+                and options.bury_interday_learning_siblings
+            ):
+                for sibling_id in sibling_ids:
+                    sibling = siblings.get(sibling_id)
+                    if (
+                        sibling is not None
+                        and sibling.state in (State.LEARNING, State.RELEARNING)
+                        and sibling.last_review is not None
+                        and calendar.study_day(sibling.last_review) < study_day
+                    ):
+                        targets.append(sibling_id)
+            if not targets:
+                return
+            now = self._clock.now_utc()
+            until_day = calendar.add_days(study_day, 1).value.isoformat()
+            for sibling_id in targets:
+                uow.burials.bury(
+                    user_id,
+                    sibling_id,
+                    now=now,
+                    until_day=until_day,
+                    reason="auto",
+                    source_log_id=log_id,
+                )
+            uow.commit()
+
     def bury_note(self, user_id: UserId, note_id: UUID) -> None:
         with self._uow() as uow:
             note = uow.notes.get(user_id, note_id)

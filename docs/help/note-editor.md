@@ -170,17 +170,18 @@ initially "text"; it can be edited, moved, resized, and rotated and never create
 Press Enter for a new line, Ctrl/Cmd+Enter or click away to commit, and Escape to cancel.
 **Reset Image Occlusion** asks for confirmation, clears every mask and annotation, and
 returns to the image picker when you are adding a note (an existing note keeps its image);
-it is disabled until an image is loaded. Paste a PNG, JPEG, or WebP anywhere in the editor,
-or drop one on the canvas, to set or replace the image. Each mask or grouped set becomes
+it is disabled until an image is loaded. Paste a PNG, JPEG, WebP, or SVG anywhere in the
+editor, or drop one on the canvas, to set or replace the image. Each mask or grouped set becomes
 one card, and the occlusion and image fields cannot be deleted in Fields…. For
 other types, bold, italic, strikethrough, underline, highlight,
 colour, alignment, bullet/numbered lists, links and images insert Markdown or the safe
 tags; indent/outdent, horizontal rule, ™ and Cloze also work. **Insert media** offers two
 choices: **Choose from media library…** inserts an existing image, video, or audio item
-inline, and **Upload from this device…** adds a new file (an image PNG, JPEG, or WebP up to
-10 MB, an MP4 video up to 250 MB, or supported audio up to 80 MB). Files can also be pasted
-or dropped onto a field. The reference renders an inline image, a video player, or an audio
-player.
+inline, and **Upload from this device…** adds a new file (an image PNG, JPEG, WebP, or SVG
+up to 10 MB, an MP4 video up to 250 MB, or supported audio up to 80 MB). Files can also be
+pasted or dropped onto a field. Pasting a diagram copied from a rendered explanation keeps
+its SVG as an image, so the field stores a normal `![diagram](media:<uuid>)` reference. The
+reference renders an inline image, a video player, or an audio player.
 Math and abbreviation remain unavailable. The `<>` button on a field header toggles the
 raw Markdown source for that field. Field headers collapse with their chevron. A field
 named like a user note or AI note keeps its field block and header tinted with the role

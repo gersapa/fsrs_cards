@@ -41,6 +41,9 @@ date: "2026-10-31"
   filtering, drag-to-tag, global rename/merge/delete) in companion schema 3, and live
   name+tag search. Semantic media search, colored/automatic tags, and media bytes in
   JSON/CSV export remain out of scope (ADR 0123).
+- **Revision:** 2026-12-08 — SVG diagrams copied from a rendered explanation are stored
+  as `image/svg+xml` media and rendered as image references, never as inline field
+  markup (REQ-CONTENT-004, ADR 0240). The companion media schema moves to 7.
 - **Revision:** 2026-11-12 — deleting media moves it to a Recycle Bin instead of removing
   it permanently. Every delete action is gated by an in-panel confirmation, Delete/
   Backspace works on the selected or focused unused image, and the bin supports restore,
@@ -333,10 +336,13 @@ at the tree's Top level; that level is grouping only. When no specific deck is s
 new note goes to the seeded Default deck. Acceptance: with “All decks” selected, creating
 a note stores it in Default.
 
-**REQ-CONTENT-004 — Local media in card fields.** The editor uploads PNG, JPEG, or WebP
-images up to 10 MB, MP4 video up to 250 MB, and MP3, WAV, M4A, AAC, OGG, or FLAC audio up
-to 80 MB from a file picker, clipboard paste, or drop, and inserts a stable `media:<uuid>`
-Markdown reference. The reference renders an image, an inline video player, or an inline
+**REQ-CONTENT-004 — Local media in card fields.** The editor uploads PNG, JPEG, WebP, or
+SVG images up to 10 MB, MP4 video up to 250 MB, and MP3, WAV, M4A, AAC, OGG, or FLAC audio
+up to 80 MB from a file picker, clipboard paste, or drop, and inserts a stable `media:<uuid>`
+Markdown reference. A diagram copied from a rendered explanation arrives as clipboard
+HTML; the editor captures its inline SVG (or `data:` image), stores it as an SVG media
+file, and inserts the same reference. SVG is rendered only as an image and never inlined
+into a field. The reference renders an image, an inline video player, or an inline
 audio player according to the stored type; video and audio never autoplay, and a
 `[text](media:<uuid>)` link opens the same element in the floating viewer. Media is stored
 in the companion media database, deduplicated per user by content hash, and served only to

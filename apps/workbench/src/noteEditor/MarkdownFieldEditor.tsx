@@ -44,6 +44,11 @@ export interface MarkdownFieldEditorProps {
   focusRequest: FieldFocusRequest | null;
   onChange(value: string, cursor?: number): void;
   onFocus(): void;
+  /** Handle clipboard HTML (pasted diagrams); true suppresses the default. */
+  onPasteHtml?(
+    target: { start: number; end: number; snapshot: string },
+    html: string,
+  ): boolean;
   /** Handle plain-text paste; returning true suppresses the default paste. */
   onPasteText?(
     target: { start: number; end: number; snapshot: string },
@@ -91,6 +96,7 @@ export const MarkdownFieldEditor = forwardRef<
     focusRequest,
     onChange,
     onFocus,
+    onPasteHtml,
     onPasteText,
     onPasteFiles,
     onDropFiles,
@@ -107,6 +113,7 @@ export const MarkdownFieldEditor = forwardRef<
   const callbacksRef = useRef({
     onChange,
     onFocus,
+    onPasteHtml,
     onPasteText,
     onPasteFiles,
     onDropFiles,
@@ -116,6 +123,7 @@ export const MarkdownFieldEditor = forwardRef<
   callbacksRef.current = {
     onChange,
     onFocus,
+    onPasteHtml,
     onPasteText,
     onPasteFiles,
     onDropFiles,
@@ -194,6 +202,14 @@ export const MarkdownFieldEditor = forwardRef<
                   return true;
                 }
                 return false;
+              }
+              const html = event.clipboardData?.getData("text/html") ?? "";
+              if (
+                html &&
+                (callbacksRef.current.onPasteHtml?.(target, html) ?? false)
+              ) {
+                event.preventDefault();
+                return true;
               }
               const text = event.clipboardData?.getData("text/plain") ?? "";
               if (!text) {

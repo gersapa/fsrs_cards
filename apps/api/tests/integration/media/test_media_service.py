@@ -28,6 +28,7 @@ from fsrs_cards_api.modules.media.service import MediaService
 from tests.support import (
     JPEG_1X1,
     PNG_1X1,
+    SVG_DIAGRAM,
     WEBP_1X1,
     mp3_cbr,
     mp4_with_video,
@@ -87,6 +88,12 @@ def test_supported_formats_and_rejections(
     assert service.upload(
         user, png_with_dimensions(320, 200), "wide.png"
     ).width == 320
+    diagram = service.upload(user, SVG_DIAGRAM, "diagram.svg")
+    assert (diagram.mime_type, diagram.width, diagram.height) == (
+        "image/svg+xml",
+        320,
+        160,
+    )
 
     video = service.upload(user, mp4_with_video(320, 240, 1000), "clip.mp4")
     assert (video.mime_type, video.width, video.height) == (

@@ -78,27 +78,27 @@ optional password hash. Nothing is shared between profiles at the data level.
   refused by `library_meta.library_id`, and a backup whose library identity cannot be
   proven is not accepted. Copying a profile folder duplicates its library identity and is
   unsupported.
-- **Schema:** profiles add no tables and no migration; the main schema is **64** and the
-  media companion schema is **6**.
+- **Schema:** profiles add no tables and no migration; the main schema is **66** and the
+  media companion schema is **7**.
 
 ## Companion media store
 
 `library.media.sqlite` is owned by the media module and has its own versioned schema
-(`media_meta.schema_version = 6`), created idempotently at startup. Desktop media bytes live
+(`media_meta.schema_version = 7`), created idempotently at startup. Desktop media bytes live
 in a content-addressed blob root, `<library stem>.media/`, not in the database:
 
 | Table / area | Contract notes |
 |---|---|
 | `media_meta` | One row: `schema_version`, the owning main `library_id`, `created_at`. A newer schema or a companion from another library is refused. |
-| `media_files` | `media_id` (UUID PK), `user_id` (no cross-database FK), `sha256`, `mime_type` (the ten canonical types: `image/png`, `image/jpeg`, `image/webp`, `video/mp4`, `audio/mpeg`, `audio/wav`, `audio/mp4`, `audio/aac`, `audio/ogg`, `audio/flac`), `original_name`, `description` (nullable free text), `byte_size`, nullable `width`/`height` (both set for images and video, both NULL for audio), nullable `duration_ms`, nullable `content` BLOB, nullable `storage_name`, `created_at`, nullable `deleted_at`. Dimension and duration checks reject partial/zero values. Unique `(user_id, sha256)` deduplicates identical bytes per user, including a row in the Recycle Bin. Desktop rows have a storage name and NULL content; hosted rows have content and no storage name. `original_name` is a display label; `storage_name` is the immutable blob path. `(user_id, deleted_at)` is indexed. |
+| `media_files` | `media_id` (UUID PK), `user_id` (no cross-database FK), `sha256`, `mime_type` (the eleven canonical types: `image/png`, `image/jpeg`, `image/webp`, `image/svg+xml`, `video/mp4`, `audio/mpeg`, `audio/wav`, `audio/mp4`, `audio/aac`, `audio/ogg`, `audio/flac`), `original_name`, `description` (nullable free text), `byte_size`, nullable `width`/`height` (both set for images and video, both NULL for audio), nullable `duration_ms`, nullable `content` BLOB, nullable `storage_name`, `created_at`, nullable `deleted_at`. Dimension and duration checks reject partial/zero values. Unique `(user_id, sha256)` deduplicates identical bytes per user, including a row in the Recycle Bin. Desktop rows have a storage name and NULL content; hosted rows have content and no storage name. `original_name` is a display label; `storage_name` is the immutable blob path. `(user_id, deleted_at)` is indexed. |
 | `media_tags` | `user_id`, `media_id`, canonical `tag` (`String(64)`), `created_at`; primary key `(user_id, media_id, tag)` plus `(user_id, tag)` and `media_id` indexes. No cross-database FK; purging media removes its rows explicitly. Tags are NFC, whitespace-collapsed, casefolded, and capped at 32 per media. Tags on a recycled row are frozen until restore. |
-| Blob root | Desktop files are `YYYY/MM/YYYYMMDD-<sanitized-name>[-N].<ext>` under the blob root, with `.png`/`.jpg`/`.webp`/`.mp4`/`.mp3`/`.wav`/`.m4a`/`.aac`/`.ogg`/`.flac` chosen from the canonical MIME type. The storage name is authoritative; the SHA-256 is the integrity/dedupe key. `media-index.csv` lists date, original name, storage name, hash, size, dimensions (empty for audio), media id, and deleted state. |
+| Blob root | Desktop files are `YYYY/MM/YYYYMMDD-<sanitized-name>[-N].<ext>` under the blob root, with `.png`/`.jpg`/`.webp`/`.svg`/`.mp4`/`.mp3`/`.wav`/`.m4a`/`.aac`/`.ogg`/`.flac` chosen from the canonical MIME type. The storage name is authoritative; the SHA-256 is the integrity/dedupe key. `media-index.csv` lists date, original name, storage name, hash, size, dimensions (empty for audio), media id, and deleted state. |
 
 A schema-1 companion is migrated before the media engine opens: its BLOBs are written to
 the blob root, the metadata is copied into a current-schema database, and the old file is
-kept as `*.pre-v2*`. Versions 2–4 are rebuilt in place at startup because SQLite cannot
+kept as `*.pre-v2*`. Versions 2–6 are rebuilt in place at startup because SQLite cannot
 relax `NOT NULL` or replace a CHECK constraint: the table is renamed, recreated with
-nullable dimensions, `duration_ms`, and the ten-type MIME check, its rows are copied in one
+nullable dimensions, `duration_ms`, `description`, and the eleven-type MIME check, its rows are copied in one
 transaction, and the indexes and unique key are recreated (ADR 0129). Hosted PostgreSQL
 drops NOT NULL, adds `duration_ms`, and replaces the checks instead. Uploads are atomic;
 purging a row removes a file only when no user still references its hash. Startup validates
@@ -107,7 +107,11 @@ meets a non-empty blob root; the unreferenced-file sweep and `media-index.csv` r
 run in the post-ready maintenance thread (ADR 0120).
 
 The content endpoint reads the blob file (or the hosted BLOB) and serves its canonical
-content type with an ETag, `private` caching, and `nosniff`; metadata queries select only
+content type with an ETag, `private` caching, and `nosniff`; an `image/svg+xml` response
+also carries a restrictive `Content-Security-Policy` (`script-src 'none'`, no external
+loads) so a direct navigation or downloaded copy cannot execute markup. SVG is
+rendered only through `<img>` in the workbench, never inlined into a field (ADR 0240);
+metadata queries select only
 metadata columns. It deliberately serves recycled rows until they are purged so the
 Recycle Bin can render them. `Range`/`206` is not implemented: the workbench plays the whole
 blob from a local object URL. The main DB schema is unchanged by media (currently 48) and
@@ -350,7 +354,7 @@ custom note types are `note_types` rows owned by one profile (ADR 0030).
 | Retrieval index | Desktop: a derived sidecar beside the library, `<library>.assistant-index.sqlite`, with one row per note (`user_id`, `note_id`, `model_id`, `content_hash`, float32 vector, updated time). It is a rebuildable cache, not canonical data, and backups do not include it. Hosted: `retrieval_documents` in the library (migration `0024_retrieval_documents`, PostgreSQL only), user-scoped with a portable `LargeBinary` vector. |
 | Automation tokens | `automation_tokens` (hashed raw token, prefix, name, comma-separated `read`/`propose` scopes, expiry, last-used, revoked), `automation_token_events` (append-only `created`/`call`/`denied`/`revoked` audit with endpoint and detail). Migration `0025_automation_tokens`; the external bridge accepts only these tokens, never API/session or desktop launch tokens. |
 | Preset optimization | `preset_optimizations` (append-only audit: preset versions before/after, review and card counts, duration, old and new 21-parameter vectors, time). Migration `0009_preset_optimization`. |
-| Preset options | `preset_options` (versioned leech threshold/action, timer and auto-advance settings, and the five display-order values). Migration `0010_preset_options_and_suspensions`. |
+| Preset options | `preset_options` (versioned leech threshold/action, timer and auto-advance settings, the five display-order values, the three sibling-burying switches, and the new-cards-ignore-review-limit switch). Migrations `0010_preset_options_and_suspensions`, `0068_burying_options_and_provenance`, and `0069_new_cards_ignore_review_limit`. |
 | Suspension | `card_suspensions` (user + card key, reason `manual`/`leech`, suspended time). Suspended cards are excluded from normal, weighted, and ahead queues. Migration `0010`. |
 | Branch importance | `decks.branch_importance_tenths` (integer tenths 10–99, i.e. 1.0–9.9, default 50; renamed from `priority_weight` by migration `0057_importance_tiers`); used only for single-deck scope ordering as the first-level branch multiplier. Migration `0011_deck_priority_weight` originally added the 0–100 column. |
 
@@ -513,7 +517,7 @@ Migration `0012_card_actions` adds two app-owned tables. Neither modifies the `f
 | Table | Columns | Notes |
 |---|---|---|
 | `card_flags` | `user_id`, `card_id`, `flag`, `updated_at` | Primary key `(user_id, card_id)`; `flag` is 1–7; clearing deletes the row. Cascades with the card. |
-| `card_burials` | `user_id`, `card_id`, `buried_at`, `until_day` | Primary key `(user_id, card_id)`; `until_day` is an ISO study day (`String(10)`). The card is hidden while `until_day` is later than the user's current study day. Cascades with the card. |
+| `card_burials` | `user_id`, `card_id`, `buried_at`, `until_day`, `reason`, `source_log_id` | Primary key `(user_id, card_id)`; `until_day` is an ISO study day (`String(10)`). The card is hidden while `until_day` is later than the user's current study day. `reason` is `manual` or `auto`; automatic rows carry the causing review in `source_log_id`, and deleting that review cascades away exactly its automatic burials. Manual burials have no source and are never replaced by an automatic one. Cascades with the card. Migration `0068_burying_options_and_provenance`. |
 
 Reset and set-due-date write the FSRS card through the card repository with its version as
 the compare-and-set guard; review logs are never rewritten. The note editor's Retention
@@ -933,7 +937,7 @@ when the row still holds the old text, and leaves user-owned copies and
 Each downgrade reverses its changes and restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 64);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 66);
 that constant must be bumped with each schema version. The desktop fast path additionally
 compares `alembic_version.version_num` with `EXPECTED_ALEMBIC_REVISION`, so that constant
 must be bumped with **every** revision, including data-only ones that do not change the
@@ -941,9 +945,9 @@ schema version (ADR 0120).
 
 The media companion is deliberately outside this chain: its schema is created,
 migrated, and version-checked by `infrastructure/media/store.py`
-(`media_meta.schema_version = 6`), so it consumes no Alembic revision. Schema 6 adds
-`media_files.description` (nullable text) with an additive `ALTER TABLE` migration;
-versions 2–4 still rebuild the table.
+(`media_meta.schema_version = 7`), so it consumes no Alembic revision. Schema 7 adds
+`image/svg+xml` to the `media_files` MIME check; schema 6 added
+`media_files.description` (nullable text). Versions 2–6 rebuild the table in place.
 
 ## PostgreSQL portability
 

@@ -173,8 +173,8 @@ async def upload_media(
         UploadFile,
         File(
             description=(
-                "PNG, JPEG, or WebP image; MP4 video; or MP3, WAV, M4A, AAC, "
-                "OGG, or FLAC audio"
+                "PNG, JPEG, WebP, or SVG image; MP4 video; or MP3, WAV, M4A, "
+                "AAC, OGG, or FLAC audio"
             )
         ),
     ],
@@ -417,6 +417,7 @@ def delete_unused_media(
                 "image/png": {},
                 "image/jpeg": {},
                 "image/webp": {},
+                "image/svg+xml": {},
                 "video/mp4": {},
                 "audio/mpeg": {},
                 "audio/wav": {},
@@ -443,6 +444,14 @@ def media_content(
         "Cache-Control": _CACHE_CONTROL,
         "X-Content-Type-Options": "nosniff",
     }
+    if record.mime_type == "image/svg+xml":
+        # SVGs are rendered only through <img>, where scripts never run. The
+        # policy also protects a direct navigation or a downloaded copy.
+        headers["Content-Security-Policy"] = (
+            "default-src 'none'; img-src data:; style-src 'unsafe-inline'; "
+            "font-src data:; script-src 'none'; object-src 'none'; "
+            "frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
+        )
     if if_none_match is not None:
         candidates = {part.strip() for part in if_none_match.split(",")}
         if etag in candidates or "*" in candidates:

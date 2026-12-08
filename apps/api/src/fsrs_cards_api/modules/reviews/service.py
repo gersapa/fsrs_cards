@@ -385,6 +385,7 @@ class ReviewSubmissionService:
             )
         if not _retry:
             self._apply_leech(user_id, command, result)
+            self._apply_sibling_burial(user_id, command, result)
         state = self._sessions.state_after_review(
             user_id,
             session_id,
@@ -470,6 +471,7 @@ class ReviewSubmissionService:
             )
         if not retry:
             self._apply_leech(user_id, command, result)
+            self._apply_sibling_burial(user_id, command, result)
         return ReviewSubmission(result=result, state=None)
 
     def submit_cram(
@@ -799,6 +801,47 @@ class ReviewSubmissionService:
                 uow.commit()
         except Exception:  # noqa: BLE001 - undo just cannot reverse the leech
             logger.exception("Leech action could not be recorded for undo")
+
+    def _apply_sibling_burial(
+        self,
+        user_id: UserId,
+        command: SubmitReviewCommand,
+        result: ReviewResult,
+    ) -> None:
+        """Bury same-note siblings after the first grade of the study day."""
+        log = result.log
+        interday = (
+            log.state_before in (State.LEARNING, State.RELEARNING)
+            and log.elapsed_study_days > 0
+        )
+        if (
+            log.state_before is not State.NEW
+            and log.state_before is not State.REVIEW
+            and not interday
+        ):
+            return
+        try:
+            with self._session_uow() as uow:
+                if cast(
+                    SessionReviewLogRepository,
+                    uow.review_logs,
+                ).has_log_for_card_on_day(
+                    user_id,
+                    CardId(command.card_id),
+                    log.study_day,
+                    exclude_log_id=log.id,
+                ):
+                    return
+            self._content.bury_review_siblings(
+                user_id,
+                command.card_id,
+                log_id=log.id,
+                state_before=log.state_before,
+                interday=interday,
+                study_day=log.study_day,
+            )
+        except Exception:  # noqa: BLE001 - never fail a committed review
+            logger.exception("Sibling burial failed after review")
 
     def _ensure_presentation_linked(
         self,

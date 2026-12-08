@@ -30,6 +30,7 @@ describe("editorMedia", () => {
       file("a.png", "image/png"),
       file("b.jpg", "image/jpeg"),
       file("c.webp", "image/webp"),
+      file("diagram.svg", "image/svg+xml"),
       file("d.gif", "image/gif"),
       file("big.png", "image/png", MAX_MEDIA_BYTES + 1),
       file("empty.png", "image/png", 0),
@@ -38,9 +39,12 @@ describe("editorMedia", () => {
       "a.png",
       "b.jpg",
       "c.webp",
+      "diagram.svg",
     ]);
     expect(rejected).toHaveLength(3);
-    expect(mediaRejectionHint(rejected)).toContain("PNG, JPEG, or WebP");
+    expect(mediaRejectionHint(rejected)).toContain(
+      "PNG, JPEG, WebP, or SVG",
+    );
   });
 
   it("accepts video and audio types with their own size caps", () => {
@@ -67,6 +71,8 @@ describe("editorMedia", () => {
     expect(normalizeMediaMime(file("a.m4a", "audio/x-m4a"))).toBe("audio/mp4");
     expect(normalizeMediaMime(file("a.wav", "audio/x-wav"))).toBe("audio/wav");
     expect(normalizeMediaMime(file("a.flac", ""))).toBe("audio/flac");
+    expect(normalizeMediaMime(file("a.svg", ""))).toBe("image/svg+xml");
+    expect(mediaKindForFile(file("a.svg", "image/svg+xml"))).toBe("image");
     expect(mediaKindForFile(file("a.mp4", ""))).toBe("video");
     expect(mediaKindForFile(file("a.ogg", "application/ogg"))).toBe("audio");
     expect(mediaKindForFile(file("a.txt", "text/plain"))).toBeNull();

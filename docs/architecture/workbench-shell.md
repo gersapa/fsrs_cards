@@ -609,9 +609,12 @@ not a dockview panel: `Workbench` mounts `FastAddDialog` permanently and toggles
   confirmation still apply.
   The editor applies the shortcuts only to Basic and Cloze types; Multiple Choice and
   Image Occlusion keep their own fields.
-- **Images.** The question and answer textareas accept PNG, JPEG, or WebP images pasted
-  from the clipboard or dropped onto the field, up to 10 MB each (ADR 0107). Each file
-  uploads through `POST /v1/media` and inserts `![name](media:<uuid>)` at the captured
+- **Images.** The question and answer textareas accept PNG, JPEG, WebP, and SVG images
+  pasted from the clipboard or dropped onto the field, up to 10 MB each (ADR 0107). When
+  the clipboard carries `text/html` with an inline SVG or a `data:` image instead of a
+  file (a diagram copied from a rendered explanation), the paste bridge normalizes it
+  into an SVG file, strips active markup, and uploads it (ADR 0240). Each file uploads
+  through `POST /v1/media` and inserts `![name](media:<uuid>)` at the captured
   selection; if the field changed during the upload the reference is appended instead,
   and several files are joined with blank lines. A muted “Uploading N image(s)… Save after
   it finishes.” line shows while an upload runs; Save and `Ctrl/Cmd+Enter` do nothing until

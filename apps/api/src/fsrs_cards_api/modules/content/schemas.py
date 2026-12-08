@@ -785,6 +785,7 @@ class PresetOptionsOut(BaseModel):
     bury_new_siblings: bool
     bury_review_siblings: bool
     bury_interday_learning_siblings: bool
+    new_cards_ignore_review_limit: bool
     updated_at: datetime
 
 
@@ -844,6 +845,7 @@ class PresetOptionsUpdateSchema(BaseModel):
     bury_new_siblings: bool | None = None
     bury_review_siblings: bool | None = None
     bury_interday_learning_siblings: bool | None = None
+    new_cards_ignore_review_limit: bool | None = None
 
 
 class PresetOptimizationOut(BaseModel):

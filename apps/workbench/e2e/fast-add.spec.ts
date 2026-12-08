@@ -659,7 +659,7 @@ test("Fast Add reports an unsupported image and inserts nothing", async ({
     },
   ]);
 
-  await expect(dialog.getByText(/PNG, JPEG, or WebP/)).toBeVisible();
+  await expect(dialog.getByText(/PNG, JPEG, WebP, or SVG/)).toBeVisible();
   await expect(question).toHaveValue("Unsupported ");
   await expect(question).not.toHaveValue(/media:/);
 });

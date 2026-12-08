@@ -312,11 +312,26 @@ class SessionService:
             deck_ids=tuple(limits),
         )
         budgets: dict[UUID, _DeckBudget] = {}
-        for deck_id, limit in limits.items():
-            new_used, review_used = used.get(deck_id, (0, 0))
-            budgets[deck_id] = _DeckBudget(
-                new_remaining=max(0, limit.new_per_day - new_used),
-                review_remaining=max(0, limit.reviews_per_day - review_used),
+        preset_options = {
+            preset_id: uow.preset_options.get(user_id, preset_id)
+            for preset_id in presets
+        }
+        for deck in decks:
+            limit = limits.get(deck.id)
+            if limit is None:
+                continue
+            new_used, review_used = used.get(deck.id, (0, 0))
+            new_remaining = max(0, limit.new_per_day - new_used)
+            review_remaining = max(0, limit.reviews_per_day - review_used)
+            options = preset_options.get(deck.preset_id)
+            if options is not None and not options.new_cards_ignore_review_limit:
+                # Anki's unchecked state: new cards share the remaining
+                # review allowance, so a deck never introduces more new cards
+                # than it has review slots left for the day.
+                new_remaining = min(new_remaining, review_remaining)
+            budgets[deck.id] = _DeckBudget(
+                new_remaining=new_remaining,
+                review_remaining=review_remaining,
             )
         return budgets
 

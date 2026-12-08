@@ -12,10 +12,11 @@ Review, Browse hover previews, Quick Search, and the Preview window.
 
 ## Supported files
 
-- **Images:** PNG, JPEG, and WebP up to **10 MB** each.
+- **Images:** PNG, JPEG, WebP, and SVG up to **10 MB** each. Pasting a diagram rendered
+  by a web page (for example ChatGPT) captures the SVG and stores it as an image.
 - **Video:** MP4 up to **250 MB** each.
 - **Audio:** MP3, WAV, M4A, AAC, OGG, and FLAC up to **80 MB** each.
-- GIF, SVG, MOV/WebM/MKV, and other containers are not supported.
+- GIF, MOV/WebM/MKV, and other containers are not supported.
 - The server checks the file's actual signature; renaming a file does not make it valid.
 
 ## Adding media

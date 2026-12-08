@@ -2,18 +2,22 @@
 title: "Delivered Slice Log"
 summary: "Append-only delivery records for work delivered under the workstream policy."
 status: "Active"
-date: "2026-12-07"
+date: "2026-12-08"
 ---
 
 # Delivered Slice Log
 
-- **Status:** 96 delivery records; newest first.
-- **Date:** 2026-12-07
+- **Status:** 100 delivery records; newest first.
+- **Date:** 2026-12-08
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
 
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
+| 2026-12-08 | [SVG diagrams from clipboard HTML](slices/2026-12-08-svg-clipboard-diagrams.md) | Delivered | 0240 | 66 |
+| 2026-12-08 | [Auto sibling burying behavior](slices/2026-12-08-sibling-burying-behavior.md) | Delivered | — | 65 |
+| 2026-12-08 | [New cards ignore review limit](slices/2026-12-08-new-cards-review-limit.md) | Delivered | — | 66 |
+| 2026-12-08 | [Auto sibling burying storage](slices/2026-12-08-burying-storage.md) | Delivered | — | 65 |
 | 2026-12-07 | [Common time zones in Settings](slices/2026-12-07-timezone-selector.md) | Delivered | — | — |
 | 2026-12-07 | [Review presentation survives child panes](slices/2026-12-07-review-presentation-round-trip.md) | Delivered | 0239 | — |
 | 2026-12-07 | [Review history uses each log's preset decay](slices/2026-12-07-review-history-preset-decay.md) | Delivered | — | — |

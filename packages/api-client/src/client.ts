@@ -1046,8 +1046,8 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       ...init,
       headers: {
         Accept:
-          "image/png, image/jpeg, image/webp, video/mp4, audio/mpeg, " +
-          "audio/wav, audio/mp4, audio/aac, audio/ogg, audio/flac",
+          "image/png, image/jpeg, image/webp, image/svg+xml, video/mp4, " +
+          "audio/mpeg, audio/wav, audio/mp4, audio/aac, audio/ogg, audio/flac",
         ...authorization,
         ...(init?.headers ?? {}),
       },

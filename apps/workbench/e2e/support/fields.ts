@@ -68,6 +68,32 @@ export async function expectFieldValue(
   await expect(field).toHaveAttribute("data-field-value", expected);
 }
 
+/** Dispatch an HTML paste, for a CodeMirror field. */
+export async function pasteHtml(
+  field: Locator,
+  html: string,
+  text = "",
+): Promise<void> {
+  await field.click();
+  await field.evaluate(
+    (element, payload) => {
+      const data = new DataTransfer();
+      data.setData("text/html", payload.html);
+      if (payload.text !== "") {
+        data.setData("text/plain", payload.text);
+      }
+      element.dispatchEvent(
+        new ClipboardEvent("paste", {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: data,
+        }),
+      );
+    },
+    { html, text },
+  );
+}
+
 /** Dispatch a plain-text paste, for a textarea or a CodeMirror field. */
 export async function pasteText(
   field: Locator,

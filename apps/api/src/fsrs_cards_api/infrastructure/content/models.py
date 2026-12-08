@@ -917,6 +917,12 @@ preset_options = Table(
         nullable=False,
         server_default="0",
     ),
+    Column(
+        "new_cards_ignore_review_limit",
+        Boolean,
+        nullable=False,
+        server_default="1",
+    ),
     Column("updated_at", UtcDateTime(), nullable=False),
     ForeignKeyConstraint(
         ["user_id", "preset_id"],

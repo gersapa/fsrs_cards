@@ -34,6 +34,7 @@ import {
   type TextInsertionTarget,
 } from "../../media/editorMedia";
 import { useMediaContext } from "../../media/MediaContext";
+import { extractPastedDiagrams } from "../../media/pastedDiagram";
 import { getCapturePreferences } from "../../noteTypes/capturePreferences";
 import { parseCaptureSyntax } from "../../noteTypes/captureSyntax";
 import {
@@ -538,6 +539,21 @@ export function FastAddDialog({
         if (attachMedia(field, event.currentTarget, files)) {
           event.preventDefault();
           return;
+        }
+        const html = event.clipboardData.getData("text/html");
+        if (html) {
+          const pasted = extractPastedDiagrams(html);
+          if (pasted.status !== "none") {
+            if (pasted.files.length > 0) {
+              attachMedia(field, event.currentTarget, pasted.files);
+            } else {
+              setMediaNotice(
+                "That diagram could not be captured; copy it as an image instead.",
+              );
+            }
+            event.preventDefault();
+            return;
+          }
         }
         if (field !== "question") {
           return;

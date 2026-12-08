@@ -60,6 +60,10 @@ function optionDraftFrom(options: PresetOptionsOut) {
     newReviewOrder: options.new_review_order,
     interdayOrder: options.interday_order,
     reviewSortOrder: options.review_sort_order,
+    buryNewSiblings: options.bury_new_siblings,
+    buryReviewSiblings: options.bury_review_siblings,
+    buryInterdayLearningSiblings: options.bury_interday_learning_siblings,
+    newCardsIgnoreReviewLimit: options.new_cards_ignore_review_limit,
   };
 }
 
@@ -418,6 +422,12 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
           new_review_order: optionDraft.newReviewOrder,
           interday_order: optionDraft.interdayOrder,
           review_sort_order: optionDraft.reviewSortOrder,
+          bury_new_siblings: optionDraft.buryNewSiblings,
+          bury_review_siblings: optionDraft.buryReviewSiblings,
+          bury_interday_learning_siblings:
+            optionDraft.buryInterdayLearningSiblings,
+          new_cards_ignore_review_limit:
+            optionDraft.newCardsIgnoreReviewLimit,
         },
       );
       setPresetOptions(nextOptions);
@@ -1011,6 +1021,23 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
             </p>
           ) : null}
           <p className={styles.note}>Graduating and easy intervals are SM-2 only; FSRS controls them.</p>
+          <label className={styles.checkRow}>
+            <input
+              type="checkbox"
+              checked={optionDraft?.newCardsIgnoreReviewLimit ?? true}
+              onChange={(event) =>
+                updateOption("newCardsIgnoreReviewLimit", event.target.checked)
+              }
+            />
+            <span>New cards ignore review limit</span>
+          </label>
+          <p className={styles.note}>
+            On by default. The new and review allowances stay independent. Turn
+            it off to cap a deck&apos;s new cards at its remaining review slots
+            for the day, so a deck introduces no new cards once its review
+            allowance is used up. Today-only, deck, and preset limits all
+            resolve first; the cap applies when a session or queue is planned.
+          </p>
         </section>
 
         <section className={styles.card}>
@@ -1327,13 +1354,40 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
 
         <section className={styles.card}>
           <h2>Burying</h2>
-          {["Bury new siblings", "Bury review siblings", "Bury interday learning siblings"].map((label) => (
-            <label className={styles.checkRow} key={label}>
-              <input type="checkbox" disabled />
+          {(
+            [
+              [
+                "Bury new siblings",
+                "buryNewSiblings",
+                "Hide the other new cards of the same note after its first grade.",
+              ],
+              [
+                "Bury review siblings",
+                "buryReviewSiblings",
+                "Hide the other review cards of the same note after its first grade.",
+              ],
+              [
+                "Bury interday learning siblings",
+                "buryInterdayLearningSiblings",
+                "Hide learning siblings last seen on an earlier study day after its first grade.",
+              ],
+            ] as const
+          ).map(([label, key, help]) => (
+            <label className={styles.checkRow} key={key}>
+              <input
+                type="checkbox"
+                checked={optionDraft?.[key] ?? false}
+                onChange={(event) => updateOption(key, event.target.checked)}
+              />
               <span>{label}</span>
+              <span className={styles.note}>{help}</span>
             </label>
           ))}
-          <p className={styles.note}>Designed for a later wave.</p>
+          <p className={styles.note}>
+            Burying applies only to the first grade of each sibling pair in a
+            study day. Buried cards return the next day, and undoing the review
+            that hid them brings them back immediately.
+          </p>
         </section>
 
         <section className={styles.card}>

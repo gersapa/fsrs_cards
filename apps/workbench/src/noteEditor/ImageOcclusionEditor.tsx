@@ -1331,7 +1331,7 @@ export function ImageOcclusionEditor({
         mediaRejectionHint(rejected, {
           allowVideo: false,
           allowAudio: false,
-        }) ?? "Choose a PNG, JPEG, or WebP image up to 10 MB.",
+        }) ?? "Choose a PNG, JPEG, WebP, or SVG image up to 10 MB.",
       );
       return;
     }
@@ -1967,7 +1967,7 @@ export function ImageOcclusionEditor({
                 }
               }}
             >
-              <p>Choose a PNG, JPEG, or WebP image to start masking.</p>
+              <p>Choose a PNG, JPEG, WebP, or SVG image to start masking.</p>
             </div>
           )}
           {uploading ? <p className={styles.hint}>Uploading image…</p> : null}

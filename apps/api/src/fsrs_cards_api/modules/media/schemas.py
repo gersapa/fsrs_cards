@@ -12,6 +12,7 @@ MediaMimeType = Literal[
     "image/png",
     "image/jpeg",
     "image/webp",
+    "image/svg+xml",
     "video/mp4",
     "audio/mpeg",
     "audio/wav",

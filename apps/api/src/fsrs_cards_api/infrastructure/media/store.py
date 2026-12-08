@@ -37,20 +37,21 @@ from .models import media_files, media_meta, media_metadata
 
 logger = logging.getLogger(__name__)
 
-MEDIA_SCHEMA_VERSION = 6
+MEDIA_SCHEMA_VERSION = 7
 # Version 2 introduced the file-backed blob store; backup format detection must
 # treat it (and later versions) as blob-backed rather than as the legacy v1 BLOB.
 MEDIA_BLOB_SCHEMA_VERSION = 2
 MEDIA_DATABASE_ENV = "MEDIA_DATABASE_URL"
 MIGRATION_MARKER_SUFFIX = ".migrating.json"
 
-_MEDIA_FILES_V5_DDL = """
+_MEDIA_FILES_V7_DDL = """
 CREATE TABLE media_files (
     media_id CHAR(32) NOT NULL,
     user_id CHAR(32) NOT NULL,
     sha256 VARCHAR(64) NOT NULL,
     mime_type VARCHAR(32) NOT NULL,
     original_name VARCHAR(255) NOT NULL,
+    description TEXT,
     byte_size INTEGER NOT NULL,
     width INTEGER,
     height INTEGER,
@@ -70,15 +71,15 @@ CREATE TABLE media_files (
     ),
     CONSTRAINT ck_media_files_ck_media_files_mime_type CHECK (
         mime_type IN (
-            'image/png', 'image/jpeg', 'image/webp', 'video/mp4',
-            'audio/mpeg', 'audio/wav', 'audio/mp4', 'audio/aac',
-            'audio/ogg', 'audio/flac'
+            'image/png', 'image/jpeg', 'image/webp', 'image/svg+xml',
+            'video/mp4', 'audio/mpeg', 'audio/wav', 'audio/mp4',
+            'audio/aac', 'audio/ogg', 'audio/flac'
         )
     )
 )
 """
 
-_MEDIA_FILES_V5_INDEXES = (
+_MEDIA_FILES_V7_INDEXES = (
     "CREATE INDEX ix_media_files_user_id_created_at "
     "ON media_files (user_id, created_at)",
     "CREATE INDEX ix_media_files_storage_name "
@@ -222,7 +223,11 @@ def _sqlite_media_table_sql(engine: Engine) -> str:
 
 def _upgrade_sqlite_media_files(engine: Engine) -> None:
     table_sql = _sqlite_media_table_sql(engine)
-    if "video/mp4" in table_sql and "duration_ms" in table_sql:
+    if (
+        "image/svg+xml" in table_sql
+        and "duration_ms" in table_sql
+        and "description" in table_sql
+    ):
         return
     raw = engine.raw_connection()
     try:
@@ -276,8 +281,8 @@ def _upgrade_postgres_media_files(engine: Engine) -> None:
                 "ALTER TABLE media_files ADD CONSTRAINT "
                 "ck_media_files_ck_media_files_mime_type CHECK "
                 "(mime_type IN ('image/png', 'image/jpeg', 'image/webp', "
-                "'video/mp4', 'audio/mpeg', 'audio/wav', 'audio/mp4', "
-                "'audio/aac', 'audio/ogg', 'audio/flac'))"
+                "'image/svg+xml', 'video/mp4', 'audio/mpeg', 'audio/wav', "
+                "'audio/mp4', 'audio/aac', 'audio/ogg', 'audio/flac'))"
             )
         )
 
@@ -460,7 +465,7 @@ def _media_table_sql(connection: sqlite3.Connection) -> str:
 
 
 def _rebuild_sqlite_media_files(connection: sqlite3.Connection) -> None:
-    """Rewrite ``media_files`` with the version 5 columns and constraints."""
+    """Rewrite ``media_files`` with the current columns and constraints."""
     columns = {
         str(row[1]) for row in connection.execute("PRAGMA table_info(media_files)")
     }
@@ -482,28 +487,33 @@ def _rebuild_sqlite_media_files(connection: sqlite3.Connection) -> None:
     connection.execute("BEGIN IMMEDIATE")
     try:
         table_sql = _media_table_sql(connection)
-        if "video/mp4" in table_sql and "duration_ms" in table_sql:
+        if (
+            "image/svg+xml" in table_sql
+            and "duration_ms" in table_sql
+            and "description" in columns
+        ):
             connection.execute(
                 "UPDATE media_meta SET schema_version = ?",
                 (MEDIA_SCHEMA_VERSION,),
             )
             connection.commit()
             return
+        description = "description" if "description" in columns else "NULL"
         duration = "duration_ms" if "duration_ms" in columns else "NULL"
         deleted = "deleted_at" if "deleted_at" in columns else "NULL"
         content = "content" if "content" in columns else "NULL"
         connection.execute("ALTER TABLE media_files RENAME TO media_files_v4")
-        connection.execute(_MEDIA_FILES_V5_DDL)
+        connection.execute(_MEDIA_FILES_V7_DDL)
         connection.execute(
             "INSERT INTO media_files (media_id, user_id, sha256, mime_type, "
-            "original_name, byte_size, width, height, duration_ms, content, "
-            "storage_name, created_at, deleted_at) "
+            "original_name, description, byte_size, width, height, duration_ms, "
+            "content, storage_name, created_at, deleted_at) "
             "SELECT media_id, user_id, sha256, mime_type, original_name, "
-            f"byte_size, width, height, {duration}, {content}, storage_name, "
-            f"created_at, {deleted} FROM media_files_v4"
+            f"{description}, byte_size, width, height, {duration}, {content}, "
+            f"storage_name, created_at, {deleted} FROM media_files_v4"
         )
         connection.execute("DROP TABLE media_files_v4")
-        for statement in _MEDIA_FILES_V5_INDEXES:
+        for statement in _MEDIA_FILES_V7_INDEXES:
             connection.execute(statement)
         integrity = connection.execute("PRAGMA integrity_check").fetchone()
         if integrity is None or str(integrity[0]).lower() != "ok":
@@ -518,8 +528,10 @@ def _rebuild_sqlite_media_files(connection: sqlite3.Connection) -> None:
         raise
 
 
-def _rebuild_media_files_to_v5(path: Path, library_id: UUID | None) -> None:
-    """Upgrade a version 2-4 companion file in place, atomically."""
+def _rebuild_media_files_to_current(
+    path: Path, library_id: UUID | None
+) -> None:
+    """Upgrade a version 2-6 companion file in place, atomically."""
     meta = _read_companion_meta(path)
     if meta is None:
         return
@@ -798,40 +810,10 @@ def migrate_companion_if_needed(
     if version == 1:
         _migrate_v1(path, blob_store, clock, library_id)
         return
-    if version == 5:
-        _migrate_v5_to_v6(path)
-        return
-    # Versions 2-4 need a table rebuild: SQLite cannot relax NOT NULL or
-    # replace a CHECK constraint in place, and version 5 adds duration_ms and
-    # the video/audio MIME types.
-    _rebuild_media_files_to_v5(path, library_id)
-
-
-def _migrate_v5_to_v6(path: Path) -> None:
-    """Add the media description column; no table rebuild is needed."""
-    connection: sqlite3.Connection | None = None
-    try:
-        connection = sqlite3.connect(str(path), timeout=10)
-        columns = {
-            row[1]
-            for row in connection.execute("PRAGMA table_info(media_files)")
-        }
-        if "description" not in columns:
-            connection.execute(
-                "ALTER TABLE media_files ADD COLUMN description TEXT"
-            )
-        connection.execute(
-            "UPDATE media_meta SET schema_version = ?",
-            (MEDIA_SCHEMA_VERSION,),
-        )
-        connection.commit()
-    except sqlite3.Error as exc:  # pragma: no cover - defensive
-        raise MediaStoreError(
-            f"The media library could not be upgraded: {exc}"
-        ) from exc
-    finally:
-        if connection is not None:
-            connection.close()
+    # Versions 2-6 need a table rebuild: SQLite cannot relax NOT NULL or
+    # replace a CHECK constraint in place, and each later version adds
+    # columns or MIME types.
+    _rebuild_media_files_to_current(path, library_id)
 
 
 def _has_image_files(blob_store: MediaBlobStore) -> bool:
