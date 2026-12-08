@@ -92,8 +92,9 @@ creates a custom copy beside the built-in.
   shared Basic and Cloze types are selected by default. Any type may be marked, but Fast
   Add only offers basic types whose extra fields are optional and cloze types whose
   non-cloze fields are optional (Back Extra stays empty in Fast Add); the
-  dialog says when a marked type cannot be authored there. Cards do not render math yet;
-  the LaTeX values are kept for later. The same multi-answer setting appears below the
+  dialog says when a marked type cannot be authored there. Field text renders math with
+  KaTeX, but this note type's LaTeX header/footer and dvisvgm switch are still stored
+  without being applied. The same multi-answer setting appears below the
   field-option list in the Fields window.
 
 ## Edit fields

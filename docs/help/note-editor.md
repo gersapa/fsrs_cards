@@ -182,10 +182,11 @@ up to 10 MB, an MP4 video up to 250 MB, or supported audio up to 80 MB). Files c
 pasted or dropped onto a field. Pasting a diagram copied from a rendered explanation keeps
 its SVG as an image, so the field stores a normal `![diagram](media:<uuid>)` reference. The
 reference renders an inline image, a video player, or an audio player.
-Math and abbreviation remain unavailable. The `<>` button on a field header toggles the
-raw Markdown source for that field. Field headers collapse with their chevron. A field
-named like a user note or AI note keeps its field block and header tinted with the role
-accent, matching the block the card face shows.
+Math renders from the delimiters described under **Formulas** below; the toolbar has no
+math-insert action, and abbreviation remains unavailable. The `<>` button on a field
+header toggles the raw Markdown source for that field. Field headers collapse with their
+chevron. A field named like a user note or AI note keeps its field block and header
+tinted with the role accent, matching the block the card face shows.
 
 **Link selection to media** turns text into a link to an image, video, or audio file in the
 library, which is handy in an explanation or Back Extra field. Select the words in the
@@ -259,6 +260,17 @@ The field editor renders links as their labels; use its `<>` source toggle to ed
 target. Remote images must use an `https://` URL; uploaded media uses a `media:` reference
 that points at the local media store (see [Media](media.md)). If text should stay literal,
 escape Markdown characters with `\` and write angle brackets as `&lt;` and `&gt;`.
+
+## Formulas
+
+Card faces render LaTeX with KaTeX. Use `\(...\)` for inline math and put `\[...\]` on
+its own block for display math; `$$...$$` also works, displaying when it starts its own
+block. Type or paste the delimiters
+directly — formulas copied from ChatGPT already use them. A display formula must start
+its block, and its closing `\]` must be followed only by spaces or a line ending; a
+mid-line `\[...\]` stays ordinary text. Single dollars are not math, so `$5-$10` remains
+a price. A formula KaTeX cannot parse shows in red in place. The field keeps the raw
+source (use `<>` to edit it), while the preview and Review show the rendered formula.
 
 **Fields…** edits the note type's field list and each field's description, font, size,
 and options. **Cards…** edits the templates that create the note type's card types.

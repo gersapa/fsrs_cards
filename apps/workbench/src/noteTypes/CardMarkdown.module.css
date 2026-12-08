@@ -11,6 +11,25 @@
   display: inline;
 }
 
+/* Math follows the card's text scale and stays inside the text measure. */
+.root :global(.katex) {
+  font-size: 1.05em;
+}
+
+.root :global(.katex-display) {
+  padding: 2px 0;
+  margin: 8px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* A display formula inside a compact choice row stays on the row. */
+.inline :global(.katex-display) {
+  display: inline-block;
+  max-width: 100%;
+  margin: 0;
+}
+
 .root > :first-child {
   margin-top: 0;
 }

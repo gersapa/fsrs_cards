@@ -123,12 +123,13 @@ export async function createCard(
   request: APIRequestContext,
   deckId: string,
   front: string,
+  back = "History answer",
 ): Promise<string> {
   const created = await request.post(`/v1/notes`, {
     data: {
       note_type: "basic",
       deck_id: deckId,
-      fields: { front, back: "History answer" },
+      fields: { front, back },
     },
   });
   expect(created.ok()).toBeTruthy();

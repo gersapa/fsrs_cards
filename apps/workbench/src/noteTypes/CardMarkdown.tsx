@@ -1,3 +1,5 @@
+import "katex/dist/katex.min.css";
+
 import {
   isValidElement,
   memo,
@@ -9,17 +11,22 @@ import {
   type ReactNode,
 } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
+import rehypeKatex from "rehype-katex";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math-extended";
 
 import { createPlatformAdapter } from "../platform";
 import { mediaIdFromUrl } from "../media/mediaSource";
 import { MediaEmbed } from "../media/MediaEmbed";
 import { MediaLinkViewer } from "../media/MediaLinkViewer";
 import {
-  CARD_INLINE_ELEMENTS,
+  CARD_INLINE_ELEMENTS_WITH_MATH,
+  KATEX_OPTIONS,
+} from "./cardMath";
+import {
   cardSanitizeSchema,
   cardUrlTransform,
   isSafeCardLinkUrl,
@@ -189,10 +196,23 @@ export const CardMarkdown = memo(function CardMarkdown({
           .join(" ")}
       >
         <ReactMarkdown
-          remarkPlugins={[remarkGfm, remarkBreaks]}
-          rehypePlugins={[rehypeRaw, [rehypeSanitize, cardSanitizeSchema]]}
+          remarkPlugins={[
+            [
+              remarkMath,
+              { backslashDelimiters: true, singleDollarTextMath: false },
+            ],
+            remarkGfm,
+            remarkBreaks,
+          ]}
+          rehypePlugins={[
+            rehypeRaw,
+            [rehypeSanitize, cardSanitizeSchema],
+            [rehypeKatex, KATEX_OPTIONS],
+          ]}
           urlTransform={cardUrlTransform}
-          allowedElements={inline ? CARD_INLINE_ELEMENTS : undefined}
+          allowedElements={
+            inline ? CARD_INLINE_ELEMENTS_WITH_MATH : undefined
+          }
           unwrapDisallowed={inline || undefined}
           components={components}
         >

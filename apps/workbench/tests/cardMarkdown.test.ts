@@ -142,4 +142,103 @@ describe("CardMarkdown", () => {
     expect(html).toContain("one");
     expect(html).toContain("two");
   });
+
+  it("renders inline TeX delimiters with KaTeX", () => {
+    const html = render(String.raw`NNT is \(1/ARR\) today.`);
+
+    expect(html).toContain('class="katex"');
+    expect(html).not.toContain(String.raw`\(`);
+    expect(html).toContain("today.");
+  });
+
+  it("renders a display TeX block after a text line", () => {
+    const html = render(
+      String.raw`Formula
+\[ \boxed{NNT=\frac{1}{ARR}} \]`,
+    );
+
+    expect(html).toContain("<p>Formula</p>");
+    expect(html).toContain("katex-display");
+    expect(html).toContain("menclose");
+    expect(html).not.toContain(String.raw`\[`);
+    expect(html).not.toContain(String.raw`\]`);
+  });
+
+  it("renders the pasted ChatGPT block as display math", () => {
+    const html = render(String.raw`Formula
+\[ \boxed{NNT=\frac{1}{ARR}} \]
+
+ARR is calculated as:
+
+\[ ARR=CER-EER \]
+
+\[ NNT=\frac{1}{0.08}=12.5\rightarrow\boxed{13} \]`);
+
+    expect(html.match(/katex-display/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(html).toContain("NNT");
+    expect(html).toContain("menclose");
+    expect(html).not.toContain(String.raw`\[`);
+  });
+
+  it("renders dollar math but leaves single-dollar currency as text", () => {
+    const inline = render(String.raw`inline $$x^2$$ and text`);
+    const display = render("$$\nx^2\n$$");
+    const currency = render("costs $5 vs $10 and $5-$10");
+
+    expect(inline).toContain('class="katex"');
+    expect(inline).not.toContain("katex-display");
+    expect(display).toContain("katex-display");
+    expect(currency).not.toContain("katex");
+    expect(currency).toContain("$5");
+    expect(currency).toContain("$10");
+  });
+
+  it("leaves math delimiters alone in code", () => {
+    const html = render("`\\(x\\)`\n\n```\n\\[x\\]\n```");
+
+    expect(html).not.toContain("katex");
+    expect(html).toContain(String.raw`\(x\)`);
+    expect(html).toContain(String.raw`\[x\]`);
+  });
+
+  it("leaves escaped TeX delimiters literal", () => {
+    const html = render(String.raw`\\(x\\)`);
+
+    expect(html).not.toContain("katex");
+    expect(html).toContain(String.raw`\(x\)`);
+  });
+
+  it("does not turn a mid-line display delimiter into math", () => {
+    const html = render(String.raw`value \[x\] follows`);
+
+    expect(html).not.toContain("katex");
+    expect(html).toContain("[x]");
+  });
+
+  it("renders malformed TeX as an in-place error without throwing", () => {
+    const html = render(String.raw`Bad \(\frac{1}{\) math`);
+
+    expect(html).toContain("katex-error");
+    expect(html).toContain("math");
+  });
+
+  it("keeps KaTeX's SVG radical in inline mode", () => {
+    const html = render(String.raw`\(\sqrt{x}\)`, true);
+
+    expect(html).toContain('class="katex"');
+    expect(html).toContain("<svg");
+    expect(html).toContain("<path");
+    expect(html).not.toContain("<p>");
+    expect(html).not.toContain("<pre>");
+  });
+
+  it("still strips raw SVG and MathML before KaTeX", () => {
+    const html = render(
+      String.raw`<math><mi>x</mi></math><svg><path d="M0 0"/></svg>`,
+      true,
+    );
+
+    expect(html).not.toContain("<math");
+    expect(html).not.toContain("<svg");
+  });
 });

@@ -67,7 +67,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 239 accepted records, numbered 0001–0240.
+- [ADR index](decisions/README.md) — 240 accepted records, numbered 0001–0242.
 
 ## Online help
 
@@ -106,6 +106,7 @@ authority.
 - [Auto sibling burying behavior](tasks/slices/2026-12-08-sibling-burying-behavior.md) — The three preset switches now hide same-note siblings after the first grade of a study day, stamp automatic burials with their review, and let undo restore exactly those cards.
 - [New cards ignore review limit](tasks/slices/2026-12-08-new-cards-review-limit.md) — A preset switch now lets a deck cap its new cards at the remaining review slots for the study day, while the default keeps the two allowances independent.
 - [Limits start from top](tasks/slices/2026-12-08-limits-start-from-top.md) — A preset switch makes a subdeck obey every higher-level deck's daily limits, while a selected deck's limits always cap the total gathered from its subdecks.
+- [LaTeX math in card fields](tasks/slices/2026-12-08-latex-math-in-card-fields.md) — Card fields render ChatGPT-style LaTeX with KaTeX; single dollars stay text and the sanitizer still runs before rendering.
 - [Auto sibling burying storage](tasks/slices/2026-12-08-burying-storage.md) — The preset stores the three sibling-burying switches and card_burials records manual vs automatic provenance; nothing hides yet.
 - [Common time zones in Settings](tasks/slices/2026-12-07-timezone-selector.md) — Settings' study calendar now offers common IANA time zones in a grouped select, and a new profile adopts the device time zone at boot while keeping an unrecognized saved zone selectable.
 - [Review presentation survives child panes](tasks/slices/2026-12-07-review-presentation-round-trip.md) — Focus and Theater are remembered per Review pane for the session, so the Notes editor, Browse, or another child pane returns to the same mode.

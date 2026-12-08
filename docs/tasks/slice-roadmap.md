@@ -9,6 +9,15 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
 
+- **2026-12-08 — LaTeX math in card fields (ADR 0242).** Card text now renders ChatGPT-style
+  LaTeX: `\(...\)` inline, `\[...\]` display on its own block, and `$$...$$` through KaTeX
+  in Review, choice rows, previews, templates and occlusion cards. A single `$` never
+  becomes math, so prices stay text. The sanitizer still runs before KaTeX; `trust: false`
+  and expansion/size caps bound formulas, and malformed TeX shows in place. The assistant
+  chat, a toolbar math insert, the note-type LaTeX header/footer, and single-dollar math
+  remain out of scope. Frontend-only: no schema or API change. Record:
+  [2026-12-08-latex-math-in-card-fields](slices/2026-12-08-latex-math-in-card-fields.md).
+
 - **2026-12-08 — Limits start from top (DO-4).** A selected deck's daily limits now cap
   the total gathered from its subdecks, and the new preset switch makes a subdeck study
   obey every higher-level deck's limits (the minimum along the chain). Pools count usage

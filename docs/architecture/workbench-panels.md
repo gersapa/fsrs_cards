@@ -2,13 +2,13 @@
 title: "Workbench Panel Contracts"
 summary: "Panel registration, config, lifecycle, and per-panel contracts in the workbench."
 status: "Active"
-date: "2026-12-05"
+date: "2026-12-08"
 ---
 
 # Workbench Panel Contracts
 
 - **Status:** Panel contracts for the registered workbench panels.
-- **Date:** 2026-12-05
+- **Date:** 2026-12-08
 
 - `shell/panelTypes.ts` holds empty `PanelTypeMap` and `PanelConfigMap` interfaces;
   `PanelType`, `PanelInstance`, `PanelProps`, and `PanelDefinition` are derived from them.
@@ -519,9 +519,10 @@ date: "2026-12-05"
   non-choice fields) — tags, and actions. A three-row toolbar above the fields carries
   Fields…/Cards…/Type settings/Preview plus style, paragraph, and insert groups; bold,
   italic, strikethrough, underline, highlight, colour, alignment, lists, links, images,
-  indent/outdent, rule, ™ and Cloze insert Markdown or the safe tags, while math and
-  abbreviation stay disabled; the per-field `<>` button toggles Markdown source (ADR 0035,
-  ADR 0058, ADR 0126). **Insert media** opens a two-item menu: **Choose from media
+  indent/outdent, rule, ™ and Cloze insert Markdown or the safe tags, while math renders
+  from `\(...\)`/`\[...\]`/`$$...$$` delimiters without a toolbar insert action, and
+  abbreviation stays disabled; the per-field `<>` button toggles Markdown source (ADR 0035,
+  ADR 0058, ADR 0126, ADR 0242). **Insert media** opens a two-item menu: **Choose from media
   library…** shows the shared searchable picker in insert mode (all kinds, with an
   All/Images/Audio/Video filter) and embeds the chosen item as `![name](media:<uuid>)`;
   **Upload from this device…** uploads an image (PNG/JPEG/WebP up to 10 MB), MP4 video up
@@ -676,8 +677,9 @@ date: "2026-12-05"
   adding a card type creates its cards for existing notes and removing one soft-deletes
   them (ADR 0033). Neither edits
   note-type fields or templates; ADR 0004 defers that. Fields are raw Markdown text rendered
-  through `CardMarkdown` (GFM plus a sanitized `u`/`mark`/colour/alignment subset, ADR 0058);
-  the stored value, delimited text and Library JSON keep the markup verbatim. The browser's list columns
+  through `CardMarkdown` (GFM plus a sanitized `u`/`mark`/colour/alignment subset, ADR
+  0058, and KaTeX math from `\(...\)`, `\[...\]` and `$$...$$` after sanitization, ADR
+  0242); the stored value, delimited text and Library JSON keep the markup verbatim. The browser's list columns
   show that raw source, while every card face renders it. Retention and importance apply to all
   cards of the note; retention is a card-level override (`retention_override`) and
   `NoteOut.retention_mixed` reports disagreement. The new-deck input accepts
