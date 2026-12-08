@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import replace
 from datetime import date, datetime
-from typing import Any, cast
+from typing import Any, Literal, cast
 from uuid import UUID, uuid4
 
 from fsrs_core.kernel.enums import State
@@ -2886,6 +2886,11 @@ class SqlPresetOptionsRepository:
             new_review_order=row["new_review_order"],
             interday_order=row["interday_order"],
             review_sort_order=row["review_sort_order"],
+            bury_new_siblings=bool(row["bury_new_siblings"]),
+            bury_review_siblings=bool(row["bury_review_siblings"]),
+            bury_interday_learning_siblings=bool(
+                row["bury_interday_learning_siblings"]
+            ),
             updated_at=row["updated_at"],
         )
 
@@ -2938,6 +2943,11 @@ def _preset_options_values(options: PresetOptions) -> dict[str, Any]:
         "new_review_order": options.new_review_order,
         "interday_order": options.interday_order,
         "review_sort_order": options.review_sort_order,
+        "bury_new_siblings": options.bury_new_siblings,
+        "bury_review_siblings": options.bury_review_siblings,
+        "bury_interday_learning_siblings": (
+            options.bury_interday_learning_siblings
+        ),
         "updated_at": options.updated_at,
     }
 
@@ -3114,7 +3124,20 @@ class SqlCardBurialRepository:
         *,
         now: datetime,
         until_day: str,
+        reason: Literal["manual", "auto"] = "manual",
+        source_log_id: UUID | None = None,
     ) -> None:
+        if reason == "auto":
+            existing = self._session.execute(
+                select(card_burials.c.reason).where(
+                    card_burials.c.user_id == user_id,
+                    card_burials.c.card_id == card_id,
+                )
+            ).scalar_one_or_none()
+            if existing == "manual":
+                # An automatic burial never replaces a manual one; otherwise
+                # undoing the review would remove the user's own burial.
+                return
         self.unbury(user_id, card_id)
         self._session.execute(
             insert(card_burials).values(
@@ -3122,6 +3145,8 @@ class SqlCardBurialRepository:
                 card_id=card_id,
                 buried_at=now,
                 until_day=until_day,
+                reason=reason,
+                source_log_id=source_log_id,
             )
         )
         mark_card_dirty(self._session, user_id, card_id)

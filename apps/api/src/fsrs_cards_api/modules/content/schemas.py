@@ -782,6 +782,9 @@ class PresetOptionsOut(BaseModel):
         "order_added",
         "latest_added",
     ]
+    bury_new_siblings: bool
+    bury_review_siblings: bool
+    bury_interday_learning_siblings: bool
     updated_at: datetime
 
 
@@ -838,6 +841,9 @@ class PresetOptionsUpdateSchema(BaseModel):
         ]
         | None
     ) = None
+    bury_new_siblings: bool | None = None
+    bury_review_siblings: bool | None = None
+    bury_interday_learning_siblings: bool | None = None
 
 
 class PresetOptimizationOut(BaseModel):

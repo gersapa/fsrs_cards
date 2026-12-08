@@ -7871,6 +7871,12 @@ export interface components {
             auto_advance_question_action: "show_answer" | "show_reminder";
             /** Auto Advance Question Seconds */
             auto_advance_question_seconds: number;
+            /** Bury Interday Learning Siblings */
+            bury_interday_learning_siblings: boolean;
+            /** Bury New Siblings */
+            bury_new_siblings: boolean;
+            /** Bury Review Siblings */
+            bury_review_siblings: boolean;
             /**
              * Interday Order
              * @enum {string}
@@ -7932,6 +7938,12 @@ export interface components {
             auto_advance_question_action?: ("show_answer" | "show_reminder") | null;
             /** Auto Advance Question Seconds */
             auto_advance_question_seconds?: number | null;
+            /** Bury Interday Learning Siblings */
+            bury_interday_learning_siblings?: boolean | null;
+            /** Bury New Siblings */
+            bury_new_siblings?: boolean | null;
+            /** Bury Review Siblings */
+            bury_review_siblings?: boolean | null;
             /** Interday Order */
             interday_order?: ("mix" | "before" | "after") | null;
             /** Leech Action */

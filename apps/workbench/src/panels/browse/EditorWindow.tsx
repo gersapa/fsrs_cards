@@ -75,9 +75,18 @@ export function EditorWindow({
   }, [onClose]);
 
   // Opening the window moves focus into it, so Escape and Ctrl/Cmd+W reach
-  // the window's close path (which asks before discarding edits).
+  // the window's close path (which asks before discarding edits). The editor
+  // focuses its first field once it is ready; do not steal it back.
   useEffect(() => {
-    windowRef.current?.focus({ preventScroll: true });
+    const node = windowRef.current;
+    if (node === null) {
+      return;
+    }
+    const active = node.ownerDocument.activeElement;
+    if (active !== null && node.contains(active)) {
+      return;
+    }
+    node.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
@@ -181,6 +190,7 @@ export function EditorWindow({
             onClose={onClose}
             elevatedOverlays
             closeRequestRef={closeRequestRef}
+            focusOnOpen
             onActiveCardChange={onActiveCardChange}
           />
         </div>

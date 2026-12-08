@@ -510,6 +510,9 @@ class PresetOptions:
     new_review_order: NewReviewOrder
     interday_order: NewReviewOrder
     review_sort_order: ReviewSortOrder
+    bury_new_siblings: bool
+    bury_review_siblings: bool
+    bury_interday_learning_siblings: bool
     updated_at: datetime
 
     @classmethod
@@ -532,6 +535,9 @@ class PresetOptions:
             new_review_order="after",
             interday_order="before",
             review_sort_order="due_random",
+            bury_new_siblings=False,
+            bury_review_siblings=False,
+            bury_interday_learning_siblings=False,
             updated_at=now,
         )
 

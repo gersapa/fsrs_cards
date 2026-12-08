@@ -67,7 +67,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 237 accepted records, numbered 0001–0238.
+- [ADR index](decisions/README.md) — 238 accepted records, numbered 0001–0239.
 
 ## Online help
 
@@ -103,6 +103,7 @@ authority.
 ## Slice records
 
 - [Common time zones in Settings](tasks/slices/2026-12-07-timezone-selector.md) — Settings' study calendar now offers common IANA time zones in a grouped select, and a new profile adopts the device time zone at boot while keeping an unrecognized saved zone selectable.
+- [Review presentation survives child panes](tasks/slices/2026-12-07-review-presentation-round-trip.md) — Focus and Theater are remembered per Review pane for the session, so the Notes editor, Browse, or another child pane returns to the same mode.
 - [Review history uses each log's preset decay](tasks/slices/2026-12-07-review-history-preset-decay.md) — Historical retrievability resolves the FSRS decay from the preset version recorded on each review; the stale handoff test path and the Next interval wording are fixed too.
 - [Review history shows desired retention](tasks/slices/2026-12-07-review-history-desired-retention.md) — Every reviewed row shows the desired retention stored on its log, the Next row shows the card's current setting, and Browse's RI heading becomes DR.
 - [Display Order drives the queue](tasks/slices/2026-12-07-display-order-queue.md) — The five deck-preset Display Order values now order a single-deck review queue: gather, sort, placement, interday learning, and review sort.

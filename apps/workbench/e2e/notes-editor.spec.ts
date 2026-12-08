@@ -441,6 +441,35 @@ test("the preview window opens at 80% and scrolls a real-size long card", async 
   ).toBeFocused();
 });
 
+test("Tab moves between field text and skips field header controls", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  const front = notes.getByRole("textbox", { name: /front/i });
+  const back = notes.getByRole("textbox", { name: /back/i });
+
+  await front.click();
+  await page.keyboard.press("Tab");
+  await expect(back).toBeFocused();
+  await page.keyboard.type("answer typed after tab");
+  await expectFieldValue(back, "answer typed after tab");
+
+  await page.keyboard.press("Shift+Tab");
+  await expect(front).toBeFocused();
+
+  // A collapsed field is still reachable: its label becomes the Tab stop.
+  const backToggle = notes.getByRole("button", { name: "Toggle Back field" });
+  await backToggle.click();
+  await front.click();
+  await page.keyboard.press("Tab");
+  await expect(backToggle).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(back).toBeFocused();
+});
+
 test("the editor toolbar previews, collapses fields, and formats text", async ({
   page,
 }) => {

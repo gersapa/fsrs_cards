@@ -74,6 +74,10 @@ layout.
   above both. This relies on Dockview's normal group chain not creating a
   stacking context, which is true for the pinned Dockview version.
 - **No backend, schema, API, scheduler, or layout-version change.**
+- Superseded clause (ADR 0239): the active-pane reset becomes suspend-and-restore. The
+  mode is remembered per Review pane for the session, an inactive pane renders normally,
+  and returning to the pane — including after the Notes editor or another child pane
+  replaced it — restores Focus or Theater.
 
 ## Consequences
 

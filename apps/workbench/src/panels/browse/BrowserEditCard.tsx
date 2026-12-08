@@ -23,6 +23,8 @@ export const BrowserEditCard = memo(function BrowserEditCard({
   browserControls,
   elevatedOverlays = false,
   closeRequestRef,
+  focusOnOpen = false,
+  onFocusOnOpenHandled,
   onActiveCardChange,
 }: {
   noteId: string | null;
@@ -46,6 +48,10 @@ export const BrowserEditCard = memo(function BrowserEditCard({
   elevatedOverlays?: boolean;
   /** Floating host: run the editor's close path from the window chrome. */
   closeRequestRef?: { current: (() => void) | null };
+  /** Explicit open (window or pane): focus the first field once. */
+  focusOnOpen?: boolean;
+  /** Docked pane: clears the one-shot focus request after it is handled. */
+  onFocusOnOpenHandled?: () => void;
   /** Reports the saved card currently previewed to the Browser host. */
   onActiveCardChange?: (cardId: string | null) => void;
 }) {
@@ -63,6 +69,8 @@ export const BrowserEditCard = memo(function BrowserEditCard({
       browserControls={browserControls}
       elevatedOverlays={elevatedOverlays}
       closeRequestRef={closeRequestRef}
+      focusOnOpen={focusOnOpen}
+      onFocusOnOpenHandled={onFocusOnOpenHandled}
       onActiveCardChange={onActiveCardChange}
     />
   );

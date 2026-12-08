@@ -848,6 +848,12 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   const [editorPaneMode, setEditorPaneMode] = useState<"split" | "editor">(
     "split",
   );
+  // One-shot: an explicit "edit" focus request is cleared after the editor
+  // places the caret, so later row selections keep focus in the table.
+  const [editorFocusOnOpen, setEditorFocusOnOpen] = useState(false);
+  const handleEditorFocusOnOpen = useCallback(() => {
+    setEditorFocusOnOpen(false);
+  }, []);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const editorDragRef = useRef<{
     start: number;
@@ -5836,6 +5842,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     setEditorWindowCardId(cardId);
     editorPaneWasOpenRef.current = editorPane.open;
     setEditorWindowOpen(true);
+    setEditorFocusOnOpen(false);
     if (editorPane.open) {
       updateEditorPane({ open: false });
     }
@@ -5862,6 +5869,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
 
   function revealEditor(row: BrowserRowOut | null = activeRow) {
     editorOpenTouchedRef.current = true;
+    setEditorFocusOnOpen(true);
     if (row) {
       setEditorNoteId(row.note_id);
       setEditingNew(false);
@@ -6090,6 +6098,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     );
   }, []);
   const closeEditor = useCallback(() => {
+    setEditorFocusOnOpen(false);
     setEditorOpen(false, { persist: true });
   }, [setEditorOpen]);
   const openEditorWindowRef = useRef(openEditorWindow);
@@ -6147,6 +6156,8 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
             hidePaneToggle
             onClose={closeEditor}
             browserControls={browserControls}
+            focusOnOpen={editorFocusOnOpen}
+            onFocusOnOpenHandled={handleEditorFocusOnOpen}
             onActiveCardChange={handleActiveCardChange}
           />
         </div>

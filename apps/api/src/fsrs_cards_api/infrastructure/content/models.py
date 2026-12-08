@@ -30,8 +30,9 @@ from fsrs_cards_api.infrastructure.database.base import UtcDateTime, metadata
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import (  # noqa: F401
     cards,
     presets,
+    review_logs,
 )
-from fsrs_cards_api.infrastructure.fsrs_adapter.types import StudyDayInt
+from fsrs_cards_api.infrastructure.fsrs_adapter.types import StudyDayInt, UuidBlob
 
 note_types = Table(
     "note_types",
@@ -898,6 +899,24 @@ preset_options = Table(
     Column("new_review_order", String(16), nullable=False),
     Column("interday_order", String(16), nullable=False),
     Column("review_sort_order", String(32), nullable=False),
+    Column(
+        "bury_new_siblings",
+        Boolean,
+        nullable=False,
+        server_default="0",
+    ),
+    Column(
+        "bury_review_siblings",
+        Boolean,
+        nullable=False,
+        server_default="0",
+    ),
+    Column(
+        "bury_interday_learning_siblings",
+        Boolean,
+        nullable=False,
+        server_default="0",
+    ),
     Column("updated_at", UtcDateTime(), nullable=False),
     ForeignKeyConstraint(
         ["user_id", "preset_id"],
@@ -988,11 +1007,31 @@ card_burials = Table(
     Column("card_id", Uuid(as_uuid=True), primary_key=True),
     Column("buried_at", UtcDateTime(), nullable=False),
     Column("until_day", String(10), nullable=False),
+    # ``manual`` rows come from the card/note actions; ``auto`` rows come from
+    # sibling burying and keep the review log that caused them, so undoing that
+    # review deletes exactly its automatic burials.
+    Column("reason", String(16), nullable=False, server_default="manual"),
+    Column("source_log_id", UuidBlob(), nullable=True),
     ForeignKeyConstraint(
         ["user_id", "card_id"],
         ["cards.user_id", "cards.card_id"],
         name="fk_card_burials_user_id_card_id_cards",
         ondelete="CASCADE",
+    ),
+    ForeignKeyConstraint(
+        ["user_id", "source_log_id"],
+        ["review_logs.user_id", "review_logs.log_id"],
+        name="fk_card_burials_user_id_source_log_id_review_logs",
+        ondelete="CASCADE",
+    ),
+    CheckConstraint(
+        "reason IN ('manual', 'auto')",
+        name="ck_card_burials_reason",
+    ),
+    CheckConstraint(
+        "(reason = 'manual' AND source_log_id IS NULL) OR "
+        "(reason = 'auto' AND source_log_id IS NOT NULL)",
+        name="ck_card_burials_source_log",
     ),
 )
 
@@ -1000,6 +1039,12 @@ Index(
     "ix_card_burials_user_id_until_day",
     card_burials.c.user_id,
     card_burials.c.until_day,
+)
+
+Index(
+    "ix_card_burials_user_id_source_log_id",
+    card_burials.c.user_id,
+    card_burials.c.source_log_id,
 )
 
 retention_options = Table(

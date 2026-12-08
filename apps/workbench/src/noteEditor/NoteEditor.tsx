@@ -57,7 +57,11 @@ import {
   previewIndexForSavedCard,
   renderPreview,
 } from "../noteTypes/preview";
-import { firstFocusableField, visibleFieldDefs } from "./fieldVisibility";
+import {
+  adjacentField,
+  firstFocusableField,
+  visibleFieldDefs,
+} from "./fieldVisibility";
 import {
   clearNoteEditorSeed,
   readNoteEditorSeed,
@@ -255,6 +259,15 @@ export interface NoteEditorProps {
   /** Renders for the card browser pane rather than as a dockview panel. */
   embedded?: boolean;
   /**
+   * Host asked for an explicit open (the floating card window or the Browser
+   * editor pane): focus the first field once, even though the editor is
+   * embedded. On a docked Browser pane the host clears this after handling it
+   * so selecting another row does not steal keyboard focus from the table.
+   */
+  focusOnOpen?: boolean;
+  /** Called after a one-shot explicit-open focus was attempted. */
+  onFocusOnOpenHandled?: () => void;
+  /**
    * Where the Front/Back preview sits. The browser's right-hand dock stacks the
    * fields above the preview instead of placing it beside them.
    */
@@ -321,6 +334,8 @@ export function NoteEditor({
   assistantContext = false,
   noteId,
   embedded = false,
+  focusOnOpen = false,
+  onFocusOnOpenHandled,
   previewPosition = "side",
   paneMode: paneModeProp,
   onPaneModeToggle,
@@ -458,6 +473,12 @@ export function NoteEditor({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const fieldHandles = useRef<Record<string, FieldEditorHandle | null>>({});
+  const fieldToggleRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  // Fields focused in this note/type editing session. Tab puts the caret at a
+  // field's end on its first visit and restores the caret on later visits.
+  const visitedFieldsRef = useRef<Record<string, boolean>>({});
+  // One-shot explicit-open focus (floating card window / Browser editor pane).
+  const openFocusConsumedRef = useRef(false);
   const [sourceFields, setSourceFields] = useState<Record<string, boolean>>({});
   const [focusRequest, setFocusRequest] = useState<
     (FieldFocusRequest & { field: string }) | null
@@ -649,12 +670,25 @@ export function NoteEditor({
     [choiceSpec, ioSpec, selectedType],
   );
 
+  // First-visit Tab placement belongs to one note/type editing session.
+  const focusSessionKey = `${selectedNote?.note_id ?? "new"}:${
+    selectedType?.key ?? ""
+  }`;
+  useEffect(() => {
+    visitedFieldsRef.current = {};
+  }, [focusSessionKey]);
+
   // Opening the editor or switching notes puts the caret in the first field
   // the user can type in. Revalidating the same note does not steal focus.
+  // An explicit host open is one-shot and can happen in an embedded editor.
   useEffect(() => {
+    if (!focusOnOpen) {
+      openFocusConsumedRef.current = false;
+    }
+    const openFocusRequested =
+      focusOnOpen && !openFocusConsumedRef.current;
     if (
-      embedded ||
-      !active ||
+      !(openFocusRequested || (!embedded && active)) ||
       !ready ||
       selectedNote === null ||
       selectedType === null ||
@@ -662,7 +696,10 @@ export function NoteEditor({
     ) {
       return;
     }
-    if (autoFocusedNoteRef.current === selectedNote.note_id) {
+    if (
+      !openFocusRequested &&
+      autoFocusedNoteRef.current === selectedNote.note_id
+    ) {
       return;
     }
     const first = firstFocusableField(visibleFields, {
@@ -670,11 +707,16 @@ export function NoteEditor({
       hidden: Boolean(isImageOcclusion && ioMaskEditorVisible),
     });
     if (first === null) {
+      if (openFocusRequested) {
+        openFocusConsumedRef.current = true;
+        onFocusOnOpenHandled?.();
+      }
       return;
     }
     const root = bodyRef.current;
     const doc = root?.ownerDocument;
     if (
+      !openFocusRequested &&
       doc?.activeElement &&
       root?.contains(doc.activeElement) &&
       doc.activeElement !== doc.body
@@ -684,14 +726,20 @@ export function NoteEditor({
     }
     autoFocusedNoteRef.current = selectedNote.note_id;
     requestFieldFocus(first.name, (fields[first.name] ?? "").length);
+    if (openFocusRequested) {
+      openFocusConsumedRef.current = true;
+      onFocusOnOpenHandled?.();
+    }
   }, [
     active,
     busy,
     collapsedFields,
     embedded,
     fields,
+    focusOnOpen,
     ioMaskEditorVisible,
     isImageOcclusion,
+    onFocusOnOpenHandled,
     ready,
     requestFieldFocus,
     selectedNote,
@@ -2163,6 +2211,80 @@ export function NoteEditor({
       root.removeEventListener("keydown", onKeyDown, true);
     };
   }, [busy, ready, redoFieldEdit, undoFieldEdit]);
+
+  // Tab moves between field text editors instead of stepping through the
+  // per-field header controls. CodeMirror's default keymap leaves Tab to the
+  // browser, so this capture handler focuses the adjacent field before native
+  // focus movement. A collapsed field has no editor, so its label/toggle is
+  // the target. At the edges native Tab continues into the surrounding form.
+  useEffect(() => {
+    const root = bodyRef.current;
+    if (!root || !ready) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Tab" ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      ) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      const editor = target?.closest<HTMLElement>(
+        '[data-field-editor="true"]',
+      );
+      const name = editor?.dataset.fieldName;
+      if (!name) {
+        return;
+      }
+      const next = adjacentField(
+        visibleFields,
+        { hidden: Boolean(isImageOcclusion && ioMaskEditorVisible) },
+        name,
+        event.shiftKey ? -1 : 1,
+      );
+      if (next === null) {
+        return;
+      }
+      if (collapsedFields[next.name]) {
+        const toggle = fieldToggleRefs.current[next.name];
+        if (!toggle) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        toggle.focus();
+        return;
+      }
+      const handle = fieldHandles.current[next.name];
+      if (!handle) {
+        return;
+      }
+      const firstVisit = visitedFieldsRef.current[next.name] !== true;
+      const end = (fieldsRef.current[next.name] ?? "").length;
+      event.preventDefault();
+      event.stopPropagation();
+      handle.focus();
+      visitedFieldsRef.current[next.name] = true;
+      if (firstVisit) {
+        handle.setSelection(end);
+      }
+    };
+    root.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      root.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [
+    collapsedFields,
+    isImageOcclusion,
+    ioMaskEditorVisible,
+    ready,
+    visibleFields,
+  ]);
 
   // Anki's Toggle Mask Editor shortcut; bound to this editor's owner document so
   // the floating browser-card window works too.
@@ -4478,6 +4600,9 @@ export function NoteEditor({
               >
                 <div className={styles.fieldHeader}>
                   <button
+                    ref={(node) => {
+                      fieldToggleRefs.current[field.name] = node;
+                    }}
                     className={styles.fieldToggle}
                     type="button"
                     aria-expanded={!collapsedFields[field.name]}
@@ -4498,6 +4623,7 @@ export function NoteEditor({
                     <input
                       className={styles.fieldCorrectRadio}
                       type="radio"
+                      tabIndex={-1}
                       aria-label={
                         isChoice
                           ? `Mark choice ${String.fromCharCode(64 + (number ?? 0))} correct`
@@ -4535,6 +4661,7 @@ export function NoteEditor({
                     <button
                       className={styles.fieldClearButton}
                       type="button"
+                      tabIndex={-1}
                       aria-label={`Clear ${field.name} field`}
                       title="Clear this field"
                       onClick={() => clearField(field.name)}
@@ -4544,6 +4671,7 @@ export function NoteEditor({
                     <button
                       className={styles.fieldSourceButton}
                       type="button"
+                      tabIndex={-1}
                       aria-label={`${field.name} Markdown source`}
                       aria-pressed={Boolean(sourceFields[field.name])}
                       title={
@@ -4585,6 +4713,7 @@ export function NoteEditor({
                         : null
                     }
                     onFocus={() => {
+                      visitedFieldsRef.current[field.name] = true;
                       if (lastFocusedFieldRef.current !== field.name) {
                         fieldHistory.breakRun();
                         lastFocusedFieldRef.current = field.name;

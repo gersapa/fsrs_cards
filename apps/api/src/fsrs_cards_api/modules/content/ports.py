@@ -12,7 +12,7 @@ from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Any, Protocol, Self
+from typing import Any, Literal, Protocol, Self
 from uuid import UUID
 
 from fsrs_core.domain.card import Card
@@ -680,7 +680,11 @@ class CardBurialRepository(Protocol):
         *,
         now: datetime,
         until_day: str,
-    ) -> None: ...
+        reason: Literal["manual", "auto"] = "manual",
+        source_log_id: UUID | None = None,
+    ) -> None:
+        """Create a burial; ``auto`` never replaces an existing burial."""
+        ...
 
     def unbury(self, user_id: UserId, card_id: UUID) -> None: ...
 

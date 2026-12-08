@@ -1876,6 +1876,11 @@ export function Workbench({
         const previous = panelLocationsRef.current.get(move.panel.id);
         const current = move.panel.api.location.type;
         panelLocationsRef.current.set(move.panel.id, current);
+        // Dockview moves the pane's DOM into (or out of) the popout window;
+        // tell it once the move settles so it rebinds document-scoped listeners.
+        window.setTimeout(() => {
+          services.events.emit("pane.moved", { panelId: move.panel.id });
+        }, 0);
         if (previous !== "popout" || current === "popout") {
           return;
         }

@@ -2,6 +2,7 @@ import type { NoteTypeFieldOut } from "@fsrs-cards/api-client";
 import { describe, expect, it } from "vitest";
 
 import {
+  adjacentField,
   firstFocusableField,
   visibleFieldDefs,
 } from "../src/noteEditor/fieldVisibility";
@@ -70,6 +71,36 @@ describe("editor field visibility", () => {
         collapsed: { front: true },
         hidden: false,
       }),
+    ).toBeNull();
+  });
+
+  it("picks the adjacent field in either direction", () => {
+    expect(
+      adjacentField([front, back, answer], { hidden: false }, "front", 1),
+    ).toBe(back);
+    expect(
+      adjacentField([front, back, answer], { hidden: false }, "answer", -1),
+    ).toBe(back);
+  });
+
+  it("stops at the first and last field", () => {
+    expect(
+      adjacentField([front, back], { hidden: false }, "front", -1),
+    ).toBeNull();
+    expect(
+      adjacentField([front, back], { hidden: false }, "back", 1),
+    ).toBeNull();
+  });
+
+  it("has no neighbor while the mask editor hides the field list", () => {
+    expect(
+      adjacentField([front, back], { hidden: true }, "front", 1),
+    ).toBeNull();
+  });
+
+  it("ignores a field name that is not rendered", () => {
+    expect(
+      adjacentField([front, back], { hidden: false }, "missing", 1),
     ).toBeNull();
   });
 });

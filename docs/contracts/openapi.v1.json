@@ -11495,6 +11495,18 @@
             "title": "Auto Advance Question Seconds",
             "type": "number"
           },
+          "bury_interday_learning_siblings": {
+            "title": "Bury Interday Learning Siblings",
+            "type": "boolean"
+          },
+          "bury_new_siblings": {
+            "title": "Bury New Siblings",
+            "type": "boolean"
+          },
+          "bury_review_siblings": {
+            "title": "Bury Review Siblings",
+            "type": "boolean"
+          },
           "interday_order": {
             "enum": [
               "mix",
@@ -11610,6 +11622,9 @@
           "new_review_order",
           "interday_order",
           "review_sort_order",
+          "bury_new_siblings",
+          "bury_review_siblings",
+          "bury_interday_learning_siblings",
           "updated_at"
         ],
         "title": "PresetOptionsOut",
@@ -11672,6 +11687,39 @@
               }
             ],
             "title": "Auto Advance Question Seconds"
+          },
+          "bury_interday_learning_siblings": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bury Interday Learning Siblings"
+          },
+          "bury_new_siblings": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bury New Siblings"
+          },
+          "bury_review_siblings": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bury Review Siblings"
           },
           "interday_order": {
             "anyOf": [

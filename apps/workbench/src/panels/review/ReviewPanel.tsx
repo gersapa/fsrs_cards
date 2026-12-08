@@ -18,6 +18,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -140,6 +141,10 @@ import {
   type ReviewPresentation,
   type ReviewPresentationMode,
 } from "./reviewPresentation";
+import {
+  readReviewPresentationMode,
+  rememberReviewPresentationMode,
+} from "./reviewPresentationSession";
 import { ReviewActionBar } from "./ReviewActionBar";
 import {
   REVIEW_MENU_Z,
@@ -350,8 +355,35 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [presentation, setPresentation] = useState<PresentationOut | null>(null);
   // Presentation is UI-only and never enters the layout. The appearance
   // preferences (scrim transparency and maximum width) are profile-local.
+  // A presentation mode belongs to this Review pane for the session. A child
+  // pane (the Notes editor, Browse, …) replaces Review, so the mode is kept
+  // outside the component and restored before paint when the same pane comes
+  // back. Reading it once through a ref keeps React StrictMode's simulated
+  // effect remount from re-reading a value the mirror effect already cleared.
+  // While the pane is inactive it renders normally (see `surfacePresentation`)
+  // instead of leaving a stranded surface behind.
   const [presentationMode, setPresentationMode] =
     useState<ReviewPresentation>("normal");
+  const rememberedPresentationModeRef = useRef<ReviewPresentation | null>(null);
+  if (rememberedPresentationModeRef.current === null) {
+    rememberedPresentationModeRef.current = readReviewPresentationMode(
+      instance.id,
+    );
+  }
+  useLayoutEffect(() => {
+    setPresentationMode(rememberedPresentationModeRef.current ?? "normal");
+  }, [instance.id]);
+  useLayoutEffect(() => {
+    rememberReviewPresentationMode(instance.id, presentationMode);
+  }, [instance.id, presentationMode]);
+  // The mode is a preference for this pane; only the active pane shows it. An
+  // inactive pane renders normally so it cannot leave a fixed surface or scrim
+  // over another pane, and the mode reapplies when Review is active again.
+  const surfacePresentation: ReviewPresentation =
+    active !== true ? "normal" : presentationMode;
+  // Bumped when the pane moves to or from a detached window; the key effects
+  // depend on it so their listeners rebind to the new owner window.
+  const [documentEpoch, setDocumentEpoch] = useState(0);
   const [theaterPreferences, setTheaterPreferences] = useState(
     getReviewTheaterPreferences,
   );
@@ -951,6 +983,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           }
         },
       ),
+      // A detached pane's keys must bind to the popout window; re-run the
+      // key effects on the window it now lives in.
+      events.on("pane.moved", ({ panelId }) => {
+        if (panelId === instance.id) {
+          setDocumentEpoch((value) => value + 1);
+        }
+      }),
     ];
     return () => offs.forEach((off) => off());
   }, [applyAdHocRequest, clearAdHoc, events, instance.id, load]);
@@ -989,15 +1028,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       summaryOpenRef.current = false;
     }
   }, [instance.id]);
-
-  // A presentation mode belongs to the active pane. If another pane takes
-  // focus, return the Review pane to its normal dock appearance instead of
-  // leaving a stranded fixed surface or scrim behind.
-  useEffect(() => {
-    if (active === false && presentationMode !== "normal") {
-      setPresentationMode("normal");
-    }
-  }, [active, presentationMode]);
 
   // Settings changes reach an open Theater window without reopening it.
   useEffect(
@@ -1619,7 +1649,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     };
     win.addEventListener("keydown", onKeyDown);
     return () => win.removeEventListener("keydown", onKeyDown);
-  }, [active, busy, item, presentationMode, startFromSummary, summaryOpen]);
+  }, [active, busy, documentEpoch, item, presentationMode, startFromSummary, summaryOpen]);
 
   useEffect(() => {
     if (focusEpoch === 0) {
@@ -1680,7 +1710,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     };
     doc.addEventListener("keydown", onKeyDown);
     return () => doc.removeEventListener("keydown", onKeyDown);
-  }, [cardInfo]);
+  }, [cardInfo, documentEpoch]);
 
   // Escape on the question side returns to the pre-flight summary; on the
   // answer side it cancels the repetition back to the question side; after a
@@ -1800,6 +1830,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     active,
     busy,
     cardInfo,
+    documentEpoch,
     deckOptionsOpen,
     presentationMode,
     rescheduleCard,
@@ -2107,6 +2138,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     if (!item || revealed || deckOptionsOpen || summaryOpen || peeking) {
       return;
     }
+    const win = reviewRootRef.current?.ownerDocument.defaultView ?? window;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== " " && event.key !== "Enter") {
         return;
@@ -2131,10 +2163,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }
       setRevealed(true);
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    win.addEventListener("keydown", onKeyDown);
+    return () => win.removeEventListener("keydown", onKeyDown);
   }, [
     deckOptionsOpen,
+    documentEpoch,
     isMultipleChoice,
     item,
     mcFreeRecall,
@@ -2150,6 +2183,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     if (!paused || busy || deckOptionsOpen || summaryOpen || peeking) {
       return;
     }
+    const win = reviewRootRef.current?.ownerDocument.defaultView ?? window;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== " " && event.key !== "Enter") {
         return;
@@ -2168,9 +2202,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       event.preventDefault();
       void resumeFromPauseRef.current();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [busy, deckOptionsOpen, paused, peeking, summaryOpen]);
+    win.addEventListener("keydown", onKeyDown);
+    return () => win.removeEventListener("keydown", onKeyDown);
+  }, [busy, deckOptionsOpen, documentEpoch, paused, peeking, summaryOpen]);
 
   // ArrowLeft/ArrowRight step through cards graded in this run. The resolver
   // keeps typing/media/dialog targets and a configured arrow rating key.
@@ -2255,6 +2289,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     busy,
     cardInfo,
     deckOptionsOpen,
+    documentEpoch,
     presentationMode,
     ratingKeys,
     rescheduleCard,
@@ -2327,6 +2362,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     busy,
     cardInfo,
     deckOptionsOpen,
+    documentEpoch,
     peeking,
     presentationMode,
     rescheduleCard,
@@ -2419,6 +2455,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     cardId,
     cardInfo,
     deckOptionsOpen,
+    documentEpoch,
     presentationMode,
     rescheduleCard,
     summaryOpen,
@@ -2483,7 +2520,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     };
     win.addEventListener("keydown", onKeyDown, true);
     return () => win.removeEventListener("keydown", onKeyDown, true);
-  }, [active, presentationMode, summaryOpen]);
+  }, [active, documentEpoch, presentationMode, summaryOpen]);
 
   // E opens the current note for editing, matching Edit note in the card menu.
   // A rating key configured as E keeps the key on the answer side.
@@ -2492,6 +2529,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     if (!active || summaryOpen) {
       return;
     }
+    // A detached Review pane gets its keys from its own window.
+    const win = reviewRootRef.current?.ownerDocument.defaultView ?? window;
     const onKeyDown = (event: KeyboardEvent) => {
       if (
         event.key.toLowerCase() !== "e" ||
@@ -2551,14 +2590,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       event.preventDefault();
       editNoteShortcutRef.current();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    win.addEventListener("keydown", onKeyDown);
+    return () => win.removeEventListener("keydown", onKeyDown);
   }, [
     actionBusy,
     active,
     busy,
     cardInfo,
     deckOptionsOpen,
+    documentEpoch,
     noteId,
     paused,
     presentationMode,
@@ -2636,7 +2676,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     };
     win.addEventListener("keydown", onKeyDown);
     return () => win.removeEventListener("keydown", onKeyDown);
-  }, [active, paused, presentationMode, ratingKeys, revealed]);
+  }, [active, documentEpoch, paused, presentationMode, ratingKeys, revealed]);
 
   // F, P, and M open the flag palette, Card properties, and Card actions for
   // the card on screen (the past card while comparing). Alt+letter is the
@@ -2838,6 +2878,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     cardInfo,
     deckOptionsOpen,
     deckPickerOpen,
+    documentEpoch,
     flagOpen,
     item,
     newDeckOpen,
@@ -2982,6 +3023,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     return () => win.removeEventListener("keydown", onKeyDown);
   }, [
     active,
+    documentEpoch,
     item,
     orderedOptions,
     peeking,
@@ -2992,9 +3034,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   // While Focus or Theater covers the shell, keep Tab inside the Review pane.
   // Portaled dialogs and the command palette are outside the root and keep
-  // their own focus handling.
+  // their own focus handling. A suspended pane (another pane is active) does
+  // not trap Tab.
   useEffect(() => {
-    if (presentationMode === "normal") {
+    if (surfacePresentation === "normal") {
       return;
     }
     const root = reviewRootRef.current;
@@ -3003,12 +3046,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     }
     const owner = root.ownerDocument;
     const win = owner.defaultView ?? window;
-    // In Theater the Review surface lives inside the floating window; include
-    // its close button and grip in the same Tab cycle.
-    const host =
-      presentationMode === "theater"
-        ? root.closest('[data-floating-window="true"]') ?? root
-        : root;
     const currentFocus = owner.activeElement;
     if (!(currentFocus instanceof Node) || !root.contains(currentFocus)) {
       root.focus({ preventScroll: true });
@@ -3021,6 +3058,16 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       if (!(target instanceof Node)) {
         return;
       }
+      // Resolve the surface here: in Theater it lives inside the floating
+      // window, which includes its close button and grip in the same Tab cycle.
+      const currentRoot = reviewRootRef.current;
+      if (!currentRoot) {
+        return;
+      }
+      const host =
+        surfacePresentation === "theater"
+          ? currentRoot.closest('[data-floating-window="true"]') ?? currentRoot
+          : currentRoot;
       if (
         !host.contains(target) &&
         target !== owner.body &&
@@ -3044,17 +3091,20 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         return;
       }
       const active = owner.activeElement;
-      if (!event.shiftKey && (active === last || active === root)) {
+      if (!event.shiftKey && (active === last || active === currentRoot)) {
         event.preventDefault();
         first.focus();
-      } else if (event.shiftKey && (active === first || active === root)) {
+      } else if (
+        event.shiftKey &&
+        (active === first || active === currentRoot)
+      ) {
         event.preventDefault();
         last.focus();
       }
     };
     win.addEventListener("keydown", onKeyDown);
     return () => win.removeEventListener("keydown", onKeyDown);
-  }, [presentationMode]);
+  }, [documentEpoch, surfacePresentation]);
 
   async function answerWith(optionIds: string[]) {
     if (peekIndexRef.current !== null) {
@@ -3351,6 +3401,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     ) {
       return;
     }
+    const win = reviewRootRef.current?.ownerDocument.defaultView ?? window;
     const keyToRating = new Map<string, number>();
     for (const rating of [1, 2, 3, 4]) {
       const key = ratingKeys[rating];
@@ -3386,9 +3437,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       event.preventDefault();
       void submitRef.current(rating);
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [busy, deckOptionsOpen, item, paused, peeking, ratingKeys, revealed, summaryOpen]);
+    win.addEventListener("keydown", onKeyDown);
+    return () => win.removeEventListener("keydown", onKeyDown);
+  }, [busy, deckOptionsOpen, documentEpoch, item, paused, peeking, ratingKeys, revealed, summaryOpen]);
 
   useEffect(() => {
     if (
@@ -4435,11 +4486,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const presentationButtons = (
     <>
       <button
-        className={`${styles.ghost} ${presentationMode === "focus" ? styles.statsActive : ""}`}
+        className={`${styles.ghost} ${surfacePresentation === "focus" ? styles.statsActive : ""}`}
         type="button"
-        aria-pressed={presentationMode === "focus"}
-        aria-keyshortcuts="F"
-        title="Focus mode (F)"
+        aria-pressed={surfacePresentation === "focus"}
+        aria-keyshortcuts="O"
+        title="Focus mode (O)"
         data-testid="review-focus-mode"
         onClick={() =>
           setPresentationMode((current) => togglePresentation(current, "focus"))
@@ -4448,9 +4499,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         Focus
       </button>
       <button
-        className={`${styles.ghost} ${presentationMode === "theater" ? styles.statsActive : ""}`}
+        className={`${styles.ghost} ${surfacePresentation === "theater" ? styles.statsActive : ""}`}
         type="button"
-        aria-pressed={presentationMode === "theater"}
+        aria-pressed={surfacePresentation === "theater"}
         aria-keyshortcuts="T"
         title="Theater mode (T)"
         data-testid="review-theater-mode"
@@ -4513,7 +4564,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   if (loading) {
     return (
       <ReviewPresentationSurface
-        mode={presentationMode}
+        mode={surfacePresentation}
         preferences={theaterPreferences}
         rootRef={reviewRootRef}
         ariaLabel={instance.title}
@@ -4541,7 +4592,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     if (summaryOpen) {
       return (
         <ReviewPresentationSurface
-          mode={presentationMode}
+          mode={surfacePresentation}
           preferences={theaterPreferences}
           rootRef={reviewRootRef}
           ariaLabel={instance.title}
@@ -4573,7 +4624,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     }
     return (
       <ReviewPresentationSurface
-        mode={presentationMode}
+        mode={surfacePresentation}
         preferences={theaterPreferences}
         rootRef={reviewRootRef}
         ariaLabel={instance.title}
@@ -5111,7 +5162,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   return (
     <ReviewPresentationSurface
-      mode={presentationMode}
+      mode={surfacePresentation}
       preferences={theaterPreferences}
       rootRef={reviewRootRef}
       ariaLabel={instance.title}

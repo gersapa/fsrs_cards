@@ -427,6 +427,11 @@ def _preset_options_out(options: PresetOptions) -> PresetOptionsOut:
         new_review_order=options.new_review_order,
         interday_order=options.interday_order,
         review_sort_order=options.review_sort_order,
+        bury_new_siblings=options.bury_new_siblings,
+        bury_review_siblings=options.bury_review_siblings,
+        bury_interday_learning_siblings=(
+            options.bury_interday_learning_siblings
+        ),
         updated_at=options.updated_at,
     )
 
@@ -1110,6 +1115,11 @@ def update_preset_options(
         new_review_order=payload.new_review_order,
         interday_order=payload.interday_order,
         review_sort_order=payload.review_sort_order,
+        bury_new_siblings=payload.bury_new_siblings,
+        bury_review_siblings=payload.bury_review_siblings,
+        bury_interday_learning_siblings=(
+            payload.bury_interday_learning_siblings
+        ),
     )
     return _preset_options_out(options)
 

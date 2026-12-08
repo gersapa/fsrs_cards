@@ -147,6 +147,8 @@ export const MarkdownFieldEditor = forwardRef<
     const view = new EditorView({
       state: EditorState.create({
         doc: valueRef.current,
+        // A field that has not been focused yet starts typing at its end.
+        selection: { anchor: valueRef.current.length },
         extensions: [
           EditorView.lineWrapping,
           drawSelection(),

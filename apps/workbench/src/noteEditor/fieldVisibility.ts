@@ -35,3 +35,25 @@ export function firstFocusableField(
   }
   return defs.find((field) => !options.collapsed[field.name]) ?? null;
 }
+
+/**
+ * The field next to `currentName` in note-type order. Tab moves between field
+ * text editors; the caller focuses the adjacent field's editor, or its
+ * label/toggle when that field is collapsed. Hidden fields have no mounted
+ * editor at all, and the edges have no neighbor.
+ */
+export function adjacentField(
+  defs: readonly NoteTypeFieldOut[],
+  options: { hidden: boolean },
+  currentName: string,
+  direction: 1 | -1,
+): NoteTypeFieldOut | null {
+  if (options.hidden) {
+    return null;
+  }
+  const at = defs.findIndex((field) => field.name === currentName);
+  if (at < 0) {
+    return null;
+  }
+  return defs[at + direction] ?? null;
+}

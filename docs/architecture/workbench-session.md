@@ -286,11 +286,13 @@ date: "2026-12-07"
   Settings → Appearance → **Review theater** stores backdrop transparency (default 30%) and
   maximum width (default 60%) profile-locally; the open window follows changes. Neither mode
   writes the Dockview layout, card, queue, or session, so exiting restores the same card,
-  answer side, typed text, timer, and session. **F**/**T** toggle them while Review is
+  answer side, typed text, timer, and session. **O**/**T** toggle them while Review is
   active, the command palette offers enter/exit commands, and Escape backs out one step
   (answer → question → summary → leave the mode) while overlays and the graded pause keep
-  Escape first. The mode is bound to the active pane, resets when that pane loses focus, and
-  traps Tab inside the Review surface (including the Theater window's close control) while
+  Escape first. The mode is remembered per Review pane for the session: an inactive pane
+  renders normally, and the mode reapplies when the pane is active again, including after
+  the Notes editor or another child pane replaced it (ADR 0239). It traps Tab inside the
+  Review surface (including the Theater window's close control) only while the pane is
   active.
 - **Review action bar:** one fixed bottom slot holds the primary action in every state —
   **Next card** on the pre-flight summary and after a rating, **Show answer** on the front,
@@ -317,7 +319,7 @@ date: "2026-12-07"
   automation, Data & backups, Profile) that highlights the section in view and jumps to it
   on click, and a scrolling content column of card-style sections. **Keyboard shortcuts**
   lists the active bindings (Show answer, the configured rating keys, Next card, Alt+B for
-  Bury card, E for Edit note, F/T for Focus and Theater, and Escape for the review
+  Bury card, E for Edit note, O/T for Focus and Theater, and Escape for the review
   hierarchy) and groups the card and remaining note, deck/media, and assistant menu actions
   that have no binding yet as "Not assigned" placeholders. Appearance offers 32 palettes in five picker sections: **Essentials**
   (System, Default Dark, Default Light), **Popular dark** (One Dark, Dracula, Catppuccin

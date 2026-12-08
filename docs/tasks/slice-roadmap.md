@@ -9,6 +9,14 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
 
+- **2026-12-07 — Review presentation survives child panes.** Focus and Theater are now
+  remembered per Review pane for the session and restored after the Notes editor, Browse,
+  or another child pane replaces Review; the child itself opens normally. An inactive
+  Review renders normally and reapplies the mode when active again, replacing ADR 0200's
+  reset-on-inactive rule. Session-only; no layout, profile-storage, API, schema, or
+  scheduler change. Record:
+  [2026-12-07-review-presentation-round-trip](slices/2026-12-07-review-presentation-round-trip.md).
+
 - **2026-12-07 — Deck options accuracy cleanup (DO-10).** The optimizer status now
   distinguishes `waiting` from “Optimized recently” and says “Not optimized yet” when no
   status row exists. `Save preset` refuses to start when the preset-options payload has not

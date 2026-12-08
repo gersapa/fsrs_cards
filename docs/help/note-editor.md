@@ -108,7 +108,13 @@ The Notes panel is a create/edit window, not a library list.
   field header starts with a correct-answer radio before the count, ×, and source buttons:
   it is active on `choice_1`…`choice_12` (one group for the single-answer type and
   independent toggles for a multi-answer clone) and disabled on every other field. The
-  radio stores the letter for the field number (`choice_5` = e). A fixed
+  radio stores the letter for the field number (`choice_5` = e). Opening an editor puts
+  the caret at the end of the first field you can type in. **Tab** moves from a field's
+  text to the next field and **Shift+Tab** to the previous; a field visited for the first
+  time takes the caret at its end, and returning to it restores the caret you left there.
+  A collapsed field's label is its stop instead, and the per-field header controls
+  (correct-answer radio, count, ×, `<>`) are skipped. At the first or last field, Tab
+  continues into the surrounding form. A fixed
   Tags bar sits above the bottom actions. When suggested tags are available, a second row
   of `+` chips appears below the Tags input; clicking one appends it, and tags already in
   the input (including saved tags) are hidden. The row is capped at about two lines and

@@ -93,12 +93,13 @@ card, answer side, typed answer, timer, queue, or saved layout.
 Press **O** for Focus and **T** for Theater; press the active key again, the same
 header button, or **Review: Exit focus/theater** in the command palette to
 return. The modes leave no trace in the saved layout and are not restored after
-a reload. Escape backs out one step in a mode: the answer side returns to the
-question side, the question side returns to the summary, and Escape on that
-summary leaves the mode. Clicking the dark area outside a Theater window does
-nothing; use **T**, the header button, the window's close control, or Escape. A
-typed answer field, an open menu or dialog, or a rating key configured as O/T
-keeps its letter.
+a reload. Opening the note editor, Browse, or another pane from Review and
+returning to it keeps the mode; the child pane itself opens normally. Escape
+backs out one step in a mode: the answer side returns to the question side, the
+question side returns to the summary, and Escape on that summary leaves the
+mode. Clicking the dark area outside a Theater window does nothing; use **T**,
+the header button, the window's close control, or Escape. A typed answer field,
+an open menu or dialog, or a rating key configured as O/T keeps its letter.
 
 ## Action bar
 

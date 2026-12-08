@@ -593,6 +593,36 @@ test("E opens the editor while Review is in Theater mode", async ({
   await expect(page.getByTestId("notes-panel")).toBeVisible();
 });
 
+test("a detached Review window keeps its review keys", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Detached keys deck ${stamp}`);
+  const front = `Detached keys card ${stamp}`;
+  await createCard(request, deckId, front);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(front)).toBeVisible();
+  await review.focus();
+
+  const popupPromise = page.waitForEvent("popup");
+  await page
+    .getByRole("button", { name: "Detach pane to a window" })
+    .click();
+  const popup = await popupPromise;
+  const detached = popup.getByTestId("review-panel");
+  await expect(detached.getByText(front)).toBeVisible();
+
+  // The key listeners rebind to the popout document after the move.
+  await detached.focus();
+  await popup.keyboard.press(" ");
+  await expect(detached.getByRole("button", { name: /Good/ })).toBeVisible();
+});
+
 test("closing a detached editor window returns to the review card", async ({
   page,
   request,

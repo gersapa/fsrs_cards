@@ -321,3 +321,81 @@ test("the command palette drives the modes and typing does not", async ({
   await page.keyboard.press("Enter");
   await expect(review).toHaveAttribute("data-review-presentation", "normal");
 });
+
+test("E opens the editor from Focus", async ({ page, request }) => {
+  const { review } = await openReview(page, request);
+  // Enter Focus from the header button, the mouse path a user takes.
+  await review.getByTestId("review-focus-mode").click();
+  await expect(review).toHaveAttribute("data-review-presentation", "focus");
+
+  await page.keyboard.press("e");
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  await notes.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByTestId("review-panel")).toHaveAttribute(
+    "data-review-presentation",
+    "focus",
+  );
+});
+
+test("a child pane returns to the same presentation mode", async ({
+  page,
+  request,
+}) => {
+  const { review } = await openReview(page, request);
+  await review.focus();
+
+  const openEditor = async () => {
+    await review
+      .getByRole("button", { name: "Card actions", exact: true })
+      .click();
+    const menu = page.getByRole("dialog", { name: "Card actions" });
+    await menu.getByRole("tab", { name: "Note", exact: true }).click();
+    await menu.getByRole("button", { name: "Edit note", exact: true }).click();
+    const notes = page.getByTestId("notes-panel");
+    await expect(notes).toBeVisible();
+    return notes;
+  };
+
+  // Focus survives the Notes editor round trip.
+  await page.keyboard.press("o");
+  await expect(review).toHaveAttribute("data-review-presentation", "focus");
+
+  let notes = await openEditor();
+  // The child itself opens in the normal dock; only the return keeps the mode.
+  await expect(page.getByTestId("review-theater-window")).toHaveCount(0);
+  await notes.getByRole("button", { name: "Close", exact: true }).click();
+  const focused = page.getByTestId("review-panel");
+  await expect(focused).toHaveAttribute("data-review-presentation", "focus");
+
+  // Theater survives it too, including the scrim and floating window.
+  await focused.focus();
+  await page.keyboard.press("t");
+  await expect(focused).toHaveAttribute("data-review-presentation", "theater");
+
+  notes = await openEditor();
+  await notes.getByRole("button", { name: "Close", exact: true }).click();
+  const theaterReview = page.getByTestId("review-panel");
+  await expect(theaterReview).toHaveAttribute(
+    "data-review-presentation",
+    "theater",
+  );
+  await expect(page.getByTestId("review-theater-window")).toBeVisible();
+  await expect(page.getByTestId("review-theater-scrim")).toBeVisible();
+
+  await theaterReview.focus();
+  await page.keyboard.press("t");
+  await expect(theaterReview).toHaveAttribute("data-review-presentation", "normal");
+
+  // A non-editor child (Browse) returns the mode through pane history.
+  await page.keyboard.press("o");
+  await expect(theaterReview).toHaveAttribute("data-review-presentation", "focus");
+  await page.keyboard.press("Control+k");
+  const paletteInput = page.getByPlaceholder("Type a command…");
+  await paletteInput.fill("Open Browse panel");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("browse-panel")).toBeVisible();
+  await page.getByRole("button", { name: "Previous pane" }).click();
+  const browsed = page.getByTestId("review-panel");
+  await expect(browsed).toHaveAttribute("data-review-presentation", "focus");
+});

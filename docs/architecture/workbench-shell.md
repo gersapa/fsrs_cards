@@ -139,8 +139,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - `review.repetitionRestartRequested` — the shell asks one Review pane to restart its
   current repetition after the floating Deck Options window closed (`{ panelId }`).
 - `review.presentationRequested` — a command-palette command asks one Review pane to switch
-  to Focus, Theater, or normal (`{ panelId, mode }`). The mode is session-only UI state;
-  it is not written to the layout.
+  to Focus, Theater, or normal (`{ panelId, mode }`). The mode is session-only UI state,
+  remembered per Review pane so it survives a child pane replacing it (ADR 0239); it is
+  not written to the layout.
 - `deck.summaryRequested` — a deck row's **Open deck summary** item asks the shell to
   focus or open the Deck Summary panel for that `deckId`.
 - `transfer.importRequested` — a deck's Import action asks the shell to focus or open
@@ -197,7 +198,9 @@ payloads carry IDs; panels fetch through their services.
 - Saves are debounced 250 ms on layout changes, immediate on discrete actions, flushed on
   `beforeunload`, and never persist an empty layout.
 - Review Focus/Theater presentation is intentionally absent from the schema and is
-  session-only; toggling a mode never writes the layout (ADR 0200). The Theater appearance
+  session-only; toggling a mode never writes the layout (ADR 0200, ADR 0239). The mode is
+  remembered per Review pane in memory so a child pane (Notes editor, Browse, …) that
+  replaces Review returns to it; an inactive pane renders normally. The Theater appearance
   preferences live in profile storage under `fsrs-cards.review.theater.v1`, not here.
 - Storage key: `fsrs-cards.workspace.layout.v1`; blocked storage is swallowed.
 

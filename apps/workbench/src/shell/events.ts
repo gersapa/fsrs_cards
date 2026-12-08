@@ -27,6 +27,9 @@ export interface WorkbenchEventMap {
   // return to the pane shown before it.
   "pane.closeRequested": { panelId: string };
   "pane.openRequested": { type: PanelType };
+  // A pane moved between the grid and a detached window. Panels that bind
+  // document-scoped listeners rebind them to the new owner document.
+  "pane.moved": { panelId: string };
   "palette.openRequested": Record<string, never>;
   "note.edit": { noteId: string };
   // Applied by the Notes pane when Add note targets an already-open editor.
