@@ -138,6 +138,13 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   float this card's Deck Options over that Review pane (`{ deckId, panelId }`).
 - `review.repetitionRestartRequested` — the shell asks one Review pane to restart its
   current repetition after the floating Deck Options window closed (`{ panelId }`).
+- `review.quickFindOpened` — the shell opened Quick Find over a Review pane
+  (`{ panelId }`); that pane freezes its card clock and auto-advance.
+- `review.quickFindClosed` — Quick Find closed (`{ panelId }`); the pane restores its
+  clock and timers without moving the card or the peek index.
+- `review.quickFindGraded` — Quick Find graded and appended a card
+  (`{ panelId, cardId, source, scheduled }`); a sessionless Review queue drops the card
+  when the grade scheduled it.
 - `review.presentationRequested` — a command-palette command asks one Review pane to switch
   to Focus, Theater, or normal (`{ panelId, mode }`). The mode is session-only UI state,
   remembered per Review pane so it survives a child pane replacing it (ADR 0239); it is
@@ -248,6 +255,16 @@ payloads carry IDs; panels fetch through their services.
   right of the workspace splits the active pane vertically (side-by-side) or horizontally
   (stacked), detaches the active group into its own popout window (`public/popout.html`)
   for a second monitor, or closes the active pane. Starting a session focuses Review.
+- Quick Find: Ctrl/Cmd+F opens a modal floating window from any pane and focuses it when
+  already open (ADR 0248). It searches with the Quick Search path, previews a card
+  read-only, and can grade it as a sessionless real review or Cram. It is ignored inside a
+  modal dialog and in Browse, which keeps Ctrl+F for its search box, and it is installed in
+  each popout window. The window is portaled into the active pane's owning document; the
+  opener element is restored on close, falling back to that document's Review pane. The
+  overlay is shell-owned (`shell/quickFind/`) and never imports a panel. A graded card is
+  appended to the target Review pane's trail through `shell/reviewTrailStore.ts`;
+  `review.quickFindOpened`/`Closed` freeze and restore the card clock, and
+  `review.quickFindGraded` removes a scheduled card from a sessionless queue.
 - Decks activity: the sidebar is a Study Mode header, a ChatGPT-style action list, and
   four sections in a vertical resizable accordion. The header shows the active mode
   (`SRS optimized`) with the deck `⋯` menu

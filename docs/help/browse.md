@@ -49,6 +49,11 @@ instead of Ctrl+1–7; mark is **Ctrl+Alt+K**; add/remove tags are **Ctrl+Alt+T*
 keep their usual meaning. Ctrl+W, Ctrl+P/N, Ctrl+D/E/J/K, and other browser-reserved keys
 are left to the browser; use the menu instead.
 
+Browse is the one pane where **Ctrl/Cmd+F** focuses this pane's search box instead of
+opening Quick Find; every other pane uses the chord for Quick Find (ADR 0248). When the
+search box already has focus, Browse leaves the chord to the host, so the browser or
+desktop shell may show its own Find.
+
 ## Search
 
 Type a query in the search box and press Enter (or **Go**). An empty query lists every

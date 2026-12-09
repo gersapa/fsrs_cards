@@ -128,6 +128,7 @@ import {
   freezePeekClock,
   pushHistoryEntry,
   removeHistoryCard,
+  removeHistoryEntry,
   restorePeekClock,
   stepHistoryIndex,
   togglePeekSide,
@@ -137,7 +138,13 @@ import {
   type PeekSide,
   type ReviewHistoryEntry,
 } from "./reviewPeekHistory";
-import { readReviewTrail, writeReviewTrail } from "./reviewTrailStore";
+import {
+  getReviewTrailSnapshot,
+  readReviewTrail,
+  subscribeReviewTrail,
+  writeReviewTrail,
+} from "./reviewTrailStore";
+import { setReviewLiveCard } from "../../shell/reviewLiveCard";
 import {
   readReviewCompletion,
   writeReviewCompletion,
@@ -701,6 +708,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const historyTrailRef = useRef<ReviewHistoryEntry[]>(historyTrail);
   const [peekIndex, setPeekIndex] = useState<number | null>(null);
   const peekIndexRef = useRef<number | null>(null);
+  // Quick Find floats over this pane; its clock and shortcuts wait until it
+  // closes. The clock snapshot is separate from peek's so both can nest.
+  const [quickFindOpen, setQuickFindOpen] = useState(false);
+  const quickFindClockRef = useRef<PeekClockSnapshot | null>(null);
   const [peekSide, setPeekSide] = useState<PeekSide>("back");
   const peekSideRef = useRef<PeekSide>("back");
   const peekClockRef = useRef<PeekClockSnapshot | null>(null);
@@ -762,6 +773,16 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     writeReviewTrail(instance.id, next);
     setHistoryTrail(next);
   }
+
+  // Quick Find appends from the shell. Keeping the pane subscribed means the
+  // new entry is visible to the history arrows without remounting or reloading.
+  useEffect(() => {
+    return subscribeReviewTrail(instance.id, () => {
+      const next = [...getReviewTrailSnapshot(instance.id)];
+      historyTrailRef.current = next;
+      setHistoryTrail(next);
+    });
+  }, [instance.id]);
 
   function commitPeekIndex(next: number | null) {
     peekIndexRef.current = next;
@@ -1201,6 +1222,81 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const streamItem = forcedStreamItem ?? streamFirstItem(stream);
   const mode: "session" | "stream" =
     state?.session.status === "active" ? "session" : "stream";
+
+  // Quick Find freezes this card's clock and auto-advance for the whole time
+  // the overlay is open. The pause is removed on close without moving the
+  // reviewer's place, so the next grade's duration excludes the search.
+  useEffect(() => {
+    const offOpen = events.on("review.quickFindOpened", ({ panelId }) => {
+      if (panelId !== instance.id) {
+        return;
+      }
+      if (quickFindClockRef.current === null) {
+        const snapshot = freezePeekClock({
+          shownAt: shownAtRef.current,
+          frozenMs: frozenMsRef.current,
+          now: Date.now(),
+        });
+        quickFindClockRef.current = snapshot;
+        if (snapshot.wasRunning) {
+          frozenMsRef.current = Math.max(
+            0,
+            snapshot.startedAt - snapshot.shownAt,
+          );
+          setTimerFrozenMs(frozenMsRef.current);
+          setTimerEpoch((value) => value + 1);
+        }
+      }
+      setQuickFindOpen(true);
+    });
+    const offClose = events.on("review.quickFindClosed", ({ panelId }) => {
+      if (panelId !== instance.id) {
+        return;
+      }
+      const snapshot = quickFindClockRef.current;
+      quickFindClockRef.current = null;
+      if (snapshot) {
+        const restored = restorePeekClock(snapshot, {
+          now: Date.now(),
+          stopTimerOnAnswer:
+            presetOptionsRef.current?.stop_timer_on_answer ?? false,
+          revealed: revealedRef.current,
+        });
+        shownAtRef.current = restored.shownAt;
+        frozenMsRef.current = restored.frozenMs;
+        setTimerFrozenMs(restored.frozenMs);
+        setTimerEpoch((value) => value + 1);
+      }
+      setQuickFindOpen(false);
+    });
+    return () => {
+      offOpen();
+      offClose();
+    };
+  }, [events, instance.id]);
+
+  // A scheduled Quick Find grade leaves a sessionless queue exactly as a local
+  // grade does. The session queue is server-owned and stays untouched; Review
+  // reconciles it on its next natural load.
+  useEffect(() => {
+    return events.on(
+      "review.quickFindGraded",
+      ({ panelId, cardId: gradedCardId, scheduled }) => {
+        if (panelId !== instance.id || !scheduled) {
+          return;
+        }
+        const sessionless =
+          mode === "stream" || adHocRef.current?.mode === "cram";
+        if (!sessionless) {
+          return;
+        }
+        setStream((current) =>
+          current ? streamWithoutCard(current, gradedCardId) : current,
+        );
+      },
+    );
+  }, [events, instance.id, mode]);
+
   const deckById = useMemo(
     () => new Map(decks.map((deck) => [deck.deck_id, deck])),
     [decks],
@@ -1266,6 +1362,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     setLastGrade((current) => nextUndo(current, activeId));
   }, [state]);
   const cardId = item?.cardId ?? null;
+  // Quick Find refuses to grade the card already on screen; publish the live
+  // card for the shell without exposing panel state.
+  useEffect(() => {
+    setReviewLiveCard(instance.id, cardId);
+    return () => setReviewLiveCard(instance.id, null);
+  }, [cardId, instance.id]);
   const noteId = item?.content.note_id ?? null;
   const propertiesOverlayOpen =
     propertiesOpen ||
@@ -2156,7 +2258,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       revealed ||
       paused ||
       deckOptionsOpen ||
-      peeking
+      peeking ||
+      quickFindOpen
     ) {
       return;
     }
@@ -2184,13 +2287,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     mcFreeRecall,
     peeking,
     presetOptions,
+    quickFindOpen,
     revealed,
   ]);
 
   // Space or Enter reveals the answer from the question side, matching the
   // Show answer button. Typing targets and focused buttons keep their keys.
   useEffect(() => {
-    if (!item || revealed || deckOptionsOpen || peeking) {
+    if (!item || revealed || deckOptionsOpen || peeking || quickFindOpen) {
       return;
     }
     const win = reviewRootRef.current?.ownerDocument.defaultView ?? window;
@@ -2227,6 +2331,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     item,
     mcFreeRecall,
     peeking,
+    quickFindOpen,
     revealed,
     selectedOptionIds,
   ]);
@@ -2234,7 +2339,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // On the graded card's pause, Space or Enter leaves it for the next card,
   // matching the Next card button. Dialogs, menus, and inputs keep their keys.
   useEffect(() => {
-    if (!paused || busy || deckOptionsOpen || peeking) {
+    if (!paused || busy || deckOptionsOpen || peeking || quickFindOpen) {
       return;
     }
     const win = reviewRootRef.current?.ownerDocument.defaultView ?? window;
@@ -2258,7 +2363,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     };
     win.addEventListener("keydown", onKeyDown);
     return () => win.removeEventListener("keydown", onKeyDown);
-  }, [busy, deckOptionsOpen, documentEpoch, paused, peeking]);
+  }, [busy, deckOptionsOpen, documentEpoch, paused, peeking, quickFindOpen]);
 
   // ArrowLeft/ArrowRight step through cards graded in this run. The resolver
   // keeps typing/media/dialog targets and a configured arrow rating key.
@@ -2270,7 +2375,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       rescheduleCard ||
       propertiesOverlayOpenRef.current ||
       busy ||
-      actionBusy
+      actionBusy ||
+      quickFindOpen
     ) {
       return;
     }
@@ -2344,6 +2450,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     deckOptionsOpen,
     documentEpoch,
     presentationMode,
+    quickFindOpen,
     ratingKeys,
     rescheduleCard,
   ]);
@@ -2359,7 +2466,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       rescheduleCard ||
       propertiesOverlayOpenRef.current ||
       busy ||
-      actionBusy
+      actionBusy ||
+      quickFindOpen
     ) {
       return;
     }
@@ -2416,6 +2524,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     documentEpoch,
     peeking,
     presentationMode,
+    quickFindOpen,
     rescheduleCard,
   ]);
 
@@ -3388,8 +3497,18 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       // A fresh grade needs a fresh idempotency id, never the removed log's.
       streamLogIdRef.current = null;
       setForcedCardId(result.card.card_id);
-      // A grade that was undone never joins the history trail.
-      commitTrail(removeHistoryCard(historyTrailRef.current, target.cardId));
+      // A grade that was undone never joins the history trail. Prefer the exact
+      // log id so an older undo cannot remove a newer Quick Find grade for the
+      // same card; fall back to the newest card entry for older trails.
+      const byLogId = removeHistoryEntry(
+        historyTrailRef.current,
+        target.logId,
+      );
+      commitTrail(
+        byLogId.length === historyTrailRef.current.length
+          ? removeHistoryCard(historyTrailRef.current, target.cardId)
+          : byLogId,
+      );
       // Undoing a grade ends the pause: the restored card is unrated again.
       pendingAdvanceRef.current = null;
       setPendingAdvance(null);
@@ -3446,7 +3565,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       paused ||
       busy ||
       deckOptionsOpen ||
-      peeking
+      peeking ||
+      quickFindOpen
     ) {
       return;
     }
@@ -3488,7 +3608,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     };
     win.addEventListener("keydown", onKeyDown);
     return () => win.removeEventListener("keydown", onKeyDown);
-  }, [busy, deckOptionsOpen, documentEpoch, item, paused, peeking, ratingKeys, revealed]);
+  }, [busy, deckOptionsOpen, documentEpoch, item, paused, peeking, quickFindOpen, ratingKeys, revealed]);
 
   useEffect(() => {
     if (
@@ -3497,7 +3617,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       !revealed ||
       paused ||
       deckOptionsOpen ||
-      peeking
+      peeking ||
+      quickFindOpen
     ) {
       return;
     }
@@ -3516,7 +3637,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }
     }, seconds * 1000);
     return () => window.clearTimeout(handle);
-  }, [deckOptionsOpen, item, paused, peeking, presetOptions, revealed]);
+  }, [deckOptionsOpen, item, paused, peeking, presetOptions, quickFindOpen, revealed]);
 
   async function skip() {
     if (peekIndexRef.current !== null) {

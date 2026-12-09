@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0247."
+summary: "Index of every architecture decision record, numbered 0001–0248."
 status: "Active"
 date: "2026-12-09"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 246 accepted records, numbered 0001–0247; this page indexes every ADR.
+- **Status:** 247 accepted records, numbered 0001–0248; this page indexes every ADR.
 - **Date:** 2026-12-09
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -264,6 +264,7 @@ authority for its decision, status, and supersession history.
 | 0245 | [Review inline image zoom](0245-review-inline-image-zoom.md) |
 | 0246 | [Review back-image sizing and surface-sized viewer](0246-review-back-image-sizing.md) |
 | 0247 | [App default card stylesheet](0247-app-default-card-stylesheet.md) |
+| 0248 | [Quick Find during Review](0248-quick-find.md) |
 
 ## Adding a decision
 

@@ -771,3 +771,40 @@ test("clicking Save keeps Ctrl+W working and returns to Review", async ({
     page.getByTestId("review-panel").getByText(front),
   ).toBeVisible();
 });
+
+test("Ctrl+F opens Quick Find over Review and Escape returns to the card", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Quick Find shortcut deck ${stamp}`);
+  const firstFront = `Quick Find shortcut A ${stamp}`;
+  const secondFront = `Quick Find shortcut B ${stamp}`;
+  await createCard(request, deckId, firstFront);
+  await createCard(request, deckId, secondFront);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect
+    .poll(
+      async () =>
+        (await review.getByText(firstFront).count()) +
+        (await review.getByText(secondFront).count()),
+    )
+    .toBe(1);
+  const shownFirst = (await review.getByText(firstFront).count()) === 1;
+  const live = shownFirst ? firstFront : secondFront;
+  const target = shownFirst ? secondFront : firstFront;
+
+  await page.keyboard.press("Control+f");
+  const window = page.getByTestId("quick-find-window");
+  await expect(window).toBeVisible();
+  await window.getByLabel("Find cards", { exact: true }).fill(target);
+  await expect(window.getByTestId("quick-find-preview")).toContainText(target);
+
+  await page.keyboard.press("Escape");
+  await expect(window).toHaveCount(0);
+  await expect(review.getByText(live)).toBeVisible();
+});

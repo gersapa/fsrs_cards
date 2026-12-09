@@ -9,22 +9,25 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
 
+- **2026-12-09 — Quick Find during Review (ADR 0248).** Ctrl/Cmd+F opens a shell-owned
+  modal window that searches and previews cards and grades one in isolation (a real
+  sessionless review when Standard serves it, else Cram with a daily-limit fallback). It
+  freezes the card clock and auto-advance and appends graded cards to the Review trail;
+  Browse keeps Ctrl+F. Frontend-only. [Record](slices/2026-12-09-quick-find.md).
+
 - **2026-12-08 — Review back-image sizing and surface-sized viewer (ADR 0246).**
-  Back-side SVGs fill the answer column up to the measured card height, back-side images
-  gain the hover cue and single click, and the viewer matches the Standard/Focus/Theater
-  surface and re-fits on a mode change; raster, occlusion, remote, linked, and inline
-  behavior is unchanged. Frontend-only. Record:
-  [2026-12-08-review-image-sizing-surface-viewer](slices/2026-12-08-review-image-sizing-surface-viewer.md).
+  Back-side SVGs fill the answer column to the measured height; images gain the hover
+  cue and click; the viewer matches the Review surface and re-fits on a mode change.
+  [Record](slices/2026-12-08-review-image-sizing-surface-viewer.md).
 
 - **2026-12-08 — Inline image zoom in Review (ADR 0245).** Double-clicking an inline
-  library image opens the floating viewer at natural size, capped at 90% of the app window
-  and floored at 320×240; raw image-occlusion images stay excluded. Frontend-only. Record:
-  [2026-12-08-review-inline-image-zoom](slices/2026-12-08-review-inline-image-zoom.md).
+  library image opens the viewer at natural size, capped at 90% of the window and floored
+  at 320×240; raw occlusion images are excluded.
+  [Record](slices/2026-12-08-review-inline-image-zoom.md).
 
 - **2026-12-08 — Auto Advance reminder polish (DO-9).** Show Reminder displays a reminder
-  and waits instead of revealing or rating; a multiple-choice recognition card never
-  reveals on a timer. The decisions moved to `panels/review/autoAdvance.ts` with tests.
-  Frontend-only. Record: [2026-12-08-auto-advance-reminder](slices/2026-12-08-auto-advance-reminder.md).
+  and waits instead of revealing or rating; a recognition card never reveals on a timer.
+  [Record](slices/2026-12-08-auto-advance-reminder.md).
 
 - **2026-12-08 — Ctrl/Cmd+L starts or resumes repetitions (ADR 0244).** A global chord
   focuses a card already on screen, resumes an active session without pausing it, and

@@ -57,8 +57,9 @@ first card; the Overview shows the set's counts, workload, and current session.
   **Ctrl/Cmd + +**, **Ctrl/Cmd + -**, or **Ctrl/Cmd + wheel** scales the card text
   (25%–400%); **Ctrl/Cmd + 0** resets it. The starting size is also in
   **Settings → Appearance → Card text size** and is remembered per profile. A note
-  type with no CSS starts left aligned, and the question and answer first lines
-  share the card origin; the template's own CSS can override that.
+  type with no CSS uses the app default stylesheet (ADR 0247) and starts left aligned, and
+  the question and answer first lines share the card origin; the template's own CSS is
+  applied after the default and can override that.
 - **Typed-answer** cards show an input and compare what you type.
 - **Multiple Choice** cards show the options; choose them and select **Show
   answer**.
@@ -187,6 +188,28 @@ this run, holds the newest 50 cards, and clears when the review scope, ad-hoc mo
 cram round, or session changes. Undoing a grade removes that card from the trail.
 Opening the Notes editor from Review and closing it returns to the same card with the
 trail intact.
+
+## Quick Find
+
+**Ctrl/Cmd+F** opens Quick Find over any pane (ADR 0248). Search by keyword or meaning,
+preview a card on the right with **Front** / **Back**, and choose **Grade this card** to
+rate it without leaving the repetition. The current card's timer and auto-advance pause
+while the window is open, and closing it returns you to the same card with the search time
+removed from the timer.
+
+A grade is a real sessionless review when no set is active and the card is due in Standard;
+otherwise it is Cram practice, where the first grade of a card each study day changes the
+schedule and later grades do not. The badge above the ratings says which applies. If the
+daily limit refuses a real review, Quick Find records the grade as Cram instead and says
+so. Recognition multiple-choice cards pick their shuffled answer through the normal served
+presentation; typed-answer entry is not part of Quick Find yet.
+
+The card already on screen in Review cannot be graded from Quick Find, and neither can a
+card with no review-ready item or a session with no open Review pane; the window explains
+which case applies. A graded card joins this run's past-card trail, so **Left** can revisit
+it. Browse keeps Ctrl+F for its own search box, and an open dialog keeps the chord too.
+If Review's trail resets while Quick Find is open, the next grade starts a new trail and a
+small notice says so.
 
 ## Review history
 

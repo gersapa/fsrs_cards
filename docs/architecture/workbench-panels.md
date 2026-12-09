@@ -23,6 +23,10 @@ date: "2026-12-08"
   `tests/registry.test.ts` checks every panel directory has exactly one definition, every
   definition has a matching type, and the layout schema covers the same types.
   `tests/panelImports.test.ts` enforces the import boundary.
+- Shared pure review/search modules live in `src/shell/` (`reviewCard`, `typedAnswer`,
+  `reviewPeek`, `reviewTrailStore`, `quickSearch/`, and `quickFind/`); the old panel paths
+  are re-export shims. This lets the shell-owned Quick Find overlay reuse the card shape,
+  trail, and search path without importing a panel (ADR 0248).
 - Adding a panel touches its own directory and `layout/schema.ts`; it does not edit a
   central type union or registry list.
 - `createPanelInstance` returns a typed instance with a stable ID; the workspace focuses an
@@ -663,8 +667,11 @@ date: "2026-12-08"
   two halves are headed **Template** and **Preview**. The Template half has a
   three-line options menu and the preview swap at the left of its tab strip, Front / Back /
   Styling tabs, and a field box plus a small insert (+) button at its right; the Styling tab
-  edits the selected card type's own CSS (stored as `render.css`, ADR 0040), applied to the
-  preview and to the Review card with every selector scoped under the card. The Preview
+  shows the app default stylesheet read-only (ADR 0247), applied to every card surface
+  before the selected card type's own CSS (stored as `render.css`, ADR 0040). **Customize**
+  copies the default into the editable CSS and **Reset CSS** clears it back to the default;
+  template CSS is applied after the default and wins equal-specificity ties. Every selector
+  is scoped under the card in the preview and in Review. The Preview
   half has Front / Back tabs and a ⋯ preview-options menu at its right. The bottom row
   holds the Card type selector, Generate box, and Yes/No Type-the-answer toggle on the
   left, with Save and Cancel on the right. The three-line menu offers Restore to Default,

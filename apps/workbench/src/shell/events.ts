@@ -99,6 +99,17 @@ export interface WorkbenchEventMap {
   // The shell asks one Review pane to restart its current repetition after the
   // floating Deck Options window closed.
   "review.repetitionRestartRequested": { panelId: string };
+  // Quick Find opened over one Review pane; its clock and auto-advance freeze.
+  "review.quickFindOpened": { panelId: string };
+  // Quick Find closed; the Review pane restores its clock and timers.
+  "review.quickFindClosed": { panelId: string };
+  // Quick Find graded a card in isolation and appended it to the trail.
+  "review.quickFindGraded": {
+    panelId: string;
+    cardId: string;
+    source: "real" | "cram";
+    scheduled: boolean;
+  };
   // The command palette asks one Review pane to change its presentation.
   "review.presentationRequested": {
     panelId: string;

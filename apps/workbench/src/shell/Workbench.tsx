@@ -78,7 +78,12 @@ import { getReviewCardDeck } from "./reviewCardScope";
 import {
   clearReviewTrail,
   resetReviewTrails,
-} from "../panels/review/reviewTrailStore";
+} from "./reviewTrailStore";
+import {
+  QuickFindWindow,
+  type QuickFindHandle,
+} from "./quickFind/QuickFindWindow";
+import { installQuickFindShortcut } from "./quickFind/installQuickFindShortcut";
 import { switchToProfile } from "./profile/profileSwitch";
 import { SecondarySidebar } from "./SecondarySidebar";
 import { StatusBar } from "./StatusBar";
@@ -233,6 +238,17 @@ interface ReviewDeckOptionsState {
   container: Element | null;
 }
 
+/**
+ * The floating Quick Find overlay. It is shell-owned so it can open from any
+ * pane, and it keeps the Review pane it will grade into and re-focus on close.
+ */
+interface QuickFindState {
+  container: Element | null;
+  targetReviewPanelId: string | null;
+  opener: HTMLElement | null;
+  openerDocument: Document;
+}
+
 const DeckOptionsPanelComponent = PANEL_REGISTRY["deck-options"].component;
 
 export function Workbench({
@@ -327,6 +343,11 @@ export function Workbench({
   const reviewDeckOptionsRef = useRef<ReviewDeckOptionsState | null>(null);
   const [reviewDeckOptions, setReviewDeckOptionsState] =
     useState<ReviewDeckOptionsState | null>(null);
+  const quickFindRef = useRef<QuickFindState | null>(null);
+  const [quickFind, setQuickFindState] = useState<QuickFindState | null>(null);
+  const quickFindHandleRef = useRef<QuickFindHandle | null>(null);
+  /** The Review pane Ctrl+F will grade into, even after focus moves away. */
+  const lastReviewPanelIdRef = useRef<string | null>(null);
 
   const setReviewDeckOptions = useCallback(
     (next: ReviewDeckOptionsState | null) => {
@@ -335,6 +356,159 @@ export function Workbench({
     },
     [],
   );
+
+  /** Whether the active pane in one window is Browse (which owns Ctrl+F). */
+  const browseActiveInWindow = useCallback((win: Window): boolean => {
+    const api = apiRef.current;
+    if (api) {
+      for (const panel of panelsRef.current) {
+        if (panel.type !== "browse") {
+          continue;
+        }
+        const view = api.getPanel(panel.id);
+        if (!view) {
+          continue;
+        }
+        try {
+          if (view.api.getWindow() !== win) {
+            continue;
+          }
+        } catch {
+          continue;
+        }
+        if (view.api.isActive) {
+          return true;
+        }
+      }
+    }
+    const active = win.document.activeElement;
+    return (
+      active !== null &&
+      typeof (active as Element).closest === "function" &&
+      (active as Element).closest('[data-testid="browse-panel"]') !== null
+    );
+  }, []);
+
+  /**
+   * Open Quick Find over the active pane's document. The target Review pane is
+   * the active one when Review has focus, otherwise the last Review pane shown.
+   */
+  const openQuickFind = useCallback(
+    (pressedWindow: Window) => {
+      if (quickFindRef.current) {
+        quickFindHandleRef.current?.focusSearch();
+        return;
+      }
+      const api = apiRef.current;
+      const activeId = activePanelRef.current;
+      const instance = activeId
+        ? panelsRef.current.find((panel) => panel.id === activeId) ?? null
+        : null;
+      let ownerDocument = pressedWindow.document;
+      if (instance && api) {
+        const view = api.getPanel(instance.id);
+        if (view) {
+          try {
+            ownerDocument = view.api.getWindow().document;
+          } catch {
+            ownerDocument = pressedWindow.document;
+          }
+        }
+      }
+      const remembered = lastReviewPanelIdRef.current;
+      const targetReviewPanelId =
+        instance?.type === "review"
+          ? instance.id
+          : remembered &&
+              panelsRef.current.some((panel) => panel.id === remembered)
+            ? remembered
+            : null;
+      // A popout's activeElement belongs to another realm, so duck-type it.
+      const active = ownerDocument.activeElement;
+      const opener =
+        active !== null &&
+        active !== ownerDocument.body &&
+        typeof (active as HTMLElement).focus === "function"
+          ? (active as HTMLElement)
+          : null;
+      const next: QuickFindState = {
+        container: ownerDocument.body,
+        targetReviewPanelId,
+        opener,
+        openerDocument: ownerDocument,
+      };
+      quickFindRef.current = next;
+      setQuickFindState(next);
+      if (targetReviewPanelId) {
+        services.events.emit("review.quickFindOpened", {
+          panelId: targetReviewPanelId,
+        });
+      }
+    },
+    [services.events],
+  );
+
+  const closeQuickFind = useCallback(() => {
+    const current = quickFindRef.current;
+    if (!current) {
+      return;
+    }
+    quickFindRef.current = null;
+    setQuickFindState(null);
+    if (current.targetReviewPanelId) {
+      services.events.emit("review.quickFindClosed", {
+        panelId: current.targetReviewPanelId,
+      });
+    }
+    // The opener's own document decides where focus returns, so a popout
+    // restores its card instead of the main window's.
+    const doc = current.openerDocument;
+    const opener = current.opener;
+    window.setTimeout(() => {
+      if (
+        opener?.isConnected &&
+        opener.ownerDocument === doc &&
+        opener !== doc.body
+      ) {
+        opener.focus({ preventScroll: true });
+        return;
+      }
+      doc
+        .querySelector<HTMLElement>('[data-testid="review-panel"]')
+        ?.focus({ preventScroll: true });
+    }, 0);
+  }, [services.events]);
+
+  // Remember the last Review pane so Quick Find can grade into it even after
+  // another pane takes focus.
+  useEffect(() => {
+    const instance = panels.find((panel) => panel.id === activePanelId);
+    if (instance?.type === "review") {
+      lastReviewPanelIdRef.current = instance.id;
+    }
+  }, [activePanelId, panels]);
+
+  // A removed target pane cannot receive the trail or timer events; close the
+  // overlay rather than leave it grading into nowhere.
+  useEffect(() => {
+    const current = quickFindRef.current;
+    if (
+      current?.targetReviewPanelId &&
+      !panels.some((panel) => panel.id === current.targetReviewPanelId)
+    ) {
+      closeQuickFind();
+    }
+  }, [closeQuickFind, panels]);
+
+  useEffect(() => {
+    return installQuickFindShortcut({
+      ownerWindow: window,
+      quickFindOpen: () => quickFindRef.current !== null,
+      focusSearch: () => quickFindHandleRef.current?.focusSearch(),
+      open: () => openQuickFind(window),
+      browseActive: () => browseActiveInWindow(window),
+    });
+  }, [browseActiveInWindow, openQuickFind]);
 
   const setPanels = useCallback((next: PanelInstance[]) => {
     panelsRef.current = next;
@@ -880,12 +1054,21 @@ export function Workbench({
           const uninstallShortcuts = installCardFontScaleShortcuts(
             event.window,
           );
+          // The Quick Find chord follows the pane into its own window.
+          const uninstallQuickFind = installQuickFindShortcut({
+            ownerWindow: event.window,
+            quickFindOpen: () => quickFindRef.current !== null,
+            focusSearch: () => quickFindHandleRef.current?.focusSearch(),
+            open: () => openQuickFind(event.window),
+            browseActive: () => browseActiveInWindow(event.window),
+          });
           event.window.addEventListener(
             "beforeunload",
             () => {
               unregister();
               unregisterFont();
               uninstallShortcuts();
+              uninstallQuickFind();
             },
             { once: true },
           );
@@ -899,7 +1082,7 @@ export function Workbench({
           });
         }
       });
-  }, [services.events]);
+  }, [browseActiveInWindow, openQuickFind, services.events]);
 
   const focusPanel = useCallback(
     (panelId: string): boolean => {
@@ -1853,6 +2036,7 @@ export function Workbench({
     }
     editorReturnRef.current = null;
     api.clear();
+    closeQuickFind();
     resetReviewTrails();
     const next = defaultLayout();
     setPanels(next.panels);
@@ -1880,6 +2064,7 @@ export function Workbench({
     refreshPaneHistoryState();
     scheduleSave();
   }, [
+    closeQuickFind,
     refreshPaneHistoryState,
     scheduleSave,
     setActivity,
@@ -2524,6 +2709,15 @@ export function Workbench({
         >
           <DeckOptionsPanelComponent instance={reviewDeckOptions.instance} />
         </FloatingWindow>
+      ) : null}
+      {quickFind ? (
+        <QuickFindWindow
+          ref={quickFindHandleRef}
+          services={services}
+          container={quickFind.container}
+          targetReviewPanelId={quickFind.targetReviewPanelId}
+          onClose={closeQuickFind}
+        />
       ) : null}
       <FastAddDialog
         key={user?.user_id ?? "anonymous"}

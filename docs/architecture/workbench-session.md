@@ -66,7 +66,8 @@ date: "2026-12-07"
   Correct/Incorrect verdict. Correctness is an exact set match (ADRs 0046, 0050). Choice
   rows keep the radio/checkbox, letter, and text on one line on the card background,
   inherit the card's font size/family, and can be restyled through the template CSS
-  (`ul`/`label`); long text wraps under itself, and a paragraph gap separates the stem from
+  (`ul`/`label`), which is applied after the app default stylesheet (ADR 0247); long text
+  wraps under itself, and a paragraph gap separates the stem from
   the list. The Preview window reveals the back without requiring a selection and applies
   the same scoped template CSS as the live preview and the Review card. Every card face
   uses the global `.card` base (`text-align: left`) and `TemplateSegments`' left-aligned
@@ -149,8 +150,9 @@ date: "2026-12-07"
 - **Review layout:** the panel fills its dock area; the card stretches to the remaining
   width and height, and its answer controls are pinned to the card's bottom edge: **Show
   answer** (sized to its label, centered) closes the front and the four rating buttons
-  close the back. The card applies its template's CSS (`content.css`, ADR 0040) inside a
-  scope class so it cannot alter the workbench.
+  close the back. The card applies the app default stylesheet (ADR 0247) before its
+  template's CSS (`content.css`, ADR 0040), all inside a scope class so it cannot alter
+  the workbench; later template rules win equal-specificity ties.
   Space or Enter also reveals the answer from anywhere on the question
   side except text inputs, dialogs, and menus. On the answer side each rating's configured
   key (defaults 1/2/3/4, edited in Settings and stored per profile) submits it, and Space
@@ -205,6 +207,18 @@ date: "2026-12-07"
   surfaces, dialogs, menus, IME composition, and when an arrow is configured as a rating
   key on the live answer side. Nothing is written: review logs remain append-only and no
   scheduling state changes.
+- **Quick Find (ADR 0248):** Ctrl/Cmd+F opens a shell-owned modal window over the active
+  pane. It searches with the Quick Search path and previews a card read-only; grading is a
+  sessionless real review when no set is active and Standard serves the card, otherwise
+  Cram. The card currently on screen, a card with no review-ready item, and a missing
+  Review target are blocked with a specific message. The shell hangs the grade on the
+  target Review pane's trail, so it appears as a past card without reloading the queue; a
+  scheduled grade also leaves a sessionless local queue. Opening freezes the live card's
+  clock, suspends question/answer auto-advance, and routes rating/reveal/history/card-tool
+  keys away from Review; closing restores the clock with the overlay interval removed and
+  restarts the full auto-advance interval, leaving the card, peek index, queue, and scroll
+  untouched. The overlay opens in its pane's owning document, so a detached Review keeps
+  its own focus and window.
 - **Review history dialog:** Alt+H, or **Review history** in the card actions menu, opens
   one shell-level read-only dialog for the focused card in Review (including a peeked past
   card), Browse, Quick Search, and the note editor. The request travels on the

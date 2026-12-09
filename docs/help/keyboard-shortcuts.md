@@ -29,6 +29,7 @@ can be added to its section without reorganizing the page. Actions listed as
 | Focus mode | O (also while the inline image viewer is open) |
 | Theater mode | T (also while the inline image viewer is open) |
 | Review history for the card on screen | Alt+H (also in Browse, Quick Search, and the note editor) |
+| Quick Find (search, preview, and grade another card) | Ctrl+F (Cmd+F on macOS) from any pane; a modal dialog or Browse keeps the chord |
 | Older graded card (read-only comparison) | Left arrow, or ‹ in the review card footer |
 | Newer graded card / return to current | Right arrow, or › in the review card footer |
 | Flip a past card | Space or Enter while a past card is showing |
@@ -38,6 +39,11 @@ Rating keys are single characters and are kept with your profile. Change them
 under **Study → Review shortcuts**; the shortcuts pane shows the configured keys.
 A rating key set to F, P, or M keeps that rating on the answer side; hold Alt to
 reach the card tool instead. A rating key set to O or T keeps its rating too.
+
+Quick Find opens over the current pane without leaving Review. While it is open the
+current card's timer and auto-advance wait; closing it returns the clock with the search
+time removed. Browse is the one pane that keeps Ctrl+F for its own search box, and an open
+modal dialog keeps the chord too. A second Ctrl+F focuses Quick Find's search field.
 
 ## Card tools
 

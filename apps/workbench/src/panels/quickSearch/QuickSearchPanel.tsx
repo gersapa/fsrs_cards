@@ -54,15 +54,13 @@ import {
 } from "../../shell/searchPreferences";
 import type { PanelProps } from "../../shell/types";
 import {
-  browserRowToResult,
   dedupeCardIds,
   rangeIds,
-  semanticHitToResult,
   type QuickResult,
 } from "./quickSearchResults";
+import { runQuickSearch } from "../../shell/quickSearch/runQuickSearch";
 import {
   getRetrievalStatusLite,
-  searchSemantic,
   type RetrievalStatusLite,
 } from "./retrievalAdapter";
 import { QuickSearchPreview } from "./QuickSearchPreview";
@@ -342,49 +340,30 @@ export function QuickSearchPanel(_props: PanelProps) {
       try {
         if (nextMeaning !== "") {
           await ensureNoteTypes();
-          const found = await searchSemantic(
-            client,
-            nextMeaning,
-            rowLimit,
-            {
-              filter: nextKeyword,
-              minScore: searchPrefs.minSimilarity / 100,
-              signal,
-            },
-          );
-          if (generation !== generationRef.current) {
-            return;
-          }
-          if (found === null) {
-            await refreshRetrieval();
-            setResults([]);
-            setMatchTotal(null);
-            setStatus("error");
-            setError("Semantic search is unavailable right now.");
-            return;
-          }
-          const mapped = found.items.map((hit, index) =>
-            semanticHitToResult(hit, noteTypesRef.current, index + 1),
-          );
-          setMatchTotal(found.matched);
-          setResults(mapped.slice(0, rowLimit));
-        } else {
-          const page = await client.searchBrowserCards({
-            query: nextKeyword,
-            sort: "sort_field",
-            direction: "asc",
-            limit: rowLimit,
-            offset: 0,
-            caseSensitive: matchCase,
-            signal,
-          });
-          if (generation !== generationRef.current) {
-            return;
-          }
-          const mapped = page.items.map(browserRowToResult);
-          setMatchTotal(page.total);
-          setResults(mapped.slice(0, rowLimit));
         }
+        const outcome = await runQuickSearch({
+          client,
+          keyword: nextKeyword,
+          meaning: nextMeaning,
+          limit: rowLimit,
+          matchCase,
+          minSimilarity: searchPrefs.minSimilarity / 100,
+          noteTypes: noteTypesRef.current,
+          signal,
+        });
+        if (generation !== generationRef.current) {
+          return;
+        }
+        if (outcome.kind === "semantic-unavailable") {
+          await refreshRetrieval();
+          setResults([]);
+          setMatchTotal(null);
+          setStatus("error");
+          setError("Semantic search is unavailable right now.");
+          return;
+        }
+        setMatchTotal(outcome.matched);
+        setResults(outcome.results);
         if (signal.aborted) {
           return;
         }

@@ -7,13 +7,14 @@ date: "2026-12-09"
 
 # Delivered Slice Log
 
-- **Status:** 109 delivery records; newest first.
+- **Status:** 110 delivery records; newest first.
 - **Date:** 2026-12-09
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
 
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
+| 2026-12-09 | [Quick Find during Review](slices/2026-12-09-quick-find.md) | Delivered | 0248 | — |
 | 2026-12-09 | [App default card stylesheet](slices/2026-12-09-app-default-card-stylesheet.md) | Delivered | 0247 | 68 |
 | 2026-12-08 | [SVG diagrams from clipboard HTML](slices/2026-12-08-svg-clipboard-diagrams.md) | Delivered | 0240 | 66 |
 | 2026-12-08 | [Auto sibling burying behavior](slices/2026-12-08-sibling-burying-behavior.md) | Delivered | — | 65 |

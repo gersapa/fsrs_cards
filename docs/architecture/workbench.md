@@ -42,6 +42,10 @@ the primary-sidebar and secondary-sidebar toggles; Commands sits on the left.
 
 Users may move panels anywhere Dockview supports; the regions are defaults only.
 
+**Quick Find** (Ctrl/Cmd+F, ADR 0248) is a shell-owned modal floating window rather than a
+panel: it searches and previews cards and can grade one in isolation without replacing the
+Review pane or its queue. It is ignored in Browse, which keeps Ctrl+F for its own search.
+
 ## Panel catalog
 
 | Panel | Responsibility | Status |
