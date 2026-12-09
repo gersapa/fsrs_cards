@@ -14,7 +14,7 @@ import {
   TemplateSegments,
   typeSegmentKey,
 } from "../../noteTypes/TemplateSegments";
-import { scopedCss } from "../../noteTypes/scopedCss";
+import { scopedCardCss } from "../../noteTypes/defaultCardCss";
 
 import {
   historyChoiceRows,
@@ -113,8 +113,8 @@ export function ReviewPeekCard({
     [entry, inlineTypeSegments],
   );
   const cardCss = useMemo(
-    () => scopedCss(content.css ?? "", `.${styles.cardScope}`),
-    [content.css],
+    () => scopedCardCss(content.css ?? "", content.kind, styles.cardScope),
+    [content.css, content.kind],
   );
   const choiceRows = useMemo(
     () => historyChoiceRows(entry, side === "back"),
