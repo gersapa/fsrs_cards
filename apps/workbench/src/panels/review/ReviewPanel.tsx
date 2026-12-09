@@ -1951,7 +1951,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         return;
       }
       const context = {
-        overlayOpen: false,
+        // The Pronounce menu is portaled and may not have taken focus yet when
+        // Escape arrives; keep the Review hierarchy from abandoning the card.
+        overlayOpen: pronounceMenu !== null,
         paused: pendingAdvanceRef.current !== null,
         revealed: revealedRef.current,
         peeking: peekIndexRef.current !== null,
@@ -1999,6 +2001,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     documentEpoch,
     deckOptionsOpen,
     presentationMode,
+    pronounceMenu,
     rescheduleCard,
     returnToOverview,
   ]);

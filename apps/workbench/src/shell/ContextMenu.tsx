@@ -179,8 +179,12 @@ export function ContextMenu({
     };
     const closeOnKey = (event: KeyboardEvent) => {
       // The menu's own handler closes the submenu first. If it did not stop
-      // propagation, never close the root before the submenu step.
+      // propagation, never close the root before the submenu step. The menu
+      // owns this Escape: stop it here so the pane underneath does not also
+      // treat the key as "leave the card" when focus never reached the menu.
       if (event.key === "Escape" && submenuIndexRef.current === null) {
+        event.preventDefault();
+        event.stopPropagation();
         onClose("escape");
       }
     };
