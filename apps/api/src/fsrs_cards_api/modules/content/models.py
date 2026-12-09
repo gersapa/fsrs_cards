@@ -515,6 +515,7 @@ class PresetOptions:
     bury_interday_learning_siblings: bool
     new_cards_ignore_review_limit: bool
     limits_start_from_top: bool
+    reschedule_on_change: bool
     updated_at: datetime
 
     @classmethod
@@ -542,6 +543,7 @@ class PresetOptions:
             bury_interday_learning_siblings=False,
             new_cards_ignore_review_limit=True,
             limits_start_from_top=False,
+            reschedule_on_change=False,
             updated_at=now,
         )
 
@@ -634,10 +636,44 @@ class CardFilter:
 
 
 @dataclass(frozen=True, slots=True)
+class PresetRescheduleScope:
+    """The preset's version, switch, and reschedule preview counts."""
+
+    preset_id: UUID
+    preset_version: int
+    reschedule_on_change: bool
+    counts: PresetRescheduleCounts
+
+
+@dataclass(frozen=True, slots=True)
 class CardContext:
     card_id: CardId
     deck_id: UUID
     deck_retention_override: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class PresetRescheduleCounts:
+    """The preset reschedule preview, split into disjoint categories."""
+
+    active_review: int
+    new: int
+    learning: int
+    suspended: int
+    buried: int
+    inactive: int
+    review_scope: int = 0
+
+    @property
+    def total(self) -> int:
+        return (
+            self.active_review
+            + self.new
+            + self.learning
+            + self.suspended
+            + self.buried
+            + self.inactive
+        )
 
 
 @dataclass(frozen=True, slots=True)

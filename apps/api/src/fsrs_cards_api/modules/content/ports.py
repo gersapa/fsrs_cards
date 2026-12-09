@@ -48,6 +48,7 @@ from .models import (
     NoteTypeField,
     PresetOptimization,
     PresetOptions,
+    PresetRescheduleCounts,
     StatisticsCardSource,
     TagSummary,
     WeightProfile,
@@ -473,6 +474,27 @@ class CardDefinitionRepository(Protocol):
         card_ids: Collection[CardId] | None,
         snapshot_members: Collection[CardId] | None,
     ) -> Sequence[CardId]: ...
+
+    def list_review_card_ids_for_preset(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+        *,
+        after: UUID | None,
+        limit: int,
+    ) -> Sequence[CardId]:
+        """Active REVIEW cards scheduled under a preset, in card-id order."""
+        ...
+
+    def count_preset_reschedule_scope(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+        *,
+        on_day: str,
+    ) -> PresetRescheduleCounts:
+        """Disjoint counts of every card carrying the preset."""
+        ...
 
     def card_deck_map(
         self,

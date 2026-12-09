@@ -99,6 +99,12 @@ export type CardReschedule = Schemas["CardRescheduleSchema"];
 export type CardRescheduleOut = Schemas["CardRescheduleOut"];
 export type HistoryRescheduleOut = Schemas["HistoryRescheduleOut"];
 export type HistoryRescheduleItemOut = Schemas["HistoryRescheduleItemOut"];
+export type PresetRescheduleSchema = Schemas["PresetRescheduleSchema"];
+export type PresetReschedulePreviewOut =
+  Schemas["PresetReschedulePreviewOut"];
+export type PresetRescheduleProgressOut =
+  Schemas["PresetRescheduleProgressOut"];
+export type PresetRescheduleReportOut = Schemas["PresetRescheduleReportOut"];
 export type CardRescheduleContextOut = Schemas["CardRescheduleContextOut"];
 export type CardFlagBulkUpdate = Schemas["CardFlagBulkUpdateSchema"];
 export type CardFlagOut = Schemas["CardFlagOut"];
@@ -657,6 +663,21 @@ export interface FsrsCardsClient {
     cardIds: string[],
   ): Promise<HistoryRescheduleOut>;
   getCardRescheduleContext(cardId: string): Promise<CardRescheduleContextOut>;
+  getPresetReschedulePreview(
+    presetId: string,
+  ): Promise<PresetReschedulePreviewOut>;
+  presetReschedule(
+    presetId: string,
+    body: PresetRescheduleSchema,
+  ): Promise<PresetRescheduleReportOut>;
+  getPresetRescheduleProgress(
+    presetId: string,
+    progressId: string,
+  ): Promise<PresetRescheduleProgressOut>;
+  cancelPresetReschedule(
+    presetId: string,
+    progressId: string,
+  ): Promise<PresetRescheduleProgressOut>;
 
   listTags(): Promise<TagOut[]>;
 
@@ -1521,6 +1542,24 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     getCardRescheduleContext: (cardId) =>
       call<CardRescheduleContextOut>(
         `/v1/cards/${cardId}/reschedule-context`,
+      ),
+    getPresetReschedulePreview: (presetId) =>
+      call<PresetReschedulePreviewOut>(
+        `/v1/presets/${presetId}/reschedule/preview`,
+      ),
+    presetReschedule: (presetId, body) =>
+      call<PresetRescheduleReportOut>(
+        `/v1/presets/${presetId}/reschedule`,
+        jsonBody("POST", body),
+      ),
+    getPresetRescheduleProgress: (presetId, progressId) =>
+      call<PresetRescheduleProgressOut>(
+        `/v1/presets/${presetId}/reschedule/progress/${progressId}`,
+      ),
+    cancelPresetReschedule: (presetId, progressId) =>
+      call<PresetRescheduleProgressOut>(
+        `/v1/presets/${presetId}/reschedule/progress/${progressId}/cancel`,
+        { method: "POST" },
       ),
 
     listTags: () => call<TagOut[]>("/v1/tags"),

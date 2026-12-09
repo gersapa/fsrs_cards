@@ -2005,6 +2005,128 @@ describe("card action methods", () => {
   });
 });
 
+describe("preset reschedule methods", () => {
+  const counts = {
+    active_review: 4,
+    new: 1,
+    learning: 0,
+    suspended: 1,
+    buried: 0,
+    inactive: 0,
+    review_scope: 5,
+    total: 6,
+  };
+
+  it("reads the preview", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          preset_id: "preset-1",
+          preset_version: 3,
+          reschedule_on_change: true,
+          counts,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const preview = await client.getPresetReschedulePreview("preset-1");
+    expect(preview.counts.review_scope).toBe(5);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/presets/preset-1/reschedule/preview",
+      expect.objectContaining({ headers: { Accept: "application/json" } }),
+    );
+  });
+
+  it("starts a run with the progress id and version", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          preset_id: "preset-1",
+          preset_version: 3,
+          status: "completed",
+          reason: null,
+          eligible: 5,
+          processed: 5,
+          postponed: 2,
+          advanced: 2,
+          unchanged: 1,
+          skipped: 0,
+          failed: 0,
+          message: null,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const report = await client.presetReschedule("preset-1", {
+      progress_id: "01234567-abcd-4abc-8abc-0123456789ab",
+      expected_preset_version: 3,
+    });
+    expect(report.status).toBe("completed");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/presets/preset-1/reschedule",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          progress_id: "01234567-abcd-4abc-8abc-0123456789ab",
+          expected_preset_version: 3,
+        }),
+      }),
+    );
+  });
+
+  it("polls progress and cancels", async () => {
+    const snapshot = {
+      phase: "running",
+      total: 5,
+      processed: 2,
+      postponed: 1,
+      advanced: 1,
+      unchanged: 0,
+      skipped: 0,
+      failed: 0,
+      done: false,
+      cancel_requested: false,
+      message: null,
+    };
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify(snapshot), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const progress = await client.getPresetRescheduleProgress(
+      "preset-1",
+      "run-1",
+    );
+    expect(progress.processed).toBe(2);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/presets/preset-1/reschedule/progress/run-1",
+      expect.objectContaining({ headers: { Accept: "application/json" } }),
+    );
+
+    await client.cancelPresetReschedule("preset-1", "run-1");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/presets/preset-1/reschedule/progress/run-1/cancel",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+});
+
 describe("card retention method", () => {
   it("puts a retention override and returns the resolved value", async () => {
     const fetchMock = vi.fn(async () =>

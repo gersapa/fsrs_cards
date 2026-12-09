@@ -27,6 +27,10 @@ from fsrs_cards_api.modules.reviews.schemas import (
     HistoryRescheduleSchema,
     NextReviewOut,
     PresentationOut,
+    PresetReschedulePreviewOut,
+    PresetRescheduleProgressOut,
+    PresetRescheduleReportOut,
+    PresetRescheduleSchema,
     PreviewOut,
     ReviewHistoryRowOut,
     ServePresentationSchema,
@@ -38,6 +42,9 @@ from fsrs_cards_api.modules.reviews.schemas import (
     history_reschedule_out,
     next_review_out,
     presentation_out,
+    preset_reschedule_preview_out,
+    preset_reschedule_progress_out,
+    preset_reschedule_report_out,
     preview_out,
     review_history_row_out,
     stats_summary_out,
@@ -230,6 +237,74 @@ def reschedule_cards_from_history(
 
     return history_reschedule_out(
         service.reschedule_from_history(user, payload.card_ids)
+    )
+
+
+@router.get(
+    "/presets/{preset_id}/reschedule/preview",
+    response_model=PresetReschedulePreviewOut,
+)
+def preset_reschedule_preview(
+    preset_id: UUID,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> PresetReschedulePreviewOut:
+    """The preset's switch, version, and eligible reschedule counts."""
+
+    return preset_reschedule_preview_out(
+        service.preset_reschedule_preview(user, preset_id)
+    )
+
+
+@router.post(
+    "/presets/{preset_id}/reschedule",
+    response_model=PresetRescheduleReportOut,
+)
+def preset_reschedule(
+    preset_id: UUID,
+    payload: PresetRescheduleSchema,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> PresetRescheduleReportOut:
+    """Replay every active review card under the preset, in batches."""
+
+    return preset_reschedule_report_out(
+        service.preset_reschedule(
+            user,
+            preset_id,
+            expected_preset_version=payload.expected_preset_version,
+            progress_id=payload.progress_id,
+        )
+    )
+
+
+@router.get(
+    "/presets/{preset_id}/reschedule/progress/{progress_id}",
+    response_model=PresetRescheduleProgressOut,
+)
+def preset_reschedule_progress(
+    preset_id: UUID,
+    progress_id: str,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> PresetRescheduleProgressOut:
+    return preset_reschedule_progress_out(
+        service.preset_reschedule_progress(user, preset_id, progress_id)
+    )
+
+
+@router.post(
+    "/presets/{preset_id}/reschedule/progress/{progress_id}/cancel",
+    response_model=PresetRescheduleProgressOut,
+)
+def cancel_preset_reschedule(
+    preset_id: UUID,
+    progress_id: str,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> PresetRescheduleProgressOut:
+    return preset_reschedule_progress_out(
+        service.cancel_preset_reschedule(user, preset_id, progress_id)
     )
 
 

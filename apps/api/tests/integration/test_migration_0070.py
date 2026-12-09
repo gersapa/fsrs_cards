@@ -39,7 +39,7 @@ def test_limits_start_from_top_switch(tmp_path: Path) -> None:
         assert column[4] == "0"  # server default false
         assert connection.execute(
             "select schema_version from library_meta"
-        ).fetchone()[0] == 67
+        ).fetchone()[0] == 68
 
     command.downgrade(config, PREVIOUS)
 

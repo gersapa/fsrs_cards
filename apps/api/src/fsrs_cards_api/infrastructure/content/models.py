@@ -929,6 +929,12 @@ preset_options = Table(
         nullable=False,
         server_default="0",
     ),
+    Column(
+        "reschedule_on_change",
+        Boolean,
+        nullable=False,
+        server_default="0",
+    ),
     Column("updated_at", UtcDateTime(), nullable=False),
     ForeignKeyConstraint(
         ["user_id", "preset_id"],

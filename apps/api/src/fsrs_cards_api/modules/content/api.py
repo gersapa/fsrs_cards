@@ -434,6 +434,7 @@ def _preset_options_out(options: PresetOptions) -> PresetOptionsOut:
         ),
         new_cards_ignore_review_limit=options.new_cards_ignore_review_limit,
         limits_start_from_top=options.limits_start_from_top,
+        reschedule_on_change=options.reschedule_on_change,
         updated_at=options.updated_at,
     )
 
@@ -1124,6 +1125,7 @@ def update_preset_options(
         ),
         new_cards_ignore_review_limit=payload.new_cards_ignore_review_limit,
         limits_start_from_top=payload.limits_start_from_top,
+        reschedule_on_change=payload.reschedule_on_change,
     )
     return _preset_options_out(options)
 

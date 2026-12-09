@@ -27,6 +27,10 @@ import {
   presetOptionsSaveError,
 } from "./deckOptionsStatus";
 import {
+  PresetRescheduleDialog,
+  type PresetRescheduleTarget,
+} from "./PresetRescheduleDialog";
+import {
   formatSteps,
   parseStepField,
   type StepField,
@@ -65,6 +69,7 @@ function optionDraftFrom(options: PresetOptionsOut) {
     buryInterdayLearningSiblings: options.bury_interday_learning_siblings,
     newCardsIgnoreReviewLimit: options.new_cards_ignore_review_limit,
     limitsStartFromTop: options.limits_start_from_top,
+    rescheduleOnChange: options.reschedule_on_change,
   };
 }
 
@@ -132,6 +137,9 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
   } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [rescheduleTargets, setRescheduleTargets] = useState<
+    PresetRescheduleTarget[] | null
+  >(null);
 
   const load = useCallback(async () => {
     try {
@@ -349,6 +357,38 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
     }
   }
 
+  async function promptReschedule(
+    items: { presetId: string; name: string }[],
+  ) {
+    if (items.length === 0) {
+      return;
+    }
+    try {
+      const resolved = await Promise.all(
+        items.map(async (item) => ({
+          ...item,
+          preview: await client.getPresetReschedulePreview(item.presetId),
+        })),
+      );
+      const eligible = resolved.filter(
+        (item) =>
+          item.preview.reschedule_on_change &&
+          item.preview.counts.review_scope > 0,
+      );
+      if (eligible.length === 0) {
+        setMessage("No review cards need rescheduling for this change.");
+        return;
+      }
+      setRescheduleTargets(eligible);
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not prepare the reschedule.",
+      );
+    }
+  }
+
   async function savePreset() {
     if (!preset || !draft) {
       return;
@@ -373,6 +413,8 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
     const learning = parsedLearning.steps;
     const relearning = parsedRelearning.steps;
     const retention = Number(draft.desired_retention);
+    const retentionChanged =
+      Math.round(preset.desired_retention * 100) !== retention;
     if (!presetOptions || !optionDraft) {
       setError(
         presetOptionsSaveError(preset.preset_id, presetOptions) ??
@@ -430,6 +472,7 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
           new_cards_ignore_review_limit:
             optionDraft.newCardsIgnoreReviewLimit,
           limits_start_from_top: optionDraft.limitsStartFromTop,
+          reschedule_on_change: optionDraft.rescheduleOnChange,
         },
       );
       setPresetOptions(nextOptions);
@@ -442,6 +485,11 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
       setMessage(`Saved ${updated.name}.`);
       await load();
       void refreshTodayLimits();
+      if (optionDraft.rescheduleOnChange && retentionChanged) {
+        await promptReschedule([
+          { presetId: updated.preset_id, name: updated.name },
+        ]);
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save.");
     } finally {
@@ -702,6 +750,11 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
           : (result.reason ?? "Optimization was skipped."),
       );
       await load();
+      if (result.status === "optimized") {
+        await promptReschedule([
+          { presetId: preset.preset_id, name: preset.name },
+        ]);
+      }
     } catch (caught) {
       setError(
         caught instanceof Error ? caught.message : "Optimization failed.",
@@ -723,6 +776,18 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
         `Optimized ${optimized.length} preset(s); skipped ${skipped.length}.`,
       );
       await load();
+      if (optimized.length > 0) {
+        await promptReschedule(
+          optimized.map((item) => ({
+            presetId: item.preset_id,
+            name:
+              item.preset?.name ??
+              presets.find((entry) => entry.preset_id === item.preset_id)
+                ?.name ??
+              "Preset",
+          })),
+        );
+      }
     } catch (caught) {
       setError(
         caught instanceof Error ? caught.message : "Optimization failed.",
@@ -745,7 +810,8 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
   const statusLabel = optimizationStatusLabel(optimization);
 
   return (
-    <section className={styles.panel} data-testid="deck-options-panel">
+    <>
+      <section className={styles.panel} data-testid="deck-options-panel">
       <header className={styles.topbar}>
         <div>
           <h1 className={styles.title}>Options for {deckPathLabel(deck, deckById)}</h1>
@@ -1330,9 +1396,22 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
             </div>
           </div>
           <label className={styles.checkRow}>
-            <input type="checkbox" disabled />
-            <span>Reschedule cards on change (future; changes apply to future reviews only)</span>
+            <input
+              type="checkbox"
+              checked={optionDraft?.rescheduleOnChange ?? false}
+              onChange={(event) =>
+                updateOption("rescheduleOnChange", event.target.checked)
+              }
+              disabled={!optionDraft}
+            />
+            <span>Reschedule cards on change</span>
           </label>
+          <p className={styles.note}>
+            When on, changing desired retention or optimizing the preset offers
+            to replay every review card's history under this preset and update
+            its due date. Only review-state cards are replayed; suspended and
+            buried cards are skipped. No review entries are created.
+          </p>
         </section>
 
         <section className={styles.card}>
@@ -1548,6 +1627,18 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
           </p>
         </section>
       </div>
-    </section>
+      </section>
+      {rescheduleTargets ? (
+        <PresetRescheduleDialog
+          targets={rescheduleTargets}
+          client={client}
+          onClose={() => setRescheduleTargets(null)}
+          onFinished={() => {
+            events.emit("cards.changed", {});
+            void refreshTodayLimits();
+          }}
+        />
+      ) : null}
+    </>
   );
 }

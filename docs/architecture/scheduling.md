@@ -357,6 +357,20 @@ weighted, filtered, and ahead paths are unchanged.
   moves append one `card_schedule_changes` event; only postponed increments the per-card
   `postponed_count` that the Browser projects. Automatically adjusting importance from that
   count is pending resolution (ADR 0091).
+- **Preset reschedule on change** (ADR 0243) is the retroactive counterpart to a preset
+  edit. Each preset stores `reschedule_on_change`, off by default. With it on, the panel
+  offers a run after a desired-retention change or an optimize. The run pages eligible
+  cards by `cards.preset_id`, `state = REVIEW`, and live card-definition/note/deck rows at
+  100 per batch and calls `reschedule_from_history` on each page: the current episode is
+  replayed through `fsrs_core`, and state, step, stability, difficulty, due,
+  `last_review`, reps, and lapses are saved with compare-and-set. No review log,
+  `card_schedule_changes` row, or session row is written. Suspended and buried review
+  cards are visited and skipped. The start request carries the observed preset version;
+  between batches the run rechecks the version and switch, so an optimize or a disabled
+  switch stops it with completed cards kept. Cancel is cooperative between batches. One
+  run per user is active at a time; progress is an in-process registry that the panel
+  polls with a client-generated progress id. Sessions are not rewritten; planned items
+  reconcile on the next state read or resume.
 
 ## Daily-limit accounting
 

@@ -73,3 +73,35 @@ class ReviewUndoConflict(ReviewUndoError):
 class ReviewUndoSessionClosed(ReviewUndoError):
     def __init__(self, message: str = "The session is closed; undo is unavailable") -> None:
         super().__init__(message)
+
+
+class PresetRescheduleError(Exception):
+    """Base class for preset-scoped reschedule failures."""
+
+
+class PresetRescheduleDisabled(PresetRescheduleError):
+    def __init__(self, preset_id: object) -> None:
+        super().__init__(
+            f"Reschedule on change is off for preset {preset_id}"
+        )
+        self.preset_id = preset_id
+
+
+class PresetRescheduleConflict(PresetRescheduleError):
+    def __init__(self, message: str = "The preset changed; start again") -> None:
+        super().__init__(message)
+
+
+class PresetRescheduleBusy(PresetRescheduleError):
+    def __init__(self, progress_id: str | None) -> None:
+        super().__init__(
+            "A reschedule is already running"
+            + (f" ({progress_id})" if progress_id else "")
+        )
+        self.progress_id = progress_id
+
+
+class PresetRescheduleProgressNotFound(PresetRescheduleError, LookupError):
+    def __init__(self, progress_id: object) -> None:
+        super().__init__(f"Reschedule progress not found: {progress_id}")
+        self.progress_id = progress_id

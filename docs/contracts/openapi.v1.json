@@ -11580,6 +11580,10 @@
             "title": "Preset Id",
             "type": "string"
           },
+          "reschedule_on_change": {
+            "title": "Reschedule On Change",
+            "type": "boolean"
+          },
           "review_sort_order": {
             "enum": [
               "due_random",
@@ -11638,6 +11642,7 @@
           "bury_interday_learning_siblings",
           "new_cards_ignore_review_limit",
           "limits_start_from_top",
+          "reschedule_on_change",
           "updated_at"
         ],
         "title": "PresetOptionsOut",
@@ -11865,6 +11870,17 @@
             ],
             "title": "New Sort Order"
           },
+          "reschedule_on_change": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reschedule On Change"
+          },
           "review_sort_order": {
             "anyOf": [
               {
@@ -12007,6 +12023,254 @@
           "updated_at"
         ],
         "title": "PresetOut",
+        "type": "object"
+      },
+      "PresetRescheduleCountsOut": {
+        "properties": {
+          "active_review": {
+            "title": "Active Review",
+            "type": "integer"
+          },
+          "buried": {
+            "title": "Buried",
+            "type": "integer"
+          },
+          "inactive": {
+            "title": "Inactive",
+            "type": "integer"
+          },
+          "learning": {
+            "title": "Learning",
+            "type": "integer"
+          },
+          "new": {
+            "title": "New",
+            "type": "integer"
+          },
+          "review_scope": {
+            "title": "Review Scope",
+            "type": "integer"
+          },
+          "suspended": {
+            "title": "Suspended",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "active_review",
+          "new",
+          "learning",
+          "suspended",
+          "buried",
+          "inactive",
+          "review_scope",
+          "total"
+        ],
+        "title": "PresetRescheduleCountsOut",
+        "type": "object"
+      },
+      "PresetReschedulePreviewOut": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/PresetRescheduleCountsOut"
+          },
+          "preset_id": {
+            "format": "uuid",
+            "title": "Preset Id",
+            "type": "string"
+          },
+          "preset_version": {
+            "title": "Preset Version",
+            "type": "integer"
+          },
+          "reschedule_on_change": {
+            "title": "Reschedule On Change",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "preset_id",
+          "preset_version",
+          "reschedule_on_change",
+          "counts"
+        ],
+        "title": "PresetReschedulePreviewOut",
+        "type": "object"
+      },
+      "PresetRescheduleProgressOut": {
+        "properties": {
+          "advanced": {
+            "title": "Advanced",
+            "type": "integer"
+          },
+          "cancel_requested": {
+            "title": "Cancel Requested",
+            "type": "boolean"
+          },
+          "done": {
+            "title": "Done",
+            "type": "boolean"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "phase": {
+            "title": "Phase",
+            "type": "string"
+          },
+          "postponed": {
+            "title": "Postponed",
+            "type": "integer"
+          },
+          "processed": {
+            "title": "Processed",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "phase",
+          "total",
+          "processed",
+          "postponed",
+          "advanced",
+          "unchanged",
+          "skipped",
+          "failed",
+          "done",
+          "cancel_requested"
+        ],
+        "title": "PresetRescheduleProgressOut",
+        "type": "object"
+      },
+      "PresetRescheduleReportOut": {
+        "properties": {
+          "advanced": {
+            "title": "Advanced",
+            "type": "integer"
+          },
+          "eligible": {
+            "title": "Eligible",
+            "type": "integer"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "postponed": {
+            "title": "Postponed",
+            "type": "integer"
+          },
+          "preset_id": {
+            "format": "uuid",
+            "title": "Preset Id",
+            "type": "string"
+          },
+          "preset_version": {
+            "title": "Preset Version",
+            "type": "integer"
+          },
+          "processed": {
+            "title": "Processed",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "preset_id",
+          "preset_version",
+          "status",
+          "eligible",
+          "processed",
+          "postponed",
+          "advanced",
+          "unchanged",
+          "skipped",
+          "failed"
+        ],
+        "title": "PresetRescheduleReportOut",
+        "type": "object"
+      },
+      "PresetRescheduleSchema": {
+        "properties": {
+          "expected_preset_version": {
+            "minimum": 0.0,
+            "title": "Expected Preset Version",
+            "type": "integer"
+          },
+          "progress_id": {
+            "maxLength": 64,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Progress Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "progress_id",
+          "expected_preset_version"
+        ],
+        "title": "PresetRescheduleSchema",
         "type": "object"
       },
       "PresetUpdateSchema": {
@@ -27061,6 +27325,228 @@
         "summary": "Update Preset Options",
         "tags": [
           "content"
+        ]
+      }
+    },
+    "/v1/presets/{preset_id}/reschedule": {
+      "post": {
+        "description": "Replay every active review card under the preset, in batches.",
+        "operationId": "preset_reschedule_v1_presets__preset_id__reschedule_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "preset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Preset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresetRescheduleSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetRescheduleReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Preset Reschedule",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/v1/presets/{preset_id}/reschedule/preview": {
+      "get": {
+        "description": "The preset's switch, version, and eligible reschedule counts.",
+        "operationId": "preset_reschedule_preview_v1_presets__preset_id__reschedule_preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "preset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Preset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetReschedulePreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Preset Reschedule Preview",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/v1/presets/{preset_id}/reschedule/progress/{progress_id}": {
+      "get": {
+        "operationId": "preset_reschedule_progress_v1_presets__preset_id__reschedule_progress__progress_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "preset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Preset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "progress_id",
+            "required": true,
+            "schema": {
+              "title": "Progress Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetRescheduleProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Preset Reschedule Progress",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/v1/presets/{preset_id}/reschedule/progress/{progress_id}/cancel": {
+      "post": {
+        "operationId": "cancel_preset_reschedule_v1_presets__preset_id__reschedule_progress__progress_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "preset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Preset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "progress_id",
+            "required": true,
+            "schema": {
+              "title": "Progress Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetRescheduleProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Cancel Preset Reschedule",
+        "tags": [
+          "reviews"
         ]
       }
     },

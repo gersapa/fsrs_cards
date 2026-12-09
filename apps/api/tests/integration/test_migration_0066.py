@@ -59,7 +59,7 @@ def test_revision_simulator_defaults_table(tmp_path: Path) -> None:
         assert "ck_revision_simulator_defaults_config_schema_version" in table_sql
         assert connection.execute(
             "select schema_version from library_meta"
-        ).fetchone()[0] == 67
+        ).fetchone()[0] == 68
         connection.execute(
             "insert into revision_simulator_defaults "
             "(user_id, source, config_schema_version, config, updated_at) "

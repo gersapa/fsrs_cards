@@ -67,6 +67,7 @@ from fsrs_cards_api.modules.content.models import (
     NoteType,
     PresetOptimization,
     PresetOptions,
+    PresetRescheduleCounts,
     StatisticsCardSource,
     TagSummary,
     WeightProfile,
@@ -2167,6 +2168,164 @@ class SqlCardDefinitionRepository:
         rows = self._session.execute(statement).scalars()
         return tuple(CardId(row) for row in rows)
 
+    def list_review_card_ids_for_preset(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+        *,
+        after: UUID | None,
+        limit: int,
+    ) -> Sequence[CardId]:
+        statement = (
+            select(cards.c.card_id)
+            .select_from(
+                cards.join(
+                    card_definitions,
+                    and_(
+                        card_definitions.c.user_id == cards.c.user_id,
+                        card_definitions.c.fsrs_card_id == cards.c.card_id,
+                    ),
+                ).join(
+                    notes,
+                    and_(
+                        notes.c.user_id == card_definitions.c.user_id,
+                        notes.c.note_id == card_definitions.c.note_id,
+                    ),
+                ).join(
+                    decks,
+                    and_(
+                        decks.c.user_id == notes.c.user_id,
+                        decks.c.deck_id == notes.c.deck_id,
+                    ),
+                )
+            )
+            .where(
+                cards.c.user_id == user_id,
+                cards.c.preset_id == preset_id,
+                cards.c.state == State.REVIEW.value,
+                card_definitions.c.deleted_at.is_(None),
+                notes.c.deleted_at.is_(None),
+                decks.c.deleted_at.is_(None),
+            )
+            .order_by(cards.c.card_id)
+            .limit(limit)
+        )
+        if after is not None:
+            statement = statement.where(cards.c.card_id > after)
+        return tuple(
+            CardId(value) for value in self._session.execute(statement).scalars()
+        )
+
+    def count_preset_reschedule_scope(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+        *,
+        on_day: str,
+    ) -> PresetRescheduleCounts:
+        base = cards.join(
+            card_definitions,
+            and_(
+                card_definitions.c.user_id == cards.c.user_id,
+                card_definitions.c.fsrs_card_id == cards.c.card_id,
+            ),
+        ).join(
+            notes,
+            and_(
+                notes.c.user_id == card_definitions.c.user_id,
+                notes.c.note_id == card_definitions.c.note_id,
+            ),
+        ).join(
+            decks,
+            and_(
+                decks.c.user_id == notes.c.user_id,
+                decks.c.deck_id == notes.c.deck_id,
+            ),
+        )
+        active = (
+            cards.c.user_id == user_id,
+            cards.c.preset_id == preset_id,
+            card_definitions.c.deleted_at.is_(None),
+            notes.c.deleted_at.is_(None),
+            decks.c.deleted_at.is_(None),
+        )
+        suspended = (
+            select(1)
+            .select_from(card_suspensions)
+            .where(
+                card_suspensions.c.user_id == cards.c.user_id,
+                card_suspensions.c.card_id == cards.c.card_id,
+            )
+            .exists()
+        )
+        buried = (
+            select(1)
+            .select_from(card_burials)
+            .where(
+                card_burials.c.user_id == cards.c.user_id,
+                card_burials.c.card_id == cards.c.card_id,
+                card_burials.c.until_day > on_day,
+            )
+            .exists()
+        )
+        state_rows = self._session.execute(
+            select(cards.c.state, func.count())
+            .select_from(base)
+            .where(*active, ~suspended, ~buried)
+            .group_by(cards.c.state)
+        ).all()
+        by_state = {int(state): int(count) for state, count in state_rows}
+        suspended_count = int(
+            self._session.scalar(
+                select(func.count()).select_from(base).where(*active, suspended)
+            )
+            or 0
+        )
+        buried_count = int(
+            self._session.scalar(
+                select(func.count())
+                .select_from(base)
+                .where(*active, ~suspended, buried)
+            )
+            or 0
+        )
+        total = int(
+            self._session.scalar(
+                select(func.count())
+                .select_from(cards)
+                .where(
+                    cards.c.user_id == user_id,
+                    cards.c.preset_id == preset_id,
+                )
+            )
+            or 0
+        )
+        active_total = sum(by_state.values())
+        inactive = max(0, total - active_total - suspended_count - buried_count)
+        review_scope = int(
+            self._session.scalar(
+                select(func.count())
+                .select_from(base)
+                .where(
+                    *active,
+                    cards.c.state == State.REVIEW.value,
+                )
+            )
+            or 0
+        )
+        return PresetRescheduleCounts(
+            active_review=by_state.get(State.REVIEW.value, 0),
+            new=by_state.get(State.NEW.value, 0),
+            learning=(
+                by_state.get(State.LEARNING.value, 0)
+                + by_state.get(State.RELEARNING.value, 0)
+            ),
+            suspended=suspended_count,
+            buried=buried_count,
+            inactive=inactive,
+            review_scope=review_scope,
+        )
+
     def card_deck_map(
         self,
         user_id: UserId,
@@ -2895,6 +3054,7 @@ class SqlPresetOptionsRepository:
                 row["new_cards_ignore_review_limit"]
             ),
             limits_start_from_top=bool(row["limits_start_from_top"]),
+            reschedule_on_change=bool(row["reschedule_on_change"]),
             updated_at=row["updated_at"],
         )
 
@@ -2954,6 +3114,7 @@ def _preset_options_values(options: PresetOptions) -> dict[str, Any]:
         ),
         "new_cards_ignore_review_limit": options.new_cards_ignore_review_limit,
         "limits_start_from_top": options.limits_start_from_top,
+        "reschedule_on_change": options.reschedule_on_change,
         "updated_at": options.updated_at,
     }
 

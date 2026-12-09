@@ -2702,6 +2702,80 @@ export interface paths {
         patch: operations["update_preset_options_v1_presets__preset_id__options_patch"];
         trace?: never;
     };
+    "/v1/presets/{preset_id}/reschedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preset Reschedule
+         * @description Replay every active review card under the preset, in batches.
+         */
+        post: operations["preset_reschedule_v1_presets__preset_id__reschedule_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/presets/{preset_id}/reschedule/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preset Reschedule Preview
+         * @description The preset's switch, version, and eligible reschedule counts.
+         */
+        get: operations["preset_reschedule_preview_v1_presets__preset_id__reschedule_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/presets/{preset_id}/reschedule/progress/{progress_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preset Reschedule Progress */
+        get: operations["preset_reschedule_progress_v1_presets__preset_id__reschedule_progress__progress_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/presets/{preset_id}/reschedule/progress/{progress_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Preset Reschedule */
+        post: operations["cancel_preset_reschedule_v1_presets__preset_id__reschedule_progress__progress_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/profiles/delete/prepare": {
         parameters: {
             query?: never;
@@ -7915,6 +7989,8 @@ export interface components {
              * Format: uuid
              */
             preset_id: string;
+            /** Reschedule On Change */
+            reschedule_on_change: boolean;
             /**
              * Review Sort Order
              * @enum {string}
@@ -7966,6 +8042,8 @@ export interface components {
             new_review_order?: ("mix" | "before" | "after") | null;
             /** New Sort Order */
             new_sort_order?: ("card_type_order" | "order_gathered" | "card_type_random" | "random_note_card_type" | "random") | null;
+            /** Reschedule On Change */
+            reschedule_on_change?: boolean | null;
             /** Review Sort Order */
             review_sort_order?: ("due_random" | "due_deck" | "deck_due" | "ascending_intervals" | "descending_intervals" | "easy_first" | "difficult_first" | "ascending_retrievability" | "descending_retrievability" | "random" | "order_added" | "latest_added") | null;
             /** Show Timer */
@@ -8012,6 +8090,100 @@ export interface components {
             updated_at: string;
             /** Version */
             version: number;
+        };
+        /** PresetRescheduleCountsOut */
+        PresetRescheduleCountsOut: {
+            /** Active Review */
+            active_review: number;
+            /** Buried */
+            buried: number;
+            /** Inactive */
+            inactive: number;
+            /** Learning */
+            learning: number;
+            /** New */
+            new: number;
+            /** Review Scope */
+            review_scope: number;
+            /** Suspended */
+            suspended: number;
+            /** Total */
+            total: number;
+        };
+        /** PresetReschedulePreviewOut */
+        PresetReschedulePreviewOut: {
+            counts: components["schemas"]["PresetRescheduleCountsOut"];
+            /**
+             * Preset Id
+             * Format: uuid
+             */
+            preset_id: string;
+            /** Preset Version */
+            preset_version: number;
+            /** Reschedule On Change */
+            reschedule_on_change: boolean;
+        };
+        /** PresetRescheduleProgressOut */
+        PresetRescheduleProgressOut: {
+            /** Advanced */
+            advanced: number;
+            /** Cancel Requested */
+            cancel_requested: boolean;
+            /** Done */
+            done: boolean;
+            /** Failed */
+            failed: number;
+            /** Message */
+            message?: string | null;
+            /** Phase */
+            phase: string;
+            /** Postponed */
+            postponed: number;
+            /** Processed */
+            processed: number;
+            /** Skipped */
+            skipped: number;
+            /** Total */
+            total: number;
+            /** Unchanged */
+            unchanged: number;
+        };
+        /** PresetRescheduleReportOut */
+        PresetRescheduleReportOut: {
+            /** Advanced */
+            advanced: number;
+            /** Eligible */
+            eligible: number;
+            /** Failed */
+            failed: number;
+            /** Message */
+            message?: string | null;
+            /** Postponed */
+            postponed: number;
+            /**
+             * Preset Id
+             * Format: uuid
+             */
+            preset_id: string;
+            /** Preset Version */
+            preset_version: number;
+            /** Processed */
+            processed: number;
+            /** Reason */
+            reason?: string | null;
+            /** Skipped */
+            skipped: number;
+            /** Status */
+            status: string;
+            /** Unchanged */
+            unchanged: number;
+        };
+        /** PresetRescheduleSchema */
+        PresetRescheduleSchema: {
+            /** Expected Preset Version */
+            expected_preset_version: number;
+            /** Progress Id */
+            progress_id: string;
         };
         /** PresetUpdateSchema */
         PresetUpdateSchema: {
@@ -16100,6 +16272,136 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PresetOptionsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preset_reschedule_v1_presets__preset_id__reschedule_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresetRescheduleSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetRescheduleReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preset_reschedule_preview_v1_presets__preset_id__reschedule_preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetReschedulePreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preset_reschedule_progress_v1_presets__preset_id__reschedule_progress__progress_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preset_id: string;
+                progress_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetRescheduleProgressOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_preset_reschedule_v1_presets__preset_id__reschedule_progress__progress_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preset_id: string;
+                progress_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetRescheduleProgressOut"];
                 };
             };
             /** @description Validation Error */

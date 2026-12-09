@@ -14,6 +14,7 @@ from fsrs_core.domain.dto import (
 from fsrs_core.domain.review_log import ReviewLog
 from pydantic import BaseModel, Field, model_validator
 
+from fsrs_cards_api.modules.content.models import PresetRescheduleScope
 from fsrs_cards_api.modules.content.schemas import (
     CardBurialOut,
     CardFlagOut,
@@ -26,9 +27,13 @@ from fsrs_cards_api.modules.reviews.models import (
     HistoryRescheduleItem,
     NextReviewRow,
     PresentationView,
+    PresetRescheduleReport,
     ReviewHistoryRow,
     ReviewUndo,
     StatsReport,
+)
+from fsrs_cards_api.modules.reviews.reschedule_progress import (
+    RescheduleProgressSnapshot,
 )
 from fsrs_cards_api.modules.sessions.models import SessionState
 from fsrs_cards_api.modules.sessions.schemas import (
@@ -367,6 +372,120 @@ class HistoryRescheduleOut(BaseModel):
     skipped: int
     failed: int
     items: list[HistoryRescheduleItemOut]
+
+
+class PresetRescheduleCountsOut(BaseModel):
+    active_review: int
+    new: int
+    learning: int
+    suspended: int
+    buried: int
+    inactive: int
+    review_scope: int
+    total: int
+
+
+class PresetReschedulePreviewOut(BaseModel):
+    preset_id: UUID
+    preset_version: int
+    reschedule_on_change: bool
+    counts: PresetRescheduleCountsOut
+
+
+class PresetRescheduleSchema(BaseModel):
+    progress_id: str = Field(
+        min_length=8,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9_-]+$",
+    )
+    expected_preset_version: int = Field(ge=0)
+
+
+class PresetRescheduleProgressOut(BaseModel):
+    phase: str
+    total: int
+    processed: int
+    postponed: int
+    advanced: int
+    unchanged: int
+    skipped: int
+    failed: int
+    done: bool
+    cancel_requested: bool
+    message: str | None = None
+
+
+class PresetRescheduleReportOut(BaseModel):
+    preset_id: UUID
+    preset_version: int
+    status: str
+    reason: str | None = None
+    eligible: int
+    processed: int
+    postponed: int
+    advanced: int
+    unchanged: int
+    skipped: int
+    failed: int
+    message: str | None = None
+
+
+def preset_reschedule_preview_out(
+    scope: PresetRescheduleScope,
+) -> PresetReschedulePreviewOut:
+    counts = scope.counts
+    return PresetReschedulePreviewOut(
+        preset_id=scope.preset_id,
+        preset_version=scope.preset_version,
+        reschedule_on_change=scope.reschedule_on_change,
+        counts=PresetRescheduleCountsOut(
+            active_review=counts.active_review,
+            new=counts.new,
+            learning=counts.learning,
+            suspended=counts.suspended,
+            buried=counts.buried,
+            inactive=counts.inactive,
+            review_scope=counts.review_scope,
+            total=counts.total,
+        ),
+    )
+
+
+def preset_reschedule_progress_out(
+    snapshot: RescheduleProgressSnapshot,
+) -> PresetRescheduleProgressOut:
+    return PresetRescheduleProgressOut(
+        phase=snapshot.phase,
+        total=snapshot.total,
+        processed=snapshot.processed,
+        postponed=snapshot.postponed,
+        advanced=snapshot.advanced,
+        unchanged=snapshot.unchanged,
+        skipped=snapshot.skipped,
+        failed=snapshot.failed,
+        done=snapshot.done,
+        cancel_requested=snapshot.cancel_requested,
+        message=snapshot.message,
+    )
+
+
+def preset_reschedule_report_out(
+    report: PresetRescheduleReport,
+) -> PresetRescheduleReportOut:
+    return PresetRescheduleReportOut(
+        preset_id=report.preset_id,
+        preset_version=report.preset_version,
+        status=report.status,
+        reason=report.reason,
+        eligible=report.eligible,
+        processed=report.processed,
+        postponed=report.postponed,
+        advanced=report.advanced,
+        unchanged=report.unchanged,
+        skipped=report.skipped,
+        failed=report.failed,
+        message=report.message,
+    )
 
 
 def history_reschedule_out(

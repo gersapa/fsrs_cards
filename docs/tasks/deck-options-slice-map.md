@@ -30,16 +30,15 @@ Each schema-bearing slice below consumes the next migration number in the order 
 | DO-2 | Auto sibling burying — queue behavior and UI | Delivered 2026-12-08 | DO-1 | None |
 | DO-3 | New cards ignore review limit | Delivered 2026-12-08 | Product spec | 0069 → 66 |
 | DO-4 | Limits start from top | Delivered 2026-12-08 | Anki manual | 0070 → 67 |
-| DO-5 | Preset reschedule on change | Needs decision | New ADR | None |
+| DO-5 | Preset reschedule on change | Delivered 2026-12-08 | ADR 0243 | 0071 → 68 |
 | DO-6 | Audio playback foundation | Blocked | Card audio rendering | Likely |
 | DO-7 | Audio preset toggles | Blocked | DO-6 | Yes |
 | DO-8 | Easy Days | Blocked | `fsrs_core` weekday load | Yes |
 | DO-9 | Auto Advance reminder polish | Optional | Product spec | None |
 | DO-10 | Deck options accuracy cleanup | Delivered 2026-12-07 | — | None |
 
-Suggested order: **DO-5 ADR → DO-9 → DO-6/DO-7 → DO-8**.
-(DO-1, DO-2, DO-3, DO-4, and DO-10 are delivered.)
-(DO-1, DO-2, DO-3, and DO-10 are delivered.)
+Suggested order: **DO-9 → DO-6/DO-7 → DO-8**.
+(DO-1, DO-2, DO-3, DO-4, DO-5, and DO-10 are delivered.)
 
 ## DO-1 — Auto sibling burying: storage and API
 
@@ -150,21 +149,32 @@ overrides, multi-deck scopes, and claim rejection.
 
 ## DO-5 — Preset reschedule on change
 
-**Status: Needs decision / new ADR.** The panel disables this today: changing FSRS
-parameters or desired retention affects future reviews only.
+**Status: Delivered 2026-12-08 (Anki-faithful, no synthetic logs).** Record:
+[2026-12-08-preset-reschedule](slices/2026-12-08-preset-reschedule.md), ADR 0243.
 
-- Write an ADR for a bulk, preset-scoped reschedule. It must use a supported `fsrs_core`
-  path; never call `Scheduler.reschedule_card` and never reimplement FSRS math.
-- Define scope (every deck using the preset, or only future cards), what happens to
-  running/paused sessions, whether review logs are replayed, and how a partial failure
-  rolls back.
-- Add a preset flag, a bulk endpoint with progress/cancel, an explicit confirmation, and
-  the UI switch.
-- Tests: parameter change vs retention change, sample replay parity with the engine,
-  session reconciliation, concurrent edit, performance ceiling.
+**Rule.** A preset switch, off by default, offers a retroactive replay after a desired
+retention change or an optimize. Scope is every live `REVIEW` card whose own preset is
+this preset; new and learning cards are not replayed, and suspended or buried review
+cards are skipped.
 
-**Acceptance.** A confirmed change recomputes the documented cards once, with the same
-cards/state a fresh `fsrs_core` replay would produce, and no hand-written schedule math.
+- Preset boolean `reschedule_on_change`, default `false` (migration `0071`, schema
+  67 → 68).
+- The run pages eligible cards at 100 per batch and calls the existing
+  `reschedule_from_history` (current-episode replay through `fsrs_core`, compare-and-set
+  save). It writes no review log, `card_schedule_changes` row, or session row.
+- The start call carries the observed preset version; between batches the run rechecks
+  the version and switch. A changed preset or a disabled switch stops the run with
+  completed cards kept. Cancel is cooperative between batches.
+- One run per user; the panel polls an in-process progress registry with a
+  client-generated id. Optimize All shows one confirmation and runs one job per optimized
+  preset, sequentially.
+- The panel enables **Reschedule cards on change**, prompts only after a retention change
+  or an optimize, previews the eligible and skipped counts, and shows progress, cancel,
+  and the per-preset outcome.
+
+**Acceptance.** A confirmed change recomputes exactly the review cards under the preset
+with the same state a `fsrs_core` replay produces; no review entries exist afterwards;
+a mid-run preset edit stops the run; cancel keeps completed cards.
 
 ## DO-6 — Audio playback foundation
 

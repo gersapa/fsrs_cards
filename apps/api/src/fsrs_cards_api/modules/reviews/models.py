@@ -182,6 +182,30 @@ class HistoryRescheduleItem:
 
 
 @dataclass(frozen=True, slots=True)
+class PresetRescheduleReport:
+    """The final outcome of a preset-scoped reschedule run.
+
+    ``status`` is ``completed``, ``cancelled``, ``stopped``, or ``failed``.
+    A stopped or failed run keeps every card that already finished. ``reason``
+    explains a stopped run (``preset_changed`` or ``disabled``), a cancelled
+    run (``cancelled``), or a failed one (``error``).
+    """
+
+    preset_id: UUID
+    preset_version: int
+    status: str
+    reason: str | None
+    eligible: int
+    processed: int
+    postponed: int
+    advanced: int
+    unchanged: int
+    skipped: int
+    failed: int
+    message: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class StatsReport:
     summary: StatsSummary
     kind_breakdown: Mapping[str, int]

@@ -167,6 +167,7 @@ from .models import (
     PresetOptimizationOutcome,
     PresetOptimizationStatus,
     PresetOptions,
+    PresetRescheduleScope,
     StatisticsCard,
     TagSummary,
     UpdateNoteCommand,
@@ -5519,6 +5520,69 @@ class ContentService:
                 )
             )
         return active, suspended, buried
+
+    def preset_reschedule_scope(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+        *,
+        at: datetime | None = None,
+    ) -> PresetRescheduleScope:
+        """The preset's version, switch, and eligible-card preview."""
+        with self._uow() as uow:
+            preset = uow.presets.get(user_id, PresetId(preset_id))
+            if preset is None:
+                raise PresetNotFound(preset_id)
+            now, calendar = self._study_clock(uow, user_id)
+            day = calendar.study_day(at or now)
+            options = uow.preset_options.get(user_id, preset_id)
+            counts = uow.card_definitions.count_preset_reschedule_scope(
+                user_id,
+                preset_id,
+                on_day=day.value.isoformat(),
+            )
+            return PresetRescheduleScope(
+                preset_id=preset_id,
+                preset_version=int(preset.version),
+                reschedule_on_change=bool(
+                    options is not None and options.reschedule_on_change
+                ),
+                counts=counts,
+            )
+
+    def preset_reschedule_page(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+        *,
+        after: UUID | None,
+        limit: int,
+    ) -> tuple[CardId, ...]:
+        """One keyset page of active REVIEW card ids under the preset."""
+        with self._uow() as uow:
+            return tuple(
+                uow.card_definitions.list_review_card_ids_for_preset(
+                    user_id,
+                    preset_id,
+                    after=after,
+                    limit=limit,
+                )
+            )
+
+    def preset_reschedule_guard(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+    ) -> tuple[int, bool]:
+        """The current preset version and switch, re-read between batches."""
+        with self._uow() as uow:
+            preset = uow.presets.get(user_id, PresetId(preset_id))
+            if preset is None:
+                raise PresetNotFound(preset_id)
+            options = uow.preset_options.get(user_id, preset_id)
+            return int(preset.version), bool(
+                options is not None and options.reschedule_on_change
+            )
 
     def card_contexts(
         self,

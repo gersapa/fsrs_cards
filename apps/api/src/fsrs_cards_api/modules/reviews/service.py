@@ -23,6 +23,7 @@ from fsrs_core.kernel.errors import (
     ConcurrencyConflict,
     DuplicateReview,
     FsrsCoreError,
+    PresetNotFound,
 )
 from fsrs_core.kernel.ids import CardId, ReviewLogId, UserId
 from fsrs_core.kernel.study_day import StudyDay
@@ -33,7 +34,10 @@ from fsrs_cards_api.modules.content.errors import (
     CardDefinitionNotFound,
     CardSuspended,
 )
-from fsrs_cards_api.modules.content.models import PresetOptimization
+from fsrs_cards_api.modules.content.models import (
+    PresetOptimization,
+    PresetRescheduleScope,
+)
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.sessions.errors import (
     SessionItemNotFound,
@@ -55,6 +59,10 @@ from .errors import (
     CramAlreadyGraded,
     PresentationConflict,
     PresentationNotAnswered,
+    PresetRescheduleBusy,
+    PresetRescheduleConflict,
+    PresetRescheduleDisabled,
+    PresetRescheduleProgressNotFound,
     ReviewNotFound,
     ReviewNotLatest,
     ReviewUndoConflict,
@@ -65,6 +73,7 @@ from .models import (
     CramSubmission,
     HistoryRescheduleItem,
     NextReviewRow,
+    PresetRescheduleReport,
     ReviewHistoryRow,
     ReviewSubmission,
     ReviewUndo,
@@ -72,8 +81,15 @@ from .models import (
     SubmitReviewCommand,
 )
 from .presentation_service import PresentationService
+from .reschedule_progress import (
+    PresetRescheduleRegistry,
+    RescheduleProgressSnapshot,
+    valid_progress_id,
+)
 
 logger = logging.getLogger(__name__)
+
+PRESET_RESCHEDULE_BATCH = 100
 
 
 def _decay_for_preset(parameters: Sequence[float] | None) -> float:
@@ -199,6 +215,7 @@ class ReviewSubmissionService:
         content: ContentService,
         sessions: SessionService,
         presentations: PresentationService,
+        reschedule_progress: PresetRescheduleRegistry,
         clock: Clock,
     ) -> None:
         self._fsrs_uow = fsrs_unit_of_work
@@ -209,6 +226,7 @@ class ReviewSubmissionService:
         self._content = content
         self._sessions = sessions
         self._presentations = presentations
+        self._reschedule_progress = reschedule_progress
         self._clock = clock
         self._stats = StatsService(fsrs_unit_of_work, clock)
 
@@ -631,15 +649,19 @@ class ReviewSubmissionService:
         self,
         user_id: UserId,
         card_ids: Sequence[UUID],
+        *,
+        require_preset_id: UUID | None = None,
     ) -> list[HistoryRescheduleItem]:
         """Replay each card's full review history and save the replayed state.
 
         This is the native FSRS Helper-style reschedule. It never appends a
         review log and never writes ``card_schedule_changes``; the core service
         saves the replayed stability, difficulty, and due date with cas. Only
-        review-state cards are eligible. The returned list preserves the input
-        order and reports per-card outcomes, so one bad card does not abort the
-        batch.
+        review-state cards are eligible. When ``require_preset_id`` is given,
+        cards whose scheduling preset no longer matches are skipped instead of
+        replayed, so a card moved while a bulk run is in flight is left alone.
+        The returned list preserves the input order and reports per-card
+        outcomes, so one bad card does not abort the batch.
         """
 
         ids = tuple(dict.fromkeys(CardId(card_id) for card_id in card_ids))
@@ -715,6 +737,24 @@ class ReviewSubmissionService:
                     )
                 )
                 continue
+            if (
+                require_preset_id is not None
+                and before.preset_id != require_preset_id
+            ):
+                items.append(
+                    HistoryRescheduleItem(
+                        card_id=card_id,
+                        outcome="skipped",
+                        old_due=before.due,
+                        new_due=None,
+                        old_stability=before.stability,
+                        new_stability=None,
+                        old_difficulty=before.difficulty,
+                        new_difficulty=None,
+                        message="Card is in another preset.",
+                    )
+                )
+                continue
             if before.state is not State.REVIEW:
                 items.append(
                     HistoryRescheduleItem(
@@ -777,6 +817,173 @@ class ReviewSubmissionService:
             )
 
         return items
+
+    # -- preset-scoped reschedule ------------------------------------------
+
+    def preset_reschedule_preview(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+    ) -> PresetRescheduleScope:
+        """The preset's switch, version, and eligible-card breakdown."""
+
+        return self._content.preset_reschedule_scope(user_id, preset_id)
+
+    def preset_reschedule_progress(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+        progress_id: str,
+    ) -> RescheduleProgressSnapshot:
+        snapshot = self._reschedule_progress.snapshot(
+            user_id,
+            preset_id,
+            progress_id,
+        )
+        if snapshot is None:
+            raise PresetRescheduleProgressNotFound(progress_id)
+        return snapshot
+
+    def cancel_preset_reschedule(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+        progress_id: str,
+    ) -> RescheduleProgressSnapshot:
+        snapshot = self._reschedule_progress.request_cancel(
+            user_id,
+            preset_id,
+            progress_id,
+        )
+        if snapshot is None:
+            raise PresetRescheduleProgressNotFound(progress_id)
+        return snapshot
+
+    def preset_reschedule(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+        *,
+        expected_preset_version: int,
+        progress_id: str,
+    ) -> PresetRescheduleReport:
+        """Replay every active review card whose preset matches, in batches.
+
+        The run is cancellable between batches and keeps completed cards. It
+        stops without touching the remaining cards when the preset version
+        changes (for example a mid-run optimize) or the switch is turned off.
+        No review log, schedule-change row, or session row is written.
+        """
+
+        if not valid_progress_id(progress_id):
+            raise PresetRescheduleConflict("Invalid progress identifier.")
+
+        scope = self._content.preset_reschedule_scope(user_id, preset_id)
+        if not scope.reschedule_on_change:
+            raise PresetRescheduleDisabled(preset_id)
+        if scope.preset_version != expected_preset_version:
+            raise PresetRescheduleConflict(
+                "The preset changed. Reload it and try again."
+            )
+
+        eligible = scope.counts.review_scope
+        if not self._reschedule_progress.begin(
+            user_id,
+            preset_id,
+            progress_id,
+            total=eligible,
+        ):
+            raise PresetRescheduleBusy(
+                self._reschedule_progress.active_for_user(user_id)
+            )
+
+        status = "completed"
+        reason: str | None = None
+        message: str | None = None
+        outcomes = {
+            "postponed": 0,
+            "advanced": 0,
+            "unchanged": 0,
+            "skipped": 0,
+            "failed": 0,
+        }
+        processed = 0
+        after: UUID | None = None
+
+        try:
+            while True:
+                version, enabled = self._content.preset_reschedule_guard(
+                    user_id,
+                    preset_id,
+                )
+                if version != expected_preset_version:
+                    status, reason = "stopped", "preset_changed"
+                    message = "The preset changed; the run stopped early."
+                    break
+                if not enabled:
+                    status, reason = "stopped", "disabled"
+                    message = "Reschedule on change was turned off."
+                    break
+                if self._reschedule_progress.cancel_requested(
+                    user_id,
+                    progress_id,
+                ):
+                    status, reason = "cancelled", "cancelled"
+                    break
+
+                card_ids = self._content.preset_reschedule_page(
+                    user_id,
+                    preset_id,
+                    after=after,
+                    limit=PRESET_RESCHEDULE_BATCH,
+                )
+                if not card_ids:
+                    break
+                after = card_ids[-1]
+
+                for item in self.reschedule_from_history(
+                    user_id,
+                    card_ids,
+                    require_preset_id=preset_id,
+                ):
+                    processed += 1
+                    if item.outcome in outcomes:
+                        outcomes[item.outcome] += 1
+                    else:
+                        outcomes["failed"] += 1
+                    self._reschedule_progress.record(
+                        user_id,
+                        progress_id,
+                        item.outcome,
+                    )
+        except PresetNotFound:
+            status, reason = "stopped", "preset_changed"
+            message = "The preset was deleted; the run stopped early."
+        except Exception:  # noqa: BLE001 - keep completed cards, report failure
+            logger.exception("Preset reschedule failed")
+            status, reason = "failed", "error"
+            message = "The reschedule stopped unexpectedly."
+
+        self._reschedule_progress.finish(
+            user_id,
+            progress_id,
+            phase="done" if status == "completed" else status,
+            message=message,
+        )
+        return PresetRescheduleReport(
+            preset_id=preset_id,
+            preset_version=expected_preset_version,
+            status=status,
+            reason=reason,
+            eligible=eligible,
+            processed=processed,
+            postponed=outcomes["postponed"],
+            advanced=outcomes["advanced"],
+            unchanged=outcomes["unchanged"],
+            skipped=outcomes["skipped"],
+            failed=outcomes["failed"],
+            message=message,
+        )
 
     def _apply_leech(
         self,

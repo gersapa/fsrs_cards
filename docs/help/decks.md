@@ -129,6 +129,16 @@ saved with the deck's daily limits and branch importance by
 **Save deck settings** in Daily Limits. FSRS parameters, optimization, and the
 reschedule option remain visible in both scopes.
 
+**Reschedule cards on change** is off by default. When on, saving a new desired
+retention or optimizing the preset offers to replay every review card that uses
+the preset and update its due date. The confirmation shows how many review cards
+are covered and which cards are skipped; the run can be cancelled between
+batches and keeps the cards it already finished. Only review-state cards are
+replayed: new and learning cards are left alone, and suspended or buried review
+cards are skipped. The reschedule writes no review entries and cannot be undone
+as a whole; use the per-card Reschedule or Reset actions for individual
+corrections.
+
 ## Importance
 
 **Branch importance** (1.0–9.9, default 5.0) weights a first-level subdeck among its

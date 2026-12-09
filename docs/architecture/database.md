@@ -78,7 +78,7 @@ optional password hash. Nothing is shared between profiles at the data level.
   refused by `library_meta.library_id`, and a backup whose library identity cannot be
   proven is not accepted. Copying a profile folder duplicates its library identity and is
   unsupported.
-- **Schema:** profiles add no tables and no migration; the main schema is **66** and the
+- **Schema:** profiles add no tables and no migration; the main schema is **68** and the
   media companion schema is **7**.
 
 ## Companion media store
@@ -354,7 +354,7 @@ custom note types are `note_types` rows owned by one profile (ADR 0030).
 | Retrieval index | Desktop: a derived sidecar beside the library, `<library>.assistant-index.sqlite`, with one row per note (`user_id`, `note_id`, `model_id`, `content_hash`, float32 vector, updated time). It is a rebuildable cache, not canonical data, and backups do not include it. Hosted: `retrieval_documents` in the library (migration `0024_retrieval_documents`, PostgreSQL only), user-scoped with a portable `LargeBinary` vector. |
 | Automation tokens | `automation_tokens` (hashed raw token, prefix, name, comma-separated `read`/`propose` scopes, expiry, last-used, revoked), `automation_token_events` (append-only `created`/`call`/`denied`/`revoked` audit with endpoint and detail). Migration `0025_automation_tokens`; the external bridge accepts only these tokens, never API/session or desktop launch tokens. |
 | Preset optimization | `preset_optimizations` (append-only audit: preset versions before/after, review and card counts, duration, old and new 21-parameter vectors, time). Migration `0009_preset_optimization`. |
-| Preset options | `preset_options` (versioned leech threshold/action, timer and auto-advance settings, the five display-order values, the three sibling-burying switches, the new-cards-ignore-review-limit switch, and the limits-start-from-top switch). Migrations `0010_preset_options_and_suspensions`, `0068_burying_options_and_provenance`, `0069_new_cards_ignore_review_limit`, and `0070_limits_start_from_top`. |
+| Preset options | `preset_options` (versioned leech threshold/action, timer and auto-advance settings, the five display-order values, the three sibling-burying switches, the new-cards-ignore-review-limit switch, the limits-start-from-top switch, and the reschedule-on-change switch). Migrations `0010_preset_options_and_suspensions`, `0068_burying_options_and_provenance`, `0069_new_cards_ignore_review_limit`, `0070_limits_start_from_top`, and `0071_preset_reschedule_on_change`. |
 | Suspension | `card_suspensions` (user + card key, reason `manual`/`leech`, suspended time). Suspended cards are excluded from normal, weighted, and ahead queues. Migration `0010`. |
 | Branch importance | `decks.branch_importance_tenths` (integer tenths 10–99, i.e. 1.0–9.9, default 50; renamed from `priority_weight` by migration `0057_importance_tiers`); used only for single-deck scope ordering as the first-level branch multiplier. Migration `0011_deck_priority_weight` originally added the 0–100 column. |
 
@@ -937,7 +937,7 @@ when the row still holds the old text, and leaves user-owned copies and
 Each downgrade reverses its changes and restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 66);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 68);
 that constant must be bumped with each schema version. The desktop fast path additionally
 compares `alembic_version.version_num` with `EXPECTED_ALEMBIC_REVISION`, so that constant
 must be bumped with **every** revision, including data-only ones that do not change the

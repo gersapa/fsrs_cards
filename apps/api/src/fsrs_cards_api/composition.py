@@ -86,6 +86,9 @@ from fsrs_cards_api.modules.recycle_bin.service import RecycleBinService
 from fsrs_cards_api.modules.retrieval.ports import RetrievalStore, TextEmbedder
 from fsrs_cards_api.modules.retrieval.service import RetrievalService
 from fsrs_cards_api.modules.reviews.presentation_service import PresentationService
+from fsrs_cards_api.modules.reviews.reschedule_progress import (
+    PresetRescheduleRegistry,
+)
 from fsrs_cards_api.modules.reviews.service import ReviewSubmissionService
 from fsrs_cards_api.modules.revision_simulator.service import (
     RevisionSimulationService,
@@ -470,6 +473,7 @@ def create_app_context(
         content=content_service,
         sessions=session_service,
         presentations=presentation_service,
+        reschedule_progress=PresetRescheduleRegistry(),
         clock=app_clock,
     )
     return AppContext(
