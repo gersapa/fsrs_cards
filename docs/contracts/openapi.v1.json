@@ -2668,6 +2668,57 @@
         "title": "CardFlagUpdateSchema",
         "type": "object"
       },
+      "CardFrameOut": {
+        "description": "The card's content and study frame, shown above the history table.",
+        "properties": {
+          "added_day": {
+            "description": "Study day the note was added.",
+            "format": "date",
+            "title": "Added Day",
+            "type": "string"
+          },
+          "edited_day": {
+            "description": "Study day the note was last edited.",
+            "format": "date",
+            "title": "Edited Day",
+            "type": "string"
+          },
+          "first_review_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Study day of the first review; null when never reviewed.",
+            "title": "First Review Day"
+          },
+          "last_review_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Study day of the most recent review; null when never reviewed.",
+            "title": "Last Review Day"
+          }
+        },
+        "required": [
+          "added_day",
+          "edited_day",
+          "first_review_day",
+          "last_review_day"
+        ],
+        "title": "CardFrameOut",
+        "type": "object"
+      },
       "CardImportanceBulkUpdateSchema": {
         "description": "Apply one tier to many cards; ``null`` clears the card overrides.",
         "properties": {
@@ -8723,6 +8774,17 @@
             "title": "Due",
             "type": "string"
           },
+          "frame": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardFrameOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Added, edited, first review, and last review study days for the history header; null when the card projection is unavailable."
+          },
           "lapses": {
             "title": "Lapses",
             "type": "integer"
@@ -8815,7 +8877,8 @@
           "postponements",
           "retrievability",
           "review_type",
-          "utc_offset_minutes"
+          "utc_offset_minutes",
+          "frame"
         ],
         "title": "NextReviewOut",
         "type": "object"

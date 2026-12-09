@@ -386,3 +386,42 @@ test("a Quick Find Cram grade joins the past-card trail and returns to the live 
   await expect(peek).toHaveCount(0);
   await expect(review.getByText(live!)).toBeVisible();
 });
+
+test("the review history dialog shows the card frame dates", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `History frame deck ${suffix}`);
+  const front = `History frame ${suffix}`;
+  await createCard(request, deckId, front);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await setReviewPause(page, true);
+  const reviewPanel = await openReview(page);
+  await expect(reviewPanel.getByText(front)).toBeVisible();
+
+  await reviewPanel.getByRole("button", { name: "Show answer" }).click();
+  await reviewPanel.getByRole("button", { name: /Good/ }).click();
+  await expect(reviewPanel.getByTestId("review-next")).toBeVisible();
+  await settleReviewFrame(page);
+
+  await page.keyboard.press("Alt+h");
+  const dialog = page.getByRole("dialog", { name: "Review history" });
+  await expect(dialog).toBeVisible();
+
+  const meta = dialog.getByTestId("review-history-meta");
+  await expect(meta).toContainText("Added");
+  await expect(meta).toContainText("Edited");
+  await expect(meta).toContainText("First review");
+  await expect(meta).toContainText("Last review");
+
+  const dates = meta.locator("time");
+  await expect(dates).toHaveCount(4);
+  for (let index = 0; index < 4; index += 1) {
+    await expect(dates.nth(index)).toHaveText(/^\d{4}\.\d{2}\.\d{2}$/);
+  }
+  await expect(dialog.getByTestId("review-history-next")).toBeVisible();
+});

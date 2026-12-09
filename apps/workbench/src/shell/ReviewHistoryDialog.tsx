@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type {
+  CardFrameOut,
   CardRetentionOut,
   NextReviewOut,
   ReviewHistoryRowOut,
@@ -15,6 +16,7 @@ import {
   formatHistoryRep,
   formatHistoryRetention,
   formatHistoryRetrievability,
+  formatHistoryStudyDay,
   historyDateTimeParts,
   historyGradeLabel,
   historyNextDateTimeParts,
@@ -52,6 +54,54 @@ function HistoryDateCell({ value }: { value: HistoryDateTimeParts | null }) {
   );
 }
 
+function FrameDay({ value }: { value: string | null }) {
+  return value === null ? (
+    <>—</>
+  ) : (
+    <time dateTime={value}>{formatHistoryStudyDay(value)}</time>
+  );
+}
+
+/**
+ * The four frame dates above the table. It always renders the labels, using
+ * dashes while the next-review request is in flight or when the card has no
+ * projection, so the header never changes height between cards.
+ */
+function CardFrameStrip({ frame }: { frame: CardFrameOut | null }) {
+  return (
+    <dl
+      className={styles.metaStrip}
+      aria-label="Card timeline"
+      data-testid="review-history-meta"
+    >
+      <div className={styles.metaPair}>
+        <dt className={styles.metaLabel}>Added</dt>
+        <dd className={styles.metaValue}>
+          <FrameDay value={frame?.added_day ?? null} />
+        </dd>
+      </div>
+      <div className={styles.metaPair}>
+        <dt className={styles.metaLabel}>Edited</dt>
+        <dd className={styles.metaValue}>
+          <FrameDay value={frame?.edited_day ?? null} />
+        </dd>
+      </div>
+      <div className={`${styles.metaPair} ${styles.metaPairReview}`}>
+        <dt className={styles.metaLabel}>First review</dt>
+        <dd className={styles.metaValue}>
+          <FrameDay value={frame?.first_review_day ?? null} />
+        </dd>
+      </div>
+      <div className={styles.metaPair}>
+        <dt className={styles.metaLabel}>Last review</dt>
+        <dd className={styles.metaValue}>
+          <FrameDay value={frame?.last_review_day ?? null} />
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
 /**
  * Read-only repetition history for one card. Every opener (Review, Browse,
  * Quick Search, and the note editor) uses this single dialog so the columns
@@ -75,6 +125,9 @@ export function ReviewHistoryDialog({
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setRows([]);
+    setNext(null);
+    setRetention(null);
     Promise.all([
       client.getCardHistory(cardId, HISTORY_LIMIT),
       client.getNextReview(cardId),
@@ -132,27 +185,30 @@ export function ReviewHistoryDialog({
         }}
       >
         <header className={styles.header}>
-          <div>
-            <h2 className={styles.title}>Review history</h2>
-            <p className={styles.subtitle}>
-              {cardLabel ?? "This card"} · next, then newest first
-            </p>
+          <div className={styles.headerRow}>
+            <div className={styles.headerMain}>
+              <h2 className={styles.title}>Review history</h2>
+              <p className={styles.subtitle}>
+                {cardLabel ?? "This card"} · next, then newest first
+              </p>
+            </div>
+            <div className={styles.headerActions}>
+              <HelpButton
+                topic="review"
+                hint="Every repetition for this card, including the desired retention it was graded under, the rating, the interval it came from, and the FSRS memory state it produced."
+                subject="Review history"
+              />
+              <button
+                className={styles.close}
+                type="button"
+                aria-label="Close review history"
+                onClick={onClose}
+              >
+                ×
+              </button>
+            </div>
           </div>
-          <div className={styles.headerActions}>
-            <HelpButton
-              topic="review"
-              hint="Every repetition for this card, including the desired retention it was graded under, the rating, the interval it came from, and the FSRS memory state it produced."
-              subject="Review history"
-            />
-            <button
-              className={styles.close}
-              type="button"
-              aria-label="Close review history"
-              onClick={onClose}
-            >
-              ×
-            </button>
-          </div>
+          <CardFrameStrip frame={next?.frame ?? null} />
         </header>
 
         {loading ? (

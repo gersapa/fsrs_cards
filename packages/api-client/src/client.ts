@@ -213,6 +213,7 @@ export type CardContextOut = Schemas["CardContextOut"];
 export type CardStatsOut = Schemas["CardStatsOut"];
 export type ReviewLogOut = Schemas["ReviewLogOut"];
 export type ReviewHistoryRowOut = Schemas["ReviewHistoryRowOut"];
+export type CardFrameOut = Schemas["CardFrameOut"];
 export type NextReviewOut = Schemas["NextReviewOut"];
 export type StatsSummaryOut = Schemas["StatsSummaryOut"];
 export type GraphicsStatsOut = Schemas["GraphicsStatsOut"];

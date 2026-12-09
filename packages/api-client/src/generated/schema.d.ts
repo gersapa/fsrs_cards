@@ -4780,6 +4780,34 @@ export interface components {
             flag: number;
         };
         /**
+         * CardFrameOut
+         * @description The card's content and study frame, shown above the history table.
+         */
+        CardFrameOut: {
+            /**
+             * Added Day
+             * Format: date
+             * @description Study day the note was added.
+             */
+            added_day: string;
+            /**
+             * Edited Day
+             * Format: date
+             * @description Study day the note was last edited.
+             */
+            edited_day: string;
+            /**
+             * First Review Day
+             * @description Study day of the first review; null when never reviewed.
+             */
+            first_review_day: string | null;
+            /**
+             * Last Review Day
+             * @description Study day of the most recent review; null when never reviewed.
+             */
+            last_review_day: string | null;
+        };
+        /**
          * CardImportanceBulkUpdateSchema
          * @description Apply one tier to many cards; ``null`` clears the card overrides.
          */
@@ -6908,6 +6936,8 @@ export interface components {
              * Format: date-time
              */
             due: string;
+            /** @description Added, edited, first review, and last review study days for the history header; null when the card projection is unavailable. */
+            frame: components["schemas"]["CardFrameOut"] | null;
             /** Lapses */
             lapses: number;
             /** Last Review */

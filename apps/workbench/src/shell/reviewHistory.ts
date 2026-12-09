@@ -101,6 +101,21 @@ export function formatHistoryRep(reps: number, lapses: number): string {
   return `${reps}:${lapses}`;
 }
 
+/**
+ * Re-punctuate a server-provided study day (`YYYY-MM-DD`) as the dialog's
+ * fixed-width `yyyy.mm.dd`. The value is a date label, not an instant, so it is
+ * never shifted through the viewer's timezone.
+ */
+export function formatHistoryStudyDay(
+  value: string | null | undefined,
+): string {
+  if (value === null || value === undefined) {
+    return "—";
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  return match === null ? "—" : `${match[1]}.${match[2]}.${match[3]}`;
+}
+
 interface WallClock {
   date: string;
   time: string;

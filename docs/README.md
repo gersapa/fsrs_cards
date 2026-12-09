@@ -103,6 +103,7 @@ authority.
 ## Slice records
 
 - [Review stats sidebar](tasks/slices/2026-12-09-review-stats-sidebar.md) — Replaces the Review Preview/Card history aside with Memory, Next, and Repetitions plus remembered Performance and Card collapsibles, fed by per-card aggregates in the review context.
+- [Card frame dates in Review history](tasks/slices/2026-12-09-review-history-card-frame.md) — The review-history header shows when the card was added, when its note was last edited, and its first and last review study days.
 - [Quick Find during Review](tasks/slices/2026-12-09-quick-find.md) — Ctrl/Cmd+F opens a shell-owned window that searches and previews cards, grades one as a real sessionless review or Cram, and appends it to the Review trail.
 - [App default card stylesheet](tasks/slices/2026-12-09-app-default-card-stylesheet.md) — Every card surface injects an app default stylesheet before the template's scoped CSS; the Styling tab shows it read-only with Customize and Reset, and Image Occlusion adds an occlusion layer.
 - [SVG diagrams from clipboard HTML](tasks/slices/2026-12-08-svg-clipboard-diagrams.md) — Pasted SVG diagrams become image/svg+xml media and render as Markdown image references, without putting raw SVG into card fields.

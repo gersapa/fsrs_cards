@@ -57,37 +57,35 @@ name a different integrator for that file.
 
 ## Active workstreams
 
-### WS-2026-12-09-review-stats-sidebar
+### WS-2026-12-09-review-history-card-frame
 
-- **Slice:** Review stats sidebar (ADR 0249)
-- **Owner:** fsrs-cards-76
-- **Status:** integrated
-- **Integrator:** fsrs-cards-76
+- **Slice:** Card frame dates in Review history
+- **Owner:** Repetition history window metadata
+- **Status:** active
+- **Integrator:** Repetition history window metadata
 - **Owned paths (write):**
-  - `apps/workbench/src/panels/review/`
-  - `apps/workbench/tests/reviewStats.test.ts`
-  - `apps/workbench/e2e/session-review.spec.ts`
   - `apps/api/src/fsrs_cards_api/modules/reviews/`
   - `apps/api/tests/integration/reviews/`
-  - `apps/api/tests/unit/reviews/`
+  - `apps/workbench/src/shell/ReviewHistoryDialog.tsx`
+  - `apps/workbench/src/shell/ReviewHistoryDialog.module.css`
+  - `apps/workbench/src/shell/reviewHistory.ts`
+  - `apps/workbench/tests/reviewHistory.test.ts`
+  - `apps/workbench/e2e/review-history.spec.ts`
 - **Shared files needed (no write):**
-  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-76
-  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-76
-  - `packages/api-client/src/client.ts` — integrator: fsrs-cards-76
-  - `docs/help/review.md` — integrator: fsrs-cards-76
-  - `docs/architecture/workbench.md` — integrator: fsrs-cards-76
-  - `docs/architecture/overview.md` — integrator: fsrs-cards-76
-  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-76
-  - `docs/tasks/ownership.md` — integrator: fsrs-cards-76
-  - `docs/decisions/0249-review-card-stats-context.md` — integrator: fsrs-cards-76
+  - `docs/contracts/openapi.v1.json` — integrator: this session
+  - `packages/api-client/src/generated/schema.d.ts` — integrator: this session
+  - `packages/api-client/src/client.ts` — integrator: this session
+  - `docs/help/review.md` — integrator: this session
+  - `docs/tasks/slice-roadmap.md` — integrator: this session
+  - `docs/tasks/ownership.md` — integrator: this session
+  - `docs/tasks/slices/2026-12-09-review-history-card-frame.md` — integrator: this session
 - **Scoped verification:**
-  - `cd apps/api && uv run pytest tests/integration/reviews/test_card_context.py tests/integration/reviews/test_card_history.py tests/unit/reviews/test_card_stats.py -q`
+  - `cd apps/api && uv run pytest tests/integration/reviews/test_card_history.py -q`
   - `pnpm openapi:export && pnpm client:generate && pnpm client:typecheck && pnpm client:test`
   - `pnpm workbench:typecheck && pnpm workbench:test && pnpm workbench:build`
-  - `pnpm workbench:e2e -- e2e/session-review.spec.ts`
-- **Integration request:** Integrated in this session: backend context stats, generated
-  client, Review stats sidebar, tests, and docs. No migration or schema change.
-
+  - `pnpm workbench:e2e -- e2e/review-history.spec.ts`
+  - `pnpm docs:check` and the documentation tests
+- **Integration request:** No shared-file request; this session is the integrator.
 
 ## Shared files and the integrator
 
@@ -140,6 +138,37 @@ release gate, not a per-session requirement.
 release sequence remain the integration baseline.
 
 ## Closed workstreams
+
+### WS-2026-12-09-review-stats-sidebar
+
+- **Slice:** Review stats sidebar (ADR 0249)
+- **Owner:** fsrs-cards-76
+- **Status:** closed
+- **Integrator:** fsrs-cards-76
+- **Owned paths (write):**
+  - `apps/workbench/src/panels/review/`
+  - `apps/workbench/tests/reviewStats.test.ts`
+  - `apps/workbench/e2e/session-review.spec.ts`
+  - `apps/api/src/fsrs_cards_api/modules/reviews/`
+  - `apps/api/tests/integration/reviews/`
+  - `apps/api/tests/unit/reviews/`
+- **Shared files needed (no write):**
+  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-76
+  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-76
+  - `packages/api-client/src/client.ts` — integrator: fsrs-cards-76
+  - `docs/help/review.md` — integrator: fsrs-cards-76
+  - `docs/architecture/workbench.md` — integrator: fsrs-cards-76
+  - `docs/architecture/overview.md` — integrator: fsrs-cards-76
+  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-76
+  - `docs/tasks/ownership.md` — integrator: fsrs-cards-76
+  - `docs/decisions/0249-review-card-stats-context.md` — integrator: fsrs-cards-76
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/integration/reviews/test_card_context.py tests/integration/reviews/test_card_history.py tests/unit/reviews/test_card_stats.py -q`
+  - `pnpm openapi:export && pnpm client:generate && pnpm client:typecheck && pnpm client:test`
+  - `pnpm workbench:typecheck && pnpm workbench:test && pnpm workbench:build`
+  - `pnpm workbench:e2e -- e2e/session-review.spec.ts`
+- **Integration request:** Integrated in this session: backend context stats, generated
+  client, Review stats sidebar, tests, and docs. No migration or schema change.
 
 Closed records are archived by date in
 [December 2026](../archive/ownership-closed-2026-12.md),

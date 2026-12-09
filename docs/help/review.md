@@ -222,6 +222,12 @@ their focused card, so the columns and formatting stay identical. In **Focus** o
 **Theater**, the visible card owns the chord, so Alt+H works without clicking the
 card first.
 
+Above the table, a card timeline strip shows the date the note was **Added**, the
+date it was last **Edited**, and its **First review** and **Last review** study days.
+Values use the same fixed-width `yyyy.mm.dd` form as the date column; a card that has
+not been reviewed shows `—` for both review dates. The strip stays in the header while
+the table scrolls, and the pairs wrap on a narrow dialog.
+
 The first row, **Next**, describes the repetition the card is waiting on. Its
 **Rep** is the upcoming counter and current lapses (`3:0` after two completed
 reviews), **Date Time** is the due date with **Future** in place of the clock

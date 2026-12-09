@@ -8,6 +8,7 @@ import {
   formatHistoryRep,
   formatHistoryRetention,
   formatHistoryRetrievability,
+  formatHistoryStudyDay,
   historyDateTimeParts,
   historyGradeLabel,
   historyNextDateTimeParts,
@@ -91,6 +92,16 @@ describe("review history formatting", () => {
     expect(formatHistoryNo(0, 3)).toBe("1");
     expect(formatHistoryNo(4, 1)).toBe("5 (f)");
     expect(formatHistoryRep(5, 2)).toBe("5:2");
+  });
+
+  it("re-punctuates server study days without shifting them", () => {
+    expect(formatHistoryStudyDay("2026-01-02")).toBe("2026.01.02");
+    expect(formatHistoryStudyDay("2026-12-09")).toBe("2026.12.09");
+    expect(formatHistoryStudyDay(null)).toBe("—");
+    expect(formatHistoryStudyDay(undefined)).toBe("—");
+    expect(formatHistoryStudyDay("")).toBe("—");
+    expect(formatHistoryStudyDay("2026-1-2")).toBe("—");
+    expect(formatHistoryStudyDay("not a date")).toBe("—");
   });
 
   it("renders the stored wall clock rather than the current timezone", () => {
