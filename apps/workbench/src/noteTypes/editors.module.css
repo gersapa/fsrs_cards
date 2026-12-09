@@ -908,6 +908,29 @@
   resize: none;
 }
 
+.cssActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cssDefault {
+  margin-top: 8px;
+}
+
+.cssDefault summary {
+  color: var(--text-secondary);
+  font-size: 0.85em;
+  cursor: pointer;
+}
+
+.cssDefault .codeInput {
+  min-height: 120px;
+  max-height: 260px;
+  margin-top: 6px;
+  resize: vertical;
+}
+
 .menuSeparator {
   height: 1px;
   margin: 4px 2px;

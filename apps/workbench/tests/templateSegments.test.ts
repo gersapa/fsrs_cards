@@ -14,6 +14,8 @@ describe("TemplateSegments with Markdown", () => {
     );
 
     expect(html).toContain('<div class="');
+    expect(html).toContain("fsrs-segments");
+    expect(html).toContain("fsrs-text");
     expect(html).toContain('data-segment-kind="text"');
     expect(html).toContain("<strong>Bold</strong>");
     expect(html).toContain("<u>under</u>");
@@ -32,6 +34,7 @@ describe("TemplateSegments with Markdown", () => {
     );
 
     expect(html).toContain('data-testid="correct-answers"');
+    expect(html).toContain("fsrs-correct-answers");
     expect(html).toContain(">c)</span>");
     expect(html).toContain("Correct answer(s):");
     expect(html).toContain(" ");
@@ -50,6 +53,10 @@ describe("TemplateSegments with Markdown", () => {
     );
 
     expect(html).toContain("<strong>Bold</strong>");
+    expect(html).toContain("fsrs-choices");
+    expect(html).toContain("fsrs-choice");
+    expect(html).toContain("fsrs-choice-letter");
+    expect(html).toContain("fsrs-choice-text");
     expect(html).not.toContain("<ul><li><p>");
   });
 
@@ -64,6 +71,7 @@ describe("TemplateSegments with Markdown", () => {
     );
 
     expect(html).toContain("Shuffling options");
+    expect(html).toContain("fsrs-pending");
     expect(html).not.toContain("data-choice-key");
   });
 
@@ -78,6 +86,8 @@ describe("TemplateSegments with Markdown", () => {
     expect(html).toContain('data-segment-kind="user_note"');
     expect(html).toContain('data-note-role="user"');
     expect(html).toContain("fsrs-note--user");
+    expect(html).toContain("fsrs-note-heading");
+    expect(html).toContain("fsrs-note-body");
     expect(html).toContain("User note");
     expect(html).toContain("<strong>mine</strong>");
   });
@@ -94,6 +104,25 @@ describe("TemplateSegments with Markdown", () => {
     expect(html).toContain('data-note-role="ai"');
     expect(html).toContain("fsrs-note--ai");
     expect(html).toContain("AI note");
+  });
+
+  it("tags hints and typed answers with stable hooks", () => {
+    const html = renderToStaticMarkup(
+      createElement(TemplateSegments, {
+        segments: [
+          { kind: "hint", text: "a hint" },
+          { kind: "type", text: "answer", modifiers: [] },
+        ],
+        mode: "static",
+        revealed: true,
+      }),
+    );
+
+    expect(html).toContain("fsrs-hint");
+    expect(html).toContain("fsrs-hint-toggle");
+    expect(html).toContain("fsrs-typed");
+    expect(html).toContain("fsrs-typed-input");
+    expect(html).toContain("fsrs-typed-expected");
   });
 
   it("omits a blank note block", () => {

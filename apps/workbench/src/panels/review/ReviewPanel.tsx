@@ -42,7 +42,7 @@ import {
   formatCorrectAnswers,
   type ChoiceRow,
 } from "../../noteTypes/cardSegments";
-import { scopedCss } from "../../noteTypes/scopedCss";
+import { scopedCardCss } from "../../noteTypes/defaultCardCss";
 import { htmlToText } from "../../noteTypes/templateLanguage";
 import { useServices } from "../../shell/PanelServicesContext";
 import { primeNoteEditor } from "../../shell/noteEditorSeed";
@@ -1438,8 +1438,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     setTypedInputs((current) => ({ ...current, [key]: value }));
   }, []);
   const cardCss = useMemo(
-    () => scopedCss(item?.content.css ?? "", `.${styles.cardScope}`),
-    [item?.content.css],
+    () =>
+      scopedCardCss(
+        item?.content.css ?? "",
+        item?.content.kind,
+        styles.cardScope,
+      ),
+    [item?.content.css, item?.content.kind],
   );
   const displayKey =
     mode === "session" && sessionItem && state

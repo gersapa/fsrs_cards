@@ -101,7 +101,7 @@ import { MediaLinkViewer } from "../media/MediaLinkViewer";
 import { extractPastedDiagrams } from "../media/pastedDiagram";
 import { TemplatesEditor } from "../noteTypes/TemplatesEditor";
 import { OcclusionCard } from "../noteTypes/OcclusionCard";
-import { scopedCss } from "../noteTypes/scopedCss";
+import { scopedCardCss } from "../noteTypes/defaultCardCss";
 import {
   emptyOcclusionDocument,
   occlusionMediaId,
@@ -811,9 +811,13 @@ export function NoteEditor({
       selectedType?.templates.find(
         (entry) => entry.key === activeCard?.templateKey,
       ) ?? selectedType?.templates[0];
-    return scopedCss(
+    const kind = String(
+      template?.render.kind ?? selectedType?.kind ?? "basic",
+    );
+    return scopedCardCss(
       String(template?.render.css ?? ""),
-      `.${styles.previewScope}`,
+      kind,
+      styles.previewScope,
     );
   }, [activeCard, selectedType]);
 

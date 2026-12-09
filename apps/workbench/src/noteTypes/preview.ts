@@ -14,7 +14,7 @@ import {
   renderTemplateSegments,
   segmentsText,
 } from "./cardSegments";
-import { scopedCss } from "./scopedCss";
+import { cardKindFor, scopedCardCss } from "./defaultCardCss";
 import {
   parseTemplate,
   renderTemplateRuns,
@@ -449,14 +449,11 @@ export function cardCssFor(
     noteType.templates.find((candidate) => candidate.key === templateKey) ??
     noteType.templates[0];
   const css = template?.render?.css;
-  if (typeof css !== "string" || css.trim() === "") {
-    return "";
-  }
-  try {
-    return scopedCss(css, `.${scopeClass}`);
-  } catch {
-    return "";
-  }
+  return scopedCardCss(
+    typeof css === "string" ? css : "",
+    cardKindFor(noteType, templateKey),
+    scopeClass,
+  );
 }
 
 export interface PreviewContext {

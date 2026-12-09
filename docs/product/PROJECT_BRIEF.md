@@ -523,8 +523,9 @@ Card templates are editable (ADR 0033): add a card type by copying the selected 
 rename, remove (with confirmation; its cards are soft-deleted), reposition, edit the
 front/back template text with field tokens, choose the field that must have text for the
 card to exist, and mark a basic card type as typed-answer. Each template stores its own
-CSS (ADR 0040), so one card type can be styled without changing the others; the workbench
-theme tokens remain the default.
+CSS (ADR 0040), so one card type can be styled without changing the others. The app
+supplies a default stylesheet for card content (ADR 0247); template CSS is applied after it
+as overrides, and the Styling tab offers Customize and Reset.
 
 Multiple Choice rules (ADRs 0046, 0050, and 0128):
 

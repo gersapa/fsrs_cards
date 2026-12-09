@@ -67,14 +67,17 @@ function NoteGroup({
       data-note-role={role}
     >
       <div
-        className={styles.noteHeading}
+        className={[styles.noteHeading, "fsrs-note-heading"].join(" ")}
         role="heading"
         aria-level={3}
       >
-        <span className={styles.noteDot} aria-hidden="true" />
+        <span
+          className={[styles.noteDot, "fsrs-note-dot"].join(" ")}
+          aria-hidden="true"
+        />
         {NOTE_FIELD_LABELS[role]}
       </div>
-      <div className={styles.noteBody}>
+      <div className={[styles.noteBody, "fsrs-note-body"].join(" ")}>
         <CardMarkdown content={text} zoomableImages={zoomableImages} />
       </div>
     </section>
@@ -93,9 +96,9 @@ function HintGroup({
     return null;
   }
   return (
-    <div className={styles.hint}>
+    <div className={[styles.hint, "fsrs-hint"].join(" ")}>
       <button
-        className={styles.hintToggle}
+        className={[styles.hintToggle, "fsrs-hint-toggle"].join(" ")}
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
@@ -103,7 +106,10 @@ function HintGroup({
         {open ? "Hide hint" : "Show hint"}
       </button>
       {open ? (
-        <div className={styles.hintText} data-testid="card-hint">
+        <div
+          className={[styles.hintText, "fsrs-hint-text"].join(" ")}
+          data-testid="card-hint"
+        >
           <CardMarkdown content={text} zoomableImages={zoomableImages} />
         </div>
       ) : null}
@@ -136,9 +142,22 @@ function TypeGroup({
         ? styles.typeBad
         : undefined;
   return (
-    <div className={`${styles.typedAnswer} ${resultClass ?? ""}`}>
+    <div
+      className={[
+        styles.typedAnswer,
+        "fsrs-typed",
+        resultClass ?? "",
+        correct === true
+          ? "fsrs-typed--good"
+          : correct === false
+            ? "fsrs-typed--bad"
+            : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
       <input
-        className={styles.typedInput}
+        className={[styles.typedInput, "fsrs-typed-input"].join(" ")}
         aria-label="Type the answer"
         value={value}
         readOnly={!onChange}
@@ -152,7 +171,10 @@ function TypeGroup({
         }}
       />
       {revealed ? (
-        <span className={styles.typeExpected} data-testid="typed-expected">
+        <span
+          className={[styles.typeExpected, "fsrs-typed-expected"].join(" ")}
+          data-testid="typed-expected"
+        >
           {text}
         </span>
       ) : null}
@@ -175,6 +197,25 @@ function rowClass(
     return styles.choiceWrong ?? "";
   }
   return styles.choiceMuted ?? "";
+}
+
+/** Stable global modifier matching the hashed class `rowClass` picks. */
+function resultChoiceModifier(
+  row: ChoiceRow,
+  mode: "result" | "static",
+  selected: boolean,
+): string {
+  const className = rowClass(row, mode, selected);
+  if (className === styles.choiceCorrect) {
+    return "fsrs-choice--correct";
+  }
+  if (className === styles.choiceWrong) {
+    return "fsrs-choice--wrong";
+  }
+  if (className === styles.choiceMuted) {
+    return "fsrs-choice--muted";
+  }
+  return "";
 }
 
 export function TemplateSegments({
@@ -221,14 +262,16 @@ export function TemplateSegments({
 
   return (
     <div
-      className={[styles.segments, className].filter(Boolean).join(" ")}
+      className={[styles.segments, "fsrs-segments", className]
+        .filter(Boolean)
+        .join(" ")}
     >
       {groups.map((group, index) => {
         if (group.kind === "markdown") {
           return (
             <div
               key={index}
-              className={styles.text}
+              className={[styles.text, "fsrs-text"].join(" ")}
               data-segment-kind="text"
             >
               {group.parts.map((part, partIndex) => {
@@ -236,7 +279,10 @@ export function TemplateSegments({
                   return (
                     <span
                       key={partIndex}
-                      className={styles.correctAnswers}
+                      className={[
+                        styles.correctAnswers,
+                        "fsrs-correct-answers",
+                      ].join(" ")}
                       data-testid="correct-answers"
                     >
                       {part.text}
@@ -299,7 +345,10 @@ export function TemplateSegments({
         }
         if (pending) {
           return (
-            <p key={index} className={styles.pending}>
+            <p
+              key={index}
+              className={[styles.pending, "fsrs-pending"].join(" ")}
+            >
               Shuffling options…
             </p>
           );
@@ -308,7 +357,10 @@ export function TemplateSegments({
           return null;
         }
         return (
-          <ul key={index} className={styles.choices}>
+          <ul
+            key={index}
+            className={[styles.choices, "fsrs-choices"].join(" ")}
+          >
             {choices.map((row) => {
               const isSelected = selected.has(row.key) || row.selected === true;
               if (mode === "select") {
@@ -317,8 +369,11 @@ export function TemplateSegments({
                     <label
                       className={[
                         styles.choice,
+                        "fsrs-choice",
                         isSelected ? styles.choiceSelected : "",
+                        isSelected ? "fsrs-choice--selected" : "",
                         disabled ? styles.choiceDisabled : "",
+                        disabled ? "fsrs-choice--disabled" : "",
                       ]
                         .filter(Boolean)
                         .join(" ")}
@@ -329,7 +384,12 @@ export function TemplateSegments({
                         row.isCorrect === true ? "true" : undefined
                       }
                     >
-                      <span className={styles.control}>
+                      <span
+                        className={[
+                          styles.control,
+                          "fsrs-choice-control",
+                        ].join(" ")}
+                      >
                         <input
                           type={
                             selection === "multiple" ? "checkbox" : "radio"
@@ -341,8 +401,19 @@ export function TemplateSegments({
                           aria-label={`Choice ${row.letter} ${row.text}`}
                         />
                       </span>
-                      <span className={styles.letter}>{row.letter}</span>
-                      <span className={styles.choiceText}>
+                      <span
+                        className={[styles.letter, "fsrs-choice-letter"].join(
+                          " ",
+                        )}
+                      >
+                        {row.letter}
+                      </span>
+                      <span
+                        className={[
+                          styles.choiceText,
+                          "fsrs-choice-text",
+                        ].join(" ")}
+                      >
                         <CardMarkdown content={row.text} inline />
                       </span>
                     </label>
@@ -352,7 +423,12 @@ export function TemplateSegments({
               return (
                 <li key={row.key}>
                   <div
-                    className={[styles.choice, rowClass(row, mode, isSelected)]
+                    className={[
+                      styles.choice,
+                      rowClass(row, mode, isSelected),
+                      "fsrs-choice",
+                      resultChoiceModifier(row, mode, isSelected),
+                    ]
                       .filter(Boolean)
                       .join(" ")}
                     data-choice-letter={row.letter}
@@ -369,8 +445,17 @@ export function TemplateSegments({
                           : ""
                     }`}
                   >
-                    <span className={styles.letter}>{row.letter}</span>
-                    <span className={styles.choiceText}>
+                    <span
+                      className={[styles.letter, "fsrs-choice-letter"].join(" ")}
+                    >
+                      {row.letter}
+                    </span>
+                    <span
+                      className={[
+                        styles.choiceText,
+                        "fsrs-choice-text",
+                      ].join(" ")}
+                    >
                       <CardMarkdown content={row.text} inline />
                     </span>
                   </div>

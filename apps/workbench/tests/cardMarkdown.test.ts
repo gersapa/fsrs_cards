@@ -17,6 +17,7 @@ describe("CardMarkdown", () => {
     );
 
     expect(html).toContain("<strong>Bold</strong>");
+    expect(html).toContain("fsrs-md");
     expect(html).toContain("<code>code</code>");
     expect(html).toContain("<li>one</li>");
     expect(html).toContain("<table>");
@@ -28,8 +29,16 @@ describe("CardMarkdown", () => {
     const wrapper = html.indexOf('data-testid="card-table-scroll"');
 
     expect(wrapper).toBeGreaterThan(-1);
+    expect(html).toContain("fsrs-table-scroll");
     expect(html.indexOf("<table>", wrapper)).toBeGreaterThan(wrapper);
     expect(html).toContain("<td>1</td>");
+  });
+
+  it("marks inline Markdown wrappers", () => {
+    const html = render("**Bold**", true);
+
+    expect(html).toContain("fsrs-md");
+    expect(html).toContain("fsrs-md--inline");
   });
 
   it("turns a single newline into a line break", () => {

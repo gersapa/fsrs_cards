@@ -20,7 +20,7 @@ import {
   templateDraftRender,
   type TemplateDraft,
 } from "./preview";
-import { scopedCss } from "./scopedCss";
+import { defaultCssFor, scopedCardCss } from "./defaultCardCss";
 import { TemplateTokenLegend } from "./TemplateTokenLegend";
 import styles from "./editors.module.css";
 
@@ -137,6 +137,7 @@ export function TemplatesEditor({
   );
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  const [cssAction, setCssAction] = useState<"customize" | "reset" | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [previewOptionsOpen, setPreviewOptionsOpen] = useState(false);
   const [fillEmptyFields, setFillEmptyFields] = useState(false);
@@ -154,6 +155,7 @@ export function TemplatesEditor({
     setIndex(0);
     setPrompt(null);
     setConfirmRemove(false);
+    setCssAction(null);
     setOptionsOpen(false);
     setPreviewOptionsOpen(false);
     setError(null);
@@ -167,6 +169,7 @@ export function TemplatesEditor({
   }, [noteType]);
 
   const selected = drafts[index];
+  const hasCss = (selected?.css ?? "").trim() !== "";
   const dirty = useMemo(
     () => JSON.stringify(drafts) !== JSON.stringify(draftsFrom(noteType)),
     [drafts, noteType],
@@ -233,8 +236,9 @@ export function TemplatesEditor({
     isCorrect: undefined,
   }));
   const previewCss = useMemo(
-    () => scopedCss(selected?.css ?? "", `.${styles.previewScope}`),
-    [selected?.css],
+    () =>
+      scopedCardCss(selected?.css ?? "", selected?.kind, styles.previewScope),
+    [selected?.css, selected?.kind],
   );
 
   const nextPaneMode: PaneMode =
@@ -246,6 +250,34 @@ export function TemplatesEditor({
         position === at ? { ...draft, ...patch } : draft,
       ),
     );
+  }
+
+  function customizeCss() {
+    if (!selected) {
+      return;
+    }
+    if (!hasCss) {
+      update(index, { css: defaultCssFor(selected.kind) });
+      return;
+    }
+    setCssAction("customize");
+  }
+
+  function resetCss() {
+    if (!hasCss) {
+      return;
+    }
+    setCssAction("reset");
+  }
+
+  function applyCssAction() {
+    if (!selected || !cssAction) {
+      return;
+    }
+    update(index, {
+      css: cssAction === "customize" ? defaultCssFor(selected.kind) : "",
+    });
+    setCssAction(null);
   }
 
   function submitPrompt() {
@@ -764,11 +796,46 @@ export function TemplatesEditor({
             value={selected?.css ?? ""}
             onChange={(event) => update(index, { css: event.target.value })}
           />
+          <div className={styles.cssActions}>
+            <button
+              className={styles.secondary}
+              type="button"
+              onClick={customizeCss}
+            >
+              {hasCss
+                ? "Replace with default styles"
+                : "Customize default styles"}
+            </button>
+            <button
+              className={styles.secondary}
+              type="button"
+              onClick={resetCss}
+              disabled={!hasCss}
+            >
+              Reset CSS
+            </button>
+          </div>
           <p className={styles.note}>
-            This CSS styles the card type created by this template. Cards of other card
-            types keep their own styling. Multiple Choice choices inherit the card font;
-            target <code>ul</code> or <code>label</code> to adapt their font or layout.
+            The app default stylesheet applies to every card.{" "}
+            {hasCss
+              ? "Your CSS is applied after it, so equal-specificity rules here override it. Reset removes your CSS."
+              : "Customize copies it here so you can edit it."}{" "}
+            Multiple Choice choices inherit the card font; target <code>ul</code>{" "}
+            or <code>label</code> to adapt their font or layout.
+            {selected?.kind === "image_occlusion"
+              ? " The default includes Image Occlusion layout styling."
+              : ""}
           </p>
+          <details className={styles.cssDefault}>
+            <summary>App default CSS (read-only)</summary>
+            <textarea
+              className={styles.codeInput}
+              aria-label="App default CSS"
+              data-testid="default-card-css"
+              readOnly
+              value={defaultCssFor(selected?.kind)}
+            />
+          </details>
         </>
       ) : selected?.kind === "image_occlusion" ? (
         <p className={styles.note}>
@@ -1168,6 +1235,32 @@ export function TemplatesEditor({
           testIdPrefix="templates-discard"
           onCancel={() => setConfirmClose(false)}
           onConfirm={onClose}
+        />
+      ) : null}
+      {cssAction ? (
+        <ConfirmDialog
+          confirmation={
+            cssAction === "customize"
+              ? {
+                  title: "Replace template CSS?",
+                  message:
+                    "The CSS in the editor will be replaced by the app default stylesheet. Nothing is saved until you click Save.",
+                  confirmLabel: "Replace with default",
+                }
+              : {
+                  title: "Reset template CSS?",
+                  message:
+                    "The CSS in the editor will be cleared and the card type will use the app default stylesheet only. Nothing is saved until you click Save.",
+                  confirmLabel: "Reset CSS",
+                }
+          }
+          busy={false}
+          danger={cssAction === "reset"}
+          testIdPrefix={
+            cssAction === "customize" ? "css-customize" : "css-reset"
+          }
+          onCancel={() => setCssAction(null)}
+          onConfirm={applyCssAction}
         />
       ) : null}
     </div>

@@ -46,7 +46,9 @@ The Notes panel is a create/edit window, not a library list.
   then the answer and the note's `source` after a blank line; remove `{{FrontSide}}` to
   show only the answer. Multiple Choice shows
   the revealed result, and Image Occlusion shows the unmasked image. The pane applies the
-  card type's template CSS. An empty front or back says so in place of its content.
+  app default stylesheet (ADR 0247) and then the card type's template CSS, so template rules
+  override equal-specificity defaults. An empty front or back says so in place of its
+  content.
   The **Card type** selector in the top bar switches between the cards the note generates.
   The **Preview** button opens a non-modal floating window over the workbench. The card is
   shown at its real review size — it is never scaled down; text wraps to the window and

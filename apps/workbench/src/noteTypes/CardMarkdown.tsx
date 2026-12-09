@@ -160,7 +160,7 @@ export const CardMarkdown = memo(function CardMarkdown({
       },
       table: ({ node: _node, children, ...props }: TableProps) => (
         <div
-          className={styles.tableScroll}
+          className={[styles.tableScroll, "fsrs-table-scroll"].join(" ")}
           data-testid="card-table-scroll"
         >
           <table {...props}>{children}</table>
@@ -181,7 +181,13 @@ export const CardMarkdown = memo(function CardMarkdown({
         }
         if (!src || !isSafeImageUrl(src)) {
           return (
-            <span className={styles.imageFallback}>[{alt || "image"}]</span>
+            <span
+              className={[styles.imageFallback, "fsrs-image-fallback"].join(
+                " ",
+              )}
+            >
+              [{alt || "image"}]
+            </span>
           );
         }
         return (
@@ -207,7 +213,13 @@ export const CardMarkdown = memo(function CardMarkdown({
   return (
     <>
       <Wrapper
-        className={[styles.root, inline ? styles.inline : "", className]
+        className={[
+          styles.root,
+          "fsrs-md",
+          inline ? styles.inline : "",
+          inline ? "fsrs-md--inline" : "",
+          className,
+        ]
           .filter(Boolean)
           .join(" ")}
       >

@@ -2,18 +2,19 @@
 title: "Delivered Slice Log"
 summary: "Append-only delivery records for work delivered under the workstream policy."
 status: "Active"
-date: "2026-12-08"
+date: "2026-12-09"
 ---
 
 # Delivered Slice Log
 
-- **Status:** 108 delivery records; newest first.
-- **Date:** 2026-12-08
+- **Status:** 109 delivery records; newest first.
+- **Date:** 2026-12-09
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
 
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
+| 2026-12-09 | [App default card stylesheet](slices/2026-12-09-app-default-card-stylesheet.md) | Delivered | 0247 | 68 |
 | 2026-12-08 | [SVG diagrams from clipboard HTML](slices/2026-12-08-svg-clipboard-diagrams.md) | Delivered | 0240 | 66 |
 | 2026-12-08 | [Auto sibling burying behavior](slices/2026-12-08-sibling-burying-behavior.md) | Delivered | — | 65 |
 | 2026-12-08 | [Review returns to the Overview](slices/2026-12-08-review-overview-return.md) | Delivered | 0241 | — |

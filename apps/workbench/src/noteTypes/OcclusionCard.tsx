@@ -212,19 +212,21 @@ export function OcclusionCard({
 
   return (
     <div
-      className={[styles.card, className].filter(Boolean).join(" ")}
+      className={[styles.card, "fsrs-occlusion", className]
+        .filter(Boolean)
+        .join(" ")}
       data-testid="occlusion-card"
       data-mode={content.mode}
       data-target-group={content.targetGroup}
       data-revealed={revealed ? "true" : "false"}
     >
       {content.header ? (
-        <div className={styles.header}>
+        <div className={[styles.header, "fsrs-occlusion-header"].join(" ")}>
           <CardMarkdown content={content.header} />
         </div>
       ) : null}
       <div
-        className={styles.viewport}
+        className={[styles.viewport, "fsrs-occlusion-viewport"].join(" ")}
         ref={viewportRef}
         role="img"
         aria-label={content.imageAlt || content.header || "Image occlusion"}
@@ -232,8 +234,11 @@ export function OcclusionCard({
         <MediaImage
           mediaId={content.mediaId}
           alt={content.imageAlt}
-          className={styles.image}
-          fallbackClassName={styles.imageFallback}
+          className={[styles.image, "fsrs-occlusion-image"].join(" ")}
+          fallbackClassName={[
+            styles.imageFallback,
+            "fsrs-occlusion-fallback",
+          ].join(" ")}
           onLoad={(image) => {
             if (image.naturalWidth > 0 && image.naturalHeight > 0) {
               setImageAspect(image.naturalWidth / image.naturalHeight);
@@ -241,7 +246,7 @@ export function OcclusionCard({
           }}
         />
         <svg
-          className={styles.overlay}
+          className={[styles.overlay, "fsrs-occlusion-overlay"].join(" ")}
           viewBox="0 0 1 1"
           preserveAspectRatio="none"
           aria-hidden="true"
@@ -250,7 +255,7 @@ export function OcclusionCard({
             hidden(shape) ? (
               <g
                 key={shape.id}
-                className={styles.mask}
+                className={[styles.mask, "fsrs-occlusion-mask"].join(" ")}
                 style={{
                   fill: shape.fill ?? content.maskColor,
                   fillOpacity: content.maskOpacity,
@@ -275,7 +280,10 @@ export function OcclusionCard({
           shape.kind === "text" && shape.points[0] ? (
             <span
               key={shape.id}
-              className={styles.annotationText}
+              className={[
+                styles.annotationText,
+                "fsrs-occlusion-annotation",
+              ].join(" ")}
               style={{
                 left: `${shape.points[0][0] * 100}%`,
                 top: `${shape.points[0][1] * 100}%`,
@@ -291,14 +299,14 @@ export function OcclusionCard({
       {canToggle ? (
         <button
           type="button"
-          className={styles.toggle}
+          className={[styles.toggle, "fsrs-occlusion-toggle"].join(" ")}
           onClick={() => setShowAll((current) => !current)}
         >
           {showAll ? "Hide masks" : "Toggle masks"}
         </button>
       ) : null}
       {revealed && content.backExtra ? (
-        <div className={styles.extra}>
+        <div className={[styles.extra, "fsrs-occlusion-extra"].join(" ")}>
           <CardMarkdown content={content.backExtra} />
         </div>
       ) : null}

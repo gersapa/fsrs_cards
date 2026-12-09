@@ -685,7 +685,10 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   Ctrl/Cmd +/- and wheel, and reload persistence. `e2e/card-face-alignment.spec.ts`
   measures the first-line origin in the template editor, the inline Note preview, and
   Review for a no-CSS card, checks `text-align: left`, and proves a template
-  `.card { text-align: center; }` still wins. `browse.spec.ts` checks
+  `.card { text-align: center; }` still wins. `tests/defaultCardCss.test.ts` covers the
+  app default layer order, the Image Occlusion addition, and the `scopedCss` constraints;
+  `e2e/card-default-styling.spec.ts` covers the default on every card surface plus
+  **Customize** and **Reset CSS**. `browse.spec.ts` checks
   the embedded-editor Preview uses the same 80% floating window and closes with Escape;
   `shell.spec.ts` checks the detached Notes pane opens the Preview inside the popup at 80%
   of the popup viewport and closes only it. `review-deck-options-window.spec.ts` and

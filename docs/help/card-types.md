@@ -41,10 +41,15 @@ The window splits into two halves — **Template** and **Preview** — and you c
 divider to resize them. The Template half has **Front**, **Back**, and **Styling** tabs,
 with the field box and insert (+) button at the right of the tab strip. Select a field and
 press + to append its token to the active template. The
-**Styling** tab holds the CSS for this card type; cards created by the template inherit it,
-other card types keep their own styling, and the preview applies it without changing the
-app itself. Multiple Choice choice rows inherit the card's font size and family by default;
-style `ul` or `label` in this tab to adapt their font, spacing, or layout. The Preview half
+**Styling** tab shows the app default stylesheet read-only; every card uses it, and CSS
+saved for this card type is applied after the default, so template rules override
+equal-specificity defaults. **Customize** copies the default into the editable CSS for this
+card type, and **Reset CSS** clears it back to the default. Cards created by the template
+inherit its CSS, other card types keep their own styling, and the preview applies it without
+changing the app itself. Default selectors use stable `fsrs-*` hooks, so you can target
+content without depending on internal module classes. Multiple Choice choice rows inherit
+the card's font size and family by default; style `ul` or `label` in this tab to adapt their
+font, spacing, or layout. The Preview half
 previews the card with **Front** and **Back** tabs;
 its ⋯ menu toggles **Fill Empty Fields** (blanks show as field names), **Night Mode**, and
 **Add Mobile Class**. The swap icon left of the template tabs cycles between both halves,
