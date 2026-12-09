@@ -30,6 +30,12 @@
   --accent-hover: #1177bb;
   --accent-soft: #04395e;
   --accent-text: #4fafef;
+  /* Review stats: a softer accent for the retrievability hero value. */
+  --stat-retrievability: color-mix(
+    in srgb,
+    var(--accent-text) 40%,
+    var(--text-secondary)
+  );
   --on-accent: #ffffff;
   --activity-bar-fg: var(--text-muted);
   --activity-bar-fg-hover: var(--text-primary);
@@ -1517,7 +1523,8 @@
   --chart-muted: #6b675f;
 }
 
-/* Tone-shared light extras: card highlights, heat ramp, and the white flag. */
+/* Tone-shared light extras: card highlights, heat ramp, white flag, and the
+   softer Review stats accent. */
 [data-theme="light"],
 [data-theme="catppuccin-latte"],
 [data-theme="solarized-light"],
@@ -1543,6 +1550,13 @@
   --heat-2: #8ec1db;
   --heat-3: #55a3c4;
   --heat-4: #237fa9;
+
+  /* Review stats: a softer accent for the retrievability hero value. */
+  --stat-retrievability: color-mix(
+    in srgb,
+    var(--accent-text) 65%,
+    var(--surface-2)
+  );
 }
 
 /* The light palettes need darker state hues to keep 4.5:1 on their surfaces. */

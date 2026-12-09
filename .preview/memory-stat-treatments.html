@@ -1,0 +1,1173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Memory Stat Treatments</title>
+<style>
+  /* Layout concept: a live 260px Review rail with a treatment switcher and a
+     gallery of lower-contrast color/size options for the two hero values. */
+  :root {
+    color-scheme: light;
+    --surface-0: #ffffff;
+    --surface-1: #f3f3f3;
+    --surface-2: #ececec;
+    --surface-3: #dddddd;
+    --border: #d4d4d4;
+    --border-strong: #b0b0b0;
+    --text-primary: #1f1f1f;
+    --text-secondary: #4d4d4d;
+    --text-muted: #5f5f5f;
+    --accent: #0e639c;
+    --accent-text: #0b5a8c;
+    --focus: #007fd4;
+    --soft-ret: #5f86a0;
+    --ink-rule: #0e639c;
+    --tint-bg: rgb(14 99 156 / 8%);
+    --current-ret: var(--accent-text);
+    --current-stab: var(--text-primary);
+    --muted-ret: var(--text-secondary);
+    --muted-stab: var(--text-muted);
+    --soft-stab: var(--text-secondary);
+    --ink-ret: var(--text-primary);
+    --ink-stab: var(--text-primary);
+    --tint-ret: var(--text-primary);
+    --tint-stab: var(--text-primary);
+    --label-ret: var(--text-primary);
+    --label-stab: var(--text-muted);
+    --label-value-ret: var(--text-secondary);
+    --label-value-stab: var(--text-secondary);
+    --font-ui: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-mono: "Cascadia Code", Consolas, "Courier New", monospace;
+    --radius-sm: 4px;
+    --radius-lg: 8px;
+    --shadow: 0 10px 28px rgb(0 0 0 / 12%);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --surface-0: #1e1e1e;
+      --surface-1: #252526;
+      --surface-2: #2d2d30;
+      --surface-3: #3c3c3c;
+      --border: #3c3c3c;
+      --border-strong: #5a5a5a;
+      --text-primary: #cccccc;
+      --text-secondary: #b5b5b5;
+      --text-muted: #a8a8a8;
+      --accent: #0e639c;
+      --accent-text: #4fafef;
+      --focus: #007fd4;
+      --soft-ret: #8fb3c9;
+      --ink-rule: #4fafef;
+      --tint-bg: rgb(79 175 239 / 10%);
+      --shadow: 0 10px 28px rgb(0 0 0 / 45%);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --surface-0: #1e1e1e;
+    --surface-1: #252526;
+    --surface-2: #2d2d30;
+    --surface-3: #3c3c3c;
+    --border: #3c3c3c;
+    --border-strong: #5a5a5a;
+    --text-primary: #cccccc;
+    --text-secondary: #b5b5b5;
+    --text-muted: #a8a8a8;
+    --accent: #0e639c;
+    --accent-text: #4fafef;
+    --focus: #007fd4;
+    --soft-ret: #8fb3c9;
+    --ink-rule: #4fafef;
+    --tint-bg: rgb(79 175 239 / 10%);
+    --shadow: 0 10px 28px rgb(0 0 0 / 45%);
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0;
+    background: var(--surface-0);
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding-block: 28px 56px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+
+  .page-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 18px;
+  }
+
+  .eyebrow {
+    margin: 0 0 8px;
+    color: var(--text-muted);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(28px, 4vw, 38px);
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  .lede {
+    max-width: 68ch;
+    margin: 12px 0 0;
+    color: var(--text-secondary);
+    font-size: 14.5px;
+  }
+
+  .theme-btn {
+    flex: none;
+    padding: 7px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-1);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .theme-btn:hover { border-color: var(--border-strong); color: var(--text-primary); }
+
+  .control-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 22px;
+    align-items: flex-end;
+    padding: 12px 14px;
+    margin: 18px 0 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface-1);
+  }
+
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .control-label {
+    color: var(--text-muted);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .segmented {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    max-width: 100%;
+  }
+
+  .segmented button {
+    padding: 5px 9px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+
+  .segmented button:hover { color: var(--text-primary); }
+
+  .segmented button[aria-pressed="true"] {
+    border-color: var(--border);
+    background: var(--surface-0);
+    color: var(--text-primary);
+  }
+
+  .segmented button:focus-visible,
+  .theme-btn:focus-visible,
+  .option:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .stage {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 22px;
+    align-items: start;
+  }
+
+  /* The rail */
+  .rail {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    width: 260px;
+    min-width: 0;
+    padding-left: 16px;
+    border-left: 1px solid var(--border);
+    --value-size: 24px;
+    --ret-color: var(--current-ret);
+    --stab-color: var(--current-stab);
+    --ret-weight: 600;
+    --stab-weight: 600;
+    --ret-bg: var(--surface-2);
+    --stab-bg: var(--surface-2);
+    --ret-label: var(--text-muted);
+    --stab-label: var(--text-muted);
+    --ret-label-weight: 600;
+    --stab-label-weight: 600;
+  }
+
+  .rail-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .rail-title {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+  }
+
+  .hero {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 9px 10px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface-2);
+  }
+
+  .hero-ret { background: var(--ret-bg); }
+  .hero-stab { background: var(--stab-bg); }
+
+  .hero-label {
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .hero-ret .hero-label {
+    color: var(--ret-label);
+    font-weight: var(--ret-label-weight);
+  }
+
+  .hero-stab .hero-label {
+    color: var(--stab-label);
+    font-weight: var(--stab-label-weight);
+  }
+
+  .hero-value {
+    font-size: var(--value-size);
+    font-weight: var(--ret-weight);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: var(--ret-color);
+    font-variant-numeric: tabular-nums;
+    transition: font-size 120ms ease, color 120ms ease;
+  }
+
+  .hero-stab .hero-value {
+    color: var(--stab-color);
+    font-weight: var(--stab-weight);
+  }
+
+  .hero-sub {
+    color: var(--text-muted);
+    font-size: 9.5px;
+    line-height: 1.3;
+  }
+
+  .unit {
+    margin-left: 2px;
+    color: var(--text-secondary);
+    font-size: 0.5em;
+    font-weight: 500;
+  }
+
+  [data-treatment="ink"] .hero-ret::after {
+    content: "";
+    display: block;
+    width: 24px;
+    height: 2px;
+    margin-top: 4px;
+    border-radius: 1px;
+    background: var(--ink-rule);
+  }
+
+  .facts {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 0;
+  }
+
+  .facts > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12px;
+  }
+
+  .facts dt { color: var(--text-muted); }
+  .facts dd {
+    margin: 0;
+    color: var(--text-primary);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .count-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .count-cell {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+  }
+
+  .count-n {
+    font-size: 16px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .count-l {
+    color: var(--text-muted);
+    font-size: 9.5px;
+    letter-spacing: 0.06em;
+    text-align: right;
+    text-transform: uppercase;
+  }
+
+  .rail-details {
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+
+  .rail-details > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0;
+    padding: 2px 0;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .rail-details > summary::-webkit-details-marker { display: none; }
+  .rail-details > summary::after { content: "›"; font-size: 14px; }
+  .rail-details[open] > summary::after { transform: rotate(90deg); }
+
+  /* Notes panel */
+  .notes {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    padding: 16px 18px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface-1);
+  }
+
+  .notes h2 {
+    margin: 0;
+    font-size: 17px;
+    letter-spacing: -0.01em;
+  }
+
+  .notes p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+
+  .token-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-0);
+    font-size: 11.5px;
+  }
+
+  .token-list > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .token-list dt { color: var(--text-muted); }
+  .token-list dd {
+    margin: 0;
+    color: var(--text-primary);
+    text-align: right;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+  }
+
+  .size-readout {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    color: var(--text-muted);
+    font-size: 11.5px;
+  }
+
+  .size-readout strong {
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  /* Gallery */
+  .gallery-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 18px;
+    margin: 30px 0 12px;
+  }
+
+  .gallery-head h2 {
+    margin: 0;
+    font-size: 19px;
+    letter-spacing: -0.01em;
+  }
+
+  .gallery-head p {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+
+  .gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+  }
+
+  .option {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface-1);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .option:hover { border-color: var(--border-strong); }
+
+  .option[aria-pressed="true"] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  .mini {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .mini .hero { padding: 7px 8px 6px; }
+
+  .option-title {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .option-title span {
+    color: var(--text-muted);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .option-desc {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 12px;
+  }
+
+  .option-token {
+    margin: 0;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    overflow-wrap: anywhere;
+  }
+
+  /* Size strip */
+  .size-strip {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .size-sample {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface-1);
+  }
+
+  .size-sample .mini { grid-template-columns: 1fr; gap: 6px; }
+  .size-sample .hero { padding: 6px 7px 5px; }
+
+  .size-label {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--text-muted);
+    font-size: 10px;
+  }
+
+  .size-label strong {
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+
+  /* Recommendation */
+  .recommendation {
+    margin-top: 30px;
+    padding: 18px 20px;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius-lg);
+    background: var(--surface-1);
+  }
+
+  .recommendation h2 {
+    margin: 0 0 6px;
+    font-size: 19px;
+    letter-spacing: -0.01em;
+  }
+
+  .recommendation p {
+    max-width: 80ch;
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+
+  .recommendation p + p { margin-top: 8px; }
+
+  .note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 11.5px;
+    line-height: 1.45;
+  }
+
+  @media (max-width: 780px) {
+    .stage { grid-template-columns: 1fr; }
+    .rail { width: 100%; padding-top: 14px; padding-left: 0; border-top: 1px solid var(--border); border-left: 0; }
+    .size-strip { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  }
+
+  @media (max-width: 640px) {
+    .control-group { flex: 1 1 100%; }
+  }
+
+  @media (max-width: 520px) {
+    .page { padding-block: 20px 44px; }
+    .page-head { flex-direction: column; }
+    h1 { font-size: 30px; }
+    .hero-grid { grid-template-columns: 1fr; }
+    .control-bar { align-items: flex-start; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="page">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow">Review stats rail · color study</p>
+      <h1>Memory Stat Treatments</h1>
+      <p class="lede">
+        Retrievability and stability are the two largest values in the Review
+        rail. The current 24px accent pair is high-contrast and competes with
+        the card. These six treatments lower the color and size without making
+        retrievability disappear.
+      </p>
+    </div>
+    <button class="theme-btn" id="theme-toggle" type="button">Dark</button>
+  </header>
+
+  <div class="control-bar">
+    <div class="control-group">
+      <span class="control-label">Treatment</span>
+      <div class="segmented" id="treatment-control" role="group" aria-label="Color treatment">
+        <button type="button" data-treatment="current" aria-pressed="true">Current</button>
+        <button type="button" data-treatment="muted" aria-pressed="false">Muted pair</button>
+        <button type="button" data-treatment="soft" aria-pressed="false">Soft blue</button>
+        <button type="button" data-treatment="ink" aria-pressed="false">Ink + rule</button>
+        <button type="button" data-treatment="tint" aria-pressed="false">Tinted</button>
+        <button type="button" data-treatment="label" aria-pressed="false">Label-led</button>
+      </div>
+    </div>
+    <div class="control-group">
+      <span class="control-label">Value size</span>
+      <div class="segmented" id="size-control" role="group" aria-label="Value size">
+        <button type="button" data-size="24" aria-pressed="true">24px</button>
+        <button type="button" data-size="20" aria-pressed="false">20px</button>
+        <button type="button" data-size="18" aria-pressed="false">18px</button>
+        <button type="button" data-size="16" aria-pressed="false">16px</button>
+        <button type="button" data-size="14" aria-pressed="false">14px</button>
+      </div>
+    </div>
+  </div>
+
+  <section class="stage" aria-label="Applied treatment preview">
+    <div class="rail" id="rail" data-treatment="current">
+      <section class="rail-section">
+        <h2 class="rail-title">Memory</h2>
+        <div class="hero-grid">
+          <div class="hero hero-ret">
+            <span class="hero-label">Retrievability</span>
+            <span class="hero-value">81.06<span class="unit">%</span></span>
+            <span class="hero-sub">now</span>
+          </div>
+          <div class="hero hero-stab">
+            <span class="hero-label">Stability</span>
+            <span class="hero-value">10.2<span class="unit"> d</span></span>
+            <span class="hero-sub">at 90% retrievability</span>
+          </div>
+        </div>
+        <dl class="facts">
+          <div><dt>Difficulty</dt><dd>4.2</dd></div>
+          <div><dt>Desired retention</dt><dd>90% (preset)</dd></div>
+        </dl>
+      </section>
+
+      <section class="rail-section">
+        <h2 class="rail-title">Next</h2>
+        <dl class="facts">
+          <div><dt>Due</dt><dd>Dec 19, 09:00</dd></div>
+          <div><dt>Interval</dt><dd>10 days</dd></div>
+        </dl>
+      </section>
+
+      <section class="rail-section">
+        <h2 class="rail-title">Repetitions</h2>
+        <div class="count-grid">
+          <div class="count-cell"><span class="count-n">5</span><span class="count-l">Reviews</span></div>
+          <div class="count-cell"><span class="count-n">0</span><span class="count-l">Lapses</span></div>
+          <div class="count-cell"><span class="count-n">6</span><span class="count-l">Reps</span></div>
+          <div class="count-cell"><span class="count-n">0</span><span class="count-l">Postponed</span></div>
+        </div>
+      </section>
+
+      <details class="rail-details">
+        <summary>Performance</summary>
+        <dl class="facts" style="margin-top:9px">
+          <div><dt>Correct</dt><dd>100%</dd></div>
+          <div><dt>Average</dt><dd>4.2s</dd></div>
+        </dl>
+      </details>
+    </div>
+
+    <aside class="notes" aria-live="polite">
+      <h2 id="selected-name">Current</h2>
+      <p id="selected-description">
+        Accent blue on retrievability and primary text on stability at 24px.
+        This is the baseline; it is the highest-salience pair.
+      </p>
+      <dl class="token-list">
+        <div><dt>Retrievability</dt><dd id="ret-token">--accent-text</dd></div>
+        <div><dt>Stability</dt><dd id="stab-token">--text-primary</dd></div>
+      </dl>
+      <p class="size-readout">
+        Value size <strong id="size-value">24px</strong>
+        <span id="size-percent">100% of current</span>
+      </p>
+      <p class="note">
+        The rail keeps the same layout. Only the two hero values change color,
+        weight, or size; labels and supporting facts stay muted.
+      </p>
+    </aside>
+  </section>
+
+  <div class="gallery-head">
+    <h2>Six treatments</h2>
+    <p>Click any option to apply it to the rail above.</p>
+  </div>
+
+  <section class="gallery" aria-label="Treatment gallery">
+    <button class="option" type="button" data-treatment="current" aria-pressed="true"
+      style="--ret-color:var(--current-ret);--stab-color:var(--current-stab);--value-size:24px;--ret-weight:600;--stab-weight:600;--ret-bg:var(--surface-2);--stab-bg:var(--surface-2);--ret-label:var(--text-muted);--stab-label:var(--text-muted);--ret-label-weight:600;--stab-label-weight:600;">
+      <div class="mini">
+        <div class="hero hero-ret"><span class="hero-label">Retrievability</span><span class="hero-value">81.06<span class="unit">%</span></span></div>
+        <div class="hero hero-stab"><span class="hero-label">Stability</span><span class="hero-value">10.2<span class="unit"> d</span></span></div>
+      </div>
+      <p class="option-title">Current <span>24px</span></p>
+      <p class="option-desc">Accent blue plus primary text at full size. Highest salience; this is what competes with the card.</p>
+      <p class="option-token">--accent-text · --text-primary</p>
+    </button>
+
+    <button class="option" type="button" data-treatment="muted" aria-pressed="false"
+      style="--ret-color:var(--muted-ret);--stab-color:var(--muted-stab);--value-size:18px;--ret-weight:600;--stab-weight:500;--ret-bg:var(--surface-2);--stab-bg:var(--surface-2);--ret-label:var(--text-muted);--stab-label:var(--text-muted);--ret-label-weight:600;--stab-label-weight:600;">
+      <div class="mini">
+        <div class="hero hero-ret"><span class="hero-label">Retrievability</span><span class="hero-value">81.06<span class="unit">%</span></span></div>
+        <div class="hero hero-stab"><span class="hero-label">Stability</span><span class="hero-value">10.2<span class="unit"> d</span></span></div>
+      </div>
+      <p class="option-title">Muted pair <span>18px</span></p>
+      <p class="option-desc">Both values drop to secondary and muted text. No accent; position and labels carry the hierarchy.</p>
+      <p class="option-token">--text-secondary · --text-muted</p>
+    </button>
+
+    <button class="option" type="button" data-treatment="soft" aria-pressed="false"
+      style="--ret-color:var(--soft-ret);--stab-color:var(--soft-stab);--value-size:18px;--ret-weight:600;--stab-weight:500;--ret-bg:var(--surface-2);--stab-bg:var(--surface-2);--ret-label:var(--text-muted);--stab-label:var(--text-muted);--ret-label-weight:600;--stab-label-weight:600;">
+      <div class="mini">
+        <div class="hero hero-ret"><span class="hero-label">Retrievability</span><span class="hero-value">81.06<span class="unit">%</span></span></div>
+        <div class="hero hero-stab"><span class="hero-label">Stability</span><span class="hero-value">10.2<span class="unit"> d</span></span></div>
+      </div>
+      <p class="option-title">Soft blue <span>18px</span></p>
+      <p class="option-desc">A desaturated blue keeps retrievability identifiable without the accent pop; stability recedes.</p>
+      <p class="option-token">--soft-ret (#8fb3c9 / #5f86a0) · --text-secondary</p>
+    </button>
+
+    <button class="option" type="button" data-treatment="ink" aria-pressed="false"
+      style="--ret-color:var(--ink-ret);--stab-color:var(--ink-stab);--value-size:18px;--ret-weight:600;--stab-weight:500;--ret-bg:var(--surface-2);--stab-bg:var(--surface-2);--ret-label:var(--text-muted);--stab-label:var(--text-muted);--ret-label-weight:600;--stab-label-weight:600;">
+      <div class="mini">
+        <div class="hero hero-ret"><span class="hero-label">Retrievability</span><span class="hero-value">81.06<span class="unit">%</span></span></div>
+        <div class="hero hero-stab"><span class="hero-label">Stability</span><span class="hero-value">10.2<span class="unit"> d</span></span></div>
+      </div>
+      <p class="option-title">Ink + rule <span>18px</span></p>
+      <p class="option-desc">Both values are primary text; a short accent rule under retrievability marks the important one.</p>
+      <p class="option-token">--text-primary · --text-primary + --accent-text rule</p>
+    </button>
+
+    <button class="option" type="button" data-treatment="tint" aria-pressed="false"
+      style="--ret-color:var(--tint-ret);--stab-color:var(--tint-stab);--value-size:16px;--ret-weight:600;--stab-weight:500;--ret-bg:var(--tint-bg);--stab-bg:var(--surface-2);--ret-label:var(--text-muted);--stab-label:var(--text-muted);--ret-label-weight:600;--stab-label-weight:600;">
+      <div class="mini">
+        <div class="hero hero-ret"><span class="hero-label">Retrievability</span><span class="hero-value">81.06<span class="unit">%</span></span></div>
+        <div class="hero hero-stab"><span class="hero-label">Stability</span><span class="hero-value">10.2<span class="unit"> d</span></span></div>
+      </div>
+      <p class="option-title">Tinted <span>16px</span></p>
+      <p class="option-desc">Both values are primary text; a faint accent wash behind retrievability separates it.</p>
+      <p class="option-token">--text-primary · --text-primary + 10% accent wash</p>
+    </button>
+
+    <button class="option" type="button" data-treatment="label" aria-pressed="false"
+      style="--ret-color:var(--label-value-ret);--stab-color:var(--label-value-stab);--value-size:16px;--ret-weight:600;--stab-weight:500;--ret-bg:var(--surface-2);--stab-bg:var(--surface-2);--ret-label:var(--label-ret);--stab-label:var(--label-stab);--ret-label-weight:700;--stab-label-weight:600;">
+      <div class="mini">
+        <div class="hero hero-ret"><span class="hero-label">Retrievability</span><span class="hero-value">81.06<span class="unit">%</span></span></div>
+        <div class="hero hero-stab"><span class="hero-label">Stability</span><span class="hero-value">10.2<span class="unit"> d</span></span></div>
+      </div>
+      <p class="option-title">Label-led <span>16px</span></p>
+      <p class="option-desc">Values share secondary text; the retrievability label is primary and heavier. Hierarchy lives in the label.</p>
+      <p class="option-token">--text-secondary values · --text-primary label</p>
+    </button>
+  </section>
+
+  <div class="gallery-head">
+    <h2>Size comparison</h2>
+    <p>The selected treatment at 24, 20, 18, 16, and 14px.</p>
+  </div>
+  <section class="size-strip" id="size-strip" aria-label="Size comparison">
+    <div class="size-sample" data-size="24">
+      <div class="mini">
+        <div class="hero hero-ret"><span class="hero-label">Retrievability</span><span class="hero-value">81.06<span class="unit">%</span></span></div>
+        <div class="hero hero-stab"><span class="hero-label">Stability</span><span class="hero-value">10.2<span class="unit"> d</span></span></div>
+      </div>
+      <p class="size-label"><strong>24px</strong><span>100%</span></p>
+    </div>
+    <div class="size-sample" data-size="20">
+      <div class="mini">
+        <div class="hero hero-ret"><span class="hero-label">Retrievability</span><span class="hero-value">81.06<span class="unit">%</span></span></div>
+        <div class="hero hero-stab"><span class="hero-label">Stability</span><span class="hero-value">10.2<span class="unit"> d</span></span></div>
+      </div>
+      <p class="size-label"><strong>20px</strong><span>83%</span></p>
+    </div>
+    <div class="size-sample" data-size="18">
+      <div class="mini">
+        <div class="hero hero-ret"><span class="hero-label">Retrievability</span><span class="hero-value">81.06<span class="unit">%</span></span></div>
+        <div class="hero hero-stab"><span class="hero-label">Stability</span><span class="hero-value">10.2<span class="unit"> d</span></span></div>
+      </div>
+      <p class="size-label"><strong>18px</strong><span>75%</span></p>
+    </div>
+    <div class="size-sample" data-size="16">
+      <div class="mini">
+        <div class="hero hero-ret"><span class="hero-label">Retrievability</span><span class="hero-value">81.06<span class="unit">%</span></span></div>
+        <div class="hero hero-stab"><span class="hero-label">Stability</span><span class="hero-value">10.2<span class="unit"> d</span></span></div>
+      </div>
+      <p class="size-label"><strong>16px</strong><span>67%</span></p>
+    </div>
+    <div class="size-sample" data-size="14">
+      <div class="mini">
+        <div class="hero hero-ret"><span class="hero-label">Retrievability</span><span class="hero-value">81.06<span class="unit">%</span></span></div>
+        <div class="hero hero-stab"><span class="hero-label">Stability</span><span class="hero-value">10.2<span class="unit"> d</span></span></div>
+      </div>
+      <p class="size-label"><strong>14px</strong><span>58%</span></p>
+    </div>
+  </section>
+
+  <section class="recommendation">
+    <p class="eyebrow">Recommendation</p>
+    <h2>Soft blue at 18px is the best balance.</h2>
+    <p>
+      It keeps retrievability recognizable as the important value, but removes
+      the saturated accent pop and drops the size to 75% of the current 24px.
+      Stability recedes to secondary text, so the two values no longer read as
+      a competing pair.
+    </p>
+    <p>
+      If you want no color at all, use the <strong>Muted pair</strong> or
+      <strong>Label-led</strong>. If you still want an accent cue but no bright
+      text, use <strong>Ink + rule</strong> or <strong>Tinted</strong>.
+    </p>
+    <p class="note">
+      Size note: 24px is current. 18px is 75%, 16px is 67%, and 14px is 58% of
+      the current size. If “60–80% smaller” meant a reduction by 60–80%, the
+      result would be 5–10px, which is too small to scan; 14px is the practical
+      floor.
+    </p>
+  </section>
+</div>
+
+<script>
+  (() => {
+    const root = document.documentElement;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const themeBtn = document.getElementById("theme-toggle");
+    const rail = document.getElementById("rail");
+    const treatmentButtons = Array.from(
+      document.querySelectorAll("#treatment-control [data-treatment]"),
+    );
+    const sizeButtons = Array.from(
+      document.querySelectorAll("#size-control [data-size]"),
+    );
+    const optionButtons = Array.from(
+      document.querySelectorAll(".gallery [data-treatment]"),
+    );
+    const sizeSamples = Array.from(
+      document.querySelectorAll("#size-strip .size-sample"),
+    );
+    const selectedName = document.getElementById("selected-name");
+    const selectedDescription = document.getElementById("selected-description");
+    const retToken = document.getElementById("ret-token");
+    const stabToken = document.getElementById("stab-token");
+    const sizeValue = document.getElementById("size-value");
+    const sizePercent = document.getElementById("size-percent");
+
+    const treatments = {
+      current: {
+        name: "Current",
+        description:
+          "Accent blue on retrievability and primary text on stability at 24px. This is the baseline; it is the highest-salience pair.",
+        ret: "var(--current-ret)",
+        stab: "var(--current-stab)",
+        retWeight: 600,
+        stabWeight: 600,
+        retBg: "var(--surface-2)",
+        stabBg: "var(--surface-2)",
+        retLabel: "var(--text-muted)",
+        stabLabel: "var(--text-muted)",
+        retLabelWeight: 600,
+        stabLabelWeight: 600,
+        retToken: "--accent-text",
+        stabToken: "--text-primary",
+        size: 24,
+      },
+      muted: {
+        name: "Muted pair",
+        description:
+          "Both values drop to secondary and muted text. No accent; position and labels carry the hierarchy.",
+        ret: "var(--muted-ret)",
+        stab: "var(--muted-stab)",
+        retWeight: 600,
+        stabWeight: 500,
+        retBg: "var(--surface-2)",
+        stabBg: "var(--surface-2)",
+        retLabel: "var(--text-muted)",
+        stabLabel: "var(--text-muted)",
+        retLabelWeight: 600,
+        stabLabelWeight: 600,
+        retToken: "--text-secondary",
+        stabToken: "--text-muted",
+        size: 18,
+      },
+      soft: {
+        name: "Soft blue",
+        description:
+          "A desaturated blue keeps retrievability identifiable without the accent pop; stability recedes to secondary text.",
+        ret: "var(--soft-ret)",
+        stab: "var(--soft-stab)",
+        retWeight: 600,
+        stabWeight: 500,
+        retBg: "var(--surface-2)",
+        stabBg: "var(--surface-2)",
+        retLabel: "var(--text-muted)",
+        stabLabel: "var(--text-muted)",
+        retLabelWeight: 600,
+        stabLabelWeight: 600,
+        retToken: "--soft-ret",
+        stabToken: "--text-secondary",
+        size: 18,
+      },
+      ink: {
+        name: "Ink + rule",
+        description:
+          "Both values are primary text; a short accent rule under retrievability marks the important one.",
+        ret: "var(--ink-ret)",
+        stab: "var(--ink-stab)",
+        retWeight: 600,
+        stabWeight: 500,
+        retBg: "var(--surface-2)",
+        stabBg: "var(--surface-2)",
+        retLabel: "var(--text-muted)",
+        stabLabel: "var(--text-muted)",
+        retLabelWeight: 600,
+        stabLabelWeight: 600,
+        retToken: "--text-primary + rule",
+        stabToken: "--text-primary",
+        size: 18,
+      },
+      tint: {
+        name: "Tinted",
+        description:
+          "Both values are primary text; a faint accent wash behind retrievability separates it.",
+        ret: "var(--tint-ret)",
+        stab: "var(--tint-stab)",
+        retWeight: 600,
+        stabWeight: 500,
+        retBg: "var(--tint-bg)",
+        stabBg: "var(--surface-2)",
+        retLabel: "var(--text-muted)",
+        stabLabel: "var(--text-muted)",
+        retLabelWeight: 600,
+        stabLabelWeight: 600,
+        retToken: "--text-primary + wash",
+        stabToken: "--text-primary",
+        size: 16,
+      },
+      label: {
+        name: "Label-led",
+        description:
+          "Values share secondary text; the retrievability label is primary and heavier. Hierarchy lives in the label.",
+        ret: "var(--label-value-ret)",
+        stab: "var(--label-value-stab)",
+        retWeight: 600,
+        stabWeight: 500,
+        retBg: "var(--surface-2)",
+        stabBg: "var(--surface-2)",
+        retLabel: "var(--label-ret)",
+        stabLabel: "var(--label-stab)",
+        retLabelWeight: 700,
+        stabLabelWeight: 600,
+        retToken: "--text-secondary value",
+        stabToken: "--text-secondary value",
+        size: 16,
+      },
+    };
+
+    let selectedTreatment = "current";
+    let selectedSize = 24;
+
+    const applyTheme = () => {
+      const stored = (() => {
+        try {
+          return localStorage.getItem("memory-stat-theme");
+        } catch {
+          return null;
+        }
+      })();
+      if (stored === "light" || stored === "dark") {
+        root.dataset.theme = stored;
+      }
+      const effective = () =>
+        root.dataset.theme || (media.matches ? "dark" : "light");
+      const next = effective() === "dark" ? "Light" : "Dark";
+      themeBtn.textContent = next;
+      themeBtn.setAttribute("aria-label", `Switch to ${next.toLowerCase()} theme`);
+    };
+
+    themeBtn.addEventListener("click", () => {
+      const effective =
+        root.dataset.theme || (media.matches ? "dark" : "light");
+      const next = effective === "dark" ? "light" : "dark";
+      root.dataset.theme = next;
+      try {
+        localStorage.setItem("memory-stat-theme", next);
+      } catch {
+        // Blocked storage must not break the preview.
+      }
+      applyTheme();
+    });
+
+    if (media.addEventListener) {
+      media.addEventListener("change", () => {
+        if (!root.dataset.theme) {
+          applyTheme();
+        }
+      });
+    }
+
+    const setPressed = (buttons, predicate) => {
+      buttons.forEach((button) => {
+        button.setAttribute("aria-pressed", String(predicate(button)));
+      });
+    };
+
+    const setRailVariables = (treatment) => {
+      rail.dataset.treatment = selectedTreatment;
+      rail.style.setProperty("--ret-color", treatment.ret);
+      rail.style.setProperty("--stab-color", treatment.stab);
+      rail.style.setProperty("--ret-weight", String(treatment.retWeight));
+      rail.style.setProperty("--stab-weight", String(treatment.stabWeight));
+      rail.style.setProperty("--ret-bg", treatment.retBg);
+      rail.style.setProperty("--stab-bg", treatment.stabBg);
+      rail.style.setProperty("--ret-label", treatment.retLabel);
+      rail.style.setProperty("--stab-label", treatment.stabLabel);
+      rail.style.setProperty("--ret-label-weight", String(treatment.retLabelWeight));
+      rail.style.setProperty("--stab-label-weight", String(treatment.stabLabelWeight));
+      rail.style.setProperty("--value-size", `${selectedSize}px`);
+    };
+
+    const applySizeSamples = (treatment) => {
+      sizeSamples.forEach((sample) => {
+        const size = Number(sample.dataset.size);
+        sample.style.setProperty("--ret-color", treatment.ret);
+        sample.style.setProperty("--stab-color", treatment.stab);
+        sample.style.setProperty("--ret-weight", String(treatment.retWeight));
+        sample.style.setProperty("--stab-weight", String(treatment.stabWeight));
+        sample.style.setProperty("--ret-bg", treatment.retBg);
+        sample.style.setProperty("--stab-bg", treatment.stabBg);
+        sample.style.setProperty("--ret-label", treatment.retLabel);
+        sample.style.setProperty("--stab-label", treatment.stabLabel);
+        sample.style.setProperty("--ret-label-weight", String(treatment.retLabelWeight));
+        sample.style.setProperty("--stab-label-weight", String(treatment.stabLabelWeight));
+        sample.style.setProperty("--value-size", `${size}px`);
+      });
+    };
+
+    const applyTreatment = (name) => {
+      const treatment = treatments[name] ?? treatments.current;
+      selectedTreatment = name in treatments ? name : "current";
+      selectedSize = treatment.size;
+      setRailVariables(treatment);
+      applySizeSamples(treatment);
+      selectedName.textContent = treatment.name;
+      selectedDescription.textContent = treatment.description;
+      retToken.textContent = treatment.retToken;
+      stabToken.textContent = treatment.stabToken;
+      sizeValue.textContent = `${selectedSize}px`;
+      sizePercent.textContent = `${Math.round((selectedSize / 24) * 100)}% of current`;
+      setPressed(treatmentButtons, (button) => button.dataset.treatment === selectedTreatment);
+      setPressed(optionButtons, (button) => button.dataset.treatment === selectedTreatment);
+      setPressed(sizeButtons, (button) => Number(button.dataset.size) === selectedSize);
+    };
+
+    const applySize = (size) => {
+      selectedSize = size;
+      const treatment = treatments[selectedTreatment];
+      rail.style.setProperty("--value-size", `${size}px`);
+      sizeValue.textContent = `${size}px`;
+      sizePercent.textContent = `${Math.round((size / 24) * 100)}% of current`;
+      setPressed(sizeButtons, (button) => Number(button.dataset.size) === size);
+      // Keep the rail's treatment variables intact; only the size changes.
+      void treatment;
+    };
+
+    treatmentButtons.forEach((button) => {
+      button.addEventListener("click", () => applyTreatment(button.dataset.treatment));
+    });
+
+    optionButtons.forEach((button) => {
+      button.addEventListener("click", () => applyTreatment(button.dataset.treatment));
+    });
+
+    sizeButtons.forEach((button) => {
+      button.addEventListener("click", () => applySize(Number(button.dataset.size)));
+    });
+
+    applyTheme();
+    applyTreatment("current");
+  })();
+</script>
+</body>
+</html>

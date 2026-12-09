@@ -1,0 +1,1625 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Review Stats Sidebar</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="A design preview of the Review panel's always-on statistics sidebar. It shows four layout options for the right rail, a mock review card, a floating card-details window, and a field map that says where each statistic should live and what data work it needs.">
+<style>
+  /* Layout concept: a review workbench with a persistent right rail, shown in
+     four variants; below it, a field map and build notes. */
+  :root {
+    color-scheme: light;
+    --surface-0: #ffffff;
+    --surface-1: #f3f3f3;
+    --surface-2: #ececec;
+    --surface-3: #dddddd;
+    --sidebar-bg: #f3f3f3;
+    --border: #d4d4d4;
+    --border-strong: #b0b0b0;
+    --text-primary: #1f1f1f;
+    --text-secondary: #4d4d4d;
+    --text-muted: #5f5f5f;
+    --accent: #0e639c;
+    --accent-hover: #1177bb;
+    --accent-soft: #cce4f7;
+    --accent-text: #0b5a8c;
+    --on-accent: #ffffff;
+    --focus: #007fd4;
+    --success: #0f770f;
+    --warning: #906100;
+    --danger: #c42b1c;
+    --state-new: #2f7fc1;
+    --state-learning: #906100;
+    --state-review: #0f770f;
+    --state-relearning: #b35c00;
+    --state-overdue: #c42b1c;
+    --tag-live-bg: #e3f4e3;
+    --tag-live-fg: #0f770f;
+    --tag-add-bg: #e6f0f8;
+    --tag-add-fg: #0b5a8c;
+    --tag-agg-bg: #f5edd0;
+    --tag-agg-fg: #7a5200;
+    --tag-browser-bg: #ececec;
+    --tag-browser-fg: #4d4d4d;
+    --tag-missing-bg: #f8e3e1;
+    --tag-missing-fg: #a32218;
+    --shadow: 0 12px 32px rgb(0 0 0 / 14%);
+    --font-ui: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-mono: "Cascadia Code", Consolas, "Courier New", monospace;
+    --radius-sm: 4px;
+    --radius-lg: 8px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --surface-0: #1e1e1e;
+      --surface-1: #252526;
+      --surface-2: #2d2d30;
+      --surface-3: #3c3c3c;
+      --sidebar-bg: #252526;
+      --border: #3c3c3c;
+      --border-strong: #5a5a5a;
+      --text-primary: #cccccc;
+      --text-secondary: #b5b5b5;
+      --text-muted: #a8a8a8;
+      --accent: #0e639c;
+      --accent-hover: #1177bb;
+      --accent-soft: #04395e;
+      --accent-text: #4fafef;
+      --on-accent: #ffffff;
+      --focus: #007fd4;
+      --success: #4ec9b0;
+      --warning: #cca700;
+      --danger: #f36868;
+      --state-new: #6cb6f5;
+      --state-learning: #f2cc60;
+      --state-review: #7bc96f;
+      --state-relearning: #f0a35e;
+      --state-overdue: #ff6a6a;
+      --tag-live-bg: rgb(78 201 176 / 16%);
+      --tag-live-fg: #7bd8c4;
+      --tag-add-bg: rgb(79 175 239 / 16%);
+      --tag-add-fg: #78c7f5;
+      --tag-agg-bg: rgb(204 167 0 / 18%);
+      --tag-agg-fg: #e0c45a;
+      --tag-browser-bg: rgb(255 255 255 / 7%);
+      --tag-browser-fg: #b5b5b5;
+      --tag-missing-bg: rgb(243 104 104 / 16%);
+      --tag-missing-fg: #f39a9a;
+      --shadow: 0 12px 32px rgb(0 0 0 / 45%);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --surface-0: #1e1e1e;
+    --surface-1: #252526;
+    --surface-2: #2d2d30;
+    --surface-3: #3c3c3c;
+    --sidebar-bg: #252526;
+    --border: #3c3c3c;
+    --border-strong: #5a5a5a;
+    --text-primary: #cccccc;
+    --text-secondary: #b5b5b5;
+    --text-muted: #a8a8a8;
+    --accent: #0e639c;
+    --accent-hover: #1177bb;
+    --accent-soft: #04395e;
+    --accent-text: #4fafef;
+    --on-accent: #ffffff;
+    --focus: #007fd4;
+    --success: #4ec9b0;
+    --warning: #cca700;
+    --danger: #f36868;
+    --state-new: #6cb6f5;
+    --state-learning: #f2cc60;
+    --state-review: #7bc96f;
+    --state-relearning: #f0a35e;
+    --state-overdue: #ff6a6a;
+    --tag-live-bg: rgb(78 201 176 / 16%);
+    --tag-live-fg: #7bd8c4;
+    --tag-add-bg: rgb(79 175 239 / 16%);
+    --tag-add-fg: #78c7f5;
+    --tag-agg-bg: rgb(204 167 0 / 18%);
+    --tag-agg-fg: #e0c45a;
+    --tag-browser-bg: rgb(255 255 255 / 7%);
+    --tag-browser-fg: #b5b5b5;
+    --tag-missing-bg: rgb(243 104 104 / 16%);
+    --tag-missing-fg: #f39a9a;
+    --shadow: 0 12px 32px rgb(0 0 0 / 45%);
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0;
+    background: var(--surface-0);
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding-block: 30px 60px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+
+  .page-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 18px;
+  }
+
+  .eyebrow {
+    margin: 0 0 8px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(28px, 4vw, 40px);
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  .lede {
+    max-width: 64ch;
+    margin: 12px 0 0;
+    color: var(--text-secondary);
+    font-size: 14.5px;
+  }
+
+  .theme-btn {
+    flex: none;
+    padding: 7px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-1);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .theme-btn:hover { border-color: var(--border-strong); color: var(--text-primary); }
+
+  .meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 14px 0 22px;
+  }
+
+  .chip {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-size: 11px;
+  }
+
+  .chip.sample {
+    border-color: var(--border-strong);
+    color: var(--text-secondary);
+  }
+
+  .sample-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--warning);
+  }
+
+  .variant-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    width: fit-content;
+    max-width: 100%;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface-1);
+  }
+
+  .variant {
+    padding: 7px 12px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+
+  .variant:hover { color: var(--text-primary); }
+
+  .variant.is-active {
+    background: var(--surface-0);
+    color: var(--text-primary);
+    box-shadow: 0 0 0 1px var(--border);
+  }
+
+  .variant:focus-visible,
+  .theme-btn:focus-visible,
+  .float-tabs [role="tab"]:focus-visible,
+  .float-close:focus-visible,
+  .open-details:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .variant-note {
+    min-height: 20px;
+    margin: 10px 0 14px;
+    color: var(--text-muted);
+    font-size: 12.5px;
+  }
+
+  /* Workbench mock */
+  .preview {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-0);
+  }
+
+  .wb-titlebar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-muted);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+  }
+
+  .wb-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-1);
+  }
+
+  .wb-tab {
+    padding: 5px 9px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    color: var(--text-secondary);
+    font-size: 12px;
+  }
+
+  .wb-tab.active {
+    border-color: var(--border);
+    background: var(--surface-0);
+    color: var(--text-primary);
+  }
+
+  .wb-scope {
+    padding-left: 2px;
+    color: var(--text-muted);
+    font-size: 11px;
+  }
+
+  .wb-spacer { flex: 1; }
+
+  .wb-btn {
+    padding: 5px 9px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    color: var(--text-secondary);
+    font-size: 11.5px;
+  }
+
+  .wb-btn.on {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-text);
+  }
+
+  .wb-stage {
+    position: relative;
+    display: flex;
+    gap: 14px;
+    min-height: 470px;
+    padding: 14px;
+  }
+
+  .review-card {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    padding: 18px 20px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface-1);
+  }
+
+  .card-top {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: baseline;
+    margin-bottom: 14px;
+  }
+
+  .kicker {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+  }
+
+  .flag-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--danger);
+  }
+
+  .card-meta {
+    margin: 0 0 0 auto;
+    color: var(--text-secondary);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+
+  .state {
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .state.review { color: var(--state-review); }
+  .state.learning { color: var(--state-learning); }
+  .state.new { color: var(--state-new); }
+
+  .question {
+    max-width: 58ch;
+    margin: 0 0 16px;
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  .answer-block {
+    max-width: 58ch;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+
+  .answer-label {
+    margin: 0 0 4px;
+    color: var(--text-muted);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .answer {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: auto;
+    padding-top: 16px;
+    color: var(--text-muted);
+    font-size: 11px;
+  }
+
+  .timer { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+  /* The rail */
+  .rail {
+    display: flex;
+    flex: 0 0 260px;
+    flex-direction: column;
+    gap: 15px;
+    min-width: 0;
+    padding-left: 14px;
+    border-left: 1px solid var(--border);
+    overflow: auto;
+  }
+
+  .rail[data-rail="wide"] { flex-basis: 310px; }
+
+  .rail-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .rail-title {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+  }
+
+  .hero {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 9px 10px 8px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface-2);
+  }
+
+  .hero-label {
+    color: var(--text-muted);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .hero-value {
+    font-size: 25px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hero-value.accent { color: var(--accent-text); }
+
+  .unit {
+    margin-left: 2px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .hero-sub {
+    color: var(--text-muted);
+    font-size: 9.5px;
+    line-height: 1.3;
+  }
+
+  .facts {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 0;
+  }
+
+  .facts > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+    font-size: 12px;
+  }
+
+  .facts dt { color: var(--text-muted); }
+  .facts dd {
+    margin: 0;
+    color: var(--text-primary);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .facts dd .muted { color: var(--text-muted); font-weight: 400; }
+  .mono { font-family: var(--font-mono); font-size: 11px; }
+
+  .count-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .count-cell {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-2);
+  }
+
+  .count-n {
+    font-size: 16px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .count-l {
+    color: var(--text-muted);
+    font-size: 9.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .rail-details > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0;
+    padding: 2px 0;
+    color: var(--text-muted);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .rail-details > summary::-webkit-details-marker { display: none; }
+
+  .rail-details > summary::after {
+    content: "›";
+    color: var(--text-muted);
+    font-size: 14px;
+    line-height: 1;
+    transition: transform 120ms ease;
+  }
+
+  .rail-details[open] > summary::after { transform: rotate(90deg); }
+
+  .details-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 9px;
+  }
+
+  .sub-title {
+    margin: 0 0 5px;
+    color: var(--text-secondary);
+    font-size: 10.5px;
+    font-weight: 600;
+  }
+
+  .open-details {
+    align-self: flex-start;
+    padding: 5px 9px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-1);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .open-details:hover { border-color: var(--border-strong); color: var(--text-primary); }
+
+  .rail-note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 10.5px;
+    line-height: 1.4;
+  }
+
+  /* Wide variant */
+  .rail-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .facts-2col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 14px;
+    row-gap: 5px;
+  }
+
+  .facts-2col > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+    font-size: 11.5px;
+  }
+
+  .facts-2col dt { color: var(--text-muted); }
+  .facts-2col dd {
+    margin: 0;
+    color: var(--text-primary);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Floating card-details window */
+  .floating {
+    position: absolute;
+    bottom: 22px;
+    left: 26px;
+    z-index: 5;
+    width: min(400px, calc(100% - 52px));
+    overflow: hidden;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    background: var(--surface-1);
+    box-shadow: var(--shadow);
+  }
+
+  .float-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 11px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+
+  .float-head h3 {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .float-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    margin-left: auto;
+  }
+
+  .float-tabs [role="tab"] {
+    padding: 4px 7px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .float-tabs [role="tab"][aria-selected="true"] {
+    background: var(--surface-0);
+    color: var(--text-primary);
+  }
+
+  .float-close {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .float-close:hover { background: var(--surface-3); color: var(--text-primary); }
+
+  .float-body {
+    max-height: 280px;
+    padding: 12px;
+    overflow: auto;
+  }
+
+  .hist {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .hist li {
+    display: grid;
+    grid-template-columns: 48px 1fr auto;
+    gap: 10px;
+    align-items: center;
+    padding: 6px 2px;
+    border-bottom: 1px solid var(--border);
+    font-size: 11.5px;
+  }
+
+  .hist li:last-child { border-bottom: 0; }
+
+  .rating {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .rating.good { color: var(--state-review); }
+  .rating.easy { color: var(--state-new); }
+  .rating.again { color: var(--danger); }
+  .hist time { color: var(--text-secondary); }
+  .hist .ivl { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+  .float-section-title {
+    margin: 12px 0 6px;
+    color: var(--text-muted);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .fine {
+    margin: 8px 0 0;
+    color: var(--text-muted);
+    font-size: 10.5px;
+    line-height: 1.4;
+  }
+
+  /* Page sections */
+  .section {
+    margin-top: 32px;
+  }
+
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 18px;
+    margin-bottom: 12px;
+  }
+
+  .section h2 {
+    margin: 0;
+    font-size: 19px;
+    letter-spacing: -0.01em;
+  }
+
+  .section-sub {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .tag {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 999px;
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .tag-live { background: var(--tag-live-bg); color: var(--tag-live-fg); }
+  .tag-add { background: var(--tag-add-bg); color: var(--tag-add-fg); }
+  .tag-agg { background: var(--tag-agg-bg); color: var(--tag-agg-fg); }
+  .tag-browser { background: var(--tag-browser-bg); color: var(--tag-browser-fg); }
+  .tag-missing { background: var(--tag-missing-bg); color: var(--tag-missing-fg); }
+
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+  }
+
+  .field-map {
+    width: 100%;
+    min-width: 680px;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+
+  .field-map th,
+  .field-map td {
+    padding: 8px 11px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .field-map thead th {
+    background: var(--surface-1);
+    color: var(--text-muted);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+  }
+
+  .field-map tbody th {
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+
+  .field-map tbody tr:last-child td,
+  .field-map tbody tr:last-child th { border-bottom: 0; }
+
+  .field-map tr.group th {
+    padding-top: 16px;
+    background: var(--surface-0);
+    color: var(--accent-text);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .where {
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+
+  .where.rail { color: var(--text-primary); font-weight: 600; }
+
+  .notes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 10px;
+  }
+
+  .note {
+    padding: 13px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface-1);
+  }
+
+  .note h3 {
+    margin: 0 0 5px;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+
+  .note p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 12px;
+  }
+
+  .decision {
+    margin-top: 30px;
+    padding: 18px 20px;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius-lg);
+    background: var(--surface-1);
+  }
+
+  .decision h2 {
+    margin: 0 0 6px;
+    font-size: 19px;
+    letter-spacing: -0.01em;
+  }
+
+  .decision p {
+    max-width: 78ch;
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+
+  .decision p + p { margin-top: 8px; }
+
+  @media (max-width: 860px) {
+    .wb-stage { flex-direction: column; }
+
+    .rail,
+    .rail[data-rail="wide"] {
+      flex-basis: auto;
+      width: 100%;
+      padding-top: 14px;
+      padding-left: 0;
+      border-top: 1px solid var(--border);
+      border-left: 0;
+    }
+
+    .floating {
+      position: static;
+      width: auto;
+      margin-top: 12px;
+    }
+
+    .rail-cols { grid-template-columns: 1fr 1fr; }
+  }
+
+  @media (max-width: 540px) {
+    .page { padding-block: 20px 44px; }
+    .page-head { flex-direction: column; }
+    h1 { font-size: 30px; }
+    .hero-grid { grid-template-columns: 1fr; }
+    .hero-value { font-size: 23px; }
+    .rail-cols { grid-template-columns: 1fr; }
+    .facts-2col { grid-template-columns: 1fr; }
+    .card-meta { margin-left: 0; }
+    .float-head { align-items: flex-start; }
+    .float-tabs { margin-left: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="page">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow">Review panel · design preview</p>
+      <h1>Review Stats Sidebar</h1>
+      <p class="lede">
+        With history moving to a floating window, the right rail can do one job:
+        show the card’s memory state, what happens next, and how often it has been
+        seen. Four ways to arrange that, plus where every field should live.
+      </p>
+    </div>
+    <button class="theme-btn" id="theme-toggle" type="button">Dark</button>
+  </header>
+
+  <div class="meta-row">
+    <span class="chip">Always-on rail · 260–300 px</span>
+    <span class="chip">History in a floating window</span>
+    <span class="chip sample"><span class="sample-dot"></span>Sample card data</span>
+  </div>
+
+  <div class="variant-bar" role="group" aria-label="Sidebar layout options">
+    <button class="variant is-active" type="button" data-variant="recommended" aria-pressed="true">Recommended</button>
+    <button class="variant" type="button" data-variant="essentials" aria-pressed="false">Essentials + Details</button>
+    <button class="variant" type="button" data-variant="tabbed" aria-pressed="false">Tabbed window</button>
+    <button class="variant" type="button" data-variant="wide" aria-pressed="false">Wide rail</button>
+  </div>
+  <p class="variant-note" id="variant-note" role="status" aria-live="polite"></p>
+
+  <section class="preview" aria-label="Review pane preview">
+    <div class="wb-titlebar">
+      <span>fsrs_cards</span>
+      <span>Sample preview · not wired to the app</span>
+    </div>
+    <div class="wb-toolbar">
+      <span class="wb-tab active">Review</span>
+      <span class="wb-scope">All decks</span>
+      <span class="wb-spacer"></span>
+      <span class="wb-btn on" aria-current="true">Stats</span>
+      <span class="wb-btn">Present</span>
+      <span class="wb-btn">⋯</span>
+    </div>
+
+    <div class="wb-stage">
+      <article class="review-card">
+        <div class="card-top">
+          <p class="kicker"><span class="flag-dot"></span>UWorld Qbank · Basic</p>
+          <p class="card-meta"><span class="state review">Review</span> · Importance: Vital (1.0)</p>
+        </div>
+        <p class="question">
+          A 58-year-old man with a history of alcohol use disorder presents with
+          confusion, ataxia, and ophthalmoplegia. Which enzyme is most directly
+          impaired by thiamine deficiency?
+        </p>
+        <div class="answer-block">
+          <p class="answer-label">Answer</p>
+          <p class="answer">Pyruvate dehydrogenase</p>
+        </div>
+        <div class="card-footer">
+          <span>‹ 3 earlier</span>
+          <span class="timer">Time: 4.2 s</span>
+        </div>
+      </article>
+
+      <!-- Recommended rail -->
+      <aside class="rail" data-rail="recommended" aria-label="Statistics sidebar, recommended layout">
+        <section class="rail-block">
+          <h2 class="rail-title">Memory</h2>
+          <div class="hero-grid">
+            <div class="hero">
+              <span class="hero-label">Retrievability</span>
+              <span class="hero-value accent">81.1<span class="unit">%</span></span>
+              <span class="hero-sub">now · desired 90%</span>
+            </div>
+            <div class="hero">
+              <span class="hero-label">Stability</span>
+              <span class="hero-value">10<span class="unit">d</span></span>
+              <span class="hero-sub">at 90% retrievability</span>
+            </div>
+          </div>
+          <dl class="facts">
+            <div><dt>Difficulty</dt><dd>4.2</dd></div>
+            <div><dt>Desired retention</dt><dd>90%</dd></div>
+          </dl>
+        </section>
+
+        <section class="rail-block">
+          <h2 class="rail-title">Next</h2>
+          <dl class="facts">
+            <div><dt>Due</dt><dd><strong>in 3 d</strong><span class="muted"> · Dec 19, 09:00</span></dd></div>
+            <div><dt>Interval</dt><dd>10 d</dd></div>
+          </dl>
+        </section>
+
+        <section class="rail-block">
+          <h2 class="rail-title">Repetitions</h2>
+          <div class="count-grid">
+            <div class="count-cell"><span class="count-n">5</span><span class="count-l">Reviews</span></div>
+            <div class="count-cell"><span class="count-n">0</span><span class="count-l">Lapses</span></div>
+            <div class="count-cell"><span class="count-n">6</span><span class="count-l">Reps</span></div>
+            <div class="count-cell"><span class="count-n">0</span><span class="count-l">Postponed</span></div>
+          </div>
+        </section>
+
+        <details class="rail-details rail-block">
+          <summary>Performance</summary>
+          <div class="details-body">
+            <dl class="facts">
+              <div><dt>Correct</dt><dd>100%</dd></div>
+              <div><dt>Average</dt><dd>4.2 s</dd></div>
+              <div><dt>Fastest</dt><dd>0 s</dd></div>
+              <div><dt>Slowest</dt><dd>14 s</dd></div>
+              <div><dt>Total</dt><dd>38 s</dd></div>
+            </dl>
+            <p class="rail-note">Average uses 9 measured attempts, not 6 reps.</p>
+          </div>
+        </details>
+
+        <details class="rail-details rail-block">
+          <summary>Card</summary>
+          <div class="details-body">
+            <dl class="facts">
+              <div><dt>Deck</dt><dd>UWorld Qbank</dd></div>
+              <div><dt>Preset</dt><dd>01_vital</dd></div>
+              <div><dt>Note type</dt><dd>UWorld Qbank</dd></div>
+              <div><dt>Card type</dt><dd>Basic</dd></div>
+              <div><dt>Sort field</dt><dd>Question</dd></div>
+              <div><dt>Card ID</dt><dd class="mono">6f1c…2a8e</dd></div>
+              <div><dt>Note ID</dt><dd class="mono">b94d…10f2</dd></div>
+            </dl>
+          </div>
+        </details>
+      </aside>
+
+      <!-- Essentials + Details rail -->
+      <aside class="rail" data-rail="essentials" aria-label="Statistics sidebar, essentials layout" hidden>
+        <section class="rail-block">
+          <h2 class="rail-title">Current card</h2>
+          <div class="hero-grid">
+            <div class="hero">
+              <span class="hero-label">Retrievability</span>
+              <span class="hero-value accent">81.1<span class="unit">%</span></span>
+              <span class="hero-sub">now · desired 90%</span>
+            </div>
+            <div class="hero">
+              <span class="hero-label">Stability</span>
+              <span class="hero-value">10<span class="unit">d</span></span>
+              <span class="hero-sub">at 90% retrievability</span>
+            </div>
+          </div>
+          <dl class="facts">
+            <div><dt>Difficulty</dt><dd>4.2</dd></div>
+            <div><dt>Due</dt><dd><strong>in 3 d</strong></dd></div>
+            <div><dt>Interval</dt><dd>10 d</dd></div>
+          </dl>
+        </section>
+
+        <section class="rail-block">
+          <h2 class="rail-title">Repetitions</h2>
+          <div class="count-grid">
+            <div class="count-cell"><span class="count-n">5</span><span class="count-l">Reviews</span></div>
+            <div class="count-cell"><span class="count-n">0</span><span class="count-l">Lapses</span></div>
+            <div class="count-cell"><span class="count-n">6</span><span class="count-l">Reps</span></div>
+            <div class="count-cell"><span class="count-n">0</span><span class="count-l">Postponed</span></div>
+          </div>
+        </section>
+
+        <details class="rail-details rail-block">
+          <summary>Details</summary>
+          <div class="details-body">
+            <div>
+              <h3 class="sub-title">Performance</h3>
+              <dl class="facts">
+                <div><dt>Correct</dt><dd>100%</dd></div>
+                <div><dt>Average</dt><dd>4.2 s</dd></div>
+                <div><dt>Fastest</dt><dd>0 s</dd></div>
+                <div><dt>Slowest</dt><dd>14 s</dd></div>
+                <div><dt>Total</dt><dd>38 s</dd></div>
+              </dl>
+            </div>
+            <div>
+              <h3 class="sub-title">Card</h3>
+              <dl class="facts">
+                <div><dt>Deck</dt><dd>UWorld Qbank</dd></div>
+                <div><dt>Preset</dt><dd>01_vital</dd></div>
+                <div><dt>Note type</dt><dd>UWorld Qbank</dd></div>
+                <div><dt>Card type</dt><dd>Basic</dd></div>
+                <div><dt>Sort field</dt><dd>Question</dd></div>
+                <div><dt>Card ID</dt><dd class="mono">6f1c…2a8e</dd></div>
+                <div><dt>Note ID</dt><dd class="mono">b94d…10f2</dd></div>
+              </dl>
+            </div>
+            <p class="rail-note">One disclosure keeps the rail to six glance values without scrolling.</p>
+          </div>
+        </details>
+      </aside>
+
+      <!-- Tabbed window rail -->
+      <aside class="rail" data-rail="tabbed" aria-label="Statistics sidebar, tabbed window layout" hidden>
+        <section class="rail-block">
+          <h2 class="rail-title">Memory</h2>
+          <div class="hero-grid">
+            <div class="hero">
+              <span class="hero-label">Retrievability</span>
+              <span class="hero-value accent">81.1<span class="unit">%</span></span>
+              <span class="hero-sub">now · desired 90%</span>
+            </div>
+            <div class="hero">
+              <span class="hero-label">Stability</span>
+              <span class="hero-value">10<span class="unit">d</span></span>
+              <span class="hero-sub">at 90% retrievability</span>
+            </div>
+          </div>
+          <dl class="facts">
+            <div><dt>Difficulty</dt><dd>4.2</dd></div>
+          </dl>
+        </section>
+
+        <section class="rail-block">
+          <h2 class="rail-title">Next</h2>
+          <dl class="facts">
+            <div><dt>Due</dt><dd><strong>in 3 d</strong><span class="muted"> · Dec 19</span></dd></div>
+            <div><dt>Interval</dt><dd>10 d</dd></div>
+          </dl>
+        </section>
+
+        <section class="rail-block">
+          <h2 class="rail-title">Repetitions</h2>
+          <div class="count-grid">
+            <div class="count-cell"><span class="count-n">5</span><span class="count-l">Reviews</span></div>
+            <div class="count-cell"><span class="count-n">0</span><span class="count-l">Lapses</span></div>
+            <div class="count-cell"><span class="count-n">6</span><span class="count-l">Reps</span></div>
+            <div class="count-cell"><span class="count-n">0</span><span class="count-l">Postponed</span></div>
+          </div>
+        </section>
+
+        <section class="rail-block">
+          <button class="open-details" id="open-details" type="button">Open card details</button>
+          <p class="rail-note">History, Performance, and Card live in the floating window.</p>
+        </section>
+      </aside>
+
+      <!-- Wide rail -->
+      <aside class="rail" data-rail="wide" aria-label="Statistics sidebar, wide layout" hidden>
+        <section class="rail-block">
+          <h2 class="rail-title">Memory</h2>
+          <div class="hero-grid">
+            <div class="hero">
+              <span class="hero-label">Retrievability</span>
+              <span class="hero-value accent">81.1<span class="unit">%</span></span>
+              <span class="hero-sub">now · desired 90%</span>
+            </div>
+            <div class="hero">
+              <span class="hero-label">Stability</span>
+              <span class="hero-value">10<span class="unit">d</span></span>
+              <span class="hero-sub">at 90% retrievability</span>
+            </div>
+          </div>
+          <dl class="facts facts-2col">
+            <div><dt>Difficulty</dt><dd>4.2</dd></div>
+            <div><dt>Desired</dt><dd>90%</dd></div>
+          </dl>
+        </section>
+
+        <div class="rail-cols">
+          <section class="rail-block">
+            <h2 class="rail-title">Next</h2>
+            <dl class="facts">
+              <div><dt>Due</dt><dd><strong>in 3 d</strong></dd></div>
+              <div><dt>Interval</dt><dd>10 d</dd></div>
+            </dl>
+          </section>
+          <section class="rail-block">
+            <h2 class="rail-title">Repetitions</h2>
+            <div class="count-grid" style="grid-template-columns:1fr;">
+              <div class="count-cell"><span class="count-n">5</span><span class="count-l">Reviews</span></div>
+              <div class="count-cell"><span class="count-n">0</span><span class="count-l">Lapses</span></div>
+              <div class="count-cell"><span class="count-n">6</span><span class="count-l">Reps</span></div>
+              <div class="count-cell"><span class="count-n">0</span><span class="count-l">Postponed</span></div>
+            </div>
+          </section>
+        </div>
+
+        <section class="rail-block">
+          <h2 class="rail-title">Performance</h2>
+          <dl class="facts facts-2col">
+            <div><dt>Correct</dt><dd>100%</dd></div>
+            <div><dt>Average</dt><dd>4.2 s</dd></div>
+            <div><dt>Fastest</dt><dd>0 s</dd></div>
+            <div><dt>Slowest</dt><dd>14 s</dd></div>
+            <div><dt>Total</dt><dd>38 s</dd></div>
+            <div><dt>Measured</dt><dd>9</dd></div>
+          </dl>
+          <p class="rail-note">The wide rail fits two columns but takes width from the card.</p>
+        </section>
+
+        <section class="rail-block">
+          <h2 class="rail-title">Card</h2>
+          <dl class="facts facts-2col">
+            <div><dt>Deck</dt><dd>UWorld</dd></div>
+            <div><dt>Preset</dt><dd>01_vital</dd></div>
+            <div><dt>Note type</dt><dd>UWorld Qbank</dd></div>
+            <div><dt>Card type</dt><dd>Basic</dd></div>
+            <div><dt>Sort field</dt><dd>Question</dd></div>
+            <div><dt>Card ID</dt><dd class="mono">6f1c…2a8e</dd></div>
+          </dl>
+        </section>
+      </aside>
+
+      <!-- Floating details window, tabbed variant -->
+      <div class="floating" id="details-window" role="region" aria-label="Card details" hidden>
+        <div class="float-head">
+          <h3>Card details</h3>
+          <div class="float-tabs" role="tablist" aria-label="Card details views">
+            <button type="button" role="tab" id="tab-history" data-tab="history" aria-controls="panel-history" aria-selected="true" tabindex="0">History</button>
+            <button type="button" role="tab" id="tab-performance" data-tab="performance" aria-controls="panel-performance" aria-selected="false" tabindex="-1">Performance</button>
+            <button type="button" role="tab" id="tab-card" data-tab="card" aria-controls="panel-card" aria-selected="false" tabindex="-1">Card</button>
+          </div>
+          <button class="float-close" id="close-details" type="button" aria-label="Close card details">×</button>
+        </div>
+        <div class="float-body">
+          <div role="tabpanel" id="panel-history" data-panel="history" aria-labelledby="tab-history">
+            <ul class="hist">
+              <li><span class="rating good">Good</span><time>Jul 12, 09:14</time><span class="ivl">10 d</span></li>
+              <li><span class="rating good">Good</span><time>Jul 2, 08:52</time><span class="ivl">10 d</span></li>
+              <li><span class="rating easy">Easy</span><time>Jun 22, 17:03</time><span class="ivl">30 d</span></li>
+              <li><span class="rating good">Good</span><time>Jun 2, 09:41</time><span class="ivl">10 d</span></li>
+              <li><span class="rating again">Again</span><time>May 23, 12:08</time><span class="ivl">1 d</span></li>
+            </ul>
+            <h4 class="float-section-title">Temporal facts</h4>
+            <dl class="facts facts-2col">
+              <div><dt>Created</dt><dd>Jun 1, 2026</dd></div>
+              <div><dt>Edited</dt><dd>Jun 1, 2026</dd></div>
+              <div><dt>First review</dt><dd>Jun 2, 2026</dd></div>
+              <div><dt>Latest review</dt><dd>Jul 12, 2026</dd></div>
+              <div><dt>Position</dt><dd>—</dd></div>
+              <div><dt>Latest rating</dt><dd>Good</dd></div>
+            </dl>
+            <h4 class="float-section-title">Previous FSRS values</h4>
+            <dl class="facts facts-2col">
+              <div><dt>Stability</dt><dd>9.4 d</dd></div>
+              <div><dt>Difficulty</dt><dd>4.5</dd></div>
+              <div><dt>Retrievability</dt><dd>91.2%</dd></div>
+              <div><dt>State</dt><dd>Review</dd></div>
+            </dl>
+            <p class="fine">Position is the original new-card queue slot. It is not exposed by the browser read model today.</p>
+          </div>
+
+          <div role="tabpanel" id="panel-performance" data-panel="performance" aria-labelledby="tab-performance" hidden>
+            <dl class="facts facts-2col">
+              <div><dt>Correct</dt><dd>100%</dd></div>
+              <div><dt>Measured attempts</dt><dd>9</dd></div>
+              <div><dt>Average</dt><dd>4.2 s</dd></div>
+              <div><dt>Fastest</dt><dd>0 s</dd></div>
+              <div><dt>Slowest</dt><dd>14 s</dd></div>
+              <div><dt>Total</dt><dd>38 s</dd></div>
+            </dl>
+            <p class="fine">Average = total measured time ÷ measured attempts (9), not repetitions (6). Correct = review-state non-Again ÷ review-state reviews; Again during learning is not a lapse.</p>
+          </div>
+
+          <div role="tabpanel" id="panel-card" data-panel="card" aria-labelledby="tab-card" hidden>
+            <dl class="facts facts-2col">
+              <div><dt>Deck</dt><dd>UWorld Qbank</dd></div>
+              <div><dt>Preset</dt><dd>01_vital</dd></div>
+              <div><dt>Note type</dt><dd>UWorld Qbank</dd></div>
+              <div><dt>Card type</dt><dd>Basic</dd></div>
+              <div><dt>Sort field</dt><dd>Question</dd></div>
+              <div><dt>Card ID</dt><dd class="mono">6f1c…2a8e</dd></div>
+              <div><dt>Note ID</dt><dd class="mono">b94d…10f2</dd></div>
+            </dl>
+            <p class="fine">Static identity facts. This tab is the natural home for the ID copy buttons.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <h2>Where each field lives</h2>
+      <p class="section-sub">One home per question type, so the rail never duplicates the window or the dialog.</p>
+    </div>
+    <div class="legend">
+      <span class="tag tag-live">Live now</span>
+      <span class="tag tag-add">Add to context</span>
+      <span class="tag tag-agg">New aggregate</span>
+      <span class="tag tag-browser">Browser row</span>
+      <span class="tag tag-missing">Not exposed</span>
+    </div>
+    <div class="table-wrap">
+      <table class="field-map">
+        <thead>
+          <tr>
+            <th scope="col">Field</th>
+            <th scope="col">Recommended home</th>
+            <th scope="col">Data status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="group"><th colspan="3">Memory</th></tr>
+          <tr><th scope="row">Retrievability</th><td class="where rail">Rail · always</td><td><span class="tag tag-live">Live now</span></td></tr>
+          <tr><th scope="row">Stability</th><td class="where rail">Rail · always</td><td><span class="tag tag-live">Live now</span></td></tr>
+          <tr><th scope="row">Difficulty</th><td class="where rail">Rail · always</td><td><span class="tag tag-live">Live now</span></td></tr>
+          <tr><th scope="row">Desired retention</th><td class="where rail">Rail · caption</td><td><span class="tag tag-live">Live now</span></td></tr>
+
+          <tr class="group"><th colspan="3">Next</th></tr>
+          <tr><th scope="row">Due</th><td class="where rail">Rail · always</td><td><span class="tag tag-live">Live now</span></td></tr>
+          <tr><th scope="row">Interval</th><td class="where rail">Rail · always</td><td><span class="tag tag-add">Add to context</span></td></tr>
+
+          <tr class="group"><th colspan="3">Repetitions</th></tr>
+          <tr><th scope="row">Reviews</th><td class="where rail">Rail · always</td><td><span class="tag tag-add">Add to context</span></td></tr>
+          <tr><th scope="row">Repetitions</th><td class="where rail">Rail · always</td><td><span class="tag tag-live">Live now</span></td></tr>
+          <tr><th scope="row">Lapses</th><td class="where rail">Rail · always</td><td><span class="tag tag-live">Live now</span></td></tr>
+          <tr><th scope="row">Postponements</th><td class="where rail">Rail · always</td><td><span class="tag tag-add">Add to context</span></td></tr>
+
+          <tr class="group"><th colspan="3">Performance</th></tr>
+          <tr><th scope="row">Correct percentage</th><td class="where">Rail · collapsed or window</td><td><span class="tag tag-agg">New aggregate</span></td></tr>
+          <tr><th scope="row">Fastest / slowest review</th><td class="where">Rail · collapsed or window</td><td><span class="tag tag-agg">New aggregate</span></td></tr>
+          <tr><th scope="row">Average / total time</th><td class="where">Rail · collapsed or window</td><td><span class="tag tag-browser">Browser row</span></td></tr>
+
+          <tr class="group"><th colspan="3">History</th></tr>
+          <tr><th scope="row">Created / edited</th><td class="where">Floating history window</td><td><span class="tag tag-browser">Browser row</span></td></tr>
+          <tr><th scope="row">First review</th><td class="where">Floating history window</td><td><span class="tag tag-browser">Browser row</span></td></tr>
+          <tr><th scope="row">Latest review</th><td class="where">Floating history window</td><td><span class="tag tag-browser">Browser row</span></td></tr>
+          <tr><th scope="row">Position</th><td class="where">Floating history window</td><td><span class="tag tag-missing">Not exposed</span></td></tr>
+          <tr><th scope="row">Previous stability / difficulty / retrievability</th><td class="where">Floating history window</td><td><span class="tag tag-browser">History rows</span></td></tr>
+          <tr><th scope="row">Latest rating</th><td class="where">Floating history window</td><td><span class="tag tag-browser">History rows</span></td></tr>
+
+          <tr class="group"><th colspan="3">Identity</th></tr>
+          <tr><th scope="row">Card type / note type</th><td class="where">Rail · collapsed or card info</td><td><span class="tag tag-live">Live now</span></td></tr>
+          <tr><th scope="row">Deck</th><td class="where">Rail · collapsed or card info</td><td><span class="tag tag-add">Add to context</span></td></tr>
+          <tr><th scope="row">Sort field</th><td class="where">Card info</td><td><span class="tag tag-browser">Browser row</span></td></tr>
+          <tr><th scope="row">Preset</th><td class="where">Rail · collapsed or card info</td><td><span class="tag tag-add">Add to context</span></td></tr>
+          <tr><th scope="row">Card ID / note ID</th><td class="where">Card info</td><td><span class="tag tag-live">Live now</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <h2>What it takes to build</h2>
+      <p class="section-sub">The content is mostly a presentation problem. The counts and aggregates are not.</p>
+    </div>
+    <div class="notes-grid">
+      <article class="note">
+        <h3>One read for the rail</h3>
+        <p>Extend the review card context with a compact stats object, or add one card-stats endpoint. The rail and the floating window should hydrate together, not issue five small requests.</p>
+      </article>
+      <article class="note">
+        <h3>Counts and interval</h3>
+        <p>Add <code>review_count</code>, <code>postponed_count</code>, the scheduled interval, the preset name, and the deck path to the review context. All four already exist elsewhere.</p>
+      </article>
+      <article class="note">
+        <h3>Timing aggregates</h3>
+        <p><code>review_logs.duration_ms</code> exists and the browser index stores total and count. Fastest, slowest, and the correct count need one aggregate query or index columns.</p>
+      </article>
+      <article class="note">
+        <h3>Fresh retrievability</h3>
+        <p>The preview is read when the card loads. Refresh it when the rail opens, or the number shown after a long pause is stale.</p>
+      </article>
+      <article class="note">
+        <h3>Define “Reviews” once</h3>
+        <p>Use review-state logs only. Lapses are a subset of reviews; postponements are neither. The rail should not quietly use <code>reps</code> for “Reviews.”</p>
+      </article>
+      <article class="note">
+        <h3>Position is the odd one</h3>
+        <p>New-card position is not in the browser row. Decide whether it still means anything after the card enters review before paying to expose it.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="decision">
+    <p class="eyebrow">Recommendation</p>
+    <h2>Use the recommended rail, and let the floating window carry the rest.</h2>
+    <p>
+      Ten live facts fit 260 px without scrolling: retrievability, stability,
+      difficulty, desired retention, due, interval, reviews, reps, lapses, and
+      postponements. Performance and identity stay one click away.
+    </p>
+    <p>
+      If performance must be visible during review, expand that section by
+      default and remember the choice. I would not put the full field list in
+      the rail: it duplicates the card info dialog and turns an at-a-glance
+      surface into a scroll.
+    </p>
+  </section>
+</div>
+
+<script>
+  (() => {
+    const root = document.documentElement;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const themeBtn = document.getElementById("theme-toggle");
+
+    const readStoredTheme = () => {
+      try {
+        const value = localStorage.getItem("review-preview-theme");
+        return value === "light" || value === "dark" ? value : null;
+      } catch {
+        return null;
+      }
+    };
+
+    const storedTheme = readStoredTheme();
+    if (storedTheme) {
+      root.dataset.theme = storedTheme;
+    }
+
+    const effectiveTheme = () =>
+      root.dataset.theme || (media.matches ? "dark" : "light");
+
+    const updateThemeButton = () => {
+      const next = effectiveTheme() === "dark" ? "Light" : "Dark";
+      themeBtn.textContent = next;
+      themeBtn.setAttribute("aria-label", `Switch to ${next.toLowerCase()} theme`);
+    };
+
+    themeBtn.addEventListener("click", () => {
+      const next = effectiveTheme() === "dark" ? "light" : "dark";
+      root.dataset.theme = next;
+      try {
+        localStorage.setItem("review-preview-theme", next);
+      } catch {
+        /* Blocked storage must not break the preview. */
+      }
+      updateThemeButton();
+    });
+
+    if (media.addEventListener) {
+      media.addEventListener("change", () => {
+        if (!root.dataset.theme) {
+          updateThemeButton();
+        }
+      });
+    }
+
+    updateThemeButton();
+
+    const notes = {
+      recommended:
+        "Three live blocks — Memory, Next, Repetitions — with Performance and Card as remembered collapsibles.",
+      essentials:
+        "Only the glance values stay visible; one Details disclosure holds performance and identity.",
+      tabbed:
+        "The rail keeps live state and counts. The floating window gains History, Performance, and Card tabs.",
+      wide:
+        "At 300–320 px, sections fit in two columns. The trade is card width on smaller displays."
+    };
+
+    const rails = Array.from(document.querySelectorAll("[data-rail]"));
+    const variantButtons = Array.from(document.querySelectorAll("[data-variant]"));
+    const variantNote = document.getElementById("variant-note");
+    const detailsWindow = document.getElementById("details-window");
+    const openDetails = document.getElementById("open-details");
+    const closeDetails = document.getElementById("close-details");
+
+    const setVariant = (name) => {
+      rails.forEach((rail) => {
+        rail.hidden = rail.dataset.rail !== name;
+      });
+      variantButtons.forEach((button) => {
+        const on = button.dataset.variant === name;
+        button.classList.toggle("is-active", on);
+        button.setAttribute("aria-pressed", String(on));
+      });
+      variantNote.textContent = notes[name] || "";
+      detailsWindow.hidden = name !== "tabbed";
+    };
+
+    variantButtons.forEach((button) => {
+      button.addEventListener("click", () => setVariant(button.dataset.variant));
+    });
+
+    if (openDetails) {
+      openDetails.addEventListener("click", () => {
+        detailsWindow.hidden = false;
+        document.getElementById("tab-history").focus();
+      });
+    }
+
+    if (closeDetails) {
+      closeDetails.addEventListener("click", () => {
+        detailsWindow.hidden = true;
+        openDetails?.focus();
+      });
+    }
+
+    const tabs = Array.from(document.querySelectorAll("[data-tab]"));
+    const panels = Array.from(document.querySelectorAll("[data-panel]"));
+
+    const selectTab = (name, shouldFocus) => {
+      tabs.forEach((tab) => {
+        const on = tab.dataset.tab === name;
+        tab.setAttribute("aria-selected", String(on));
+        tab.tabIndex = on ? 0 : -1;
+        if (on && shouldFocus) {
+          tab.focus();
+        }
+      });
+      panels.forEach((panel) => {
+        panel.hidden = panel.dataset.panel !== name;
+      });
+    };
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => selectTab(tab.dataset.tab, false));
+      tab.addEventListener("keydown", (event) => {
+        const index = tabs.indexOf(tab);
+        let next = null;
+        if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+        if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+        if (event.key === "Home") next = 0;
+        if (event.key === "End") next = tabs.length - 1;
+        if (next !== null) {
+          event.preventDefault();
+          selectTab(tabs[next].dataset.tab, true);
+        }
+      });
+    });
+
+    setVariant("recommended");
+    selectTab("history", false);
+  })();
+</script>
+</body>
+</html>

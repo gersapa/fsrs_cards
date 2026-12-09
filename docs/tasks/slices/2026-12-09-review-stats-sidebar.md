@@ -56,12 +56,12 @@ will gain created/edited and first/last review facts later.
 - `uv run ruff check .` and `uv run mypy src` pass.
 - `pnpm openapi:export`, `pnpm client:generate`, `pnpm client:typecheck`, and
   `pnpm client:test` (68 passed).
-- `pnpm workbench:typecheck`, `pnpm workbench:test` (182 files, 1582 tests), and
+- `pnpm workbench:typecheck`, `pnpm workbench:test` (182 files, 1583 tests), and
   `pnpm workbench:build` pass.
 - `pnpm workbench:e2e -- e2e/session-review.spec.ts` (6 passed).
 
 ## Deferred
 
-Created/edited and first/last review facts in the Review history dialog, a
-tabbed or floating stats window, copy controls for the IDs, and any live ticking
-of retrievability while the rail stays open.
+A tabbed or floating stats window, copy controls for the IDs, and any live
+ticking of retrievability while the rail stays open. The Review history
+dialog's own timeline additions are a separate workstream.

@@ -84,8 +84,9 @@ test("review shortcuts open and toggle the card tools", async ({
     const stats = review.getByRole("button", { name: "Stats", exact: true });
     await page.keyboard.press("s");
     await expect(stats).toHaveAttribute("aria-pressed", "true");
+    await expect(review.getByTestId("review-stats-sidebar")).toBeVisible();
     await expect(
-      review.getByRole("heading", { name: "Preview", exact: true }),
+      review.getByRole("heading", { name: "Memory", exact: true }),
     ).toBeVisible();
     await page.keyboard.press("s");
     await expect(stats).toHaveAttribute("aria-pressed", "false");

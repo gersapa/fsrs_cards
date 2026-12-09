@@ -138,7 +138,10 @@ export function ReviewStatsSidebar({
         <div className={styles.heroGrid}>
           <div className={styles.hero}>
             <span className={styles.heroLabel}>Retrievability</span>
-            <span className={styles.heroValue}>
+            <span
+              className={styles.heroValue}
+              data-testid="review-stat-retrievability"
+            >
               {view.retrievabilityValue}
               <span className={styles.unit}>{view.retrievabilityUnit}</span>
             </span>
@@ -146,7 +149,12 @@ export function ReviewStatsSidebar({
           </div>
           <div className={styles.hero}>
             <span className={styles.heroLabel}>Stability</span>
-            <span className={styles.heroValue}>{view.stability}</span>
+            <span
+              className={styles.heroValue}
+              data-testid="review-stat-stability"
+            >
+              {view.stability}
+            </span>
             <span className={styles.heroSub}>at 90% retrievability</span>
           </div>
         </div>
@@ -167,11 +175,11 @@ export function ReviewStatsSidebar({
         <dl className={styles.facts}>
           <div>
             <dt>Due</dt>
-            <dd>{view.due}</dd>
+            <dd data-testid="review-stat-due">{view.due}</dd>
           </div>
           <div>
             <dt>Interval</dt>
-            <dd>{view.interval}</dd>
+            <dd data-testid="review-stat-interval">{view.interval}</dd>
           </div>
         </dl>
       </section>
@@ -180,7 +188,9 @@ export function ReviewStatsSidebar({
         <h2 className={styles.title}>Repetitions</h2>
         <div className={styles.countGrid}>
           <div className={styles.countCell}>
-            <span className={styles.countN}>{view.reviews}</span>
+            <span className={styles.countN} data-testid="review-stat-reviews">
+              {view.reviews}
+            </span>
             <span className={styles.countL}>Reviews</span>
           </div>
           <div className={styles.countCell}>
@@ -188,7 +198,9 @@ export function ReviewStatsSidebar({
             <span className={styles.countL}>Lapses</span>
           </div>
           <div className={styles.countCell}>
-            <span className={styles.countN}>{view.reps}</span>
+            <span className={styles.countN} data-testid="review-stat-reps">
+              {view.reps}
+            </span>
             <span className={styles.countL}>Reps</span>
           </div>
           <div className={styles.countCell}>

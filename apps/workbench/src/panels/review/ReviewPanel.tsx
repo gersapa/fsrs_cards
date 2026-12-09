@@ -3435,25 +3435,24 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         setTimerEpoch((value) => value + 1);
         setFocusEpoch((value) => value + 1);
         // Refresh the graded card's own statistics so the pause shows its
-        // updated retrievability and the review that was just logged.
+        // updated retrievability, counts, and the review that was just logged.
         const gradedCardId = item.cardId;
-        void Promise.all([
-          client.previewReview(gradedCardId).catch(() => null),
-          client
-            .getCardHistory(gradedCardId, 5)
-            .catch(() => [] as ReviewHistoryRowOut[]),
-        ]).then(([nextPreview, nextHistory]) => {
-          if (
-            pendingAdvanceRef.current === null ||
-            activeCardIdRef.current !== gradedCardId
-          ) {
-            return;
-          }
-          if (nextPreview) {
-            setPreview(nextPreview);
-          }
-          setHistory(nextHistory);
-        });
+        void client
+          .getReviewCardContext(gradedCardId)
+          .then((context) => {
+            if (
+              pendingAdvanceRef.current === null ||
+              activeCardIdRef.current !== gradedCardId
+            ) {
+              return;
+            }
+            setPreview(context.preview);
+            setHistory(context.history);
+            setStats(context.stats);
+          })
+          .catch(() => {
+            // Keep the pre-grade snapshot if the refresh fails.
+          });
         return;
       }
       pushCurrentGrade(

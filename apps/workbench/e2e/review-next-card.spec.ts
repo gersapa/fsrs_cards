@@ -247,20 +247,27 @@ test("the Stats pane keeps describing the card just graded while it waits", asyn
   await enablePause(page);
   const review = await openReview(page);
   await review.getByRole("button", { name: "Stats", exact: true }).click();
-  // Both cards are new, so the first one has no history yet.
-  await expect(review.getByText("No previous reviews.")).toBeVisible();
+  // Both cards are new, so the first one has no memory values yet.
+  await expect(review.getByTestId("review-stats-sidebar")).toBeVisible();
+  await expect(review.getByTestId("review-stat-due")).toHaveText("New");
+  await expect(review.getByTestId("review-stat-retrievability")).toHaveText(
+    "—",
+  );
+  await expect(review.getByTestId("review-stat-interval")).toHaveText("—");
   await review.getByRole("button", { name: "Show answer" }).click();
   await review.getByRole("button", { name: /Good/ }).click();
 
-  // The graded card is still on screen, and the pane describes it.
+  // The graded card is still on screen, and the refreshed stats describe it.
   await expect(review.getByTestId("review-paused-stats")).toBeVisible();
-  await expect(review.getByText("Good", { exact: true })).toBeVisible();
-  await expect(review.getByText("No previous reviews.")).toHaveCount(0);
+  await expect(review.getByTestId("review-stat-interval")).not.toHaveText(
+    "—",
+  );
 
   // Next card switches the pane to the following card.
   await review.getByTestId("review-next").click();
   await expect(review.getByTestId("review-paused-stats")).toHaveCount(0);
-  await expect(review.getByText("No previous reviews.")).toBeVisible();
+  await expect(review.getByTestId("review-stat-due")).toHaveText("New");
+  await expect(review.getByTestId("review-stat-interval")).toHaveText("—");
 });
 
 test("the last card of a set also waits for Next card", async ({

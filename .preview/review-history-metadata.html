@@ -1,0 +1,1834 @@
+<title>Review History Metadata</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="A design proposal for the review history dialog. It compares five ways to show when a card was added, edited, first reviewed, and last reviewed, then recommends a compact strip at the top. Includes placement reasoning, formatting rules, and implementation notes.">
+<style>
+  /* Layout concept: a spec sheet for one dialog. The recommendation opens,
+     placement schematics follow, then five live mockups of the same four dates. */
+  :root {
+    color-scheme: light;
+    --surface-0: #ffffff;
+    --surface-1: #f3f3f3;
+    --surface-2: #ececec;
+    --surface-3: #dddddd;
+    --border: #d4d4d4;
+    --border-strong: #b0b0b0;
+    --text-primary: #1f1f1f;
+    --text-secondary: #4d4d4d;
+    --text-muted: #5f5f5f;
+    --accent: #0e639c;
+    --accent-hover: #1177bb;
+    --accent-soft: #cce4f7;
+    --accent-text: #0b5a8c;
+    --on-accent: #ffffff;
+    --focus: #007fd4;
+    --success: #0f770f;
+    --warning: #906100;
+    --danger: #c42b1c;
+    --good-bg: #e3f4e3;
+    --good-fg: #0f770f;
+    --warn-bg: #f5edd0;
+    --warn-fg: #7a5200;
+    --bad-bg: #f8e3e1;
+    --bad-fg: #a32218;
+    --neutral-bg: var(--surface-2);
+    --neutral-fg: var(--text-secondary);
+    --state-review: #0f770f;
+    --font-ui: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-mono: "Cascadia Code", Consolas, "Courier New", monospace;
+    --radius-sm: 4px;
+    --radius-lg: 10px;
+    --shadow: 0 12px 32px rgb(0 0 0 / 14%);
+    --mock-shadow: 0 10px 24px rgb(0 0 0 / 12%);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --surface-0: #1e1e1e;
+      --surface-1: #252526;
+      --surface-2: #2d2d30;
+      --surface-3: #3c3c3c;
+      --border: #3c3c3c;
+      --border-strong: #5a5a5a;
+      --text-primary: #cccccc;
+      --text-secondary: #b5b5b5;
+      --text-muted: #a8a8a8;
+      --accent: #0e639c;
+      --accent-hover: #1177bb;
+      --accent-soft: #04395e;
+      --accent-text: #4fafef;
+      --on-accent: #ffffff;
+      --focus: #007fd4;
+      --success: #4ec9b0;
+      --warning: #cca700;
+      --danger: #f36868;
+      --good-bg: rgb(78 201 176 / 16%);
+      --good-fg: #7bd8c4;
+      --warn-bg: rgb(204 167 0 / 18%);
+      --warn-fg: #e0c45a;
+      --bad-bg: rgb(243 104 104 / 16%);
+      --bad-fg: #f39a9a;
+      --state-review: #7bc96f;
+      --shadow: 0 12px 32px rgb(0 0 0 / 45%);
+      --mock-shadow: 0 10px 24px rgb(0 0 0 / 38%);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --surface-0: #1e1e1e;
+    --surface-1: #252526;
+    --surface-2: #2d2d30;
+    --surface-3: #3c3c3c;
+    --border: #3c3c3c;
+    --border-strong: #5a5a5a;
+    --text-primary: #cccccc;
+    --text-secondary: #b5b5b5;
+    --text-muted: #a8a8a8;
+    --accent: #0e639c;
+    --accent-hover: #1177bb;
+    --accent-soft: #04395e;
+    --accent-text: #4fafef;
+    --on-accent: #ffffff;
+    --focus: #007fd4;
+    --success: #4ec9b0;
+    --warning: #cca700;
+    --danger: #f36868;
+    --good-bg: rgb(78 201 176 / 16%);
+    --good-fg: #7bd8c4;
+    --warn-bg: rgb(204 167 0 / 18%);
+    --warn-fg: #e0c45a;
+    --bad-bg: rgb(243 104 104 / 16%);
+    --bad-fg: #f39a9a;
+    --state-review: #7bc96f;
+    --shadow: 0 12px 32px rgb(0 0 0 / 45%);
+    --mock-shadow: 0 10px 24px rgb(0 0 0 / 38%);
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0;
+    background: var(--surface-0);
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding-top: 32px;
+    padding-bottom: 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+
+  .page-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .eyebrow {
+    margin: 0 0 7px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .eyebrow::before {
+    content: "";
+    display: inline-block;
+    width: 14px;
+    height: 1px;
+    margin-right: 8px;
+    vertical-align: middle;
+    background: var(--accent-text);
+  }
+
+  h1 {
+    max-width: 19ch;
+    margin: 0;
+    font-size: clamp(30px, 4.4vw, 44px);
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+
+  .lede {
+    max-width: 68ch;
+    margin: 12px 0 0;
+    color: var(--text-secondary);
+    font-size: 14.5px;
+  }
+
+  .theme-btn {
+    flex: none;
+    padding: 7px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-1);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .theme-btn:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+
+  .theme-btn:focus-visible,
+  .variant-card a:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 14px 0 26px;
+  }
+
+  .chip {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-size: 11px;
+  }
+
+  .chip.sample {
+    border-color: var(--border-strong);
+    color: var(--text-secondary);
+  }
+
+  .sample-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--warning);
+  }
+
+  .decision {
+    padding: 20px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--accent-soft) 26%, var(--surface-0));
+  }
+
+  .decision h2 {
+    max-width: 28ch;
+    margin: 0;
+    font-size: 21px;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+
+  .rec-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+    margin-top: 12px;
+  }
+
+  .rec-copy p {
+    max-width: 72ch;
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 13.5px;
+  }
+
+  .checklist {
+    display: grid;
+    gap: 8px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .checklist li {
+    position: relative;
+    padding-left: 18px;
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+
+  .checklist li::before {
+    content: "";
+    position: absolute;
+    top: 0.55em;
+    left: 0;
+    width: 7px;
+    height: 7px;
+    border: 1px solid var(--accent-text);
+    border-radius: 2px;
+  }
+
+  .rec-preview {
+    max-width: 760px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-0);
+    box-shadow: var(--mock-shadow);
+  }
+
+  .rec-preview-head {
+    padding: 10px 12px 8px;
+  }
+
+  .rec-preview-title {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+
+  .rec-preview-sub {
+    display: block;
+    margin-top: 1px;
+    color: var(--text-muted);
+    font-size: 10px;
+  }
+
+  .meta-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px 14px;
+    padding: 8px 0;
+  }
+
+  .rec-preview .meta-strip {
+    padding: 8px 12px;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .meta-pair {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px 12px;
+  }
+
+  .meta-item {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .meta-label {
+    color: var(--text-muted);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+
+  .meta-value {
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .meta-sep {
+    align-self: center;
+    width: 1px;
+    height: 12px;
+    background: var(--border-strong);
+  }
+
+  .section {
+    margin-top: 36px;
+  }
+
+  .section-head {
+    padding-bottom: 9px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 16px;
+  }
+
+  .section-head .eyebrow {
+    margin-bottom: 4px;
+  }
+
+  .section-head h2 {
+    margin: 0;
+    font-size: 20px;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+  }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+
+  .info-card {
+    padding: 14px 16px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-1);
+  }
+
+  .info-card h3 {
+    margin: 0 0 6px;
+    font-size: 13.5px;
+  }
+
+  .info-card p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+
+  .note-line {
+    max-width: 82ch;
+    margin: 12px 0 0;
+    color: var(--text-muted);
+    font-size: 12.5px;
+  }
+
+  .placement-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+
+  .sch-card {
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-1);
+  }
+
+  .sch-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 9px;
+  }
+
+  .sch-title h3 {
+    margin: 0;
+    font-size: 13px;
+  }
+
+  .sch {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface-0);
+    box-shadow: var(--mock-shadow);
+  }
+
+  .sch-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 9px;
+    background: var(--surface-1);
+    color: var(--text-muted);
+    font-size: 10px;
+  }
+
+  .sch-strip {
+    padding: 7px 9px;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface-0));
+    color: var(--accent-text);
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+  }
+
+  .sch-strip.bottom {
+    border-top: 1px solid var(--border);
+    border-bottom: 0;
+  }
+
+  .sch-rows {
+    padding: 4px 0 8px;
+  }
+
+  .sch-row {
+    height: 15px;
+    margin: 5px 9px;
+    border-radius: 2px;
+    background: var(--surface-2);
+  }
+
+  .sch-row.next {
+    background: color-mix(in srgb, var(--accent) 18%, var(--surface-0));
+  }
+
+  .sch-note {
+    margin: 9px 0 0;
+    color: var(--text-secondary);
+    font-size: 12px;
+  }
+
+  .placement-verdict {
+    margin: 14px 0 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+
+  .placement-verdict strong {
+    color: var(--text-primary);
+  }
+
+  .compare-wrap {
+    overflow-x: auto;
+    margin-bottom: 22px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+
+  .compare {
+    width: 100%;
+    min-width: 620px;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+
+  .compare th,
+  .compare td {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .compare th {
+    background: var(--surface-1);
+    color: var(--text-secondary);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+
+  .compare tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .compare td:first-child {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .variant-card {
+    padding-top: 22px;
+    margin-top: 22px;
+    border-top: 1px solid var(--border);
+  }
+
+  .variant-card:first-of-type {
+    padding-top: 0;
+    margin-top: 0;
+    border-top: 0;
+  }
+
+  .variant-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 11px;
+  }
+
+  .variant-kicker {
+    margin: 0 0 3px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .variant-head h3 {
+    margin: 0;
+    font-size: 17px;
+    letter-spacing: -0.01em;
+  }
+
+  .verdict {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .verdict::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .verdict.best {
+    border-color: color-mix(in srgb, var(--good-fg) 28%, transparent);
+    background: var(--good-bg);
+    color: var(--good-fg);
+  }
+
+  .verdict.mid {
+    border-color: color-mix(in srgb, var(--warn-fg) 28%, transparent);
+    background: var(--warn-bg);
+    color: var(--warn-fg);
+  }
+
+  .verdict.no {
+    border-color: color-mix(in srgb, var(--bad-fg) 28%, transparent);
+    background: var(--bad-bg);
+    color: var(--bad-fg);
+  }
+
+  .verdict.future {
+    border-color: var(--border-strong);
+    background: var(--neutral-bg);
+    color: var(--neutral-fg);
+  }
+
+  .mock-frame {
+    overflow-x: auto;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-1);
+  }
+
+  .mock {
+    min-width: 800px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface-0);
+    box-shadow: var(--mock-shadow);
+  }
+
+  .mock-head {
+    padding: 12px 14px 10px;
+  }
+
+  .mock-head.solo {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .mock-head-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .mock-title {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .mock-sub {
+    display: block;
+    margin-top: 2px;
+    color: var(--text-muted);
+    font-size: 10.5px;
+  }
+
+  .mock-actions {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    color: var(--text-secondary);
+  }
+
+  .mock-actions span {
+    display: grid;
+    place-items: center;
+    width: 19px;
+    height: 19px;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    background: var(--surface-1);
+    font-size: 10.5px;
+  }
+
+  .mock-actions .mock-x {
+    border-color: transparent;
+    background: transparent;
+    font-size: 14px;
+  }
+
+  .meta-band {
+    padding: 0 14px;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-0);
+  }
+
+  .meta-band.tiles-band {
+    padding: 8px 14px;
+    background: var(--surface-1);
+  }
+
+  .meta-band.grid-band {
+    padding: 5px 14px 7px;
+  }
+
+  .meta-band.rail-band {
+    padding: 5px 14px 4px;
+  }
+
+  .meta-band.foot-band {
+    padding: 0 14px;
+    border-top: 1px solid var(--border);
+    border-bottom: 0;
+  }
+
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .tile {
+    min-width: 0;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--surface-0);
+  }
+
+  .tile-label {
+    display: block;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .tile-value {
+    display: block;
+    margin-top: 2px;
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .fact-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 22px;
+    margin: 0;
+  }
+
+  .fact {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0;
+    border-bottom: 1px dotted var(--border-strong);
+  }
+
+  .fact dt {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .fact dd {
+    margin: 0;
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rail {
+    position: relative;
+    height: 54px;
+    margin: 4px 26px 0;
+  }
+
+  .rail-line {
+    position: absolute;
+    top: 13px;
+    right: 0;
+    left: 0;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--border-strong);
+  }
+
+  .rail-stop {
+    position: absolute;
+    top: 9px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    transform: translateX(-50%);
+    text-align: center;
+  }
+
+  .rail-stop.s1 {
+    left: 5%;
+    transform: translateX(-10%);
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .rail-stop.s2 { left: 34%; }
+  .rail-stop.s3 { left: 57%; }
+
+  .rail-stop.s4 {
+    left: 95%;
+    transform: translateX(-90%);
+    align-items: flex-end;
+    text-align: right;
+  }
+
+  .rail-dot {
+    width: 9px;
+    height: 9px;
+    border: 2px solid var(--accent-text);
+    border-radius: 50%;
+    background: var(--surface-0);
+  }
+
+  .rail-dot.hollow {
+    width: 7px;
+    height: 7px;
+    margin-top: 1px;
+    border-color: var(--border-strong);
+  }
+
+  .rail-label {
+    color: var(--text-secondary);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .rail-label small {
+    display: block;
+    margin-top: 1px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .rail-caveat {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 9.5px;
+    text-align: center;
+  }
+
+  .mock-table-wrap {
+    padding: 0 6px 6px;
+  }
+
+  .mock-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+
+  .c-no { width: 6%; }
+  .c-rep { width: 5%; }
+  .c-date { width: 19%; }
+  .c-type { width: 8%; }
+  .c-dr { width: 5%; }
+  .c-grade { width: 7%; }
+  .c-post { width: 5%; }
+  .c-int { width: 9%; }
+  .c-dif { width: 6%; }
+  .c-s { width: 7%; }
+  .c-ret { width: 8%; }
+  .c-time { width: 7%; }
+
+  .mock-table th {
+    height: 25px;
+    padding: 4px 5px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-1);
+    color: var(--text-secondary);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-align: left;
+    text-transform: uppercase;
+  }
+
+  .mock-table td {
+    height: 28px;
+    padding: 3px 5px;
+    overflow: hidden;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-primary);
+    text-overflow: ellipsis;
+  }
+
+  .mock-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .mock-table .next td {
+    background: color-mix(in srgb, var(--accent) 12%, var(--surface-0));
+  }
+
+  .mock-table .next .next-label {
+    color: var(--accent-text);
+    font-weight: 700;
+  }
+
+  .mock-table .num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mock-table .d { color: var(--text-primary); }
+  .mock-table .t { color: var(--text-muted); }
+
+  .mock-table .future {
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+
+  .mock-table .g-good {
+    color: var(--state-review);
+    font-weight: 600;
+  }
+
+  .mock-table .g-hard {
+    color: var(--warning);
+    font-weight: 600;
+  }
+
+  .variant-why {
+    max-width: 86ch;
+    margin: 12px 0 0;
+    color: var(--text-secondary);
+    font-size: 13.5px;
+  }
+
+  .variant-foot {
+    margin: 7px 0 0;
+    color: var(--text-muted);
+    font-size: 12.5px;
+  }
+
+  .empty-example {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 5px 12px;
+    align-items: center;
+    margin-top: 12px;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--surface-1);
+  }
+
+  .reason-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+
+  .reason {
+    padding: 13px 15px;
+    border-top: 2px solid var(--border-strong);
+    background: var(--surface-1);
+  }
+
+  .reason h3 {
+    margin: 0 0 5px;
+    font-size: 13.5px;
+  }
+
+  .reason p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+
+  .notes {
+    display: grid;
+    gap: 12px;
+    max-width: 90ch;
+  }
+
+  .notes p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 13.5px;
+  }
+
+  .notes strong {
+    color: var(--text-primary);
+  }
+
+  .code {
+    overflow-x: auto;
+    margin: 14px 0 0;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-1);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.65;
+  }
+
+  .code-comment { color: var(--text-muted); }
+
+  .page-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-top: 42px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 11.5px;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+
+  @media (max-width: 820px) {
+    .page-head { flex-direction: column; }
+    .rec-grid,
+    .two-col,
+    .placement-grid,
+    .reason-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 540px) {
+    .page {
+      padding-top: 22px;
+      padding-bottom: 44px;
+    }
+    h1 { font-size: 30px; }
+    .decision { padding: 14px; }
+    .variant-head { flex-direction: column; }
+    .mock-frame { padding: 8px; }
+    .meta-item { white-space: normal; }
+    .rec-preview .meta-sep,
+    .empty-example .meta-sep { display: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+
+<div class="page">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow">Review history dialog · design proposal</p>
+      <h1>The four dates above the table</h1>
+      <p class="lede">
+        The repetition log answers what happened at each review. It cannot answer
+        when the card was added, when its content last changed, when study began,
+        or when the card last moved. Those four dates belong in the history
+        window, in one quiet line above the table.
+      </p>
+    </div>
+    <button class="theme-btn" id="theme-toggle" type="button">Dark</button>
+  </header>
+
+  <div class="meta-row">
+    <span class="chip">Dialog width 62rem</span>
+    <span class="chip">Shared by Review, Browse, Quick Search, and the note editor</span>
+    <span class="chip sample"><span class="sample-dot"></span>Sample card data</span>
+  </div>
+
+  <section class="decision" aria-labelledby="recommendation">
+    <p class="eyebrow">Recommendation</p>
+    <h2 id="recommendation">One compact strip at the top, inside the header block.</h2>
+    <div class="rec-grid">
+      <div class="rec-preview" aria-label="Recommended metadata strip">
+        <div class="rec-preview-head">
+          <span class="rec-preview-title">Review history</span>
+          <span class="rec-preview-sub">Renal physiology · Card 1 · next, then newest first</span>
+        </div>
+        <div class="meta-strip">
+          <div class="meta-pair">
+            <span class="meta-item"><span class="meta-label">Added</span><span class="meta-value">2026.01.12</span></span>
+            <span class="meta-item"><span class="meta-label">Edited</span><span class="meta-value">2026.02.03</span></span>
+          </div>
+          <span class="meta-sep" aria-hidden="true"></span>
+          <div class="meta-pair">
+            <span class="meta-item"><span class="meta-label">First review</span><span class="meta-value">2026.01.14</span></span>
+            <span class="meta-item"><span class="meta-label">Last review</span><span class="meta-value">2026.06.21</span></span>
+          </div>
+        </div>
+      </div>
+      <div class="rec-copy">
+        <p>
+          Group the four values into two pairs: Added and Edited for the card’s
+          content, First review and Last review for its study span. A thin divider
+          separates the pairs. Keep the labels muted and the dates in the table’s
+          mono format. The strip should read as a caption to the history, not as
+          another section.
+        </p>
+        <ul class="checklist">
+          <li>Place it above the scrolling table, so it stays visible while older rows move.</li>
+          <li>Keep one line. The table already carries the density; the frame facts should not compete.</li>
+          <li>Keep all four labels on a new card and show dashes, so the strip never reflows.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <p class="eyebrow">The gap</p>
+      <h2>What the log cannot answer</h2>
+    </div>
+    <div class="two-col">
+      <div class="info-card">
+        <h3>The log gives you</h3>
+        <p>
+          One row per repetition: grade, desired retention, the interval that
+          brought it in, the resulting difficulty and stability, retrievability,
+          and answer time. Enough to follow the card from one review to the next.
+        </p>
+      </div>
+      <div class="info-card">
+        <h3>The frame is missing</h3>
+        <p>
+          Added and Edited explain where the card came from and whether its content
+          changed since the last grade. First review marks when study actually
+          began. Last review closes the span. None of the four is guaranteed by the
+          log: the 200-row limit can hide the first row, and the Next row only looks
+          forward.
+        </p>
+      </div>
+    </div>
+    <p class="note-line">
+      Card info already has these facts. Reaching them means leaving the history
+      window, which is the context switch this change removes. The history window
+      keeps the full Card info record; it only borrows the four frame dates.
+    </p>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <p class="eyebrow">Placement</p>
+      <h2>Top or bottom</h2>
+    </div>
+    <p class="note-line" style="margin: 0 0 14px;">
+      Both positions keep the strip outside the scroll container. The difference is
+      reading order and what a short window pushes out first.
+    </p>
+    <div class="placement-grid">
+      <div class="sch-card">
+        <div class="sch-title">
+          <h3>Top, inside the header</h3>
+          <span class="verdict best">Recommended</span>
+        </div>
+        <div class="sch" aria-hidden="true">
+          <div class="sch-bar"><span>Review history</span><span>×</span></div>
+          <div class="sch-strip">Added · Edited | First review · Last review</div>
+          <div class="sch-rows">
+            <div class="sch-row next"></div>
+            <div class="sch-row"></div>
+            <div class="sch-row"></div>
+            <div class="sch-row"></div>
+            <div class="sch-row"></div>
+          </div>
+        </div>
+        <p class="sch-note">
+          The frame facts are read first and stay above the scroll. The table still
+          opens with Next.
+        </p>
+      </div>
+      <div class="sch-card">
+        <div class="sch-title">
+          <h3>Bottom, as a footer</h3>
+          <span class="verdict mid">Runner-up</span>
+        </div>
+        <div class="sch" aria-hidden="true">
+          <div class="sch-bar"><span>Review history</span><span>×</span></div>
+          <div class="sch-rows">
+            <div class="sch-row next"></div>
+            <div class="sch-row"></div>
+            <div class="sch-row"></div>
+            <div class="sch-row"></div>
+            <div class="sch-row"></div>
+          </div>
+          <div class="sch-strip bottom">Added · Edited | First review · Last review</div>
+        </div>
+        <p class="sch-note">
+          The data starts immediately. The frame facts read as a footnote and sit
+          near the bottom edge.
+        </p>
+      </div>
+    </div>
+    <p class="placement-verdict">
+      <strong>Use the top.</strong> The header already carries the title and the
+      card label, so the strip extends that block instead of creating a third zone
+      after the rows. The table scrolls inside the dialog; a footer is outside the
+      scroll too, but on a short window it is the first element pushed out of view.
+      Bottom is defensible only when the table must start directly under the header.
+    </p>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <p class="eyebrow">Formats</p>
+      <h2>Five ways to carry the same four dates</h2>
+    </div>
+    <p class="note-line" style="margin: 0 0 14px;">
+      The mockups are cropped and slightly scaled. The real dialog is 62rem wide,
+      keeps a 12-row scroll window, and uses the same 13px table text. On a narrow
+      screen, scroll each mockup sideways.
+    </p>
+    <div class="compare-wrap">
+      <table class="compare">
+        <caption class="sr-only">Comparison of five metadata formats for the review history dialog</caption>
+        <thead>
+          <tr>
+            <th scope="col">Format</th>
+            <th scope="col">Footprint</th>
+            <th scope="col">Reads as</th>
+            <th scope="col">Verdict</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Header meta strip</td>
+            <td>One line, about 26px</td>
+            <td>A caption to the history</td>
+            <td>Recommended</td>
+          </tr>
+          <tr>
+            <td>Four stat tiles</td>
+            <td>About 56px</td>
+            <td>Four headline metrics</td>
+            <td>Too loud</td>
+          </tr>
+          <tr>
+            <td>2×2 fact grid</td>
+            <td>Two rows</td>
+            <td>Another Card info panel</td>
+            <td>Fallback</td>
+          </tr>
+          <tr>
+            <td>Timeline rail</td>
+            <td>About 64px</td>
+            <td>A span diagram</td>
+            <td>Fragile</td>
+          </tr>
+          <tr>
+            <td>Footer strip</td>
+            <td>One line, about 26px</td>
+            <td>Fine print</td>
+            <td>Runner-up</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <article class="variant-card">
+      <div class="variant-head">
+        <div>
+          <p class="variant-kicker">Format 01</p>
+          <h3>Header meta strip</h3>
+        </div>
+        <span class="verdict best">Recommended</span>
+      </div>
+      <div class="mock-frame">
+        <div class="mock" role="img" aria-label="Mock review history dialog with a compact four-date metadata strip inside the header">
+          <div class="mock-head">
+            <div class="mock-head-top">
+              <div>
+                <span class="mock-title">Review history</span>
+                <span class="mock-sub">Renal physiology · Card 1 · next, then newest first</span>
+              </div>
+              <div class="mock-actions"><span>?</span><span class="mock-x">×</span></div>
+            </div>
+          </div>
+          <div class="meta-band">
+            <div class="meta-strip">
+              <div class="meta-pair">
+                <span class="meta-item"><span class="meta-label">Added</span><span class="meta-value">2026.01.12</span></span>
+                <span class="meta-item"><span class="meta-label">Edited</span><span class="meta-value">2026.02.03</span></span>
+              </div>
+              <span class="meta-sep" aria-hidden="true"></span>
+              <div class="meta-pair">
+                <span class="meta-item"><span class="meta-label">First review</span><span class="meta-value">2026.01.14</span></span>
+                <span class="meta-item"><span class="meta-label">Last review</span><span class="meta-value">2026.06.21</span></span>
+              </div>
+            </div>
+          </div>
+          <div class="mock-table-wrap">
+            <table class="mock-table">
+              <colgroup>
+                <col class="c-no"><col class="c-rep"><col class="c-date"><col class="c-type"><col class="c-dr"><col class="c-grade"><col class="c-post"><col class="c-int"><col class="c-dif"><col class="c-s"><col class="c-ret"><col class="c-time">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>No</th><th>Rep</th><th><span class="d">Date</span> <span class="t">Time</span></th><th>Type</th><th>DR</th><th>Grade</th><th>Post</th><th>Int</th><th>Dif</th><th>S</th><th>Ret</th><th>Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="next">
+                  <td class="next-label">Next</td><td class="num">12:3</td>
+                  <td><span class="d">2026.06.27</span> <span class="t future">Future</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="future">Future</td><td class="num">0</td><td>62 days</td><td class="num">6.42</td><td class="num">48.71</td><td class="num">—</td><td class="t">—</td>
+                </tr>
+                <tr>
+                  <td class="num">12</td><td class="num">12:3</td>
+                  <td><span class="d">2026.06.21</span> <span class="t">19:42:10</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="g-good">Good</td><td class="num">0</td><td>48 days</td><td class="num">6.42</td><td class="num">48.71</td><td class="num">88.14%</td><td class="num">7.2s</td>
+                </tr>
+                <tr>
+                  <td class="num">11</td><td class="num">11:3</td>
+                  <td><span class="d">2026.05.20</span> <span class="t">08:15:33</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="g-hard">Hard</td><td class="num">1</td><td>30 days</td><td class="num">6.58</td><td class="num">40.22</td><td class="num">91.03%</td><td class="num">9.8s</td>
+                </tr>
+                <tr>
+                  <td class="num">10</td><td class="num">10:3</td>
+                  <td><span class="d">2026.04.18</span> <span class="t">21:03:47</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="g-good">Good</td><td class="num">0</td><td>25 days</td><td class="num">6.31</td><td class="num">35.47</td><td class="num">87.62%</td><td class="num">6.4s</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <p class="variant-why">
+        One line. The labels recede, the dates align with the table’s mono voice,
+        and the divider carries the two meanings without boxes. It adds about 26px
+        to the header and leaves the table’s 12-row scroll window intact. The order
+        follows the card’s life: Added, Edited, then the study pair. If the dialog
+        is opened mainly to read the study span, put First review and Last review
+        on the left instead; the grouping matters more than the order.
+      </p>
+      <p class="variant-foot">
+        Empty state: keep all four labels and show a dash for a missing date.
+      </p>
+      <div class="empty-example" aria-label="Empty metadata example">
+        <span class="meta-item"><span class="meta-label">Added</span><span class="meta-value">2026.12.08</span></span>
+        <span class="meta-item"><span class="meta-label">Edited</span><span class="meta-value">—</span></span>
+        <span class="meta-sep" aria-hidden="true"></span>
+        <span class="meta-item"><span class="meta-label">First review</span><span class="meta-value">—</span></span>
+        <span class="meta-item"><span class="meta-label">Last review</span><span class="meta-value">—</span></span>
+      </div>
+    </article>
+
+    <article class="variant-card">
+      <div class="variant-head">
+        <div>
+          <p class="variant-kicker">Format 02</p>
+          <h3>Four stat tiles</h3>
+        </div>
+        <span class="verdict no">Too loud</span>
+      </div>
+      <div class="mock-frame">
+        <div class="mock" role="img" aria-label="Mock review history dialog with four bordered stat tiles under the header">
+          <div class="mock-head">
+            <div class="mock-head-top">
+              <div>
+                <span class="mock-title">Review history</span>
+                <span class="mock-sub">Renal physiology · Card 1 · next, then newest first</span>
+              </div>
+              <div class="mock-actions"><span>?</span><span class="mock-x">×</span></div>
+            </div>
+          </div>
+          <div class="meta-band tiles-band">
+            <div class="tiles">
+              <div class="tile"><span class="tile-label">Added</span><span class="tile-value">2026.01.12</span></div>
+              <div class="tile"><span class="tile-label">Edited</span><span class="tile-value">2026.02.03</span></div>
+              <div class="tile"><span class="tile-label">First review</span><span class="tile-value">2026.01.14</span></div>
+              <div class="tile"><span class="tile-label">Last review</span><span class="tile-value">2026.06.21</span></div>
+            </div>
+          </div>
+          <div class="mock-table-wrap">
+            <table class="mock-table">
+              <colgroup>
+                <col class="c-no"><col class="c-rep"><col class="c-date"><col class="c-type"><col class="c-dr"><col class="c-grade"><col class="c-post"><col class="c-int"><col class="c-dif"><col class="c-s"><col class="c-ret"><col class="c-time">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>No</th><th>Rep</th><th><span class="d">Date</span> <span class="t">Time</span></th><th>Type</th><th>DR</th><th>Grade</th><th>Post</th><th>Int</th><th>Dif</th><th>S</th><th>Ret</th><th>Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="next">
+                  <td class="next-label">Next</td><td class="num">12:3</td>
+                  <td><span class="d">2026.06.27</span> <span class="t future">Future</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="future">Future</td><td class="num">0</td><td>62 days</td><td class="num">6.42</td><td class="num">48.71</td><td class="num">—</td><td class="t">—</td>
+                </tr>
+                <tr>
+                  <td class="num">12</td><td class="num">12:3</td>
+                  <td><span class="d">2026.06.21</span> <span class="t">19:42:10</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="g-good">Good</td><td class="num">0</td><td>48 days</td><td class="num">6.42</td><td class="num">48.71</td><td class="num">88.14%</td><td class="num">7.2s</td>
+                </tr>
+                <tr>
+                  <td class="num">11</td><td class="num">11:3</td>
+                  <td><span class="d">2026.05.20</span> <span class="t">08:15:33</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="g-hard">Hard</td><td class="num">1</td><td>30 days</td><td class="num">6.58</td><td class="num">40.22</td><td class="num">91.03%</td><td class="num">9.8s</td>
+                </tr>
+                <tr>
+                  <td class="num">10</td><td class="num">10:3</td>
+                  <td><span class="d">2026.04.18</span> <span class="t">21:03:47</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="g-good">Good</td><td class="num">0</td><td>25 days</td><td class="num">6.31</td><td class="num">35.47</td><td class="num">87.62%</td><td class="num">6.4s</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <p class="variant-why">
+        Tiles are for headline numbers, not dates. Four bordered boxes above the
+        table make the frame louder than the rows and add a second card-like
+        surface inside a dialog that already has one. The dates do not gain
+        legibility from the larger tile treatment; they only gain weight.
+      </p>
+      <p class="variant-foot">
+        Reject. If the values were counts, such as reviews or lapses, tiles would
+        make sense.
+      </p>
+    </article>
+
+    <article class="variant-card">
+      <div class="variant-head">
+        <div>
+          <p class="variant-kicker">Format 03</p>
+          <h3>2×2 fact grid</h3>
+        </div>
+        <span class="verdict mid">Fallback</span>
+      </div>
+      <div class="mock-frame">
+        <div class="mock" role="img" aria-label="Mock review history dialog with a two by two definition grid under the header">
+          <div class="mock-head">
+            <div class="mock-head-top">
+              <div>
+                <span class="mock-title">Review history</span>
+                <span class="mock-sub">Renal physiology · Card 1 · next, then newest first</span>
+              </div>
+              <div class="mock-actions"><span>?</span><span class="mock-x">×</span></div>
+            </div>
+          </div>
+          <div class="meta-band grid-band">
+            <dl class="fact-grid">
+              <div class="fact"><dt>Added</dt><dd>2026.01.12</dd></div>
+              <div class="fact"><dt>First review</dt><dd>2026.01.14</dd></div>
+              <div class="fact"><dt>Edited</dt><dd>2026.02.03</dd></div>
+              <div class="fact"><dt>Last review</dt><dd>2026.06.21</dd></div>
+            </dl>
+          </div>
+          <div class="mock-table-wrap">
+            <table class="mock-table">
+              <colgroup>
+                <col class="c-no"><col class="c-rep"><col class="c-date"><col class="c-type"><col class="c-dr"><col class="c-grade"><col class="c-post"><col class="c-int"><col class="c-dif"><col class="c-s"><col class="c-ret"><col class="c-time">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>No</th><th>Rep</th><th><span class="d">Date</span> <span class="t">Time</span></th><th>Type</th><th>DR</th><th>Grade</th><th>Post</th><th>Int</th><th>Dif</th><th>S</th><th>Ret</th><th>Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="next">
+                  <td class="next-label">Next</td><td class="num">12:3</td>
+                  <td><span class="d">2026.06.27</span> <span class="t future">Future</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="future">Future</td><td class="num">0</td><td>62 days</td><td class="num">6.42</td><td class="num">48.71</td><td class="num">—</td><td class="t">—</td>
+                </tr>
+                <tr>
+                  <td class="num">12</td><td class="num">12:3</td>
+                  <td><span class="d">2026.06.21</span> <span class="t">19:42:10</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="g-good">Good</td><td class="num">0</td><td>48 days</td><td class="num">6.42</td><td class="num">48.71</td><td class="num">88.14%</td><td class="num">7.2s</td>
+                </tr>
+                <tr>
+                  <td class="num">11</td><td class="num">11:3</td>
+                  <td><span class="d">2026.05.20</span> <span class="t">08:15:33</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="g-hard">Hard</td><td class="num">1</td><td>30 days</td><td class="num">6.58</td><td class="num">40.22</td><td class="num">91.03%</td><td class="num">9.8s</td>
+                </tr>
+                <tr>
+                  <td class="num">10</td><td class="num">10:3</td>
+                  <td><span class="d">2026.04.18</span> <span class="t">21:03:47</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="g-good">Good</td><td class="num">0</td><td>25 days</td><td class="num">6.31</td><td class="num">35.47</td><td class="num">87.62%</td><td class="num">6.4s</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <p class="variant-why">
+        This is the Card info pattern. Reusing it here duplicates another dialog’s
+        shape and adds two rows of ceremony for four short values. It is the right
+        fallback only if the labels must sit above or beside the values in a
+        definition list, for example if the dates later grow tooltips or links.
+      </p>
+      <p class="variant-foot">
+        Fallback. It reads like a form, not a caption.
+      </p>
+    </article>
+
+    <article class="variant-card">
+      <div class="variant-head">
+        <div>
+          <p class="variant-kicker">Format 04</p>
+          <h3>Timeline rail</h3>
+        </div>
+        <span class="verdict future">Fragile</span>
+      </div>
+      <div class="mock-frame">
+        <div class="mock" role="img" aria-label="Mock review history dialog with a horizontal timeline rail under the header">
+          <div class="mock-head">
+            <div class="mock-head-top">
+              <div>
+                <span class="mock-title">Review history</span>
+                <span class="mock-sub">Renal physiology · Card 1 · next, then newest first</span>
+              </div>
+              <div class="mock-actions"><span>?</span><span class="mock-x">×</span></div>
+            </div>
+          </div>
+          <div class="meta-band rail-band">
+            <div class="rail">
+              <div class="rail-line"></div>
+              <div class="rail-stop s1"><span class="rail-dot"></span><span class="rail-label">Added<small>2026.01.12</small></span></div>
+              <div class="rail-stop s2"><span class="rail-dot"></span><span class="rail-label">First review<small>2026.01.14</small></span></div>
+              <div class="rail-stop s3"><span class="rail-dot hollow"></span><span class="rail-label">Edited<small>2026.02.03</small></span></div>
+              <div class="rail-stop s4"><span class="rail-dot"></span><span class="rail-label">Last review<small>2026.06.21</small></span></div>
+            </div>
+            <p class="rail-caveat">Equal spacing, not a time scale.</p>
+          </div>
+          <div class="mock-table-wrap">
+            <table class="mock-table">
+              <colgroup>
+                <col class="c-no"><col class="c-rep"><col class="c-date"><col class="c-type"><col class="c-dr"><col class="c-grade"><col class="c-post"><col class="c-int"><col class="c-dif"><col class="c-s"><col class="c-ret"><col class="c-time">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>No</th><th>Rep</th><th><span class="d">Date</span> <span class="t">Time</span></th><th>Type</th><th>DR</th><th>Grade</th><th>Post</th><th>Int</th><th>Dif</th><th>S</th><th>Ret</th><th>Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="next">
+                  <td class="next-label">Next</td><td class="num">12:3</td>
+                  <td><span class="d">2026.06.27</span> <span class="t future">Future</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="future">Future</td><td class="num">0</td><td>62 days</td><td class="num">6.42</td><td class="num">48.71</td><td class="num">—</td><td class="t">—</td>
+                </tr>
+                <tr>
+                  <td class="num">12</td><td class="num">12:3</td>
+                  <td><span class="d">2026.06.21</span> <span class="t">19:42:10</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="g-good">Good</td><td class="num">0</td><td>48 days</td><td class="num">6.42</td><td class="num">48.71</td><td class="num">88.14%</td><td class="num">7.2s</td>
+                </tr>
+                <tr>
+                  <td class="num">11</td><td class="num">11:3</td>
+                  <td><span class="d">2026.05.20</span> <span class="t">08:15:33</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="g-hard">Hard</td><td class="num">1</td><td>30 days</td><td class="num">6.58</td><td class="num">40.22</td><td class="num">91.03%</td><td class="num">9.8s</td>
+                </tr>
+                <tr>
+                  <td class="num">10</td><td class="num">10:3</td>
+                  <td><span class="d">2026.04.18</span> <span class="t">21:03:47</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="g-good">Good</td><td class="num">0</td><td>25 days</td><td class="num">6.31</td><td class="num">35.47</td><td class="num">87.62%</td><td class="num">6.4s</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <p class="variant-why">
+        A rail shows span at a glance, but real dates cluster. Added and First
+        review are often days apart; Last review can be months later. A true time
+        scale collides the early labels, and equal spacing lies about duration. It
+        also needs an empty state for a card that has never been reviewed, and it
+        needs a rule for what “Edited” means if the note changes more than once.
+      </p>
+      <p class="variant-foot">
+        Better for a future card-insight view than for a table header.
+      </p>
+    </article>
+
+    <article class="variant-card">
+      <div class="variant-head">
+        <div>
+          <p class="variant-kicker">Format 05</p>
+          <h3>Footer strip</h3>
+        </div>
+        <span class="verdict mid">Runner-up</span>
+      </div>
+      <div class="mock-frame">
+        <div class="mock" role="img" aria-label="Mock review history dialog with the four-date metadata strip below the table">
+          <div class="mock-head solo">
+            <div class="mock-head-top">
+              <div>
+                <span class="mock-title">Review history</span>
+                <span class="mock-sub">Renal physiology · Card 1 · next, then newest first</span>
+              </div>
+              <div class="mock-actions"><span>?</span><span class="mock-x">×</span></div>
+            </div>
+          </div>
+          <div class="mock-table-wrap">
+            <table class="mock-table">
+              <colgroup>
+                <col class="c-no"><col class="c-rep"><col class="c-date"><col class="c-type"><col class="c-dr"><col class="c-grade"><col class="c-post"><col class="c-int"><col class="c-dif"><col class="c-s"><col class="c-ret"><col class="c-time">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>No</th><th>Rep</th><th><span class="d">Date</span> <span class="t">Time</span></th><th>Type</th><th>DR</th><th>Grade</th><th>Post</th><th>Int</th><th>Dif</th><th>S</th><th>Ret</th><th>Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="next">
+                  <td class="next-label">Next</td><td class="num">12:3</td>
+                  <td><span class="d">2026.06.27</span> <span class="t future">Future</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="future">Future</td><td class="num">0</td><td>62 days</td><td class="num">6.42</td><td class="num">48.71</td><td class="num">—</td><td class="t">—</td>
+                </tr>
+                <tr>
+                  <td class="num">12</td><td class="num">12:3</td>
+                  <td><span class="d">2026.06.21</span> <span class="t">19:42:10</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="g-good">Good</td><td class="num">0</td><td>48 days</td><td class="num">6.42</td><td class="num">48.71</td><td class="num">88.14%</td><td class="num">7.2s</td>
+                </tr>
+                <tr>
+                  <td class="num">11</td><td class="num">11:3</td>
+                  <td><span class="d">2026.05.20</span> <span class="t">08:15:33</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="g-hard">Hard</td><td class="num">1</td><td>30 days</td><td class="num">6.58</td><td class="num">40.22</td><td class="num">91.03%</td><td class="num">9.8s</td>
+                </tr>
+                <tr>
+                  <td class="num">10</td><td class="num">10:3</td>
+                  <td><span class="d">2026.04.18</span> <span class="t">21:03:47</span></td>
+                  <td>Review</td><td class="num">90%</td><td class="g-good">Good</td><td class="num">0</td><td>25 days</td><td class="num">6.31</td><td class="num">35.47</td><td class="num">87.62%</td><td class="num">6.4s</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="meta-band foot-band">
+            <div class="meta-strip">
+              <div class="meta-pair">
+                <span class="meta-item"><span class="meta-label">Added</span><span class="meta-value">2026.01.12</span></span>
+                <span class="meta-item"><span class="meta-label">Edited</span><span class="meta-value">2026.02.03</span></span>
+              </div>
+              <span class="meta-sep" aria-hidden="true"></span>
+              <div class="meta-pair">
+                <span class="meta-item"><span class="meta-label">First review</span><span class="meta-value">2026.01.14</span></span>
+                <span class="meta-item"><span class="meta-label">Last review</span><span class="meta-value">2026.06.21</span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="variant-why">
+        The same line below the table keeps the data first. It also reads as fine
+        print, and on a short window it sits near the dialog’s bottom edge, the
+        first element to clip. The hierarchy puts the frame facts after the detail
+        they are meant to frame.
+      </p>
+      <p class="variant-foot">
+        Choose it only when the table must start immediately under the header.
+      </p>
+    </article>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <p class="eyebrow">Rationale</p>
+      <h2>Why the strip wins</h2>
+    </div>
+    <div class="reason-grid">
+      <div class="reason">
+        <h3>Hierarchy</h3>
+        <p>
+          The strip frames the table without becoming a second table. Muted labels
+          and mono dates give it the same voice as the Date column, one level below
+          the rows.
+        </p>
+      </div>
+      <div class="reason">
+        <h3>Persistence</h3>
+        <p>
+          The table scrolls inside the dialog. A header strip outside that scroll
+          stays visible while 200 rows move, so the frame never disappears just
+          when the history gets long.
+        </p>
+      </div>
+      <div class="reason">
+        <h3>Vocabulary</h3>
+        <p>
+          Added, Edited, First review, and Last review already appear in Browse and
+          Card info. No new terms, no new mental model, no renamed columns.
+        </p>
+      </div>
+      <div class="reason">
+        <h3>Cost</h3>
+        <p>
+          One line of header height. The dialog already caps at 85vh, so the table
+          keeps its scroll window instead of growing the dialog.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <p class="eyebrow">Before building</p>
+      <h2>Contract and formatting notes</h2>
+    </div>
+    <div class="notes">
+      <p>
+        <strong>Data.</strong> The shared dialog receives only a card id today. The
+        four values already exist on the browser row as <code>created_at</code>,
+        <code>updated_at</code>, <code>first_review</code>, and
+        <code>last_review</code>, plus their study-day fields, but they are not in
+        the history response. The cleanest addition is a small card-frame read model
+        returned beside history, either on the next-review payload or as a fourth
+        parallel request. The dialog already makes three parallel requests.
+      </p>
+      <p>
+        <strong>Contract.</strong> Adding a field is an API contract change: edit the
+        API, export OpenAPI, regenerate the client, then run the client typecheck and
+        tests. Never hand-edit <code>generated/schema.d.ts</code>.
+      </p>
+      <p>
+        <strong>Formatting.</strong> Read the stored study days
+        (<code>created_day</code>, <code>updated_day</code>,
+        <code>first_review_day</code>, <code>last_review_day</code>) and render
+        <code>yyyy.mm.dd</code>, matching the Date column. Do not add clock times;
+        they invite offset questions without helping the analysis.
+      </p>
+      <p>
+        <strong>Empty states.</strong> First review and Last review show a dash for a
+        new card. Edited shows a dash when the note has not changed. Keep all four
+        labels present so the strip does not reflow.
+      </p>
+      <p>
+        <strong>Access and accessibility.</strong> The read stays user-scoped, like
+        every card read, and the dialog only opens for a card the learner can reach.
+        Use a <code>&lt;dl&gt;</code> with four pairs and
+        <code>aria-label="Card timeline"</code>, placed before the table. Labels are
+        text, never color alone.
+      </p>
+    </div>
+    <pre class="code"><code>CardFrameOut
+  added_day: date
+  edited_day: date
+  first_review_day: date | null
+  last_review_day: date | null
+
+<span class="code-comment"># Sketch only. Nothing in the app was changed for this preview.</span></code></pre>
+  </section>
+
+  <footer class="page-foot">
+    <span>Review history dialog · design proposal</span>
+    <span>Sample values, not library data · No application code changed</span>
+  </footer>
+</div>
+
+<script>
+  (() => {
+    const root = document.documentElement;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const themeBtn = document.getElementById("theme-toggle");
+
+    const readStoredTheme = () => {
+      try {
+        const value = localStorage.getItem("review-history-preview-theme");
+        return value === "light" || value === "dark" ? value : null;
+      } catch {
+        return null;
+      }
+    };
+
+    const storedTheme = readStoredTheme();
+    if (storedTheme && !root.dataset.theme) {
+      root.dataset.theme = storedTheme;
+    }
+
+    const effectiveTheme = () =>
+      root.dataset.theme || (media.matches ? "dark" : "light");
+
+    const updateThemeButton = () => {
+      const next = effectiveTheme() === "dark" ? "Light" : "Dark";
+      themeBtn.textContent = next;
+      themeBtn.setAttribute("aria-label", `Switch to ${next.toLowerCase()} theme`);
+    };
+
+    themeBtn.addEventListener("click", () => {
+      const next = effectiveTheme() === "dark" ? "light" : "dark";
+      root.dataset.theme = next;
+      try {
+        localStorage.setItem("review-history-preview-theme", next);
+      } catch {
+        /* Blocked storage must not break the preview. */
+      }
+      updateThemeButton();
+    });
+
+    if (media.addEventListener) {
+      media.addEventListener("change", () => {
+        if (!root.dataset.theme) {
+          updateThemeButton();
+        }
+      });
+    }
+
+    updateThemeButton();
+  })();
+</script>

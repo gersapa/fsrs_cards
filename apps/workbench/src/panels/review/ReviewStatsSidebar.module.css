@@ -52,21 +52,22 @@
 }
 
 .heroValue {
-  font-size: 24px;
+  font-size: 18px;
   font-weight: 600;
   line-height: 1.05;
   letter-spacing: -0.02em;
-  color: var(--accent-text);
+  color: var(--stat-retrievability);
   font-variant-numeric: tabular-nums;
 }
 
 .hero:nth-child(2) .heroValue {
-  color: var(--text-primary);
+  color: var(--text-secondary);
+  font-weight: 500;
 }
 
 .unit {
   margin-left: 2px;
-  font-size: 12px;
+  font-size: 0.5em;
   font-weight: 500;
   color: var(--text-secondary);
 }
