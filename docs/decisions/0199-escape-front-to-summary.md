@@ -1,13 +1,13 @@
 ---
 title: "0199 — Escape on the question side returns to the Review summary"
 summary: "Escape on the card question side returns to the pre-flight summary; Escape on the answer side still cancels back to the question side, and the summary/graded pause ignore it."
-status: "Accepted"
+status: "Superseded"
 date: "2026-11-24"
 ---
 
 # 0199 — Escape on the question side returns to the Review summary
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR 0241 (the question-side clause).
 - **Date:** 2026-11-24
 - **Related:** ADR 0194 (Escape cancels an unrated repetition), ADR 0146 (review
   summary and layered Escape).

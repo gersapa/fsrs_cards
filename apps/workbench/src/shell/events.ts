@@ -75,6 +75,8 @@ export interface WorkbenchEventMap {
     deckId: string | null;
     query: string;
     label: string | null;
+    /** A Review return remembers the scope it replaced for one-step Back. */
+    remember?: boolean;
   };
   // Focus or open Browse, optionally replacing its query and focusing search.
   "browse.searchRequested": BrowseSearchIntent;
@@ -115,6 +117,10 @@ export interface WorkbenchEventMap {
   "browse.selectionChanged": { noteIds: string[] };
   "review.requested": Record<string, never>;
   "review.scopeRequested": { deckId: string | null; label: string };
+  // Focus or open Review without changing the stream scope.
+  "review.focusRequested": Record<string, never>;
+  // The session queue changed outside Review (for example Review ahead).
+  "review.queueChanged": Record<string, never>;
   // Standard/Forced/Cram review of an explicit scope without a session.
   "review.adHocRequested": AdHocReviewRequest;
   // Opens the assistant with a prompt and an optional card/selection context.

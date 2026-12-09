@@ -1,10 +1,12 @@
 /**
- * Product-wide editing chords: Ctrl/Cmd+S saves, Ctrl/Cmd+W closes.
+ * Product-wide command chords.
  *
- * Each editor or window handles the chord while its own surface owns focus; the
- * workbench uses the save predicate only to keep the browser's Save Page dialog
- * out of the app. AltGr reports Ctrl+Alt on some layouts, so that combination
- * is never a shortcut.
+ * Ctrl/Cmd+S saves and Ctrl/Cmd+W closes; the same guard also recognizes
+ * Ctrl/Cmd+L for starting or resuming repetitions. Each editor or window
+ * handles the chord while its own surface owns focus; the workbench uses the
+ * save predicate only to keep the browser's Save Page dialog out of the app.
+ * AltGr reports Ctrl+Alt on some layouts, so that combination is never a
+ * shortcut.
  */
 
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -20,7 +22,7 @@ export interface CommandShortcutInput {
   altGraph?: boolean;
 }
 
-function matchesCommandChord(
+export function matchesCommandChord(
   input: CommandShortcutInput,
   key: string,
 ): boolean {
@@ -44,7 +46,7 @@ export function resolveCloseShortcut(input: CommandShortcutInput): boolean {
   return matchesCommandChord(input, "w");
 }
 
-function shortcutInput(
+export function commandShortcutInput(
   event: ReactKeyboardEvent | KeyboardEvent,
 ): CommandShortcutInput {
   const native = "nativeEvent" in event ? event.nativeEvent : event;
@@ -67,11 +69,11 @@ function shortcutInput(
 export function isSaveShortcutEvent(
   event: ReactKeyboardEvent | KeyboardEvent,
 ): boolean {
-  return resolveSaveShortcut(shortcutInput(event));
+  return resolveSaveShortcut(commandShortcutInput(event));
 }
 
 export function isCloseShortcutEvent(
   event: ReactKeyboardEvent | KeyboardEvent,
 ): boolean {
-  return resolveCloseShortcut(shortcutInput(event));
+  return resolveCloseShortcut(commandShortcutInput(event));
 }

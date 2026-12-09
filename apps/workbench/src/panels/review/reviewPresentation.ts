@@ -9,7 +9,6 @@ import {
   escapeActionFor,
   type EscapeContext,
   type ReviewEscapeAction,
-  type ReviewView,
 } from "./reviewNavigation";
 
 export type ReviewPresentation = "normal" | "focus" | "theater";
@@ -30,21 +29,13 @@ export function togglePresentation(
 }
 
 /**
- * Escape inside a presentation mode follows the same card hierarchy as ADR
- * 0207, then uses the summary's otherwise-idle Escape to leave the mode.
+ * Escape inside a presentation mode follows the same card hierarchy, but a
+ * would-be Overview return becomes "leave the mode" so Focus/Theater back out
+ * one step first. The next Escape leaves for the Overview.
  */
 export function presentationEscapeActionFor(
-  view: ReviewView,
   context: EscapeContext,
 ): PresentationEscapeAction {
-  const action = escapeActionFor(view, context);
-  if (
-    action === "none" &&
-    view === "summary" &&
-    !context.overlayOpen &&
-    !context.paused
-  ) {
-    return "exit-presentation";
-  }
-  return action;
+  const action = escapeActionFor(context);
+  return action === "overview" ? "exit-presentation" : action;
 }

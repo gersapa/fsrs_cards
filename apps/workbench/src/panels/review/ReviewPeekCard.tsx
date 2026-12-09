@@ -1,4 +1,10 @@
-import { useCallback, useMemo, type ReactNode, type Ref } from "react";
+import {
+  useCallback,
+  useMemo,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
 
 import { CardMarkdown } from "../../noteTypes/CardMarkdown";
 import { OcclusionCard } from "../../noteTypes/OcclusionCard";
@@ -31,6 +37,8 @@ export interface ReviewPeekCardProps {
   ratingLabel: string | null;
   articleRef: Ref<HTMLElement>;
   footer?: ReactNode;
+  /** Double-click delegation for opening an inline library image. */
+  onDoubleClick?: (event: ReactMouseEvent<HTMLElement>) => void;
 }
 
 /**
@@ -49,6 +57,7 @@ export function ReviewPeekCard({
   ratingLabel,
   articleRef,
   footer,
+  onDoubleClick,
 }: ReviewPeekCardProps) {
   const content = entry.card.content;
   const isMultipleChoice = content.kind === "multiple_choice";
@@ -114,6 +123,7 @@ export function ReviewPeekCard({
       data-testid="review-peek-card"
       data-card-side={side}
       tabIndex={-1}
+      onDoubleClick={onDoubleClick}
       aria-label={`Past card ${position} of ${total}${
         ratingLabel ? `, rated ${ratingLabel}` : ""
       }, ${side} side, past card`}

@@ -755,7 +755,14 @@ date: "2026-12-08"
   viewer renders through `ZoomableImage` (`src/media/imageZoom.ts`): fitted on open,
   fit-relative 1–8×, clamped pan, Ctrl/Cmd+wheel and Ctrl/Cmd +/−/0 zoom, pointer pinch,
   drag-to-pan when zoomed, and a −/percentage/+/Fit toolbar; video/audio and inline card
-  images keep `MediaEmbed`, and `FloatingWindow` still owns Escape (ADR 0149). The Media
+  images keep `MediaEmbed` outside Review, and `FloatingWindow` still owns Escape (ADR 0149).
+  In Review and its history peek, double-clicking an inline library image opens the same
+  viewer in image mode at natural CSS size plus chrome, capped at 90% of the viewport and
+  floored at 320×240 with no remembered geometry; fit-on-open and the existing zoom
+  gestures apply. Raw image-occlusion images (which carry only `data-media-id`), external
+  HTTPS images, and video/audio stay non-clickable. The viewer closes when the visible card
+  or peek entry changes, so revealing the answer or flipping a peek side keeps it open
+  (ADR 0245). The Media
   Library details image preview opens the same viewer. A media link's
   text is the visible card text; its reference still counts as media usage because usage
   scans every `media:<uuid>` occurrence in the field text (ADR 0121). The Review panel's

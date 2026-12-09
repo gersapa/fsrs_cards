@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0242."
+summary: "Index of every architecture decision record, numbered 0001–0245."
 status: "Active"
 date: "2026-12-08"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 240 accepted records, numbered 0001–0242; this page indexes every ADR.
+- **Status:** 244 accepted records, numbered 0001–0245; this page indexes every ADR.
 - **Date:** 2026-12-08
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -257,7 +257,11 @@ authority for its decision, status, and supersession history.
 | 0238 | [Staged progress contracts and simulator cancellation](0238-staged-progress-and-simulator-cancel.md) |
 | 0239 | [Review presentation mode survives child panes](0239-review-presentation-survives-children.md) |
 | 0240 | [SVG diagrams are media, never inline field markup](0240-svg-diagrams-as-media.md) |
+| 0241 | [Review returns to the Overview instead of a pre-flight summary](0241-review-overview-return.md) |
 | 0242 | [LaTeX math in card fields](0242-latex-math-in-card-fields.md) |
+| 0243 | [Preset reschedule on change replays review cards without new logs](0243-preset-reschedule-on-change.md) |
+| 0244 | [Ctrl/Cmd+L starts or resumes repetitions](0244-ctrl-l-start-resume.md) |
+| 0245 | [Review inline image zoom](0245-review-inline-image-zoom.md) |
 
 ## Adding a decision
 

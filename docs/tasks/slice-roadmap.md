@@ -9,6 +9,40 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
 
+- **2026-12-08 — Inline image zoom in Review (ADR 0245).** Double-clicking an inline
+  library image in the live card or history peek opens the existing floating zoom viewer
+  at the image's natural CSS size plus window chrome, capped at 90% of the app window and
+  floored at 320×240 with no remembered geometry. Fit-on-open and the existing
+  Ctrl/Cmd+wheel, keyboard, toolbar, pinch, and drag gestures are unchanged; the viewer
+  survives answer reveal and peek side flips and closes when the card or peek entry
+  changes. Raw image-occlusion images are excluded to keep masks authoritative; remote
+  HTTPS images, video, audio, and the editor/Browse/Quick Search previews are unchanged.
+  Frontend-only: no schema or API change. Record:
+  [2026-12-08-review-inline-image-zoom](slices/2026-12-08-review-inline-image-zoom.md).
+
+- **2026-12-08 — Ctrl/Cmd+L starts or resumes repetitions (ADR 0244).** A global chord
+  focuses a card already on screen, resumes an active session without pausing it, and
+  otherwise starts the last Overview scope: a query/tag as a Standard ad-hoc review, a
+  deck or All decks as the sessionless stream. It never resumes a paused set or creates a
+  session; an empty scope opens Review's empty state. The command palette's **Start or
+  resume review** covers the browser, which reserves Ctrl/Cmd+L for its address bar.
+  Frontend-only: no schema or API change. Record:
+  [2026-12-08-ctrl-l-start-resume](slices/2026-12-08-ctrl-l-start-resume.md).
+
+- **2026-12-08 — Preset reschedule on change (DO-5, ADR 0243).** The deck-options FSRS
+  section gains Anki's **Reschedule cards on change**, off by default. With it on, saving
+  a changed desired retention or optimizing a preset offers a replay of every active
+  review card whose own preset matches; Optimize All shows one confirmation
+  and runs one job per optimized preset. The run pages cards at 100 per batch through the
+  existing `reschedule_from_history`, so no review log, `card_schedule_changes` row, or
+  session row is written. Suspended and buried review cards are skipped; new and learning
+  cards are left alone. A stored preset version guards each batch, so a mid-run edit or a
+  disabled switch stops the run with completed cards kept; cancel also stops between
+  batches. One run per user, with an in-process progress registry and poll/cancel
+  endpoints. Migration `0071`, schema 67 → 68; OpenAPI snapshot, generated client, and
+  help updated. Record:
+  [2026-12-08-preset-reschedule](slices/2026-12-08-preset-reschedule.md).
+
 - **2026-12-08 — LaTeX math in card fields (ADR 0242).** Card text now renders ChatGPT-style
   LaTeX: `\(...\)` inline, `\[...\]` display on its own block, and `$$...$$` through KaTeX
   in Review, choice rows, previews, templates and occlusion cards. A single `$` never
@@ -17,6 +51,17 @@ date: "2026-11-28"
   chat, a toolbar math insert, the note-type LaTeX header/footer, and single-dollar math
   remain out of scope. Frontend-only: no schema or API change. Record:
   [2026-12-08-latex-math-in-card-fields](slices/2026-12-08-latex-math-in-card-fields.md).
+
+- **2026-12-08 — Review returns to the Overview (ADR 0241).** Review no longer opens on a
+  pre-flight summary: it opens directly on the first card for the stream, deck/query
+  scopes, sessions, and ad-hoc queues. Escape on an ungraded front abandons the repetition
+  and returns to the Overview for the origin scope; after a rating it applies the held
+  queue and returns there too, and Focus/Theater exit one step first. The Overview
+  re-scopes to the deck or query, remembers the replaced scope for one-step **Back**, and
+  gains a current-session block with counts, limits, target, coverage, **Open review**, and
+  the **Review ahead** control. Review shows a completion screen after the last card. The
+  change is frontend-only; a `card_ids` Overview scope is a follow-up. Record:
+  [2026-12-08-review-overview-return](slices/2026-12-08-review-overview-return.md).
 
 - **2026-12-08 — Limits start from top (DO-4).** A selected deck's daily limits now cap
   the total gathered from its subdecks, and the new preset switch makes a subdeck study

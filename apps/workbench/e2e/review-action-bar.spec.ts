@@ -36,16 +36,7 @@ test("review action bar geometry and shortcuts in the stream", async ({
   await overview.getByRole("button", { name: "Study Now" }).click();
 
   const review = page.getByTestId("review-panel");
-  await expect(review.getByTestId("review-summary")).toBeVisible();
-  const summaryNext = review.getByTestId("review-summary-next");
-  await expect(summaryNext).toBeVisible();
-  const summaryNextBox = await summaryNext.boundingBox();
-  expect(summaryNextBox).not.toBeNull();
-  expect(summaryNextBox!.width).toBeCloseTo(504, 0);
-  expect(summaryNextBox!.height).toBeCloseTo(45, 0);
-
-  await review.focus();
-  await page.keyboard.press("Enter");
+  // Review opens directly on the card; there is no pre-flight summary.
   await expect(review.getByText(front)).toBeVisible();
   const show = review.getByRole("button", { name: "Show answer" });
   await expect(show).toBeVisible();
@@ -88,28 +79,22 @@ test("review action bar geometry and shortcuts in the stream", async ({
     .toBe(`${front}\n\nHistory answer`);
   await expect(page.getByTestId("status-hint")).toHaveText("Card copied");
 
+  // Escape on the answer side cancels back to the question side.
   await page.keyboard.press("Escape");
   await expect(show).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(review.getByTestId("review-summary")).toBeVisible();
-  await expect(review.getByTestId("review-summary-next")).toBeVisible();
 
-  // Leaving either presentation mode must not break front-to-summary Escape.
-  await review.getByTestId("review-summary-next").click();
-  await expect(show).toBeVisible();
+  // Leaving either presentation mode must not break the front-to-Overview
+  // Escape: the first Escape leaves the mode, the next leaves Review.
   await page.keyboard.press("t");
   await expect(review).toHaveAttribute("data-review-presentation", "theater");
   await page.keyboard.press("t");
   await expect(review).toHaveAttribute("data-review-presentation", "normal");
-  await page.keyboard.press("Escape");
-  await expect(review.getByTestId("review-summary")).toBeVisible();
-
-  await review.getByTestId("review-summary-next").click();
-  await expect(show).toBeVisible();
   await page.keyboard.press("o");
   await expect(review).toHaveAttribute("data-review-presentation", "focus");
   await page.keyboard.press("o");
   await expect(review).toHaveAttribute("data-review-presentation", "normal");
+
+  // The ungraded front abandons the repetition and returns to the Overview.
   await page.keyboard.press("Escape");
-  await expect(review.getByTestId("review-summary")).toBeVisible();
+  await expect(overview).toBeVisible();
 });

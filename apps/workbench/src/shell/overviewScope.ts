@@ -23,7 +23,15 @@ export const ALL_DECKS_SCOPE: OverviewScope = {
 };
 
 let currentScope: OverviewScope = ALL_DECKS_SCOPE;
+/** The scope to restore after a Review return re-scoped the Overview. */
+let previousScope: OverviewScope | null = null;
 const listeners = new Set<() => void>();
+
+function notify(): void {
+  for (const listener of listeners) {
+    listener();
+  }
+}
 
 function sameScope(left: OverviewScope, right: OverviewScope): boolean {
   return (
@@ -37,22 +45,51 @@ export function getOverviewScope(): OverviewScope {
   return currentScope;
 }
 
+/** The scope a Review return replaced, or null when there is nothing to restore. */
+export function getPreviousOverviewScope(): OverviewScope | null {
+  return previousScope;
+}
+
 /** The deck scope, for callers that only need the Add-note context. */
 export function getOverviewDeck(): string | null {
   return currentScope.deckId;
 }
 
-export function setOverviewScope(scope: OverviewScope): void {
+/**
+ * Set the scope. A Review return passes `rememberPrevious` so the Overview can
+ * offer one-step Back; every other caller clears the memory. A no-op scope
+ * change leaves the memory untouched, so a focus-only emit cannot erase it.
+ */
+export function setOverviewScope(
+  scope: OverviewScope,
+  options: { rememberPrevious?: boolean } = {},
+): void {
   if (sameScope(currentScope, scope)) {
     return;
   }
+  previousScope = options.rememberPrevious ? { ...currentScope } : null;
   currentScope = { ...scope };
-  for (const listener of listeners) {
-    listener();
+  notify();
+}
+
+/** Return to the scope the last Review return replaced, if one is remembered. */
+export function restoreOverviewScope(): void {
+  const previous = previousScope;
+  if (previous === null) {
+    return;
   }
+  previousScope = null;
+  if (sameScope(currentScope, previous)) {
+    // Nothing to change, but the Back affordance must disappear.
+    notify();
+    return;
+  }
+  currentScope = { ...previous };
+  notify();
 }
 
 export function resetOverviewScope(): void {
+  previousScope = null;
   setOverviewScope(ALL_DECKS_SCOPE);
 }
 
@@ -64,15 +101,19 @@ export function resetOverviewScope(): void {
  * whenever the live deck list loads so the Overview falls back to All Decks.
  */
 export function reconcileOverviewScope(deckIds: Iterable<string>): void {
+  const known = new Set(deckIds);
+  // A remembered scope whose deck was deleted cannot be restored.
+  if (previousScope?.deckId != null && !known.has(previousScope.deckId)) {
+    previousScope = null;
+  }
   const deckId = currentScope.deckId;
   if (deckId === null) {
     return;
   }
-  for (const known of deckIds) {
-    if (known === deckId) {
-      return;
-    }
+  if (known.has(deckId)) {
+    return;
   }
+  previousScope = null;
   setOverviewScope(ALL_DECKS_SCOPE);
 }
 

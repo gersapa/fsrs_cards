@@ -1,22 +1,19 @@
 import { expect, type Page } from "@playwright/test";
 
 /**
- * Dismiss the Review pre-flight summary and open the first card.
+ * Wait for the Review pane's first card.
  *
- * The summary now appears on every Review open. Tests that are about the card
- * itself call this helper; tests that assert the summary use
- * `openActivityPanel(..., { keepSummary: true })` instead.
+ * Review no longer has a pre-flight summary, so this only confirms the card
+ * surface is ready. Tests that exercise a session with no card can still rely
+ * on the empty or completion state.
  */
 export async function dismissReviewSummary(page: Page): Promise<void> {
   const review = page.getByTestId("review-panel");
   await expect(review).toBeVisible();
-  const next = review.getByTestId("review-summary-next");
   await expect(
     review
-      .getByTestId("review-summary")
-      .or(review.getByRole("button", { name: "Show answer" })),
+      .getByRole("button", { name: "Show answer" })
+      .or(review.getByTestId("review-complete"))
+      .or(review.getByTestId("review-empty")),
   ).toBeVisible();
-  if ((await next.count()) > 0) {
-    await next.click();
-  }
 }

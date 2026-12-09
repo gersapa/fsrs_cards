@@ -1,6 +1,6 @@
 ---
 title: "Workbench Sessions"
-summary: "Session start, study flow, review UI, summary, and pronunciation behavior."
+summary: "Session start, study flow, review UI, return to the Overview, and pronunciation behavior."
 status: "Active"
 date: "2026-12-07"
 ---
@@ -121,25 +121,21 @@ date: "2026-12-07"
   “Practice only — schedule unchanged” and expose no undo. The ad-hoc chip replaces the
   scope chip; **Exit** returns to the active session, which is never paused by an ad-hoc
   action.
-- **Review summary and Escape (ADR 0146):** every Review flow opens on a pre-flight
-  summary: the stream, an explicit set, filtered/weighted sets, a resumed set, and a newly
-  started set. It shows the scope/criteria, counts, available daily counts, session limits,
-  target/weighted coverage, and the Overview workload estimate when one deck/query scope
-  can answer it; card-selection sets read “N cards selected.” The stream summary is
-  read-only and creates no session. **Next card** opens the first front directly. The one
-  exception is returning from the Notes editor opened on the current card (issue `E`):
-  that resumes the card, not the summary. Escape
-  navigates the hierarchy (ADR 0199, ADR 0207): on the question side it returns to the
-  pre-flight summary and abandons the attempt (no review log, scheduling change, or
-  allowance claim; the typed answer, choices, reminder, and clock reset, and the
-  summary's Next card starts a fresh front); on the answer side it cancels the
-  repetition back to the question side (ADR 0194). After a rating, Escape applies the
-  held queue the pause was keeping (exactly as **Next card** does) and returns to the
-  summary, including after the last card, where the summary is the end screen; the
-  grade is never cancelled or removed. Escape on the summary does nothing. Menus,
-  dialogs, and the floating windows consume Escape first. The summary reappears
-  whenever the pane is opened or becomes active; session completion keeps the stream
-  fallback.
+- **Review opens on the card; Escape returns to the Overview (ADR 0241):** Review has no
+  pre-flight summary. It opens directly on the first card for every origin: the stream, a
+  deck/query scope, filtered/weighted sets, a resumed set, and a newly started set. On
+  the answer side Escape cancels the repetition back to the question side (ADR 0194). On
+  the ungraded question side it abandons the attempt (no review log, scheduling change,
+  or allowance claim; the typed answer, choices, reminder, and clock reset) and returns
+  to the Overview for the origin scope. After a rating, Escape applies the held queue the
+  pause was keeping (exactly as **Next card** does) and returns to the Overview; the
+  grade is never cancelled or removed. Focus/Theater exit one step first. Menus, dialogs,
+  and the floating windows consume Escape first. The Overview is re-scoped to the deck or
+  query and remembers the scope it replaced for one-step **Back**; a scope it cannot
+  express (card selection, saved group, several decks, revision target) only focuses the
+  panel, and the current-session block carries the details. After the last card Review
+  shows a completion screen with the finished counts and **Back to Overview**; a finished
+  set's screen stands until the next study starts.
 - **Set progress and reconciliation (Slice 15):** a session header reports **remaining**
   first (plus reviewed and dropped counts), never an in-session reviewed count as
   completion. On open and resume the server reconciles planned items against current card
@@ -181,11 +177,11 @@ date: "2026-12-07"
   including the new review, with a "Statistics for the card you just graded." note — and
   switches to the next card's statistics only when **Next card** is pressed. The per-card
   timer freezes at the rating's duration and the next card's clock starts at **Next card**,
-  so the pause never enters `duration_ms`; recognition presentations are served only after
-  the summary closes. Closing the floating Deck Options window during a pause moves on to
+  so the pause never enters `duration_ms`; recognition presentations are served when the
+  card is shown. Closing the floating Deck Options window during a pause moves on to
   the next card rather than re-opening a card that was already rated. A card action that
   removes the card, or a note action on its note, ends the pause and advances. The last
-  card of a set pauses too; its **Next card** falls back to the stream or the ended state.
+  card of a set pauses too; its **Next card** falls back to the completion screen.
 - **Review history peek (ADR 0230, ADR 0231):** the card footer's `‹`/`›` buttons
   and ArrowLeft/ArrowRight step through cards graded in this run. A past card replaces the
   surface read-only: it opens on its back, shows the rating it received, and has its own
@@ -201,7 +197,7 @@ date: "2026-12-07"
   newest 50 entries, is per panel and per run, and resets on scope, ad-hoc, cram, or session
   changes; **Undo grade** removes the restored card. ArrowRight returns from the newest
   past card to the live card; the oldest entry clamps. Escape leaves a past card before
-  answer → question → summary and before leaving Focus or Theater. Peek time is excluded
+  answer → question → Overview and before leaving Focus or Theater. Peek time is excluded
   from `duration_ms` (the live clock freezes and shifts back), and question and answer
   auto-advance timers are suspended until return. Arrows are ignored in typing and media
   surfaces, dialogs, menus, IME composition, and when an arrow is configured as a rating
@@ -265,7 +261,7 @@ date: "2026-12-07"
   `note.editRequested`; the shell focuses the Notes panel (opening it with a `noteId`
   config when absent) and remembers Review as the editor's origin. Closing that editor by
   any path — its Close action, Ctrl/Cmd+W, Close pane, or a detached editor window — returns
-  to Review with the same card and skips the pre-flight summary. Card info shows
+  to Review with the same card. Card info shows
   `Due: New` and no Original due for a card that has never been studied.
 - **Undo the last grade (ADR 0164, ADR 0189):** the Card tab starts with **Undo grade**,
   enabled only while this pane holds the latest grade and labelled with its rating. Undo
@@ -288,18 +284,18 @@ date: "2026-12-07"
   writes the Dockview layout, card, queue, or session, so exiting restores the same card,
   answer side, typed text, timer, and session. **O**/**T** toggle them while Review is
   active, the command palette offers enter/exit commands, and Escape backs out one step
-  (answer → question → summary → leave the mode) while overlays and the graded pause keep
+  (answer → question → leave the mode → Overview) while overlays and the graded pause keep
   Escape first. The mode is remembered per Review pane for the session: an inactive pane
   renders normally, and the mode reapplies when the pane is active again, including after
   the Notes editor or another child pane replaced it (ADR 0239). It traps Tab inside the
   Review surface (including the Theater window's close control) only while the pane is
   active.
 - **Review action bar:** one fixed bottom slot holds the primary action in every state —
-  **Next card** on the pre-flight summary and after a rating, **Show answer** on the front,
+  **Next card** after a rating, **Show answer** on the front,
   and the four ratings on the answer side. The rating row is centered and capped at four
   120px buttons at 45px tall; the single button matches the row's width and height, and
-  the flag and card-actions controls sit beside it. The slot stays put while the summary
-  or card content scrolls above it. The four buttons use a profile-local grading style from
+  the flag and card-actions controls sit beside it. The slot stays put while the card
+  content scrolls above it. The four buttons use a profile-local grading style from
   Settings → Appearance → **Grading buttons** — **Tinted fill**, **Soft wash** (default), or
   **Tinted outline**. The fixed Again/Hard/Good/Easy hues mix with the active theme
   surfaces, so the choice is independent of the color theme; labels and intervals are
@@ -423,16 +419,19 @@ date: "2026-12-07"
   Notes pane is detached. If that detached window is gone, a fresh editor opens in the
   grid. **← All
   Decks** returns to the collection and also clears the deck and tag highlights.
-  Deck/all Study Now scopes the sessionless review stream; a query-scoped Study Now starts
-  a filtered session over the query with New cards included (filtered sets bypass normal
-  allowances) and focuses Review. Either action first pauses a running set instead of
-  refusing; ADR 0045's one-running-set rule keeps it resumable from Session History, and
-  Review stays on the requested stream or set. A deck, tag, or All decks click moves
-  focus into the Overview once its scoped report is ready; while it is the active pane and
-  focus is on its content (or the page body), Space or Enter runs the same action as
-  **Study Now**. Focused controls keep their own keys, and the shortcut follows the Review
-  summary's repeat, modifier, and modal guards. Neither widget changes scheduling state.
-  A separate
+  Deck/all Study Now scopes the sessionless review stream and pauses a running set instead
+  of refusing; ADR 0045's one-running-set rule keeps it resumable from Session History. A
+  query-scoped Study Now starts a Standard ad-hoc review over the query with New cards
+  included; it creates no session and leaves a running set untouched. **Ctrl/Cmd+L** is
+  the global form of the same action: it resumes the running set when one is active,
+  otherwise starts the last Overview scope (a query as ad-hoc, a deck/All decks as the
+  stream), and leaves a card already on screen untouched. It never pauses a set and never
+  resumes a paused one; paused sets remain a Session History action. A deck, tag, or All
+  decks click moves focus into the Overview once its scoped report is ready; while it is
+  the active pane and focus is on its content (or the page body), Space or Enter runs the
+  same action as **Study Now**. Focused controls keep their own keys, and the shortcut
+  follows the same repeat, modifier, and modal guards. Neither widget changes scheduling
+  state. A separate
   `deck-summary` panel type remains registered but is not bound to a deck click; the
   Overview is the deck companion.
 

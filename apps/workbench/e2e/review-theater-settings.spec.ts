@@ -22,9 +22,11 @@ test("review theater preferences size and dim the window", async ({
   }
   await expect(transparency).toHaveValue("10");
 
-  await openActivityPanel(page, "Review", "Review", { keepSummary: true });
+  await openActivityPanel(page, "Review", "Review");
   const review = page.getByTestId("review-panel");
-  await expect(review.getByTestId("review-summary")).toBeVisible();
+  await expect(
+    review.getByRole("button", { name: "Show answer" }),
+  ).toBeVisible();
   await review.getByTestId("review-theater-mode").click();
   const theater = page.getByTestId("review-theater-window");
   await expect(theater).toBeVisible();

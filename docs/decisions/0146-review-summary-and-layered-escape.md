@@ -1,13 +1,13 @@
 ---
 title: "0146 — Review summary page and layered Escape"
 summary: "Every Review flow opens on a read-only pre-flight summary; Escape walks a card-front → Next card gate → summary hierarchy without writing a review."
-status: "Accepted"
+status: "Superseded"
 date: "2026-11-14"
 ---
 
 # 0146 — Review summary page and layered Escape
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR 0241 (the summary-first clause).
 - **Date:** 2026-11-14
 - **Related:** ADR 0045 (review stream, sets, sessions), ADR 0057 (query-scoped summaries
   and filtered sessions), ADR 0087 (due for the whole study day), ADR 0104 (Next card gate

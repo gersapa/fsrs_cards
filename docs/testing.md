@@ -310,8 +310,8 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
 - **Optional Next card pause (ADR 0189):** `tests/reviewPreferences.test.ts` covers the off
   default, the versioned key round-trip, boolean-only normalization, malformed storage,
   subscribe/unsubscribe, and a throwing storage that keeps the choice for the mount.
-  `tests/reviewNavigation.test.ts` covers the Escape hierarchy (question side → summary,
-  answer side → question side, summary/overlay/pause → none). Playwright
+  `tests/reviewNavigation.test.ts` covers the Escape hierarchy (question side →
+  Overview, answer side → question side, peek/overlay/pause handling). Playwright
   `e2e/review-next-card.spec.ts` checks that the default-off flow is
   unchanged, a Settings change applies to an already-open Review pane without hiding the
   card on screen, a rating leaves the graded card's back on screen until Next card and Next
@@ -319,13 +319,13 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   Stats pane keeps showing the graded card's refreshed history during the pause and
   switches to the next card on Next, Undo grade is menu-only (no header control) and
   reachable during the pause, the last card of a set pauses too, Space/Enter reveal, rate,
-  and advance, the pause wait is excluded from `duration_ms`, no presentation is served
-  while the summary is shown, and closing the floating Deck Options window returns to the
-  card. `e2e/review-summary.spec.ts` covers Escape opening the pre-flight summary from
-  the question side (Next card returns to a fresh front), cancelling the answer side
-  back to the question side without a log, an answered multiple-choice presentation
-  being re-served, Escape doing nothing on the summary and after a rating, and overlays
-  consuming Escape first.
+  and advance, the pause wait is excluded from `duration_ms`, a presentation is served when
+  the card is shown, and closing the floating Deck Options window returns to the
+  card. `e2e/review-return-overview.spec.ts` covers Review opening on the card, front
+  Escape returning to the Overview for the deck without a log, the previous-scope **Back**,
+  the answer-side cancel, a grade plus Escape returning to the Overview and the end screen,
+  the Overview current-session block and **Open review**, an answered multiple-choice
+  presentation being re-served, and overlays consuming Escape first.
 - **Keyboard shortcuts:** `tests/keyboardShortcuts.test.ts` covers the grouped active
   bindings (including Alt+B for Bury card), the configured rating keys, and the
   placeholder classification of the card, note, deck/media, and assistant menu actions.

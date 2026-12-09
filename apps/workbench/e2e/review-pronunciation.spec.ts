@@ -132,8 +132,8 @@ test("the Pronounce menu stays above every Review presentation", async ({
 
   await setPresentation(page, review, "theater");
   await expect(page.getByTestId("review-theater-window")).toBeVisible();
-  // Activating the pane can reopen the pre-flight summary; dismiss it before
-  // selecting card text.
+  // Activating the pane keeps the card on screen; wait for it before selecting
+  // card text.
   await dismissReviewSummary(page);
   await expectPronounceMenuOnTop(page);
 

@@ -65,6 +65,11 @@ explanations compact. The insertion is one undo step (see
 [the note editor](note-editor.md#undo-and-redo)). The picker shows the same media
 collection as the Media Library; it does not upload or delete anything.
 
+During Review and in a past-card peek, double-clicking an image placed inline
+(`![alt](media:<uuid>)`) opens it in the same zoomable viewer at its natural size; the raw
+image-occlusion image, remote HTTPS images, video, and audio keep their normal behavior.
+See [Review](review.md#the-card).
+
 ## References
 
 `media:<uuid>` is a stable reference to the file inside the library. Moving, renaming, or

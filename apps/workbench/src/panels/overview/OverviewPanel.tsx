@@ -1,4 +1,8 @@
-import type { OverviewStatsOut } from "@fsrs-cards/api-client";
+import type {
+  DeckOut,
+  OverviewStatsOut,
+  SessionStateOut,
+} from "@fsrs-cards/api-client";
 import {
   useCallback,
   useEffect,
@@ -10,6 +14,8 @@ import {
 
 import {
   getOverviewScope,
+  getPreviousOverviewScope,
+  restoreOverviewScope,
   subscribeOverviewScope,
   type OverviewScope,
 } from "../../shell/overviewScope";
@@ -17,9 +23,20 @@ import {
   setPendingAdHocReview,
   type AdHocReviewMode,
 } from "../../shell/adHocReview";
-import { displayDeckPath } from "../../shell/deckPath";
+import { deckDisplayPath, displayDeckPath } from "../../shell/deckPath";
 import { pauseRunningSet } from "../../shell/runningSession";
 import { useServices } from "../../shell/PanelServicesContext";
+import {
+  describeSessionScope,
+  type DeckLabelLookup,
+} from "../../shell/sessionLabel";
+import {
+  sessionLimitRows,
+  sessionModeLabel,
+  sessionNote,
+  sessionTargetRows,
+} from "../../shell/sessionMetrics";
+import { NumberInput } from "../../shell/NumberInput";
 import type { PanelProps } from "../../shell/types";
 import { buildHeatmapWeeks } from "./heatmap";
 import {
@@ -82,10 +99,20 @@ export function OverviewPanel({ instance, active }: PanelProps) {
   );
   const [rangePending, setRangePending] = useState(false);
   const [focusEpoch, setFocusEpoch] = useState(0);
+  const [session, setSession] = useState<SessionStateOut | null>(null);
+  const [decks, setDecks] = useState<DeckOut[]>([]);
+  const [previousScope, setPreviousScope] = useState<OverviewScope | null>(
+    () => getPreviousOverviewScope(),
+  );
+  const [aheadHorizon, setAheadHorizon] = useState(1);
+  const [aheadTarget, setAheadTarget] = useState("");
+  const [aheadBusy, setAheadBusy] = useState(false);
+  const [aheadError, setAheadError] = useState<string | null>(null);
 
   useEffect(() => {
     return subscribeOverviewScope(() => {
       setScope(getOverviewScope());
+      setPreviousScope(getPreviousOverviewScope());
       setTimeRange(defaultOverviewTimeRange());
       setRangePending(false);
       setStatus("loading");
@@ -115,8 +142,22 @@ export function OverviewPanel({ instance, active }: PanelProps) {
     }
   }, [client, scope.deckId, scope.query, timeRange]);
 
+  const loadSession = useCallback(async () => {
+    try {
+      setSession(await client.getActiveSession());
+    } catch {
+      // A missing session leaves the block hidden; the stats still render.
+      setSession(null);
+    }
+  }, [client]);
+
   useEffect(() => {
     void load();
+    void loadSession();
+    void client
+      .listDecks()
+      .then(setDecks)
+      .catch(() => setDecks([]));
     const offs = [
       // Clicking a deck, tag, or All decks row re-scopes this panel and moves
       // the pane's focus into the overview, so Space or Enter can start study
@@ -125,15 +166,68 @@ export function OverviewPanel({ instance, active }: PanelProps) {
       events.on("overview.scopeRequested", () =>
         setFocusEpoch((value) => value + 1),
       ),
-      events.on("review.submitted", () => void load()),
-      events.on("review.undone", () => void load()),
-      events.on("session.ended", () => void load()),
+      events.on("review.submitted", () => {
+        void load();
+        void loadSession();
+      }),
+      events.on("review.undone", () => {
+        void load();
+        void loadSession();
+      }),
+      events.on("session.started", () => void loadSession()),
+      events.on("session.paused", () => void loadSession()),
+      events.on("session.ended", () => {
+        void load();
+        void loadSession();
+      }),
+      events.on("session.deleted", () => void loadSession()),
+      events.on("session.restored", () => void loadSession()),
       events.on("cards.changed", () => void load()),
       events.on("library.changed", () => void load()),
       events.on("decks.changed", () => void load()),
     ];
     return () => offs.forEach((off) => off());
-  }, [events, load]);
+  }, [client, events, load, loadSession]);
+
+  const deckById = useMemo(
+    () => new Map(decks.map((deck) => [deck.deck_id, deck])),
+    [decks],
+  );
+  const deckLabel = useCallback<DeckLabelLookup>(
+    (deckId) => {
+      const deck = deckById.get(deckId);
+      return deck ? deckDisplayPath(deck, deckById) : null;
+    },
+    [deckById],
+  );
+
+  const restorePrevious = useCallback(() => {
+    restoreOverviewScope();
+    setPreviousScope(getPreviousOverviewScope());
+  }, []);
+
+  async function requestAhead() {
+    if (!session) {
+      return;
+    }
+    setAheadBusy(true);
+    setAheadError(null);
+    try {
+      setSession(
+        await client.addAhead(session.session.session_id, {
+          horizon_days: aheadHorizon,
+          target_count: aheadTarget === "" ? null : Number(aheadTarget),
+        }),
+      );
+      events.emit("review.queueChanged", {});
+    } catch (caught) {
+      setAheadError(
+        caught instanceof Error ? caught.message : "Could not add ahead cards.",
+      );
+    } finally {
+      setAheadBusy(false);
+    }
+  }
 
   const showAllDecks = useCallback(() => {
     // Same request the All decks action sends: scope the window to the whole
@@ -310,7 +404,16 @@ export function OverviewPanel({ instance, active }: PanelProps) {
     return (
       <section className={styles.panel} data-testid="overview-panel">
         <p className={styles.error}>{error ?? "Overview unavailable."}</p>
-        {scope.deckId || scope.query ? (
+        {previousScope ? (
+          <button
+            type="button"
+            className={styles.scopeButton}
+            data-testid="overview-back"
+            onClick={restorePrevious}
+          >
+            ← Back
+          </button>
+        ) : scope.deckId || scope.query ? (
           <button
             type="button"
             className={styles.scopeButton}
@@ -325,6 +428,12 @@ export function OverviewPanel({ instance, active }: PanelProps) {
 
   const heatmap = report.heatmap;
   const counts = report.counts;
+  const sessionLimits = session ? sessionLimitRows(session.session) : [];
+  const sessionTargets = session ? sessionTargetRows(session.session) : [];
+  const sessionNoteText = session ? sessionNote(session.session) : null;
+  const sessionScopeLabel = session
+    ? describeSessionScope(session.session.scope, deckLabel)
+    : "";
   const summarySections = [
     {
       key: "workload",
@@ -402,7 +511,16 @@ export function OverviewPanel({ instance, active }: PanelProps) {
       <div className={styles.panelHeader}>
         <div className={styles.headerLeft}>
           <p className={styles.eyebrow}>{instance.title}</p>
-          {scope.deckId || scope.query ? (
+          {previousScope ? (
+            <button
+              type="button"
+              className={styles.scopeButton}
+              data-testid="overview-back"
+              onClick={restorePrevious}
+            >
+              ← Back
+            </button>
+          ) : scope.deckId || scope.query ? (
             <button
               type="button"
               className={styles.scopeButton}
@@ -458,6 +576,103 @@ export function OverviewPanel({ instance, active }: PanelProps) {
           ) : null}
         </div>
       </div>
+
+      {session ? (
+        <section
+          className={styles.sessionCard}
+          aria-label="Current session"
+          data-testid="overview-session"
+        >
+          <div className={styles.sessionHeader}>
+            <div>
+              <p className={styles.sessionEyebrow}>
+                {sessionModeLabel(session.session.mode)} ·{" "}
+                {session.session.status === "paused" ? "Paused" : "Active"}
+              </p>
+              <h2 className={styles.sessionTitle} title={sessionScopeLabel}>
+                {sessionScopeLabel}
+              </h2>
+            </div>
+            <button
+              type="button"
+              className={styles.studyButton}
+              onClick={() => events.emit("review.focusRequested", {})}
+            >
+              Open review
+            </button>
+          </div>
+
+          <div className={styles.sessionRows}>
+            <span>
+              Remaining: <strong>{session.counts.remaining}</strong>
+            </span>
+            <span>
+              Reviewed: <strong>{session.counts.reviewed}</strong>
+            </span>
+            <span>
+              Planned: <strong>{session.counts.planned}</strong>
+            </span>
+            {session.counts.skipped > 0 ? (
+              <span>
+                Dropped: <strong>{session.counts.skipped}</strong>
+              </span>
+            ) : null}
+          </div>
+
+          {sessionLimits.length > 0 || sessionTargets.length > 0 ? (
+            <div className={styles.sessionRows}>
+              {[...sessionLimits, ...sessionTargets].map((row) => (
+                <span key={row.key}>
+                  {row.label}: <strong>{row.value}</strong>
+                </span>
+              ))}
+            </div>
+          ) : null}
+
+          {sessionNoteText ? (
+            <p className={styles.sessionNote}>{sessionNoteText}</p>
+          ) : null}
+
+          {session.session.status === "active" &&
+          session.session.allow_ahead ? (
+            <div className={styles.aheadForm}>
+              <span className={styles.aheadTitle}>Review ahead</span>
+              <label className={styles.aheadField}>
+                Horizon days
+                <NumberInput
+                  min={1}
+                  value={aheadHorizon}
+                  fallback={1}
+                  onChange={setAheadHorizon}
+                />
+              </label>
+              <label className={styles.aheadField}>
+                Target (optional)
+                <input
+                  type="number"
+                  min={0}
+                  placeholder="all in horizon"
+                  value={aheadTarget}
+                  onChange={(event) => setAheadTarget(event.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className={styles.studyButton}
+                onClick={() => void requestAhead()}
+                disabled={aheadBusy}
+              >
+                {aheadBusy ? "Planning…" : "Review ahead"}
+              </button>
+              {aheadError ? (
+                <p className={styles.error} role="alert">
+                  {aheadError}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       <section
         className={styles.summaryCard}

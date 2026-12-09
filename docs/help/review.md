@@ -18,7 +18,7 @@ saved session.
   normal preset limits. Exam planning is a separate activity; see
   [Exam](revision-simulator.md). Its windows are placeholders while the optimizer is rebuilt.
 - **Overview:** **Study Now** starts the selected deck. On a tag or query
-  summary, the **Forced** and **Cram** buttons review the matching cards ad hoc.
+  scope, the **Forced** and **Cram** buttons review the matching cards ad hoc.
 - **Browse:** select cards and choose **Review**, then **Standard**,
   **Forced**, or **Cram (practice)**. The same submenu is on each Browser
   filter-tree row and reviews only that row's set. These open a sessionless
@@ -41,13 +41,12 @@ review**, **Forced review**, or **Cram** chip; **Exit** returns to the session.
   **Cram again** restarts the queue.
 
 A session can be **paused** or **ended** from the Review header. Paused and ended
-sets are listed in [Session history](history.md). The full review summary shows
-the counts and a **Next card** button before the first card.
+sets are listed in [Session history](history.md). Review opens directly on the
+first card; the Overview shows the set's counts, workload, and current session.
 
 ## The card
 
-- **Space** or **Enter** on the pre-flight summary starts the first card; the
-  **Next card** button does the same.
+- Review opens on the first card's question side. There is no pre-flight screen.
 - **Show answer** reveals the answer. If **Settings → Study → Next card** is on,
   the graded card stays on screen after you rate it — the answer side and its
   statistics — until **Next card** (or Space/Enter) shows the following card.
@@ -64,6 +63,11 @@ the counts and a **Next card** button before the first card.
 - **Multiple Choice** cards show the options; choose them and select **Show
   answer**.
 - **Image Occlusion** cards show the masked image with the active masks hidden.
+- **Inline images:** double-click a library image in the card, or in a past card's history
+  peek, to open it in a floating viewer at its natural size, up to 90% of the app window.
+  Ctrl/Cmd+wheel, Ctrl/Cmd +/−, and the toolbar zoom; drag to pan when zoomed; Escape
+  closes the viewer. Revealing the answer or flipping a past card's side keeps it open.
+  Raw image-occlusion images and remote HTTPS images do not open.
 - A field named like a **User Note** or **AI Note** renders as a labelled, tinted block
   on the card face: amber **User note**, violet **AI note**. The block appears only when
   the field has content. Note text is set slightly smaller than the front and back,
@@ -96,18 +100,18 @@ return. The modes leave no trace in the saved layout and are not restored after
 a reload. Opening the note editor, Browse, or another pane from Review and
 returning to it keeps the mode; the child pane itself opens normally. Escape
 backs out one step in a mode: the answer side returns to the question side, the
-question side returns to the summary, and Escape on that summary leaves the
-mode. Clicking the dark area outside a Theater window does nothing; use **T**,
+question side leaves the mode, and the next Escape returns to the Overview.
+Clicking the dark area outside a Theater window does nothing; use **T**,
 the header button, the window's close control, or Escape. A typed answer field,
 an open menu or dialog, or a rating key configured as O/T keeps its letter.
 
 ## Action bar
 
-The primary action keeps one place and one size: **Next card** on the summary
-and after a rating, **Show answer** on the front, and the four ratings on the
+The primary action keeps one place and one size: **Next card** after a rating,
+**Show answer** on the front, and the four ratings on the
 answer side. The rating row is centered and capped at four buttons of about
 120px each and 45px tall; **Next card** and **Show answer** match the row's
-width and height, so the action never jumps between the summary, front, and
+width and height, so the action never jumps between the front and the
 back. The rating labels and intervals are centered. Three tools sit beside it:
 the **flag**, the **Card properties** sliders, and the **⋯** **Card actions**
 menu, in that order. **F** opens the flag palette, **P** the properties menu, **M**
@@ -138,16 +142,16 @@ undone rating completed is reopened; a session you ended by hand refuses the
 undo. There is no separate undo button; the menu keeps it out of the way so a
 rating is a deliberate action.
 
-Escape navigates the Review hierarchy. On the question side it returns to the
-pre-flight summary; the attempt is abandoned and nothing is logged. **Next card**
-on that summary opens a fresh front for the same card. On the answer side,
-Escape cancels the repetition and returns to the question side; nothing is
-logged and the card's scheduling does not change; the typed answer, choices,
-reminder, and timer reset, and an answered multiple-choice card gets fresh,
-shuffled options. After a rating, Escape applies the grade's queue update and
-returns to the summary, just as **Next card** does; the grade stays written.
-After the last card it opens the end summary instead. Escape on the summary
-does nothing. Menus, dialogs, and floating windows consume Escape first.
+Escape navigates the Review hierarchy. On the question side it abandons the
+attempt without logging it and returns to the Overview for the scope you were
+reviewing. On the answer side, Escape cancels the repetition and returns to the
+question side; nothing is logged and the card's scheduling does not change; the
+typed answer, choices, reminder, and timer reset, and an answered
+multiple-choice card gets fresh, shuffled options. After a rating, Escape applies
+the grade's queue update and returns to the Overview, just as **Next card** does;
+the grade stays written. After the last card Review shows a completion screen
+with **Back to Overview**. Menus, dialogs, and floating windows consume Escape
+first. The Overview remembers the scope it replaced, so **Back** returns to it.
 
 ## Comparing earlier cards
 
@@ -162,7 +166,8 @@ own **Side** control (**Front** / **Back**); the active side is filled with the
 accent color. **Space** or **Enter** flips the side while a button or text field
 does not have focus. You cannot rate it, so comparing never adds a review,
 changes scheduling, or affects the FSRS evaluation. **Escape** returns to the
-current card.
+current card. Double-click an inline library image on a past card to inspect it in the
+floating viewer; it stays open when you flip the side.
 
 The card tools stay available on a past card and target that stored card, not
 the one you are reviewing: the flag, **Card properties** (importance, retention,
@@ -307,10 +312,13 @@ the target. The panel's **?** opens this page.
 
 ## Summary and statistics
 
-The summary card shows what is in scope and how much remains. **Next card**
-starts or resumes the queue. The statistics button, or **S**, opens the session's
-side panel without leaving Review; **S** again closes it. While comparing a past
-card, **S** opens that card's **Card info** instead.
+The Overview is the pre-flight and return point: it shows the scope, counts,
+workload, and the current session's limits, target, and coverage, and hosts the
+**Review ahead** control. **Study Now** starts the stream; **Open review** returns
+to the cards. After a Review return, **Back** restores the previous scope. The
+statistics button, or **S**, opens the session's side panel without leaving
+Review; **S** again closes it. While comparing a past card, **S** opens that
+card's **Card info** instead.
 
 ## Keyboard and help
 

@@ -21,36 +21,25 @@ describe("review presentation", () => {
     expect(togglePresentation("theater", "focus")).toBe("focus");
   });
 
-  it("leaves the mode from the summary when nothing owns Escape", () => {
-    expect(presentationEscapeActionFor("summary", card)).toBe(
+  it("leaves the mode from the question side and the graded pause", () => {
+    expect(presentationEscapeActionFor(card)).toBe("exit-presentation");
+    expect(presentationEscapeActionFor({ ...card, paused: true })).toBe(
       "exit-presentation",
     );
-    expect(
-      presentationEscapeActionFor("summary", { ...card, overlayOpen: true }),
-    ).toBe("none");
-    expect(
-      presentationEscapeActionFor("summary", { ...card, paused: true }),
-    ).toBe("none");
+    expect(presentationEscapeActionFor({ ...card, overlayOpen: true })).toBe(
+      "none",
+    );
   });
 
-  it("keeps the card escape hierarchy from ADR 0199 and ADR 0207", () => {
-    expect(presentationEscapeActionFor("card", card)).toBe("summary");
+  it("keeps the answer-side cancel and the past-card peek", () => {
+    expect(presentationEscapeActionFor({ ...card, revealed: true })).toBe(
+      "cancel",
+    );
     expect(
-      presentationEscapeActionFor("card", { ...card, revealed: true }),
-    ).toBe("cancel");
-    expect(
-      presentationEscapeActionFor("card", {
-        ...card,
-        revealed: true,
-        paused: true,
-      }),
-    ).toBe("summary");
-    expect(
-      presentationEscapeActionFor("card", {
-        ...card,
-        revealed: true,
-        overlayOpen: true,
-      }),
-    ).toBe("none");
+      presentationEscapeActionFor({ ...card, revealed: true, paused: true }),
+    ).toBe("exit-presentation");
+    expect(presentationEscapeActionFor({ ...card, peeking: true })).toBe(
+      "exit-peek",
+    );
   });
 });

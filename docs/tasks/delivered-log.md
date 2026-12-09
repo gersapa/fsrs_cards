@@ -7,7 +7,7 @@ date: "2026-12-08"
 
 # Delivered Slice Log
 
-- **Status:** 102 delivery records; newest first.
+- **Status:** 106 delivery records; newest first.
 - **Date:** 2026-12-08
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
@@ -16,9 +16,13 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 |---|---|---|---|---|
 | 2026-12-08 | [SVG diagrams from clipboard HTML](slices/2026-12-08-svg-clipboard-diagrams.md) | Delivered | 0240 | 66 |
 | 2026-12-08 | [Auto sibling burying behavior](slices/2026-12-08-sibling-burying-behavior.md) | Delivered | — | 65 |
+| 2026-12-08 | [Review returns to the Overview](slices/2026-12-08-review-overview-return.md) | Delivered | 0241 | — |
+| 2026-12-08 | [Review inline image zoom](slices/2026-12-08-review-inline-image-zoom.md) | Delivered | 0245 | — |
+| 2026-12-08 | [Preset reschedule on change](slices/2026-12-08-preset-reschedule.md) | Delivered | 0243 | 68 |
 | 2026-12-08 | [New cards ignore review limit](slices/2026-12-08-new-cards-review-limit.md) | Delivered | — | 66 |
 | 2026-12-08 | [Limits start from top](slices/2026-12-08-limits-start-from-top.md) | Delivered | — | 67 |
 | 2026-12-08 | [LaTeX math in card fields](slices/2026-12-08-latex-math-in-card-fields.md) | Delivered | 0242 | — |
+| 2026-12-08 | [Ctrl/Cmd+L starts or resumes repetitions](slices/2026-12-08-ctrl-l-start-resume.md) | Delivered | 0244 | — |
 | 2026-12-08 | [Auto sibling burying storage](slices/2026-12-08-burying-storage.md) | Delivered | — | 65 |
 | 2026-12-07 | [Common time zones in Settings](slices/2026-12-07-timezone-selector.md) | Delivered | — | — |
 | 2026-12-07 | [Review presentation survives child panes](slices/2026-12-07-review-presentation-round-trip.md) | Delivered | 0239 | — |

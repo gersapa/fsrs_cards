@@ -210,7 +210,11 @@ test("Space starts study after a sidebar row scopes the Overview", async ({
 
   const review = page.getByTestId("review-panel");
   await expect(review).toBeVisible();
-  await expect(review.getByTestId("review-summary")).toBeVisible();
+  await expect(
+    review
+      .getByRole("button", { name: "Show answer" })
+      .or(review.getByTestId("review-empty")),
+  ).toBeVisible();
 });
 
 test("Space starts study after clicking All decks again", async ({
@@ -253,7 +257,11 @@ test("Space starts study after clicking All decks again", async ({
 
   const review = page.getByTestId("review-panel");
   await expect(review).toBeVisible();
-  await expect(review.getByTestId("review-summary")).toBeVisible();
+  await expect(
+    review
+      .getByRole("button", { name: "Show answer" })
+      .or(review.getByTestId("review-empty")),
+  ).toBeVisible();
 });
 
 test("Enter starts study from the active Overview pane", async ({
@@ -290,7 +298,11 @@ test("Enter starts study from the active Overview pane", async ({
 
   const review = page.getByTestId("review-panel");
   await expect(review).toBeVisible();
-  await expect(review.getByTestId("review-summary")).toBeVisible();
+  await expect(
+    review
+      .getByRole("button", { name: "Show answer" })
+      .or(review.getByTestId("review-empty")),
+  ).toBeVisible();
 });
 
 test("a filtered overview's Add opens the full editor", async ({

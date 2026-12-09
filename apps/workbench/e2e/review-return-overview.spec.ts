@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures/test";
-import type { APIRequestContext } from "./fixtures/test";
+import type { APIRequestContext, Page } from "./fixtures/test";
 
-import { openActivityPanel } from "./support/activity";
+import { openActivityPanel, openOverviewFromDecksMenu } from "./support/activity";
 import {
   createCard,
   createDeck,
@@ -9,6 +9,15 @@ import {
   raiseDailyLimits,
   startSession,
 } from "./support/sessions";
+
+async function enablePause(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.getByTestId("settings-panel");
+  const toggle = settings.getByTestId("review-next-card-toggle");
+  await expect(toggle).toBeVisible();
+  await toggle.check();
+  await expect(toggle).toBeChecked();
+}
 
 async function createMultipleChoiceCard(
   request: APIRequestContext,
@@ -34,88 +43,122 @@ test.afterEach(async ({ request }) => {
   await endAllSessions(request);
 });
 
-test("the summary appears first and its Next card opens the first front", async ({
+test("Review opens on the card and front Escape returns to the Overview", async ({
   page,
   request,
 }) => {
   await endAllSessions(request);
   await raiseDailyLimits(request);
   const suffix = Date.now();
-  const deckId = await createDeck(request, `Summary deck ${suffix}`);
-  const front = `Summary card ${suffix}`;
-  await createCard(request, deckId, front);
-  await startSession(request, deckId);
-
-  await page.goto("/");
-  await openActivityPanel(page, "Review", "Review", { keepSummary: true });
-  const review = page.getByTestId("review-panel");
-  await expect(review.getByTestId("review-summary")).toBeVisible();
-  await expect(review.getByText(front)).toHaveCount(0);
-
-  await review.getByTestId("review-summary-next").click();
-  await expect(review.getByTestId("review-summary")).toHaveCount(0);
-  await expect(review.getByText(front)).toBeVisible();
-});
-
-test("Escape opens the summary from the front and cancels the answer side", async ({
-  page,
-  request,
-}) => {
-  await endAllSessions(request);
-  const suffix = Date.now();
-  const deckId = await createDeck(request, `Escape deck ${suffix}`);
-  const front = `Escape card ${suffix}`;
+  const deckName = `Return deck ${suffix}`;
+  const deckId = await createDeck(request, deckName);
+  const front = `Return card ${suffix}`;
   const cardId = await createCard(request, deckId, front);
   await startSession(request, deckId);
 
   await page.goto("/");
-  // The default helper dismisses the summary and opens the first front.
   await openActivityPanel(page, "Review", "Review");
   const review = page.getByTestId("review-panel");
-  await expect(review.getByText(front)).toBeVisible();
-
-  // Question side: Escape returns to the pre-flight summary.
-  await page.keyboard.press("Escape");
-  const summary = review.getByTestId("review-summary");
-  await expect(summary).toBeVisible();
-  await expect(
-    review.getByRole("button", { name: "Show answer" }),
-  ).toHaveCount(0);
-  // Next card opens a fresh front for the same card.
-  await review.getByTestId("review-summary-next").click();
-  await expect(review.getByText(front)).toBeVisible();
-  await expect(
-    review.getByRole("button", { name: "Show answer" }),
-  ).toBeVisible();
-  await expect(summary).toHaveCount(0);
-
-  // Answer side: Escape cancels the repetition back to the question side
-  // without opening the summary.
-  await review.getByRole("button", { name: "Show answer" }).click();
-  await expect(review.getByRole("button", { name: /Good/ })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(
-    review.getByRole("button", { name: "Show answer" }),
-  ).toBeVisible();
-  await expect(review.getByRole("button", { name: /Good/ })).toHaveCount(0);
-  await expect(review.getByText("History answer")).toHaveCount(0);
+  // No pre-flight summary: the card is the first screen.
   await expect(review.getByTestId("review-summary")).toHaveCount(0);
+  await expect(review.getByText(front)).toBeVisible();
+  await review.focus();
 
-  // No review was logged and no scheduling state was written.
+  // Escape abandons the ungraded repetition and returns to the deck Overview.
+  await page.keyboard.press("Escape");
+  const overview = page.getByTestId("overview-panel");
+  await expect(overview).toBeVisible();
+  await expect(
+    overview.getByTestId("overview-summary").getByRole("heading", {
+      name: deckName,
+    }),
+  ).toBeVisible();
+
+  // Nothing was logged.
   const history = await request.get(`/v1/cards/${cardId}/history`);
   expect(history.ok()).toBeTruthy();
   expect(await history.json()).toHaveLength(0);
 
-  // The summary still opens on activation and ignores Escape.
-  await page.getByRole("button", { name: "Split horizontally" }).click();
-  await page
-    .getByTestId("contextual-sidebar")
-    .getByRole("button", { name: "Settings", exact: true })
-    .click();
-  await review.getByRole("heading", { name: "Review", exact: true }).click();
-  await expect(summary).toBeVisible();
+  // The return remembered the previous scope for one-step Back.
+  await overview.getByTestId("overview-back").click();
+  await expect(
+    overview.getByTestId("overview-summary").getByRole("heading", {
+      name: "All Decks",
+    }),
+  ).toBeVisible();
+});
+
+test("Escape on the answer side cancels; after a grade it returns to the Overview", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  await raiseDailyLimits(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `Grade return deck ${suffix}`);
+  const front = `Grade return card ${suffix}`;
+  const cardId = await createCard(request, deckId, front);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await enablePause(page);
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(front)).toBeVisible();
+  await review.focus();
+
+  // Answer side: Escape cancels back to the question side and stays in Review.
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await expect(review.getByRole("button", { name: /Good/ })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(summary).toBeVisible();
+  await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
+  const history = await request.get(`/v1/cards/${cardId}/history`);
+  expect(await history.json()).toHaveLength(0);
+
+  // After a grade, Escape applies the held queue and leaves for the Overview.
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("button", { name: /Good/ }).click();
+  await expect(review.getByTestId("review-next")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("overview-panel")).toBeVisible();
+
+  // The grade is written and the session is complete.
+  await expect
+    .poll(async () => {
+      const response = await request.get(`/v1/cards/${cardId}/history`);
+      const logs = (await response.json()) as unknown[];
+      return logs.length;
+    })
+    .toBe(1);
+
+  // Returning to Review shows the finished-set screen.
+  await openActivityPanel(page, "Review", "Review");
+  await expect(review.getByTestId("review-complete")).toBeVisible();
+  await review.getByTestId("review-back-overview").click();
+  await expect(page.getByTestId("overview-panel")).toBeVisible();
+});
+
+test("the Overview shows the active session block", async ({ page, request }) => {
+  await endAllSessions(request);
+  await raiseDailyLimits(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `Session block deck ${suffix}`);
+  await createCard(request, deckId, `Session block card A ${suffix}`);
+  await createCard(request, deckId, `Session block card B ${suffix}`);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openOverviewFromDecksMenu(page);
+  const overview = page.getByTestId("overview-panel");
+  const session = overview.getByTestId("overview-session");
+  await expect(session).toBeVisible();
+  await expect(session).toContainText("Remaining");
+  await expect(session).toContainText("Planned");
+
+  await session.getByRole("button", { name: "Open review" }).click();
+  const review = page.getByTestId("review-panel");
+  await expect(review).toBeVisible();
+  await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
 });
 
 test("Escape re-serves an answered multiple-choice repetition", async ({
@@ -176,11 +219,9 @@ test("an overlay closes before the review hierarchy advances", async ({
   await page.keyboard.press("Escape");
   await expect(actions).toHaveCount(0);
   await expect(review.getByRole("button", { name: /Good/ })).toBeVisible();
-  await expect(review.getByTestId("review-summary")).toHaveCount(0);
 
   // The next Escape cancels the repetition back to the question side.
   await page.keyboard.press("Escape");
   await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
   await expect(review.getByRole("button", { name: /Good/ })).toHaveCount(0);
-  await expect(review.getByTestId("review-summary")).toHaveCount(0);
 });

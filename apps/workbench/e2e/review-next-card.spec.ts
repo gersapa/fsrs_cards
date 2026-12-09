@@ -23,9 +23,8 @@ async function enablePause(page: Page): Promise<void> {
 
 async function openReview(
   page: Page,
-  options: { keepSummary?: boolean } = {},
 ): Promise<ReturnType<Page["getByTestId"]>> {
-  await openActivityPanel(page, "Review", "Review", options);
+  await openActivityPanel(page, "Review", "Review");
   const review = page.getByTestId("review-panel");
   await expect(review).toBeVisible();
   return review;
@@ -105,7 +104,7 @@ test("the setting applies to an open Review pane without hiding its card", async
   await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
   await expect(review.getByTestId("review-next")).toHaveCount(0);
 
-  // Clicking back into the pane re-shows its pre-flight summary by design.
+  // Clicking back into the pane keeps the card on screen; there is no summary.
   await review.getByRole("heading", { name: "Review", exact: true }).click();
   await dismissReviewSummary(page);
 
@@ -145,12 +144,7 @@ test("a rating leaves the graded card on screen until Next card", async ({
 
   const review = page.getByTestId("review-panel");
   await expect(review).toBeVisible();
-  // The summary is the first screen; its Next card opens the first front.
-  await expect(review.getByTestId("review-summary")).toBeVisible();
-  await expect(review.getByText(first)).toHaveCount(0);
-  await expect(review.getByText(second)).toHaveCount(0);
-  await review.getByTestId("review-summary-next").click();
-
+  // Review opens directly on the first card's front.
   await expect
     .poll(
       async () =>
@@ -196,20 +190,19 @@ test("a rating leaves the graded card on screen until Next card", async ({
   await expect(review.getByTestId("review-next")).toBeVisible();
   await expect(review.getByText(shown)).toBeVisible();
 
-  // Escape leaves the written grade alone and returns to the summary.
+  // Escape applies the held queue and returns to the Overview for the deck.
   await page.keyboard.press("Escape");
-  await expect(review.getByTestId("review-summary")).toBeVisible();
+  await expect(page.getByTestId("overview-panel")).toBeVisible();
   await expect(review.getByTestId("review-next")).toHaveCount(0);
-  await expect(review.getByText(shown)).toHaveCount(0);
 
-  // The summary's Next card opens the following card's front.
-  await review.getByTestId("review-summary-next").click();
+  // Returning to Review shows the following card's front.
+  await openReview(page);
   await expect(review.getByText(hidden)).toBeVisible();
   await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
   await expect(review.getByTestId("review-next")).toHaveCount(0);
 });
 
-test("Escape after the last grade opens the summary", async ({
+test("Escape after the last grade returns to the Overview", async ({
   page,
   request,
 }) => {
@@ -229,11 +222,14 @@ test("Escape after the last grade opens the summary", async ({
   await review.getByRole("button", { name: /Good/ }).click();
   await expect(review.getByTestId("review-next")).toBeVisible();
 
-  // The last grade also leaves the pause for the summary.
+  // The last grade also leaves the pause for the Overview.
   await page.keyboard.press("Escape");
-  await expect(review.getByTestId("review-summary")).toBeVisible();
+  await expect(page.getByTestId("overview-panel")).toBeVisible();
   await expect(review.getByTestId("review-next")).toHaveCount(0);
-  await expect(review.getByText(front)).toHaveCount(0);
+
+  // Returning to Review shows the completion screen for the finished set.
+  await openReview(page);
+  await expect(review.getByTestId("review-complete")).toBeVisible();
 });
 
 test("the Stats pane keeps describing the card just graded while it waits", async ({
@@ -376,7 +372,7 @@ test("the ready wait on the pause is not counted as study time", async ({
   await review.getByTestId("review-next").click();
 });
 
-test("multiple-choice options are served only after the summary", async ({
+test("multiple-choice options are served when the card is shown", async ({
   page,
   request,
 }) => {
@@ -399,12 +395,7 @@ test("multiple-choice options are served only after the summary", async ({
 
   await page.goto("/");
   await enablePause(page);
-  const review = await openReview(page, { keepSummary: true });
-  await expect(review.getByTestId("review-summary")).toBeVisible();
-  await page.waitForTimeout(400);
-  expect(serves).toBe(0);
-
-  await review.getByTestId("review-summary-next").click();
+  const review = await openReview(page);
   await expect(review.getByText(`${prompt} correct`)).toBeVisible();
   await expect.poll(() => serves).toBeGreaterThan(0);
 });

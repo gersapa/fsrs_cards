@@ -46,16 +46,20 @@ test.afterEach(async ({ request }) => {
   await endAllSessions(request);
 });
 
-test("the pre-flight summary follows the presentation modes", async ({
+test("the card follows the presentation modes", async ({
   page,
   request,
 }) => {
   await endAllSessions(request);
   await page.goto("/");
-  await openActivityPanel(page, "Review", "Review", { keepSummary: true });
+  await openActivityPanel(page, "Review", "Review");
   const review = page.getByTestId("review-panel");
   await expect(review).toBeVisible();
-  await expect(review.getByTestId("review-summary")).toBeVisible();
+  await expect(
+    review
+      .getByRole("button", { name: "Show answer" })
+      .or(review.getByTestId("review-empty")),
+  ).toBeVisible();
   await review.focus();
   const viewport = page.viewportSize()!;
   const dockBox = await review.boundingBox();
@@ -284,15 +288,14 @@ test("Escape backs out one step before leaving a mode", async ({
   await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
   await expect(review).toHaveAttribute("data-review-presentation", "focus");
 
-  // Question side -> summary, still in Focus.
-  await page.keyboard.press("Escape");
-  await expect(review.getByTestId("review-summary")).toBeVisible();
-  await expect(review).toHaveAttribute("data-review-presentation", "focus");
-
-  // Summary -> normal.
+  // Question side -> leave Focus mode, still in Review.
   await page.keyboard.press("Escape");
   await expect(review).toHaveAttribute("data-review-presentation", "normal");
-  await expect(review.getByTestId("review-summary")).toBeVisible();
+  await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
+
+  // The ungraded front leaves for the Overview.
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("overview-panel")).toBeVisible();
 });
 
 test("the command palette drives the modes and typing does not", async ({

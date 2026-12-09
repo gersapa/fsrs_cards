@@ -13,6 +13,7 @@ const IGNORED_SELECTOR = [
   "select",
   "audio",
   "video",
+  "img",
   "[contenteditable='true']",
   "[data-pronunciation-ignore]",
 ].join(",");

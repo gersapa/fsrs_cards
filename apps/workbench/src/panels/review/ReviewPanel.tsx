@@ -5,7 +5,6 @@ import {
   type ImportanceLabelOut,
   NoteOut,
   type NoteTypeOut,
-  OverviewStatsOut,
   PresetOptionsOut,
   PresentationOut,
   PreviewOut,
@@ -22,8 +21,14 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
 } from "react";
 
+import { MediaLinkViewer } from "../../media/MediaLinkViewer";
+import {
+  libraryImageOpenRequest,
+  type ImageViewerOpenRequest,
+} from "../../media/imageViewer";
 import { CardMarkdown } from "../../noteTypes/CardMarkdown";
 import { OcclusionCard } from "../../noteTypes/OcclusionCard";
 import { occlusionViewFromContent } from "../../noteTypes/occlusion";
@@ -52,7 +57,6 @@ import { FloatingWindow } from "../../shell/FloatingWindow";
 import { HelpButton } from "../../shell/HelpButton";
 import { NewDeckDialog } from "../../shell/NewDeckDialog";
 import { NoteTypePickerDialog } from "../../shell/NoteTypePickerDialog";
-import { NumberInput } from "../../shell/NumberInput";
 import {
   formatHistoryIntervalSeconds,
   resolveReviewHistoryOpenShortcut,
@@ -96,7 +100,7 @@ import {
   takePendingAdHocReview,
   type AdHocReviewRequest,
 } from "../../shell/adHocReview";
-import { takeReviewResume } from "../../shell/reviewResume";
+import { setReviewLive } from "../../shell/reviewSurface";
 import type { PanelProps } from "../../shell/types";
 import { FlagButton } from "../../shell/FlagButton";
 import { flagLabel, rememberLastFlag } from "../../shell/flags";
@@ -108,7 +112,7 @@ import {
   wordAtPoint,
 } from "./pronunciationSelection";
 import { usePronounce } from "./usePronounce";
-import { ReviewSummary } from "./ReviewSummaryCard";
+import { ReviewEndScreen } from "./ReviewEndScreen";
 import {
   ReviewHistoryFooter,
   ReviewPeekBanner,
@@ -131,9 +135,11 @@ import {
 } from "./reviewPeekHistory";
 import { readReviewTrail, writeReviewTrail } from "./reviewTrailStore";
 import {
+  readReviewCompletion,
+  writeReviewCompletion,
+} from "./reviewCompletionStore";
+import {
   escapeActionFor,
-  reviewViewFor,
-  shouldShowSummaryOnActivation,
 } from "./reviewNavigation";
 import {
   presentationEscapeActionFor,
@@ -159,11 +165,16 @@ import {
   resolveReviewCopyShortcut,
   resolveReviewHistoryShortcut,
 } from "./reviewShortcuts";
+import { emptyReviewMessage, reviewCompleted } from "./reviewEmptyState";
 import {
-  buildReviewSummary,
-  emptySummaryMessage,
-  summaryWorkloadScope,
-} from "./reviewSummary";
+  getOverviewScope,
+} from "../../shell/overviewScope";
+import { overviewScopeForReview } from "../../shell/reviewOverviewReturn";
+import {
+  sessionLimitRows,
+  sessionModeLabel,
+  sessionTargetRows,
+} from "../../shell/sessionMetrics";
 import { typedAnswerMatches, typedSegmentMatches } from "./typedAnswer";
 
 const EXPLAIN_CARD_PROMPT =
@@ -408,10 +419,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [aheadHorizon, setAheadHorizon] = useState(1);
-  const [aheadTarget, setAheadTarget] = useState("");
-  const [aheadBusy, setAheadBusy] = useState(false);
-  const [aheadError, setAheadError] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(readStatsOpen);
   // Keyed by session/card so React StrictMode's double effect run reuses the
   // first request instead of leaving the card stuck on "Shuffling options…".
@@ -543,6 +550,37 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     y: number;
     text: string;
   } | null>(null);
+  const [imageViewer, setImageViewer] = useState<
+    (ImageViewerOpenRequest & { container: Element }) | null
+  >(null);
+
+  /**
+   * Open a double-clicked inline library image in the floating viewer. Returns
+   * true when it consumed the event so the pronunciation path can be skipped.
+   */
+  const openImageFromDoubleClick = useCallback(
+    (event: ReactMouseEvent<HTMLElement>): boolean => {
+      const target = event.target;
+      if (
+        target === null ||
+        typeof (target as Element).closest !== "function"
+      ) {
+        return false;
+      }
+      const request = libraryImageOpenRequest(
+        target as Element,
+        event.currentTarget,
+      );
+      if (request === null) {
+        return false;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      setImageViewer({ ...request, container: event.currentTarget });
+      return true;
+    },
+    [],
+  );
   const showAnswerRef = useRef<HTMLButtonElement | null>(null);
   const reviewRootRef = useRef<HTMLElement | null>(null);
   const restartRepetitionRef = useRef<() => void>(() => {});
@@ -568,17 +606,21 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const historyShortcutRef = useRef<() => void>(() => {});
   const typedInputRef = useRef<HTMLInputElement | null>(null);
   const itemRef = useRef<ReviewCardView | null>(null);
-  // The pre-flight summary is shown on mount, whenever this pane becomes the
-  // active one, and when a new session/scope starts. Escape on the question
-  // side returns here; Escape on the answer side cancels back to the question
-  // side.
-  const [summaryOpen, setSummaryOpen] = useState(true);
-  const summaryOpenRef = useRef(true);
-  const wasActiveRef = useRef(active === true);
-  const summaryNextRef = useRef<HTMLButtonElement | null>(null);
+  // Escape on the question side abandons the repetition and returns to the
+  // Overview; the answer side cancels back to the question side.
   const [decks, setDecks] = useState<DeckOut[]>([]);
-  const [workload, setWorkload] = useState<OverviewStatsOut | null>(null);
-  const [workloadLoading, setWorkloadLoading] = useState(false);
+  // The set that just completed. The queue reloads to the stream after a
+  // session ends, so the end screen keeps the finished set's counts. The store
+  // survives the pane being closed and reopened while the Overview is focused.
+  const [completedSession, setCompletedSessionState] =
+    useState<SessionStateOut | null>(() => readReviewCompletion());
+  const setCompletedSession = useCallback(
+    (next: SessionStateOut | null) => {
+      setCompletedSessionState(next);
+      writeReviewCompletion(next);
+    },
+    [],
+  );
 
   // Review history peek: snapshots of cards graded in this run. Comparing never
   // writes a review log or touches the live card's surface; the card tools can
@@ -887,8 +929,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       pendingCramCardIdRef.current = null;
       adHocHadItemsRef.current = false;
       adHocHadSessionRef.current = false;
-      setSummaryOpen(true);
-      summaryOpenRef.current = true;
+      setCompletedSession(null);
       void load();
     },
     [load],
@@ -926,29 +967,24 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     };
     const clearAndReload = () => {
       clearAdHoc();
+      setCompletedSession(null);
       reload();
     };
     const offs = [
-      events.on("session.started", () => {
-        setSummaryOpen(true);
-        summaryOpenRef.current = true;
-        clearAndReload();
-      }),
+      events.on("session.started", clearAndReload),
       events.on("session.paused", reload),
       events.on("session.ended", reload),
       events.on("session.deleted", reload),
       events.on("session.restored", reload),
-      events.on("review.scopeRequested", () => {
-        setSummaryOpen(true);
-        summaryOpenRef.current = true;
-        clearAndReload();
-      }),
-      events.on("review.requested", () => {
-        setSummaryOpen(true);
-        summaryOpenRef.current = true;
-        clearAndReload();
-      }),
+      events.on("review.scopeRequested", clearAndReload),
+      events.on("review.requested", clearAndReload),
       events.on("review.adHocRequested", applyAdHocRequest),
+      // The Overview's Review-ahead control changed the set's queue.
+      events.on("review.queueChanged", () => {
+        if (pendingAdvanceRef.current === null) {
+          void load();
+        }
+      }),
       // A card action taken during the graded pause must not pull the queue
       // out from under the card on screen; the pause owns the transition.
       events.on("cards.changed", () => {
@@ -1002,33 +1038,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     }
   }, [applyAdHocRequest]);
 
-  // Every time this pane becomes the active one, start again at the summary.
-  useEffect(() => {
-    const was = wasActiveRef.current;
-    wasActiveRef.current = active === true;
-    if (!shouldShowSummaryOnActivation(was, active === true)) {
-      return;
-    }
-    // The shell asks for the card, not the summary, when the Notes editor
-    // opened from Review closes.
-    if (takeReviewResume(instance.id)) {
-      setSummaryOpen(false);
-      summaryOpenRef.current = false;
-      return;
-    }
-    setSummaryOpen(true);
-    summaryOpenRef.current = true;
-  }, [active, instance.id]);
-
-  // A remounted Review pane (the editor replaced it) still returns to the card
-  // it was showing when the editor closes.
-  useEffect(() => {
-    if (takeReviewResume(instance.id)) {
-      setSummaryOpen(false);
-      summaryOpenRef.current = false;
-    }
-  }, [instance.id]);
-
   // Settings changes reach an open Theater window without reopening it.
   useEffect(
     () =>
@@ -1072,22 +1081,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     }
   }, [active, presentationMode]);
 
-  // The summary is a pre-flight view: the per-card clock does not run behind it.
-  // A graded pause keeps its frozen time while the summary is shown.
   useEffect(() => {
-    if (!summaryOpen || pendingAdvanceRef.current !== null) {
-      return;
-    }
-    shownAtRef.current = 0;
-    frozenMsRef.current = null;
-    setTimerFrozenMs(null);
-    setTimerEpoch((value) => value + 1);
-  }, [summaryOpen]);
-
-  useEffect(() => {
-    if (!summaryOpen) {
-      return;
-    }
     let cancelled = false;
     void client
       .listDecks()
@@ -1097,12 +1091,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         }
       })
       .catch(() => {
-        // A missing deck list only shortens the summary's scope label.
+        // A missing deck list only shortens scope labels.
       });
     return () => {
       cancelled = true;
     };
-  }, [client, summaryOpen]);
+  }, [client]);
 
   const forcedSessionItem = forcedItem(state?.items, forcedCardId);
   const forcedStreamItem = forcedItem(stream?.items, forcedCardId);
@@ -1122,49 +1116,22 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     [deckById],
   );
 
-  // The summary's workload estimate is optional: card-ID and multi-deck sets
-  // have no single deck/query scope for the Overview stats endpoint.
+  // A running session owns the pane; a completion left by a finished set must
+  // not hide its card.
   useEffect(() => {
-    if (!summaryOpen || adHoc) {
-      setWorkload(null);
-      setWorkloadLoading(false);
-      return;
+    if (state?.session.status === "active" && completedSession !== null) {
+      setCompletedSession(null);
     }
-    const scope = summaryWorkloadScope(mode, state, deckScope);
-    if (!scope) {
-      setWorkload(null);
-      setWorkloadLoading(false);
-      return;
-    }
-    let cancelled = false;
-    setWorkloadLoading(true);
-    void client
-      .getOverviewStats(scope.deckId, scope.query)
-      .then((result) => {
-        if (!cancelled) {
-          setWorkload(result);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setWorkload(null);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setWorkloadLoading(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [adHoc, client, deckScope, mode, state, summaryOpen]);
+  }, [completedSession, setCompletedSession, state?.session.status]);
+
   const item: ReviewCardView | null =
-    mode === "session" && sessionItem
-      ? fromSessionItem(sessionItem)
-      : streamItem
-        ? fromStreamItem(streamItem)
-        : null;
+    completedSession !== null
+      ? null
+      : mode === "session" && sessionItem
+        ? fromSessionItem(sessionItem)
+        : streamItem
+          ? fromStreamItem(streamItem)
+          : null;
   const pronounce = usePronounce(item?.cardId ?? null);
   const sessionId = mode === "session" && state ? state.session.session_id : null;
 
@@ -1267,8 +1234,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const reviewCardSubject = useMemo<ReviewCardSubject | null>(() => {
     // Dockview can leave a visible Review pane unfocused (for example after
     // clicking the assistant sidebar), so the visible card is published
-    // regardless of `active`; only the summary and a past-card peek hide it.
-    if (!item || summaryOpen || peeking) {
+    // regardless of `active`; only a past-card peek hides it.
+    if (!item || peeking) {
       return null;
     }
     const presented =
@@ -1315,7 +1282,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     peeking,
     presentation,
     revealed,
-    summaryOpen,
   ]);
 
   useEffect(() => {
@@ -1384,6 +1350,26 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       : streamItem
         ? streamDisplayKey(streamItem)
         : null;
+
+  // A viewer belongs to the card surface it was opened from. Reveal and peek
+  // side flips keep the same surface; a card or peek-entry change does not.
+  const imageViewerSurfaceKey =
+    peeking && peekEntry
+      ? `peek:${peekEntry.id}`
+      : displayKey !== null
+        ? `live:${displayKey}`
+        : null;
+
+  useLayoutEffect(() => {
+    setImageViewer(null);
+  }, [imageViewerSurfaceKey]);
+
+  useEffect(() => {
+    if (active === false) {
+      setImageViewer(null);
+    }
+  }, [active]);
+
   const shownKeyRef = useRef<string | null>(null);
 
   // A change notice describes the card that was on screen when it was made.
@@ -1394,9 +1380,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   nextCardEnabledRef.current = nextCardEnabled;
   displayKeyRef.current = displayKey;
   itemRef.current = item;
+  // The shell's global Ctrl/Cmd+L only focuses Review while a repetition is on
+  // screen; publish that so it never resets the queue under the card.
+  useEffect(() => {
+    setReviewLive(item !== null);
+    return () => setReviewLive(false);
+  }, [item]);
   cardInfoRef.current = cardInfo;
   propertiesOverlayOpenRef.current = propertiesOverlayOpen;
-  summaryOpenRef.current = summaryOpen;
   revealedRef.current = revealed;
   pendingAdvanceRef.current = pendingAdvance;
   presetOptionsRef.current = presetOptions;
@@ -1405,8 +1396,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   peekSideRef.current = peekSide;
   const paused = pendingAdvance !== null;
 
-  // A live card change, the summary, or another pane taking focus replaces the
-  // past card; leave it without shifting the new card's fresh clock.
+  // A live card change or another pane taking focus replaces the past card;
+  // leave it without shifting the new card's fresh clock.
   useEffect(() => {
     if (
       peekIndexRef.current !== null &&
@@ -1417,28 +1408,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }, [displayKey, exitPeek]);
 
   useEffect(() => {
-    if (summaryOpen && peekIndexRef.current !== null) {
-      exitPeek({ restoreTimer: false, restoreFocus: false });
-    }
-  }, [summaryOpen, exitPeek]);
-
-  useEffect(() => {
     if (active === false && peekIndexRef.current !== null) {
       exitPeek({ restoreTimer: false, restoreFocus: false });
     }
   }, [active, exitPeek]);
-
-  useEffect(() => {
-    if (!summaryOpen) {
-      return;
-    }
-    const button = summaryNextRef.current;
-    if (button) {
-      button.focus({ preventScroll: true });
-    } else {
-      reviewRootRef.current?.focus({ preventScroll: true });
-    }
-  }, [item?.cardId, summaryOpen]);
 
   /**
    * Put the card surface back on a question side with a fresh clock: cleared
@@ -1514,11 +1487,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       if (pending.sessionState) {
         setState(pending.sessionState);
         if (pending.ended) {
+          // Keep the finished set for the end screen. Do not reload the
+          // stream here: the end screen stands until the next study starts.
+          setCompletedSession(pending.sessionState);
           events.emit("session.ended", {
             sessionId: pending.sessionState.session.session_id,
             status: pending.sessionState.session.status,
           });
-          await load();
         }
       } else {
         const queue = await load();
@@ -1578,78 +1553,36 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   cancelRepetitionRef.current = cancelRepetition;
 
   /**
-   * The summary's Next card opens the first card front directly. When the
-   * summary is shown over a grade waiting on Next card, it applies the held
-   * queue instead so the following card's front appears.
+   * Leave Review for the Overview that describes this origin. The Overview is
+   * re-scoped and remembers the scope it replaced (one-step Back); a scope it
+   * cannot express (card selection, saved group, several decks) only focuses
+   * the panel and lets the session block carry the details.
    */
-  const startFromSummary = useCallback(() => {
-    summaryOpenRef.current = false;
-    setSummaryOpen(false);
-    if (pendingAdvanceRef.current !== null) {
-      void resumeFromPauseRef.current();
-      return;
+  const returnToOverview = useCallback(() => {
+    if (presentationMode !== "normal") {
+      setPresentationMode("normal");
     }
-    shownAtRef.current = Date.now();
-    frozenMsRef.current = null;
-    setTimerFrozenMs(null);
-    setTimerEpoch((value) => value + 1);
-    setFocusEpoch((value) => value + 1);
-  }, []);
-
-  // Space or Enter starts the queue from the pre-flight summary even when the
-  // Next card button itself no longer has focus (for example after leaving
-  // Focus/Theater). A focused button keeps its native activation.
-  useEffect(() => {
-    if (!active || !summaryOpen || !item || busy) {
-      return;
-    }
-    const root = reviewRootRef.current;
-    const win = root?.ownerDocument.defaultView ?? window;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        (event.key !== " " && event.key !== "Enter") ||
-        event.repeat ||
-        event.isComposing ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.defaultPrevented
-      ) {
-        return;
-      }
-      const targetNode = event.target instanceof Node ? event.target : null;
-      if (!root || !targetNode) {
-        return;
-      }
-      const owner = root.ownerDocument;
-      const interactionRoot =
-        presentationMode === "theater"
-          ? root.closest('[data-floating-window="true"]') ?? root
-          : root;
-      if (
-        !interactionRoot.contains(targetNode) &&
-        targetNode !== owner.body &&
-        targetNode !== owner.documentElement
-      ) {
-        return;
-      }
-      if (owner.querySelector('[role="dialog"][aria-modal="true"]')) {
-        return;
-      }
-      const target = targetNode instanceof HTMLElement ? targetNode : null;
-      if (
-        target?.closest(
-          "button, input, textarea, select, audio, video, [contenteditable='true'], [role='dialog'], [role='menu']",
-        )
-      ) {
-        return;
-      }
-      event.preventDefault();
-      startFromSummary();
-    };
-    win.addEventListener("keydown", onKeyDown);
-    return () => win.removeEventListener("keydown", onKeyDown);
-  }, [active, busy, documentEpoch, item, presentationMode, startFromSummary, summaryOpen]);
+    const sessionState = state ?? completedSession;
+    const origin = adHoc
+      ? { source: "adHoc" as const, adHoc }
+      : sessionState
+        ? { source: "session" as const, session: sessionState.session }
+        : { source: "stream" as const, deckScope };
+    const scope = overviewScopeForReview(origin);
+    events.emit(
+      "overview.scopeRequested",
+      scope
+        ? { ...scope, remember: true }
+        : { ...getOverviewScope() },
+    );
+  }, [
+    adHoc,
+    completedSession,
+    deckScope,
+    events,
+    presentationMode,
+    state,
+  ]);
 
   useEffect(() => {
     if (focusEpoch === 0) {
@@ -1680,7 +1613,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // not a rating button, so Space/Enter keep rating Good instead of activating
   // whichever button happened to be first.
   useEffect(() => {
-    if (!active || summaryOpen || paused || !revealed) {
+    if (!active || paused || !revealed) {
       return;
     }
     const root = reviewRootRef.current;
@@ -1692,7 +1625,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       return;
     }
     root.focus({ preventScroll: true });
-  }, [active, paused, revealed, summaryOpen]);
+  }, [active, paused, revealed]);
 
   // The card info dialog owns Escape first; the Review hierarchy must not
   // abandon the card behind it.
@@ -1778,10 +1711,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         if (presentationMode !== "normal") {
           event.preventDefault();
           setPresentationMode("normal");
+          return;
         }
+        event.preventDefault();
+        returnToOverview();
         return;
       }
-      const view = reviewViewFor({ summaryOpen: summaryOpenRef.current });
       if (busy || actionBusy) {
         return;
       }
@@ -1793,8 +1728,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       };
       const action =
         presentationMode === "normal"
-          ? escapeActionFor(view, context)
-          : presentationEscapeActionFor(view, context);
+          ? escapeActionFor(context)
+          : presentationEscapeActionFor(context);
       if (action === "none") {
         return;
       }
@@ -1810,18 +1745,19 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }
       if (pendingAdvanceRef.current !== null) {
         // The grade is already written; leaving the pause applies the queue it
-        // held, exactly as Next card does, so the summary describes the next
-        // state instead of the graded card.
+        // held, exactly as Next card does, then goes to the Overview.
         void resumeFromPauseRef.current();
-        summaryOpenRef.current = true;
-        setSummaryOpen(true);
+        returnToOverview();
         return;
       }
-      cancelRepetitionRef.current();
-      if (action === "summary") {
-        summaryOpenRef.current = true;
-        setSummaryOpen(true);
+      if (action === "cancel") {
+        cancelRepetitionRef.current();
+        return;
       }
+      // The ungraded question side abandons the repetition and leaves for the
+      // Overview; the card stays pending for the next Review visit.
+      cancelRepetitionRef.current();
+      returnToOverview();
     };
     win.addEventListener("keydown", onKeyDown);
     return () => win.removeEventListener("keydown", onKeyDown);
@@ -1834,6 +1770,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     deckOptionsOpen,
     presentationMode,
     rescheduleCard,
+    returnToOverview,
   ]);
 
   // While a grade waits on Next card, give keyboard and screen-reader users the
@@ -1939,13 +1876,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }, [cardId, client, displayKey, noteId]);
 
   // Recognition cards serve their shuffled presentation only once the card is
-  // on screen, so the summary never requests or reveals options early.
+  // on screen.
   useEffect(() => {
     if (!isMultipleChoice || mcFreeRecall) {
       servedPresentationRef.current = null;
       return;
     }
-    if (!cardId || displayKey === null || summaryOpen || peeking) {
+    if (!cardId || displayKey === null || peeking) {
       return;
     }
     let served = servedPresentationRef.current;
@@ -1999,7 +1936,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     peeking,
     presentationEpoch,
     sessionId,
-    summaryOpen,
   ]);
 
   useEffect(() => {
@@ -2096,7 +2032,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       revealed ||
       paused ||
       deckOptionsOpen ||
-      summaryOpen ||
       peeking
     ) {
       return;
@@ -2129,13 +2064,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     peeking,
     presetOptions,
     revealed,
-    summaryOpen,
   ]);
 
   // Space or Enter reveals the answer from the question side, matching the
   // Show answer button. Typing targets and focused buttons keep their keys.
   useEffect(() => {
-    if (!item || revealed || deckOptionsOpen || summaryOpen || peeking) {
+    if (!item || revealed || deckOptionsOpen || peeking) {
       return;
     }
     const win = reviewRootRef.current?.ownerDocument.defaultView ?? window;
@@ -2174,13 +2108,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     peeking,
     revealed,
     selectedOptionIds,
-    summaryOpen,
   ]);
 
   // On the graded card's pause, Space or Enter leaves it for the next card,
   // matching the Next card button. Dialogs, menus, and inputs keep their keys.
   useEffect(() => {
-    if (!paused || busy || deckOptionsOpen || summaryOpen || peeking) {
+    if (!paused || busy || deckOptionsOpen || peeking) {
       return;
     }
     const win = reviewRootRef.current?.ownerDocument.defaultView ?? window;
@@ -2204,14 +2137,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     };
     win.addEventListener("keydown", onKeyDown);
     return () => win.removeEventListener("keydown", onKeyDown);
-  }, [busy, deckOptionsOpen, documentEpoch, paused, peeking, summaryOpen]);
+  }, [busy, deckOptionsOpen, documentEpoch, paused, peeking]);
 
   // ArrowLeft/ArrowRight step through cards graded in this run. The resolver
   // keeps typing/media/dialog targets and a configured arrow rating key.
   useEffect(() => {
     if (
       !active ||
-      summaryOpen ||
       deckOptionsOpen ||
       cardInfo ||
       rescheduleCard ||
@@ -2293,7 +2225,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     presentationMode,
     ratingKeys,
     rescheduleCard,
-    summaryOpen,
   ]);
 
   // Space/Enter flips the past card's side; focused buttons and inputs keep
@@ -2302,7 +2233,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     if (
       !active ||
       !peeking ||
-      summaryOpen ||
       deckOptionsOpen ||
       cardInfo ||
       rescheduleCard ||
@@ -2366,7 +2296,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     peeking,
     presentationMode,
     rescheduleCard,
-    summaryOpen,
   ]);
 
   // Alt+B buries the current card on every face of the repetition: the
@@ -2374,14 +2303,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // capture phase so a card media player or any other child handler cannot
   // swallow the chord, and the physical key is matched too so layouts that do
   // not report "b" still work. Text/media targets, open dialogs and menus,
-  // another pane's focus, the summary, and a busy action keep the key.
+  // another pane's focus, and a busy action keep the key.
   buryShortcutRef.current = () => {
     if (cardId) {
       void applyAction(() => client.buryCard(cardId), { skipCurrent: true });
     }
   };
   useEffect(() => {
-    if (!active || summaryOpen) {
+    if (!active) {
       return;
     }
     const root = reviewRootRef.current;
@@ -2458,7 +2387,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     documentEpoch,
     presentationMode,
     rescheduleCard,
-    summaryOpen,
   ]);
 
   // Alt+H opens the repetition history for the card on screen. A peeked past
@@ -2475,7 +2403,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     });
   };
   useEffect(() => {
-    if (!active || summaryOpen) {
+    if (!active) {
       return;
     }
     const root = reviewRootRef.current;
@@ -2520,13 +2448,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     };
     win.addEventListener("keydown", onKeyDown, true);
     return () => win.removeEventListener("keydown", onKeyDown, true);
-  }, [active, documentEpoch, presentationMode, summaryOpen]);
+  }, [active, documentEpoch, presentationMode]);
 
   // E opens the current note for editing, matching Edit note in the card menu.
   // A rating key configured as E keeps the key on the answer side.
   editNoteShortcutRef.current = () => requestNoteEdit(noteId);
   useEffect(() => {
-    if (!active || summaryOpen) {
+    if (!active) {
       return;
     }
     // A detached Review pane gets its keys from its own window.
@@ -2605,7 +2533,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     ratingKeys,
     rescheduleCard,
     revealed,
-    summaryOpen,
   ]);
 
   // O and T switch the Review presentation (F now opens the flag palette).
@@ -2683,7 +2610,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // fallback when typing, a rating key owns the plain letter, or a menu has
   // focus. Each shortcut toggles its own menu; another dialog blocks all three.
   useEffect(() => {
-    if (!active || summaryOpen || !item) {
+    if (!active || !item) {
       return;
     }
     const root = reviewRootRef.current;
@@ -2895,7 +2822,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     ratingKeys,
     rescheduleCard,
     revealed,
-    summaryOpen,
   ]);
 
   // Clicking anywhere else closes Card properties; the flag palette and the
@@ -2926,7 +2852,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // one. Alt+C is the working chord because Windows/WebView2 consumes
   // Ctrl+Alt+C before the page sees it.
   useEffect(() => {
-    if (!active || summaryOpen || !item || peeking) {
+    if (!active || !item || peeking) {
       return;
     }
     const root = reviewRootRef.current;
@@ -3029,7 +2955,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     peeking,
     presentation,
     presentationMode,
-    summaryOpen,
   ]);
 
   // While Focus or Theater covers the shell, keep Tab inside the Review pane.
@@ -3304,6 +3229,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       } else {
         setState(nextState);
         if (nextState && nextState.session.status !== "active") {
+          setCompletedSession(nextState);
           events.emit("session.ended", {
             sessionId: nextState.session.session_id,
             status: nextState.session.status,
@@ -3352,8 +3278,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       setTimerFrozenMs(null);
       shownAtRef.current = Date.now();
       setTimerEpoch((value) => value + 1);
-      summaryOpenRef.current = false;
-      setSummaryOpen(false);
       events.emit("review.undone", {
         cardId: target.cardId,
         rating: target.rating,
@@ -3396,7 +3320,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       paused ||
       busy ||
       deckOptionsOpen ||
-      summaryOpen ||
       peeking
     ) {
       return;
@@ -3439,7 +3362,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     };
     win.addEventListener("keydown", onKeyDown);
     return () => win.removeEventListener("keydown", onKeyDown);
-  }, [busy, deckOptionsOpen, documentEpoch, item, paused, peeking, ratingKeys, revealed, summaryOpen]);
+  }, [busy, deckOptionsOpen, documentEpoch, item, paused, peeking, ratingKeys, revealed]);
 
   useEffect(() => {
     if (
@@ -3448,7 +3371,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       !revealed ||
       paused ||
       deckOptionsOpen ||
-      summaryOpen ||
       peeking
     ) {
       return;
@@ -3470,7 +3392,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }
     }, seconds * 1000);
     return () => window.clearTimeout(handle);
-  }, [deckOptionsOpen, item, paused, peeking, presetOptions, revealed, summaryOpen]);
+  }, [deckOptionsOpen, item, paused, peeking, presetOptions, revealed]);
 
   async function skip() {
     if (peekIndexRef.current !== null) {
@@ -3530,29 +3452,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       setError(caught instanceof Error ? caught.message : "Could not update the session.");
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function requestAhead() {
-    if (peekIndexRef.current !== null || !state) {
-      return;
-    }
-    pendingAdvanceRef.current = null;
-    setPendingAdvance(null);
-    setAheadBusy(true);
-    setAheadError(null);
-    try {
-      const next = await client.addAhead(state.session.session_id, {
-        horizon_days: aheadHorizon,
-        target_count: aheadTarget === "" ? null : Number(aheadTarget),
-      });
-      setState(next);
-    } catch (caught) {
-      setAheadError(
-        caught instanceof Error ? caught.message : "Could not add ahead cards.",
-      );
-    } finally {
-      setAheadBusy(false);
     }
   }
 
@@ -4516,51 +4415,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     </>
   );
 
-  const aheadSection =
-    state?.session.status === "active" && state.session.allow_ahead ? (
-      <section className={styles.ahead}>
-        <h2>Review ahead</h2>
-        <p className={styles.warning}>
-          Reviewing early changes future intervals. Ahead reviews are real reviews
-          and do not consume the normal daily allowance.
-        </p>
-        <div className={styles.actions}>
-          <label className={styles.inline}>
-            Horizon days
-            <NumberInput
-              min={1}
-              value={aheadHorizon}
-              fallback={1}
-              onChange={(value) => setAheadHorizon(value)}
-            />
-          </label>
-          <label className={styles.inline}>
-            Target (optional)
-            <input
-              type="number"
-              min={0}
-              placeholder="all in horizon"
-              value={aheadTarget}
-              onChange={(event) => setAheadTarget(event.target.value)}
-            />
-          </label>
-          <button
-            className={styles.primary}
-            type="button"
-            onClick={() => void requestAhead()}
-            disabled={aheadBusy}
-          >
-            {aheadBusy ? "Planning…" : "Review ahead"}
-          </button>
-        </div>
-        {aheadError ? (
-          <p className={styles.error} role="alert">
-            {aheadError}
-          </p>
-        ) : null}
-      </section>
-    ) : null;
-
   if (loading) {
     return (
       <ReviewPresentationSurface
@@ -4575,53 +4429,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     );
   }
 
-  const summaryModel = buildReviewSummary({
-    mode,
-    state,
-    stream,
-    deckScope,
-    deckLabel,
-    adHoc,
-  });
-  const summaryEmpty = item
-    ? null
-    : emptySummaryMessage(mode, state, deckScope, adHoc);
-
   if (!item) {
-    const emptyMessage = summaryEmpty ?? "Nothing is due today.";
-    if (summaryOpen) {
-      return (
-        <ReviewPresentationSurface
-          mode={surfacePresentation}
-          preferences={theaterPreferences}
-          rootRef={reviewRootRef}
-          ariaLabel={instance.title}
-          onExit={() => setPresentationMode("normal")}
-        >
-          <header className={styles.header}>
-            <div>
-              <h1>Review</h1>
-            </div>
-            <div className={styles.actions}>
-              {adHoc ? adHocControls : mode === "stream" ? scopeControls : null}
-              {presentationButtons}
-            </div>
-          </header>
-          {error ? (
-            <p className={styles.error} role="alert">
-              {error}
-            </p>
-          ) : null}
-          <ReviewSummary
-            model={summaryModel}
-            workload={workload}
-            workloadLoading={workloadLoading}
-            emptyMessage={emptyMessage}
-            aheadSection={aheadSection}
-          />
-        </ReviewPresentationSurface>
-      );
-    }
+    const completed =
+      completedSession !== null ||
+      reviewCompleted(mode, state, historyTrail.length);
+    const emptyMessage = emptyReviewMessage(mode, state, deckScope, adHoc);
     return (
       <ReviewPresentationSurface
         mode={surfacePresentation}
@@ -4633,7 +4445,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         <header className={styles.header}>
           <div>
             <h1>Review</h1>
-            <p className={styles.muted}>{emptyMessage}</p>
+            {completed ? null : (
+              <p className={styles.muted}>{emptyMessage}</p>
+            )}
           </div>
           <div className={styles.actions}>
             {adHoc ? adHocControls : mode === "stream" ? scopeControls : null}
@@ -4651,14 +4465,25 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           </p>
         ) : null}
         <div className={styles.main}>
-          <article className={styles.card}>
-            <div className={styles.cardBody}>
-              {aheadSection}
-              <div className={styles.emptyBody} data-testid="review-empty">
-                <p className={styles.muted}>{emptyMessage}</p>
+          {completed ? (
+            <ReviewEndScreen
+              mode={completedSession ? "session" : mode}
+              state={completedSession ?? state}
+              adHoc={adHoc}
+              deckScope={deckScope}
+              deckLabel={deckLabel}
+              reviewedInRun={historyTrail.length}
+              onBack={returnToOverview}
+            />
+          ) : (
+            <article className={styles.card}>
+              <div className={styles.cardBody}>
+                <div className={styles.emptyBody} data-testid="review-empty">
+                  <p className={styles.muted}>{emptyMessage}</p>
+                </div>
               </div>
-            </div>
-          </article>
+            </article>
+          )}
         </div>
       </ReviewPresentationSurface>
     );
@@ -4750,21 +4575,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // One action slot for every repetition state. The rating row and the single
   // primary button share the same width and height; the card tools sit beside
   // it. The slot is anchored below the scrolling content, so it never moves.
-  const primaryAction = summaryOpen ? (
-    <button
-      ref={summaryNextRef}
-      className={`${styles.primary} ${styles.actionButton}`}
-      type="button"
-      data-testid="review-summary-next"
-      data-action="true"
-      aria-keyshortcuts="Space Enter"
-      title="Next card (Space or Enter)"
-      disabled={busy}
-      onClick={startFromSummary}
-    >
-      <span>Next card</span>
-    </button>
-  ) : peeking ? (
+  const primaryAction = peeking ? (
     <button
       className={`${styles.primary} ${styles.actionButton}`}
       type="button"
@@ -5128,8 +4939,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const actionBar = (
     <ReviewActionBar
       primary={primaryAction}
-      tools={summaryOpen ? null : peeking ? peekTools : cardTools}
-      withSidebar={statsOpen && !summaryOpen && !peeking}
+      tools={peeking ? peekTools : cardTools}
+      withSidebar={statsOpen && !peeking}
       styleClassName={GRADING_STYLE_CLASS[gradingStyle]}
       gradingStyle={gradingStyle}
     />
@@ -5181,18 +4992,16 @@ export function ReviewPanel({ instance, active }: PanelProps) {
                 <button className={styles.ghost} type="button" onClick={() => void lifecycle("end")} disabled={busy || peeking}>
                   End session
                 </button>
-                {summaryOpen ? null : (
-                  <button className={styles.ghost} type="button" onClick={skip} disabled={busy || peeking}>
-                    Skip
-                  </button>
-                )}
+                <button className={styles.ghost} type="button" onClick={skip} disabled={busy || peeking}>
+                  Skip
+                </button>
               </>
             ) : adHoc ? (
               adHocControls
             ) : (
               scopeControls
             )}
-            {summaryOpen || peeking ? null : statsButton}
+            {peeking ? null : statsButton}
             {presentationButtons}
             <HelpButton
               topic="review"
@@ -5201,31 +5010,29 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             />
           </div>
         </div>
-        {summaryOpen ? null : (
-          <div className={styles.headerMeta}>
-            {mode === "stream" && stream ? (
-              <p className={styles.muted}>
-                {streamCountSegments(stream.counts).map((segment, index) => (
-                  <span key={segment.tone}>
-                    {index > 0 ? (
-                      <span className={styles.countSeparator}> · </span>
-                    ) : null}
-                    <span className={STREAM_COUNT_CLASSES[segment.tone]}>
-                      {segment.value} {segment.label}
-                    </span>
+        <div className={styles.headerMeta}>
+          {mode === "stream" && stream ? (
+            <p className={styles.muted}>
+              {streamCountSegments(stream.counts).map((segment, index) => (
+                <span key={segment.tone}>
+                  {index > 0 ? (
+                    <span className={styles.countSeparator}> · </span>
+                  ) : null}
+                  <span className={STREAM_COUNT_CLASSES[segment.tone]}>
+                    {segment.value} {segment.label}
                   </span>
-                ))}
-              </p>
-            ) : (
-              <p className={styles.muted}>{headerCounts}</p>
-            )}
-            {cramPractice ? (
-              <p className={styles.muted} data-testid="review-cram-practice">
-                Practice only — schedule unchanged.
-              </p>
-            ) : null}
-          </div>
-        )}
+                </span>
+              ))}
+            </p>
+          ) : (
+            <p className={styles.muted}>{headerCounts}</p>
+          )}
+          {cramPractice ? (
+            <p className={styles.muted} data-testid="review-cram-practice">
+              Practice only — schedule unchanged.
+            </p>
+          ) : null}
+        </div>
       </header>
 
       {error ? (
@@ -5240,14 +5047,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       ) : null}
       {reminder ? <p className={styles.warning}>{reminder}</p> : null}
       <div className={styles.content}>
-        {summaryOpen ? (
-          <ReviewSummary
-            model={summaryModel}
-            workload={workload}
-            workloadLoading={workloadLoading}
-            emptyMessage={summaryEmpty}
-          />
-        ) : (
         <>
         {peeking && peekEntry ? (
           <ReviewPeekBanner
@@ -5274,6 +5073,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             ratingLabel={RATING_LABELS[peekEntry.rating] ?? null}
             articleRef={peekArticleRef}
             footer={historyFooter}
+            onDoubleClick={openImageFromDoubleClick}
           />
         ) : (
         <article className={`${styles.card} card ${styles.cardScope}`}>
@@ -5281,6 +5081,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         <div
           className={styles.cardBody}
           onDoubleClick={(event) => {
+            if (openImageFromDoubleClick(event)) {
+              return;
+            }
             if (
               !pronounce.enabled ||
               !(event.ctrlKey || event.metaKey) ||
@@ -5499,7 +5302,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         ) : null}
       </div>
       </>
-      )}
       </div>
       {actionBar}
 
@@ -5745,6 +5547,21 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             );
           }}
           onClose={() => setRescheduleCard(null)}
+        />
+      ) : null}
+
+      {imageViewer !== null ? (
+        <MediaLinkViewer
+          key={`${imageViewer.mediaId}:${imageViewer.naturalWidth}x${imageViewer.naturalHeight}`}
+          variant="image"
+          mediaId={imageViewer.mediaId}
+          label={imageViewer.label}
+          naturalSize={{
+            width: imageViewer.naturalWidth,
+            height: imageViewer.naturalHeight,
+          }}
+          container={imageViewer.container}
+          onClose={() => setImageViewer(null)}
         />
       ) : null}
 

@@ -129,9 +129,7 @@ test("the stream reviews a due card and recalculates on reload", async ({
   await expect(review.getByText("Stream answer")).toBeVisible();
   await review.getByRole("button", { name: /Good/ }).click();
 
-  await expect(review.getByTestId("review-empty")).toContainText(
-    `Nothing is due in ${deckName}.`,
-  );
+  await expect(review.getByTestId("review-complete")).toContainText(deckName);
 
   await page.reload();
   const reloaded = page.getByTestId("review-panel");
@@ -194,9 +192,7 @@ test("a multiple-choice card is served without a session", async ({
   await review.getByRole("button", { name: "Show answer" }).click();
   await expect(review.getByText("Correct", { exact: true })).toBeVisible();
   await review.getByRole("button", { name: /Good/ }).click();
-  await expect(review.getByTestId("review-empty")).toContainText(
-    `Nothing is due in ${deckName}.`,
-  );
+  await expect(review.getByTestId("review-complete")).toContainText(deckName);
 });
 
 test("a paused set is resumed from Session History, not Review", async ({

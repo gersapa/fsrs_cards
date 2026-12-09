@@ -16,7 +16,6 @@ can be added to its section without reorganizing the page. Actions listed as
 
 | Action | Keys |
 |---|---|
-| Start from the summary | Space or Enter |
 | Show answer | Space or Enter |
 | Rate Again / Hard / Good / Easy | The rating keys from **Settings → Study → Review shortcuts** (defaults 1, 2, 3, 4) |
 | Rate Good | Space or Enter on the answer side |
@@ -33,7 +32,7 @@ can be added to its section without reorganizing the page. Actions listed as
 | Older graded card (read-only comparison) | Left arrow, or ‹ in the review card footer |
 | Newer graded card / return to current | Right arrow, or › in the review card footer |
 | Flip a past card | Space or Enter while a past card is showing |
-| Review navigation | Escape: past card → current; answer → question → summary; on a summary inside Focus or Theater, leaves the mode |
+| Review navigation | Escape: past card → current; answer → question; question side or the graded pause → Overview; leaves Focus or Theater first |
 
 Rating keys are single characters and are kept with your profile. Change them
 under **Study → Review shortcuts**; the shortcuts pane shows the configured keys.
@@ -81,9 +80,19 @@ both chords do nothing instead of closing the browser tab or window.
 
 | Action | Keys |
 |---|---|
+| Start or resume repetitions | Ctrl+L (Cmd+L on macOS) from any pane |
 | Study Now | Space or Enter while the Overview pane is active; a focused button or field keeps its own key |
 
-The shortcut starts the same stream or ad-hoc set as the **Study Now** button.
+**Start or resume repetitions** first focuses Review when a card is already on screen,
+then resumes a running set without pausing it. Otherwise it starts the last Overview
+scope: a tag or other query opens a Standard ad-hoc review, and a deck or All decks opens
+the ordinary stream. A paused set is not resumed; use **Session History** for that. An
+empty scope opens Review's **Nothing is due** state rather than a forced review.
+
+Plain Ctrl/Cmd+L belongs to the browser's address bar, so the chord works in the desktop
+window. In a browser, run **Start or resume review** from the command palette instead.
+
+The Study Now shortcut starts the same stream or ad-hoc set as the **Study Now** button.
 Clicking a deck, tag, or All decks row moves focus into the Overview pane.
 
 ## Card actions

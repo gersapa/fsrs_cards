@@ -41,11 +41,10 @@ export async function openActivityPanel(
   page: Page,
   activityLabel: string,
   panelTitle: string,
-  options: { keepSummary?: boolean } = {},
 ): Promise<void> {
   await selectActivity(page, activityLabel);
   await openPanelFromSidebar(page, panelTitle);
-  if (panelTitle === "Review" && !options.keepSummary) {
+  if (panelTitle === "Review") {
     await dismissReviewSummary(page);
   }
 }

@@ -237,6 +237,12 @@ payloads carry IDs; panels fetch through their services.
   editor, a profile dialog, Fast Add, or a floating window. The shell's window
   handler only prevents the browser's Save Page dialog and its tab/window close
   when no editor claims the chord; it never saves or closes on its own.
+- Start/resume chord: Ctrl/Cmd+L from any pane focuses Review when a card is
+  already on screen, resumes an active session, and otherwise starts the last
+  Overview scope (a query as a Standard ad-hoc review, a deck/All decks as the
+  sessionless stream). It never pauses a set and never resumes a paused one. The
+  command palette offers **Start or resume review** because a browser reserves
+  Ctrl/Cmd+L for its address bar; the desktop webview delivers the chord.
 - Central workspace: one panel per group, no tab strip (ADR 0038). Opening any panel
   replaces the active one; same-type panels are focused instead. A slim bar at the top
   right of the workspace splits the active pane vertically (side-by-side) or horizontally
@@ -429,8 +435,8 @@ focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-cli
   (in the closed pane's group, leaving other split groups alone); every focus change
   appends an entry and drops the forward branch. The editor's Close uses the same history
   to return to the previous pane; an editor opened from Review always returns to that
-  Review card, restoring the pane when opening the editor replaced it and skipping the
-  pre-flight summary even when the editor lived in a detached window.
+  Review card, restoring the pane when opening the editor replaced it, even when the
+  editor lived in a detached window.
 - Secondary sidebar: right-side assistant region, closed by default (default width 280px,
   clamped 200–600px). Drag its left separator or focus it and use Arrow/Home/End; the open
   state and width persist in the layout and restore on reload. It hosts the ChatGPT-style

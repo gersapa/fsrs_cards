@@ -1,13 +1,13 @@
 ---
 title: "0207 — Escape after a grade returns to the Review summary"
 summary: "Escape during the graded pause applies the held queue and returns to the summary, including after the last card; the summary itself still ignores Escape."
-status: "Accepted"
+status: "Superseded"
 date: "2026-11-26"
 ---
 
 # 0207 — Escape after a grade returns to the Review summary
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR 0241 (the graded-pause clause).
 - **Date:** 2026-11-26
 - **Related:** ADR 0199 (question-side Escape to the summary), ADR 0189
   (graded-card pause), ADR 0146 (Review summary and layered Escape), ADR 0200

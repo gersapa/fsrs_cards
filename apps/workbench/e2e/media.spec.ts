@@ -22,6 +22,7 @@ import {
   WEBP_1X1,
 } from "./support/media";
 import {
+  createCard,
   createDeck,
   endSession,
   getActiveSession,
@@ -72,6 +73,32 @@ async function createNoteWithMedia(
   });
   expect(created.status()).toBe(201);
   return (await created.json()).note_id as string;
+}
+
+/** Read the queue order the server will serve from the active set. */
+async function orderedFronts(
+  request: APIRequestContext,
+  frontByCard: Record<string, string>,
+): Promise<string[]> {
+  const response = await request.get("/v1/sessions/active");
+  expect(response.ok()).toBeTruthy();
+  const state = (await response.json()) as {
+    items: Array<{ card_id: string; ordinal: number }>;
+  };
+  return [...state.items]
+    .sort((left, right) => left.ordinal - right.ordinal)
+    .map((item) => frontByCard[item.card_id]!)
+    .filter(Boolean);
+}
+
+/** Let the Review history key listener rebind after a card advance. */
+async function settleReviewFrame(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
 }
 
 // A failed assertion must not leave an active session behind for the specs
@@ -878,5 +905,212 @@ test("the media library image preview opens the zoomable viewer", async ({
   await expect(viewer.getByTestId("zoomable-image")).toBeVisible();
   await expect(viewer.getByTestId("zoom-level")).toHaveText("100%");
   await viewer.getByRole("button", { name: "Close linked media" }).click();
+  await expect(viewer).toHaveCount(0);
+});
+
+test("double-clicking an inline review image opens a natural-size viewer", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const mediaId = await uploadThroughApi(
+    request,
+    `inline-${stamp}.png`,
+    "image/png",
+    solidPng(640, 480, [40, 90, 160]),
+  );
+  const deckId = await createDeck(request, `Inline image deck ${stamp}`);
+  await createCard(
+    request,
+    deckId,
+    `Inline image card ${stamp}\n\n![diagram](media:${mediaId})`,
+    "Answer",
+  );
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  const inline = review.locator(
+    `[data-card-side="front"] img[data-media-kind="image"][data-media-id="${mediaId}"]`,
+  );
+  await expect(inline).toBeVisible();
+  await expect
+    .poll(async () =>
+      inline.evaluate((image) => (image as HTMLImageElement).naturalWidth),
+    )
+    .toBe(640);
+  await inline.dblclick();
+
+  const viewer = page.getByTestId("media-image-viewer");
+  await expect(viewer).toBeVisible();
+  await expect(viewer.getByTestId("zoom-level")).toHaveText("100%");
+  const stage = viewer.getByTestId("zoomable-image-stage");
+  await expect(stage).toBeVisible();
+  const stageBox = await stage.boundingBox();
+  expect(stageBox?.width ?? 0).toBeGreaterThanOrEqual(639);
+  expect(stageBox?.width ?? 0).toBeLessThanOrEqual(641);
+  expect(stageBox?.height ?? 0).toBeGreaterThanOrEqual(479);
+  expect(stageBox?.height ?? 0).toBeLessThanOrEqual(481);
+  const box = await viewer.boundingBox();
+  expect(box?.width ?? 0).toBeGreaterThanOrEqual(657);
+  expect(box?.width ?? 0).toBeLessThanOrEqual(659);
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(532);
+  expect(box?.height ?? 0).toBeLessThanOrEqual(534);
+
+  // The viewer is owned by the panel, not the front subtree.
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await expect(viewer).toBeVisible();
+  await expect(inline).toHaveCount(0);
+
+  const zoomable = viewer.getByTestId("zoomable-image");
+  await zoomable.click();
+  await page.keyboard.down("Control");
+  await page.keyboard.press("=");
+  await page.keyboard.up("Control");
+  await expect
+    .poll(async () => Number(await zoomable.getAttribute("data-zoom")))
+    .toBeGreaterThan(1);
+  await page.keyboard.down("Control");
+  await page.keyboard.press("0");
+  await page.keyboard.up("Control");
+  await expect
+    .poll(async () => Number(await zoomable.getAttribute("data-zoom")))
+    .toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+});
+
+test("an oversized inline review image opens capped", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const mediaId = await uploadThroughApi(
+    request,
+    `inline-large-${stamp}.png`,
+    "image/png",
+    solidPng(2400, 1600, [30, 80, 140]),
+  );
+  const deckId = await createDeck(request, `Inline large deck ${stamp}`);
+  await createCard(
+    request,
+    deckId,
+    `Large inline card ${stamp}\n\n![large](media:${mediaId})`,
+    "Answer",
+  );
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  const inline = review.locator(
+    `[data-card-side="front"] img[data-media-kind="image"][data-media-id="${mediaId}"]`,
+  );
+  await expect(inline).toBeVisible();
+  await expect
+    .poll(async () =>
+      inline.evaluate((image) => (image as HTMLImageElement).naturalWidth),
+    )
+    .toBe(2400);
+  await inline.dblclick();
+
+  const viewer = page.getByTestId("media-image-viewer");
+  await expect(viewer).toBeVisible();
+  await expect(viewer.getByTestId("zoom-level")).toHaveText("100%");
+  const viewport = await page.evaluate(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight,
+  }));
+  const expectedWidth = Math.min(viewport.width * 0.9, viewport.width - 16);
+  const expectedHeight = Math.min(viewport.height * 0.9, viewport.height - 16);
+  const box = await viewer.boundingBox();
+  expect(Math.abs((box?.width ?? 0) - expectedWidth)).toBeLessThanOrEqual(1);
+  expect(Math.abs((box?.height ?? 0) - expectedHeight)).toBeLessThanOrEqual(1);
+  const stageBox = await viewer
+    .getByTestId("zoomable-image-stage")
+    .boundingBox();
+  expect(stageBox?.width ?? 0).toBeLessThan(2400);
+  expect(stageBox?.height ?? 0).toBeLessThan(1600);
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+});
+
+test("a past-card inline image opens at the floor and survives a side flip", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const mediaId = await uploadThroughApi(
+    request,
+    `inline-peek-${stamp}.png`,
+    "image/png",
+    solidPng(120, 80, [60, 120, 180]),
+  );
+  const deckId = await createDeck(request, `Inline peek deck ${stamp}`);
+  const frontA = `Peek A ${stamp}`;
+  const frontB = `Peek B ${stamp}`;
+  const cardA = await createCard(
+    request,
+    deckId,
+    frontA,
+    `Back A\n\n![small](media:${mediaId})`,
+  );
+  const cardB = await createCard(
+    request,
+    deckId,
+    frontB,
+    `Back B\n\n![small](media:${mediaId})`,
+  );
+  await startSession(request, deckId);
+  const [first, second] = await orderedFronts(request, {
+    [cardA]: frontA,
+    [cardB]: frontB,
+  });
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(first!)).toBeVisible();
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("button", { name: /Good/ }).click();
+
+  const next = review.getByTestId("review-next");
+  await Promise.race([
+    review.getByText(second!).waitFor({ state: "visible" }),
+    next.waitFor({ state: "visible" }),
+  ]);
+  if (await next.isVisible()) {
+    await next.click();
+  }
+  await expect(review.getByText(second!)).toBeVisible();
+  await settleReviewFrame(page);
+  await page.keyboard.press("ArrowLeft");
+
+  await expect(review.getByTestId("review-peek")).toBeVisible();
+  const peekCard = review.getByTestId("review-peek-card");
+  const inline = peekCard.locator(`img[data-media-id="${mediaId}"]`);
+  await expect(inline).toBeVisible();
+  await expect
+    .poll(async () =>
+      inline.evaluate((image) => (image as HTMLImageElement).naturalWidth),
+    )
+    .toBe(120);
+  await inline.dblclick();
+
+  const viewer = page.getByTestId("media-image-viewer");
+  await expect(viewer).toBeVisible();
+  const box = await viewer.boundingBox();
+  expect(Math.abs((box?.width ?? 0) - 320)).toBeLessThanOrEqual(1);
+  expect(Math.abs((box?.height ?? 0) - 240)).toBeLessThanOrEqual(1);
+  const stageBox = await viewer
+    .getByTestId("zoomable-image-stage")
+    .boundingBox();
+  expect(Math.abs((stageBox?.width ?? 0) - 120)).toBeLessThanOrEqual(1);
+  expect(Math.abs((stageBox?.height ?? 0) - 80)).toBeLessThanOrEqual(1);
+
+  await review.getByTestId("review-peek-side-front").click();
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(viewer).toHaveCount(0);
 });

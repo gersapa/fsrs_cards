@@ -1,4 +1,4 @@
-import type { AuthUser } from "@fsrs-cards/api-client";
+import type { AuthUser, SessionStateOut } from "@fsrs-cards/api-client";
 import {
   DockviewReact,
   type DockviewApi,
@@ -45,6 +45,7 @@ import { PANEL_REGISTRY, createPanelInstance } from "./panelRegistry";
 import { ensureReferenceData } from "./referenceData";
 import {
   getOverviewDeck,
+  getOverviewScope,
   setOverviewScope,
 } from "./overviewScope";
 import {
@@ -66,8 +67,14 @@ import {
   resolveCloseShortcut,
   resolveSaveShortcut,
 } from "./saveShortcut";
+import { isReviewLive } from "./reviewSurface";
+import { overviewDeckLabel, reviewStartTarget } from "./reviewStart";
+import { isStartReviewShortcutEvent } from "./startReviewShortcut";
+import {
+  clearPendingAdHocReview,
+  startAdHocReview,
+} from "./adHocReview";
 import { getReviewCardDeck } from "./reviewCardScope";
-import { requestReviewResume } from "./reviewResume";
 import {
   clearReviewTrail,
   resetReviewTrails,
@@ -258,6 +265,9 @@ export function Workbench({
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSelectedDeckRef = useRef<string | null>(null);
   const fastAddOpenRef = useRef(false);
+  // The window key listener is registered before the review callbacks exist;
+  // the ref forwards Ctrl/Cmd+L to the latest start-or-resume implementation.
+  const startReviewRef = useRef<() => void>(() => {});
   /**
    * The Review pane the Notes editor was opened from, when `note.editRequested`
    * arrived while Review was active. Closing the editor by any path returns
@@ -566,6 +576,20 @@ export function Workbench({
         }
         event.preventDefault();
         setPaletteOpen((open) => !open);
+        return;
+      }
+      if (isStartReviewShortcutEvent(event)) {
+        // Refuse over Fast Add and every modal, including the palette: the
+        // palette's "Start or resume review" command is the browser fallback.
+        if (
+          event.defaultPrevented ||
+          fastAddOpenRef.current ||
+          document.querySelector('[role="dialog"][aria-modal="true"]')
+        ) {
+          return;
+        }
+        event.preventDefault();
+        startReviewRef.current();
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -757,9 +781,6 @@ export function Workbench({
       editorReturnRef.current = null;
       const originView = api.getPanel(origin.id);
       if (originView) {
-        if (!originView.api.isActive) {
-          requestReviewResume(origin.id);
-        }
         if (originView.api.location.type === "popout") {
           try {
             originView.api.location.getWindow().focus();
@@ -772,7 +793,6 @@ export function Workbench({
       } else if (notesView.api.location.type === "popout") {
         // A detached editor window cannot host the return pane: dock Review in
         // the grid, as a panel opened while a popout was active would.
-        requestReviewResume(origin.id);
         const gridGroup = api.groups.find(
           (group) => group.api.location.type === "grid",
         );
@@ -793,7 +813,6 @@ export function Workbench({
       } else {
         // Fill the closed editor's group so a split layout keeps every other
         // group untouched.
-        requestReviewResume(origin.id);
         api.addPanel({
           id: origin.id,
           component: origin.type,
@@ -1238,6 +1257,60 @@ export function Workbench({
     [requestReview],
   );
 
+  // Ctrl/Cmd+L: resume the repetition already on screen, then a running set,
+  // and only then start the last Overview scope. Paused sets stay in Session
+  // History; this path never pauses a set.
+  const startOrResumeReview = useCallback(async () => {
+    if (
+      panelsRef.current.some((panel) => panel.type === "review") &&
+      isReviewLive()
+    ) {
+      requestReview();
+      return;
+    }
+    let active: SessionStateOut | null = null;
+    try {
+      active = await services.client.getActiveSession();
+    } catch {
+      active = null;
+    }
+    if (active !== null) {
+      // load() prefers the active set; reload a mounted empty/finished pane.
+      clearPendingAdHocReview();
+      services.events.emit("review.queueChanged", {});
+      requestReview();
+      return;
+    }
+    // A queue can appear while the active-session read is in flight.
+    if (isReviewLive()) {
+      requestReview();
+      return;
+    }
+    const overview = getOverviewScope();
+    const deckLabel = await overviewDeckLabel(services.client, overview.deckId);
+    // Resolving the label can await a deck read; a queue may have appeared.
+    if (isReviewLive()) {
+      requestReview();
+      return;
+    }
+    const target = reviewStartTarget(overview, deckLabel);
+    if (target.kind === "adHoc") {
+      startAdHocReview(target.request, (request) =>
+        services.events.emit("review.adHocRequested", request),
+      );
+    } else {
+      // The event both sets the module scope (for a panel that must mount) and
+      // tells a mounted panel to clear the completion/ad-hoc state and reload.
+      services.events.emit("review.scopeRequested", target.scope);
+    }
+  }, [requestReview, services.client, services.events]);
+
+  useEffect(() => {
+    startReviewRef.current = () => {
+      void startOrResumeReview();
+    };
+  }, [startOrResumeReview]);
+
   useEffect(() => {
     return services.events.on("review.requested", () => {
       resetReviewScope();
@@ -1495,8 +1568,16 @@ export function Workbench({
       deckId: string | null;
       query: string;
       label: string | null;
+      remember?: boolean;
     }) => {
-      setOverviewScope(payload);
+      setOverviewScope(
+        {
+          deckId: payload.deckId,
+          query: payload.query,
+          label: payload.label,
+        },
+        { rememberPrevious: payload.remember === true },
+      );
       const existing = panelsRef.current.find(
         (panel) => panel.type === "overview",
       );
@@ -1512,6 +1593,10 @@ export function Workbench({
   useEffect(() => {
     return services.events.on("overview.scopeRequested", requestOverviewScope);
   }, [requestOverviewScope, services.events]);
+
+  useEffect(() => {
+    return services.events.on("review.focusRequested", requestReview);
+  }, [requestReview, services.events]);
 
   const requestBrowseSearch = useCallback(
     (intent: BrowseSearchIntent) => {
@@ -1965,6 +2050,14 @@ export function Workbench({
         run: () => openPanelOfType("review"),
       },
       {
+        id: "review.start",
+        label: "Start or resume review",
+        group: "Review",
+        run: () => {
+          void startOrResumeReview();
+        },
+      },
+      {
         id: "panel.add.history",
         label: "Open Session History panel",
         group: "Panels",
@@ -2193,6 +2286,7 @@ export function Workbench({
       setSecondarySidebarOpen,
       setSidebarOpen,
       splitPanel,
+      startOrResumeReview,
       user,
       onSignOut,
     ],

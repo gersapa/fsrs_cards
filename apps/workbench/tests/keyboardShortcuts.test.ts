@@ -8,7 +8,6 @@ describe("keyboard shortcuts model", () => {
   it("lists the active review bindings with the configured rating keys", () => {
     const review = sections.find((section) => section.id === "review")!;
     expect(review.entries.map((entry) => entry.action)).toEqual([
-      "Start from the summary",
       "Show answer",
       "Rate Again",
       "Rate Hard",
@@ -32,10 +31,6 @@ describe("keyboard shortcuts model", () => {
       review.entries.find((entry) => entry.action === "Copy card contents")
         ?.keys,
     ).toBe("Alt+C");
-    expect(
-      review.entries.find((entry) => entry.action === "Start from the summary")
-        ?.keys,
-    ).toBe("Space / Enter");
     expect(review.entries.find((entry) => entry.action === "Focus mode")?.keys).toBe(
       "O",
     );
@@ -52,6 +47,15 @@ describe("keyboard shortcuts model", () => {
       "a",
     );
     expect(review.entries.every((entry) => entry.keys !== null)).toBe(true);
+  });
+
+  it("lists the global start-or-resume shortcut", () => {
+    const overview = sections.find((section) => section.id === "overview")!;
+    expect(overview.entries.map((entry) => entry.action)).toEqual([
+      "Start or resume repetitions",
+      "Study Now",
+    ]);
+    expect(overview.entries[0]?.keys).toBe("Ctrl+L / Cmd+L");
   });
 
   it("groups the menu actions as titled placeholder sections", () => {

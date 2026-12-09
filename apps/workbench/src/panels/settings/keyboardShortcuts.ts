@@ -37,7 +37,6 @@ export function buildKeyboardShortcuts(
       description:
         "Bindings that work on the Review card. Rating keys are edited under Study → Review shortcuts.",
       entries: [
-        { action: "Start from the summary", keys: "Space / Enter" },
         { action: "Show answer", keys: "Space / Enter" },
         { action: "Rate Again", keys: ratingKeys[1] },
         { action: "Rate Hard", keys: ratingKeys[2] },
@@ -74,7 +73,7 @@ export function buildKeyboardShortcuts(
         {
           action: "Review navigation",
           keys: "Escape",
-          note: "past card → current; answer → question → summary; leaves Focus/Theater from the summary",
+          note: "past card → current; answer → question; question side or graded pause → Overview; leaves Focus/Theater first",
         },
       ],
     },
@@ -119,8 +118,13 @@ export function buildKeyboardShortcuts(
     {
       id: "overview",
       title: "Overview",
-      description: "Keys that work while the Overview pane is active.",
+      description: "Keys for study and while the Overview pane is active.",
       entries: [
+        {
+          action: "Start or resume repetitions",
+          keys: "Ctrl+L / Cmd+L",
+          note: "from any pane; resumes the running set or starts the last Overview scope (desktop window; browsers reserve this chord)",
+        },
         {
           action: "Study Now",
           keys: "Space / Enter",

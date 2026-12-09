@@ -970,6 +970,19 @@ test("an Image Occlusion card renders its image in Review", async ({
   const { media_id: mediaId } = (await uploaded.json()) as {
     media_id: string;
   };
+  const headerUpload = await request.post(`/v1/media`, {
+    multipart: {
+      file: {
+        name: "io-header.png",
+        mimeType: "image/png",
+        buffer: TALL_PNG,
+      },
+    },
+  });
+  expect(headerUpload.ok()).toBeTruthy();
+  const { media_id: headerMediaId } = (await headerUpload.json()) as {
+    media_id: string;
+  };
   const occlusion = JSON.stringify({
     version: 1,
     mode: "hide_all_guess_one",
@@ -996,6 +1009,7 @@ test("an Image Occlusion card renders its image in Review", async ({
       fields: {
         occlusion,
         image: `![io](media:${mediaId})`,
+        header: `![header](media:${headerMediaId})`,
       },
     },
   });
@@ -1007,7 +1021,7 @@ test("an Image Occlusion card renders its image in Review", async ({
   await expect(review).toBeVisible();
   const card = review.getByTestId("occlusion-card").first();
   await expect(card).toBeVisible();
-  const image = card.locator("img[data-media-id]");
+  const image = card.locator("img[data-media-id]:not([data-media-kind])");
   await expect(image).toBeVisible();
   const imageBox = await image.boundingBox();
   expect(imageBox?.width ?? 0).toBeGreaterThan(0);
@@ -1021,6 +1035,19 @@ test("an Image Occlusion card renders its image in Review", async ({
     });
   expect(maskBox.w).toBeGreaterThan(0);
   expect(maskBox.h).toBeGreaterThan(0);
+
+  // A header image is ordinary Markdown content and opens; the raw occlusion
+  // image must never open, or a learner could bypass the masks.
+  const headerImage = card.locator('img[data-media-kind="image"]');
+  await expect(headerImage).toBeVisible();
+  await headerImage.dblclick();
+  const viewer = page.getByTestId("media-image-viewer");
+  await expect(viewer).toBeVisible();
+  await viewer.getByRole("button", { name: "Close image viewer" }).click();
+  await expect(viewer).toHaveCount(0);
+
+  await image.dblclick();
+  await expect(viewer).toHaveCount(0);
 });
 
 test("an Image Occlusion note shows its image in the Browser editor", async ({

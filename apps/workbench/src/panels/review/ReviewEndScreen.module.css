@@ -40,7 +40,7 @@
   overflow-wrap: anywhere;
 }
 
-.origin {
+.scope {
   margin: 0;
   font-size: 12px;
   color: var(--text-muted);
@@ -75,39 +75,26 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
 }
 
-.toneDue {
-  color: var(--state-due);
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
 }
 
-.toneLearning {
-  color: var(--state-learning);
+.primary {
+  padding: 8px 16px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text-on-accent);
+  cursor: pointer;
+  background: var(--accent);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
 }
 
-.toneReview {
-  color: var(--state-review);
+.primary:hover {
+  filter: brightness(1.08);
 }
-
-.toneNew {
-  color: var(--state-new);
-}
-
-.note {
-  margin: 10px 0 0;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.empty {
-  padding: 12px;
-  margin: 12px 0 0;
-  font-size: 13px;
-  color: var(--text-secondary);
-  text-align: center;
-  background: var(--surface-2);
-  border-radius: var(--radius-sm);
-}
-
