@@ -9,24 +9,22 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
 
+- **2026-12-08 — Review back-image sizing and surface-sized viewer (ADR 0246).**
+  Back-side SVGs fill the answer column up to the measured card height, back-side images
+  gain the hover cue and single click, and the viewer matches the Standard/Focus/Theater
+  surface and re-fits on a mode change; raster, occlusion, remote, linked, and inline
+  behavior is unchanged. Frontend-only. Record:
+  [2026-12-08-review-image-sizing-surface-viewer](slices/2026-12-08-review-image-sizing-surface-viewer.md).
+
 - **2026-12-08 — Inline image zoom in Review (ADR 0245).** Double-clicking an inline
-  library image in the live card or history peek opens the existing floating zoom viewer
-  at the image's natural CSS size plus window chrome, capped at 90% of the app window and
-  floored at 320×240 with no remembered geometry. Fit-on-open and the existing
-  Ctrl/Cmd+wheel, keyboard, toolbar, pinch, and drag gestures are unchanged; the viewer
-  survives answer reveal and peek side flips and closes when the card or peek entry
-  changes. Raw image-occlusion images are excluded to keep masks authoritative; remote
-  HTTPS images, video, audio, and the editor/Browse/Quick Search previews are unchanged.
-  Frontend-only: no schema or API change. Record:
+  library image opens the floating viewer at natural size, capped at 90% of the app window
+  and floored at 320×240; raw image-occlusion images stay excluded. Frontend-only. Record:
   [2026-12-08-review-inline-image-zoom](slices/2026-12-08-review-inline-image-zoom.md).
 
-- **2026-12-08 — Auto Advance reminder polish (DO-9).** Show Reminder is now described
-  as the working contract: it displays a reminder and waits instead of revealing the
-  answer or rating the card, and a multiple-choice recognition card never reveals itself
-  on a timer. The question and answer decisions moved into
-  `panels/review/autoAdvance.ts` and gained unit tests; the Options note no longer calls
-  the behavior a limitation. Frontend-only: no schema or API change. Record:
-  [2026-12-08-auto-advance-reminder](slices/2026-12-08-auto-advance-reminder.md).
+- **2026-12-08 — Auto Advance reminder polish (DO-9).** Show Reminder displays a reminder
+  and waits instead of revealing or rating; a multiple-choice recognition card never
+  reveals on a timer. The decisions moved to `panels/review/autoAdvance.ts` with tests.
+  Frontend-only. Record: [2026-12-08-auto-advance-reminder](slices/2026-12-08-auto-advance-reminder.md).
 
 - **2026-12-08 — Ctrl/Cmd+L starts or resumes repetitions (ADR 0244).** A global chord
   focuses a card already on screen, resumes an active session without pausing it, and

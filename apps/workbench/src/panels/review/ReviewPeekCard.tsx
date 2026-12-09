@@ -1,6 +1,7 @@
 import {
   useCallback,
   useMemo,
+  useState,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type Ref,
@@ -24,6 +25,7 @@ import {
   type ReviewHistoryEntry,
 } from "./reviewPeekHistory";
 import { selectionModeFor } from "./reviewStream";
+import { useCardBodyHeightVar } from "./useCardBodyHeightVar";
 import styles from "./ReviewPanel.module.css";
 
 export interface ReviewPeekCardProps {
@@ -39,6 +41,8 @@ export interface ReviewPeekCardProps {
   footer?: ReactNode;
   /** Double-click delegation for opening an inline library image. */
   onDoubleClick?: (event: ReactMouseEvent<HTMLElement>) => void;
+  /** Single-click delegation for a back-side zoomable image. */
+  onClick?: (event: ReactMouseEvent<HTMLElement>) => void;
 }
 
 /**
@@ -58,7 +62,12 @@ export function ReviewPeekCard({
   articleRef,
   footer,
   onDoubleClick,
+  onClick,
 }: ReviewPeekCardProps) {
+  const [cardBodyElement, setCardBodyElement] = useState<HTMLElement | null>(
+    null,
+  );
+  useCardBodyHeightVar(cardBodyElement);
   const content = entry.card.content;
   const isMultipleChoice = content.kind === "multiple_choice";
   const occlusion = occlusionViewFromContent(content.occlusion);
@@ -124,12 +133,13 @@ export function ReviewPeekCard({
       data-card-side={side}
       tabIndex={-1}
       onDoubleClick={onDoubleClick}
+      onClick={onClick}
       aria-label={`Past card ${position} of ${total}${
         ratingLabel ? `, rated ${ratingLabel}` : ""
       }, ${side} side, past card`}
     >
       <style>{cardCss}</style>
-      <div className={styles.cardBody}>
+      <div className={styles.cardBody} ref={setCardBodyElement}>
         <div className={styles.cardTop}>
           <p className={styles.kicker}>
             {content.note_type_name} · {content.template_name}
@@ -158,6 +168,7 @@ export function ReviewPeekCard({
                 selectedKeys={[...entry.selectedOptionIds]}
                 correctAnswers={correctAnswers}
                 className={styles.templateBack}
+                zoomableImages
               />
             </div>
           ) : (
@@ -214,11 +225,12 @@ export function ReviewPeekCard({
                 typedValues={entry.typedInputs}
                 revealed
                 typedCorrect={inlineTypedCorrect}
+                zoomableImages
               />
             </div>
           ) : (
             <div className={styles.answer} data-card-side="back">
-              <CardMarkdown content={content.answer} />
+              <CardMarkdown content={content.answer} zoomableImages />
             </div>
           )
         ) : null}

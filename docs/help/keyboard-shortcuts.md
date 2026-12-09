@@ -26,8 +26,8 @@ can be added to its section without reorganizing the page. Actions listed as
 | Open the flag palette | F (Alt+F while typing, or when a rating key set to F wins) |
 | Open Card properties | P (Alt+P while typing, or when a rating key set to P wins) |
 | Open Card actions | M (Alt+M while typing, or when a rating key set to M wins) |
-| Focus mode | O |
-| Theater mode | T |
+| Focus mode | O (also while the inline image viewer is open) |
+| Theater mode | T (also while the inline image viewer is open) |
 | Review history for the card on screen | Alt+H (also in Browse, Quick Search, and the note editor) |
 | Older graded card (read-only comparison) | Left arrow, or ‹ in the review card footer |
 | Newer graded card / return to current | Right arrow, or › in the review card footer |

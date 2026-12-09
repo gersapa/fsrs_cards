@@ -1,7 +1,21 @@
-import type { KeyboardEvent, MouseEvent } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 
 import styles from "./MediaEmbed.module.css";
 import { useMediaAsset } from "./useMediaAsset";
+
+/**
+ * True while rendering inside a link. Media inside a link already opens the
+ * link's own viewer, so it must not also become an inline zoom target.
+ */
+export const MediaEmbedLinkContext = createContext(false);
 
 export interface MediaEmbedProps {
   mediaId: string;
@@ -10,6 +24,8 @@ export interface MediaEmbedProps {
   className?: string;
   fallbackClassName?: string;
   loading?: "eager" | "lazy";
+  /** Wrap the image with the Review zoom frame, cursor, and hover badge. */
+  zoomable?: boolean;
   onLoad?: (image: HTMLImageElement) => void;
   onError?: () => void;
 }
@@ -26,10 +42,17 @@ export function MediaEmbed({
   className,
   fallbackClassName,
   loading = "lazy",
+  zoomable = false,
   onLoad,
   onError,
 }: MediaEmbedProps) {
-  const { url, kind, state } = useMediaAsset(mediaId);
+  const { url, kind, mimeType, state } = useMediaAsset(mediaId);
+  const insideLink = useContext(MediaEmbedLinkContext);
+  const [aspectRatio, setAspectRatio] = useState<number | null>(null);
+
+  useEffect(() => {
+    setAspectRatio(null);
+  }, [url]);
 
   if (url === null) {
     const label = alt || (kind === "video" ? "video" : kind === "audio" ? "audio" : "media");
@@ -92,7 +115,7 @@ export function MediaEmbed({
     );
   }
 
-  return (
+  const image = (
     <img
       src={url}
       alt={alt ?? ""}
@@ -103,9 +126,56 @@ export function MediaEmbed({
       className={[styles.image, className].filter(Boolean).join(" ")}
       data-media-id={mediaId}
       data-media-kind="image"
+      data-media-mime={mimeType ?? undefined}
       draggable={false}
-      onLoad={(event) => onLoad?.(event.currentTarget)}
+      onLoad={(event) => {
+        const loaded = event.currentTarget;
+        if (loaded.naturalWidth > 0 && loaded.naturalHeight > 0) {
+          setAspectRatio(loaded.naturalWidth / loaded.naturalHeight);
+        }
+        onLoad?.(loaded);
+      }}
       onError={onError}
     />
+  );
+
+  if (!zoomable || insideLink) {
+    return image;
+  }
+
+  const frameStyle =
+    aspectRatio === null
+      ? undefined
+      : ({ "--media-aspect-ratio": String(aspectRatio) } as CSSProperties);
+
+  return (
+    <span
+      className={styles.zoomable}
+      data-zoomable="true"
+      data-media-mime={mimeType ?? undefined}
+      data-aspect-ready={aspectRatio === null ? undefined : "true"}
+      style={frameStyle}
+    >
+      {image}
+      <span
+        className={styles.zoomBadge}
+        data-testid="media-zoom-badge"
+        aria-hidden="true"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="14"
+          height="14"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="10.5" cy="10.5" r="6.5" />
+          <path d="m15.5 15.5 5 5" />
+        </svg>
+      </span>
+    </span>
   );
 }

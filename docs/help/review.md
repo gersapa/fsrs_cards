@@ -63,11 +63,14 @@ first card; the Overview shows the set's counts, workload, and current session.
 - **Multiple Choice** cards show the options; choose them and select **Show
   answer**.
 - **Image Occlusion** cards show the masked image with the active masks hidden.
-- **Inline images:** double-click a library image in the card, or in a past card's history
-  peek, to open it in a floating viewer at its natural size, up to 90% of the app window.
-  Ctrl/Cmd+wheel, Ctrl/Cmd +/−, and the toolbar zoom; drag to pan when zoomed; Escape
-  closes the viewer. Revealing the answer or flipping a past card's side keeps it open.
-  Raw image-occlusion images and remote HTTPS images do not open.
+- **Inline images:** on the revealed back, a library SVG fills the answer column up to the
+  visible card height; raster images keep their normal size. A back-side image shows a
+  zoom-in cursor and a small magnifier badge on hover; click it (or double-click any inline
+  image) to open the floating viewer. The viewer matches the current Review window in
+  Standard, Focus, and Theater and re-fits when you switch modes with O/T. Ctrl/Cmd+wheel,
+  Ctrl/Cmd +/−, and the toolbar zoom; drag to pan when zoomed; Escape closes the viewer.
+  Raw image-occlusion images, remote HTTPS images, images inside a media link, video, and
+  audio do not open.
 - A field named like a **User Note** or **AI Note** renders as a labelled, tinted block
   on the card face: amber **User note**, violet **AI note**. The block appears only when
   the field has content. Note text is set slightly smaller than the front and back,

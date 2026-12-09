@@ -33,6 +33,8 @@ export interface ImageDescriptor {
   naturalWidth: number;
   naturalHeight: number;
   insideLink: boolean;
+  insideBackSide: boolean;
+  zoomable: boolean;
 }
 
 export interface ImageViewerOpenRequest {
@@ -67,9 +69,10 @@ export function imageViewerRequestFromDescriptor(
 }
 
 /**
- * Preferred outer window size for an image at natural CSS pixels. The
- * `FloatingWindow` owns the 320x240 floor and the 90% viewport cap; this
- * helper only turns the image's intrinsic size into a preferred box.
+ * Preferred outer size for an image at natural CSS pixels. Used only when the
+ * Review surface cannot be measured; the `FloatingWindow` owns the 320x240
+ * floor and the 90% viewport cap. This helper only turns the image's intrinsic
+ * size into a preferred box.
  */
 export function naturalImageViewerWindowSize(
   naturalWidth: number,
@@ -93,20 +96,64 @@ export function naturalImageViewerWindowSize(
 }
 
 /**
- * Resolve a double-click target inside one Review surface to a library image.
+ * The Review surface box for the floating image viewer. The viewer matches the
+ * current Standard/Focus/Theater surface exactly, so the outer window uses the
+ * measured rectangle without the default viewport inset; only the 320x240 floor
+ * still applies.
+ */
+export function reviewSurfaceImageViewerSize(
+  size: { width: number; height: number } | null | undefined,
+): ImageViewerWindowSize | null {
+  if (
+    size == null ||
+    !Number.isFinite(size.width) ||
+    !Number.isFinite(size.height) ||
+    size.width <= 0 ||
+    size.height <= 0
+  ) {
+    return null;
+  }
+  return {
+    width: Math.max(IMAGE_VIEWER_MIN_WIDTH, Math.round(size.width)),
+    height: Math.max(IMAGE_VIEWER_MIN_HEIGHT, Math.round(size.height)),
+  };
+}
+
+export interface LibraryImageOpenOptions {
+  /** Only the revealed back side is an inline zoom target. */
+  requireBackSide?: boolean;
+  /** Only images wrapped by the Review zoom frame (they show the badge). */
+  requireZoomable?: boolean;
+}
+
+/**
+ * Resolve a click target inside one Review surface to a library image.
  * The image must be a descendant of `container`, carry the `MediaEmbed`
  * attributes, and not sit inside a link (the link opens its own viewer on the
- * first click).
+ * first click). Callers can require the back side and the zoom frame so a
+ * single click only opens where the hover affordance is shown.
  */
 export function libraryImageOpenRequest(
   target: Element,
   container: Element,
+  options: LibraryImageOpenOptions = {},
 ): ImageViewerOpenRequest | null {
   if (!container.contains(target)) {
     return null;
   }
-  const image = target.closest<HTMLImageElement>(LIBRARY_IMAGE_SELECTOR);
+  const frame = target.closest<HTMLElement>('[data-zoomable="true"]');
+  const image =
+    frame?.querySelector<HTMLImageElement>(LIBRARY_IMAGE_SELECTOR) ??
+    target.closest<HTMLImageElement>(LIBRARY_IMAGE_SELECTOR);
   if (image === null) {
+    return null;
+  }
+  const insideBackSide = image.closest('[data-card-side="back"]') !== null;
+  if (options.requireBackSide === true && !insideBackSide) {
+    return null;
+  }
+  const zoomable = image.closest('[data-zoomable="true"]') !== null;
+  if (options.requireZoomable === true && !zoomable) {
     return null;
   }
   return imageViewerRequestFromDescriptor({
@@ -117,5 +164,7 @@ export function libraryImageOpenRequest(
     naturalWidth: image.naturalWidth,
     naturalHeight: image.naturalHeight,
     insideLink: image.closest("a") !== null,
+    insideBackSide,
+    zoomable,
   });
 }

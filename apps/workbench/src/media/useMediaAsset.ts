@@ -9,6 +9,8 @@ export interface MediaAsset {
   url: string | null;
   /** Known from the response type, or from the upload's canonical MIME. */
   kind: MediaKind | null;
+  /** Normalized MIME essence (for example `image/svg+xml`), when known. */
+  mimeType: string | null;
   state: MediaAssetState;
 }
 
@@ -24,6 +26,9 @@ export function useMediaAsset(mediaId: string): MediaAsset {
   const [kind, setKind] = useState<MediaKind | null>(
     () => media?.peekKind(mediaId) ?? null,
   );
+  const [mimeType, setMimeType] = useState<string | null>(
+    () => media?.peekMime(mediaId) ?? null,
+  );
   const [state, setState] = useState<MediaAssetState>(
     url === null ? "loading" : "ready",
   );
@@ -32,6 +37,7 @@ export function useMediaAsset(mediaId: string): MediaAsset {
     const initial = media?.peek(mediaId) ?? null;
     setUrl(initial);
     setKind(media?.peekKind(mediaId) ?? null);
+    setMimeType(media?.peekMime(mediaId) ?? null);
     setState(initial === null ? "loading" : "ready");
     if (media === null) {
       setState("missing");
@@ -50,6 +56,7 @@ export function useMediaAsset(mediaId: string): MediaAsset {
         acquired = true;
         setUrl(resolved);
         setKind(media.peekKind(mediaId));
+        setMimeType(media.peekMime(mediaId));
         setState("ready");
       })
       .catch(() => {
@@ -66,5 +73,5 @@ export function useMediaAsset(mediaId: string): MediaAsset {
     };
   }, [media, mediaId]);
 
-  return { url, kind, state };
+  return { url, kind, mimeType, state };
 }

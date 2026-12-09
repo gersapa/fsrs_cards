@@ -63,6 +63,10 @@ export interface FloatingWindowProps {
   maxHeight?: number;
   maxWidthFraction?: number;
   maxHeightFraction?: number;
+  /** Viewport inset for the initial box and edge clamps; defaults to 8. */
+  margin?: number;
+  /** Marks an overlay owned by the Review surface (keeps O/T reachable). */
+  reviewOwned?: boolean;
   /** Extra controls shown before the close button in the title bar. */
   headerActions?: ReactNode;
   /** Override the layer's stacking above the workbench. */
@@ -106,6 +110,8 @@ export function FloatingWindow({
   maxHeight,
   maxWidthFraction,
   maxHeightFraction,
+  margin,
+  reviewOwned = false,
   headerActions,
   layerZIndex,
   rememberBox,
@@ -118,12 +124,14 @@ export function FloatingWindow({
       maxHeight,
       maxWidthFraction,
       maxHeightFraction,
+      margin,
     }),
     [
       maxHeight,
       maxHeightFraction,
       maxWidth,
       maxWidthFraction,
+      margin,
       minHeight,
       minWidth,
     ],
@@ -319,6 +327,7 @@ export function FloatingWindow({
         aria-modal={modal ? true : undefined}
         data-testid={testId}
         data-floating-window="true"
+        data-review-owned={reviewOwned ? "true" : undefined}
         tabIndex={-1}
         style={{
           left: box.x,

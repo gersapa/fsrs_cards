@@ -10,6 +10,7 @@ import {
 import { FsrsCardsApiError, type MediaKind } from "@fsrs-cards/api-client";
 
 import type { PanelServices } from "../shell/types";
+import { normalizeMediaMime } from "./mediaMime";
 import { createMediaUrlCache, type MediaUrlCache } from "./mediaUrlCache";
 
 const THUMBNAIL_CACHE_ENTRIES = 512;
@@ -29,6 +30,7 @@ export interface MediaContextValue {
   putLocal(mediaId: string, blob: Blob, mimeType?: string): void;
   peek(mediaId: string): string | null;
   peekKind(mediaId: string): MediaKind | null;
+  peekMime(mediaId: string): string | null;
   invalidate(mediaIds: readonly string[]): void;
   ensureBlob(mediaId: string): Promise<Blob>;
   peekThumbnail(mediaId: string, maxEdge: number): string | null;
@@ -72,6 +74,7 @@ export function MediaProvider({
   const missing = useRef(new Set<string>());
   const deleted = useRef(new Set<string>());
   const kinds = useRef(new Map<string, MediaKind>());
+  const mimes = useRef(new Map<string, string>());
   const disposed = useRef(false);
 
   useEffect(() => {
@@ -82,6 +85,7 @@ export function MediaProvider({
       thumbnails.clear();
       inflight.current.clear();
       kinds.current.clear();
+      mimes.current.clear();
     };
   }, [cache, thumbnails]);
 
@@ -94,6 +98,7 @@ export function MediaProvider({
             cache.remove(mediaId);
             missing.current.delete(mediaId);
             kinds.current.delete(mediaId);
+            mimes.current.delete(mediaId);
           } else {
             deleted.current.delete(mediaId);
             missing.current.delete(mediaId);
@@ -123,6 +128,10 @@ export function MediaProvider({
           missing.current.delete(mediaId);
           if (blob.type !== "") {
             kinds.current.set(mediaId, mediaKindFromMime(blob.type));
+            const mime = normalizeMediaMime(blob.type);
+            if (mime !== null) {
+              mimes.current.set(mediaId, mime);
+            }
           }
           return blob;
         })
@@ -175,6 +184,10 @@ export function MediaProvider({
       const kind = mimeType ?? blob.type;
       if (kind !== undefined && kind !== "") {
         kinds.current.set(mediaId, mediaKindFromMime(kind));
+        const mime = normalizeMediaMime(kind);
+        if (mime !== null) {
+          mimes.current.set(mediaId, mime);
+        }
       }
       cache.put(mediaId, blob);
     },
@@ -185,6 +198,11 @@ export function MediaProvider({
 
   const peekKind = useCallback(
     (mediaId: string): MediaKind | null => kinds.current.get(mediaId) ?? null,
+    [],
+  );
+
+  const peekMime = useCallback(
+    (mediaId: string): string | null => mimes.current.get(mediaId) ?? null,
     [],
   );
 
@@ -228,6 +246,7 @@ export function MediaProvider({
       putLocal,
       peek,
       peekKind,
+      peekMime,
       invalidate,
       ensureBlob,
       peekThumbnail,
@@ -241,6 +260,7 @@ export function MediaProvider({
       invalidate,
       peek,
       peekKind,
+      peekMime,
       peekThumbnail,
       putLocal,
       putThumbnail,

@@ -1040,6 +1040,10 @@ test("an Image Occlusion card renders its image in Review", async ({
   // image must never open, or a learner could bypass the masks.
   const headerImage = card.locator('img[data-media-kind="image"]');
   await expect(headerImage).toBeVisible();
+  await image.click();
+  await expect(page.getByTestId("media-image-viewer")).toHaveCount(0);
+  await headerImage.click();
+  await expect(page.getByTestId("media-image-viewer")).toHaveCount(0);
   await headerImage.dblclick();
   const viewer = page.getByTestId("media-image-viewer");
   await expect(viewer).toBeVisible();

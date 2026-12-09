@@ -29,6 +29,8 @@ export interface TemplateSegmentsProps {
   /** Reveal typed-answer results after the back is shown. */
   revealed?: boolean;
   typedCorrect?: (key: string) => boolean | null;
+  /** Review back side only: block images get the inline zoom affordance. */
+  zoomableImages?: boolean;
 }
 
 export function typeSegmentKey(modifiers: string[], expected: string): string {
@@ -42,7 +44,15 @@ export function typeSegmentKey(modifiers: string[], expected: string): string {
  * `fsrs-note--*` classes let a card type's scoped CSS adjust the block without
  * depending on hashed module names.
  */
-function NoteGroup({ role, text }: { role: NoteFieldRole; text: string }) {
+function NoteGroup({
+  role,
+  text,
+  zoomableImages = false,
+}: {
+  role: NoteFieldRole;
+  text: string;
+  zoomableImages?: boolean;
+}) {
   if (!text.trim()) {
     return null;
   }
@@ -65,13 +75,19 @@ function NoteGroup({ role, text }: { role: NoteFieldRole; text: string }) {
         {NOTE_FIELD_LABELS[role]}
       </div>
       <div className={styles.noteBody}>
-        <CardMarkdown content={text} />
+        <CardMarkdown content={text} zoomableImages={zoomableImages} />
       </div>
     </section>
   );
 }
 
-function HintGroup({ text }: { text: string }) {
+function HintGroup({
+  text,
+  zoomableImages = false,
+}: {
+  text: string;
+  zoomableImages?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   if (!text) {
     return null;
@@ -88,7 +104,7 @@ function HintGroup({ text }: { text: string }) {
       </button>
       {open ? (
         <div className={styles.hintText} data-testid="card-hint">
-          <CardMarkdown content={text} />
+          <CardMarkdown content={text} zoomableImages={zoomableImages} />
         </div>
       ) : null}
     </div>
@@ -177,6 +193,7 @@ export function TemplateSegments({
   onTypedEnter,
   revealed = false,
   typedCorrect,
+  zoomableImages = false,
 }: TemplateSegmentsProps) {
   const groupName = useId();
   const selected = new Set(selectedKeys);
@@ -239,6 +256,7 @@ export function TemplateSegments({
                     key={partIndex}
                     content={content}
                     inline={inline}
+                    zoomableImages={zoomableImages}
                   />
                 );
               })}
@@ -251,11 +269,18 @@ export function TemplateSegments({
               key={index}
               role={group.kind === "user_note" ? "user" : "ai"}
               text={group.text}
+              zoomableImages={zoomableImages}
             />
           );
         }
         if (group.kind === "hint") {
-          return <HintGroup key={index} text={group.text} />;
+          return (
+            <HintGroup
+              key={index}
+              text={group.text}
+              zoomableImages={zoomableImages}
+            />
+          );
         }
         if (group.kind === "type") {
           const key = typeSegmentKey(group.modifiers, group.text);

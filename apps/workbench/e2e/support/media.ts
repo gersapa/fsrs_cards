@@ -64,6 +64,18 @@ export function solidPng(
 
 export const TALL_PNG = solidPng(1170, 2532, [28, 36, 48]);
 
+/** A solid SVG with an explicit intrinsic size, for the back-side fit tests. */
+export function svgWithSize(
+  width: number,
+  height: number,
+  fill = "#1e3a5f",
+): Buffer {
+  return Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="${fill}"/></svg>`,
+    "utf8",
+  );
+}
+
 export const WEBP_1X1 = Buffer.from(
   "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA",
   "base64",

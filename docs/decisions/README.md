@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0245."
+summary: "Index of every architecture decision record, numbered 0001–0246."
 status: "Active"
 date: "2026-12-08"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 244 accepted records, numbered 0001–0245; this page indexes every ADR.
+- **Status:** 245 accepted records, numbered 0001–0246; this page indexes every ADR.
 - **Date:** 2026-12-08
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -262,6 +262,7 @@ authority for its decision, status, and supersession history.
 | 0243 | [Preset reschedule on change replays review cards without new logs](0243-preset-reschedule-on-change.md) |
 | 0244 | [Ctrl/Cmd+L starts or resumes repetitions](0244-ctrl-l-start-resume.md) |
 | 0245 | [Review inline image zoom](0245-review-inline-image-zoom.md) |
+| 0246 | [Review back-image sizing and surface-sized viewer](0246-review-back-image-sizing.md) |
 
 ## Adding a decision
 

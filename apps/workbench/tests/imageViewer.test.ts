@@ -8,6 +8,7 @@ import {
   IMAGE_VIEWER_MIN_WIDTH,
   imageViewerRequestFromDescriptor,
   naturalImageViewerWindowSize,
+  reviewSurfaceImageViewerSize,
   type ImageDescriptor,
 } from "../src/media/imageViewer";
 
@@ -22,6 +23,8 @@ function descriptor(
     naturalWidth: 640,
     naturalHeight: 480,
     insideLink: false,
+    insideBackSide: false,
+    zoomable: false,
     ...overrides,
   };
 }
@@ -56,6 +59,42 @@ describe("naturalImageViewerWindowSize", () => {
     expect(IMAGE_VIEWER_MIN_WIDTH).toBe(320);
     expect(IMAGE_VIEWER_MIN_HEIGHT).toBe(240);
     expect(IMAGE_VIEWER_MAX_FRACTION).toBe(0.9);
+  });
+});
+
+describe("reviewSurfaceImageViewerSize", () => {
+  it("rounds the measured Review surface", () => {
+    expect(
+      reviewSurfaceImageViewerSize({ width: 1024.4, height: 640.6 }),
+    ).toEqual({ width: 1024, height: 641 });
+  });
+
+  it("clamps each axis up to the viewer floor", () => {
+    expect(reviewSurfaceImageViewerSize({ width: 120, height: 90 })).toEqual({
+      width: IMAGE_VIEWER_MIN_WIDTH,
+      height: IMAGE_VIEWER_MIN_HEIGHT,
+    });
+    expect(reviewSurfaceImageViewerSize({ width: 120, height: 900 })).toEqual({
+      width: IMAGE_VIEWER_MIN_WIDTH,
+      height: 900,
+    });
+  });
+
+  it("returns null when the surface cannot be measured", () => {
+    expect(reviewSurfaceImageViewerSize(null)).toBeNull();
+    expect(reviewSurfaceImageViewerSize(undefined)).toBeNull();
+    expect(reviewSurfaceImageViewerSize({ width: 0, height: 640 })).toBeNull();
+    expect(reviewSurfaceImageViewerSize({ width: 1024, height: 0 })).toBeNull();
+    expect(reviewSurfaceImageViewerSize({ width: -1, height: 640 })).toBeNull();
+    expect(
+      reviewSurfaceImageViewerSize({ width: Number.NaN, height: 640 }),
+    ).toBeNull();
+    expect(
+      reviewSurfaceImageViewerSize({
+        width: 1024,
+        height: Number.POSITIVE_INFINITY,
+      }),
+    ).toBeNull();
   });
 });
 

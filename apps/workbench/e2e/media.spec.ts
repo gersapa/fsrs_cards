@@ -18,6 +18,7 @@ import {
   PNG_1X1,
   pngWithMarker,
   solidPng,
+  svgWithSize,
   wavPcm,
   WEBP_1X1,
 } from "./support/media";
@@ -908,7 +909,7 @@ test("the media library image preview opens the zoomable viewer", async ({
   await expect(viewer).toHaveCount(0);
 });
 
-test("double-clicking an inline review image opens a natural-size viewer", async ({
+test("double-clicking a front inline image opens the Review-sized viewer", async ({
   page,
   request,
 }) => {
@@ -940,28 +941,28 @@ test("double-clicking an inline review image opens a natural-size viewer", async
       inline.evaluate((image) => (image as HTMLImageElement).naturalWidth),
     )
     .toBe(640);
+  const surface = await review.boundingBox();
+  expect(surface).not.toBeNull();
+
+  // The front side has no single-click affordance; double-click still opens.
+  await inline.click();
+  await expect(page.getByTestId("media-image-viewer")).toHaveCount(0);
   await inline.dblclick();
 
   const viewer = page.getByTestId("media-image-viewer");
   await expect(viewer).toBeVisible();
   await expect(viewer.getByTestId("zoom-level")).toHaveText("100%");
-  const stage = viewer.getByTestId("zoomable-image-stage");
-  await expect(stage).toBeVisible();
-  const stageBox = await stage.boundingBox();
-  expect(stageBox?.width ?? 0).toBeGreaterThanOrEqual(639);
-  expect(stageBox?.width ?? 0).toBeLessThanOrEqual(641);
-  expect(stageBox?.height ?? 0).toBeGreaterThanOrEqual(479);
-  expect(stageBox?.height ?? 0).toBeLessThanOrEqual(481);
   const box = await viewer.boundingBox();
-  expect(box?.width ?? 0).toBeGreaterThanOrEqual(657);
-  expect(box?.width ?? 0).toBeLessThanOrEqual(659);
-  expect(box?.height ?? 0).toBeGreaterThanOrEqual(532);
-  expect(box?.height ?? 0).toBeLessThanOrEqual(534);
-
-  // The viewer is owned by the panel, not the front subtree.
-  await review.getByRole("button", { name: "Show answer" }).click();
-  await expect(viewer).toBeVisible();
-  await expect(inline).toHaveCount(0);
+  expect(Math.abs((box?.width ?? 0) - (surface?.width ?? 0))).toBeLessThanOrEqual(
+    1,
+  );
+  expect(
+    Math.abs((box?.height ?? 0) - (surface?.height ?? 0)),
+  ).toBeLessThanOrEqual(1);
+  const stageBox = await viewer
+    .getByTestId("zoomable-image-stage")
+    .boundingBox();
+  expect(stageBox?.width ?? 0).toBeLessThanOrEqual((surface?.width ?? 0) + 1);
 
   const zoomable = viewer.getByTestId("zoomable-image");
   await zoomable.click();
@@ -979,9 +980,265 @@ test("double-clicking an inline review image opens a natural-size viewer", async
     .toBe(1);
   await page.keyboard.press("Escape");
   await expect(viewer).toHaveCount(0);
+
+  // The viewer covers the header, so reveal happens after closing it.
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await expect(inline).toHaveCount(0);
 });
 
-test("an oversized inline review image opens capped", async ({
+test("the back-side SVG fills the answer column within the card body", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const wideId = await uploadThroughApi(
+    request,
+    `diagram-wide-${stamp}.svg`,
+    "image/svg+xml",
+    svgWithSize(1200, 600),
+  );
+  const tallId = await uploadThroughApi(
+    request,
+    `diagram-tall-${stamp}.svg`,
+    "image/svg+xml",
+    svgWithSize(600, 1200, "#7a2e2e"),
+  );
+  const deckId = await createDeck(request, `SVG fit deck ${stamp}`);
+  const card = await createCard(
+    request,
+    deckId,
+    `SVG fit card ${stamp}`,
+    `Wide\n\n![wide](media:${wideId})\n\nTall\n\n![tall](media:${tallId})`,
+  );
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(`SVG fit card ${stamp}`)).toBeVisible();
+  await review.getByRole("button", { name: "Show answer" }).click();
+
+  const wide = review.locator(
+    `[data-card-side="back"] img[data-media-id="${wideId}"]`,
+  );
+  await expect(wide).toBeVisible();
+  await expect(wide).toHaveAttribute("data-media-mime", "image/svg+xml");
+  const wideFrame = wide.locator("xpath=..");
+  await expect(wideFrame).toHaveAttribute("data-zoomable", "true");
+  await expect(wideFrame).toHaveAttribute("data-aspect-ready", "true");
+
+  const wideFit = await wideFrame.evaluate((element) => {
+    const available = element.parentElement?.clientWidth ?? 0;
+    const bodyHeight = Number.parseFloat(
+      getComputedStyle(element).getPropertyValue(
+        "--review-card-body-height",
+      ),
+    );
+    const rect = element.getBoundingClientRect();
+    return { available, bodyHeight, width: rect.width, height: rect.height };
+  });
+  expect(wideFit.bodyHeight).toBeGreaterThan(0);
+  const expectedWideWidth = Math.min(wideFit.available, wideFit.bodyHeight * 2);
+  expect(Math.abs(wideFit.width - expectedWideWidth)).toBeLessThanOrEqual(2);
+  expect(wideFit.height).toBeLessThanOrEqual(wideFit.bodyHeight + 1);
+
+  const tall = review.locator(
+    `[data-card-side="back"] img[data-media-id="${tallId}"]`,
+  );
+  await expect(tall).toBeVisible();
+  const tallFrame = tall.locator("xpath=..");
+  await expect(tallFrame).toHaveAttribute("data-zoomable", "true");
+  const tallFit = await tallFrame.evaluate((element) => {
+    const available = element.parentElement?.clientWidth ?? 0;
+    const bodyHeight = Number.parseFloat(
+      getComputedStyle(element).getPropertyValue(
+        "--review-card-body-height",
+      ),
+    );
+    const rect = element.getBoundingClientRect();
+    return { available, bodyHeight, width: rect.width, height: rect.height };
+  });
+  const expectedTallWidth = Math.min(tallFit.available, tallFit.bodyHeight / 2);
+  expect(Math.abs(tallFit.width - expectedTallWidth)).toBeLessThanOrEqual(2);
+  expect(tallFit.height).toBeLessThanOrEqual(tallFit.bodyHeight + 1);
+});
+
+test("a back-side raster image keeps its natural size and opens on one click", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const mediaId = await uploadThroughApi(
+    request,
+    `inline-back-${stamp}.png`,
+    "image/png",
+    solidPng(320, 240, [36, 96, 156]),
+  );
+  const deckId = await createDeck(request, `Back raster deck ${stamp}`);
+  await createCard(
+    request,
+    deckId,
+    `Back raster card ${stamp}`,
+    `Answer\n\n![diagram](media:${mediaId})`,
+  );
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await review.getByRole("button", { name: "Show answer" }).click();
+  const image = review.locator(
+    `[data-card-side="back"] img[data-media-id="${mediaId}"]`,
+  );
+  await expect(image).toBeVisible();
+  const frame = image.locator("xpath=..");
+  await expect(frame).toHaveAttribute("data-zoomable", "true");
+  await expect(frame).toHaveAttribute("data-media-mime", "image/png");
+  const frameBox = await frame.boundingBox();
+  expect(Math.abs((frameBox?.width ?? 0) - 320)).toBeLessThanOrEqual(1);
+  expect(Math.abs((frameBox?.height ?? 0) - 240)).toBeLessThanOrEqual(1);
+
+  await frame.hover();
+  await expect(frame).toHaveCSS("cursor", "zoom-in");
+  await expect(frame.getByTestId("media-zoom-badge")).toHaveCSS(
+    "opacity",
+    "1",
+  );
+
+  await image.click();
+  const viewer = page.getByTestId("media-image-viewer");
+  await expect(viewer).toHaveCount(1);
+  await expect(viewer.getByTestId("zoom-level")).toHaveText("100%");
+  const surface = await review.boundingBox();
+  const box = await viewer.boundingBox();
+  expect(Math.abs((box?.width ?? 0) - (surface?.width ?? 0))).toBeLessThanOrEqual(
+    1,
+  );
+  expect(
+    Math.abs((box?.height ?? 0) - (surface?.height ?? 0)),
+  ).toBeLessThanOrEqual(1);
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+});
+
+test("a linked back-side image keeps its link viewer and no zoom frame", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const innerId = await uploadThroughApi(
+    request,
+    `linked-inner-${stamp}.png`,
+    "image/png",
+    solidPng(320, 240, [50, 110, 170]),
+  );
+  const targetId = await uploadThroughApi(
+    request,
+    `linked-target-${stamp}.png`,
+    "image/png",
+    solidPng(640, 480, [90, 70, 30]),
+  );
+  const deckId = await createDeck(request, `Linked back deck ${stamp}`);
+  await createCard(
+    request,
+    deckId,
+    `Linked back card ${stamp}`,
+    `Answer\n\n[![linked](media:${innerId})](media:${targetId})`,
+  );
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await review.getByRole("button", { name: "Show answer" }).click();
+  const back = review.locator('[data-card-side="back"]');
+  const image = back.locator(`img[data-media-id="${innerId}"]`);
+  await expect(image).toBeVisible();
+  await expect(
+    back.locator(`[data-zoomable="true"] img[data-media-id="${innerId}"]`),
+  ).toHaveCount(0);
+
+  await image.click();
+  const linkViewer = page.getByTestId("media-link-viewer");
+  await expect(linkViewer).toBeVisible();
+  await expect(page.getByTestId("media-image-viewer")).toHaveCount(0);
+  await linkViewer.getByRole("button", { name: "Close linked media" }).click();
+  await expect(linkViewer).toHaveCount(0);
+});
+
+test("the image viewer re-fits when the Review presentation changes", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const mediaId = await uploadThroughApi(
+    request,
+    `inline-modes-${stamp}.png`,
+    "image/png",
+    solidPng(320, 240, [90, 60, 150]),
+  );
+  const deckId = await createDeck(request, `Inline modes deck ${stamp}`);
+  await createCard(
+    request,
+    deckId,
+    `Inline modes card ${stamp}`,
+    `Answer\n\n![diagram](media:${mediaId})`,
+  );
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await review.getByRole("button", { name: "Show answer" }).click();
+  const image = review.locator(
+    `[data-card-side="back"] img[data-media-id="${mediaId}"]`,
+  );
+  await expect(image).toBeVisible();
+  const standard = await review.boundingBox();
+  await image.click();
+  const viewer = page.getByTestId("media-image-viewer");
+  await expect(viewer).toBeVisible();
+  const standardBox = await viewer.boundingBox();
+  expect(
+    Math.abs((standardBox?.width ?? 0) - (standard?.width ?? 0)),
+  ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs((standardBox?.height ?? 0) - (standard?.height ?? 0)),
+  ).toBeLessThanOrEqual(1);
+
+  // O/T must stay reachable while the viewer covers the Review header.
+  const viewport = page.viewportSize();
+  expect(viewport).not.toBeNull();
+  await page.keyboard.press("o");
+  await expect
+    .poll(async () => {
+      const box = await viewer.boundingBox();
+      return box === null || viewport === null
+        ? 0
+        : Math.abs(box.width - viewport.width) +
+            Math.abs(box.height - viewport.height);
+    })
+    .toBeLessThanOrEqual(2);
+  await expect(viewer.getByTestId("zoom-level")).toHaveText("100%");
+
+  await page.keyboard.press("t");
+  await expect
+    .poll(async () => {
+      const surface = await review.boundingBox();
+      const box = await viewer.boundingBox();
+      return surface === null || box === null
+        ? 0
+        : Math.abs(box.width - surface.width) +
+            Math.abs(box.height - surface.height);
+    })
+    .toBeLessThanOrEqual(2);
+  await expect(viewer.getByTestId("zoom-level")).toHaveText("100%");
+
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+});
+
+test("an oversized inline review image opens at the Review size", async ({
   page,
   request,
 }) => {
@@ -1013,20 +1270,20 @@ test("an oversized inline review image opens capped", async ({
       inline.evaluate((image) => (image as HTMLImageElement).naturalWidth),
     )
     .toBe(2400);
+  const surface = await review.boundingBox();
+  expect(surface).not.toBeNull();
   await inline.dblclick();
 
   const viewer = page.getByTestId("media-image-viewer");
   await expect(viewer).toBeVisible();
   await expect(viewer.getByTestId("zoom-level")).toHaveText("100%");
-  const viewport = await page.evaluate(() => ({
-    width: window.innerWidth,
-    height: window.innerHeight,
-  }));
-  const expectedWidth = Math.min(viewport.width * 0.9, viewport.width - 16);
-  const expectedHeight = Math.min(viewport.height * 0.9, viewport.height - 16);
   const box = await viewer.boundingBox();
-  expect(Math.abs((box?.width ?? 0) - expectedWidth)).toBeLessThanOrEqual(1);
-  expect(Math.abs((box?.height ?? 0) - expectedHeight)).toBeLessThanOrEqual(1);
+  expect(Math.abs((box?.width ?? 0) - (surface?.width ?? 0))).toBeLessThanOrEqual(
+    1,
+  );
+  expect(
+    Math.abs((box?.height ?? 0) - (surface?.height ?? 0)),
+  ).toBeLessThanOrEqual(1);
   const stageBox = await viewer
     .getByTestId("zoomable-image-stage")
     .boundingBox();
@@ -1036,7 +1293,7 @@ test("an oversized inline review image opens capped", async ({
   await expect(viewer).toHaveCount(0);
 });
 
-test("a past-card inline image opens at the floor and survives a side flip", async ({
+test("a past-card inline image opens at the Review size", async ({
   page,
   request,
 }) => {
@@ -1096,21 +1353,28 @@ test("a past-card inline image opens at the floor and survives a side flip", asy
       inline.evaluate((image) => (image as HTMLImageElement).naturalWidth),
     )
     .toBe(120);
+  const surface = await review.boundingBox();
+  expect(surface).not.toBeNull();
   await inline.dblclick();
 
   const viewer = page.getByTestId("media-image-viewer");
   await expect(viewer).toBeVisible();
   const box = await viewer.boundingBox();
-  expect(Math.abs((box?.width ?? 0) - 320)).toBeLessThanOrEqual(1);
-  expect(Math.abs((box?.height ?? 0) - 240)).toBeLessThanOrEqual(1);
+  expect(Math.abs((box?.width ?? 0) - (surface?.width ?? 0))).toBeLessThanOrEqual(
+    1,
+  );
+  expect(
+    Math.abs((box?.height ?? 0) - (surface?.height ?? 0)),
+  ).toBeLessThanOrEqual(1);
   const stageBox = await viewer
     .getByTestId("zoomable-image-stage")
     .boundingBox();
-  expect(Math.abs((stageBox?.width ?? 0) - 120)).toBeLessThanOrEqual(1);
-  expect(Math.abs((stageBox?.height ?? 0) - 80)).toBeLessThanOrEqual(1);
+  expect(stageBox?.width ?? 0).toBeLessThanOrEqual(120 + 1);
+  expect(stageBox?.height ?? 0).toBeLessThanOrEqual(80 + 1);
 
-  await review.getByTestId("review-peek-side-front").click();
-  await expect(viewer).toBeVisible();
+  // The viewer covers the header; close it before flipping the peek side.
   await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+  await review.getByTestId("review-peek-side-front").click();
   await expect(viewer).toHaveCount(0);
 });

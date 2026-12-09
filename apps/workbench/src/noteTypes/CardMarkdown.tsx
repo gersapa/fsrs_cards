@@ -20,7 +20,7 @@ import remarkMath from "remark-math-extended";
 
 import { createPlatformAdapter } from "../platform";
 import { mediaIdFromUrl } from "../media/mediaSource";
-import { MediaEmbed } from "../media/MediaEmbed";
+import { MediaEmbed, MediaEmbedLinkContext } from "../media/MediaEmbed";
 import { MediaLinkViewer } from "../media/MediaLinkViewer";
 import {
   CARD_INLINE_ELEMENTS_WITH_MATH,
@@ -40,6 +40,11 @@ export interface CardMarkdownProps {
   content: string;
   /** Choice rows and short inline runs: no paragraphs or block lists. */
   inline?: boolean;
+  /**
+   * Review back side only: library images get the zoom frame, hover badge,
+   * and single-click affordance. Inline runs are always excluded.
+   */
+  zoomableImages?: boolean;
   className?: string;
   /** Test/embedding hook; defaults to the platform adapter. */
   onOpenLink?: (url: string) => void;
@@ -84,6 +89,7 @@ interface MediaViewerState {
 export const CardMarkdown = memo(function CardMarkdown({
   content,
   inline = false,
+  zoomableImages = false,
   className,
   onOpenLink,
 }: CardMarkdownProps) {
@@ -120,7 +126,9 @@ export const CardMarkdown = memo(function CardMarkdown({
               onClick={openMediaLink}
               onAuxClick={openMediaLink}
             >
-              {children}
+              <MediaEmbedLinkContext.Provider value>
+                {children}
+              </MediaEmbedLinkContext.Provider>
             </a>
           );
         }
@@ -144,7 +152,9 @@ export const CardMarkdown = memo(function CardMarkdown({
             onClick={open}
             onAuxClick={open}
           >
-            {children}
+            <MediaEmbedLinkContext.Provider value>
+              {children}
+            </MediaEmbedLinkContext.Provider>
           </a>
         );
       },
@@ -165,6 +175,7 @@ export const CardMarkdown = memo(function CardMarkdown({
               alt={alt ?? ""}
               title={title ?? undefined}
               fallbackClassName={styles.imageFallback}
+              zoomable={zoomableImages && !inline}
             />
           );
         }
@@ -190,7 +201,7 @@ export const CardMarkdown = memo(function CardMarkdown({
       result.p = "span";
     }
     return result;
-  }, [inline, onOpenLink, openMedia]);
+  }, [inline, onOpenLink, openMedia, zoomableImages]);
 
   const Wrapper = inline ? "span" : "div";
   return (

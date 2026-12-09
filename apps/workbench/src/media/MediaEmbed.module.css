@@ -3,6 +3,71 @@
   height: auto;
 }
 
+.zoomable {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+  vertical-align: middle;
+  cursor: zoom-in;
+}
+
+/* A back-side SVG fills the answer column but never outgrows the visible card
+   body. The height variable is set on the card body by Review. */
+.zoomable[data-media-mime="image/svg+xml"] {
+  width: 100%;
+}
+
+.zoomable[data-media-mime="image/svg+xml"][data-aspect-ready="true"] {
+  width: min(
+    100%,
+    calc(var(--review-card-body-height, 70vh) * var(--media-aspect-ratio))
+  );
+}
+
+.zoomable[data-media-mime="image/svg+xml"] .image {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: var(--review-card-body-height, 70vh);
+  object-fit: contain;
+}
+
+.zoomBadge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  color: #fff;
+  background: rgb(0 0 0 / 0.72);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  opacity: 0;
+  transition: opacity 120ms ease;
+  pointer-events: none;
+}
+
+.zoomable:hover .zoomBadge,
+.zoomable:focus-within .zoomBadge {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .zoomBadge {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zoomBadge {
+    transition: none;
+  }
+}
+
 .player {
   display: block;
   max-width: min(100%, 720px);

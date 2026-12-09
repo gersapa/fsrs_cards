@@ -67,7 +67,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 244 accepted records, numbered 0001–0245.
+- [ADR index](decisions/README.md) — 245 accepted records, numbered 0001–0246.
 
 ## Online help
 
@@ -106,6 +106,7 @@ authority.
 - [Auto sibling burying behavior](tasks/slices/2026-12-08-sibling-burying-behavior.md) — The three preset switches now hide same-note siblings after the first grade of a study day, stamp automatic burials with their review, and let undo restore exactly those cards.
 - [Review returns to the Overview](tasks/slices/2026-12-08-review-overview-return.md) — Review drops the pre-flight summary; Escape returns to the Overview with one-step Back; the Overview gains a session block and Review ahead; Review ends with a completion screen.
 - [Review inline image zoom](tasks/slices/2026-12-08-review-inline-image-zoom.md) — Double-clicking an inline library image in Review or history peek opens the shared zoom viewer at natural size, capped to 90% of the app window; raw occlusion images stay masked.
+- [Review back-image sizing and surface-sized viewer](tasks/slices/2026-12-08-review-image-sizing-surface-viewer.md) — Back-side library SVGs fill the answer column and visible card body, show a hover zoom cue and single-click target, and open the floating viewer at the current Standard/Focus/Theater Review size.
 - [Preset reschedule on change](tasks/slices/2026-12-08-preset-reschedule.md) — A per-preset switch offers a cancellable bulk replay of every active review card after a desired-retention or parameter change, writing no review logs, audit rows, or session rows.
 - [New cards ignore review limit](tasks/slices/2026-12-08-new-cards-review-limit.md) — A preset switch now lets a deck cap its new cards at the remaining review slots for the study day, while the default keeps the two allowances independent.
 - [Limits start from top](tasks/slices/2026-12-08-limits-start-from-top.md) — A preset switch makes a subdeck obey every higher-level deck's daily limits, while a selected deck's limits always cap the total gathered from its subdecks.

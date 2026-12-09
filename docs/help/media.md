@@ -65,9 +65,12 @@ explanations compact. The insertion is one undo step (see
 [the note editor](note-editor.md#undo-and-redo)). The picker shows the same media
 collection as the Media Library; it does not upload or delete anything.
 
-During Review and in a past-card peek, double-clicking an image placed inline
-(`![alt](media:<uuid>)`) opens it in the same zoomable viewer at its natural size; the raw
-image-occlusion image, remote HTTPS images, video, and audio keep their normal behavior.
+During Review and in a past-card peek, a library SVG on the revealed back fills the answer
+column up to the visible card height, and a back-side image shows a zoom-in cursor and a
+magnifier badge on hover. Click the image, or double-click any inline image, to open the
+same zoomable viewer; it matches the current Review window in Standard, Focus, and Theater
+and re-fits when you switch modes. Raw image-occlusion images, remote HTTPS images, images
+inside a media link, video, and audio keep their normal behavior.
 See [Review](review.md#the-card).
 
 ## References

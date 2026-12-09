@@ -27,7 +27,9 @@ import {
 import { MediaLinkViewer } from "../../media/MediaLinkViewer";
 import {
   libraryImageOpenRequest,
+  reviewSurfaceImageViewerSize,
   type ImageViewerOpenRequest,
+  type ImageViewerWindowSize,
 } from "../../media/imageViewer";
 import { CardMarkdown } from "../../noteTypes/CardMarkdown";
 import { OcclusionCard } from "../../noteTypes/OcclusionCard";
@@ -113,6 +115,7 @@ import {
   wordAtPoint,
 } from "./pronunciationSelection";
 import { usePronounce } from "./usePronounce";
+import { useCardBodyHeightVar } from "./useCardBodyHeightVar";
 import { ReviewEndScreen } from "./ReviewEndScreen";
 import {
   ReviewHistoryFooter,
@@ -551,9 +554,36 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     y: number;
     text: string;
   } | null>(null);
+  const reviewRootRef = useRef<HTMLElement | null>(null);
   const [imageViewer, setImageViewer] = useState<
-    (ImageViewerOpenRequest & { container: Element }) | null
+    (ImageViewerOpenRequest & {
+      container: Element;
+      surfaceSize: ImageViewerWindowSize | null;
+      fitKey: ReviewPresentation;
+    }) | null
   >(null);
+  const [cardBodyElement, setCardBodyElement] = useState<HTMLElement | null>(
+    null,
+  );
+  useCardBodyHeightVar(cardBodyElement);
+
+  /** Open the floating viewer at the current Review surface size. */
+  const openImageViewer = useCallback(
+    (request: ImageViewerOpenRequest, container: Element) => {
+      const root = reviewRootRef.current;
+      const surfaceSize =
+        root === null
+          ? null
+          : reviewSurfaceImageViewerSize(root.getBoundingClientRect());
+      setImageViewer({
+        ...request,
+        container,
+        surfaceSize,
+        fitKey: surfacePresentation,
+      });
+    },
+    [surfacePresentation],
+  );
 
   /**
    * Open a double-clicked inline library image in the floating viewer. Returns
@@ -577,13 +607,50 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }
       event.preventDefault();
       event.stopPropagation();
-      setImageViewer({ ...request, container: event.currentTarget });
+      openImageViewer(request, event.currentTarget);
       return true;
     },
-    [],
+    [openImageViewer],
+  );
+
+  /**
+   * Back-side single click: only images that show the hover affordance (the
+   * zoom frame) open here. Double-click remains the universal fallback.
+   */
+  const openImageFromClick = useCallback(
+    (event: ReactMouseEvent<HTMLElement>) => {
+      if (
+        event.button !== 0 ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.altKey ||
+        event.detail > 1
+      ) {
+        return;
+      }
+      const target = event.target;
+      if (
+        target === null ||
+        typeof (target as Element).closest !== "function"
+      ) {
+        return;
+      }
+      const request = libraryImageOpenRequest(
+        target as Element,
+        event.currentTarget,
+        { requireBackSide: true, requireZoomable: true },
+      );
+      if (request === null) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      openImageViewer(request, event.currentTarget);
+    },
+    [openImageViewer],
   );
   const showAnswerRef = useRef<HTMLButtonElement | null>(null);
-  const reviewRootRef = useRef<HTMLElement | null>(null);
   const restartRepetitionRef = useRef<() => void>(() => {});
   const activeCardIdRef = useRef<string | null>(null);
   const previousCardRef = useRef<ReviewCardView | null>(null);
@@ -1393,6 +1460,28 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   useLayoutEffect(() => {
     setImageViewer(null);
   }, [imageViewerSurfaceKey]);
+
+  // The viewer matches the Review surface. On a Standard/Focus/Theater change,
+  // re-measure before paint and let the fitKey remount it at the new size.
+  const imageViewerOpen = imageViewer !== null;
+  useLayoutEffect(() => {
+    if (!imageViewerOpen) {
+      return;
+    }
+    const root = reviewRootRef.current;
+    if (root === null) {
+      return;
+    }
+    const surfaceSize = reviewSurfaceImageViewerSize(
+      root.getBoundingClientRect(),
+    );
+    setImageViewer((current) => {
+      if (current === null || current.fitKey === surfacePresentation) {
+        return current;
+      }
+      return { ...current, surfaceSize, fitKey: surfacePresentation };
+    });
+  }, [imageViewerOpen, surfacePresentation]);
 
   useEffect(() => {
     if (active === false) {
@@ -2599,19 +2688,24 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         return;
       }
       const owner = root.ownerDocument;
+      const target = targetNode instanceof HTMLElement ? targetNode : null;
+      const reviewOwned =
+        target !== null &&
+        target.closest('[data-review-owned="true"]') !== null;
       const interactionRoot =
         presentationMode === "theater"
           ? root.closest('[data-floating-window="true"]') ?? root
           : root;
       if (
+        !reviewOwned &&
         !interactionRoot.contains(targetNode) &&
         targetNode !== owner.body &&
         targetNode !== owner.documentElement
       ) {
         return;
       }
-      const target = targetNode instanceof HTMLElement ? targetNode : null;
       if (
+        !reviewOwned &&
         target?.closest(
           "input, textarea, select, audio, video, [contenteditable='true'], [role='dialog'], [role='menu']",
         )
@@ -5099,12 +5193,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             articleRef={peekArticleRef}
             footer={historyFooter}
             onDoubleClick={openImageFromDoubleClick}
+            onClick={openImageFromClick}
           />
         ) : (
         <article className={`${styles.card} card ${styles.cardScope}`}>
         <style>{cardCss}</style>
         <div
           className={styles.cardBody}
+          ref={setCardBodyElement}
+          onClick={openImageFromClick}
           onDoubleClick={(event) => {
             if (openImageFromDoubleClick(event)) {
               return;
@@ -5200,6 +5297,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
                 selectedKeys={selectedOptionIds}
                 correctAnswers={correctAnswersText}
                 className={styles.templateBack}
+                zoomableImages
               />
             </div>
           ) : (
@@ -5268,11 +5366,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
                 onTypedChange={changeTypedInput}
                 revealed
                 typedCorrect={inlineTypedCorrect}
+                zoomableImages
               />
             </div>
           ) : (
             <div className={styles.answer} data-card-side="back">
-              <CardMarkdown content={item.content.answer} />
+              <CardMarkdown content={item.content.answer} zoomableImages />
             </div>
           )
         ) : null}
@@ -5577,7 +5676,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
       {imageViewer !== null ? (
         <MediaLinkViewer
-          key={`${imageViewer.mediaId}:${imageViewer.naturalWidth}x${imageViewer.naturalHeight}`}
+          key={`${imageViewer.mediaId}:${imageViewer.fitKey}`}
           variant="image"
           mediaId={imageViewer.mediaId}
           label={imageViewer.label}
@@ -5585,6 +5684,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             width: imageViewer.naturalWidth,
             height: imageViewer.naturalHeight,
           }}
+          surfaceSize={imageViewer.surfaceSize}
+          reviewOwned
           container={imageViewer.container}
           onClose={() => setImageViewer(null)}
         />

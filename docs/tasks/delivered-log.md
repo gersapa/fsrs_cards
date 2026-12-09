@@ -7,7 +7,7 @@ date: "2026-12-08"
 
 # Delivered Slice Log
 
-- **Status:** 107 delivery records; newest first.
+- **Status:** 108 delivery records; newest first.
 - **Date:** 2026-12-08
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
@@ -18,6 +18,7 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 | 2026-12-08 | [Auto sibling burying behavior](slices/2026-12-08-sibling-burying-behavior.md) | Delivered | — | 65 |
 | 2026-12-08 | [Review returns to the Overview](slices/2026-12-08-review-overview-return.md) | Delivered | 0241 | — |
 | 2026-12-08 | [Review inline image zoom](slices/2026-12-08-review-inline-image-zoom.md) | Delivered | 0245 | — |
+| 2026-12-08 | [Review back-image sizing and surface-sized viewer](slices/2026-12-08-review-image-sizing-surface-viewer.md) | Delivered | 0246 | — |
 | 2026-12-08 | [Preset reschedule on change](slices/2026-12-08-preset-reschedule.md) | Delivered | 0243 | 68 |
 | 2026-12-08 | [New cards ignore review limit](slices/2026-12-08-new-cards-review-limit.md) | Delivered | — | 66 |
 | 2026-12-08 | [Limits start from top](slices/2026-12-08-limits-start-from-top.md) | Delivered | — | 67 |

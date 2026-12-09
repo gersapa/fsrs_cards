@@ -34,6 +34,12 @@ export interface ZoomableImageProps {
   alt: string;
   title?: string;
   className?: string;
+  /**
+   * Ignore double-clicks for this long after mount. The inline image that
+   * opened the viewer can deliver the second click to the new window; without
+   * this it would immediately toggle the viewer to 2x.
+   */
+  suppressDoubleClickMs?: number;
 }
 
 interface DragStart {
@@ -66,6 +72,7 @@ export function ZoomableImage({
   alt,
   title,
   className,
+  suppressDoubleClickMs,
 }: ZoomableImageProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -79,6 +86,7 @@ export function ZoomableImage({
   const pinchRef = useRef<PinchState | null>(null);
   const frameRef = useRef<number | null>(null);
   const pendingViewRef = useRef<ImageView | null>(null);
+  const suppressDoubleClickUntilRef = useRef(0);
 
   const [natural, setNatural] = useState<Size | null>(null);
   const [viewport, setViewport] = useState<Size>({ width: 0, height: 0 });
@@ -127,6 +135,13 @@ export function ZoomableImage({
     },
     [],
   );
+
+  useEffect(() => {
+    suppressDoubleClickUntilRef.current =
+      suppressDoubleClickMs !== undefined && suppressDoubleClickMs > 0
+        ? Date.now() + suppressDoubleClickMs
+        : 0;
+  }, [suppressDoubleClickMs]);
 
   const handleLoad = useCallback((image: HTMLImageElement) => {
     const size = {
@@ -414,6 +429,10 @@ export function ZoomableImage({
   };
 
   const onDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (Date.now() < suppressDoubleClickUntilRef.current) {
+      event.preventDefault();
+      return;
+    }
     const rect = viewportRef.current?.getBoundingClientRect();
     const image = naturalRef.current;
     const size = viewportSizeRef.current;
