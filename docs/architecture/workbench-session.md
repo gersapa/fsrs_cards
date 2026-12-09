@@ -135,7 +135,9 @@ date: "2026-12-07"
   express (card selection, saved group, several decks, revision target) only focuses the
   panel, and the current-session block carries the details. After the last card Review
   shows a completion screen with the finished counts and **Back to Overview**; a finished
-  set's screen stands until the next study starts.
+  set's screen stands until the next study starts. Opening or focusing Review moves focus
+  onto the card surface unless a modal, a text field, or a control already inside Review
+  owns it, so Alt+B, E, Space, and the rating keys work without an extra click.
 - **Set progress and reconciliation (Slice 15):** a session header reports **remaining**
   first (plus reviewed and dropped counts), never an in-session reviewed count as
   completion. On open and resume the server reconciles planned items against current card
