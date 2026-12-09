@@ -104,6 +104,7 @@ import { setReviewLive } from "../../shell/reviewSurface";
 import type { PanelProps } from "../../shell/types";
 import { FlagButton } from "../../shell/FlagButton";
 import { flagLabel, rememberLastFlag } from "../../shell/flags";
+import { answerAutoAdvance, questionAutoAdvance } from "./autoAdvance";
 import { CardActionsMenu } from "./CardActionsMenu";
 import type { CardActionsTab } from "./cardActionsMenuModel";
 import {
@@ -1081,6 +1082,35 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     }
   }, [active, presentationMode]);
 
+  // Opening Review from the sidebar leaves focus on that button, so the card
+  // keys would be ignored. Move focus onto the card surface unless a modal, a
+  // text field, or a control already inside Review owns it. Mirrors the
+  // Overview's focus-on-activate effect.
+  useEffect(() => {
+    if (!active || presentationMode !== "normal") {
+      return;
+    }
+    const root = reviewRootRef.current;
+    if (!root) {
+      return;
+    }
+    const owner = root.ownerDocument;
+    if (owner.querySelector('[role="dialog"][aria-modal="true"]')) {
+      return;
+    }
+    const focused = owner.activeElement;
+    if (
+      focused instanceof HTMLElement &&
+      focused.closest("input, textarea, select, [contenteditable='true']")
+    ) {
+      return;
+    }
+    if (focused instanceof Node && root.contains(focused)) {
+      return;
+    }
+    root.focus({ preventScroll: true });
+  }, [active, presentationMode]);
+
   useEffect(() => {
     let cancelled = false;
     void client
@@ -2041,16 +2071,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       return;
     }
     const handle = window.setTimeout(() => {
-      if (isMultipleChoice && !mcFreeRecall) {
-        // Never reveal a recognition card without an answer submission.
-        if (presetOptions.auto_advance_question_action === "show_reminder") {
-          setReminder("Reminder: choose an answer when you are ready.");
-        }
-        return;
-      }
-      if (presetOptions.auto_advance_question_action === "show_reminder") {
-        setReminder("Reminder: reveal the answer when you are ready.");
-      } else {
+      const decision = questionAutoAdvance(
+        presetOptions.auto_advance_question_action,
+        { isMultipleChoice, multipleChoiceFreeRecall: mcFreeRecall },
+      );
+      if (decision.kind === "reminder") {
+        setReminder(decision.message);
+      } else if (decision.kind === "reveal") {
         setRevealed(true);
       }
     }, seconds * 1000);
@@ -3380,15 +3407,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       return;
     }
     const handle = window.setTimeout(() => {
-      const action = presetOptions.auto_advance_answer_action;
-      if (action === "answer_again") {
-        void submitRef.current(1);
-      } else if (action === "answer_hard") {
-        void submitRef.current(2);
-      } else if (action === "answer_good") {
-        void submitRef.current(3);
+      const decision = answerAutoAdvance(
+        presetOptions.auto_advance_answer_action,
+      );
+      if (decision.kind === "rate") {
+        void submitRef.current(decision.rating);
       } else {
-        setReminder("Reminder: rate this card when you are ready.");
+        setReminder(decision.message);
       }
     }, seconds * 1000);
     return () => window.clearTimeout(handle);

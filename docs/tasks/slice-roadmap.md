@@ -20,6 +20,14 @@ date: "2026-11-28"
   Frontend-only: no schema or API change. Record:
   [2026-12-08-review-inline-image-zoom](slices/2026-12-08-review-inline-image-zoom.md).
 
+- **2026-12-08 — Auto Advance reminder polish (DO-9).** Show Reminder is now described
+  as the working contract: it displays a reminder and waits instead of revealing the
+  answer or rating the card, and a multiple-choice recognition card never reveals itself
+  on a timer. The question and answer decisions moved into
+  `panels/review/autoAdvance.ts` and gained unit tests; the Options note no longer calls
+  the behavior a limitation. Frontend-only: no schema or API change. Record:
+  [2026-12-08-auto-advance-reminder](slices/2026-12-08-auto-advance-reminder.md).
+
 - **2026-12-08 — Ctrl/Cmd+L starts or resumes repetitions (ADR 0244).** A global chord
   focuses a card already on screen, resumes an active session without pausing it, and
   otherwise starts the last Overview scope: a query/tag as a Standard ad-hoc review, a
@@ -938,7 +946,8 @@ gate.
   first paint by roughly 60 kB gzip but does not silence the warning.
 - **Deck options pending work** — the ordered slice map for every disabled, placeholder,
   or partially implemented control on the deck Options page is the
-  [Deck Options Pending Slice Map](deck-options-slice-map.md).
+  [Deck Options Pending Slice Map](deck-options-slice-map.md). Future queue: **DO-6 audio
+  foundation → DO-7 audio toggles → DO-8 Easy Days**; blockers and appendix items live there.
 - Other product-driven items remain in Open decisions.
 
 ## Open decisions

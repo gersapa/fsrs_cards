@@ -7,7 +7,7 @@ date: "2026-12-08"
 
 # Delivered Slice Log
 
-- **Status:** 106 delivery records; newest first.
+- **Status:** 107 delivery records; newest first.
 - **Date:** 2026-12-08
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
@@ -24,6 +24,7 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 | 2026-12-08 | [LaTeX math in card fields](slices/2026-12-08-latex-math-in-card-fields.md) | Delivered | 0242 | — |
 | 2026-12-08 | [Ctrl/Cmd+L starts or resumes repetitions](slices/2026-12-08-ctrl-l-start-resume.md) | Delivered | 0244 | — |
 | 2026-12-08 | [Auto sibling burying storage](slices/2026-12-08-burying-storage.md) | Delivered | — | 65 |
+| 2026-12-08 | [Auto Advance reminder polish](slices/2026-12-08-auto-advance-reminder.md) | Delivered | — | 68 |
 | 2026-12-07 | [Common time zones in Settings](slices/2026-12-07-timezone-selector.md) | Delivered | — | — |
 | 2026-12-07 | [Review presentation survives child panes](slices/2026-12-07-review-presentation-round-trip.md) | Delivered | 0239 | — |
 | 2026-12-07 | [Review history uses each log's preset decay](slices/2026-12-07-review-history-preset-decay.md) | Delivered | — | — |

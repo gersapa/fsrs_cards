@@ -80,6 +80,11 @@ saving a preset updates every deck that uses it. The sections are Daily Limits,
 New Cards, Lapses, Display Order, FSRS, Importance, Burying, Timers and Auto
 Advance, Advanced, Audio, and Easy Days. The panel's **?** opens this page.
 
+**Timers and Auto Advance** can reveal the answer or rate the card after the question
+or answer seconds. **Show Reminder** only displays a reminder and waits: it never
+reveals the answer or rates the card, and a multiple-choice card never reveals itself
+on a timer.
+
 **Display Order** drives the queue for a review scope with exactly one deck (no tag,
 group, explicit cards, query, or RSD). **New card gather order** picks which new cards
 enter the daily allowance; **New card sort order** orders that block. **New/review

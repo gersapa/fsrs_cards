@@ -307,6 +307,9 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   in the version), the cache, custom-word parsing/matching, and the stress-boundary
   syllabifier; `tests/integration/pronunciation` covers status, synthesis, custom-word
   save/list/delete/spacing, errors, and user scoping.
+- **Auto Advance (DO-9):** `tests/autoAdvance.test.ts` covers reveal versus reminder on
+  the question side, the recognition-card no-reveal rule (including free-recall multiple
+  choice), and each answer action's rating; Show Reminder never rates.
 - **Optional Next card pause (ADR 0189):** `tests/reviewPreferences.test.ts` covers the off
   default, the versioned key round-trip, boolean-only normalization, malformed storage,
   subscribe/unsubscribe, and a throwing storage that keeps the choice for the mount.

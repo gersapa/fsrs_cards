@@ -19,7 +19,7 @@ Status legend: **Ready** (specified, can start), **Needs decision** (product or 
 choice first), **Blocked** (depends on missing lower-level capability), **Optional**
 (no functional gap; polish or removal).
 
-Next available migration is `0068`, taking `library_meta.schema_version` from 64 to 65.
+Next available migration is `0072`, taking `library_meta.schema_version` from 68 to 69.
 Each schema-bearing slice below consumes the next migration number in the order it lands.
 
 ## Summary
@@ -34,11 +34,11 @@ Each schema-bearing slice below consumes the next migration number in the order 
 | DO-6 | Audio playback foundation | Blocked | Card audio rendering | Likely |
 | DO-7 | Audio preset toggles | Blocked | DO-6 | Yes |
 | DO-8 | Easy Days | Blocked | `fsrs_core` weekday load | Yes |
-| DO-9 | Auto Advance reminder polish | Optional | Product spec | None |
+| DO-9 | Auto Advance reminder polish | Delivered 2026-12-08 | — | None |
 | DO-10 | Deck options accuracy cleanup | Delivered 2026-12-07 | — | None |
 
-Suggested order: **DO-9 → DO-6/DO-7 → DO-8**.
-(DO-1, DO-2, DO-3, DO-4, DO-5, and DO-10 are delivered.)
+Remaining: **DO-6/DO-7** (blocked on audio playback) and **DO-8** (blocked upstream on
+`fsrs_core` weekday load). DO-1 through DO-5, DO-9, and DO-10 are delivered.
 
 ## DO-1 — Auto sibling burying: storage and API
 
@@ -200,14 +200,14 @@ UI, the scheduler input, and tests. Until then the section stays a documented pl
 
 ## DO-9 — Auto Advance reminder polish
 
-**Status: Optional.** The current "Show Reminder" path shows a reminder and pauses; it
-does not rate the card, and multiple-choice questions never auto-reveal. Decide whether
-that is the intended contract.
+**Status: Delivered 2026-12-08 (reminder pauses by design).** Record:
+[2026-12-08-auto-advance-reminder](slices/2026-12-08-auto-advance-reminder.md).
 
-- If intended: replace the panel’s “pauses instead of rating” caveat with a precise
-  explanation and add a test.
-- If not: make the reminder non-blocking and define the multiple-choice timing.
-- No schema either way.
+**Rule.** Show Reminder displays a reminder and waits; it never reveals the answer or
+rates the card, and a multiple-choice recognition card never reveals itself on a timer.
+The question and answer decisions live in `panels/review/autoAdvance.ts`, the Options
+note states the contract instead of calling it a limitation, and unit tests lock the
+behavior. No schema or API change; no behavior change.
 
 ## DO-10 — Deck options accuracy cleanup
 

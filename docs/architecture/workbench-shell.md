@@ -408,7 +408,10 @@ focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-cli
   sessions. Burying and audio stay laid out but inactive; Easy Days is deferred until
   `fsrs_core` owns weekday load reduction. Suspend removes a card from every queue;
   Tag Only adds a `leech` note tag. The Review pane uses timer settings to send
-  `duration_ms`, shows the optional on-screen timer, and runs auto advance. The FSRS
+  `duration_ms`, shows the optional on-screen timer, and runs auto advance. The
+  question timer reveals the answer and the answer timer rates the card after the
+  configured action; **Show Reminder** displays a reminder instead and never reveals or
+  rates, and a multiple-choice recognition card never reveals itself on a timer. The FSRS
   section shows the 21 parameters,
   `Optimize Current Preset`/`Optimize All Presets`, the review/card counts, the last
   optimization date, and whether optimization is due. Optimization is explicit (never

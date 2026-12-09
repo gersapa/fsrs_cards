@@ -1578,8 +1578,10 @@ export function DeckOptionsPanel({ instance }: PanelProps) {
             </select>
           </label>
           <p className={styles.note}>
-            Auto advance starts when the question/answer seconds are non-zero.
-            Show Reminder is accepted but currently pauses instead of rating.
+            Auto advance starts when the question or answer seconds are
+            non-zero. Show Reminder displays a reminder and waits for you: it
+            never reveals the answer or rates the card, and a multiple-choice
+            card never reveals itself on a timer.
           </p>
         </section>
 
