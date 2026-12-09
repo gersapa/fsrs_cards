@@ -7,7 +7,11 @@
  * interactive for the grade view.
  */
 
-import type { NoteOut, PresentationOut } from "@fsrs-cards/api-client";
+import type {
+  NoteOut,
+  PresentationOut,
+  SessionCardContentOut,
+} from "@fsrs-cards/api-client";
 import { useId, useMemo } from "react";
 
 import { CardMarkdown } from "../../noteTypes/CardMarkdown";
@@ -20,10 +24,9 @@ import { OcclusionCard } from "../../noteTypes/OcclusionCard";
 import { occlusionViewFromContent } from "../../noteTypes/occlusion";
 import { scopedCss } from "../../noteTypes/scopedCss";
 import { TemplateSegments } from "../../noteTypes/TemplateSegments";
-import type { ReviewCardView } from "../reviewCard";
 
 export interface QuickFindCardProps {
-  card: ReviewCardView;
+  content: SessionCardContentOut;
   note: NoteOut | null;
   side: "front" | "back";
   /** A shuffled, served presentation for recognition grading. */
@@ -35,7 +38,7 @@ export interface QuickFindCardProps {
 }
 
 export function quickFindChoiceRows(
-  card: ReviewCardView,
+  content: SessionCardContentOut,
   note: NoteOut | null,
   options: {
     side: "front" | "back";
@@ -65,7 +68,7 @@ export function quickFindChoiceRows(
       option.is_correct,
     ]),
   );
-  return card.content.options.map((option, index) => ({
+  return content.options.map((option, index) => ({
     key: option.option_id,
     text: option.text,
     letter: `${String.fromCharCode(97 + index)})`,
@@ -78,7 +81,7 @@ export function quickFindChoiceRows(
 }
 
 export function QuickFindCard({
-  card,
+  content,
   note,
   side,
   presentation = null,
@@ -89,7 +92,6 @@ export function QuickFindCard({
 }: QuickFindCardProps) {
   const rawId = useId().replace(/:/g, "");
   const scopeClass = `quick-find-card-${rawId}`;
-  const content = card.content;
   const revealed = side === "back";
   const occlusion = useMemo(
     () => occlusionViewFromContent(content.occlusion),
@@ -103,12 +105,12 @@ export function QuickFindCard({
     isMultipleChoice && content.multiple_correct_answers;
   const choiceRows = useMemo(
     () =>
-      quickFindChoiceRows(card, note, {
+      quickFindChoiceRows(content, note, {
         side,
         presentation,
         selectedOptionIds,
       }),
-    [card, note, presentation, selectedOptionIds, side],
+    [content, note, presentation, selectedOptionIds, side],
   );
   const correctAnswersText = useMemo(() => {
     if (!isMultipleChoice || side !== "back") {

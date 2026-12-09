@@ -577,19 +577,6 @@
   border-left: 1px solid var(--border);
 }
 
-.sidebar h2 {
-  margin: 0 0 6px;
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
-  text-transform: uppercase;
-}
-
-.sidebar h2 + .muted,
-.sidebar h2 + .history {
-  margin-bottom: 18px;
-}
-
 .history {
   display: flex;
   flex-direction: column;

@@ -38,6 +38,7 @@ from fsrs_cards_api.modules.content.models import (
     PresetOptimization,
     PresetRescheduleScope,
 )
+from fsrs_cards_api.modules.content.ports import ScheduleChangeRecord
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.sessions.errors import (
     SessionItemNotFound,
@@ -70,6 +71,9 @@ from .errors import (
     ReviewUndoUnavailable,
 )
 from .models import (
+    CardFrameRow,
+    CardHistoryBundle,
+    CardStats,
     CramSubmission,
     HistoryRescheduleItem,
     NextReviewRow,
@@ -149,6 +153,51 @@ class _RetrievabilityEngine(Protocol):
         elapsed_days: int,
         decay: float,
     ) -> float: ...
+
+
+def _card_stats(
+    logs: Sequence[ReviewLog],
+    changes: Sequence[ScheduleChangeRecord],
+    card_state: State | None,
+) -> CardStats:
+    """Aggregate the per-card facts the Review stats sidebar shows.
+
+    The caller already loaded every log for the card to build the history
+    page, so this pass adds no second scan.
+    """
+
+    review_state_count = 0
+    correct_review_count = 0
+    durations: list[int] = []
+    for log in logs:
+        if log.state_before is State.REVIEW:
+            review_state_count += 1
+            if log.rating is not Rating.AGAIN:
+                correct_review_count += 1
+        if log.duration_ms is not None:
+            durations.append(log.duration_ms)
+
+    measured_count = len(durations)
+    total_duration_ms = sum(durations)
+    scheduled_interval_seconds: int | None = None
+    if card_state is not None and card_state is not State.NEW and logs:
+        scheduled_interval_seconds = max(0, logs[-1].scheduled_interval_seconds)
+
+    return CardStats(
+        review_state_count=review_state_count,
+        correct_review_count=correct_review_count,
+        postponement_count=sum(
+            1 for change in changes if change.kind == "postponed"
+        ),
+        measured_count=measured_count,
+        fastest_duration_ms=min(durations) if durations else None,
+        slowest_duration_ms=max(durations) if durations else None,
+        average_duration_ms=(
+            total_duration_ms / measured_count if measured_count else None
+        ),
+        total_duration_ms=total_duration_ms,
+        scheduled_interval_seconds=scheduled_interval_seconds,
+    )
 
 
 def _next_review_type(state: State) -> str:
@@ -1306,8 +1355,19 @@ class ReviewSubmissionService:
         *,
         limit: int = 50,
     ) -> tuple[ReviewHistoryRow, ...]:
+        return self.history_bundle(user_id, card_id, limit=limit).rows
+
+    def history_bundle(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        limit: int = 50,
+    ) -> CardHistoryBundle:
+        """Build one history page and the full-history stats in one scan."""
         resolved_limit = max(1, min(limit, 200))
         with self._content.unit_of_work() as uow:
+            card = uow.cards.get(user_id, CardId(card_id))
             logs = tuple(
                 uow.review_logs.list_for_card(
                     user_id,
@@ -1322,9 +1382,11 @@ class ReviewSubmissionService:
                 preset_id: tuple(uow.optimizations.list_for_preset(user_id, preset_id))
                 for preset_id in presets
             }
+            card_state = card.state if card is not None else None
 
+        stats = _card_stats(logs, changes, card_state)
         if not logs:
-            return ()
+            return CardHistoryBundle(rows=(), stats=stats)
 
         def decay_for(log: ReviewLog) -> float | None:
             preset = presets.get(log.preset_id)
@@ -1392,7 +1454,7 @@ class ReviewSubmissionService:
             for row in selected
         ]
         enriched.reverse()
-        return tuple(enriched)
+        return CardHistoryBundle(rows=tuple(enriched), stats=stats)
 
     def next_review_row(
         self,
@@ -1419,8 +1481,29 @@ class ReviewSubmissionService:
                 limit=1,
             )
             settings = uow.settings.get(user_id)
+            frame_records = uow.browser.records_for_ids(user_id, (card_id,))
+            frame_record = frame_records[0] if frame_records else None
 
         last_log = last_logs[0] if last_logs else None
+        frame: CardFrameRow | None = None
+        if frame_record is not None:
+            calendar = settings.calendar if settings is not None else None
+            added_day = (
+                calendar.study_day(frame_record.created_at).value
+                if calendar is not None
+                else frame_record.created_at.date()
+            )
+            edited_day = (
+                calendar.study_day(frame_record.updated_at).value
+                if calendar is not None
+                else frame_record.updated_at.date()
+            )
+            frame = CardFrameRow(
+                added_day=added_day,
+                edited_day=edited_day,
+                first_review_day=frame_record.first_review_day,
+                last_review_day=frame_record.last_review_day,
+            )
         # The next due lies in the future, so render it with the clock offset
         # the calendar will use then (DST included), not the last review's.
         next_offset: int | None = None
@@ -1485,6 +1568,7 @@ class ReviewSubmissionService:
             retrievability=retrievability,
             review_type=_next_review_type(card.state),
             utc_offset_minutes=next_offset,
+            frame=frame,
         )
 
     # -- statistics --------------------------------------------------------

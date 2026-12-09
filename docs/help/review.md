@@ -119,7 +119,7 @@ width and height, so the action never jumps between the front and the
 back. The rating labels and intervals are centered. Three tools sit beside it:
 the **flag**, the **Card properties** sliders, and the **⋯** **Card actions**
 menu, in that order. **F** opens the flag palette, **P** the properties menu, **M**
-the card actions menu, and **S** toggles the Stats panel for the card on screen;
+the card actions menu, and **S** toggles the stats sidebar for the card on screen;
 hold Alt while a rating key owns the letter on the answer side. **Card properties**
 opens importance, retention, note type, card type, and deck for the card; a note
 type or deck change asks first because it may take the card out of this review,
@@ -204,12 +204,14 @@ daily limit refuses a real review, Quick Find records the grade as Cram instead 
 so. Recognition multiple-choice cards pick their shuffled answer through the normal served
 presentation; typed-answer entry is not part of Quick Find yet.
 
-The card already on screen in Review cannot be graded from Quick Find, and neither can a
-card with no review-ready item or a session with no open Review pane; the window explains
-which case applies. A graded card joins this run's past-card trail, so **Left** can revisit
-it. Browse keeps Ctrl+F for its own search box, and an open dialog keeps the chord too.
-If Review's trail resets while Quick Find is open, the next grade starts a new trail and a
-small notice says so.
+Preview is independent of scheduling state: a suspended or buried card can still be
+searched and read, and only disappears from search when it no longer exists. The card
+already on screen in Review cannot be graded from Quick Find, and neither can a suspended
+or buried card, a card with no review-ready item, or a session with no open Review pane;
+the window names the case that applies. A graded card joins this run's past-card trail, so
+**Left** can revisit it. Browse keeps Ctrl+F for its own search box, and an open dialog
+keeps the chord too. If Review's trail resets while Quick Find is open, the next grade
+starts a new trail and a small notice says so.
 
 ## Review history
 
@@ -342,9 +344,16 @@ The Overview is the pre-flight and return point: it shows the scope, counts,
 workload, and the current session's limits, target, and coverage, and hosts the
 **Review ahead** control. **Study Now** starts the stream; **Open review** returns
 to the cards. After a Review return, **Back** restores the previous scope. The
-statistics button, or **S**, opens the session's side panel without leaving
-Review; **S** again closes it. While comparing a past card, **S** opens that
-card's **Card info** instead.
+statistics button, or **S**, opens the card's statistics sidebar without leaving
+Review; **S** again closes it. The sidebar always shows **Memory**
+(retrievability, stability, difficulty, desired retention), **Next** (due and
+interval), and **Repetitions** (reviews, lapses, reps, postponed).
+**Performance** and **Card** are collapsed by default and remember their state:
+Performance shows the correct rate and measured review times, and Card shows the
+note type, card type, deck, preset, sort field, and IDs. Reviews count
+review-state attempts; learning and relearning attempts are reps but not reviews.
+Repetition history is in the **Review history** dialog (Alt+H), not the sidebar.
+While comparing a past card, **S** opens that card's **Card info** instead.
 
 ## Keyboard and help
 

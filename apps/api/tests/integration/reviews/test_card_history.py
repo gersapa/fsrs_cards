@@ -253,3 +253,36 @@ def test_next_review_describes_the_waiting_schedule(client: TestClient) -> None:
     assert body["difficulty"] is not None
     assert isinstance(body["retrievability"], float)
     assert body["utc_offset_minutes"] is not None
+
+
+def test_next_review_reports_the_card_frame(client: TestClient) -> None:
+    note = _create_basic(client)
+    card_id = note["cards"][0]["card_id"]
+
+    new_frame = client.get(f"/v1/cards/{card_id}/history/next").json()["frame"]
+    assert new_frame is not None
+    assert new_frame["added_day"] == new_frame["edited_day"]
+    assert new_frame["first_review_day"] is None
+    assert new_frame["last_review_day"] is None
+
+    _review(client, card_id, 3)
+    _review(client, card_id, 3)
+
+    rows = client.get(f"/v1/cards/{card_id}/history").json()
+    frame = client.get(f"/v1/cards/{card_id}/history/next").json()["frame"]
+    assert frame is not None
+    assert frame["first_review_day"] == rows[-1]["study_day"]
+    assert frame["last_review_day"] == rows[0]["study_day"]
+    assert frame["added_day"] == new_frame["added_day"]
+    assert frame["edited_day"] >= frame["added_day"]
+
+
+def test_next_review_soft_deleted_card_has_no_frame(client: TestClient) -> None:
+    note = _create_basic(client)
+    card_id = note["cards"][0]["card_id"]
+
+    assert client.delete(f"/v1/cards/{card_id}").status_code == 204
+    response = client.get(f"/v1/cards/{card_id}/history/next")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["frame"] is None

@@ -1,6 +1,7 @@
 import {
   type CardImportanceOut,
   type CardRetentionOut,
+  type CardStatsOut,
   type DeckOut,
   type ImportanceLabelOut,
   NoteOut,
@@ -122,6 +123,7 @@ import {
   ReviewPeekBanner,
 } from "./ReviewHistoryControls";
 import { ReviewPeekCard } from "./ReviewPeekCard";
+import { ReviewStatsSidebar } from "./ReviewStatsSidebar";
 import {
   buildHistoryEntry,
   canStepHistory,
@@ -374,6 +376,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const pendingCramCardIdRef = useRef<string | null>(null);
   const [deckScope, setDeckScope] = useState<ReviewScope>(() => getReviewScope());
   const [preview, setPreview] = useState<PreviewOut | null>(null);
+  const [stats, setStats] = useState<CardStatsOut | null>(null);
   const [presentation, setPresentation] = useState<PresentationOut | null>(null);
   // Presentation is UI-only and never enters the layout. The appearance
   // preferences (scrim transparency and maximum width) are profile-local.
@@ -431,6 +434,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(readStatsOpen);
+  const [statsRefreshKey, setStatsRefreshKey] = useState(0);
   // Keyed by session/card so React StrictMode's double effect run reuses the
   // first request instead of leaving the card stuck on "Shuffling options…".
   const servedPresentationRef = useRef<{
@@ -2073,6 +2077,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         }
         setPreview(contextResult.preview);
         setHistory(contextResult.history);
+        setStats(contextResult.stats);
         // A card action may have run while these reads were in flight; its
         // newer value must win over the snapshot fetched before it.
         if (cardActionVersionRef.current === actionVersion) {
@@ -2094,12 +2099,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         if (mounted) {
           setPreview(null);
           setHistory([]);
+          setStats(null);
         }
       });
     return () => {
       mounted = false;
     };
-  }, [cardId, client, displayKey, noteId]);
+  }, [cardId, client, displayKey, noteId, statsRefreshKey]);
 
   // Recognition cards serve their shuffled presentation only once the card is
   // on screen.
@@ -4616,12 +4622,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       className={`${styles.ghost} ${statsOpen ? styles.statsActive : ""}`}
       type="button"
       aria-pressed={statsOpen}
-      onClick={() =>
-        setStatsOpen((open) => {
-          persistStatsOpen(!open);
-          return !open;
-        })
-      }
+      onClick={() => {
+        const next = !statsOpen;
+        setStatsOpen(next);
+        persistStatsOpen(next);
+        if (next) {
+          // Retrievability is a forecast; refresh it when the rail opens.
+          setStatsRefreshKey((key) => key + 1);
+        }
+      }}
     >
       Stats
     </button>
@@ -5515,39 +5524,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
         {statsOpen && !peeking ? (
           <aside className={styles.sidebar}>
-        {paused ? (
-          <p className={styles.muted} data-testid="review-paused-stats">
-            Statistics for the card you just graded.
-          </p>
-        ) : null}
-        <h2>Preview</h2>
-        {preview ? (
-          <p className={styles.muted}>
-            Retrievability {(preview.retrievability * 100).toFixed(1)}% · desired
-            retention{" "}
-            {(preview.effective_desired_retention * 100).toFixed(0)}% ({preview.retention_source})
-          </p>
-        ) : (
-          <p className={styles.muted}>Preview unavailable.</p>
-        )}
-        <h2>Card history</h2>
-        {history.length ? (
-          <ul className={styles.history}>
-            {history.map((log) => (
-              <li key={log.log_id}>
-                <span>{RATING_LABELS[log.rating] ?? log.rating}</span>
-                <span>{new Date(log.review_time).toLocaleString()}</span>
-                <span>
-                  {formatHistoryIntervalSeconds(
-                    log.previous_scheduled_interval_seconds,
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className={styles.muted}>No previous reviews.</p>
-        )}
+            <ReviewStatsSidebar
+              item={item}
+              preview={preview}
+              stats={stats}
+              note={note}
+              decks={decks}
+              paused={paused}
+            />
           </aside>
         ) : null}
       </div>

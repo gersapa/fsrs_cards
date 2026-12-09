@@ -326,3 +326,63 @@ test("ArrowLeft walks older graded cards and ArrowRight returns to live", async 
   await expect(review.getByText(newest!)).toBeVisible();
   await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
 });
+
+test("a Quick Find Cram grade joins the past-card trail and returns to the live card", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  await raiseDailyLimits(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `Quick Find history ${suffix}`);
+  const first = `Quick Find history A ${suffix}`;
+  const second = `Quick Find history B ${suffix}`;
+  const firstId = await createCard(request, deckId, first);
+  const secondId = await createCard(request, deckId, second);
+  await startSession(request, deckId);
+  const [live, target] = await sessionOrder(request, {
+    [firstId]: first,
+    [secondId]: second,
+  });
+  const targetId = target === first ? firstId : secondId;
+
+  await page.goto("/");
+  const review = await openReview(page);
+  await expect(review.getByText(live!)).toBeVisible();
+
+  // With a set active, Quick Find grades the other card as Cram.
+  await page.keyboard.press("Control+f");
+  const window = page.getByTestId("quick-find-window");
+  await expect(window).toBeVisible();
+  await window.getByLabel("Find cards", { exact: true }).fill(target!);
+  await expect(window.getByTestId("quick-find-result").first()).toBeVisible();
+  await expect(window.getByTestId("quick-find-preview")).toContainText(target!);
+  await window.getByTestId("quick-find-grade-button").click();
+  await expect(window.getByTestId("quick-find-mode")).toHaveText(
+    "Cram (practice)",
+  );
+  await window.getByRole("button", { name: "Show answer" }).click();
+  await window
+    .getByTestId("quick-find-ratings")
+    .getByRole("button", { name: "Good" })
+    .click();
+  await expect(window.getByTestId("quick-find-notice")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(window).toHaveCount(0);
+  await expect(review.getByText(live!)).toBeVisible();
+  await expect.poll(() => historyLength(request, targetId)).toBe(1);
+
+  // The appended grade is one step left of the live card, like any other.
+  await settleReviewFrame(page);
+  const peek = review.getByTestId("review-peek");
+  await page.keyboard.press("ArrowLeft");
+  await expect(peek).toContainText("Past card 1 of 1");
+  await expect(
+    review.getByTestId("review-peek-card").getByText(target!),
+  ).toBeVisible();
+
+  await page.keyboard.press("ArrowRight");
+  await expect(peek).toHaveCount(0);
+  await expect(review.getByText(live!)).toBeVisible();
+});

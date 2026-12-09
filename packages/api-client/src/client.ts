@@ -210,6 +210,7 @@ export type UndoReviewOut = Schemas["UndoReviewOut"];
 export type PreviewOut = Schemas["PreviewOut"];
 export type PreviewOutcomeOut = Schemas["PreviewOutcomeOut"];
 export type CardContextOut = Schemas["CardContextOut"];
+export type CardStatsOut = Schemas["CardStatsOut"];
 export type ReviewLogOut = Schemas["ReviewLogOut"];
 export type ReviewHistoryRowOut = Schemas["ReviewHistoryRowOut"];
 export type NextReviewOut = Schemas["NextReviewOut"];
@@ -823,6 +824,7 @@ export interface FsrsCardsClient {
   getCardHistory(cardId: string, limit?: number): Promise<ReviewHistoryRowOut[]>;
   getNextReview(cardId: string): Promise<NextReviewOut>;
   getReviewCardContext(cardId: string): Promise<CardContextOut>;
+  getReviewCardContent(cardId: string): Promise<SessionCardContentOut>;
   getStatsSummary(options?: StatsRangeOptions): Promise<StatsSummaryOut>;
   getGraphicsStats(options?: GraphicsStatsOptions): Promise<GraphicsStatsOut>;
   getStepsStats(options: StepsStatsOptions): Promise<StepsStatsOut>;
@@ -1859,6 +1861,8 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<NextReviewOut>(`/v1/cards/${cardId}/history/next`),
     getReviewCardContext: (cardId) =>
       call<CardContextOut>(`/v1/review/cards/${cardId}/context`),
+    getReviewCardContent: (cardId) =>
+      call<SessionCardContentOut>(`/v1/review/cards/${cardId}/content`),
     getStatsSummary: (options = {}) => {
       const params = new URLSearchParams();
       if (options.fromDay) {

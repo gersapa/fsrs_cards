@@ -123,8 +123,12 @@ describe("Quick Find daily-limit fallback", () => {
         new FsrsCardsApiError(409, "daily_limit_exceeded", "Limit reached."),
       ),
     ).toBe(true);
-    expect(isDailyLimitError({ status: 409 })).toBe(true);
+    expect(
+      isDailyLimitError({ status: 409, code: "daily_limit_exceeded" }),
+    ).toBe(true);
     expect(isDailyLimitError({ code: "daily_limit_exceeded" })).toBe(true);
+    // A 409 alone is not the daily-limit refusal; the code must match.
+    expect(isDailyLimitError({ status: 409 })).toBe(false);
   });
 
   it("does not fall back on other errors", () => {

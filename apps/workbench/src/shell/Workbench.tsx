@@ -1048,31 +1048,40 @@ export function Workbench({
     void api
       .addPopoutGroup(active, {
         onDidOpen: (event) => {
-          const root = event.window.document.documentElement;
-          const unregister = registerThemeRoot(root);
-          const unregisterFont = registerCardFontRoot(root);
-          const uninstallShortcuts = installCardFontScaleShortcuts(
-            event.window,
-          );
-          // The Quick Find chord follows the pane into its own window.
-          const uninstallQuickFind = installQuickFindShortcut({
-            ownerWindow: event.window,
-            quickFindOpen: () => quickFindRef.current !== null,
-            focusSearch: () => quickFindHandleRef.current?.focusSearch(),
-            open: () => openQuickFind(event.window),
-            browseActive: () => browseActiveInWindow(event.window),
-          });
+          // Dockview opens the window on about:blank and then navigates it to
+          // the popout page. Document-scoped registrations made now would be
+          // discarded with that first document, so wait for the real page.
           event.window.addEventListener(
-            "beforeunload",
+            "load",
             () => {
-              unregister();
-              unregisterFont();
-              uninstallShortcuts();
-              uninstallQuickFind();
+              const root = event.window.document.documentElement;
+              const unregister = registerThemeRoot(root);
+              const unregisterFont = registerCardFontRoot(root);
+              const uninstallShortcuts = installCardFontScaleShortcuts(
+                event.window,
+              );
+              // The Quick Find chord follows the pane into its own window.
+              const uninstallQuickFind = installQuickFindShortcut({
+                ownerWindow: event.window,
+                quickFindOpen: () => quickFindRef.current !== null,
+                focusSearch: () => quickFindHandleRef.current?.focusSearch(),
+                open: () => openQuickFind(event.window),
+                browseActive: () => browseActiveInWindow(event.window),
+              });
+              event.window.addEventListener(
+                "beforeunload",
+                () => {
+                  unregister();
+                  unregisterFont();
+                  uninstallShortcuts();
+                  uninstallQuickFind();
+                },
+                { once: true },
+              );
+              root.classList.add("popout-window");
             },
             { once: true },
           );
-          root.classList.add("popout-window");
         },
       })
       .then((opened) => {

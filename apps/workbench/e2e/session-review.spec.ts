@@ -153,15 +153,32 @@ test("a scoped session can be started and reviewed", { tag: "@smoke" }, async ({
   const reviewPanel = page.getByTestId("review-panel");
   const statsToggle = reviewPanel.getByRole("button", { name: "Stats" });
   await expect(statsToggle).toHaveAttribute("aria-pressed", "false");
-  await expect(reviewPanel.getByText("Preview", { exact: true })).toHaveCount(0);
+  await expect(reviewPanel.getByTestId("review-stats-sidebar")).toHaveCount(0);
   await statsToggle.click();
   await expect(statsToggle).toHaveAttribute("aria-pressed", "true");
-  await expect(reviewPanel.getByText("Preview", { exact: true })).toBeVisible();
+  const statsSidebar = reviewPanel.getByTestId("review-stats-sidebar");
+  await expect(statsSidebar.getByText("Memory", { exact: true })).toBeVisible();
+  await expect(
+    statsSidebar.getByText("Retrievability", { exact: true }),
+  ).toBeVisible();
+  const performance = reviewPanel.getByTestId("review-stats-performance");
+  const cardFacts = reviewPanel.getByTestId("review-stats-card");
+  await expect(performance).not.toHaveAttribute("open", "");
+  await expect(cardFacts).not.toHaveAttribute("open", "");
+  await performance.getByText("Performance", { exact: true }).click();
+  await expect(performance).toHaveAttribute("open", "");
+  await expect(
+    performance.getByText("Correct", { exact: true }),
+  ).toBeVisible();
+  await cardFacts.getByText("Card", { exact: true }).click();
+  await expect(cardFacts).toHaveAttribute("open", "");
+  await expect(cardFacts.getByText("Card ID", { exact: true })).toBeVisible();
   await statsToggle.click();
   await expect(statsToggle).toHaveAttribute("aria-pressed", "false");
-  await expect(reviewPanel.getByText("Preview", { exact: true })).toHaveCount(0);
+  await expect(reviewPanel.getByTestId("review-stats-sidebar")).toHaveCount(0);
   await statsToggle.click();
-  await expect(reviewPanel.getByText("Preview", { exact: true })).toBeVisible();
+  await expect(statsToggle).toHaveAttribute("aria-pressed", "true");
+  await expect(reviewPanel.getByTestId("review-stats-sidebar")).toBeVisible();
   await reviewPanel.getByRole("button", { name: "Show answer" }).click();
   await expect(page.getByText("Session answer")).toBeVisible();
   await page.getByRole("button", { name: /Good/ }).click();

@@ -23,6 +23,7 @@ from fsrs_cards_api.modules.content.schemas import (
     CardSuspensionOut,
 )
 from fsrs_cards_api.modules.reviews.models import (
+    CardStats,
     CramSubmission,
     HistoryRescheduleItem,
     NextReviewRow,
@@ -147,6 +148,19 @@ class ReviewHistoryRowOut(ReviewLogOut):
     review_type: str
 
 
+class CardFrameOut(BaseModel):
+    """The card's content and study frame, shown above the history table."""
+
+    added_day: date = Field(description="Study day the note was added.")
+    edited_day: date = Field(description="Study day the note was last edited.")
+    first_review_day: date | None = Field(
+        description="Study day of the first review; null when never reviewed.",
+    )
+    last_review_day: date | None = Field(
+        description="Study day of the most recent review; null when never reviewed.",
+    )
+
+
 class NextReviewOut(BaseModel):
     """The card's current schedule, rendered as the history dialog's Next row."""
 
@@ -170,6 +184,12 @@ class NextReviewOut(BaseModel):
     retrievability: float | None
     review_type: str
     utc_offset_minutes: int | None
+    frame: CardFrameOut | None = Field(
+        description=(
+            "Added, edited, first review, and last review study days for the "
+            "history header; null when the card projection is unavailable."
+        ),
+    )
 
 
 class ReviewCardOut(BaseModel):
@@ -330,6 +350,30 @@ def next_review_out(row: NextReviewRow) -> NextReviewOut:
         retrievability=row.retrievability,
         review_type=row.review_type,
         utc_offset_minutes=row.utc_offset_minutes,
+        frame=(
+            None
+            if row.frame is None
+            else CardFrameOut(
+                added_day=row.frame.added_day,
+                edited_day=row.frame.edited_day,
+                first_review_day=row.frame.first_review_day,
+                last_review_day=row.frame.last_review_day,
+            )
+        ),
+    )
+
+
+def card_stats_out(stats: CardStats) -> CardStatsOut:
+    return CardStatsOut(
+        review_state_count=stats.review_state_count,
+        correct_review_count=stats.correct_review_count,
+        postponement_count=stats.postponement_count,
+        measured_count=stats.measured_count,
+        fastest_duration_ms=stats.fastest_duration_ms,
+        slowest_duration_ms=stats.slowest_duration_ms,
+        average_duration_ms=stats.average_duration_ms,
+        total_duration_ms=stats.total_duration_ms,
+        scheduled_interval_seconds=stats.scheduled_interval_seconds,
     )
 
 
@@ -712,11 +756,42 @@ def stats_summary_out(report: StatsReport) -> StatsSummaryOut:
     )
 
 
+class CardStatsOut(BaseModel):
+    """Per-card aggregates for the Review stats sidebar."""
+
+    review_state_count: int = Field(
+        description=(
+            "Reviews graded from the review state. Learning and relearning "
+            "attempts are excluded."
+        ),
+    )
+    correct_review_count: int = Field(
+        description="Review-state attempts that were not graded Again.",
+    )
+    postponement_count: int = Field(
+        description="All explicit postponements recorded for this card.",
+    )
+    measured_count: int = Field(
+        description="Attempts with a recorded duration.",
+    )
+    fastest_duration_ms: int | None
+    slowest_duration_ms: int | None
+    average_duration_ms: float | None
+    total_duration_ms: int
+    scheduled_interval_seconds: int | None = Field(
+        description=(
+            "Seconds of the interval scheduled by the most recent review; "
+            "null for a card that has never been reviewed."
+        ),
+    )
+
+
 class CardContextOut(BaseModel):
     """One batch read of the per-card details the Review panel needs."""
 
     preview: PreviewOut
     history: list[ReviewHistoryRowOut]
+    stats: CardStatsOut
     flag: CardFlagOut
     burial: CardBurialOut
     suspension: CardSuspensionOut

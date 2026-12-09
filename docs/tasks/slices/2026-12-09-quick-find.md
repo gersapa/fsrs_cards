@@ -42,27 +42,40 @@ past-card trail.
   `shell/reviewTrailStore.ts`, and `shell/quickSearch/` hold the shared modules;
   `shell/quickSearch/runQuickSearch.ts` is the one search path.
 - `shell/quickFind/` holds the shortcut resolver/installer, search hook, grade decision
-  helpers, read-only card renderer, and the floating window.
+  helpers, read-only card renderer, and the floating window. Preview reads
+  `GET /v1/review/cards/{card_id}/content`, a read-only render of any existing card;
+  suspended and buried cards stay previewable, their grade is blocked by state, and a
+  deleted card is a 404.
 - `shell/reviewLiveCard.ts` publishes each Review pane's card.
 - `ReviewPanel` subscribes to the trail store, freezes/restores the clock, publishes its
   live card, gates rating/reveal/auto-advance/history/card tools while open, and drops a
   scheduled card from a sessionless queue.
 - `Workbench` opens/closes the overlay, tracks the last Review pane, installs the shortcut
   in the main window and each popout, and closes the overlay when the target is removed or
-  the layout resets.
+  the layout resets. Popout registrations wait for the real page's `load`: Dockview calls
+  `onDidOpen` while the window is still on `about:blank`, so document-scoped setup made
+  there would be discarded by the navigation to the popout page.
 - `ReviewPanel` undo removal now prefers the log id (`removeHistoryEntry`) and falls back
   to the newest card entry.
 - New `tests/quickFind.test.ts` and extended `tests/reviewTrail.test.ts`; new
-  `e2e/quick-find.spec.ts`. No API, schema, migration, OpenAPI, or generated-client change.
+  `e2e/quick-find.spec.ts`. The read-only preview endpoint adds
+  `apps/api/tests/integration/reviews/test_card_content.py`; the OpenAPI snapshot and
+  generated client were regenerated. No schema or migration change.
 
 ## Verification
 
 - `pnpm workbench:typecheck`, `pnpm workbench:test` (181 files, 1576 tests), and
   `pnpm workbench:build`.
-- `e2e/quick-find.spec.ts` (7 passed, `--workers=1`) covers preview/return and the timer
+- `apps/api/tests/integration/reviews/test_card_content.py` (2 passed) covers content for
+  suspended and buried cards and a 404 for a deleted card.
+- `e2e/quick-find.spec.ts` (10 passed, `--workers=1`) covers preview/return and the timer
   freeze, a real grade plus trail, active-set Cram, daily-limit fallback, recognition
-  multiple choice, Browse exclusion, and modal exclusion; `review-shortcuts.spec.ts` gains
-  the Ctrl+F open/Escape-return case.
+  multiple choice, Browse exclusion, modal exclusion, suspended/buried preview with a
+  blocked grade, Ctrl+F inside a note-editor field with focus returned, and Ctrl+F in a
+  detached Review pane staying in that window;
+  `review-history.spec.ts` gains a Quick Find grade walking the past-card trail with
+  ArrowLeft/ArrowRight, and `review-shortcuts.spec.ts` gains the Ctrl+F open/Escape-return
+  case.
 
 ## Deferred
 

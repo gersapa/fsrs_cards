@@ -3168,6 +3168,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/review/cards/{card_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review Card Content
+         * @description Render one card for a read-only preview, including suspended or buried.
+         *
+         *     Quick Find previews any card the learner can still find in search, so this
+         *     never consults a review queue and writes nothing. Scheduling eligibility is
+         *     a grading concern; a deleted card is a 404.
+         */
+        get: operations["review_card_content_v1_review_cards__card_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/review/cards/{card_id}/context": {
         parameters: {
             query?: never;
@@ -4677,6 +4701,7 @@ export interface components {
             importance: components["schemas"]["CardImportanceOut"];
             preview: components["schemas"]["PreviewOut"];
             retention: components["schemas"]["CardRetentionOut"];
+            stats: components["schemas"]["CardStatsOut"];
             suspension: components["schemas"]["CardSuspensionOut"];
         };
         /** CardCountSliceOut */
@@ -4890,6 +4915,45 @@ export interface components {
         CardRetentionUpdateSchema: {
             /** Retention */
             retention?: number | null;
+        };
+        /**
+         * CardStatsOut
+         * @description Per-card aggregates for the Review stats sidebar.
+         */
+        CardStatsOut: {
+            /** Average Duration Ms */
+            average_duration_ms: number | null;
+            /**
+             * Correct Review Count
+             * @description Review-state attempts that were not graded Again.
+             */
+            correct_review_count: number;
+            /** Fastest Duration Ms */
+            fastest_duration_ms: number | null;
+            /**
+             * Measured Count
+             * @description Attempts with a recorded duration.
+             */
+            measured_count: number;
+            /**
+             * Postponement Count
+             * @description All explicit postponements recorded for this card.
+             */
+            postponement_count: number;
+            /**
+             * Review State Count
+             * @description Reviews graded from the review state. Learning and relearning attempts are excluded.
+             */
+            review_state_count: number;
+            /**
+             * Scheduled Interval Seconds
+             * @description Seconds of the interval scheduled by the most recent review; null for a card that has never been reviewed.
+             */
+            scheduled_interval_seconds: number | null;
+            /** Slowest Duration Ms */
+            slowest_duration_ms: number | null;
+            /** Total Duration Ms */
+            total_duration_ms: number;
         };
         /** CardSuspensionOut */
         CardSuspensionOut: {
@@ -17114,6 +17178,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetrievalSuggestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_card_content_v1_review_cards__card_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionCardContentOut"];
                 };
             };
             /** @description Validation Error */

@@ -57,7 +57,36 @@ name a different integrator for that file.
 
 ## Active workstreams
 
-None.
+### WS-2026-12-09-review-stats-sidebar
+
+- **Slice:** Review stats sidebar (ADR 0249)
+- **Owner:** fsrs-cards-76
+- **Status:** integrated
+- **Integrator:** fsrs-cards-76
+- **Owned paths (write):**
+  - `apps/workbench/src/panels/review/`
+  - `apps/workbench/tests/reviewStats.test.ts`
+  - `apps/workbench/e2e/session-review.spec.ts`
+  - `apps/api/src/fsrs_cards_api/modules/reviews/`
+  - `apps/api/tests/integration/reviews/`
+  - `apps/api/tests/unit/reviews/`
+- **Shared files needed (no write):**
+  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-76
+  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-76
+  - `packages/api-client/src/client.ts` — integrator: fsrs-cards-76
+  - `docs/help/review.md` — integrator: fsrs-cards-76
+  - `docs/architecture/workbench.md` — integrator: fsrs-cards-76
+  - `docs/architecture/overview.md` — integrator: fsrs-cards-76
+  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-76
+  - `docs/tasks/ownership.md` — integrator: fsrs-cards-76
+  - `docs/decisions/0249-review-card-stats-context.md` — integrator: fsrs-cards-76
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/integration/reviews/test_card_context.py tests/integration/reviews/test_card_history.py tests/unit/reviews/test_card_stats.py -q`
+  - `pnpm openapi:export && pnpm client:generate && pnpm client:typecheck && pnpm client:test`
+  - `pnpm workbench:typecheck && pnpm workbench:test && pnpm workbench:build`
+  - `pnpm workbench:e2e -- e2e/session-review.spec.ts`
+- **Integration request:** Integrated in this session: backend context stats, generated
+  client, Review stats sidebar, tests, and docs. No migration or schema change.
 
 
 ## Shared files and the integrator

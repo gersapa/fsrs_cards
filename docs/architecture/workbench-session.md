@@ -208,10 +208,12 @@ date: "2026-12-07"
   key on the live answer side. Nothing is written: review logs remain append-only and no
   scheduling state changes.
 - **Quick Find (ADR 0248):** Ctrl/Cmd+F opens a shell-owned modal window over the active
-  pane. It searches with the Quick Search path and previews a card read-only; grading is a
-  sessionless real review when no set is active and Standard serves the card, otherwise
-  Cram. The card currently on screen, a card with no review-ready item, and a missing
-  Review target are blocked with a specific message. The shell hangs the grade on the
+  pane. It searches with the Quick Search path and previews a card through the read-only
+  card-content endpoint, so suspended and buried cards remain readable; only a deleted card
+  is missing. Grading is a sessionless real review when no set is active and Standard
+  serves the card, otherwise Cram. The card currently on screen, a suspended or buried
+  card, a card with no review-ready item, and a missing Review target are blocked with a
+  specific message. The shell hangs the grade on the
   target Review pane's trail, so it appears as a past card without reloading the queue; a
   scheduled grade also leaves a sessionless local queue. Opening freezes the live card's
   clock, suspends question/answer auto-advance, and routes rating/reveal/history/card-tool

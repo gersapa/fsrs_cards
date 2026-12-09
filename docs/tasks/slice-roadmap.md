@@ -8,7 +8,7 @@ date: "2026-11-28"
 # Slice Roadmap and Handoff
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
-
+- **2026-12-09 — Review stats sidebar (ADR 0249).** Memory, Next, and Repetitions plus remembered Performance/Card collapsibles; the review context gains review-state counts, postponements, interval, and measured timing; history stays in its dialog. [Record](slices/2026-12-09-review-stats-sidebar.md).
 - **2026-12-09 — Quick Find during Review (ADR 0248).** Ctrl/Cmd+F opens a shell-owned
   modal window that searches and previews cards and grades one in isolation (a real
   sessionless review when Standard serves it, else Cram with a daily-limit fallback). It

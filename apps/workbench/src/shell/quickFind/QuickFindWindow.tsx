@@ -10,10 +10,13 @@
  * Review trail through the shell, so ArrowLeft/ArrowRight can revisit it.
  */
 
-import type {
-  CardOut,
-  NoteOut,
-  PresentationOut,
+import {
+  FsrsCardsApiError,
+  type CardOut,
+  type NoteOut,
+  type PresentationOut,
+  type ReviewStreamItemOut,
+  type SessionCardContentOut,
 } from "@fsrs-cards/api-client";
 import {
   forwardRef,
@@ -65,13 +68,22 @@ export interface QuickFindWindowProps {
   onClose: () => void;
 }
 
+interface QuickFindAvailability {
+  decision: QuickFindGradeDecision;
+  /** The review-ready item, when one exists; also the trail snapshot source. */
+  cramItem: ReviewStreamItemOut | null;
+  suspended: boolean;
+  buried: boolean;
+}
+
 type PreviewState =
   | { status: "idle" }
   | { status: "loading"; resultId: string }
   | {
       status: "card";
       resultId: string;
-      card: ReviewCardView;
+      cardId: string;
+      content: SessionCardContentOut;
       note: NoteOut | null;
     }
   | { status: "chooser"; resultId: string; note: NoteOut; cards: CardOut[] }
@@ -84,13 +96,25 @@ const RATINGS: readonly { rating: number; label: string }[] = [
   { rating: 4, label: "Easy" },
 ];
 
-function blockedMessage(reason: QuickFindBlockedReason | undefined): string {
+function blockedMessage(
+  reason: QuickFindBlockedReason | undefined,
+  status: { suspended: boolean; buried: boolean } = {
+    suspended: false,
+    buried: false,
+  },
+): string {
   switch (reason) {
     case "live-card":
       return "This is the card on screen in Review.";
     case "no-target":
       return "Open Review to grade from Quick Find.";
     default:
+      if (status.suspended) {
+        return "This card is suspended. Preview only.";
+      }
+      if (status.buried) {
+        return "This card is buried. Preview only.";
+      }
       return "This card is not reviewable here.";
   }
 }
@@ -184,9 +208,14 @@ export const QuickFindWindow = forwardRef<
   }, []);
 
   const setPreviewCard = useCallback(
-    (resultId: string, card: ReviewCardView, note: NoteOut | null) => {
+    (
+      resultId: string,
+      cardId: string,
+      content: SessionCardContentOut,
+      note: NoteOut | null,
+    ) => {
       previewStartedAtRef.current = Date.now();
-      setPreview({ status: "card", resultId, card, note });
+      setPreview({ status: "card", resultId, cardId, content, note });
       setSide("front");
       clearGrade();
       trailLengthAtOpenRef.current = targetReviewPanelId
@@ -205,32 +234,26 @@ export const QuickFindWindow = forwardRef<
       const token = ++resultIdRef.current;
       setPreview({ status: "loading", resultId });
       try {
-        const queue = await client.getAdHocReviewQueue({
-          mode: "cram",
-          scope: adHocCardScope([cardId]),
-        });
+        // Content is read-only and independent of scheduling eligibility, so
+        // suspended and buried cards remain previewable; only grading uses the
+        // review queues.
+        const content = await client.getReviewCardContent(cardId);
         if (token !== resultIdRef.current) {
           return;
         }
-        const item = queue.items.find((candidate) => candidate.card_id === cardId);
-        if (!item) {
-          setPreview({
-            status: "unavailable",
-            resultId,
-            message: "This card is suspended, buried, or gone.",
-          });
-          return;
-        }
-        setPreviewCard(resultId, fromStreamItem(item), note);
+        setPreviewCard(resultId, cardId, content, note);
       } catch (caught) {
         if (token !== resultIdRef.current) {
           return;
         }
+        const missing =
+          caught instanceof FsrsCardsApiError && caught.status === 404;
         setPreview({
           status: "unavailable",
           resultId,
-          message:
-            caught instanceof Error
+          message: missing
+            ? "This card no longer exists."
+            : caught instanceof Error
               ? caught.message
               : "Could not load this card.",
         });
@@ -322,18 +345,19 @@ export const QuickFindWindow = forwardRef<
 
   /** Re-read availability and the safe mode immediately before grading. */
   const decideNow = useCallback(
-    async (cardId: string): Promise<QuickFindGradeDecision> => {
-      const [active, cramQueue] = await Promise.all([
+    async (cardId: string): Promise<QuickFindAvailability> => {
+      const [active, cramQueue, suspension, burial] = await Promise.all([
         client.getActiveSession(),
         client.getAdHocReviewQueue({
           mode: "cram",
           scope: adHocCardScope([cardId]),
         }),
+        client.getCardSuspension(cardId).catch(() => null),
+        client.getCardBurial(cardId).catch(() => null),
       ]);
       const hasActiveSession = active?.session.status === "active";
-      const cramAvailable = cramQueue.items.some(
-        (item) => item.card_id === cardId,
-      );
+      const cramItem =
+        cramQueue.items.find((item) => item.card_id === cardId) ?? null;
       let standardAvailable = false;
       if (!hasActiveSession) {
         try {
@@ -348,17 +372,22 @@ export const QuickFindWindow = forwardRef<
           standardAvailable = false;
         }
       }
-      return decideQuickFindGrade({
-        cramAvailable,
-        standardAvailable,
-        hasActiveSession: Boolean(hasActiveSession),
-        cardId,
-        liveCardId:
-          targetReviewPanelId === null
-            ? null
-            : getReviewLiveCard(targetReviewPanelId),
-        targetReviewPanelId,
-      });
+      return {
+        decision: decideQuickFindGrade({
+          cramAvailable: cramItem !== null,
+          standardAvailable,
+          hasActiveSession: Boolean(hasActiveSession),
+          cardId,
+          liveCardId:
+            targetReviewPanelId === null
+              ? null
+              : getReviewLiveCard(targetReviewPanelId),
+          targetReviewPanelId,
+        }),
+        cramItem,
+        suspended: suspension?.suspended ?? false,
+        buried: burial?.buried ?? false,
+      };
     },
     [client, targetReviewPanelId],
   );
@@ -367,7 +396,7 @@ export const QuickFindWindow = forwardRef<
     if (preview.status !== "card" || grading) {
       return;
     }
-    const card = preview.card;
+    const cardId = preview.cardId;
     setGradeOpen(true);
     setDecision(null);
     setGradeError(null);
@@ -379,15 +408,15 @@ export const QuickFindWindow = forwardRef<
     setSide("front");
     setGrading(true);
     try {
-      const next = await decideNow(card.cardId);
-      setDecision(next);
-      if (next.mode === "blocked") {
-        setGradeError(blockedMessage(next.reason));
+      const next = await decideNow(cardId);
+      setDecision(next.decision);
+      if (next.decision.mode === "blocked") {
+        setGradeError(blockedMessage(next.decision.reason, next));
         return;
       }
-      if (isRecognitionMultipleChoice(card.content)) {
+      if (isRecognitionMultipleChoice(preview.content)) {
         const served = await client.servePresentation({
-          card_id: card.cardId,
+          card_id: cardId,
           session_id: null,
         });
         setPresentation(served);
@@ -450,16 +479,17 @@ export const QuickFindWindow = forwardRef<
       if (preview.status !== "card" || grading || graded || !revealed) {
         return;
       }
-      const card = preview.card;
+      const cardId = preview.cardId;
+      const previewContent = preview.content;
       const targetPanelId = targetReviewPanelId;
       setGrading(true);
       setGradeError(null);
       setNotice(null);
       try {
-        const current = await decideNow(card.cardId);
-        setDecision(current);
-        if (current.mode === "blocked") {
-          setGradeError(blockedMessage(current.reason));
+        const current = await decideNow(cardId);
+        setDecision(current.decision);
+        if (current.decision.mode === "blocked") {
+          setGradeError(blockedMessage(current.decision.reason, current));
           return;
         }
         const logId = gradeLogIdRef.current ?? crypto.randomUUID();
@@ -472,7 +502,7 @@ export const QuickFindWindow = forwardRef<
           presentation && presentation.answered_at !== null
             ? presentation.presentation_id
             : null;
-        let mode = current.mode;
+        let mode = current.decision.mode;
         let scheduled = true;
         let finalNotice: string | null = null;
         if (mode === "real") {
@@ -480,7 +510,7 @@ export const QuickFindWindow = forwardRef<
             await client.submitReview(
               {
                 session_id: null,
-                card_id: card.cardId,
+                card_id: cardId,
                 rating,
                 duration_ms: durationMs,
                 review_log_id: logId,
@@ -493,7 +523,7 @@ export const QuickFindWindow = forwardRef<
               throw caught;
             }
             const cram = await client.gradeCram({
-              card_id: card.cardId,
+              card_id: cardId,
               rating,
               duration_ms: durationMs,
               review_log_id: logId,
@@ -505,7 +535,7 @@ export const QuickFindWindow = forwardRef<
           }
         } else {
           const cram = await client.gradeCram({
-            card_id: card.cardId,
+            card_id: cardId,
             rating,
             duration_ms: durationMs,
             review_log_id: logId,
@@ -514,7 +544,7 @@ export const QuickFindWindow = forwardRef<
           scheduled = cram.scheduled;
         }
 
-        if (targetPanelId !== null) {
+        if (targetPanelId !== null && current.cramItem !== null) {
           if (
             trailLengthAtOpenRef.current > 0 &&
             getReviewTrailSnapshot(targetPanelId).length === 0
@@ -527,7 +557,12 @@ export const QuickFindWindow = forwardRef<
             targetPanelId,
             buildQuickFindTrailEntry({
               id: logId,
-              card,
+              // Keep the exact content the reviewer previewed; the queue item
+              // supplies the scheduling fields the comparison trail needs.
+              card: {
+                ...fromStreamItem(current.cramItem),
+                content: previewContent,
+              },
               rating,
               presentation,
               selectedOptionIds,
@@ -536,7 +571,7 @@ export const QuickFindWindow = forwardRef<
           );
           events.emit("review.quickFindGraded", {
             panelId: targetPanelId,
-            cardId: card.cardId,
+            cardId,
             source: mode,
             scheduled,
           });
@@ -583,7 +618,7 @@ export const QuickFindWindow = forwardRef<
 
   const recognition =
     preview.status === "card" &&
-    isRecognitionMultipleChoice(preview.card.content);
+    isRecognitionMultipleChoice(preview.content);
   const gradeReady = decision?.mode === "real" || decision?.mode === "cram";
   const showGradeOptions = gradeOpen && gradeReady && !graded;
   const choiceSelected = selectedOptionIds;
@@ -594,7 +629,7 @@ export const QuickFindWindow = forwardRef<
     }
     return (
       <QuickFindCard
-        card={preview.card}
+        content={preview.content}
         note={preview.note}
         side={side}
         presentation={gradeOpen ? presentation : null}

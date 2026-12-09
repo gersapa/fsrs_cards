@@ -28,7 +28,9 @@ def _tiny_request(**overrides: Any) -> dict[str, Any]:
         scoring_workers=1,
         rollouts=1,
         seed=7,
-        exam="2026-12-10T08:30",
+        # Keep the exam far enough out that the requested revision window fits;
+        # a fixed date expires as the suite ages.
+        exam=(date.today() + timedelta(days=10)).isoformat() + "T08:30",
     )
     for tier, size in zip(config["tiers"], (4, 8, 12), strict=True):
         tier["size"] = size
@@ -282,9 +284,10 @@ def test_least_work_ignores_the_tier_c_target(client: TestClient) -> None:
 def test_a_configured_date_cap_survives_the_workload_search(
     client: TestClient,
 ) -> None:
+    cap_day = date.today() + timedelta(days=8)
     request = _tiny_request(
         strategies=["no_reviews"],
-        overrides="2026-12-08=50",
+        overrides=f"{cap_day.isoformat()}=50",
         reverse={
             "goal": "workload",
             "workload_search": "manual",
@@ -595,9 +598,7 @@ def test_profile_uses_live_tier_c_cards_for_protection(
             review_log_id=None,
         ),
     )
-    request = _tiny_request(
-        exam="2026-12-10T08:30", mode="protect_ab_maximize_c"
-    )
+    request = _tiny_request(mode="protect_ab_maximize_c")
     # The stale request says Tier C has no studied cards; the live profile has one.
     for tier, (size, unseen) in zip(
         request["tiers"], ((4, 0), (8, 0), (0, 12)), strict=True

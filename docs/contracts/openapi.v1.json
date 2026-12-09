@@ -2453,6 +2453,9 @@
           "retention": {
             "$ref": "#/components/schemas/CardRetentionOut"
           },
+          "stats": {
+            "$ref": "#/components/schemas/CardStatsOut"
+          },
           "suspension": {
             "$ref": "#/components/schemas/CardSuspensionOut"
           }
@@ -2460,6 +2463,7 @@
         "required": [
           "preview",
           "history",
+          "stats",
           "flag",
           "burial",
           "suspension",
@@ -2991,6 +2995,93 @@
           }
         },
         "title": "CardRetentionUpdateSchema",
+        "type": "object"
+      },
+      "CardStatsOut": {
+        "description": "Per-card aggregates for the Review stats sidebar.",
+        "properties": {
+          "average_duration_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Duration Ms"
+          },
+          "correct_review_count": {
+            "description": "Review-state attempts that were not graded Again.",
+            "title": "Correct Review Count",
+            "type": "integer"
+          },
+          "fastest_duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fastest Duration Ms"
+          },
+          "measured_count": {
+            "description": "Attempts with a recorded duration.",
+            "title": "Measured Count",
+            "type": "integer"
+          },
+          "postponement_count": {
+            "description": "All explicit postponements recorded for this card.",
+            "title": "Postponement Count",
+            "type": "integer"
+          },
+          "review_state_count": {
+            "description": "Reviews graded from the review state. Learning and relearning attempts are excluded.",
+            "title": "Review State Count",
+            "type": "integer"
+          },
+          "scheduled_interval_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds of the interval scheduled by the most recent review; null for a card that has never been reviewed.",
+            "title": "Scheduled Interval Seconds"
+          },
+          "slowest_duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slowest Duration Ms"
+          },
+          "total_duration_ms": {
+            "title": "Total Duration Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "review_state_count",
+          "correct_review_count",
+          "postponement_count",
+          "measured_count",
+          "fastest_duration_ms",
+          "slowest_duration_ms",
+          "average_duration_ms",
+          "total_duration_ms",
+          "scheduled_interval_seconds"
+        ],
+        "title": "CardStatsOut",
         "type": "object"
       },
       "CardSuspensionOut": {
@@ -28573,6 +28664,55 @@
         "summary": "Retrieval Suggest",
         "tags": [
           "retrieval"
+        ]
+      }
+    },
+    "/v1/review/cards/{card_id}/content": {
+      "get": {
+        "description": "Render one card for a read-only preview, including suspended or buried.\n\nQuick Find previews any card the learner can still find in search, so this\nnever consults a review queue and writes nothing. Scheduling eligibility is\na grading concern; a deleted card is a 404.",
+        "operationId": "review_card_content_v1_review_cards__card_id__content_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionCardContentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Review Card Content",
+        "tags": [
+          "reviews"
         ]
       }
     },

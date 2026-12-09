@@ -394,3 +394,113 @@ test("a modal dialog keeps Ctrl+F", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 });
+
+test("suspended and buried cards preview but stay ungradeable", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `QF unavailable ${suffix}`);
+  const front = `QF suspended card ${suffix}`;
+  const cardId = await makeCard(request, deckId, front);
+
+  await page.goto("/");
+  await expect(page.locator('[data-workbench-ready="true"]')).toBeAttached();
+
+  // A suspended card is still readable; only its grade is blocked.
+  expect((await request.post(`/v1/cards/${cardId}/suspend`)).ok()).toBeTruthy();
+  let window = await openQuickFind(page);
+  await searchFor(window, front);
+  await expect(window.getByTestId("quick-find-preview")).toContainText(front);
+  await window.getByTestId("quick-find-grade-button").click();
+  await expect(window.getByTestId("quick-find-mode")).toHaveText("Unavailable");
+  await expect(window.getByTestId("quick-find-error")).toContainText(
+    "suspended",
+  );
+  await page.keyboard.press("Escape");
+  await expect(window).toHaveCount(0);
+
+  // Burying is a scheduling state, not a search or preview filter.
+  expect(
+    (await request.delete(`/v1/cards/${cardId}/suspend`)).ok(),
+  ).toBeTruthy();
+  expect((await request.post(`/v1/cards/${cardId}/bury`)).ok()).toBeTruthy();
+  window = await openQuickFind(page);
+  await searchFor(window, front);
+  await expect(window.getByTestId("quick-find-preview")).toContainText(front);
+  await window.getByTestId("quick-find-grade-button").click();
+  await expect(window.getByTestId("quick-find-mode")).toHaveText("Unavailable");
+  await expect(window.getByTestId("quick-find-error")).toContainText("buried");
+
+  // A deleted card is not searchable at all, so no stale result is offered.
+  await page.keyboard.press("Escape");
+  await expect(window).toHaveCount(0);
+  expect((await request.delete(`/v1/cards/${cardId}`)).ok()).toBeTruthy();
+  window = await openQuickFind(page);
+  const searched = page.waitForResponse(
+    (response) =>
+      response.url().includes("/v1/browser/cards") &&
+      response.request().method() === "GET",
+  );
+  await window.getByLabel("Find cards", { exact: true }).fill(front);
+  await searched;
+  await expect(window.getByTestId("quick-find-result")).toHaveCount(0);
+});
+
+test("Ctrl+F in a note editor field opens Quick Find and returns focus", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator('[data-workbench-ready="true"]')).toBeAttached();
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  const front = notes.getByRole("textbox", { name: /front/i });
+  await front.fill(`QF editor field ${Date.now()}`);
+  await front.focus();
+
+  // The chord belongs to Quick Find even while an editor field has focus.
+  await page.keyboard.press("Control+f");
+  const window = page.getByTestId("quick-find-window");
+  await expect(window).toBeVisible();
+  await expect(window.getByLabel("Find cards", { exact: true })).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(window).toHaveCount(0);
+  await expect(front).toBeFocused();
+});
+
+test("Ctrl+F in a detached Review pane stays in that window", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `Quick Find popout ${suffix}`);
+  const front = `QF popout card ${suffix}`;
+  await makeCard(request, deckId, front);
+  await startSession(request, deckId);
+
+  const review = await openReview(page);
+  await expect(review.getByText(front)).toBeVisible();
+  await review.focus();
+
+  const popupPromise = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Detach pane to a window" }).click();
+  const popup = await popupPromise;
+  const detached = popup.getByTestId("review-panel");
+  await expect(detached.getByText(front)).toBeVisible();
+  await detached.focus();
+
+  await popup.keyboard.press("Control+f");
+  const window = popup.getByTestId("quick-find-window");
+  await expect(window).toBeVisible();
+  await expect(window.getByLabel("Find cards", { exact: true })).toBeFocused();
+  await expect(page.getByTestId("quick-find-window")).toHaveCount(0);
+
+  await popup.keyboard.press("Escape");
+  await expect(window).toHaveCount(0);
+  await expect(detached).toBeFocused();
+  await expect(detached.getByText(front)).toBeVisible();
+});

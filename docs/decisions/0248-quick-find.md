@@ -41,7 +41,10 @@ accepted appends from outside the Review panel.
   presentation and never writes. Multiple choice previews the authored option order;
   correctness comes from `getNote(...).options[].is_correct` and is hidden on the front.
   A semantic note hit is resolved through `getNote`; a note with several cards shows a
-  small card chooser.
+  small card chooser. Preview reads `GET /v1/review/cards/{card_id}/content`, which renders
+  any existing card without consulting a review queue: suspended and buried cards stay
+  readable, and only a deleted card is a 404. Reviewability is a grading concern, so the
+  preview must not use the ad-hoc queue as its content source.
 - **Safe real grade, otherwise Cram.** Immediately before grading, the overlay re-checks
   the active session, the Cram queue, and the Standard queue for the card. With no active
   session and a Standard item it submits a sessionless real review (`session_id: null`,
@@ -51,8 +54,10 @@ accepted appends from outside the Review panel.
   `409 daily_limit_exceeded` retries once as Cram with the same `review_log_id`; no other
   error falls back.
 - **Never the card on screen.** Each Review pane publishes its live card in
-  `shell/reviewLiveCard.ts`. Quick Find refuses that card, a card with no review-ready
-  item, and a card with no target Review pane, explaining which case applies.
+  `shell/reviewLiveCard.ts`. Quick Find refuses to grade that card, a card with no
+  review-ready item, and a card with no target Review pane, explaining which case applies.
+  A suspended or buried card stays previewable but its grade is blocked with that state
+  named; only the preview and search hide nothing.
 - **Cross-pane trail append.** A graded result is appended to the target Review pane's
   trail through `shell/reviewTrailStore.ts`; the Review panel subscribes and sees it without
   remounting or reloading its queue. Only a grade that scheduled the card removes it from a

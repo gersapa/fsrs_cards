@@ -73,7 +73,8 @@ export function isDailyLimitError(error: unknown): boolean {
       ? (error as Record<string, unknown>)
       : null;
   return (
-    record?.code === "daily_limit_exceeded" || record?.status === 409
+    record?.code === "daily_limit_exceeded" &&
+    (record.status === undefined || record.status === 409)
   );
 }
 

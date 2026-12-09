@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
+from fsrs_core.kernel.ids import CardId
 from fsrs_core.kernel.study_day import StudyDay
 
 from fsrs_cards_api.modules.content.api import (
@@ -16,6 +17,7 @@ from fsrs_cards_api.modules.content.api import (
     get_card_retention,
     get_card_suspension,
 )
+from fsrs_cards_api.modules.content.errors import CardDefinitionNotFound
 from fsrs_cards_api.modules.reviews.models import SubmitReviewCommand
 from fsrs_cards_api.modules.reviews.presentation_service import PresentationService
 from fsrs_cards_api.modules.reviews.schemas import (
@@ -38,6 +40,7 @@ from fsrs_cards_api.modules.reviews.schemas import (
     SubmitReviewOut,
     SubmitReviewSchema,
     UndoReviewOut,
+    card_stats_out,
     cram_grade_out,
     history_reschedule_out,
     next_review_out,
@@ -52,6 +55,10 @@ from fsrs_cards_api.modules.reviews.schemas import (
     undo_review_out,
 )
 from fsrs_cards_api.modules.reviews.service import ReviewSubmissionService
+from fsrs_cards_api.modules.sessions.schemas import (
+    SessionCardContentOut,
+    card_content_out,
+)
 from fsrs_cards_api.shared.dependencies import ContextDep, LocalUserDep
 
 router = APIRouter(prefix="/v1", tags=["reviews"])
@@ -216,15 +223,39 @@ def review_card_context(
     """Read every per-card detail the Review panel needs in one request."""
     content = context.content_service
     reviews = _service(context)
+    bundle = reviews.history_bundle(user, card_id, limit=5)
     return CardContextOut(
         preview=preview_review(card_id, user, reviews),
-        history=card_history(card_id, user, reviews, limit=5),
+        history=[review_history_row_out(row) for row in bundle.rows],
+        stats=card_stats_out(bundle.stats),
         flag=get_card_flag(card_id, user, content),
         burial=get_card_burial(card_id, user, content),
         suspension=get_card_suspension(card_id, user, content),
         importance=get_card_importance(card_id, user, content),
         retention=get_card_retention(card_id, user, content),
     )
+
+
+@router.get(
+    "/review/cards/{card_id}/content",
+    response_model=SessionCardContentOut,
+)
+def review_card_content(
+    card_id: UUID,
+    context: ContextDep,
+    user: LocalUserDep,
+) -> SessionCardContentOut:
+    """Render one card for a read-only preview, including suspended or buried.
+
+    Quick Find previews any card the learner can still find in search, so this
+    never consults a review queue and writes nothing. Scheduling eligibility is
+    a grading concern; a deleted card is a 404.
+    """
+    key = CardId(card_id)
+    content = context.content_service.card_contents(user, (key,)).get(key)
+    if content is None:
+        raise CardDefinitionNotFound(card_id)
+    return card_content_out(content)
 
 
 @router.post("/cards/reschedule-history", response_model=HistoryRescheduleOut)

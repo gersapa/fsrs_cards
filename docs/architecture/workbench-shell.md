@@ -256,8 +256,10 @@ payloads carry IDs; panels fetch through their services.
   (stacked), detaches the active group into its own popout window (`public/popout.html`)
   for a second monitor, or closes the active pane. Starting a session focuses Review.
 - Quick Find: Ctrl/Cmd+F opens a modal floating window from any pane and focuses it when
-  already open (ADR 0248). It searches with the Quick Search path, previews a card
-  read-only, and can grade it as a sessionless real review or Cram. It is ignored inside a
+  already open (ADR 0248). It searches with the Quick Search path, previews any existing
+  card read-only through the card-content endpoint, and can grade it as a sessionless real
+  review or Cram. Suspended and buried cards stay previewable; their grade is blocked. It
+  is ignored inside a
   modal dialog and in Browse, which keeps Ctrl+F for its search box, and it is installed in
   each popout window. The window is portaled into the active pane's owning document; the
   opener element is restored on close, falling back to that document's Review pane. The

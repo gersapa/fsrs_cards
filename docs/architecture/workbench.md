@@ -44,7 +44,9 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 
 **Quick Find** (Ctrl/Cmd+F, ADR 0248) is a shell-owned modal floating window rather than a
 panel: it searches and previews cards and can grade one in isolation without replacing the
-Review pane or its queue. It is ignored in Browse, which keeps Ctrl+F for its own search.
+Review pane or its queue. Preview uses the read-only card-content endpoint, so suspended
+and buried cards remain readable while their grade is blocked. It is ignored in Browse,
+which keeps Ctrl+F for its own search.
 
 ## Panel catalog
 
@@ -57,7 +59,7 @@ Review pane or its queue. It is ignored in Browse, which keeps Ctrl+F for its ow
 | Media Library | Companion media store browser: type/usage/name filters, sortable list and thumbnail grid, paging, hover previews, used-by details, confirmed soft delete, and a Recycle Bin with restore, purge, and empty | implemented |
 | Recycle Bin | Separate activity for deleted notes and cards: All/Notes/Cards counts, search, paging, blocked-restore reasons, batch restore, confirmed permanent delete with review-history erasure, and empty | implemented |
 | Start Session | scope selection, ordering/randomization settings, normal/filtered start, ahead options | implemented |
-| Review | queue, reveal, ratings with interval previews, skip, pause/end, history, MC shuffle, ahead prompt, card-actions menu, card info | implemented |
+| Review | queue, reveal, ratings with interval previews, skip, pause/end, history, MC shuffle, ahead prompt, card-actions menu, card info, per-card stats sidebar | implemented |
 | Session History | History / Recycle bin views with row selection and keyboard navigation, pause/resume/end, soft delete, restore, and confirmed permanent delete, status, kinds and planned/reviewed/skipped counts | implemented |
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |

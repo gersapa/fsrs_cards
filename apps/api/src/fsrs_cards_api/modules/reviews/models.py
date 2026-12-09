@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from fsrs_core.domain.card import Card
@@ -130,6 +130,45 @@ class ReviewHistoryRow:
 
 
 @dataclass(frozen=True, slots=True)
+class CardStats:
+    """Per-card aggregates for the Review stats sidebar.
+
+    ``review_state_count`` counts logs graded from the review state, excluding
+    learning and relearning. ``correct_review_count`` is the subset that was not
+    ``Again``. Timing covers every log with a measured duration, whatever its
+    state, and keeps a real ``0`` distinct from a missing measurement.
+    """
+
+    review_state_count: int
+    correct_review_count: int
+    postponement_count: int
+    measured_count: int
+    fastest_duration_ms: int | None
+    slowest_duration_ms: int | None
+    average_duration_ms: float | None
+    total_duration_ms: int
+    scheduled_interval_seconds: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class CardHistoryBundle:
+    """The history page and the full-history stats it was computed with."""
+
+    rows: tuple[ReviewHistoryRow, ...]
+    stats: CardStats
+
+
+@dataclass(frozen=True, slots=True)
+class CardFrameRow:
+    """The card's content and study frame, rendered above the history table."""
+
+    added_day: date
+    edited_day: date
+    first_review_day: date | None
+    last_review_day: date | None
+
+
+@dataclass(frozen=True, slots=True)
 class NextReviewRow:
     """The card's current schedule: what the next repetition will look like.
 
@@ -151,6 +190,7 @@ class NextReviewRow:
     retrievability: float | None
     review_type: str
     utc_offset_minutes: int | None
+    frame: CardFrameRow | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -220,6 +260,7 @@ class StatsReport:
 
 
 __all__ = [
+    "CardFrameRow",
     "CramSubmission",
     "NextReviewRow",
     "ReviewHistoryRow",
