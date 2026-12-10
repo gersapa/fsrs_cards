@@ -4034,3 +4034,45 @@ The desktop packaging verification (2026-10-31):
   restore a flag that a newer action cleared. PostgreSQL (`TEST_POSTGRES_URL`), the hosted
   auth E2E, and the desktop/Rust/packaging checks were not re-run because no authentication,
   schema, or desktop contract changed.
+
+## Delivered slices — 2026-11-23 (moved 2026-12-09)
+
+- **2026-11-23 — Persisted grade-model provenance and optimizer pin (ADR 0190).** Activated
+  plans now stamp the selected grade model's id, version, source, artifact hash, calibration
+  label, and `personalized` flag in dedicated `exam_plans` columns (migration
+  `0053_exam_plan_grade_model_provenance`, schema 51). The adapter flattens those fields into
+  the selection disclosure; the comparison section has its own default-off opt-in checkbox;
+  the stale "real fitting is refused" copy now says personalized fitting is opt-in and
+  sample-gated. `FSRS_EXAM_OPTIMIZER_REF` moves to `c6ada86` (loader/selection at `820a4e3`).
+  Record:
+  [2026-11-23-app-consumption-provenance](../tasks/slices/2026-11-23-app-consumption-provenance.md).
+- **2026-11-23 — Personalized grade-model opt-in (ADR 0188).** The plan and comparison
+  requests accept `personalized_model` (default off). The adapter calls the optimizer's
+  `select_grade_model`, passes the selected model into `optimize_schedule`,
+  `compare_policies`, and rolling replan, and returns the full selection disclosure. The
+  planner checkbox shows **Generic preset active** or **Experimental, small sample** with
+  the failed guardrail counts; plans persist the flag for Replan and Rolling replan. No
+  migration. Optimizer pin moved to `8fa55f4`. Record:
+  [2026-11-23-personalized-grade-model-optin](../tasks/slices/2026-11-23-personalized-grade-model-optin.md).
+- **2026-11-23 — Calibration observations export (P4, ADR 0187).** The readiness CLI can write
+  the canonical, reset-safe observations artifact for the optimizer, labeled `source: "real"`,
+  `personalized: false`, with the real-fitting gate stated. Real fitting remains blocked on
+  optimizer SLICE-07B; the `grade_model` seam is deliberately deferred. The optimizer-side
+  license, CI, and real-fit decisions are in the
+  [handoff note](optimizer-side-handoff.md). Record:
+  [2026-11-23-calibration-export](../tasks/slices/2026-11-23-calibration-export.md).
+- **2026-11-23 — Opt-in automatic mid-review rollover (P3, ADR 0186).** A default-off profile
+  setting lets the shell end an expired exam session, refresh the plan once (never an
+  exhausted budget), and start today's session during review. The rejected grade is not
+  replayed; when off, the status hint remains. Record:
+  [2026-11-23-opt-in-auto-rollover](../tasks/slices/2026-11-23-opt-in-auto-rollover.md).
+- **2026-11-23 — Strategy to active exam plan (P2, ADR 0185).** The comparison pane can turn
+  a chosen strategy into the active plan. The server re-evaluates that policy from the current
+  library, supersedes the previous plan, stores `policy`/options in the request payload, and
+  keeps the policy through Replan and Rolling replan. `NO_REVIEWS` and non-actionable results
+  are rejected. No migration. Record:
+  [2026-11-23-strategy-active-plan](../tasks/slices/2026-11-23-strategy-active-plan.md).
+- **2026-11-23 — Per-date attempt caps (P1).** The planner form exposes
+  `YYYY-MM-DD=count` caps, validates them locally, sends the map (nulling the scalar cap), and
+  forwards it to the comparison. A sparse map now returns 422 instead of 500. Record:
+  [2026-11-23-per-date-caps](../tasks/slices/2026-11-23-per-date-caps.md).

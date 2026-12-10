@@ -30,3 +30,27 @@ test("a pasted SVG diagram becomes media, not field markup", async ({
     notes.getByRole("img", { name: "diagram" }),
   ).toBeVisible();
 });
+
+test("a pasted remote picture stays as card Markdown", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+
+  const front = notes.getByRole("textbox", { name: /front/i });
+  await pasteHtml(
+    front,
+    "<p>Endogenous PTH is suppressed.</p>" +
+      '<figure><img src="https://example.com/keratin.png" ' +
+      'alt="Keratin pearls"></figure>',
+    "Endogenous PTH is suppressed.",
+  );
+
+  await expect(front).toHaveAttribute(
+    "data-field-value",
+    /!\[Keratin pearls\]\(<https:\/\/example\.com\/keratin\.png>\)/,
+  );
+  const value = (await front.getAttribute("data-field-value")) ?? "";
+  expect(value).toContain("Endogenous PTH is suppressed.");
+  expect(value).not.toContain("<img");
+});

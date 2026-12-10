@@ -94,6 +94,17 @@ describe("CardMarkdown", () => {
     expect(html).toContain('loading="lazy"');
   });
 
+  it("renders an angle-bracketed image destination from the paste bridge", () => {
+    const html = render(
+      "![Keratin pearls](<https://example.com/keratin.png?sig=a,b>)",
+    );
+
+    expect(html).toContain("<img");
+    expect(html).toContain(
+      'src="https://example.com/keratin.png?sig=a,b"',
+    );
+  });
+
   it("shows a fallback for a media reference without a media provider", () => {
     const html = render(
       "![diagram](media:018f0000-0000-7000-8000-000000000001)",

@@ -35,6 +35,7 @@ import {
 } from "../../media/editorMedia";
 import { useMediaContext } from "../../media/MediaContext";
 import { extractPastedDiagrams } from "../../media/pastedDiagram";
+import { pastedHtmlToMarkdown } from "../../media/pastedHtml";
 import { getCapturePreferences } from "../../noteTypes/capturePreferences";
 import { parseCaptureSyntax } from "../../noteTypes/captureSyntax";
 import {
@@ -551,6 +552,16 @@ export function FastAddDialog({
                 "That diagram could not be captured; copy it as an image instead.",
               );
             }
+            event.preventDefault();
+            return;
+          }
+          const markdown = pastedHtmlToMarkdown(html);
+          if (markdown !== null) {
+            insertMediaAt(
+              field,
+              captureTarget(field, event.currentTarget),
+              markdown,
+            );
             event.preventDefault();
             return;
           }

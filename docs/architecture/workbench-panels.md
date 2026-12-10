@@ -532,7 +532,10 @@ date: "2026-12-08"
   **Upload from this device…** uploads an image (PNG/JPEG/WebP up to 10 MB), MP4 video up
   to 250 MB, or MP3/WAV/M4A/AAC/OGG/FLAC audio up to 80 MB from a file picker. Files can
   also be pasted or dropped directly onto a field, with at most two uploads in flight.
-  Both paths insert `![name](media:<uuid>)` at the captured selection
+  A pasted `text/html` fragment that carries remote `https:` pictures keeps them in place
+  as `![alt](https://example.com/image.png)` image references, so Review renders them by URL; inline SVG and
+  `data:` images still upload as media (ADR 0058, ADR 0240). Both paths insert
+  `![name](media:<uuid>)` at the captured selection
   (append if the field changed during the upload), cache the local blob for an immediate
   preview, and emit one `media.changed`. The reference renders an `<img>`, a controlled
   `<video>`, or a controlled `<audio>` according to the stored MIME type (ADR 0129). The

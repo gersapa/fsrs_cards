@@ -99,6 +99,7 @@ import {
 import { useMediaContext } from "../media/MediaContext";
 import { MediaLinkViewer } from "../media/MediaLinkViewer";
 import { extractPastedDiagrams } from "../media/pastedDiagram";
+import { pastedHtmlToMarkdown } from "../media/pastedHtml";
 import { TemplatesEditor } from "../noteTypes/TemplatesEditor";
 import { OcclusionCard } from "../noteTypes/OcclusionCard";
 import { scopedCardCss } from "../noteTypes/defaultCardCss";
@@ -1800,7 +1801,12 @@ export function NoteEditor({
   ): boolean {
     const result = extractPastedDiagrams(html);
     if (result.status === "none") {
-      return false;
+      const markdown = pastedHtmlToMarkdown(html);
+      if (markdown === null) {
+        return false;
+      }
+      insertAtCapturedSelection({ field: fieldName, ...target }, markdown);
+      return true;
     }
     if (result.files.length > 0) {
       insertMediaFromFiles(fieldName, target, result.files);

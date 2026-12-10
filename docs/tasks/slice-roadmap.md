@@ -8,6 +8,10 @@ date: "2026-11-28"
 # Slice Roadmap and Handoff
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
+- **2026-12-09 — Remote images from clipboard HTML.** Pasting a copied answer keeps its
+  pictures: remote `https:` images become `![alt](https://example.com/image.png)` Markdown in place, so Review
+  renders them, while inline SVG and `data:` images still upload as media. HTTPS-only,
+  no schema or API change. [Record](slices/2026-12-09-remote-images-from-clipboard.md).
 - **2026-12-09 — Card frame dates in Review history.** The history header shows Added,
   Edited, First review, and Last review study days; the next-review payload carries a
   nested `frame` read model. No migration. [Record](slices/2026-12-09-review-history-card-frame.md).
@@ -581,45 +585,6 @@ date: "2026-11-28"
   it without refitting; the endpoint is local-mode only, and the export's review rows are
   never persisted. Record:
   [2026-11-24-calibration-export-model-store](slices/2026-11-24-calibration-export-model-store.md).
-- **2026-11-23 — Persisted grade-model provenance and optimizer pin (ADR 0190).** Activated
-  plans now stamp the selected grade model's id, version, source, artifact hash, calibration
-  label, and `personalized` flag in dedicated `exam_plans` columns (migration
-  `0053_exam_plan_grade_model_provenance`, schema 51). The adapter flattens those fields into
-  the selection disclosure; the comparison section has its own default-off opt-in checkbox;
-  the stale "real fitting is refused" copy now says personalized fitting is opt-in and
-  sample-gated. `FSRS_EXAM_OPTIMIZER_REF` moves to `c6ada86` (loader/selection at `820a4e3`).
-  Record:
-  [2026-11-23-app-consumption-provenance](slices/2026-11-23-app-consumption-provenance.md).
-- **2026-11-23 — Personalized grade-model opt-in (ADR 0188).** The plan and comparison
-  requests accept `personalized_model` (default off). The adapter calls the optimizer's
-  `select_grade_model`, passes the selected model into `optimize_schedule`,
-  `compare_policies`, and rolling replan, and returns the full selection disclosure. The
-  planner checkbox shows **Generic preset active** or **Experimental, small sample** with
-  the failed guardrail counts; plans persist the flag for Replan and Rolling replan. No
-  migration. Optimizer pin moved to `8fa55f4`. Record:
-  [2026-11-23-personalized-grade-model-optin](slices/2026-11-23-personalized-grade-model-optin.md).
-- **2026-11-23 — Calibration observations export (P4, ADR 0187).** The readiness CLI can write
-  the canonical, reset-safe observations artifact for the optimizer, labeled `source: "real"`,
-  `personalized: false`, with the real-fitting gate stated. Real fitting remains blocked on
-  optimizer SLICE-07B; the `grade_model` seam is deliberately deferred. The optimizer-side
-  license, CI, and real-fit decisions are in the
-  [handoff note](../archive/optimizer-side-handoff.md). Record:
-  [2026-11-23-calibration-export](slices/2026-11-23-calibration-export.md).
-- **2026-11-23 — Opt-in automatic mid-review rollover (P3, ADR 0186).** A default-off profile
-  setting lets the shell end an expired exam session, refresh the plan once (never an
-  exhausted budget), and start today's session during review. The rejected grade is not
-  replayed; when off, the status hint remains. Record:
-  [2026-11-23-opt-in-auto-rollover](slices/2026-11-23-opt-in-auto-rollover.md).
-- **2026-11-23 — Strategy to active exam plan (P2, ADR 0185).** The comparison pane can turn
-  a chosen strategy into the active plan. The server re-evaluates that policy from the current
-  library, supersedes the previous plan, stores `policy`/options in the request payload, and
-  keeps the policy through Replan and Rolling replan. `NO_REVIEWS` and non-actionable results
-  are rejected. No migration. Record:
-  [2026-11-23-strategy-active-plan](slices/2026-11-23-strategy-active-plan.md).
-- **2026-11-23 — Per-date attempt caps (P1).** The planner form exposes
-  `YYYY-MM-DD=count` caps, validates them locally, sends the map (nulling the scalar cap), and
-  forwards it to the comparison. A sparse map now returns 422 instead of 500. Record:
-  [2026-11-23-per-date-caps](slices/2026-11-23-per-date-caps.md).
 
 ## Delivered history
 
