@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 from fsrs_core.kernel.enums import State
 from fsrs_core.kernel.errors import DailyLimitExceeded
 from fsrs_core.kernel.ids import CardId, ReviewLogId
@@ -217,6 +218,52 @@ def test_sessionless_review_enforces_the_daily_limit(
     # Forced review: the same card is accepted with the claim bypass.
     forced = _submit(reviews, user, second_id, bypass_limits=True)
     assert forced.state is None
+
+
+def test_daily_limit_refusal_keeps_its_api_contract(
+    context: AppContext,
+    content: ContentService,
+    user: object,
+    client: TestClient,
+) -> None:
+    """The guest batch's 409 branch relies on this exact envelope and retry.
+
+    The e2e refusal is simulated so it is deterministic; this test pins the
+    real HTTP status and error code the client matches on (ADR 0252).
+    """
+    deck_id = _deck_id(content, user)
+    limited = client.patch(
+        f"/v1/decks/{deck_id}",
+        json={"reviews_per_day": 1},
+    )
+    assert limited.status_code == 200, limited.text
+    first_id = _as_review(context, content, user, front="api limit first")
+    second_id = _as_review(context, content, user, front="api limit second")
+
+    first = client.post(
+        "/v1/reviews",
+        json={"session_id": None, "card_id": str(first_id), "rating": 3},
+    )
+    assert first.status_code == 200, first.text
+
+    refused = client.post(
+        "/v1/reviews",
+        json={"session_id": None, "card_id": str(second_id), "rating": 3},
+    )
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["error"]["code"] == "daily_limit_exceeded"
+
+    forced = client.post(
+        "/v1/reviews",
+        json={
+            "session_id": None,
+            "card_id": str(second_id),
+            "rating": 3,
+            "bypass_limits": True,
+        },
+    )
+    assert forced.status_code == 200, forced.text
+    assert forced.json()["session"] is None
 
 
 def test_forced_future_review_submit_and_undo_restores_the_n_state(
