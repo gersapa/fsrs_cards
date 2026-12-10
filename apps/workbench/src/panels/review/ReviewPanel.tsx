@@ -104,7 +104,8 @@ import {
 } from "../../shell/adHocReview";
 import { setReviewLive } from "../../shell/reviewSurface";
 import type { PanelProps } from "../../shell/types";
-import { FlagButton } from "../../shell/FlagButton";
+import { FlagButton, type FlagButtonHandle } from "../../shell/FlagButton";
+import { FlagGlyph } from "../../shell/FlagGlyph";
 import { flagLabel, rememberLastFlag } from "../../shell/flags";
 import { answerAutoAdvance, questionAutoAdvance } from "./autoAdvance";
 import { CardActionsMenu } from "./CardActionsMenu";
@@ -516,6 +517,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   >(null);
   const [flagOpen, setFlagOpen] = useState(false);
   const flagTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const flagButtonRef = useRef<FlagButtonHandle | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
   const actionsTriggerRef = useRef<HTMLButtonElement | null>(null);
   /** The Card actions tab to reopen after the Deck options window closes. */
@@ -575,8 +577,28 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   >(null);
   const [peekFlagOpen, setPeekFlagOpen] = useState(false);
   const peekFlagTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const peekFlagButtonRef = useRef<FlagButtonHandle | null>(null);
   const [peekActionsOpen, setPeekActionsOpen] = useState(false);
   const peekActionsTriggerRef = useRef<HTMLButtonElement | null>(null);
+  // The shortcut listener is rebound in a passive effect; read the open menus
+  // from a ref so the first key after a menu opens is never handled by the
+  // previous render's closure.
+  const openMenusRef = useRef({
+    flagOpen,
+    peekFlagOpen,
+    propertiesOpen,
+    peekPropertiesOpen,
+    actionsOpen,
+    peekActionsOpen,
+  });
+  openMenusRef.current = {
+    flagOpen,
+    peekFlagOpen,
+    propertiesOpen,
+    peekPropertiesOpen,
+    actionsOpen,
+    peekActionsOpen,
+  };
   // The Deck tab's floating options window pauses the reviewer; closing it
   // restarts the current repetition.
   const [deckOptionsOpen, setDeckOptionsOpen] = useState(false);
@@ -2973,19 +2995,20 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         return;
       }
       const peekingNow = peekIndexRef.current !== null;
+      const openMenus = openMenusRef.current;
       const openTool = peekingNow
-        ? peekFlagOpen
+        ? openMenus.peekFlagOpen
           ? "flags"
-          : peekPropertiesOpen
+          : openMenus.peekPropertiesOpen
             ? "properties"
-            : peekActionsOpen
+            : openMenus.peekActionsOpen
               ? "actions"
               : null
-        : flagOpen
+        : openMenus.flagOpen
           ? "flags"
-          : propertiesOpen
+          : openMenus.propertiesOpen
             ? "properties"
-            : actionsOpen
+            : openMenus.actionsOpen
               ? "actions"
               : null;
       const otherOverlayOpen =
@@ -3052,25 +3075,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }
       if (match.tool === "flags") {
         if (peekingNow) {
-          const wasOpen = peekFlagOpen;
-          if (!wasOpen) {
+          if (!peekFlagButtonRef.current?.cycleSelection()) {
             setPeekPropertiesOpen(false);
             setPeekActionsOpen(false);
+            setPeekFlagOpen(true);
           }
-          setPeekFlagOpen(!wasOpen);
-          if (wasOpen) {
-            peekFlagTriggerRef.current?.focus();
-          }
-        } else {
-          const wasOpen = flagOpen;
-          if (!wasOpen) {
-            setPropertiesOpen(false);
-            setActionsOpen(false);
-          }
-          setFlagOpen(!wasOpen);
-          if (wasOpen) {
-            flagTriggerRef.current?.focus();
-          }
+        } else if (!flagButtonRef.current?.cycleSelection()) {
+          setPropertiesOpen(false);
+          setActionsOpen(false);
+          setFlagOpen(true);
         }
         return;
       }
@@ -4969,6 +4982,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const cardTools = (
     <Fragment key="live">
       <FlagButton
+        ref={flagButtonRef}
         value={flag}
         open={flagOpen}
         onOpenChange={(open) => {
@@ -5149,6 +5163,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const peekTools = peekEntry ? (
     <Fragment key="peek">
       <FlagButton
+        ref={peekFlagButtonRef}
         value={peekFlagValue}
         open={peekFlagOpen}
         onOpenChange={(open) => {
@@ -5446,7 +5461,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               <span
                 className={`${styles.flagBadge} ${styles[`flag${flag}`]}`}
                 title={`Flagged: ${flagLabel(flag)}`}
-              />
+              >
+                <FlagGlyph filled size={11} />
+              </span>
             ) : null}
             {item.content.note_type_name} · {item.content.template_name}
             {buriedUntil ? ` · buried until ${buriedUntil}` : ""}

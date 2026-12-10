@@ -1,17 +1,22 @@
 import {
   useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type Ref,
   type RefObject,
 } from "react";
 
 import {
   FLAG_OPTIONS,
   flagLabel,
+  nextFlagChoice,
   rememberLastFlag,
 } from "./flags";
+import { FlagGlyph } from "./FlagGlyph";
 import { ownerDocumentOf, ownerWindowOf } from "./portalTarget";
 import styles from "./FlagButton.module.css";
 
@@ -35,15 +40,26 @@ export interface FlagButtonProps {
   testId?: string;
   /** Optional outer ref so a shortcut can restore focus to the trigger. */
   triggerRef?: RefObject<HTMLButtonElement | null>;
+  /** Lets the host advance the open palette with another F press. */
+  ref?: Ref<FlagButtonHandle>;
+}
+
+export interface FlagButtonHandle {
+  /**
+   * Advance the open palette's highlight to the next choice. Returns false
+   * when the palette is closed, so the host can open it instead.
+   */
+  cycleSelection(): boolean;
 }
 
 /**
  * The shared card-flag control.
  *
- * Left-click opens the palette and right-click clears the flag. In the palette
- * Left/Right move, Space selects or deselects the pending choice (deselecting
- * clears), Enter commits, and Escape cancels. A click on a color commits at
- * once. The stored flag changes only on commit.
+ * Left-click opens the palette and right-click clears the flag. The host's F
+ * shortcut opens it; while it is open, each further F advances the highlight
+ * through the colors and No flag. Left/Right move the highlight, Space or
+ * Enter commits the highlighted choice, and Escape cancels. A click on a color
+ * commits at once. The stored flag changes only on commit.
  */
 export function FlagButton({
   value,
@@ -57,6 +73,7 @@ export function FlagButton({
   label = "Flags",
   testId = "flag-button",
   triggerRef,
+  ref,
 }: FlagButtonProps) {
   const [pending, setPending] = useState(value);
   const anchorRef = useRef<HTMLSpanElement>(null);
@@ -65,10 +82,14 @@ export function FlagButton({
   const onOpenChangeRef = useRef(onOpenChange);
   const onChangeRef = useRef(onChange);
   const valueRef = useRef(value);
+  const pendingRef = useRef(value);
+  const openRef = useRef(open);
   const blockedRef = useRef(false);
   onOpenChangeRef.current = onOpenChange;
   onChangeRef.current = onChange;
   valueRef.current = value;
+  pendingRef.current = pending;
+  openRef.current = open;
   blockedRef.current = disabled || busy;
 
   function setTriggerNode(node: HTMLButtonElement | null) {
@@ -94,11 +115,32 @@ export function FlagButton({
     );
   }
 
+  /** Move the highlight to the next choice while the palette is open. */
+  function cycleSelection(): boolean {
+    if (!openRef.current) {
+      return false;
+    }
+    if (!blockedRef.current) {
+      const next = nextFlagChoice(pendingRef.current);
+      pendingRef.current = next;
+      setPending(next);
+      const items = paletteItems();
+      const target = items.find((item) => Number(item.dataset.flag) === next);
+      (target ?? items[0])?.focus();
+    }
+    return true;
+  }
+
+  useImperativeHandle(ref, () => ({ cycleSelection }));
+
   // Seed the pending choice and land focus on the stored color when opening.
-  useEffect(() => {
+  // Layout timing: the menu is visible only after this runs, so the next F
+  // cannot arrive before the seeded choice.
+  useLayoutEffect(() => {
     if (!open) {
       return;
     }
+    pendingRef.current = valueRef.current;
     setPending(valueRef.current);
     const items = paletteItems();
     const current = items.find(
@@ -184,26 +226,26 @@ export function FlagButton({
             ? 0
             : items.length - 1
           : (current + delta + items.length) % items.length;
-      items[next]?.focus();
+      const item = items[next];
+      if (item) {
+        const value = Number(item.dataset.flag ?? "0");
+        pendingRef.current = value;
+        setPending(value);
+        item.focus();
+      }
       return;
     }
-    if (event.key === " " || event.key === "Spacebar") {
+    if (
+      event.key === " " ||
+      event.key === "Spacebar" ||
+      event.key === "Enter"
+    ) {
       event.preventDefault();
       event.stopPropagation();
       const item = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>(
         "[data-flag]",
       );
-      if (!item) {
-        return;
-      }
-      const focused = Number(item.dataset.flag ?? "0");
-      setPending((current) => (current === focused ? 0 : focused));
-      return;
-    }
-    if (event.key === "Enter") {
-      event.preventDefault();
-      event.stopPropagation();
-      commit(pending);
+      commit(item ? Number(item.dataset.flag ?? "0") : pendingRef.current);
     }
   }
 
@@ -260,22 +302,7 @@ export function FlagButton({
           data-flag={dotFlag}
           aria-hidden="true"
         >
-          <svg width="16" height="16" viewBox="0 0 16 16">
-            <path
-              d="M4 14.25V2"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-            />
-            <path
-              d="M4.9 2.6h6.6L10 5l1.5 2.4H4.9z"
-              fill={value > 0 ? "currentColor" : "none"}
-              stroke="currentColor"
-              strokeWidth="1.3"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <FlagGlyph filled={value > 0} />
         </span>
       </button>
 

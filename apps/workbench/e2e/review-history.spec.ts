@@ -206,6 +206,14 @@ test("a past card offers card properties and actions without touching the live c
   await page.keyboard.press("f");
   const peekPalette = review.getByTestId("flag-palette");
   await expect(peekPalette).toBeVisible();
+  await expect(
+    peekPalette.getByRole("menuitemradio", { name: "No flag" }),
+  ).toBeFocused();
+  await page.keyboard.press("f");
+  await expect(peekPalette).toBeVisible();
+  await expect(
+    peekPalette.getByRole("menuitemradio", { name: "Red" }),
+  ).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(peekPalette).toHaveCount(0);
 

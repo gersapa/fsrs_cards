@@ -104,7 +104,7 @@ export function buildKeyboardShortcuts(
         {
           action: "Open the flag palette",
           keys: "F",
-          note: "Alt+F while typing; right-click the flag clears it",
+          note: "F again advances while open; Space or Enter applies; Alt+F while typing; right-click the flag clears it",
         },
         { action: "Open Card properties", keys: "P", note: "Alt+P while typing" },
         { action: "Open Card actions", keys: "M", note: "Alt+M while typing" },

@@ -187,6 +187,7 @@ test("a rating leaves the graded card on screen until Next card", async ({
     .getByRole("menuitemradio", { name: "Red" })
     .click();
   await expect(review.locator('[title^="Flagged:"]')).toBeVisible();
+  await expect(review.locator('[title^="Flagged:"] svg')).toBeVisible();
   await expect(review.getByTestId("review-next")).toBeVisible();
   await expect(review.getByText(shown)).toBeVisible();
 

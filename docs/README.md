@@ -104,6 +104,7 @@ authority.
 
 - [Review stats sidebar](tasks/slices/2026-12-09-review-stats-sidebar.md) — Replaces the Review Preview/Card history aside with Memory, Next, and Repetitions plus remembered Performance and Card collapsibles, fed by per-card aggregates in the review context.
 - [Card frame dates in Review history](tasks/slices/2026-12-09-review-history-card-frame.md) — The review-history header shows when the card was added, when its note was last edited, and its first and last review study days.
+- [Quieter Review counts and faster flag picking](tasks/slices/2026-12-09-review-count-dots-flag-glyph-and-palette-cycle.md) — The Review header counts use neutral text with state-colored dots, the kicker flags with a glyph, and F advances through the flag palette while Space or Enter applies the choice.
 - [Remote images from clipboard HTML](tasks/slices/2026-12-09-remote-images-from-clipboard.md) — Pasting a copied answer that contains remote pictures keeps them as Markdown image links, so Review renders them instead of losing them on the plain-text fallback.
 - [Quick Find during Review](tasks/slices/2026-12-09-quick-find.md) — Ctrl/Cmd+F opens a shell-owned window that searches and previews cards, grades one as a real sessionless review or Cram, and appends it to the Review trail.
 - [Auto-render links that point at a picture](tasks/slices/2026-12-09-auto-render-image-links.md) — Card text now shows the picture behind an https image link, including the image-CDN links a copied chat answer produces, and restores the link if the picture cannot load.

@@ -29,10 +29,11 @@ The Notes panel is a create/edit window, not a library list.
   **Card type** control. A left click opens the Red, Orange, Green, Blue,
   Yellow, White, and No flag palette; **F** does the same when focus is not in a field,
   and **Alt+F** works while you are typing. A right click clears the flag. In the palette,
-  Left and Right move, Space selects or deselects the highlighted choice, Enter commits,
-  and Escape cancels; clicking a color commits at once. Changing **Card type** moves the
-  flag target to that card. A new note, or a card that has not been saved yet, shows the
-  control disabled with a save-first hint. Flagging a card does not change the note's
+  Left and Right move, and **F** advances to the next choice; **Space** or **Enter**
+  applies the highlighted choice, and **Escape** cancels; clicking a color commits at
+  once. Changing **Card type** moves the flag target to that card. A new note, or a
+  card that has not been saved yet, shows the control disabled with a save-first hint.
+  Flagging a card does not change the note's
   content or mark the editor dirty. The **sliders** icon opens **Card properties** and the
   **⋮** icon opens **Card actions** (both described under Bottom actions); **P** and **M**
   open them, or **Alt+P** and **Alt+M** while a field has focus. **S** opens the card's

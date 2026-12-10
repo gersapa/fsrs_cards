@@ -327,8 +327,10 @@ detached window. See
 [Keyboard shortcuts](keyboard-shortcuts.md) for the other keys.
 
 The flag button in the card footer opens the flag palette on a left click and
-clears the flag on a right click; **F** does the same as the click, and Alt+F
-works while a rating key owns F. The card's meta line shows
+clears the flag on a right click; **F** opens it too, and while it is open each
+further **F** advances the highlight through the colors and No flag. **Space** or
+**Enter** applies the highlighted choice, and **Escape** cancels. Alt+F works
+while a rating key owns F. The card's meta line shows
 `Importance: <label>`. **Card properties** (**P**) holds **Importance** and
 **Retention**: Importance offers **a**, **b**, **c**, and **Use note importance**
 (which clears the card override so the card inherits its note tier, then **c**),

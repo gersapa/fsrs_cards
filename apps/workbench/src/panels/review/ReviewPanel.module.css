@@ -206,20 +206,49 @@
   font-size: 12px;
 }
 
-.countDue {
-  color: var(--state-due);
-}
-
-.countLearning {
-  color: var(--state-learning);
-}
-
-.countReview {
-  color: var(--state-review);
-}
-
+.countDue,
+.countLearning,
+.countReview,
 .countNew {
-  color: var(--state-new);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+}
+
+.countDue::before,
+.countLearning::before,
+.countReview::before,
+.countNew::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.countDue::before {
+  background: color-mix(in srgb, var(--state-due) 70%, var(--text-secondary));
+}
+
+.countLearning::before {
+  background: color-mix(
+    in srgb,
+    var(--state-learning) 70%,
+    var(--text-secondary)
+  );
+}
+
+.countReview::before {
+  background: color-mix(
+    in srgb,
+    var(--state-review) 70%,
+    var(--text-secondary)
+  );
+}
+
+.countNew::before {
+  background: color-mix(in srgb, var(--state-new) 70%, var(--text-secondary));
 }
 
 .countSeparator {
@@ -295,21 +324,20 @@
 }
 
 .flagBadge {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
+  display: inline-flex;
+  align-items: center;
   margin-right: 6px;
-  vertical-align: baseline;
-  border-radius: 50%;
+  vertical-align: -1px;
+  color: var(--text-muted);
 }
 
-.flag1 { background: var(--flag-1); }
-.flag2 { background: var(--flag-2); }
-.flag3 { background: var(--flag-3); }
-.flag4 { background: var(--flag-4); }
-.flag5 { background: var(--flag-5); }
-.flag6 { background: var(--flag-6); }
-.flag7 { background: var(--flag-7); }
+.flag1 { color: var(--flag-1); }
+.flag2 { color: var(--flag-2); }
+.flag3 { color: var(--flag-3); }
+.flag4 { color: var(--flag-4); }
+.flag5 { color: var(--flag-5); }
+.flag6 { color: var(--flag-6); }
+.flag7 { color: var(--flag-7); }
 
 .cardTop {
   display: flex;

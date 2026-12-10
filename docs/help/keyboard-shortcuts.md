@@ -23,7 +23,7 @@ can be added to its section without reorganizing the page. Actions listed as
 | Bury card (question, answer, or the Next card pause) | Alt+B |
 | Copy card contents | Alt+C (whole card; a repeated front is left out) |
 | Edit note | E (a rating key set to E wins on the answer side) |
-| Open the flag palette | F (Alt+F while typing, or when a rating key set to F wins) |
+| Open the flag palette | F (F again advances while it is open; Alt+F while typing, or when a rating key set to F wins) |
 | Open Card properties | P (Alt+P while typing, or when a rating key set to P wins) |
 | Open Card actions | M (Alt+M while typing, or when a rating key set to M wins) |
 | Focus mode | O (also while the inline image viewer is open) |
@@ -55,16 +55,16 @@ info in the editors.
 
 | Action | Keys |
 |---|---|
-| Open the flag palette | F; Alt+F while typing or in the occlusion canvas |
+| Open the flag palette | F (F again advances); Alt+F while typing or in the occlusion canvas |
 | Open Card properties | P; Alt+P while typing |
 | Open Card actions | M; Alt+M while typing |
 | Open card stats | S; Alt+S while typing |
 
-Inside the flag palette, Left and Right move between colors and No flag, Space
-selects or deselects the highlighted choice (deselecting clears the flag), Enter
-commits, and Escape cancels. Right-clicking the flag button clears it without
-opening the palette. Only one of the three menus is open at a time: its shortcut
-switches to another, and a click outside closes it.
+Inside the flag palette, Left and Right move between colors and No flag, and F
+advances to the next choice. Space or Enter applies the highlighted choice, and
+Escape cancels. Right-clicking the flag button clears it without opening the
+palette. Only one of the three menus is open at a time: its shortcut switches to
+another, and a click outside closes it.
 
 ## Saving and closing
 

@@ -2,11 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   DEFAULT_FLAG_COLOR,
+  FLAG_CYCLE,
   FLAG_LABELS,
   FLAG_LAST_USED_KEY,
   FLAG_OPTIONS,
   flagColor,
   flagLabel,
+  nextFlagChoice,
   normalizeLastFlag,
   readLastFlag,
   rememberLastFlag,
@@ -86,6 +88,19 @@ describe("card flags", () => {
     expect(toggleFlag(7, 4)).toBe(0);
     expect(toggleFlag(0, 0)).toBe(1);
     expect(toggleFlag(0, 9)).toBe(1);
+  });
+
+  it("cycles through the palette colors and No flag", () => {
+    expect(FLAG_CYCLE).toEqual([1, 2, 3, 4, 5, 6, 0]);
+    expect(nextFlagChoice(0)).toBe(1);
+    expect(nextFlagChoice(1)).toBe(2);
+    expect(nextFlagChoice(2)).toBe(3);
+    expect(nextFlagChoice(3)).toBe(4);
+    expect(nextFlagChoice(4)).toBe(5);
+    expect(nextFlagChoice(5)).toBe(6);
+    expect(nextFlagChoice(6)).toBe(0);
+    expect(nextFlagChoice(7)).toBe(1);
+    expect(nextFlagChoice(9)).toBe(1);
   });
 
   it("reads and writes the last-used color", () => {

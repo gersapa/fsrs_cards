@@ -75,45 +75,62 @@ test("the review flag button opens the palette and follows the keyboard", async 
     await expect(review.locator('[title^="Flagged:"]')).toHaveCount(0);
     await expect(palette).toHaveCount(0);
 
-    // F opens the palette; Left/Right move, Space stages, Enter commits.
+    // F opens on the stored flag; further F presses advance through the palette.
     await flag.focus();
     await page.keyboard.press("f");
     await expect(palette).toBeVisible();
-    await expect(
-      palette.getByRole("menuitemradio", { name: "No flag" }),
-    ).toBeFocused();
-    await page.keyboard.press("ArrowLeft");
-    await expect(
-      palette.getByRole("menuitemradio", { name: "White" }),
-    ).toBeFocused();
+    const noFlag = palette.getByRole("menuitemradio", { name: "No flag" });
+    const red = palette.getByRole("menuitemradio", { name: "Red" });
+    const orange = palette.getByRole("menuitemradio", { name: "Orange" });
+    const white = palette.getByRole("menuitemradio", { name: "White" });
+    await expect(noFlag).toBeFocused();
+    await expect(noFlag).toHaveAttribute("aria-checked", "true");
+
+    await page.keyboard.press("f");
+    await expect(red).toBeFocused();
+    await expect(red).toHaveAttribute("aria-checked", "true");
+    await expect(palette).toBeVisible();
+
+    // Arrows move focus and the checked choice together; Space commits.
+    await page.keyboard.press("ArrowRight");
+    await expect(orange).toBeFocused();
+    await expect(orange).toHaveAttribute("aria-checked", "true");
     await page.keyboard.press(" ");
-    await expect(
-      palette.getByRole("menuitemradio", { name: "White" }),
-    ).toHaveAttribute("aria-checked", "true");
+    await expect(palette).toHaveCount(0);
+    await expect(flag).toHaveAttribute("aria-label", "Flags: Orange");
+    await expect(review.locator('[title="Flagged: Orange"] svg')).toBeVisible();
+
+    // Right click clears again, so the next cycle starts at No flag.
+    await flag.click({ button: "right" });
+    await expect(flag).toHaveAttribute("aria-label", "Flags: No flag");
+
+    // The cycle wraps White -> No flag -> Red without closing the palette.
+    await page.keyboard.press("f");
+    await expect(palette).toBeVisible();
+    for (let index = 0; index < 6; index += 1) {
+      await page.keyboard.press("f");
+    }
+    await expect(white).toBeFocused();
+    await expect(white).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("f");
+    await expect(noFlag).toBeFocused();
+    await expect(noFlag).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("f");
+    await expect(red).toBeFocused();
+    await expect(red).toHaveAttribute("aria-checked", "true");
     await page.keyboard.press("Enter");
     await expect(palette).toHaveCount(0);
-    await expect(flag).toHaveAttribute("aria-label", "Flags: White");
-    await expect(review.locator('[title="Flagged: White"]')).toBeVisible();
+    await expect(flag).toHaveAttribute("aria-label", "Flags: Red");
+    await expect(review.locator('[title="Flagged: Red"] svg')).toBeVisible();
 
-    // Space on the checked color deselects it; Enter commits the cleared flag.
+    // Escape cancels an advanced choice without writing.
     await page.keyboard.press("f");
     await expect(palette).toBeVisible();
-    await page.keyboard.press(" ");
-    await expect(
-      palette.getByRole("menuitemradio", { name: "No flag" }),
-    ).toHaveAttribute("aria-checked", "true");
-    await page.keyboard.press("Enter");
-    await expect(flag).toHaveAttribute("aria-label", "Flags: No flag");
-    await expect(review.locator('[title^="Flagged:"]')).toHaveCount(0);
-
-    // Escape cancels a staged choice without writing.
     await page.keyboard.press("f");
-    await expect(palette).toBeVisible();
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press(" ");
+    await expect(orange).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(palette).toHaveCount(0);
-    await expect(flag).toHaveAttribute("aria-label", "Flags: No flag");
+    await expect(flag).toHaveAttribute("aria-label", "Flags: Red");
     await expect(flag).toBeFocused();
 
     await page.keyboard.press("ArrowDown");

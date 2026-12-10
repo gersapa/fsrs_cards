@@ -582,11 +582,12 @@ card you clicked.
 Changing **Card type** moves the flag target to the newly previewed card. The editor's
 footer carries the flag, the **Card properties** sliders, and the **⋮** **Card actions**
 menu. A left click opens the six-color palette plus No flag, and a right click clears the
-flag. **F** opens the palette (Alt+F while typing), **P** opens Card properties, and **M**
-opens Card actions (Alt+P and Alt+M while typing); **S** opens the previewed card's
-**Card info** (Alt+S while typing). In the palette, Left and Right move,
-Space selects or deselects, Enter commits, and Escape cancels. A new note or an unsaved
-card shows the flag disabled. Card actions offers
+flag. **F** opens the palette and advances it while open (Alt+F while typing), **P**
+opens Card properties, and **M** opens Card actions (Alt+P and Alt+M while typing);
+**S** opens the previewed card's **Card info** (Alt+S while typing). In the palette,
+Left and Right move, **Space** or **Enter** applies the highlighted choice, and
+**Escape** cancels. A new note or an unsaved card shows the flag disabled. Card actions
+offers
 bury/unbury, suspend/unsuspend, reset to new, card info, review history, the two copy
 actions, and delete note for the previewed card. The formatting tools hide behind the grab bar above the
 first field until you hover or focus it. To return after hiding, click the always-visible

@@ -117,7 +117,7 @@ import {
   registerCardFontRoot,
 } from "../theme/cardFontScale";
 import { ExportMenu, type ExportFormat } from "../shell/ExportMenu";
-import { FlagButton } from "../shell/FlagButton";
+import { FlagButton, type FlagButtonHandle } from "../shell/FlagButton";
 import { rememberLastFlag } from "../shell/flags";
 import { FloatingWindow } from "../shell/FloatingWindow";
 import { HelpButton } from "../shell/HelpButton";
@@ -438,6 +438,11 @@ export function NoteEditor({
   const [openMenu, setOpenMenu] = useState<MenuId>(null);
   const [flagOpen, setFlagOpen] = useState(false);
   const flagTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const flagButtonRef = useRef<FlagButtonHandle | null>(null);
+  // The shortcut listener is rebound in a passive effect; read the open menus
+  // from a ref so the first key after a menu opens uses the current state.
+  const menuOpenRef = useRef({ flagOpen, openMenu });
+  menuOpenRef.current = { flagOpen, openMenu };
   const [pickerQuery, setPickerQuery] = useState("");
   const [pickerNotes, setPickerNotes] = useState<NoteOut[]>([]);
   const [pickerBusy, setPickerBusy] = useState(false);
@@ -2557,16 +2562,21 @@ export function NoteEditor({
       if (doc.querySelector('[role="dialog"][aria-modal="true"]')) {
         return;
       }
-      const openTool = flagOpen
+      const openMenus = menuOpenRef.current;
+      const openTool = openMenus.flagOpen
         ? "flags"
-        : openMenu === "properties"
+        : openMenus.openMenu === "properties"
           ? "properties"
-          : openMenu === "actions"
+          : openMenus.openMenu === "actions"
             ? "actions"
             : null;
       const otherOverlayOpen =
         editorOverlayOpen &&
-        !(flagOpen || openMenu === "properties" || openMenu === "actions");
+        !(
+          openMenus.flagOpen ||
+          openMenus.openMenu === "properties" ||
+          openMenus.openMenu === "actions"
+        );
       const plainUnavailable = Boolean(
         target?.closest(
           "input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu'], [data-testid='image-occlusion-editor']",
@@ -2607,10 +2617,7 @@ export function NoteEditor({
         return;
       }
       if (match.tool === "flags") {
-        if (flagOpen) {
-          setFlagOpen(false);
-          flagTriggerRef.current?.focus();
-        } else {
+        if (!flagButtonRef.current?.cycleSelection()) {
           setOpenMenu(null);
           setFlagOpen(true);
         }
@@ -5006,6 +5013,7 @@ export function NoteEditor({
               ) : null}
               <span className={styles.footerTrio}>
               <FlagButton
+                ref={flagButtonRef}
                 value={activeFlag}
                 open={flagOpen}
                 onOpenChange={(open) => {

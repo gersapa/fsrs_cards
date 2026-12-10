@@ -7,7 +7,7 @@ date: "2026-12-09"
 
 # Delivered Slice Log
 
-- **Status:** 114 delivery records; newest first.
+- **Status:** 115 delivery records; newest first.
 - **Date:** 2026-12-09
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
@@ -16,6 +16,7 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 |---|---|---|---|---|
 | 2026-12-09 | [Review stats sidebar](slices/2026-12-09-review-stats-sidebar.md) | Delivered | 0249 | — |
 | 2026-12-09 | [Card frame dates in Review history](slices/2026-12-09-review-history-card-frame.md) | Delivered | — | — |
+| 2026-12-09 | [Quieter Review counts and faster flag picking](slices/2026-12-09-review-count-dots-flag-glyph-and-palette-cycle.md) | Delivered | 0043, 0100 | — |
 | 2026-12-09 | [Remote images from clipboard HTML](slices/2026-12-09-remote-images-from-clipboard.md) | Delivered | — | — |
 | 2026-12-09 | [Quick Find during Review](slices/2026-12-09-quick-find.md) | Delivered | 0248 | — |
 | 2026-12-09 | [Auto-render links that point at a picture](slices/2026-12-09-auto-render-image-links.md) | Delivered | 0250 | — |

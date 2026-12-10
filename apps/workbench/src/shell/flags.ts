@@ -31,6 +31,18 @@ export const FLAG_LABELS: readonly string[] = [
   ...FLAG_OPTIONS.map((option) => option.name),
 ];
 
+/** The order F advances through while the palette is open. */
+export const FLAG_CYCLE: readonly number[] = [1, 2, 3, 4, 5, 6, 0];
+
+/**
+ * The next choice after `current`, wrapping through No flag back to Red.
+ * Legacy or unknown values (7, 8, …) start the palette at Red.
+ */
+export function nextFlagChoice(current: number): number {
+  const index = FLAG_CYCLE.indexOf(current);
+  return FLAG_CYCLE[(index + 1 + FLAG_CYCLE.length) % FLAG_CYCLE.length] ?? 1;
+}
+
 /** A human label for any stored value, including the legacy 7. */
 export function flagLabel(value: number): string {
   if (Number.isInteger(value) && value >= 0 && value < FLAG_LABELS.length) {

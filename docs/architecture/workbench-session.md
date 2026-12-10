@@ -101,9 +101,10 @@ date: "2026-12-07"
   every load and after each rating, so stopping needs no End. The header shows the stream
   counts (`<due> due · <n> learning · <n> review · <n> new`, where due is learning +
   review, so new cards are never counted as due) and a scope chip (`All decks` or the
-  deck chosen by Study Now, with **Show all**); each count uses its state color (due red,
-  learning yellow, review green, new blue) and the card's top-right shows the current
-  state (New blue, Learning yellow, Review green, Relearning orange) with
+  deck chosen by Study Now, with **Show all**); each count is neutral text preceded by a
+  small state-colored dot (due red, learning yellow, review green, new blue) and the
+  card's top-right shows the current state (New blue, Learning yellow, Review green,
+  Relearning orange) with
   `Importance: <label>` from the user's importance labels. Session headers keep the neutral
   `remaining · reviewed · dropped` text.
   Review shows only the current set or the stream; paused sets are not listed here and
@@ -265,8 +266,11 @@ date: "2026-12-07"
   Dockview Deck Options pane.
   The shared flag button beside the ⋯ trigger opens the six-color palette (red,
   orange, green, blue, yellow, white) on a left click and clears the flag on a right
-  click; double-click, ArrowDown, or **F** also opens it (ADR 0100). The kicker dot
-  shows the flag. The Card actions menu no longer repeats the flag row.
+  click; double-click, ArrowDown, or **F** also opens it (ADR 0100). While it is open,
+  each further **F** advances the highlight through the colors and **No flag**, and
+  **Space** or **Enter** applies the highlighted choice. The kicker shows the flag as a
+  small filled flag glyph in the flag's color. The Card actions menu no longer repeats
+  the flag row.
   Entries whose backend is not built yet stay laid out but disabled with a
   `soon` hint (Forget card). Delete card soft-deletes that card and
   keeps the note while other cards remain; deleting a note's last card deletes the note

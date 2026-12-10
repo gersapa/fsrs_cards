@@ -1,0 +1,657 @@
+<title>Review Count Palette</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="A design comparison for the Review panel header counts: due, learning, review, and new. Five lower-contrast color treatments are previewed against the current full state palette, in dark and light themes, with zero and mixed samples. Use it to pick a palette before it is built into the workbench.">
+<style>
+  /* Layout: one reading column, a baseline card, then a two-up grid of options. */
+  :root {
+    --bg: #ffffff;
+    --panel: #f3f3f3;
+    --panel-raised: #ffffff;
+    --chip: #ececec;
+    --border: #d4d4d4;
+    --border-strong: #b0b0b0;
+    --fg: #1f1f1f;
+    --fg-secondary: #4d4d4d;
+    --fg-muted: #5f5f5f;
+    --accent-text: #0b5a8c;
+    --state-new: #0b5a8c;
+    --state-learning: #7a5200;
+    --state-review: #2a6e2d;
+    --state-due: #b02316;
+    --stat-soft: color-mix(in srgb, var(--accent-text) 65%, var(--panel));
+    --font-ui: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-mono: "Cascadia Code", Consolas, "Courier New", monospace;
+    color-scheme: light;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1e1e1e;
+      --panel: #252526;
+      --panel-raised: #2d2d30;
+      --chip: #2d2d30;
+      --border: #3c3c3c;
+      --border-strong: #5a5a5a;
+      --fg: #cccccc;
+      --fg-secondary: #b5b5b5;
+      --fg-muted: #a8a8a8;
+      --accent-text: #4fafef;
+      --state-new: #6cb6f5;
+      --state-learning: #f2cc60;
+      --state-review: #7bc96f;
+      --state-due: #ff7a7a;
+      --stat-soft: color-mix(in srgb, var(--accent-text) 40%, var(--fg-secondary));
+      color-scheme: dark;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --bg: #1e1e1e;
+    --panel: #252526;
+    --panel-raised: #2d2d30;
+    --chip: #2d2d30;
+    --border: #3c3c3c;
+    --border-strong: #5a5a5a;
+    --fg: #cccccc;
+    --fg-secondary: #b5b5b5;
+    --fg-muted: #a8a8a8;
+    --accent-text: #4fafef;
+    --state-new: #6cb6f5;
+    --state-learning: #f2cc60;
+    --state-review: #7bc96f;
+    --state-due: #ff7a7a;
+    --stat-soft: color-mix(in srgb, var(--accent-text) 40%, var(--fg-secondary));
+    color-scheme: dark;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-ui);
+    font-size: 15px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding-block: 40px 56px;
+  }
+
+  .page-head {
+    max-width: 760px;
+  }
+
+  .eyebrow {
+    margin: 0 0 8px;
+    color: var(--fg-muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(26px, 4vw, 34px);
+    font-weight: 650;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  .lede {
+    max-width: 66ch;
+    margin: 12px 0 0;
+    color: var(--fg-secondary);
+    font-size: 16px;
+    text-wrap: pretty;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px 28px;
+    margin-top: 24px;
+  }
+
+  .control-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .control-label {
+    margin-right: 2px;
+    color: var(--fg-muted);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .control-group button {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 10px;
+    background: var(--panel);
+    color: var(--fg-secondary);
+    font: inherit;
+    font-size: 12.5px;
+    line-height: 1.4;
+    cursor: pointer;
+  }
+
+  .control-group button:hover {
+    border-color: var(--border-strong);
+    color: var(--fg);
+  }
+
+  .control-group button[aria-pressed="true"] {
+    border-color: var(--accent-text);
+    background: color-mix(in srgb, var(--accent-text) 12%, var(--panel));
+    color: var(--fg);
+  }
+
+  button:focus-visible {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 2px;
+  }
+
+  .baseline {
+    margin-top: 30px;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr));
+    gap: 18px;
+    margin-top: 18px;
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 20px 22px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .card.recommended {
+    border-color: color-mix(in srgb, var(--accent-text) 45%, var(--border));
+  }
+
+  .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+  }
+
+  .option-id {
+    color: var(--fg-muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .card h2 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .badge {
+    border: 1px solid color-mix(in srgb, var(--accent-text) 45%, var(--border));
+    border-radius: 999px;
+    padding: 1px 8px;
+    color: var(--accent-text);
+    background: color-mix(in srgb, var(--accent-text) 8%, transparent);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.6;
+  }
+
+  .card-note {
+    margin: 6px 0 0;
+    color: var(--fg-secondary);
+    font-size: 13.5px;
+    text-wrap: pretty;
+  }
+
+  .preview {
+    margin: 16px 0 14px;
+    padding: 16px 18px 18px;
+    background: var(--panel-raised);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+
+  .preview-title {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 650;
+    line-height: 1.2;
+  }
+
+  .count-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    margin-top: 7px;
+    color: var(--fg-secondary);
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .seg {
+    white-space: nowrap;
+  }
+
+  .sep {
+    padding: 0 4px;
+    color: var(--fg-muted);
+  }
+
+  /* Current: the full card-state palette, as shipped. */
+  .tone-due { color: var(--state-due); }
+  .tone-learning { color: var(--state-learning); }
+  .tone-review { color: var(--state-review); }
+  .tone-new { color: var(--state-new); }
+
+  /* A — softened state hues, 55% toward secondary text. */
+  .op-soft .tone-due { color: color-mix(in srgb, var(--state-due) 55%, var(--fg-secondary)); }
+  .op-soft .tone-learning { color: color-mix(in srgb, var(--state-learning) 55%, var(--fg-secondary)); }
+  .op-soft .tone-review { color: color-mix(in srgb, var(--state-review) 55%, var(--fg-secondary)); }
+  .op-soft .tone-new { color: color-mix(in srgb, var(--state-new) 55%, var(--fg-secondary)); }
+
+  /* B — neutral values, softened hue only on the category words. */
+  .op-labels .seg { color: var(--fg-secondary); }
+  .op-labels .value { color: var(--fg); font-weight: 500; }
+  .op-labels .tone-due .label { color: color-mix(in srgb, var(--state-due) 55%, var(--fg-secondary)); }
+  .op-labels .tone-learning .label { color: color-mix(in srgb, var(--state-learning) 55%, var(--fg-secondary)); }
+  .op-labels .tone-review .label { color: color-mix(in srgb, var(--state-review) 55%, var(--fg-secondary)); }
+  .op-labels .tone-new .label { color: color-mix(in srgb, var(--state-new) 55%, var(--fg-secondary)); }
+
+  /* C — neutral text with a small state dot per category. */
+  .op-dots .seg {
+    color: var(--fg-secondary);
+  }
+  .op-dots .seg::before {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 6px;
+    border-radius: 50%;
+    vertical-align: 1px;
+  }
+  .op-dots .tone-due::before { background: color-mix(in srgb, var(--state-due) 70%, var(--fg-secondary)); }
+  .op-dots .tone-learning::before { background: color-mix(in srgb, var(--state-learning) 70%, var(--fg-secondary)); }
+  .op-dots .tone-review::before { background: color-mix(in srgb, var(--state-review) 70%, var(--fg-secondary)); }
+  .op-dots .tone-new::before { background: color-mix(in srgb, var(--state-new) 70%, var(--fg-secondary)); }
+
+  /* D — only the actionable due count takes the soft accent. */
+  .op-priority .tone-due { color: var(--stat-soft); }
+  .op-priority .seg:not(.tone-due) { color: var(--fg-secondary); }
+
+  /* E — no hue; values in primary text, labels muted. */
+  .op-mono .seg { color: var(--fg-muted); }
+  .op-mono .value { color: var(--fg); font-weight: 600; }
+
+  /* The last option runs the full width so the grid does not end on a gap. */
+  .op-mono {
+    grid-column: 1 / -1;
+  }
+
+  .recipe {
+    display: block;
+    margin: 0;
+    padding: 8px 10px;
+    background: var(--chip);
+    border-radius: 6px;
+    color: var(--fg-secondary);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+
+  .card-note + .preview {
+    margin-top: 14px;
+  }
+
+  .tradeoff {
+    margin: 12px 0 0;
+    color: var(--fg-muted);
+    font-size: 13px;
+    text-wrap: pretty;
+  }
+
+  .note {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    align-items: baseline;
+    margin-top: 24px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--fg-secondary);
+    font-size: 13px;
+  }
+
+  .note strong {
+    color: var(--fg);
+    font-weight: 600;
+  }
+
+  footer {
+    margin-top: 34px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    color: var(--fg-muted);
+    font-size: 13px;
+    text-wrap: pretty;
+  }
+
+  footer p {
+    margin: 0 0 6px;
+    max-width: 70ch;
+  }
+
+  @media (max-width: 520px) {
+    .page {
+      padding-block: 28px 44px;
+    }
+
+    .card {
+      padding: 17px;
+    }
+
+    .preview {
+      padding: 14px;
+    }
+
+    .control-group {
+      width: 100%;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition: none !important;
+    }
+  }
+</style>
+
+<div class="page">
+  <header class="page-head">
+    <p class="eyebrow">Review panel · header meta</p>
+    <h1>Review count colors</h1>
+    <p class="lede">
+      The Review header paints <strong>due</strong>, <strong>learning</strong>,
+      <strong>review</strong>, and <strong>new</strong> with the full card-state
+      palette. The hues identify the states, but at 14px their saturation pulls
+      the eye away from the card. These five treatments keep the categories
+      distinct with less chroma, using the same color-mix approach as the
+      retrievability value.
+    </p>
+    <div class="controls">
+      <div class="control-group" role="group" aria-label="Theme">
+        <span class="control-label">Theme</span>
+        <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+        <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+      </div>
+      <div class="control-group" role="group" aria-label="Sample">
+        <span class="control-label">Sample</span>
+        <button type="button" data-sample-choice="screenshot" aria-pressed="true">0 · 178</button>
+        <button type="button" data-sample-choice="mixed" aria-pressed="false">Mixed</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="card baseline" aria-labelledby="current-heading">
+    <div class="card-head">
+      <span class="option-id">Current</span>
+      <h2 id="current-heading">Full state hues</h2>
+    </div>
+    <p class="card-note">
+      What ships today. Every count takes its state token at full strength.
+    </p>
+    <div class="preview">
+      <p class="preview-title">Review</p>
+      <div class="count-line">
+        <span class="seg tone-due"><span class="value" data-zero="0" data-mixed="12">0</span> due</span><span class="sep">·</span><span class="seg tone-learning"><span class="value" data-zero="0" data-mixed="3">0</span> learning</span><span class="sep">·</span><span class="seg tone-review"><span class="value" data-zero="0" data-mixed="9">0</span> review</span><span class="sep">·</span><span class="seg tone-new"><span class="value" data-zero="178" data-mixed="40">178</span> new</span>
+      </div>
+    </div>
+    <code class="recipe">color: var(--state-due) · var(--state-learning) · var(--state-review) · var(--state-new);</code>
+    <p class="tradeoff">
+      Clear state mapping, but four saturated hues compete with the card title
+      and the counts read as alerts rather than status.
+    </p>
+  </section>
+
+  <div class="grid">
+    <section class="card recommended op-soft" aria-labelledby="soft-heading">
+      <div class="card-head">
+        <span class="option-id">Option A</span>
+        <h2 id="soft-heading">Soften the state hues</h2>
+        <span class="badge">Recommended</span>
+      </div>
+      <p class="card-note">
+        Each hue is mixed 55% with the secondary text color. The four states
+        stay recognizable, but none of them glows.
+      </p>
+      <div class="preview">
+        <p class="preview-title">Review</p>
+        <div class="count-line">
+          <span class="seg tone-due"><span class="value" data-zero="0" data-mixed="12">0</span> due</span><span class="sep">·</span><span class="seg tone-learning"><span class="value" data-zero="0" data-mixed="3">0</span> learning</span><span class="sep">·</span><span class="seg tone-review"><span class="value" data-zero="0" data-mixed="9">0</span> review</span><span class="sep">·</span><span class="seg tone-new"><span class="value" data-zero="178" data-mixed="40">178</span> new</span>
+        </div>
+      </div>
+      <code class="recipe">color: color-mix(in srgb, var(--state-*) 55%, var(--text-secondary));</code>
+      <p class="tradeoff">
+        Closest to the current line and to the retrievability treatment. Keeps a
+        one-to-one hue mapping with Browse and the deck tree.
+      </p>
+    </section>
+
+    <section class="card op-labels" aria-labelledby="labels-heading">
+      <div class="card-head">
+        <span class="option-id">Option B</span>
+        <h2 id="labels-heading">Tint only the labels</h2>
+      </div>
+      <p class="card-note">
+        Values sit in primary text; only the category words carry a softened
+        hue. The line reads as data first and color second.
+      </p>
+      <div class="preview">
+        <p class="preview-title">Review</p>
+        <div class="count-line">
+          <span class="seg tone-due"><span class="value" data-zero="0" data-mixed="12">0</span> <span class="label">due</span></span><span class="sep">·</span><span class="seg tone-learning"><span class="value" data-zero="0" data-mixed="3">0</span> <span class="label">learning</span></span><span class="sep">·</span><span class="seg tone-review"><span class="value" data-zero="0" data-mixed="9">0</span> <span class="label">review</span></span><span class="sep">·</span><span class="seg tone-new"><span class="value" data-zero="178" data-mixed="40">178</span> <span class="label">new</span></span>
+        </div>
+      </div>
+      <code class="recipe">value: var(--text-primary) · label: color-mix(in srgb, var(--state-*) 55%, var(--text-secondary))</code>
+      <p class="tradeoff">
+        The numbers become the visual anchor; the labels still name each state
+        in color, at a smaller size where the hue is less assertive.
+      </p>
+    </section>
+
+    <section class="card op-dots" aria-labelledby="dots-heading">
+      <div class="card-head">
+        <span class="option-id">Option C</span>
+        <h2 id="dots-heading">Dots instead of colored text</h2>
+      </div>
+      <p class="card-note">
+        A 6px dot per category carries the hue; the count line itself stays
+        neutral. The quietest option that still shows state.
+      </p>
+      <div class="preview">
+        <p class="preview-title">Review</p>
+        <div class="count-line">
+          <span class="seg tone-due"><span class="value" data-zero="0" data-mixed="12">0</span> due</span><span class="sep">·</span><span class="seg tone-learning"><span class="value" data-zero="0" data-mixed="3">0</span> learning</span><span class="sep">·</span><span class="seg tone-review"><span class="value" data-zero="0" data-mixed="9">0</span> review</span><span class="sep">·</span><span class="seg tone-new"><span class="value" data-zero="178" data-mixed="40">178</span> new</span>
+        </div>
+      </div>
+      <code class="recipe">text: var(--text-secondary) · dot: color-mix(in srgb, var(--state-*) 70%, var(--text-secondary))</code>
+      <p class="tradeoff">
+        Matches how Browse marks state filters. The dots add a little texture and
+        horizontal space, and hue is no longer readable from the text itself.
+      </p>
+    </section>
+
+    <section class="card op-priority" aria-labelledby="priority-heading">
+      <div class="card-head">
+        <span class="option-id">Option D</span>
+        <h2 id="priority-heading">Emphasize due only</h2>
+      </div>
+      <p class="card-note">
+        Due takes the existing soft accent; learning, review, and new share the
+        secondary text color. One emphasis, three quiet.
+      </p>
+      <div class="preview">
+        <p class="preview-title">Review</p>
+        <div class="count-line">
+          <span class="seg tone-due"><span class="value" data-zero="0" data-mixed="12">0</span> due</span><span class="sep">·</span><span class="seg tone-learning"><span class="value" data-zero="0" data-mixed="3">0</span> learning</span><span class="sep">·</span><span class="seg tone-review"><span class="value" data-zero="0" data-mixed="9">0</span> review</span><span class="sep">·</span><span class="seg tone-new"><span class="value" data-zero="178" data-mixed="40">178</span> new</span>
+        </div>
+      </div>
+      <code class="recipe">due: var(--stat-retrievability) · others: var(--text-secondary)</code>
+      <p class="tradeoff">
+        Strongest hierarchy: the actionable aggregate is the only colored
+        figure. Learning and review lose their own state cue and rely on the
+        words.
+      </p>
+    </section>
+
+    <section class="card op-mono" aria-labelledby="mono-heading">
+      <div class="card-head">
+        <span class="option-id">Option E</span>
+        <h2 id="mono-heading">Neutral counts</h2>
+      </div>
+      <p class="card-note">
+        No hue in the line at all. Values are primary text, labels muted. The
+        calmest treatment, with state carried only by the words.
+      </p>
+      <div class="preview">
+        <p class="preview-title">Review</p>
+        <div class="count-line">
+          <span class="seg tone-due"><span class="value" data-zero="0" data-mixed="12">0</span> due</span><span class="sep">·</span><span class="seg tone-learning"><span class="value" data-zero="0" data-mixed="3">0</span> learning</span><span class="sep">·</span><span class="seg tone-review"><span class="value" data-zero="0" data-mixed="9">0</span> review</span><span class="sep">·</span><span class="seg tone-new"><span class="value" data-zero="178" data-mixed="40">178</span> new</span>
+        </div>
+      </div>
+      <code class="recipe">value: var(--text-primary) · label: var(--text-muted)</code>
+      <p class="tradeoff">
+        Quietest by far and the easiest to scan for magnitude. It drops the
+        at-a-glance state mapping entirely and makes the header look like a
+        single sentence.
+      </p>
+    </section>
+  </div>
+
+  <div class="note">
+    <strong>Scope:</strong>
+    <span>
+      All five are scoped to the Review header counts. Browse filters, the deck
+      tree, and the stats legend would keep their current state colors unless
+      you want the same treatment applied everywhere.
+    </span>
+  </div>
+
+  <footer>
+    <p>
+      Option A changes only how the four state tokens are resolved for this
+      line, so it follows each theme automatically. Options B through E add one
+      small rule each and can be scoped to the Review panel.
+    </p>
+    <p>
+      Samples: the zero line matches the header you sent; the mixed line keeps
+      due = learning + review (3 + 9 = 12).
+    </p>
+  </footer>
+</div>
+
+<script>
+  (function () {
+    var root = document.documentElement;
+    var themeButtons = Array.prototype.slice.call(
+      document.querySelectorAll("[data-theme-choice]"),
+    );
+    var sampleButtons = Array.prototype.slice.call(
+      document.querySelectorAll("[data-sample-choice]"),
+    );
+    var THEME_KEY = "review-count-palette-theme";
+
+    function applyTheme(choice) {
+      if (choice === "system") {
+        root.removeAttribute("data-theme");
+      } else {
+        root.setAttribute("data-theme", choice);
+      }
+      themeButtons.forEach(function (button) {
+        button.setAttribute(
+          "aria-pressed",
+          String(button.dataset.themeChoice === choice),
+        );
+      });
+      try {
+        localStorage.setItem(THEME_KEY, choice);
+      } catch (error) {
+        /* The preview still works without storage. */
+      }
+    }
+
+    var saved = null;
+    try {
+      saved = localStorage.getItem(THEME_KEY);
+    } catch (error) {
+      saved = null;
+    }
+    var initial =
+      saved === "dark" || saved === "light" || saved === "system"
+        ? saved
+        : "system";
+    applyTheme(initial);
+
+    themeButtons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        applyTheme(button.dataset.themeChoice);
+      });
+    });
+
+    function applySample(choice) {
+      document.querySelectorAll(".value[data-zero]").forEach(function (element) {
+        element.textContent =
+          choice === "mixed" ? element.dataset.mixed : element.dataset.zero;
+      });
+      sampleButtons.forEach(function (button) {
+        button.setAttribute(
+          "aria-pressed",
+          String(button.dataset.sampleChoice === choice),
+        );
+      });
+    }
+
+    applySample("screenshot");
+
+    sampleButtons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        applySample(button.dataset.sampleChoice);
+      });
+    });
+  })();
+</script>

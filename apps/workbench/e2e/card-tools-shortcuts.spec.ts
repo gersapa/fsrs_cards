@@ -43,11 +43,19 @@ test("review shortcuts open and toggle the card tools", async ({
     await expect(actions).toHaveCount(0);
     await expect(review.getByTestId("card-actions-trigger")).toBeFocused();
 
-    // F opens the flag palette and toggles closed.
+    // F opens the flag palette; a second F advances it; Escape closes.
     await page.keyboard.press("f");
     const palette = review.getByTestId("flag-palette");
     await expect(palette).toBeVisible();
+    await expect(
+      palette.getByRole("menuitemradio", { name: "No flag" }),
+    ).toBeFocused();
     await page.keyboard.press("f");
+    await expect(palette).toBeVisible();
+    await expect(
+      palette.getByRole("menuitemradio", { name: "Red" }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
     await expect(palette).toHaveCount(0);
     await expect(review.getByTestId("flag-button")).toBeFocused();
 
@@ -146,6 +154,11 @@ test("editor shortcuts use Alt while a field has focus", async ({
   const palette = page.getByTestId("flag-palette");
   await expect(palette).toBeVisible();
   await page.keyboard.press("f");
+  await expect(palette).toBeVisible();
+  await expect(
+    palette.getByRole("menuitemradio", { name: "Red" }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
   await expect(palette).toHaveCount(0);
 
   // S opens the card's facts and toggles them closed.
