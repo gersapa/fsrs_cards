@@ -67,7 +67,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 249 accepted records, numbered 0001–0250.
+- [ADR index](decisions/README.md) — 250 accepted records, numbered 0001–0251.
 
 ## Online help
 
@@ -102,6 +102,7 @@ authority.
 
 ## Slice records
 
+- [Review zoom for pictures rendered from links](tasks/slices/2026-12-10-review-remote-link-image-zoom.md) — Remote pictures that card links render as images now open the shared floating zoom viewer from Review and its history peek, with the same gestures and sizing as library images.
 - [Review stats sidebar](tasks/slices/2026-12-09-review-stats-sidebar.md) — Replaces the Review Preview/Card history aside with Memory, Next, and Repetitions plus remembered Performance and Card collapsibles, fed by per-card aggregates in the review context.
 - [Card frame dates in Review history](tasks/slices/2026-12-09-review-history-card-frame.md) — The review-history header shows when the card was added, when its note was last edited, and its first and last review study days.
 - [Quieter Review counts and faster flag picking](tasks/slices/2026-12-09-review-count-dots-flag-glyph-and-palette-cycle.md) — The Review header counts use neutral text with state-colored dots, the kicker flags with a glyph, and F advances through the flag palette while Space or Enter applies the choice.

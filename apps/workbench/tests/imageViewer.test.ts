@@ -18,6 +18,7 @@ function descriptor(
   return {
     mediaKind: "image",
     mediaId: "media-1",
+    linkImageSrc: null,
     alt: "diagram",
     title: "title",
     naturalWidth: 640,
@@ -101,6 +102,7 @@ describe("reviewSurfaceImageViewerSize", () => {
 describe("imageViewerRequestFromDescriptor", () => {
   it("accepts a library image and prefers alt text", () => {
     expect(imageViewerRequestFromDescriptor(descriptor())).toEqual({
+      kind: "library",
       mediaId: "media-1",
       label: "diagram",
       naturalWidth: 640,
@@ -142,10 +144,100 @@ describe("imageViewerRequestFromDescriptor", () => {
         descriptor({ naturalWidth: 0, naturalHeight: 0 }),
       ),
     ).toEqual({
+      kind: "library",
       mediaId: "media-1",
       label: "diagram",
       naturalWidth: 0,
       naturalHeight: 0,
+    });
+  });
+
+  it("accepts a remote https picture rendered from a link", () => {
+    expect(
+      imageViewerRequestFromDescriptor(
+        descriptor({
+          mediaKind: null,
+          mediaId: null,
+          linkImageSrc: "https://images.openai.com/static-rsc/pic.png",
+        }),
+      ),
+    ).toEqual({
+      kind: "remote",
+      src: "https://images.openai.com/static-rsc/pic.png",
+      label: "diagram",
+      naturalWidth: 640,
+      naturalHeight: 480,
+    });
+  });
+
+  it("trims a remote source and falls back to title then Image", () => {
+    const request = imageViewerRequestFromDescriptor(
+      descriptor({
+        mediaKind: null,
+        mediaId: null,
+        linkImageSrc: "  https://example.com/pic.jpg  ",
+        alt: "",
+        title: "  ",
+      }),
+    );
+    expect(request).toEqual({
+      kind: "remote",
+      src: "https://example.com/pic.jpg",
+      label: "Image",
+      naturalWidth: 640,
+      naturalHeight: 480,
+    });
+  });
+
+  it("rejects remote sources that are not absolute https URLs", () => {
+    for (const linkImageSrc of [
+      "http://example.com/pic.png",
+      "data:image/png;base64,abc",
+      "/pic.png",
+      "not a url",
+      "   ",
+    ]) {
+      expect(
+        imageViewerRequestFromDescriptor(
+          descriptor({ mediaKind: null, mediaId: null, linkImageSrc }),
+        ),
+      ).toBeNull();
+    }
+  });
+
+  it("rejects a remote marker on video/audio media or inside a link", () => {
+    expect(
+      imageViewerRequestFromDescriptor(
+        descriptor({
+          mediaKind: "video",
+          mediaId: null,
+          linkImageSrc: "https://example.com/pic.png",
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      imageViewerRequestFromDescriptor(
+        descriptor({
+          mediaKind: null,
+          mediaId: null,
+          linkImageSrc: "https://example.com/pic.png",
+          insideLink: true,
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it("prefers the library image when both markers are present", () => {
+    expect(
+      imageViewerRequestFromDescriptor(
+        descriptor({ linkImageSrc: "https://example.com/pic.png" }),
+      ),
+    ).toEqual({
+      kind: "library",
+      mediaId: "media-1",
+      label: "diagram",
+      naturalWidth: 640,
+      naturalHeight: 480,
     });
   });
 });

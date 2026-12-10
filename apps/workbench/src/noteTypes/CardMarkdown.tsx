@@ -4,6 +4,7 @@ import {
   isValidElement,
   memo,
   useCallback,
+  useContext,
   useMemo,
   useState,
   type ComponentPropsWithoutRef,
@@ -20,7 +21,7 @@ import remarkMath from "remark-math-extended";
 
 import { createPlatformAdapter } from "../platform";
 import { mediaIdFromUrl } from "../media/mediaSource";
-import { MediaEmbed, MediaEmbedLinkContext } from "../media/MediaEmbed";
+import { MediaEmbed, MediaEmbedLinkContext, MediaZoomFrame } from "../media/MediaEmbed";
 import { MediaLinkViewer } from "../media/MediaLinkViewer";
 import {
   CARD_INLINE_ELEMENTS_WITH_MATH,
@@ -84,6 +85,8 @@ interface MediaViewerState {
 
 type AutoImageLinkProps = AnchorProps & {
   onOpen: (event: MouseEvent<HTMLAnchorElement>) => void;
+  /** Review back side: wrap the picture in the zoom frame and badge. */
+  zoomable: boolean;
 };
 
 /**
@@ -96,12 +99,14 @@ function AutoImageLink({
   href,
   children,
   onOpen,
+  zoomable,
   ...props
 }: AutoImageLinkProps) {
   const [failed, setFailed] = useState(false);
+  const insideLink = useContext(MediaEmbedLinkContext);
   const { className, title, ...anchorProps } = props;
   if (!failed) {
-    return (
+    const image = (
       <img
         src={href}
         alt={nodeText(children) || "image"}
@@ -110,9 +115,14 @@ function AutoImageLink({
         loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
+        data-link-image-src={href}
         onError={() => setFailed(true)}
       />
     );
+    if (!zoomable || insideLink) {
+      return image;
+    }
+    return <MediaZoomFrame>{image}</MediaZoomFrame>;
   }
   return (
     <a
@@ -196,7 +206,12 @@ export const CardMarkdown = memo(function CardMarkdown({
         };
         if (isLikelyImageLink(href)) {
           return (
-            <AutoImageLink {...props} href={href} onOpen={open}>
+            <AutoImageLink
+              {...props}
+              href={href}
+              onOpen={open}
+              zoomable={zoomableImages && !inline}
+            >
               {children}
             </AutoImageLink>
           );

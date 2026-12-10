@@ -4,9 +4,13 @@ import { describe, expect, it } from "vitest";
 
 import { CardMarkdown } from "../src/noteTypes/CardMarkdown";
 
-function render(content: string, inline = false): string {
+function render(
+  content: string,
+  inline = false,
+  zoomableImages = false,
+): string {
   return renderToStaticMarkup(
-    createElement(CardMarkdown, { content, inline }),
+    createElement(CardMarkdown, { content, inline, zoomableImages }),
   );
 }
 
@@ -119,6 +123,51 @@ describe("CardMarkdown", () => {
 
     expect(html).toContain("<img");
     expect(html).toContain('src="https://example.com/flask.png"');
+  });
+
+  it("marks a link-rendered picture for the Review zoom resolver", () => {
+    const html = render("[Flask](https://example.com/flask.png)");
+
+    expect(html).toContain(
+      'data-link-image-src="https://example.com/flask.png"',
+    );
+    expect(html).not.toContain('data-zoomable="true"');
+    expect(html).not.toContain('data-testid="media-zoom-badge"');
+  });
+
+  it("frames a link-rendered picture on the zoom-enabled back side", () => {
+    const html = render(
+      "[Flask](https://example.com/flask.png)",
+      false,
+      true,
+    );
+
+    expect(html).toContain('data-zoomable="true"');
+    expect(html).toContain('data-testid="media-zoom-badge"');
+    expect(html).toContain(
+      'data-link-image-src="https://example.com/flask.png"',
+    );
+  });
+
+  it("keeps inline link-rendered pictures frame-free", () => {
+    const html = render(
+      "[Flask](https://example.com/flask.png)",
+      true,
+      true,
+    );
+
+    expect(html).toContain(
+      'data-link-image-src="https://example.com/flask.png"',
+    );
+    expect(html).not.toContain('data-zoomable="true"');
+  });
+
+  it("does not mark a raw remote Markdown image as a link picture", () => {
+    const html = render("![Flask](https://example.com/flask.png)", false, true);
+
+    expect(html).toContain("<img");
+    expect(html).not.toContain("data-link-image-src");
+    expect(html).not.toContain('data-zoomable="true"');
   });
 
   it("renders an angle-bracketed image destination from the paste bridge", () => {

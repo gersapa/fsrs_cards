@@ -66,11 +66,12 @@ explanations compact. The insertion is one undo step (see
 collection as the Media Library; it does not upload or delete anything.
 
 During Review and in a past-card peek, a library SVG on the revealed back fills the answer
-column up to the visible card height, and a back-side image shows a zoom-in cursor and a
-magnifier badge on hover. Click the image, or double-click any inline image, to open the
-same zoomable viewer; it matches the current Review window in Standard, Focus, and Theater
-and re-fits when you switch modes. Raw image-occlusion images, remote HTTPS images, images
-inside a media link, video, and audio keep their normal behavior.
+column up to the visible card height, and a back-side image — including a remote picture
+that a card link rendered — shows a zoom-in cursor and a magnifier badge on hover. Click
+the image, or double-click any inline image, to open the same zoomable viewer; it matches
+the current Review window in Standard, Focus, and Theater and re-fits when you switch
+modes. Raw image-occlusion images, raw remote Markdown images, images inside a media link,
+video, and audio keep their normal behavior.
 See [Review](review.md#the-card).
 
 ## References

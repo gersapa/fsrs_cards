@@ -6,6 +6,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactNode,
 } from "react";
 
 import styles from "./MediaEmbed.module.css";
@@ -28,6 +29,61 @@ export interface MediaEmbedProps {
   zoomable?: boolean;
   onLoad?: (image: HTMLImageElement) => void;
   onError?: () => void;
+}
+
+export interface MediaZoomFrameProps {
+  children: ReactNode;
+  /** Library image MIME; absent for a remote picture rendered from a link. */
+  mimeType?: string | null;
+  /** Known intrinsic aspect ratio; sizes a library SVG. */
+  aspectRatio?: number | null;
+}
+
+/**
+ * The Review inline-image zoom frame: zoom-in cursor, `data-zoomable` marker,
+ * and a hover/focus badge. Shared by library embeds and remote link pictures so
+ * both resolve through the same Review click delegation.
+ */
+export function MediaZoomFrame({
+  children,
+  mimeType = null,
+  aspectRatio = null,
+}: MediaZoomFrameProps) {
+  const frameStyle =
+    aspectRatio === null
+      ? undefined
+      : ({ "--media-aspect-ratio": String(aspectRatio) } as CSSProperties);
+
+  return (
+    <span
+      className={styles.zoomable}
+      data-zoomable="true"
+      data-media-mime={mimeType ?? undefined}
+      data-aspect-ready={aspectRatio === null ? undefined : "true"}
+      style={frameStyle}
+    >
+      {children}
+      <span
+        className={styles.zoomBadge}
+        data-testid="media-zoom-badge"
+        aria-hidden="true"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="14"
+          height="14"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="10.5" cy="10.5" r="6.5" />
+          <path d="m15.5 15.5 5 5" />
+        </svg>
+      </span>
+    </span>
+  );
 }
 
 /**
@@ -143,39 +199,9 @@ export function MediaEmbed({
     return image;
   }
 
-  const frameStyle =
-    aspectRatio === null
-      ? undefined
-      : ({ "--media-aspect-ratio": String(aspectRatio) } as CSSProperties);
-
   return (
-    <span
-      className={styles.zoomable}
-      data-zoomable="true"
-      data-media-mime={mimeType ?? undefined}
-      data-aspect-ready={aspectRatio === null ? undefined : "true"}
-      style={frameStyle}
-    >
+    <MediaZoomFrame mimeType={mimeType} aspectRatio={aspectRatio}>
       {image}
-      <span
-        className={styles.zoomBadge}
-        data-testid="media-zoom-badge"
-        aria-hidden="true"
-      >
-        <svg
-          viewBox="0 0 24 24"
-          width="14"
-          height="14"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          aria-hidden="true"
-        >
-          <circle cx="10.5" cy="10.5" r="6.5" />
-          <path d="m15.5 15.5 5 5" />
-        </svg>
-      </span>
-    </span>
+    </MediaZoomFrame>
   );
 }

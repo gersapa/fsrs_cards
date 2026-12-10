@@ -27,7 +27,8 @@ import {
 
 import { MediaLinkViewer } from "../../media/MediaLinkViewer";
 import {
-  libraryImageOpenRequest,
+  imageViewerRequestKey,
+  inlineImageOpenRequest,
   reviewSurfaceImageViewerSize,
   type ImageViewerOpenRequest,
   type ImageViewerWindowSize,
@@ -655,7 +656,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       ) {
         return false;
       }
-      const request = libraryImageOpenRequest(
+      const request = inlineImageOpenRequest(
         target as Element,
         event.currentTarget,
       );
@@ -693,7 +694,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       ) {
         return;
       }
-      const request = libraryImageOpenRequest(
+      const request = inlineImageOpenRequest(
         target as Element,
         event.currentTarget,
         { requireBackSide: true, requireZoomable: true },
@@ -5733,9 +5734,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
       {imageViewer !== null ? (
         <MediaLinkViewer
-          key={`${imageViewer.mediaId}:${imageViewer.fitKey}`}
+          key={`${imageViewerRequestKey(imageViewer)}:${imageViewer.fitKey}`}
           variant="image"
-          mediaId={imageViewer.mediaId}
+          {...(imageViewer.kind === "library"
+            ? { mediaId: imageViewer.mediaId }
+            : { src: imageViewer.src })}
           label={imageViewer.label}
           naturalSize={{
             width: imageViewer.naturalWidth,

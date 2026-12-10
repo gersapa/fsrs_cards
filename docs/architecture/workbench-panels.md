@@ -762,24 +762,28 @@ date: "2026-12-08"
   page size/details-open under `fsrs-cards.media.v1`. `CardMarkdown` delegates `media:`
   embeds to `MediaEmbed`, which resolves the blob and renders `MediaImage`, a video
   player, or an audio player; it resolves `media:` link targets into the floating
-  `MediaLinkViewer` and keeps the existing path for external HTTPS images. An image in that
+  `MediaLinkViewer` and renders an `https:` link that points straight at a picture as the
+  picture (ADR 0250). An image in that
   viewer renders through `ZoomableImage` (`src/media/imageZoom.ts`): fitted on open,
   fit-relative 1–8×, clamped pan, Ctrl/Cmd+wheel and Ctrl/Cmd +/−/0 zoom, pointer pinch,
   drag-to-pan when zoomed, and a −/percentage/+/Fit toolbar; video/audio and inline card
   images keep `MediaEmbed` outside Review, and `FloatingWindow` still owns Escape (ADR 0149).
-  In Review and its history peek, a library image on the revealed back block content gets
-  a zoom frame: `cursor: zoom-in`, a hover magnifier badge, and a single-click target;
-  double-click remains the fallback on both sides. The frame carries the image MIME, and a
-  library SVG is sized by CSS to the `80ch` answer column and the card body's measured
-  `--review-card-body-height`, while raster images keep their natural size. The same
-  viewer opens in image mode at the measured Review surface (Standard pane, Focus pane, or
-  Theater section), floored at 320×240 and remounted with fit reset when the presentation
-  mode changes; if the surface cannot be measured it falls back to natural size plus
-  chrome, capped at 90% of the viewport. O/T stay reachable while the viewer is open
-  through `data-review-owned`, and Escape still belongs to `FloatingWindow`. Front-side
-  images keep double-click only; images inside a link, inline/choice content, raw
-  image-occlusion images (which carry only `data-media-id`), external HTTPS images, and
-  video/audio stay non-clickable (ADR 0245, ADR 0246). The Media
+  In Review and its history peek, a library image — or a remote picture that a card link
+  rendered (ADR 0250, marked `data-link-image-src`) — on the revealed back block content
+  gets a zoom frame: `cursor: zoom-in`, a hover magnifier badge, and a single-click target;
+  double-click remains the fallback on both sides. The frame carries the library image MIME,
+  and a library SVG is sized by CSS to the `80ch` answer column and the card body's measured
+  `--review-card-body-height`, while raster images — including remote link pictures — keep
+  their natural size. The same viewer opens in image mode at the measured Review surface
+  (Standard pane, Focus pane, or Theater section), floored at 320×240 and remounted with
+  fit reset when the presentation mode changes; if the surface cannot be measured it falls
+  back to natural size plus chrome, capped at 90% of the viewport. Remote link pictures load
+  directly from their `https:` URL, re-checked by the resolver; they never enter the media
+  store (ADR 0251). O/T stay reachable while the viewer is open through `data-review-owned`,
+  and Escape still belongs to `FloatingWindow`. Front-side images keep double-click only;
+  images inside a link, inline/choice content, raw image-occlusion images (which carry only
+  `data-media-id`), raw remote Markdown images (no link marker), and video/audio stay
+  non-clickable (ADR 0245, ADR 0246, ADR 0251). The Media
   Library details image preview opens the same viewer. A media link's
   text is the visible card text; its reference still counts as media usage because usage
   scans every `media:<uuid>` occurrence in the field text (ADR 0121). The Review panel's

@@ -986,6 +986,87 @@ test("double-clicking a front inline image opens the Review-sized viewer", async
   await expect(inline).toHaveCount(0);
 });
 
+test("a remote link-rendered picture opens the zoom viewer during Review", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const frontUrl = `https://remote.test/front-${stamp}.png`;
+  const backUrl = `https://remote.test/back-${stamp}.png`;
+  const picture = solidPng(320, 240, [36, 96, 156]);
+  await page.route("https://remote.test/**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/png", body: picture }),
+  );
+
+  const deckId = await createDeck(request, `Remote link deck ${stamp}`);
+  await createCard(
+    request,
+    deckId,
+    `Front picture ${stamp}\n\n[picture](${frontUrl})`,
+    `Back picture ${stamp}\n\n[picture](${backUrl})`,
+  );
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+
+  const front = review.locator(
+    `[data-card-side="front"] img[data-link-image-src="${frontUrl}"]`,
+  );
+  await expect(front).toBeVisible();
+  await expect
+    .poll(async () =>
+      front.evaluate((image) => (image as HTMLImageElement).naturalWidth),
+    )
+    .toBe(320);
+  await expect(
+    review.locator('[data-card-side="front"] [data-zoomable="true"]'),
+  ).toHaveCount(0);
+
+  const surface = await review.boundingBox();
+  expect(surface).not.toBeNull();
+
+  // The front has no single-click affordance; double-click still opens.
+  await front.click();
+  await expect(page.getByTestId("media-image-viewer")).toHaveCount(0);
+  await front.dblclick();
+
+  const viewer = page.getByTestId("media-image-viewer");
+  await expect(viewer).toBeVisible();
+  await expect(viewer.getByTestId("zoom-level")).toHaveText("100%");
+  const box = await viewer.boundingBox();
+  expect(
+    Math.abs((box?.width ?? 0) - (surface?.width ?? 0)),
+  ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs((box?.height ?? 0) - (surface?.height ?? 0)),
+  ).toBeLessThanOrEqual(1);
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+
+  await review.getByRole("button", { name: "Show answer" }).click();
+
+  const back = review.locator(
+    `[data-card-side="back"] img[data-link-image-src="${backUrl}"]`,
+  );
+  await expect(back).toBeVisible();
+  const frame = back.locator("xpath=..");
+  await expect(frame).toHaveAttribute("data-zoomable", "true");
+  await frame.hover();
+  await expect(frame).toHaveCSS("cursor", "zoom-in");
+  await expect(frame.getByTestId("media-zoom-badge")).toHaveCSS(
+    "opacity",
+    "1",
+  );
+
+  await back.click();
+  await expect(viewer).toBeVisible();
+  await expect(viewer.getByTestId("zoom-level")).toHaveText("100%");
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+});
+
 test("the back-side SVG fills the answer column within the card body", async ({
   page,
   request,

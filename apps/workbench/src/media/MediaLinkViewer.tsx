@@ -12,7 +12,10 @@ import { useMediaAsset } from "./useMediaAsset";
 import styles from "./MediaLinkViewer.module.css";
 
 export interface MediaLinkViewerProps {
-  mediaId: string;
+  /** Local media id for a `media:` target or a library inline image. */
+  mediaId?: string;
+  /** Direct remote picture URL for an inline image rendered from a card link. */
+  src?: string;
   /** The link text or image alt text, used as the window title. */
   label: string;
   /** An element inside the owning window; keeps a detached pane's overlay. */
@@ -28,13 +31,65 @@ export interface MediaLinkViewerProps {
   reviewOwned?: boolean;
 }
 
+/** The library branch owns the media-store hook, so the remote branch never runs it. */
+function LibraryImageBody({
+  mediaId,
+  imageMode,
+  title,
+}: {
+  mediaId: string;
+  imageMode: boolean;
+  title: string;
+}) {
+  const { url, kind } = useMediaAsset(mediaId);
+  return (
+    <div className={styles.body}>
+      {url !== null && kind === "image" ? (
+        <ZoomableImage
+          src={url}
+          mediaId={mediaId}
+          alt={title}
+          title={title}
+          className={styles.viewer}
+          suppressDoubleClickMs={imageMode ? 350 : undefined}
+        />
+      ) : (
+        <MediaEmbed
+          mediaId={mediaId}
+          alt={title}
+          className={styles.image}
+          fallbackClassName={styles.missing}
+        />
+      )}
+    </div>
+  );
+}
+
+/** A remote picture rendered from a card link; it loads directly by URL. */
+function RemoteImageBody({ src, title }: { src: string; title: string }) {
+  return (
+    <div className={styles.body}>
+      <ZoomableImage
+        src={src}
+        alt={title}
+        title={title}
+        className={styles.viewer}
+        suppressDoubleClickMs={350}
+      />
+    </div>
+  );
+}
+
 /**
- * The floating target of `[text](media:<uuid>)`, or the zoom viewer opened by
- * double-clicking an inline library image in Review. It only reads the local
- * media store; the viewer never navigates the workbench or opens a remote page.
+ * The floating target of `[text](media:<uuid>)`, the zoom viewer opened by
+ * double-clicking an inline image in Review, or — for a card link that renders
+ * as a picture — a direct remote URL. Library sources are read from the local
+ * media store; remote sources are the already-sanitized `https:` picture the
+ * card showed. The viewer never navigates the workbench.
  */
 export function MediaLinkViewer({
   mediaId,
+  src,
   label,
   container,
   onClose,
@@ -43,7 +98,7 @@ export function MediaLinkViewer({
   surfaceSize = null,
   reviewOwned = false,
 }: MediaLinkViewerProps) {
-  const imageMode = variant === "image";
+  const imageMode = variant === "image" || src !== undefined;
   const surfaceWindow = imageMode
     ? reviewSurfaceImageViewerSize(surfaceSize)
     : null;
@@ -56,7 +111,6 @@ export function MediaLinkViewer({
         )
       : null);
   const title = label.trim() || (imageMode ? "Image" : "Linked media");
-  const { url, kind } = useMediaAsset(mediaId);
   return (
     <FloatingWindow
       title={title}
@@ -90,25 +144,15 @@ export function MediaLinkViewer({
         imageMode ? undefined : "fsrs-cards.media-link-viewer.size.v1"
       }
     >
-      <div className={styles.body}>
-        {url !== null && kind === "image" ? (
-          <ZoomableImage
-            src={url}
-            mediaId={mediaId}
-            alt={title}
-            title={title}
-            className={styles.viewer}
-            suppressDoubleClickMs={imageMode ? 350 : undefined}
-          />
-        ) : (
-          <MediaEmbed
-            mediaId={mediaId}
-            alt={title}
-            className={styles.image}
-            fallbackClassName={styles.missing}
-          />
-        )}
-      </div>
+      {src !== undefined ? (
+        <RemoteImageBody src={src} title={title} />
+      ) : mediaId !== undefined ? (
+        <LibraryImageBody
+          mediaId={mediaId}
+          imageMode={imageMode}
+          title={title}
+        />
+      ) : null}
     </FloatingWindow>
   );
 }

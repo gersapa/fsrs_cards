@@ -30,7 +30,8 @@ import styles from "./ZoomableImage.module.css";
 
 export interface ZoomableImageProps {
   src: string;
-  mediaId: string;
+  /** Absent for a remote picture rendered from a card link. */
+  mediaId?: string;
   alt: string;
   title?: string;
   className?: string;
