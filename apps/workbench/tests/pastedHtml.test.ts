@@ -96,6 +96,27 @@ describe("pastedHtmlToMarkdown", () => {
     expect(markdown).not.toContain("color:red");
   });
 
+  it("keeps safe links as Markdown image-link candidates", () => {
+    const markdown = pastedHtmlToMarkdown(
+      '<p><a href="https://images.openai.com/a?purpose=inline">Gaucher cells</a>' +
+        '</p><img src="https://example.com/lab.png">',
+    );
+
+    expect(markdown).toContain(
+      "[Gaucher cells](<https://images.openai.com/a?purpose=inline>)",
+    );
+  });
+
+  it("drops unsafe anchor targets and keeps their text", () => {
+    const markdown = pastedHtmlToMarkdown(
+      '<p><a href="javascript:alert(1)">Tap</a></p>' +
+        '<img src="https://example.com/lab.png">',
+    );
+
+    expect(markdown).toContain("Tap");
+    expect(markdown).not.toContain("javascript:");
+  });
+
   it("uses lazy-loading attribute fallbacks", () => {
     expect(
       pastedHtmlToMarkdown('<img data-src="https://example.com/a.png">'),

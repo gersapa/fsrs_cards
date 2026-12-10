@@ -67,7 +67,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 248 accepted records, numbered 0001–0249.
+- [ADR index](decisions/README.md) — 249 accepted records, numbered 0001–0250.
 
 ## Online help
 
@@ -106,6 +106,7 @@ authority.
 - [Card frame dates in Review history](tasks/slices/2026-12-09-review-history-card-frame.md) — The review-history header shows when the card was added, when its note was last edited, and its first and last review study days.
 - [Remote images from clipboard HTML](tasks/slices/2026-12-09-remote-images-from-clipboard.md) — Pasting a copied answer that contains remote pictures keeps them as Markdown image links, so Review renders them instead of losing them on the plain-text fallback.
 - [Quick Find during Review](tasks/slices/2026-12-09-quick-find.md) — Ctrl/Cmd+F opens a shell-owned window that searches and previews cards, grades one as a real sessionless review or Cram, and appends it to the Review trail.
+- [Auto-render links that point at a picture](tasks/slices/2026-12-09-auto-render-image-links.md) — Card text now shows the picture behind an https image link, including the image-CDN links a copied chat answer produces, and restores the link if the picture cannot load.
 - [App default card stylesheet](tasks/slices/2026-12-09-app-default-card-stylesheet.md) — Every card surface injects an app default stylesheet before the template's scoped CSS; the Styling tab shows it read-only with Customize and Reset, and Image Occlusion adds an occlusion layer.
 - [SVG diagrams from clipboard HTML](tasks/slices/2026-12-08-svg-clipboard-diagrams.md) — Pasted SVG diagrams become image/svg+xml media and render as Markdown image references, without putting raw SVG into card fields.
 - [Auto sibling burying behavior](tasks/slices/2026-12-08-sibling-burying-behavior.md) — The three preset switches now hide same-note siblings after the first grade of a study day, stamp automatic burials with their review, and let undo restore exactly those cards.

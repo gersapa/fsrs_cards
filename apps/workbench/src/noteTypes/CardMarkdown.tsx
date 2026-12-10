@@ -30,6 +30,7 @@ import {
 import {
   cardSanitizeSchema,
   cardUrlTransform,
+  isLikelyImageLink,
   isSafeCardLinkUrl,
   isSafeImageUrl,
   isSafeLinkUrl,
@@ -79,6 +80,55 @@ interface MediaViewerState {
   mediaId: string;
   label: string;
   container: Element | null;
+}
+
+type AutoImageLinkProps = AnchorProps & {
+  onOpen: (event: MouseEvent<HTMLAnchorElement>) => void;
+};
+
+/**
+ * A link that points straight at a remote picture renders as the picture; if
+ * the host refuses the load, the original link comes back so the target is
+ * never lost.
+ */
+function AutoImageLink({
+  node: _node,
+  href,
+  children,
+  onOpen,
+  ...props
+}: AutoImageLinkProps) {
+  const [failed, setFailed] = useState(false);
+  const { className, title, ...anchorProps } = props;
+  if (!failed) {
+    return (
+      <img
+        src={href}
+        alt={nodeText(children) || "image"}
+        title={title ?? undefined}
+        className={className}
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+  return (
+    <a
+      {...anchorProps}
+      className={className}
+      title={title}
+      href={href}
+      rel="noreferrer noopener"
+      onClick={onOpen}
+      onAuxClick={onOpen}
+    >
+      <MediaEmbedLinkContext.Provider value>
+        {children}
+      </MediaEmbedLinkContext.Provider>
+    </a>
+  );
 }
 
 /**
@@ -144,6 +194,13 @@ export const CardMarkdown = memo(function CardMarkdown({
             openExternal(href);
           }
         };
+        if (isLikelyImageLink(href)) {
+          return (
+            <AutoImageLink {...props} href={href} onOpen={open}>
+              {children}
+            </AutoImageLink>
+          );
+        }
         return (
           <a
             {...props}

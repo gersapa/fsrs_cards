@@ -94,6 +94,33 @@ describe("CardMarkdown", () => {
     expect(html).toContain('loading="lazy"');
   });
 
+  it("renders an image-hosted link as the picture", () => {
+    const html = render(
+      "[Gaucher cells](https://images.openai.com/static-rsc-4/abc?purpose=inline)",
+    );
+
+    expect(html).toContain("<img");
+    expect(html).toContain(
+      'src="https://images.openai.com/static-rsc-4/abc?purpose=inline"',
+    );
+    expect(html).toContain('alt="Gaucher cells"');
+    expect(html).not.toContain("<a ");
+  });
+
+  it("keeps ordinary links as links", () => {
+    const html = render("[Case report](https://example.com/case)");
+
+    expect(html).toContain("<a ");
+    expect(html).not.toContain("<img");
+  });
+
+  it("renders a link to an image file extension as the picture", () => {
+    const html = render("[Flask](https://example.com/flask.png)");
+
+    expect(html).toContain("<img");
+    expect(html).toContain('src="https://example.com/flask.png"');
+  });
+
   it("renders an angle-bracketed image destination from the paste bridge", () => {
     const html = render(
       "![Keratin pearls](<https://example.com/keratin.png?sig=a,b>)",

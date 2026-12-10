@@ -688,9 +688,10 @@ date: "2026-12-08"
   them (ADR 0033). Neither edits
   note-type fields or templates; ADR 0004 defers that. Fields are raw Markdown text rendered
   through `CardMarkdown` (GFM plus a sanitized `u`/`mark`/colour/alignment subset, ADR
-  0058, and KaTeX math from `\(...\)`, `\[...\]` and `$$...$$` after sanitization, with
-  doubled ChatGPT copies normalized, ADR 0242); the stored value, delimited text and
-  Library JSON keep the markup verbatim. The browser's list columns
+  0058, KaTeX math from `\(...\)`, `\[...\]` and `$$...$$` after sanitization, with
+  doubled ChatGPT copies normalized, ADR 0242, and HTTPS links that point straight at a
+  picture rendered as the picture with the link as the load-error fallback, ADR 0250);
+  the stored value, delimited text and Library JSON keep the markup verbatim. The browser's list columns
   show that raw source, while every card face renders it. Retention and importance apply to all
   cards of the note; retention is a card-level override (`retention_override`) and
   `NoteOut.retention_mixed` reports disagreement. The new-deck input accepts

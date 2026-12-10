@@ -12,6 +12,7 @@
  */
 
 const IMG_TAG = /<img\b[^>]*>/gi;
+const ANCHOR_TAG = /<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi;
 const COMMENT_BLOCK = /<!--[\s\S]*?-->/g;
 const SCRIPT_BLOCK = /<script\b[^>]*>[\s\S]*?<\/script\s*>/gi;
 const STYLE_BLOCK = /<style\b[^>]*>[\s\S]*?<\/style\s*>/gi;
@@ -26,6 +27,7 @@ const ATTRIBUTE = /([A-Za-z_:][-\w:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 const LENGTH = /^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(?:px)?\s*$/;
 const ENTITY = /&(?:#(\d+)|#x([0-9a-f]+)|([a-z][a-z0-9]+));/gi;
 const IMAGE_TOKEN = /\u0000IMG(\d+)\u0000/g;
+const LINK_TOKEN = /\u0000LINK(\d+)\u0000/g;
 
 /** Copied rich text often brings avatars and UI icons next to real pictures. */
 const MIN_IMAGE_EDGE = 32;
@@ -107,6 +109,16 @@ function firstSrcsetUrl(value: string | undefined): string | null {
   return url === "" ? null : url;
 }
 
+const LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
+
+function safeLinkHref(value: string): string | null {
+  try {
+    return LINK_PROTOCOLS.has(new URL(value).protocol) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 function markdownImage(alt: string, src: string): string {
   const label = alt
     .replace(/\s+/g, " ")
@@ -177,6 +189,32 @@ export function pastedHtmlToMarkdown(html: string): string | null {
     return null;
   }
 
+  const links: string[] = [];
+  rest = rest.replace(
+    ANCHOR_TAG,
+    (_match, attributes: string, inner: string) => {
+      // An image token inside the anchor is already a card image.
+      if (inner.includes("\u0000IMG")) {
+        return inner;
+      }
+      const raw = parseAttributes(attributes).get("href");
+      const href =
+        raw === undefined
+          ? null
+          : safeLinkHref(decodeHtmlEntities(raw).trim());
+      if (href === null) {
+        return inner;
+      }
+      const text = decodeHtmlEntities(inner.replace(ANY_TAG, ""))
+        .replace(/\s+/g, " ")
+        .trim()
+        .replace(/[\\[\]]/g, "\\$&");
+      const label = text === "" ? href : text;
+      links.push(`[${label}](<${href.replace(/[<>]/g, "")}>)`);
+      return `\u0000LINK${links.length - 1}\u0000`;
+    },
+  );
+
   rest = rest
     .replace(BR_TAG, "\n")
     .replace(LIST_ITEM_OPEN, "- ")
@@ -184,10 +222,12 @@ export function pastedHtmlToMarkdown(html: string): string | null {
     .replace(BLOCK_CLOSE, "\n\n")
     .replace(ANY_TAG, "");
   rest = decodeHtmlEntities(rest);
-  rest = rest.replace(
-    IMAGE_TOKEN,
-    (_match, index: string) => `\n\n${images[Number(index)] ?? ""}\n\n`,
-  );
+  rest = rest
+    .replace(
+      IMAGE_TOKEN,
+      (_match, index: string) => `\n\n${images[Number(index)] ?? ""}\n\n`,
+    )
+    .replace(LINK_TOKEN, (_match, index: string) => links[Number(index)] ?? "");
 
   const normalized = rest
     .replace(/\r\n?/g, "\n")

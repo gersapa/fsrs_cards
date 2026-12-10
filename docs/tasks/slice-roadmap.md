@@ -8,6 +8,11 @@ date: "2026-11-28"
 # Slice Roadmap and Handoff
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
+- **2026-12-09 — Auto-render links that point at a picture (ADR 0250).** A card link to a
+  remote image — including the `images.openai.com` links a copied chat answer produces —
+  renders as the picture, with the original link restored when it cannot load. Safe
+  anchors survive clipboard HTML conversion. HTTPS-only; no schema or API change.
+  [Record](slices/2026-12-09-auto-render-image-links.md).
 - **2026-12-09 — Remote images from clipboard HTML.** Pasting a copied answer keeps its
   pictures: remote `https:` images become `![alt](https://example.com/image.png)` Markdown in place, so Review
   renders them, while inline SVG and `data:` images still upload as media. HTTPS-only,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   cardUrlTransform,
+  isLikelyImageLink,
   isSafeCardImageUrl,
   isSafeCardLinkUrl,
   isSafeImageUrl,
@@ -41,6 +42,21 @@ describe("cardMarkdownPolicy", () => {
     expect(cardUrlTransform("media:not-a-uuid", "src")).toBe("");
     expect(cardUrlTransform(MEDIA, "href")).toBe(MEDIA);
     expect(cardUrlTransform("media:not-a-uuid", "href")).toBe("");
+  });
+
+  it("recognizes links that point straight at a picture", () => {
+    expect(
+      isLikelyImageLink(
+        "https://images.openai.com/static-rsc-4/abc?purpose=inline",
+      ),
+    ).toBe(true);
+    expect(isLikelyImageLink("https://example.com/a.png")).toBe(true);
+    expect(isLikelyImageLink("https://example.com/a.jpg?size=large")).toBe(
+      true,
+    );
+    expect(isLikelyImageLink("https://example.com/page")).toBe(false);
+    expect(isLikelyImageLink("http://example.com/a.png")).toBe(false);
+    expect(isLikelyImageLink("mailto:user@example.com")).toBe(false);
   });
 
   it("normalizes bare domains and rejects unsafe input", () => {

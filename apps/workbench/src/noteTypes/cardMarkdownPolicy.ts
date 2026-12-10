@@ -85,6 +85,35 @@ export function isSafeCardImageUrl(url: string): boolean {
   return isMediaUrl(url) || isSafeImageUrl(url);
 }
 
+const IMAGE_LINK_HOSTS = [
+  /^images\.openai\.com$/i,
+  /(^|\.)oaiusercontent\.com$/i,
+];
+const IMAGE_LINK_PATH = /\.(?:png|jpe?g|gif|webp|avif|bmp|svg)$/i;
+
+/**
+ * A plain link that points straight at a remote picture (a rendered answer
+ * often copies its inline pictures as links). Card text renders these as the
+ * image, like the answer did; the link stays the fallback when loading fails.
+ */
+export function isLikelyImageLink(url: string): boolean {
+  if (!isSafeImageUrl(url)) {
+    return false;
+  }
+  try {
+    const parsed = new URL(url);
+    if (IMAGE_LINK_HOSTS.some((pattern) => pattern.test(parsed.hostname))) {
+      return true;
+    }
+    if (IMAGE_LINK_PATH.test(parsed.pathname)) {
+      return true;
+    }
+    return parsed.searchParams.get("purpose") === "inline";
+  } catch {
+    return false;
+  }
+}
+
 /** Accept a bare domain and return a safe absolute URL, or null. */
 export function normalizeExternalUrl(
   value: string,
