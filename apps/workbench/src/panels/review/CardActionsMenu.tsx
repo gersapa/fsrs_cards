@@ -59,9 +59,7 @@ export interface CardActionsMenuProps {
   onDeleteCard: () => void;
   onOpenReschedule: () => void;
   onToggleSuspend: () => void;
-  onCardInfo: () => void;
   onReviewHistory: () => void;
-  onPreviousCardInfo: (() => void) | null;
   onEdit: () => void;
   onToggleMarked: () => void;
   onBuryNote: () => void;
@@ -413,28 +411,10 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 <button
                   className={styles.item}
                   type="button"
-                  onClick={() => run(props.onCardInfo)}
-                >
-                  <span>Card info</span>
-                </button>
-                <button
-                  className={styles.item}
-                  type="button"
                   onClick={() => run(props.onReviewHistory)}
                 >
                   <span>Review history</span>
                   <span className={styles.itemHint}>Alt+H</span>
-                </button>
-                <button
-                  className={styles.item}
-                  type="button"
-                  disabled={props.onPreviousCardInfo === null}
-                  onClick={() => {
-                    props.onPreviousCardInfo?.();
-                    close();
-                  }}
-                >
-                  <span>Previous card info</span>
                 </button>
                 <button
                   className={styles.item}

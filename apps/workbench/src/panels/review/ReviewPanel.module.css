@@ -311,77 +311,6 @@
 .flag6 { background: var(--flag-6); }
 .flag7 { background: var(--flag-7); }
 
-.dialogBackdrop {
-  position: absolute;
-  inset: 0;
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: rgb(0 0 0 / 45%);
-}
-
-.dialog {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: min(520px, 100%);
-  max-height: 100%;
-  padding: 16px;
-  overflow: auto;
-  color: var(--text-primary);
-  background: var(--surface-1);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-overlay);
-}
-
-.dialogHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.dialogHeader h2 {
-  margin: 0;
-  font-size: 15px;
-}
-
-.infoGrid {
-  display: grid;
-  grid-template-columns: minmax(120px, auto) 1fr;
-  gap: 4px 12px;
-  margin: 0;
-  font-size: 12px;
-}
-
-.infoGrid dt {
-  color: var(--text-muted);
-}
-
-.infoGrid dd {
-  margin: 0;
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-}
-
-.infoFields h3 {
-  margin: 0 0 6px;
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
-  text-transform: uppercase;
-}
-
-.infoField {
-  display: contents;
-}
-
-.infoField dd {
-  white-space: pre-wrap;
-}
-
 .cardTop {
   display: flex;
   flex-wrap: wrap;
@@ -575,23 +504,6 @@
   padding-left: 16px;
   overflow: auto;
   border-left: 1px solid var(--border);
-}
-
-.history {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 0;
-  margin: 0 0 18px;
-  list-style: none;
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.history li {
-  display: flex;
-  gap: 8px;
-  justify-content: space-between;
 }
 
 .primary,

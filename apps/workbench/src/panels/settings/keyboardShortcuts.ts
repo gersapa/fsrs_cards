@@ -140,8 +140,6 @@ export function buildKeyboardShortcuts(
         planned("Reset card to new"),
         planned("Set due date"),
         planned("Suspend card"),
-        planned("Card info"),
-        planned("Previous card info"),
         planned("Forget card"),
         planned("Priority"),
         planned("Delete card"),

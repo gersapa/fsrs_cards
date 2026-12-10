@@ -154,10 +154,19 @@ test("review card-actions menu exposes actions, tabs, and keyboard navigation", 
     ).toHaveCount(0);
     await page.keyboard.press("Escape");
 
+    // Card info and previous card info live outside this menu; review history
+    // stays available here and on Alt+H.
     await review.getByRole("button", { name: "Card actions", exact: true }).click();
-    await menu.getByRole("button", { name: "Card info", exact: true }).click();
-    await expect(review.getByRole("dialog", { name: "Card info" })).toBeVisible();
-    await review.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(
+      menu.getByRole("button", { name: "Card info", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      menu.getByRole("button", { name: "Previous card info", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      menu.getByRole("button", { name: "Review history", exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
 
     await review.getByRole("button", { name: "Card actions", exact: true }).click();
     await menu.getByRole("tab", { name: "Note", exact: true }).click();

@@ -176,7 +176,7 @@ floating viewer; it stays open when you flip the side.
 The card tools stay available on a past card and target that stored card, not
 the one you are reviewing: the flag, **Card properties** (importance, retention,
 note type, card type, deck), and **Card actions** menu. **F**, **P**, and **M**
-open them for the past card too, and **S** opens its **Card info**. They behave
+open them for the past card too. They behave
 exactly as they do on the current card, including the confirmation before a note
 type or deck change applies; **Undo grade** is disabled. Changes apply
 immediately, and a note type or deck change returns you to the current card
@@ -298,7 +298,7 @@ The **⋯** button beside the card opens **Card actions** with four tabs:
 
 | Tab | Actions |
 |---|---|
-| Card | Undo grade, bury card, reset card to new (review history kept), reschedule, suspend, card info, review history, previous card info, assistant actions, delete card |
+| Card | Undo grade, bury card, reset card to new (review history kept), reschedule, suspend, review history, assistant actions, delete card |
 | Note | Edit note, mark or unmark, bury note, suspend note, create a copy, delete note |
 | Deck | Open this card's deck options |
 | Media | Audio actions are placeholders until audio playback is available |
@@ -359,7 +359,8 @@ Performance shows the correct rate and measured review times, and Card shows the
 note type, card type, deck, preset, sort field, and IDs. Reviews count
 review-state attempts; learning and relearning attempts are reps but not reviews.
 Repetition history is in the **Review history** dialog (Alt+H), not the sidebar.
-While comparing a past card, **S** opens that card's **Card info** instead.
+While comparing a past card, **S** does nothing: the sidebar and its facts belong
+to the live card.
 
 ## Keyboard and help
 

@@ -279,8 +279,7 @@ date: "2026-12-07"
   `note.editRequested`; the shell focuses the Notes panel (opening it with a `noteId`
   config when absent) and remembers Review as the editor's origin. Closing that editor by
   any path — its Close action, Ctrl/Cmd+W, Close pane, or a detached editor window — returns
-  to Review with the same card. Card info shows
-  `Due: New` and no Original due for a card that has never been studied.
+  to Review with the same card.
 - **Undo the last grade (ADR 0164, ADR 0189):** the Card tab starts with **Undo grade**,
   enabled only while this pane holds the latest grade and labelled with its rating. Undo
   lives only in the card menu; there is no header button or icon, so a rating is a

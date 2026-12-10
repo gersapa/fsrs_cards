@@ -196,12 +196,12 @@ test("a past card offers card properties and actions without touching the live c
   await page.keyboard.press("ArrowLeft");
   await expect(review.getByTestId("review-peek")).toBeVisible();
 
-  // The shortcuts act on the past card's tools.
+  // The shortcuts act on the past card's tools; S has no past-card surface.
   await page.keyboard.press("s");
-  const pastInfo = review.getByRole("dialog", { name: "Card info" });
-  await expect(pastInfo).toBeVisible();
-  await page.keyboard.press("s");
-  await expect(pastInfo).toHaveCount(0);
+  await expect(
+    page.getByRole("dialog", { name: "Card info" }),
+  ).toHaveCount(0);
+  await expect(review.getByTestId("review-peek")).toBeVisible();
 
   await page.keyboard.press("f");
   const peekPalette = review.getByTestId("flag-palette");

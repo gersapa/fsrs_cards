@@ -61,7 +61,6 @@ import { HelpButton } from "../../shell/HelpButton";
 import { NewDeckDialog } from "../../shell/NewDeckDialog";
 import { NoteTypePickerDialog } from "../../shell/NoteTypePickerDialog";
 import {
-  formatHistoryIntervalSeconds,
   resolveReviewHistoryOpenShortcut,
   reviewShortcutOwnsTarget,
 } from "../../shell/reviewHistory";
@@ -284,16 +283,6 @@ const RATING_LABELS: Record<number, string> = {
 const PEEK_FLIP_KEEPS_KEY =
   "input, textarea, select, audio, video, [contenteditable='true'], [role='dialog'], [role='menu'], button";
 
-interface CardInfoData {
-  item: ReviewCardView;
-  note: NoteOut | null;
-  preview: PreviewOut | null;
-  history: ReviewHistoryRowOut[];
-  flag: number;
-  buriedUntil: string | null;
-  suspended: boolean;
-}
-
 /**
  * The grade that leaves its card on screen until the learner presses Next
  * card. The queue update the server already applied is held here and lands
@@ -324,12 +313,6 @@ function formatInterval(seconds: number): string {
   }
   return `${Math.round(seconds / 86400)}d`;
 }
-
-function formatDue(value: string): string {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
-}
-
 
 /**
  * The countdown text owns its 250 ms tick so the review panel does not
@@ -478,10 +461,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   );
   const [cardRetention, setCardRetention] = useState<CardRetentionOut | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
-  const [cardInfo, setCardInfo] = useState<CardInfoData | null>(null);
-  // The keydown handlers are rebound in a passive effect, so they read the
-  // dialog state from a ref to stay in step with an async open.
-  const cardInfoRef = useRef<CardInfoData | null>(null);
   const [propertiesOpen, setPropertiesOpen] = useState(false);
   const propertiesTriggerRef = useRef<HTMLButtonElement | null>(null);
   const propertiesOverlayOpenRef = useRef(false);
@@ -664,8 +643,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const showAnswerRef = useRef<HTMLButtonElement | null>(null);
   const restartRepetitionRef = useRef<() => void>(() => {});
   const activeCardIdRef = useRef<string | null>(null);
-  const previousCardRef = useRef<ReviewCardView | null>(null);
-  const lastCardRef = useRef<ReviewCardView | null>(null);
   const loadSeqRef = useRef(0);
   const streamLogIdRef = useRef<{ key: string; id: string } | null>(null);
   const cardActionVersionRef = useRef(0);
@@ -1616,7 +1593,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     setReviewLive(item !== null);
     return () => setReviewLive(false);
   }, [item]);
-  cardInfoRef.current = cardInfo;
   propertiesOverlayOpenRef.current = propertiesOverlayOpen;
   revealedRef.current = revealed;
   pendingAdvanceRef.current = pendingAdvance;
@@ -1859,22 +1835,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   // The card info dialog owns Escape first; the Review hierarchy must not
   // abandon the card behind it.
-  useEffect(() => {
-    if (!cardInfo) {
-      return;
-    }
-    const doc = reviewRootRef.current?.ownerDocument ?? document;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") {
-        return;
-      }
-      event.preventDefault();
-      setCardInfo(null);
-    };
-    doc.addEventListener("keydown", onKeyDown);
-    return () => doc.removeEventListener("keydown", onKeyDown);
-  }, [cardInfo, documentEpoch]);
-
   // Escape on the question side returns to the pre-flight summary; on the
   // answer side it cancels the repetition back to the question side; after a
   // grade it leaves the pause for the summary, applying the queue the pause was
@@ -1899,7 +1859,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       if (
         event.defaultPrevented ||
         deckOptionsOpen ||
-        cardInfo ||
         rescheduleCard ||
         propertiesOverlayOpenRef.current
       ) {
@@ -1997,7 +1956,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     actionBusy,
     active,
     busy,
-    cardInfo,
     documentEpoch,
     deckOptionsOpen,
     presentationMode,
@@ -2172,18 +2130,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     presentationEpoch,
     sessionId,
   ]);
-
-  useEffect(() => {
-    if (!item) {
-      lastCardRef.current = null;
-      previousCardRef.current = null;
-      return;
-    }
-    if (lastCardRef.current && lastCardRef.current.cardId !== item.cardId) {
-      previousCardRef.current = lastCardRef.current;
-    }
-    lastCardRef.current = item;
-  }, [item?.cardId, item?.due, item?.reps, item?.itemId]);
 
   const presetId = item?.presetId ?? null;
 
@@ -2380,7 +2326,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     if (
       !active ||
       deckOptionsOpen ||
-      cardInfo ||
       rescheduleCard ||
       propertiesOverlayOpenRef.current ||
       busy ||
@@ -2455,7 +2400,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     actionBusy,
     active,
     busy,
-    cardInfo,
     deckOptionsOpen,
     documentEpoch,
     presentationMode,
@@ -2471,7 +2415,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       !active ||
       !peeking ||
       deckOptionsOpen ||
-      cardInfo ||
       rescheduleCard ||
       propertiesOverlayOpenRef.current ||
       busy ||
@@ -2528,7 +2471,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     actionBusy,
     active,
     busy,
-    cardInfo,
     deckOptionsOpen,
     documentEpoch,
     peeking,
@@ -2559,7 +2501,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         busy ||
         actionBusy ||
         deckOptionsOpen ||
-        cardInfo ||
         rescheduleCard ||
         propertiesOverlayOpenRef.current ||
         peekIndexRef.current !== null ||
@@ -2621,7 +2562,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     active,
     busy,
     cardId,
-    cardInfo,
     deckOptionsOpen,
     documentEpoch,
     presentationMode,
@@ -2721,7 +2661,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         busy ||
         actionBusy ||
         deckOptionsOpen ||
-        cardInfo ||
         rescheduleCard ||
         propertiesOverlayOpenRef.current ||
         peekIndexRef.current !== null ||
@@ -2763,7 +2702,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     actionBusy,
     active,
     busy,
-    cardInfo,
     deckOptionsOpen,
     documentEpoch,
     noteId,
@@ -2877,15 +2815,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         altGraph: event.getModifierState?.("AltGraph") ?? false,
         defaultPrevented: event.defaultPrevented,
       };
-      // S closes the card-info dialog it opened; every other key belongs to it.
-      if (cardInfoRef.current) {
-        if (resolveCardToolShortcut(eventInput)?.tool === "stats") {
-          event.preventDefault();
-          event.stopPropagation();
-          setCardInfo(null);
-        }
-        return;
-      }
       if (owner?.querySelector('[role="dialog"][aria-modal="true"]')) {
         return;
       }
@@ -2906,7 +2835,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               ? "actions"
               : null;
       const otherOverlayOpen =
-        cardInfo !== null ||
         rescheduleCard !== null ||
         deckOptionsOpen ||
         pronounceMenu !== null ||
@@ -2955,20 +2883,17 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       event.preventDefault();
       event.stopPropagation();
       if (match.tool === "stats") {
+        if (peekingNow) {
+          // A past card has no statistics or facts surface.
+          return;
+        }
         setFlagOpen(false);
         setPropertiesOpen(false);
         setActionsOpen(false);
-        if (peekingNow) {
-          setPeekFlagOpen(false);
-          setPeekPropertiesOpen(false);
-          setPeekActionsOpen(false);
-          showPeekCardInfo();
-        } else {
-          setStatsOpen((open) => {
-            persistStatsOpen(!open);
-            return !open;
-          });
-        }
+        setStatsOpen((open) => {
+          persistStatsOpen(!open);
+          return !open;
+        });
         return;
       }
       if (match.tool === "flags") {
@@ -3046,7 +2971,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }, [
     actionsOpen,
     active,
-    cardInfo,
     deckOptionsOpen,
     deckPickerOpen,
     documentEpoch,
@@ -4513,64 +4437,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     }
   }
 
-  function showCurrentCardInfo() {
-    if (!item) {
-      return;
-    }
-    setCardInfo({
-      item,
-      note,
-      preview,
-      history,
-      flag,
-      buriedUntil,
-      suspended: cardSuspended,
-    });
-  }
-
-  async function showCardInfoFor(card: ReviewCardView) {
-    setActionBusy(true);
-    try {
-      const [previewResult, historyResult, flagResult, burialResult, suspensionResult, noteResult] =
-        await Promise.all([
-          client.previewReview(card.cardId),
-          client.getCardHistory(card.cardId, 5),
-          client.getCardFlag(card.cardId),
-          client.getCardBurial(card.cardId),
-          client.getCardSuspension(card.cardId),
-          client.getNote(card.content.note_id).catch(() => null),
-        ]);
-      setCardInfo({
-        item: card,
-        note: noteResult,
-        preview: previewResult,
-        history: historyResult,
-        flag: flagResult.flag,
-        buriedUntil: burialResult.buried ? burialResult.until_day ?? null : null,
-        suspended: suspensionResult.suspended,
-      });
-    } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Could not load the card info.",
-      );
-    } finally {
-      setActionBusy(false);
-    }
-  }
-
-  function showPreviousCardInfo() {
-    const previousItem = previousCardRef.current;
-    if (previousItem) {
-      void showCardInfoFor(previousItem);
-    }
-  }
-
-  function showPeekCardInfo() {
-    if (peekEntry) {
-      void showCardInfoFor(peekEntry.card);
-    }
-  }
-
   const scopeControls = (
     <span className={styles.scopeChip} data-testid="review-scope">
       {deckScope.deckId ? `Deck: ${deckScope.label}` : "All decks"}
@@ -5039,14 +4905,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         }}
         onOpenReschedule={() => void openRescheduleFor(cardId)}
         onToggleSuspend={() => void toggleSuspendCard()}
-        onCardInfo={showCurrentCardInfo}
         onReviewHistory={() => historyShortcutRef.current()}
-        onPreviousCardInfo={
-          previousCardRef.current &&
-          previousCardRef.current.cardId !== item.cardId
-            ? () => void showPreviousCardInfo()
-            : null
-        }
         onEdit={() => requestNoteEdit(noteId)}
         onToggleMarked={() => void toggleMarked()}
         onBuryNote={() => {
@@ -5176,9 +5035,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           void openRescheduleFor(peekEntry.card.cardId)
         }
         onToggleSuspend={() => setPeekSuspended(!peekSuspended)}
-        onCardInfo={showPeekCardInfo}
         onReviewHistory={() => historyShortcutRef.current()}
-        onPreviousCardInfo={null}
         onEdit={editPeekNote}
         onToggleMarked={togglePeekMarked}
         onBuryNote={buryPeekNote}
@@ -5642,124 +5499,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             </button>
           </div>
         </DialogFrame>
-      ) : null}
-
-      {cardInfo ? (
-        <div className={styles.dialogBackdrop} role="presentation" onClick={() => setCardInfo(null)}>
-          <div
-            className={styles.dialog}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Card info"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <header className={styles.dialogHeader}>
-              <h2>Card info</h2>
-              <button
-                className={styles.ghost}
-                type="button"
-                onClick={() => setCardInfo(null)}
-              >
-                Close
-              </button>
-            </header>
-            <dl className={styles.infoGrid}>
-              <dt>Note type</dt>
-              <dd>{cardInfo.item.content.note_type_name}</dd>
-              <dt>Template</dt>
-              <dd>{cardInfo.item.content.template_name}</dd>
-              <dt>State</dt>
-              <dd>
-                <span className={STATE_CLASSES[cardInfo.item.state]}>
-                  {STATE_LABELS[cardInfo.item.state] ?? `State ${cardInfo.item.state}`}
-                </span>
-              </dd>
-              <dt>Due</dt>
-              <dd>
-                {cardInfo.item.state === 0
-                  ? "New"
-                  : formatDue(cardInfo.item.due)}
-              </dd>
-              <dt>Original due</dt>
-              <dd>
-                {cardInfo.item.state === 0 || !cardInfo.item.originalDue
-                  ? "—"
-                  : formatDue(cardInfo.item.originalDue)}
-              </dd>
-              <dt>Importance</dt>
-              <dd>
-                {formatImportanceLabel(
-                  importanceLabels,
-                  cardInfo.item.importanceTier,
-                )}{" "}
-                ({cardInfo.item.importanceValue.toFixed(1)})
-              </dd>
-              <dt>Reviews / lapses</dt>
-              <dd>
-                {cardInfo.item.reps} / {cardInfo.item.lapses}
-              </dd>
-              <dt>Stability</dt>
-              <dd>{cardInfo.item.stability?.toFixed(2) ?? "—"}</dd>
-              <dt>Difficulty</dt>
-              <dd>{cardInfo.item.difficulty?.toFixed(2) ?? "—"}</dd>
-              <dt>Retrievability</dt>
-              <dd>
-                {cardInfo.preview
-                  ? `${(cardInfo.preview.retrievability * 100).toFixed(1)}%`
-                  : "—"}
-              </dd>
-              <dt>Desired retention</dt>
-              <dd>
-                {cardInfo.preview
-                  ? `${(cardInfo.preview.effective_desired_retention * 100).toFixed(0)}% (${cardInfo.preview.retention_source})`
-                  : "—"}
-              </dd>
-              <dt>Flag</dt>
-              <dd>
-                {cardInfo.flag ? flagLabel(cardInfo.flag) : "None"}
-              </dd>
-              <dt>Buried</dt>
-              <dd>{cardInfo.buriedUntil ?? "No"}</dd>
-              <dt>Suspended</dt>
-              <dd>{cardInfo.suspended ? "Yes" : "No"}</dd>
-              <dt>Tags</dt>
-              <dd>{cardInfo.note?.tags.length ? cardInfo.note.tags.join(", ") : "—"}</dd>
-            </dl>
-            {cardInfo.note ? (
-              <section className={styles.infoFields}>
-                <h3>Fields</h3>
-                <dl className={styles.infoGrid}>
-                  {Object.entries(cardInfo.note.fields).map(([name, value]) => (
-                    <div key={name} className={styles.infoField}>
-                      <dt>{name}</dt>
-                      <dd>{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
-            ) : null}
-            <section className={styles.infoFields}>
-              <h3>Recent reviews</h3>
-              {cardInfo.history.length ? (
-                <ul className={styles.history}>
-                  {cardInfo.history.map((log) => (
-                    <li key={log.log_id}>
-                      <span>{RATING_LABELS[log.rating] ?? log.rating}</span>
-                      <span>{new Date(log.review_time).toLocaleString()}</span>
-                      <span>
-                        {formatHistoryIntervalSeconds(
-                          log.previous_scheduled_interval_seconds,
-                        )}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className={styles.muted}>No previous reviews.</p>
-              )}
-            </section>
-          </div>
-        </div>
       ) : null}
 
       {rescheduleCard ? (

@@ -341,18 +341,7 @@ async function auditTheme(
   if ((await reviewActions.count()) > 0) {
     await reviewActions.click();
     await capture("review-card-actions");
-    const cardInfo = page.getByRole("button", { name: "Card info", exact: true });
-    if ((await cardInfo.count()) > 0 && (await cardInfo.isEnabled())) {
-      await cardInfo.click();
-      await capture("review-card-info");
-      await page
-        .getByRole("dialog", { name: "Card info" })
-        .getByRole("button", { name: /^Close/ })
-        .first()
-        .click();
-    } else {
-      await page.keyboard.press("Escape");
-    }
+    await page.keyboard.press("Escape");
     await reviewActions.click();
     const reschedule = page.getByRole("button", { name: /^Reschedule/ });
     if ((await reschedule.count()) > 0 && (await reschedule.isEnabled())) {
