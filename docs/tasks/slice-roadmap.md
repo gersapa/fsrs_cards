@@ -8,6 +8,12 @@ date: "2026-11-28"
 # Slice Roadmap and Handoff
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
+- **2026-12-10 — Review zoom for pictures rendered from links (ADR 0251).** A remote
+  picture that `CardMarkdown` renders from an `https:` link is now an inline zoom target
+  in Review and its history peek: double-click either side, back-side frame and badge with
+  a single-click open, and the same surface-sized floating viewer and gestures. The viewer
+  loads the `https:` URL directly; no media-store, schema, or API change.
+  [Record](slices/2026-12-10-review-remote-link-image-zoom.md).
 - **2026-12-09 — Auto-render links that point at a picture (ADR 0250).** A card link to a
   remote image — including the `images.openai.com` links a copied chat answer produces —
   renders as the picture, with the original link restored when it cannot load. Safe
