@@ -8,6 +8,12 @@ date: "2026-11-28"
 # Slice Roadmap and Handoff
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
+- **2026-12-10 — Card actions access keys (ADR 0253).** With the Review Card
+  actions menu open on its Card tab, **U**, **B**, and **R** run Undo grade, Bury
+  card, and Reschedule. A row underlines its letter only while the action is
+  available; Delete has no key, and the letters do nothing while the menu is
+  closed. No global binding, schema, or API change.
+  [Record](slices/2026-12-10-card-actions-access-keys.md).
 - **2026-12-10 — Guest review batches and an app-session trail (ADR 0252).** Quick Find is
   now search-and-select: it preflights a card-ID selection and hands it to Review, which
   runs a bounded guest batch over the frozen live queue and returns exactly. The modes nest

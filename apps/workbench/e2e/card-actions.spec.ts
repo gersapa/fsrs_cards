@@ -164,7 +164,7 @@ test("review card-actions menu exposes actions, tabs, and keyboard navigation", 
       menu.getByRole("button", { name: "Previous card info", exact: true }),
     ).toHaveCount(0);
     await expect(
-      menu.getByRole("button", { name: "Review history", exact: true }),
+      menu.getByRole("button", { name: /^Review history/ }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
 
@@ -198,6 +198,113 @@ test("review card-actions menu exposes actions, tabs, and keyboard navigation", 
     // note behind the buried card is untouched.
     expect((await request.get(`/v1/notes/${noteIds[1]}`)).status()).toBe(404);
     expect((await request.get(`/v1/notes/${noteIds[0]}`)).status()).toBe(200);
+  } finally {
+    await request.post(`/v1/sessions/${sessionId}/end`, {
+      data: { reason: "manual" },
+    });
+  }
+});
+
+test("card actions access keys are menu-scoped and follow availability", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
+    preset_id: string;
+  }>;
+  const createdDeck = await request.post(`/v1/decks`, {
+    data: { name: `Access keys ${stamp}`, preset_id: decks[0]!.preset_id },
+  });
+  expect(createdDeck.ok()).toBeTruthy();
+  const deckId = ((await createdDeck.json()) as { deck_id: string }).deck_id;
+
+  const fronts = [
+    `Access first ${stamp}?`,
+    `Access second ${stamp}?`,
+    `Access third ${stamp}?`,
+  ];
+  for (const front of fronts) {
+    const note = await request.post(`/v1/notes`, {
+      data: {
+        note_type: "basic",
+        deck_id: deckId,
+        fields: { front, back: "Access answer" },
+      },
+    });
+    expect(note.ok()).toBeTruthy();
+  }
+
+  const started = await request.post(`/v1/sessions`, {
+    data: {
+      scope: { deck_ids: [deckId], include_new: true },
+      allow_ahead: false,
+      start_ahead: false,
+      ahead_horizon_days: 1,
+      settings: { randomization_mode: "off" },
+    },
+  });
+  expect(started.ok()).toBeTruthy();
+  const sessionId = ((await started.json()) as { session: { session_id: string } })
+    .session.session_id;
+
+  try {
+    await page.goto("/");
+    await openActivityPanel(page, "Review", "Review");
+    const review = page.getByTestId("review-panel");
+    await expect(review.getByText(fronts[0]!)).toBeVisible();
+
+    // M opens the menu; a new card has only Bury available, so only B is
+    // underlined and R/U do nothing.
+    await page.keyboard.press("m");
+    const menu = review.getByRole("dialog", { name: "Card actions" });
+    await expect(menu).toBeVisible();
+    const bury = menu.getByRole("button", { name: "Bury card", exact: true });
+    await expect(bury).toHaveAttribute("aria-keyshortcuts", "B");
+    await expect(bury.locator('[data-mnemonic="bury"]')).toHaveText("B");
+    await expect(
+      menu.getByRole("button", { name: /^Undo grade/ }).locator("[data-mnemonic]"),
+    ).toHaveCount(0);
+    await expect(
+      menu.getByRole("button", { name: /^Reschedule/ }).locator("[data-mnemonic]"),
+    ).toHaveCount(0);
+    await page.keyboard.press("r");
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("u");
+    await expect(menu).toBeVisible();
+
+    // The Note tab has no access keys; B must not bury the note's card there.
+    await menu.getByRole("tab", { name: "Note", exact: true }).click();
+    await page.keyboard.press("b");
+    await expect(menu).toBeVisible();
+    await expect(review.getByText(fronts[0]!)).toBeVisible();
+    await menu.getByRole("tab", { name: "Card", exact: true }).click();
+
+    // B closes the menu and advances the queue.
+    await page.keyboard.press("b");
+    await expect(menu).toHaveCount(0);
+    await expect(review.getByText(fronts[1]!)).toBeVisible();
+
+    // Grade the second card, then U undoes it; the reopened menu has nothing
+    // left to undo, so the letter and its underline are gone.
+    await page.evaluate(() =>
+      (document.activeElement as HTMLElement | null)?.blur(),
+    );
+    await page.keyboard.press("Space");
+    await expect(review.getByText("Access answer")).toBeVisible();
+    await page.keyboard.press("Space");
+    await page.keyboard.press("m");
+    await expect(menu).toBeVisible();
+    await expect(
+      menu.getByRole("button", { name: /^Undo grade/ }).locator('[data-mnemonic="undo"]'),
+    ).toHaveText("U");
+    await page.keyboard.press("u");
+    await expect(menu).toHaveCount(0);
+    await page.keyboard.press("m");
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("button", { name: /^Undo grade/ })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
   } finally {
     await request.post(`/v1/sessions/${sessionId}/end`, {
       data: { reason: "manual" },

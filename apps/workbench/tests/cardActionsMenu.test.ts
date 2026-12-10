@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CARD_ACTION_MNEMONICS,
   CARD_ACTION_TABS,
+  cardActionMnemonicAvailability,
   cardActionsTabIndex,
   edgeCardActionsTab,
   nextCardActionsRowIndex,
   nextCardActionsTab,
+  resolveCardActionMnemonic,
+  splitMnemonicLabel,
+  type CardActionMnemonicAvailability,
+  type CardActionMnemonicInput,
 } from "../src/panels/review/cardActionsMenuModel";
 
 describe("card actions tabs", () => {
@@ -61,5 +67,122 @@ describe("card actions rows", () => {
     expect(nextCardActionsRowIndex(-1, 0, "ArrowDown")).toBe(-1);
     expect(nextCardActionsRowIndex(-1, 0, "ArrowUp")).toBe(-1);
     expect(nextCardActionsRowIndex(0, 0, "End")).toBe(-1);
+  });
+});
+
+const ALL_AVAILABLE: CardActionMnemonicAvailability = {
+  undo: true,
+  bury: true,
+  reschedule: true,
+};
+
+function keyEvent(
+  overrides: Partial<CardActionMnemonicInput> = {},
+): CardActionMnemonicInput {
+  return {
+    key: "u",
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    ...overrides,
+  };
+}
+
+describe("card action access keys", () => {
+  it("maps U, B, and R regardless of letter case", () => {
+    expect(CARD_ACTION_MNEMONICS).toEqual({ undo: "u", bury: "b", reschedule: "r" });
+    for (const key of ["u", "U"]) {
+      expect(resolveCardActionMnemonic(keyEvent({ key }), ALL_AVAILABLE)).toBe(
+        "undo",
+      );
+    }
+    for (const key of ["b", "B"]) {
+      expect(resolveCardActionMnemonic(keyEvent({ key }), ALL_AVAILABLE)).toBe(
+        "bury",
+      );
+    }
+    for (const key of ["r", "R"]) {
+      expect(resolveCardActionMnemonic(keyEvent({ key }), ALL_AVAILABLE)).toBe(
+        "reschedule",
+      );
+    }
+    // Caps Lock reports an uppercase key without Shift.
+    expect(
+      resolveCardActionMnemonic(
+        keyEvent({ key: "U", shiftKey: false }),
+        ALL_AVAILABLE,
+      ),
+    ).toBe("undo");
+  });
+
+  it("rejects modifier chords and handled key events", () => {
+    const rejections: Array<Partial<CardActionMnemonicInput>> = [
+      { altKey: true },
+      { ctrlKey: true },
+      { metaKey: true },
+      { shiftKey: true },
+      { repeat: true },
+      { isComposing: true },
+      { altGraph: true },
+      { defaultPrevented: true },
+    ];
+    for (const rejection of rejections) {
+      expect(
+        resolveCardActionMnemonic(keyEvent(rejection), ALL_AVAILABLE),
+      ).toBeNull();
+    }
+  });
+
+  it("offers a letter only while its action is available", () => {
+    const noUndo: CardActionMnemonicAvailability = {
+      undo: false,
+      bury: true,
+      reschedule: true,
+    };
+    const newCard: CardActionMnemonicAvailability = {
+      undo: true,
+      bury: true,
+      reschedule: false,
+    };
+    expect(
+      resolveCardActionMnemonic(keyEvent({ key: "u" }), noUndo),
+    ).toBeNull();
+    expect(
+      resolveCardActionMnemonic(keyEvent({ key: "r" }), newCard),
+    ).toBeNull();
+    expect(
+      resolveCardActionMnemonic(keyEvent({ key: "b" }), noUndo),
+    ).toBe("bury");
+  });
+
+  it("leaves letters without an action alone", () => {
+    for (const key of ["d", "s", "m", "f", "p", "x", "Enter", "ArrowDown"]) {
+      expect(
+        resolveCardActionMnemonic(keyEvent({ key }), ALL_AVAILABLE),
+      ).toBeNull();
+    }
+  });
+
+  it("derives availability from the grade and card state", () => {
+    expect(cardActionMnemonicAvailability("Good", 3)).toEqual(ALL_AVAILABLE);
+    const newCard = cardActionMnemonicAvailability(null, 0);
+    expect(newCard).toEqual({ undo: false, bury: true, reschedule: false });
+  });
+
+  it("splits a label around its access key", () => {
+    expect(splitMnemonicLabel("Undo grade", "u")).toEqual({
+      before: "",
+      match: "U",
+      after: "ndo grade",
+    });
+    expect(splitMnemonicLabel("Bury until tomorrow (buried)", "b")).toEqual({
+      before: "",
+      match: "B",
+      after: "ury until tomorrow (buried)",
+    });
+    expect(splitMnemonicLabel("Reschedule…", "r")?.match).toBe("R");
+    expect(splitMnemonicLabel("Undo grade", "z")).toBeNull();
+    expect(splitMnemonicLabel("Undo grade", "")).toBeNull();
   });
 });

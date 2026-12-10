@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0252."
+summary: "Index of every architecture decision record, numbered 0001–0253."
 status: "Active"
 date: "2026-12-10"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 251 accepted records, numbered 0001–0252; this page indexes every ADR.
+- **Status:** 252 accepted records, numbered 0001–0253; this page indexes every ADR.
 - **Date:** 2026-12-10
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -269,6 +269,7 @@ authority for its decision, status, and supersession history.
 | 0250 | [Auto-render links that point at a picture](0250-auto-render-image-links.md) |
 | 0251 | [Zoom pictures rendered from card links in Review](0251-review-remote-link-image-zoom.md) |
 | 0252 | [Guest review batches and an app-session trail](0252-guest-review-batches-and-app-session-trail.md) |
+| 0253 | [Review card-action access keys](0253-review-card-actions-access-keys.md) |
 
 ## Adding a decision
 

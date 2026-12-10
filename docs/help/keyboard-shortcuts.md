@@ -106,8 +106,11 @@ Clicking a deck, tag, or All decks row moves focus into the Overview pane.
 ## Card actions
 
 **Review history** is bound to **Alt+H** and is also in the review card menu.
-These menu actions have no shortcut yet and are listed as placeholders: Reset
-card to new, Set due date, Suspend card, Forget card, and Delete card.
+With that menu open on its **Card** tab, **U**, **B**, and **R** run **Undo
+grade**, **Bury card**, and **Reschedule** — the letter is underlined only while
+the action is available, and these keys do nothing while the menu is closed.
+Reset card to new, Set due date, Suspend card, Forget card, and Delete card have
+no shortcut and are listed as placeholders.
 
 ## Note actions
 

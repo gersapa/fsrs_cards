@@ -7,10 +7,15 @@ import type {
 import { HelpButton } from "../../shell/HelpButton";
 import { ownerDocumentOf } from "../../shell/portalTarget";
 import {
+  CARD_ACTION_MNEMONICS,
   CARD_ACTION_TABS,
+  cardActionMnemonicAvailability,
   edgeCardActionsTab,
   nextCardActionsRowIndex,
   nextCardActionsTab,
+  resolveCardActionMnemonic,
+  splitMnemonicLabel,
+  type CardActionMnemonic,
   type CardActionsTab,
 } from "./cardActionsMenuModel";
 import styles from "./CardActionsMenu.module.css";
@@ -38,6 +43,35 @@ function menuItems(container: HTMLElement | null): HTMLButtonElement[] {
 
 function focusItem(item: HTMLButtonElement | undefined): void {
   item?.focus();
+}
+
+/**
+ * A menu row label with its access key underlined. The letter is marked with
+ * `data-mnemonic` so tests can assert it without depending on CSS classes.
+ */
+function MnemonicLabel({
+  label,
+  mnemonic,
+}: {
+  label: string;
+  mnemonic: CardActionMnemonic | null;
+}) {
+  const parts =
+    mnemonic === null
+      ? null
+      : splitMnemonicLabel(label, CARD_ACTION_MNEMONICS[mnemonic]);
+  if (parts === null) {
+    return <span>{label}</span>;
+  }
+  return (
+    <span>
+      {parts.before}
+      <span className={styles.mnemonic} data-mnemonic={mnemonic}>
+        {parts.match}
+      </span>
+      {parts.after}
+    </span>
+  );
 }
 
 export interface CardActionsMenuProps {
@@ -269,7 +303,43 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
     }
   }
 
+  // The Card tab's access keys. They only exist while this menu is open, so a
+  // bare U/B/R never reaches the card surface. Note, Deck, Media, and the
+  // Assistant view keep their arrows and Space/Enter only.
+  function handleMnemonicKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (tab !== "card" || view !== "tab") {
+      return;
+    }
+    const mnemonic = resolveCardActionMnemonic(
+      {
+        key: event.key,
+        altKey: event.altKey,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        shiftKey: event.shiftKey,
+        repeat: event.repeat,
+        isComposing: event.nativeEvent.isComposing,
+        altGraph: event.nativeEvent.getModifierState?.("AltGraph") ?? false,
+        defaultPrevented: event.defaultPrevented,
+      },
+      cardActionMnemonicAvailability(props.undoLabel, props.cardState),
+    );
+    if (mnemonic === null) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (mnemonic === "undo") {
+      run(props.onUndo);
+    } else if (mnemonic === "bury") {
+      run(props.onBuryCard);
+    } else {
+      run(props.onOpenReschedule);
+    }
+  }
+
   const rescheduleDisabled = props.cardState === 0;
+  const undoAvailable = props.undoLabel !== null;
 
   return (
     <div className={styles.anchor} ref={rootRef}>
@@ -290,7 +360,12 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
       </button>
 
       {open ? (
-        <div className={styles.menu} role="dialog" aria-label="Card actions">
+        <div
+          className={styles.menu}
+          role="dialog"
+          aria-label="Card actions"
+          onKeyDown={handleMnemonicKeyDown}
+        >
           <div className={styles.menuHeader}>
           <div
             className={styles.tabs}
@@ -344,6 +419,7 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                   className={styles.item}
                   type="button"
                   disabled={props.undoLabel === null}
+                  aria-keyshortcuts={undoAvailable ? "U" : undefined}
                   title={
                     props.undoLabel === null
                       ? "No grade to undo"
@@ -351,7 +427,10 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                   }
                   onClick={() => run(props.onUndo)}
                 >
-                  <span>Undo grade</span>
+                  <MnemonicLabel
+                    label="Undo grade"
+                    mnemonic={undoAvailable ? "undo" : null}
+                  />
                   {props.undoLabel === null ? null : (
                     <span className={styles.itemHint}>{props.undoLabel}</span>
                   )}
@@ -359,11 +438,15 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 <button
                   className={styles.item}
                   type="button"
+                  aria-keyshortcuts="B"
                   onClick={() => run(props.onBuryCard)}
                 >
-                  <span>
-                    {props.buried ? "Bury until tomorrow (buried)" : "Bury card"}
-                  </span>
+                  <MnemonicLabel
+                    label={
+                      props.buried ? "Bury until tomorrow (buried)" : "Bury card"
+                    }
+                    mnemonic="bury"
+                  />
                 </button>
                 <button
                   className={styles.item}
@@ -387,6 +470,7 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                   className={styles.item}
                   type="button"
                   disabled={rescheduleDisabled}
+                  aria-keyshortcuts={rescheduleDisabled ? undefined : "R"}
                   title={
                     rescheduleDisabled
                       ? "New cards are introduced by the new-card limit."
@@ -394,7 +478,10 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                   }
                   onClick={() => run(props.onOpenReschedule)}
                 >
-                  <span>Reschedule…</span>
+                  <MnemonicLabel
+                    label="Reschedule…"
+                    mnemonic={rescheduleDisabled ? null : "reschedule"}
+                  />
                   {rescheduleDisabled ? (
                     <span className={styles.itemHint}>new</span>
                   ) : null}

@@ -98,7 +98,16 @@ describe("keyboard shortcuts model", () => {
     const card = sections.find((section) => section.id === "card")!;
     expect(card.title).toBe("Card actions");
     expect(card.entries.map((entry) => entry.action)).toContain("Delete card");
-    expect(card.entries.every((entry) => entry.keys === null)).toBe(true);
+    expect(
+      Object.fromEntries(
+        card.entries
+          .filter((entry) => entry.keys !== null)
+          .map((entry) => [entry.action, entry.keys]),
+      ),
+    ).toEqual({ "Undo grade": "U", "Bury card": "B", Reschedule: "R" });
+    expect(
+      card.entries.find((entry) => entry.action === "Delete card")?.keys,
+    ).toBeNull();
     // Editing the note is bound; burying the note stays unassigned.
     const note = sections.find((section) => section.id === "note")!;
     expect(note.entries.find((entry) => entry.action === "Edit note")?.keys).toBe("E");

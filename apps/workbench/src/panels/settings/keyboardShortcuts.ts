@@ -135,8 +135,24 @@ export function buildKeyboardShortcuts(
     {
       id: "card",
       title: "Card actions",
-      description: "Card menu actions that have no shortcut yet.",
+      description:
+        "Card menu actions. U, B, and R work only while Card actions is open on its Card tab.",
       entries: [
+        {
+          action: "Undo grade",
+          keys: "U",
+          note: "while Card actions is open",
+        },
+        {
+          action: "Bury card",
+          keys: "B",
+          note: "while Card actions is open",
+        },
+        {
+          action: "Reschedule",
+          keys: "R",
+          note: "while Card actions is open; disabled for new cards",
+        },
         planned("Reset card to new"),
         planned("Set due date"),
         planned("Suspend card"),

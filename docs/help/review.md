@@ -335,7 +335,13 @@ disabled ones and wrapping through the tab strip; the first **Down** from the ta
 reaches the first enabled action. **Left** and **Right** switch tabs when the tab
 strip has focus. **Home** returns to the tab strip and **End** goes to the last row;
 **Space** or **Enter** runs the focused entry, and **Escape** closes the menu.
-Closing **Deck options** opened from this menu returns to it on the **Deck** tab.
+closing **Deck options** opened from this menu returns to it on the **Deck** tab.
+
+On the **Card** tab, **U**, **B**, and **R** run **Undo grade**, **Bury card**, and
+**Reschedule** without arrowing to the row. The letter is underlined only while
+the action is available, so a new card offers only **B**, and **Delete card**
+has no key. These letters do nothing while the menu is closed; they are the
+open menu's access keys, not global shortcuts.
 
 **Alt+B** buries the current card without opening the menu; it does the same as
 **Bury card** and advances the queue. It works on the question side, the answer
