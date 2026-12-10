@@ -1,5 +1,5 @@
 /**
- * In-memory trail of cards graded during one Review run.
+ * In-memory app-session trail of graded cards, and its pure helpers.
  *
  * Ordinary review is often sessionless, and a graded card is removed from the
  * local queue immediately. The server keeps no content snapshot for a stream,
@@ -19,13 +19,28 @@ import {
   formatCorrectAnswers,
   type ChoiceRow,
 } from "../noteTypes/cardSegments";
+import { fieldDisplayText } from "../noteTypes/fieldText";
 import { typedAnswerMatches, typedSegmentMatches } from "./typedAnswer";
 import type { ReviewCardView } from "./reviewCard";
 
 /** Older entries are dropped once the trail exceeds this size. */
-export const PEEK_HISTORY_LIMIT = 50;
+export const PEEK_HISTORY_LIMIT = 100;
 
 export type PeekHistorySource = "session" | "stream" | "cram";
+
+/**
+ * How the card was served. A plain session grade has no register (`null`); an
+ * ad-hoc stream and a guest batch carry the register the learner picked.
+ */
+export type ReviewRegisterMode = "standard" | "forced" | "cram" | null;
+
+export const TRAIL_MODE_LABELS: Readonly<
+  Record<Exclude<ReviewRegisterMode, null>, string>
+> = {
+  standard: "Standard",
+  forced: "Forced",
+  cram: "Cram",
+};
 
 export interface ReviewHistoryEntry {
   /** Review log id, or the client idempotency id for a cram practice card. */
@@ -39,6 +54,7 @@ export interface ReviewHistoryEntry {
   typedInputs: Readonly<Record<string, string>>;
   sessionId: string | null;
   source: PeekHistorySource;
+  mode: ReviewRegisterMode;
   gradedAt: number;
 }
 
@@ -52,6 +68,8 @@ export interface BuildHistoryEntryInput {
   typedInputs: Readonly<Record<string, string>>;
   sessionId: string | null;
   source: PeekHistorySource;
+  /** Defaults to `null`: a plain session grade has no register. */
+  mode?: ReviewRegisterMode;
   now?: number;
 }
 
@@ -72,6 +90,7 @@ export function buildHistoryEntry(
     typedInputs: { ...input.typedInputs },
     sessionId: input.sessionId,
     source: input.source,
+    mode: input.mode ?? null,
     gradedAt: input.now ?? Date.now(),
   };
 }
@@ -114,6 +133,72 @@ export function removeHistoryEntry(
   entryId: string,
 ): ReviewHistoryEntry[] {
   return trail.filter((entry) => entry.id !== entryId);
+}
+
+/** Longest question line the jump list shows before ellipsizing. */
+const TRAIL_ROW_LABEL_LIMIT = 80;
+
+export interface ReviewTrailMenuRow {
+  /** Index in the oldest-first trail, ready for `onSelectEntry(index)`. */
+  index: number;
+  id: string;
+  /** One-line question text, ellipsized for the list. */
+  label: string;
+  rating: number;
+  ratingLabel: string;
+  mode: ReviewRegisterMode;
+  modeLabel: string | null;
+  /** Short local time from `gradedAt`. */
+  time: string;
+}
+
+function trailRowLabel(question: string): string {
+  const text = fieldDisplayText(question);
+  if (!text) {
+    return "Untitled card";
+  }
+  return text.length > TRAIL_ROW_LABEL_LIMIT
+    ? `${text.slice(0, TRAIL_ROW_LABEL_LIMIT - 1)}…`
+    : text;
+}
+
+function trailRowTime(gradedAt: number): string {
+  const date = new Date(gradedAt);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  return date.toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/**
+ * Rows for the footer jump list, newest first. The original trail index is
+ * kept so a row can open the same peek position the arrows walk to.
+ */
+export function trailMenuRows(
+  entries: readonly ReviewHistoryEntry[],
+  ratingLabels: Readonly<Record<number, string>>,
+): ReviewTrailMenuRow[] {
+  const rows: ReviewTrailMenuRow[] = [];
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index];
+    if (!entry) {
+      continue;
+    }
+    rows.push({
+      index,
+      id: entry.id,
+      label: trailRowLabel(entry.card.content.question),
+      rating: entry.rating,
+      ratingLabel: ratingLabels[entry.rating] ?? String(entry.rating),
+      mode: entry.mode,
+      modeLabel: entry.mode === null ? null : TRAIL_MODE_LABELS[entry.mode],
+      time: trailRowTime(entry.gradedAt),
+    });
+  }
+  return rows;
 }
 
 export type HistoryDirection = "older" | "newer";

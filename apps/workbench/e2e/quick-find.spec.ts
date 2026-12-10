@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures/test";
 import type { APIRequestContext, Locator, Page } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
+import { setReviewPause } from "./support/review";
 import {
   cardHistory,
   createCard,
@@ -17,28 +18,10 @@ async function openQuickFind(page: Page): Promise<Locator> {
   return window;
 }
 
-async function searchFor(
-  window: Locator,
-  text: string,
-): Promise<void> {
-  await window
-    .getByLabel("Find cards", { exact: true })
-    .fill(text);
+async function searchFor(window: Locator, text: string): Promise<void> {
+  await window.getByLabel("Find cards", { exact: true }).fill(text);
   await expect(window.getByTestId("quick-find-result").first()).toBeVisible();
   await expect(window.getByTestId("quick-find-preview")).toContainText(text);
-}
-
-async function gradeVisibleCard(
-  window: Locator,
-  rating: "Again" | "Hard" | "Good" | "Easy" = "Good",
-): Promise<void> {
-  await window.getByTestId("quick-find-grade-button").click();
-  await expect(window.getByTestId("quick-find-mode")).toBeVisible();
-  await window.getByRole("button", { name: "Show answer" }).click();
-  await window
-    .getByTestId("quick-find-ratings")
-    .getByRole("button", { name: rating })
-    .click();
 }
 
 /** Cards created by one test are deleted after it so later tests start clean. */
@@ -63,6 +46,8 @@ async function historyLength(
 
 async function openReview(page: Page): Promise<Locator> {
   await page.goto("/");
+  // Guest review assumes the default no-pause surface; the setting is shared.
+  await setReviewPause(page, false);
   await openActivityPanel(page, "Review", "Review");
   const review = page.getByTestId("review-panel");
   await expect(review).toBeVisible();
@@ -75,16 +60,40 @@ async function showReviewTimer(
 ): Promise<() => Promise<void>> {
   const presets = (await (await request.get(`/v1/presets`)).json()) as Array<{
     preset_id: string;
-    version: number;
   }>;
   const preset = presets[0]!;
   const options = (await (
     await request.get(`/v1/presets/${preset.preset_id}/options`)
-  ).json()) as { show_timer: boolean };
+  ).json()) as { show_timer: boolean; version: number };
   const updated = await request.patch(
     `/v1/presets/${preset.preset_id}/options`,
-    { data: { version: preset.version, show_timer: true } },
+    { data: { version: options.version, show_timer: true } },
   );
+  expect(updated.ok()).toBeTruthy();
+  return async () => {
+    const fresh = (await (
+      await request.get(`/v1/presets/${preset.preset_id}/options`)
+    ).json()) as { version: number };
+    await request.patch(`/v1/presets/${preset.preset_id}/options`, {
+      data: { version: fresh.version, show_timer: options.show_timer },
+    });
+  };
+}
+
+/** Patch the shared preset's new-card allowance; restore in a finally block. */
+async function setNewPerDay(
+  request: APIRequestContext,
+  limit: number,
+): Promise<() => Promise<void>> {
+  const presets = (await (await request.get(`/v1/presets`)).json()) as Array<{
+    preset_id: string;
+    version: number;
+    new_per_day: number;
+  }>;
+  const preset = presets[0]!;
+  const updated = await request.patch(`/v1/presets/${preset.preset_id}`, {
+    data: { version: preset.version, new_per_day: limit },
+  });
   expect(updated.ok()).toBeTruthy();
   return async () => {
     const fresh = (await (await request.get(`/v1/presets`)).json()) as Array<{
@@ -97,8 +106,8 @@ async function showReviewTimer(
     if (!current) {
       return;
     }
-    await request.patch(`/v1/presets/${preset.preset_id}/options`, {
-      data: { version: current.version, show_timer: options.show_timer },
+    await request.patch(`/v1/presets/${preset.preset_id}`, {
+      data: { version: current.version, new_per_day: preset.new_per_day },
     });
   };
 }
@@ -110,9 +119,9 @@ async function liveCardText(
   second: string,
 ): Promise<string> {
   await expect(
-    review.getByText(first, { exact: true }).or(
-      review.getByText(second, { exact: true }),
-    ),
+    review
+      .getByText(first, { exact: true })
+      .or(review.getByText(second, { exact: true })),
   ).toBeVisible();
   if (await review.getByText(first, { exact: true }).isVisible()) {
     return first;
@@ -126,6 +135,11 @@ function timerValue(review: Locator): Promise<number> {
     .first()
     .textContent()
     .then((text) => Number((text ?? "").replace(/[^\d.]/g, "")));
+}
+
+async function gradeGuest(review: Locator): Promise<void> {
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("button", { name: /Good/ }).click();
 }
 
 test.afterEach(async ({ request }) => {
@@ -174,193 +188,203 @@ test("previews a card, freezes the timer, and returns to the same card", async (
   }
 });
 
-test("a real grade joins the history and the Review trail", async ({
+test("a single card auto-resolves and hands off to a guest batch", async ({
   page,
   request,
 }) => {
   await endAllSessions(request);
+  const restoreTimer = await showReviewTimer(request);
   const suffix = Date.now();
-  const deckId = await createDeck(request, `Quick Find real ${suffix}`);
-  const first = `QF real A ${suffix}`;
-  const second = `QF real B ${suffix}`;
-  const firstId = await makeCard(request, deckId, first);
-  const secondId = await makeCard(request, deckId, second);
-
-  const review = await openReview(page);
-  const live = await liveCardText(review, first, second);
-  const target = live === first ? second : first;
-  const targetId = target === first ? firstId : secondId;
-
-  const window = await openQuickFind(page);
-  await searchFor(window, target);
-  await window.getByTestId("quick-find-grade-button").click();
-  await expect(window.getByTestId("quick-find-mode")).toHaveText(
-    "Real review",
-  );
-  await window.getByRole("button", { name: "Show answer" }).click();
-  await window
-    .getByTestId("quick-find-ratings")
-    .getByRole("button", { name: "Good" })
-    .click();
-  await expect(window.getByTestId("quick-find-notice")).toContainText(
-    "Review logged.",
-  );
-
-  await page.keyboard.press("Escape");
-  await expect(window).toHaveCount(0);
-  await expect(review.getByText(live, { exact: true })).toBeVisible();
-  await expect.poll(() => historyLength(request, targetId)).toBe(1);
-
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-      }),
-  );
-  await page.keyboard.press("ArrowLeft");
-  const peek = review.getByTestId("review-peek");
-  await expect(peek).toBeVisible();
-  await expect(review.getByTestId("review-peek-card")).toContainText(target);
-});
-
-test("an active session grades as Cram and leaves the set running", async ({
-  page,
-  request,
-}) => {
-  await endAllSessions(request);
-  const suffix = Date.now();
-  const deckId = await createDeck(request, `Quick Find cram ${suffix}`);
-  const first = `QF cram A ${suffix}`;
-  const second = `QF cram B ${suffix}`;
-  const firstId = await makeCard(request, deckId, first);
-  const secondId = await makeCard(request, deckId, second);
+  const deckId = await createDeck(request, `Quick Find guest ${suffix}`);
+  const first = `QF guest A ${suffix}`;
+  const second = `QF guest B ${suffix}`;
+  await makeCard(request, deckId, first);
+  await makeCard(request, deckId, second);
   await startSession(request, deckId);
 
-  const review = await openReview(page);
-  const live = await liveCardText(review, first, second);
-  const target = live === first ? second : first;
-  const targetId = target === first ? firstId : secondId;
-
-  const window = await openQuickFind(page);
-  await searchFor(window, target);
-  await gradeVisibleCard(window);
-  await expect(window.getByTestId("quick-find-mode")).toHaveText(
-    "Cram (practice)",
-  );
-  await expect(window.getByTestId("quick-find-notice")).toContainText(
-    "Scheduled.",
-  );
-  await expect.poll(() => historyLength(request, targetId)).toBe(1);
-
-  await page.keyboard.press("Escape");
-  const active = (await (await request.get("/v1/sessions/active")).json()) as {
-    session?: { status: string };
-  };
-  expect(active.session?.status).toBe("active");
-  await expect(review.getByText(live, { exact: true })).toBeVisible();
-});
-
-test("a daily-limit refusal falls back to Cram with the same attempt", async ({
-  page,
-  request,
-}) => {
-  await endAllSessions(request);
-  const suffix = Date.now();
-  const deckId = await createDeck(request, `Quick Find limit ${suffix}`);
-  const first = `QF limit A ${suffix}`;
-  const second = `QF limit B ${suffix}`;
-  const firstId = await makeCard(request, deckId, first);
-  const secondId = await makeCard(request, deckId, second);
-
-  const review = await openReview(page);
-  const live = await liveCardText(review, first, second);
-  const target = live === first ? second : first;
-  const targetId = target === first ? firstId : secondId;
-
-  let refused = false;
-  await page.route("**/v1/reviews", async (route) => {
-    if (route.request().method() === "POST" && !refused) {
-      refused = true;
-      await route.fulfill({
-        status: 409,
-        contentType: "application/json",
-        body: JSON.stringify({
-          error: {
-            code: "daily_limit_exceeded",
-            message: "Daily limit reached.",
-          },
-        }),
-      });
-      return;
-    }
-    await route.continue();
-  });
-
   try {
+    const review = await openReview(page);
+    const live = await liveCardText(review, first, second);
+    const target = live === first ? second : first;
+    const before = await timerValue(review);
+
     const window = await openQuickFind(page);
     await searchFor(window, target);
-    await gradeVisibleCard(window);
-    await expect(window.getByTestId("quick-find-notice")).toContainText(
-      "Daily limit reached",
+    await window.getByLabel(`Select ${target}`).check();
+    await expect(window.getByTestId("quick-find-selection-count")).toHaveText(
+      "1 selected",
     );
-    await expect.poll(() => historyLength(request, targetId)).toBe(1);
+    await window.getByTestId("quick-find-review").click();
+
+    const preflight = window.getByTestId("quick-find-preflight");
+    await expect(preflight).toBeVisible();
+    await expect(window.getByTestId("quick-find-preflight-mode")).toContainText(
+      "(auto)",
+    );
+    await expect(
+      window.getByTestId("quick-find-preflight-eligible"),
+    ).toHaveText("1 eligible");
+    await window.getByTestId("quick-find-review-eligible").click();
+
+    await expect(window).toHaveCount(0);
+    await expect(review.getByTestId("review-guest-banner")).toContainText(
+      "Guest review",
+    );
+    await expect(review.getByText(target, { exact: true })).toBeVisible();
+
+    await review.getByTestId("review-guest-end").click();
+    await expect(review.getByTestId("review-guest-banner")).toHaveCount(0);
+    await expect(review.getByText(live, { exact: true })).toBeVisible();
+    await page.waitForTimeout(1_100);
+    expect(await timerValue(review)).toBeGreaterThan(before);
   } finally {
-    await page.unroute("**/v1/reviews");
+    await restoreTimer();
   }
 });
 
-test("recognition multiple choice grades through a served presentation", async ({
+test("a multi-card selection explains skips, offers Forced, and can be cancelled", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const restoreLimit = await setNewPerDay(request, 1);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `Quick Find multi ${suffix}`);
+  const prefix = `QF multi ${suffix}`;
+  const first = `${prefix} A`;
+  const second = `${prefix} B`;
+  await makeCard(request, deckId, first);
+  await makeCard(request, deckId, second);
+  // Hold the Review pane on an unrelated card so the live-card skip does not
+  // consume the one eligible new slot under test.
+  const liveDeckId = await createDeck(request, `Quick Find multi live ${suffix}`);
+  await makeCard(request, liveDeckId, `Selection anchor ${suffix}`);
+  await startSession(request, liveDeckId);
+
+  try {
+    await openReview(page);
+    const window = await openQuickFind(page);
+    await searchFor(window, prefix);
+    await expect(window.getByTestId("quick-find-result")).toHaveCount(2);
+
+    // Ctrl-click adds the first card; the checkbox adds the second.
+    await window
+      .getByTestId("quick-find-result")
+      .filter({ hasText: first })
+      .click({ modifiers: ["Control"] });
+    await window.getByLabel(`Select ${second}`).check();
+    await expect(window.getByTestId("quick-find-selection-count")).toHaveText(
+      "2 selected",
+    );
+
+    await window.getByTestId("quick-find-review").click();
+    await expect(
+      window.getByTestId("quick-find-preflight-eligible"),
+    ).toHaveText("1 eligible");
+    await expect(
+      window.locator(
+        '[data-testid="quick-find-skip-reason"][data-reason="over limit"]',
+      ),
+    ).toBeVisible();
+    const forcedOffer = window.locator(
+      '[data-testid="quick-find-use-mode"][data-mode="forced"]',
+    );
+    await expect(forcedOffer).toHaveText("Review as Forced");
+
+    // Cancel leaves Quick Find open with the selection intact.
+    await window.getByTestId("quick-find-cancel-preflight").click();
+    await expect(window.getByTestId("quick-find-preflight")).toHaveCount(0);
+    await expect(window).toBeVisible();
+    await expect(window.getByTestId("quick-find-selection-count")).toHaveText(
+      "2 selected",
+    );
+
+    await window.getByTestId("quick-find-review").click();
+    await expect(
+      window.locator(
+        '[data-testid="quick-find-use-mode"][data-mode="forced"]',
+      ),
+    ).toBeVisible();
+    await window
+      .locator('[data-testid="quick-find-use-mode"][data-mode="forced"]')
+      .click();
+    await expect(window.getByTestId("quick-find-preflight-mode")).toHaveText(
+      "Forced",
+    );
+    await expect(
+      window.getByTestId("quick-find-preflight-eligible"),
+    ).toHaveText("2 eligible");
+    await window.getByTestId("quick-find-review-eligible").click();
+
+    const review = page.getByTestId("review-panel");
+    await expect(review.getByTestId("review-guest-banner")).toContainText(
+      "Forced",
+    );
+    await review.getByTestId("review-guest-end").click();
+    await expect(review.getByTestId("review-guest-banner")).toHaveCount(0);
+  } finally {
+    await restoreLimit();
+  }
+});
+
+test("a suspended or buried card shows its reason and can be unblocked", async ({
   page,
   request,
 }) => {
   await endAllSessions(request);
   const suffix = Date.now();
-  const liveDeckId = await createDeck(request, `Quick Find MC live ${suffix}`);
-  const targetDeckId = await createDeck(request, `Quick Find MC target ${suffix}`);
-  const live = `QF MC live ${suffix}`;
-  await makeCard(request, liveDeckId, live);
-  const prompt = `QF MC target ${suffix}`;
-  const created = await request.post(`/v1/notes`, {
-    data: {
-      note_type: "multiple_choice",
-      deck_id: targetDeckId,
-      fields: {
-        front: prompt,
-        choice_1: "Correct choice",
-        choice_2: "Wrong choice",
-        correct: "a",
-      },
-    },
-  });
-  expect(created.ok()).toBeTruthy();
-  const mcCardId = ((await created.json()) as {
-    cards: Array<{ card_id: string }>;
-  }).cards[0]!.card_id;
-  createdCards.push(mcCardId);
-  // The live session only owns the basic card, so the MC card is not on
-  // screen and Ctrl+F may grade it.
-  await startSession(request, liveDeckId);
+  const deckId = await createDeck(request, `Quick Find blocked ${suffix}`);
+  const front = `QF blocked card ${suffix}`;
+  const cardId = await makeCard(request, deckId, front);
+
+  expect((await request.post(`/v1/cards/${cardId}/suspend`)).ok()).toBeTruthy();
 
   const review = await openReview(page);
-  await expect(review.getByText(live, { exact: true })).toBeVisible();
-
-  const window = await openQuickFind(page);
-  await searchFor(window, prompt);
-  await window.getByTestId("quick-find-grade-button").click();
-  await expect(window.getByTestId("quick-find-mode")).toHaveText(
-    "Cram (practice)",
+  let window = await openQuickFind(page);
+  await searchFor(window, front);
+  await window.getByLabel(`Select ${front}`).check();
+  await window.getByTestId("quick-find-review").click();
+  await expect(
+    window.locator(
+      '[data-testid="quick-find-skip-reason"][data-reason="suspended"]',
+    ),
+  ).toBeVisible();
+  await expect(window.getByTestId("quick-find-preflight-mode")).toHaveText(
+    "No mode serves this card",
   );
-  await window
-    .getByTestId("quick-find-preview")
-    .getByText("Correct choice")
-    .click();
-  await window.getByRole("button", { name: "Show answer" }).click();
-  await expect(window).toContainText("Correct");
-  await window
-    .getByTestId("quick-find-ratings")
-    .getByRole("button", { name: "Good" })
-    .click();
-  await expect.poll(() => historyLength(request, mcCardId)).toBe(1);
+  await expect(window.getByTestId("quick-find-unblock")).toBeVisible();
+
+  // Swap suspension for burial and search again so the row handle is fresh.
+  await page.keyboard.press("Escape");
+  await expect(window).toHaveCount(0);
+  expect((await request.delete(`/v1/cards/${cardId}/suspend`)).ok()).toBeTruthy();
+  expect((await request.post(`/v1/cards/${cardId}/bury`)).ok()).toBeTruthy();
+  window = await openQuickFind(page);
+  await searchFor(window, front);
+  await window.getByLabel(`Select ${front}`).check();
+  await window.getByTestId("quick-find-review").click();
+  await expect(
+    window.locator(
+      '[data-testid="quick-find-skip-reason"][data-reason="buried"]',
+    ),
+  ).toBeVisible();
+
+  await window.getByTestId("quick-find-unblock").click();
+  await expect(
+    window.getByTestId("quick-find-preflight-eligible"),
+  ).toHaveText("1 eligible");
+  await expect(window.getByTestId("quick-find-preflight-mode")).toContainText(
+    "(auto)",
+  );
+  await window.getByTestId("quick-find-review-eligible").click();
+
+  await expect(review.getByTestId("review-guest-banner")).toContainText(
+    "Guest review",
+  );
+  await expect(review.getByText(front, { exact: true })).toBeVisible();
+  await gradeGuest(review);
+  await expect(review.getByTestId("review-guest-banner")).toHaveCount(0);
+  await expect.poll(() => historyLength(request, cardId)).toBe(1);
 });
 
 test("Ctrl+F stays Browse's search shortcut", async ({ page, request }) => {
@@ -393,59 +417,6 @@ test("a modal dialog keeps Ctrl+F", async ({ page }) => {
   await expect(page.getByTestId("quick-find-window")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-});
-
-test("suspended and buried cards preview but stay ungradeable", async ({
-  page,
-  request,
-}) => {
-  await endAllSessions(request);
-  const suffix = Date.now();
-  const deckId = await createDeck(request, `QF unavailable ${suffix}`);
-  const front = `QF suspended card ${suffix}`;
-  const cardId = await makeCard(request, deckId, front);
-
-  await page.goto("/");
-  await expect(page.locator('[data-workbench-ready="true"]')).toBeAttached();
-
-  // A suspended card is still readable; only its grade is blocked.
-  expect((await request.post(`/v1/cards/${cardId}/suspend`)).ok()).toBeTruthy();
-  let window = await openQuickFind(page);
-  await searchFor(window, front);
-  await expect(window.getByTestId("quick-find-preview")).toContainText(front);
-  await window.getByTestId("quick-find-grade-button").click();
-  await expect(window.getByTestId("quick-find-mode")).toHaveText("Unavailable");
-  await expect(window.getByTestId("quick-find-error")).toContainText(
-    "suspended",
-  );
-  await page.keyboard.press("Escape");
-  await expect(window).toHaveCount(0);
-
-  // Burying is a scheduling state, not a search or preview filter.
-  expect(
-    (await request.delete(`/v1/cards/${cardId}/suspend`)).ok(),
-  ).toBeTruthy();
-  expect((await request.post(`/v1/cards/${cardId}/bury`)).ok()).toBeTruthy();
-  window = await openQuickFind(page);
-  await searchFor(window, front);
-  await expect(window.getByTestId("quick-find-preview")).toContainText(front);
-  await window.getByTestId("quick-find-grade-button").click();
-  await expect(window.getByTestId("quick-find-mode")).toHaveText("Unavailable");
-  await expect(window.getByTestId("quick-find-error")).toContainText("buried");
-
-  // A deleted card is not searchable at all, so no stale result is offered.
-  await page.keyboard.press("Escape");
-  await expect(window).toHaveCount(0);
-  expect((await request.delete(`/v1/cards/${cardId}`)).ok()).toBeTruthy();
-  window = await openQuickFind(page);
-  const searched = page.waitForResponse(
-    (response) =>
-      response.url().includes("/v1/browser/cards") &&
-      response.request().method() === "GET",
-  );
-  await window.getByLabel("Find cards", { exact: true }).fill(front);
-  await searched;
-  await expect(window.getByTestId("quick-find-result")).toHaveCount(0);
 });
 
 test("Ctrl+F in a note editor field opens Quick Find and returns focus", async ({

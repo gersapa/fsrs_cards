@@ -39,6 +39,13 @@ describe("review undo model", () => {
     expect(nextUndo(null, null)).toBeNull();
   });
 
+  it("keeps a guest grade when a session starts or ends", () => {
+    const guest = { ...GRADE, sessionId: null, guest: true };
+    expect(nextUndo(guest, "session-1")).toBe(guest);
+    expect(nextUndo(guest, null)).toBe(guest);
+    expect(nextUndo(guest, "session-2")).toBe(guest);
+  });
+
   it("labels the menu with the grade's rating", () => {
     expect(undoHint(GRADE, LABELS)).toBe("Good");
     expect(undoHint({ ...GRADE, rating: 1 }, LABELS)).toBe("Again");

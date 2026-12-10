@@ -8,6 +8,12 @@ date: "2026-11-28"
 # Slice Roadmap and Handoff
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
+- **2026-12-10 — Guest review batches and an app-session trail (ADR 0252).** Quick Find is
+  now search-and-select: it preflights a card-ID selection and hands it to Review, which
+  runs a bounded guest batch over the frozen live queue and returns exactly. The modes nest
+  Standard ⊆ Forced ⊆ Cram, with the new Forced boundary and a single-card ladder. One
+  app-session trail holds 100 entries with a jump list and a trail-only mode register.
+  [Record](slices/2026-12-10-guest-review-batches.md).
 - **2026-12-10 — Review zoom for pictures rendered from links (ADR 0251).** A remote
   picture that `CardMarkdown` renders from an `https:` link is now an inline zoom target
   in Review and its history peek: double-click either side, back-side frame and badge with

@@ -38,7 +38,7 @@ export const AD_HOC_REVIEW_MODE_INFOS: readonly AdHocReviewModeInfo[] = [
     label: "Forced",
     hint: "no limits",
     description:
-      "Adds all new and learning cards not reviewed today plus due reviews, and bypasses the daily limits.",
+      "Adds all new and learning cards not reviewed today plus due and not-reviewed-today reviews, and bypasses the daily limits.",
   },
   {
     mode: "cram",

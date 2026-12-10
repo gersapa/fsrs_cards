@@ -25,104 +25,109 @@ describe("review trail store", () => {
     resetReviewTrails();
   });
 
-  it("keeps a pane's trail across a remount", () => {
-    writeReviewTrail("review-1", [entry("a"), entry("b")]);
+  it("keeps one shared app-session trail without a pane key", () => {
+    writeReviewTrail([entry("a"), entry("b")]);
 
-    expect(ids(readReviewTrail("review-1"))).toEqual(["a", "b"]);
-  });
-
-  it("keys trails by panel", () => {
-    writeReviewTrail("review-1", [entry("a")]);
-
-    expect(readReviewTrail("review-2")).toEqual([]);
+    expect(ids(readReviewTrail())).toEqual(["a", "b"]);
   });
 
   it("does not hand out the stored array", () => {
-    writeReviewTrail("review-1", [entry("a")]);
+    writeReviewTrail([entry("a")]);
 
-    readReviewTrail("review-1").push(entry("b"));
+    readReviewTrail().push(entry("b"));
 
-    expect(ids(readReviewTrail("review-1"))).toEqual(["a"]);
+    expect(ids(readReviewTrail())).toEqual(["a"]);
   });
 
-  it("returns a stable snapshot reference between writes", () => {
-    writeReviewTrail("review-1", [entry("a")]);
-    const first = getReviewTrailSnapshot("review-1");
-    expect(getReviewTrailSnapshot("review-1")).toBe(first);
+  it("returns a stable frozen snapshot reference between writes", () => {
+    writeReviewTrail([entry("a")]);
+    const first = getReviewTrailSnapshot();
+    expect(getReviewTrailSnapshot()).toBe(first);
+    expect(Object.isFrozen(first)).toBe(true);
 
-    appendReviewTrail("review-1", entry("b"));
-    const second = getReviewTrailSnapshot("review-1");
+    appendReviewTrail(entry("b"));
+    const second = getReviewTrailSnapshot();
     expect(second).not.toBe(first);
+    expect(Object.isFrozen(second)).toBe(true);
     expect(ids(second)).toEqual(["a", "b"]);
   });
 
-  it("appends oldest-first, ignores repeated ids, and caps the trail", () => {
-    appendReviewTrail("review-1", entry("a"));
-    appendReviewTrail("review-1", entry("b"));
-    appendReviewTrail("review-1", entry("a"));
-    expect(ids(getReviewTrailSnapshot("review-1"))).toEqual(["a", "b"]);
+  it("appends oldest-first, ignores repeated ids, and caps at 100", () => {
+    appendReviewTrail(entry("a"));
+    appendReviewTrail(entry("b"));
+    appendReviewTrail(entry("a"));
+    expect(ids(getReviewTrailSnapshot())).toEqual(["a", "b"]);
 
-    for (let index = 0; index < 60; index += 1) {
-      appendReviewTrail("review-1", entry(`cap-${index}`));
+    for (let index = 0; index < 102; index += 1) {
+      appendReviewTrail(entry(`cap-${index}`));
     }
-    const capped = getReviewTrailSnapshot("review-1");
-    expect(capped).toHaveLength(50);
-    expect(capped[0]?.id).toBe("cap-10");
-    expect(capped.at(-1)?.id).toBe("cap-59");
+    const capped = getReviewTrailSnapshot();
+    expect(capped).toHaveLength(100);
+    expect(capped[0]?.id).toBe("cap-2");
+    expect(capped.at(-1)?.id).toBe("cap-101");
   });
 
-  it("drops an empty trail and clears one pane", () => {
-    writeReviewTrail("review-1", [entry("a")]);
-    writeReviewTrail("review-1", []);
-    expect(readReviewTrail("review-1")).toEqual([]);
+  it("clears with an empty write, the clear helper, and reset", () => {
+    writeReviewTrail([entry("a")]);
+    writeReviewTrail([]);
+    expect(readReviewTrail()).toEqual([]);
 
-    writeReviewTrail("review-1", [entry("a")]);
-    clearReviewTrail("review-1");
-    expect(readReviewTrail("review-1")).toEqual([]);
+    writeReviewTrail([entry("a")]);
+    clearReviewTrail();
+    expect(readReviewTrail()).toEqual([]);
+
+    writeReviewTrail([entry("a")]);
+    resetReviewTrails();
+    expect(readReviewTrail()).toEqual([]);
   });
 
-  it("notifies subscribers on append, clear, and reset", () => {
+  it("notifies subscribers on append, clear, write, and reset", () => {
     const listener = vi.fn();
-    const unsubscribe = subscribeReviewTrail("review-1", listener);
+    const unsubscribe = subscribeReviewTrail(listener);
 
-    appendReviewTrail("review-1", entry("a"));
+    appendReviewTrail(entry("a"));
     expect(listener).toHaveBeenCalledTimes(1);
 
-    clearReviewTrail("review-1");
+    clearReviewTrail();
     expect(listener).toHaveBeenCalledTimes(2);
 
-    writeReviewTrail("review-1", [entry("b")]);
+    writeReviewTrail([entry("b")]);
+    expect(listener).toHaveBeenCalledTimes(3);
+
     resetReviewTrails();
     expect(listener).toHaveBeenCalledTimes(4);
 
     unsubscribe();
-    appendReviewTrail("review-1", entry("c"));
+    appendReviewTrail(entry("c"));
     expect(listener).toHaveBeenCalledTimes(4);
   });
 
-  it("notifies only the pane whose trail changed", () => {
-    const one = vi.fn();
-    const two = vi.fn();
-    subscribeReviewTrail("review-1", one);
-    subscribeReviewTrail("review-2", two);
+  it("does not notify when clearing an already empty trail", () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeReviewTrail(listener);
 
-    appendReviewTrail("review-1", entry("a"));
-    expect(one).toHaveBeenCalledTimes(1);
-    expect(two).not.toHaveBeenCalled();
+    clearReviewTrail();
+    writeReviewTrail([]);
 
-    clearReviewTrail("review-2");
-    expect(two).not.toHaveBeenCalled();
-    writeReviewTrail("review-2", [entry("b")]);
-    expect(two).toHaveBeenCalledTimes(1);
+    expect(listener).not.toHaveBeenCalled();
+    unsubscribe();
   });
 
-  it("resets every trail", () => {
-    writeReviewTrail("review-1", [entry("a")]);
-    writeReviewTrail("review-2", [entry("b")]);
+  it("shares one listener set across every Review pane", () => {
+    const one = vi.fn();
+    const two = vi.fn();
+    const stopOne = subscribeReviewTrail(one);
+    const stopTwo = subscribeReviewTrail(two);
 
-    resetReviewTrails();
+    appendReviewTrail(entry("a"));
+    expect(one).toHaveBeenCalledTimes(1);
+    expect(two).toHaveBeenCalledTimes(1);
 
-    expect(readReviewTrail("review-1")).toEqual([]);
-    expect(readReviewTrail("review-2")).toEqual([]);
+    stopOne();
+    appendReviewTrail(entry("b"));
+    expect(one).toHaveBeenCalledTimes(1);
+    expect(two).toHaveBeenCalledTimes(2);
+
+    stopTwo();
   });
 });

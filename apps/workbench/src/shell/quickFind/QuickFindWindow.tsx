@@ -1,21 +1,22 @@
 /**
- * Floating Quick Find during repetitions (ADR 0248).
+ * Floating Quick Find during repetitions (ADR 0248, ADR 0252).
  *
  * The window is shell-owned: it searches with the same path as Quick Search,
- * previews a card read-only, and can grade that card without leaving Review.
- * The grade is a sessionless real review when the backend would serve the card
- * normally, otherwise Cram; the card on screen is never the grading target.
+ * previews a card read-only, and lets the reviewer select one or many card
+ * results. It never grades inline. A concise preflight explains which cards
+ * the target Review pane can serve and in which mode, and only a confirmed
+ * handoff passes an ID-only guest batch to that pane.
  *
- * Closing restores the reviewer's exact place. A graded result joins the
- * Review trail through the shell, so ArrowLeft/ArrowRight can revisit it.
+ * Closing restores the reviewer's exact place. The handoff is emitted before
+ * the close so the pane can take the Quick Find clock snapshot while it is
+ * still open.
  */
 
 import {
   FsrsCardsApiError,
+  type BrowserRowOut,
   type CardOut,
   type NoteOut,
-  type PresentationOut,
-  type ReviewStreamItemOut,
   type SessionCardContentOut,
 } from "@fsrs-cards/api-client";
 import {
@@ -27,13 +28,18 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
 } from "react";
 
-import { adHocCardScope } from "../adHocReview";
+import { ContextMenu, type ContextMenuItem } from "../ContextMenu";
 import { FloatingWindow } from "../FloatingWindow";
+import { startGuestBatch } from "../guestBatch";
+import type {
+  GuestBatchMode,
+  GuestMode,
+  GuestSkipReason,
+} from "../guestReview";
 import { getMatchCase, subscribeMatchCase } from "../matchCase";
-import { appendReviewTrail, getReviewTrailSnapshot } from "../reviewTrailStore";
-import { fromStreamItem, type ReviewCardView } from "../reviewCard";
 import { getReviewLiveCard } from "../reviewLiveCard";
 import type { PanelServices } from "../types";
 import {
@@ -43,16 +49,14 @@ import {
 } from "../searchPreferences";
 import { SearchFields } from "../SearchFields";
 import type { QuickResult } from "../quickSearch/quickSearchResults";
-import {
-  buildQuickFindTrailEntry,
-  decideQuickFindGrade,
-  isDailyLimitError,
-  isRecognitionMultipleChoice,
-  type QuickFindGradeDecision,
-  type QuickFindGradeMode,
-  type QuickFindBlockedReason,
-} from "./quickFindGrade";
 import { QuickFindCard } from "./QuickFindCard";
+import {
+  buildQuickFindPreflight,
+  unblockQuickFindCards,
+  QUICK_FIND_SELECTION_CAP,
+  type QuickFindPreflightRequest,
+  type QuickFindPreflightResult,
+} from "./quickFindPreflight";
 import { useQuickFindSearch } from "./useQuickFindSearch";
 import styles from "./QuickFind.module.css";
 
@@ -65,15 +69,12 @@ export interface QuickFindWindowProps {
   /** An element in the owning document; the overlay portals into its body. */
   container: Element | null;
   targetReviewPanelId: string | null;
-  onClose: () => void;
-}
-
-interface QuickFindAvailability {
-  decision: QuickFindGradeDecision;
-  /** The review-ready item, when one exists; also the trail snapshot source. */
-  cramItem: ReviewStreamItemOut | null;
-  suspended: boolean;
-  buried: boolean;
+  /**
+   * `keepFocus` tells the shell not to restore the pre-Quick-Find opener: a
+   * confirmed handoff already moved focus to the Review pane that owns the
+   * guest batch.
+   */
+  onClose: (options?: { keepFocus?: boolean }) => void;
 }
 
 type PreviewState =
@@ -89,48 +90,75 @@ type PreviewState =
   | { status: "chooser"; resultId: string; note: NoteOut; cards: CardOut[] }
   | { status: "unavailable"; resultId: string; message: string };
 
-const RATINGS: readonly { rating: number; label: string }[] = [
-  { rating: 1, label: "Again" },
-  { rating: 2, label: "Hard" },
-  { rating: 3, label: "Good" },
-  { rating: 4, label: "Easy" },
+type CardQuickResult = Extract<QuickResult, { kind: "card" }>;
+
+interface RowMenuState {
+  x: number;
+  y: number;
+  index: number;
+  result: QuickResult;
+}
+
+type PreflightState =
+  | { status: "closed" }
+  | { status: "busy"; request: QuickFindPreflightRequest }
+  | {
+      status: "ready";
+      request: QuickFindPreflightRequest;
+      result: QuickFindPreflightResult;
+    }
+  | { status: "error"; request: QuickFindPreflightRequest; message: string };
+
+const MODE_NAMES: Record<GuestMode, string> = {
+  standard: "Standard",
+  forced: "Forced",
+  cram: "Cram",
+};
+
+const SKIP_REASON_ORDER: readonly GuestSkipReason[] = [
+  "not due",
+  "over limit",
+  "reviewed today",
+  "suspended",
+  "buried",
+  "live card",
+  "missing",
 ];
 
-function blockedMessage(
-  reason: QuickFindBlockedReason | undefined,
-  status: { suspended: boolean; buried: boolean } = {
-    suspended: false,
-    buried: false,
-  },
-): string {
-  switch (reason) {
-    case "live-card":
-      return "This is the card on screen in Review.";
-    case "no-target":
-      return "Open Review to grade from Quick Find.";
-    default:
-      if (status.suspended) {
-        return "This card is suspended. Preview only.";
-      }
-      if (status.buried) {
-        return "This card is buried. Preview only.";
-      }
-      return "This card is not reviewable here.";
-  }
+/** Above the floating window's 160 so the row menu is never clipped. */
+const ROW_MENU_Z_INDEX = 170;
+
+function modeName(mode: GuestMode): string {
+  return MODE_NAMES[mode];
 }
 
-function modeLabel(mode: QuickFindGradeMode | null): string {
-  if (mode === null) {
-    return "Checking…";
+function preflightModeLabel(result: QuickFindPreflightResult): string {
+  if (result.mode === null) {
+    return "No mode serves this card";
   }
-  if (mode === "real") {
-    return "Real review";
-  }
-  if (mode === "cram") {
-    return "Cram (practice)";
-  }
-  return "Unavailable";
+  return result.requestedMode === "auto"
+    ? `${modeName(result.mode)} (auto)`
+    : modeName(result.mode);
 }
+
+/** Append ordered, unique ids and report how many the shared cap dropped. */
+function appendSelection(
+  current: readonly string[],
+  additions: readonly string[],
+): { ids: string[]; trimmed: number } {
+  const seen = new Set(current);
+  const ids = [...current];
+  for (const cardId of additions) {
+    if (!seen.has(cardId)) {
+      seen.add(cardId);
+      ids.push(cardId);
+    }
+  }
+  const trimmed = Math.max(0, ids.length - QUICK_FIND_SELECTION_CAP);
+  return { ids: ids.slice(0, QUICK_FIND_SELECTION_CAP), trimmed };
+}
+
+const selectionCapNotice = `Only the first ${QUICK_FIND_SELECTION_CAP} cards stay selected.`;
 
 export const QuickFindWindow = forwardRef<
   QuickFindHandle,
@@ -142,6 +170,7 @@ export const QuickFindWindow = forwardRef<
   const { client, events } = services;
   const keywordRef = useRef<HTMLInputElement | null>(null);
   const resultIdRef = useRef(0);
+  const preflightTokenRef = useRef(0);
 
   const [keyword, setKeyword] = useState("");
   const [meaning, setMeaning] = useState("");
@@ -153,22 +182,13 @@ export const QuickFindWindow = forwardRef<
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
   const [side, setSide] = useState<"front" | "back">("front");
 
-  const [gradeOpen, setGradeOpen] = useState(false);
-  const [decision, setDecision] = useState<QuickFindGradeDecision | null>(
-    null,
-  );
-  const [presentation, setPresentation] = useState<PresentationOut | null>(
-    null,
-  );
-  const [selectedOptionIds, setSelectedOptionIds] = useState<string[]>([]);
-  const [revealed, setRevealed] = useState(false);
-  const [grading, setGrading] = useState(false);
-  const [graded, setGraded] = useState(false);
-  const [gradeError, setGradeError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const gradeLogIdRef = useRef<string | null>(null);
-  const previewStartedAtRef = useRef(0);
-  const trailLengthAtOpenRef = useRef(0);
+  const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
+  const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null);
+  const [selectionNotice, setSelectionNotice] = useState<string | null>(null);
+  const [rowMenu, setRowMenu] = useState<RowMenuState | null>(null);
+  const [preflight, setPreflight] = useState<PreflightState>({
+    status: "closed",
+  });
 
   const search = useQuickFindSearch({
     client,
@@ -176,7 +196,7 @@ export const QuickFindWindow = forwardRef<
     meaning,
     matchCase,
     minSimilarity: searchPrefs.minSimilarity / 100,
-    limit: 20,
+    limit: QUICK_FIND_SELECTION_CAP,
   });
 
   useEffect(() => subscribeMatchCase(setMatchCaseState), []);
@@ -195,18 +215,6 @@ export const QuickFindWindow = forwardRef<
     focusSearch();
   }, [focusSearch]);
 
-  const clearGrade = useCallback(() => {
-    setGradeOpen(false);
-    setDecision(null);
-    setPresentation(null);
-    setSelectedOptionIds([]);
-    setRevealed(false);
-    setGradeError(null);
-    setNotice(null);
-    setGraded(false);
-    gradeLogIdRef.current = null;
-  }, []);
-
   const setPreviewCard = useCallback(
     (
       resultId: string,
@@ -214,15 +222,10 @@ export const QuickFindWindow = forwardRef<
       content: SessionCardContentOut,
       note: NoteOut | null,
     ) => {
-      previewStartedAtRef.current = Date.now();
       setPreview({ status: "card", resultId, cardId, content, note });
       setSide("front");
-      clearGrade();
-      trailLengthAtOpenRef.current = targetReviewPanelId
-        ? getReviewTrailSnapshot(targetReviewPanelId).length
-        : 0;
     },
-    [clearGrade, targetReviewPanelId],
+    [],
   );
 
   const loadCard = useCallback(
@@ -235,8 +238,8 @@ export const QuickFindWindow = forwardRef<
       setPreview({ status: "loading", resultId });
       try {
         // Content is read-only and independent of scheduling eligibility, so
-        // suspended and buried cards remain previewable; only grading uses the
-        // review queues.
+        // suspended and buried cards remain previewable; only the handoff
+        // uses the review queues.
         const content = await client.getReviewCardContent(cardId);
         if (token !== resultIdRef.current) {
           return;
@@ -297,10 +300,24 @@ export const QuickFindWindow = forwardRef<
     [client, loadCard],
   );
 
+  const selectResult = useCallback(
+    (index: number) => {
+      const result = search.results[index];
+      if (!result) {
+        return;
+      }
+      setActiveIndex(index);
+      void openResult(result);
+    },
+    [openResult, search.results],
+  );
+
   // The first result is a useful preview without requiring a click.
   const resultsKey = search.results.map((result) => result.id).join("\n");
   useEffect(() => {
     setActiveIndex(search.results.length > 0 ? 0 : -1);
+    setSelectionAnchor(null);
+    setRowMenu(null);
     if (search.results.length > 0) {
       void openResult(search.results[0]!);
     } else {
@@ -312,16 +329,128 @@ export const QuickFindWindow = forwardRef<
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resultsKey]);
 
-  const selectResult = useCallback(
-    (index: number) => {
-      const result = search.results[index];
-      if (!result) {
+  const cardResults = useMemo(
+    () =>
+      search.results.filter(
+        (result): result is CardQuickResult => result.kind === "card",
+      ),
+    [search.results],
+  );
+
+  const cardResultIndices = useMemo(() => {
+    const indices: number[] = [];
+    search.results.forEach((result, index) => {
+      if (result.kind === "card") {
+        indices.push(index);
+      }
+    });
+    return indices;
+  }, [search.results]);
+
+  const previewCardId =
+    preview.status === "card" ? preview.cardId : null;
+
+  const cardLabel = useCallback(
+    (cardId: string): string => {
+      const cardResult = search.results.find(
+        (result) => result.kind === "card" && result.cardId === cardId,
+      );
+      if (cardResult) {
+        return cardResult.primary;
+      }
+      if (preview.status === "card" && preview.cardId === cardId) {
+        const source = search.results.find(
+          (result) => result.id === preview.resultId,
+        );
+        if (source) {
+          return source.primary;
+        }
+      }
+      return cardId;
+    },
+    [preview, search.results],
+  );
+
+  const toggleSelection = useCallback(
+    (cardId: string, index: number | null) => {
+      if (selectedCardIds.includes(cardId)) {
+        setSelectedCardIds(selectedCardIds.filter((id) => id !== cardId));
+        setSelectionNotice(null);
+      } else {
+        const next = appendSelection(selectedCardIds, [cardId]);
+        setSelectedCardIds(next.ids);
+        setSelectionNotice(next.trimmed > 0 ? selectionCapNotice : null);
+      }
+      setSelectionAnchor(index);
+    },
+    [selectedCardIds],
+  );
+
+  const addToSelection = useCallback(
+    (cardId: string) => {
+      if (selectedCardIds.includes(cardId)) {
         return;
       }
-      setActiveIndex(index);
-      void openResult(result);
+      const next = appendSelection(selectedCardIds, [cardId]);
+      setSelectedCardIds(next.ids);
+      setSelectionNotice(next.trimmed > 0 ? selectionCapNotice : null);
+      setSelectionAnchor(null);
     },
-    [openResult, search.results],
+    [selectedCardIds],
+  );
+
+  const selectAllCardResults = useCallback(() => {
+    const next = appendSelection(
+      selectedCardIds,
+      cardResults.map((result) => result.cardId),
+    );
+    setSelectedCardIds(next.ids);
+    setSelectionNotice(next.trimmed > 0 ? selectionCapNotice : null);
+    setSelectionAnchor(null);
+  }, [cardResults, selectedCardIds]);
+
+  const clearSelection = useCallback(() => {
+    setSelectedCardIds([]);
+    setSelectionAnchor(null);
+    setSelectionNotice(null);
+  }, []);
+
+  const extendSelection = useCallback(
+    (index: number) => {
+      const clicked = search.results[index];
+      if (clicked?.kind !== "card") {
+        return;
+      }
+      if (selectionAnchor === null) {
+        toggleSelection(clicked.cardId, index);
+        return;
+      }
+      const from = cardResultIndices.indexOf(
+        Math.min(selectionAnchor, index),
+      );
+      const to = cardResultIndices.indexOf(Math.max(selectionAnchor, index));
+      if (from < 0 || to < 0) {
+        toggleSelection(clicked.cardId, index);
+        return;
+      }
+      const ids = cardResultIndices
+        .slice(from, to + 1)
+        .flatMap((resultIndex) => {
+          const result = search.results[resultIndex];
+          return result?.kind === "card" ? [result.cardId] : [];
+        });
+      const next = appendSelection(selectedCardIds, ids);
+      setSelectedCardIds(next.ids);
+      setSelectionNotice(next.trimmed > 0 ? selectionCapNotice : null);
+      setSelectionAnchor(index);
+    },
+    [
+      cardResultIndices,
+      search.results,
+      selectedCardIds,
+      selectionAnchor,
+      toggleSelection,
+    ],
   );
 
   const searchKeyDown = useCallback(
@@ -343,388 +472,345 @@ export const QuickFindWindow = forwardRef<
     [activeIndex, openResult, search.results, selectResult],
   );
 
-  /** Re-read availability and the safe mode immediately before grading. */
-  const decideNow = useCallback(
-    async (cardId: string): Promise<QuickFindAvailability> => {
-      const [active, cramQueue, suspension, burial] = await Promise.all([
-        client.getActiveSession(),
-        client.getAdHocReviewQueue({
-          mode: "cram",
-          scope: adHocCardScope([cardId]),
-        }),
-        client.getCardSuspension(cardId).catch(() => null),
-        client.getCardBurial(cardId).catch(() => null),
-      ]);
-      const hasActiveSession = active?.session.status === "active";
-      const cramItem =
-        cramQueue.items.find((item) => item.card_id === cardId) ?? null;
-      let standardAvailable = false;
-      if (!hasActiveSession) {
-        try {
-          const standard = await client.getAdHocReviewQueue({
-            mode: "standard",
-            scope: adHocCardScope([cardId]),
-          });
-          standardAvailable = standard.items.some(
-            (item) => item.card_id === cardId,
-          );
-        } catch {
-          standardAvailable = false;
-        }
+  const handleResultClick = useCallback(
+    (
+      event: ReactMouseEvent<HTMLDivElement>,
+      index: number,
+      result: QuickResult,
+    ) => {
+      if (result.kind !== "card") {
+        selectResult(index);
+        return;
       }
-      return {
-        decision: decideQuickFindGrade({
-          cramAvailable: cramItem !== null,
-          standardAvailable,
-          hasActiveSession: Boolean(hasActiveSession),
-          cardId,
-          liveCardId:
-            targetReviewPanelId === null
-              ? null
-              : getReviewLiveCard(targetReviewPanelId),
-          targetReviewPanelId,
-        }),
-        cramItem,
-        suspended: suspension?.suspended ?? false,
-        buried: burial?.buried ?? false,
-      };
+      if (event.shiftKey) {
+        extendSelection(index);
+        selectResult(index);
+        return;
+      }
+      if (event.ctrlKey || event.metaKey) {
+        toggleSelection(result.cardId, index);
+        selectResult(index);
+        return;
+      }
+      selectResult(index);
     },
-    [client, targetReviewPanelId],
+    [extendSelection, selectResult, toggleSelection],
   );
 
-  const beginGrade = useCallback(async () => {
-    if (preview.status !== "card" || grading) {
-      return;
-    }
-    const cardId = preview.cardId;
-    setGradeOpen(true);
-    setDecision(null);
-    setGradeError(null);
-    setNotice(null);
-    setGraded(false);
-    setRevealed(false);
-    setSelectedOptionIds([]);
-    setPresentation(null);
-    setSide("front");
-    setGrading(true);
-    try {
-      const next = await decideNow(cardId);
-      setDecision(next.decision);
-      if (next.decision.mode === "blocked") {
-        setGradeError(blockedMessage(next.decision.reason, next));
-        return;
-      }
-      if (isRecognitionMultipleChoice(preview.content)) {
-        const served = await client.servePresentation({
-          card_id: cardId,
-          session_id: null,
-        });
-        setPresentation(served);
-      }
-    } catch (caught) {
-      setGradeError(
-        caught instanceof Error
-          ? caught.message
-          : "Could not prepare this grade.",
-      );
-    } finally {
-      setGrading(false);
-    }
-  }, [client, decideNow, grading, preview]);
+  const handleResultContextMenu = useCallback(
+    (
+      event: ReactMouseEvent<HTMLDivElement>,
+      index: number,
+      result: QuickResult,
+    ) => {
+      event.preventDefault();
+      setRowMenu({ x: event.clientX, y: event.clientY, index, result });
+    },
+    [],
+  );
 
-  const showAnswer = useCallback(async () => {
-    if (preview.status !== "card" || decision === null) {
-      return;
-    }
-    if (gradeOpen && presentation && presentation.answered_at === null) {
-      if (selectedOptionIds.length === 0) {
-        setGradeError("Select an answer first.");
+  const handleResultKeyDown = useCallback(
+    (
+      event: ReactKeyboardEvent<HTMLDivElement>,
+      index: number,
+      result: QuickResult,
+    ) => {
+      // A checkbox or another control inside the row owns its own keys.
+      if (event.target !== event.currentTarget) {
         return;
       }
-      setGrading(true);
-      setGradeError(null);
-      try {
-        const answered = await client.answerPresentation(
-          presentation.presentation_id,
-          { selected_option_ids: selectedOptionIds },
-        );
-        setPresentation(answered);
-        setSelectedOptionIds(answered.selected_option_ids ?? selectedOptionIds);
-        setRevealed(true);
-        setSide("back");
-      } catch (caught) {
-        setGradeError(
-          caught instanceof Error
-            ? caught.message
-            : "Could not record the answer.",
-        );
-      } finally {
-        setGrading(false);
-      }
-      return;
-    }
-    setRevealed(true);
-    setSide("back");
-  }, [
-    client,
-    decision,
-    gradeOpen,
-    preview,
-    presentation,
-    selectedOptionIds,
-  ]);
-
-  const grade = useCallback(
-    async (rating: number) => {
-      if (preview.status !== "card" || grading || graded || !revealed) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        selectResult(index);
         return;
       }
-      const cardId = preview.cardId;
-      const previewContent = preview.content;
-      const targetPanelId = targetReviewPanelId;
-      setGrading(true);
-      setGradeError(null);
-      setNotice(null);
-      try {
-        const current = await decideNow(cardId);
-        setDecision(current.decision);
-        if (current.decision.mode === "blocked") {
-          setGradeError(blockedMessage(current.decision.reason, current));
+      if (event.key === " " || event.key === "Spacebar") {
+        if (result.kind !== "card") {
           return;
         }
-        const logId = gradeLogIdRef.current ?? crypto.randomUUID();
-        gradeLogIdRef.current = logId;
-        const durationMs = Math.max(
-          0,
-          Math.round(Date.now() - previewStartedAtRef.current),
-        );
-        const presentationId =
-          presentation && presentation.answered_at !== null
-            ? presentation.presentation_id
-            : null;
-        let mode = current.decision.mode;
-        let scheduled = true;
-        let finalNotice: string | null = null;
-        if (mode === "real") {
-          try {
-            await client.submitReview(
-              {
-                session_id: null,
-                card_id: cardId,
-                rating,
-                duration_ms: durationMs,
-                review_log_id: logId,
-                ...(presentationId ? { presentation_id: presentationId } : {}),
-              },
-              "full",
-            );
-          } catch (caught) {
-            if (!isDailyLimitError(caught)) {
-              throw caught;
-            }
-            const cram = await client.gradeCram({
-              card_id: cardId,
-              rating,
-              duration_ms: durationMs,
-              review_log_id: logId,
-              ...(presentationId ? { presentation_id: presentationId } : {}),
-            });
-            mode = "cram";
-            scheduled = cram.scheduled;
-            finalNotice = "Daily limit reached — graded as Cram practice.";
-          }
-        } else {
-          const cram = await client.gradeCram({
-            card_id: cardId,
-            rating,
-            duration_ms: durationMs,
-            review_log_id: logId,
-            ...(presentationId ? { presentation_id: presentationId } : {}),
-          });
-          scheduled = cram.scheduled;
-        }
-
-        if (targetPanelId !== null && current.cramItem !== null) {
-          if (
-            trailLengthAtOpenRef.current > 0 &&
-            getReviewTrailSnapshot(targetPanelId).length === 0
-          ) {
-            finalNotice = finalNotice
-              ? `${finalNotice} Review's trail was reset.`
-              : "Review's trail was reset.";
-          }
-          appendReviewTrail(
-            targetPanelId,
-            buildQuickFindTrailEntry({
-              id: logId,
-              // Keep the exact content the reviewer previewed; the queue item
-              // supplies the scheduling fields the comparison trail needs.
-              card: {
-                ...fromStreamItem(current.cramItem),
-                content: previewContent,
-              },
-              rating,
-              presentation,
-              selectedOptionIds,
-              mode,
-            }),
-          );
-          events.emit("review.quickFindGraded", {
-            panelId: targetPanelId,
-            cardId,
-            source: mode,
-            scheduled,
-          });
-        }
-        setGraded(true);
-        gradeLogIdRef.current = null;
-        setNotice(
-          finalNotice ??
-            (mode === "cram"
-              ? scheduled
-                ? "Scheduled."
-                : "Practice only — schedule unchanged."
-              : "Review logged."),
-        );
-      } catch (caught) {
-        setGradeError(
-          caught instanceof Error
-            ? caught.message
-            : "Could not grade this card.",
-        );
-      } finally {
-        setGrading(false);
+        event.preventDefault();
+        toggleSelection(result.cardId, index);
       }
     },
-    [
-      decideNow,
-      events,
-      graded,
-      grading,
-      presentation,
-      preview,
-      revealed,
-      selectedOptionIds,
-      targetReviewPanelId,
-    ],
+    [selectResult, toggleSelection],
   );
 
-  const handleClose = useCallback(() => {
-    if (grading) {
+  const rowsByCard = useMemo(() => {
+    const rows: Record<string, BrowserRowOut> = {};
+    for (const result of search.results) {
+      if (result.kind === "card") {
+        rows[result.cardId] = result.row;
+      }
+    }
+    return rows;
+  }, [search.results]);
+
+  const runPreflight = useCallback(
+    async (request: QuickFindPreflightRequest): Promise<void> => {
+      const token = ++preflightTokenRef.current;
+      setPreflight({ status: "busy", request });
+      try {
+        const result = await buildQuickFindPreflight(client, request);
+        if (token !== preflightTokenRef.current) {
+          return;
+        }
+        setPreflight({ status: "ready", request, result });
+      } catch (caught) {
+        if (token !== preflightTokenRef.current) {
+          return;
+        }
+        setPreflight({
+          status: "error",
+          request,
+          message:
+            caught instanceof Error
+              ? caught.message
+              : "Could not check these cards.",
+        });
+      }
+    },
+    [client],
+  );
+
+  const openPreflight = useCallback(
+    (cardIds: readonly string[], mode: GuestBatchMode) => {
+      const ids = [...new Set(cardIds.filter((cardId) => cardId !== ""))];
+      if (ids.length === 0) {
+        return;
+      }
+      void runPreflight({
+        cardIds: ids,
+        mode,
+        liveCardId:
+          targetReviewPanelId === null
+            ? null
+            : getReviewLiveCard(targetReviewPanelId),
+        rows: rowsByCard,
+      });
+    },
+    [rowsByCard, runPreflight, targetReviewPanelId],
+  );
+
+  const cancelPreflight = useCallback(() => {
+    preflightTokenRef.current += 1;
+    setPreflight({ status: "closed" });
+  }, []);
+
+  const switchMode = useCallback(
+    (mode: GuestMode) => {
+      if (preflight.status === "closed") {
+        return;
+      }
+      void runPreflight({ ...preflight.request, mode });
+    },
+    [preflight, runPreflight],
+  );
+
+  const unblockSkipped = useCallback(async () => {
+    if (preflight.status !== "ready") {
       return;
     }
-    onClose();
-  }, [grading, onClose]);
-
-  const recognition =
-    preview.status === "card" &&
-    isRecognitionMultipleChoice(preview.content);
-  const gradeReady = decision?.mode === "real" || decision?.mode === "cram";
-  const showGradeOptions = gradeOpen && gradeReady && !graded;
-  const choiceSelected = selectedOptionIds;
-
-  const previewContent = useMemo(() => {
-    if (preview.status !== "card") {
-      return null;
+    const cardIds = preflight.result.skipped
+      .filter(
+        (skip) => skip.reason === "suspended" || skip.reason === "buried",
+      )
+      .map((skip) => skip.cardId);
+    if (cardIds.length === 0) {
+      return;
     }
-    return (
-      <QuickFindCard
-        content={preview.content}
-        note={preview.note}
-        side={side}
-        presentation={gradeOpen ? presentation : null}
-        selectedOptionIds={choiceSelected}
-        onSelectionChange={
-          showGradeOptions && recognition
-            ? (keys) => setSelectedOptionIds(keys)
-            : undefined
-        }
-        interactive={Boolean(showGradeOptions && recognition)}
-        disabled={grading}
-      />
+    const request = preflight.request;
+    const token = ++preflightTokenRef.current;
+    setPreflight({ status: "busy", request });
+    try {
+      await unblockQuickFindCards(client, cardIds);
+    } catch (caught) {
+      if (token !== preflightTokenRef.current) {
+        return;
+      }
+      setPreflight({
+        status: "error",
+        request,
+        message:
+          caught instanceof Error
+            ? caught.message
+            : "Could not unblock these cards.",
+      });
+      return;
+    }
+    if (token !== preflightTokenRef.current) {
+      return;
+    }
+    // Re-query after the writes; the handles now serve the unblocked cards.
+    // The search rows still say suspended/buried, so drop them for this run and
+    // let the fresh queue/probes decide.
+    const rows = request.rows
+      ? Object.fromEntries(
+          Object.entries(request.rows).filter(
+            ([cardId]) => !cardIds.includes(cardId),
+          ),
+        )
+      : null;
+    await runPreflight({ ...request, rows });
+  }, [client, preflight, runPreflight]);
+
+  const confirmReview = useCallback(() => {
+    if (preflight.status !== "ready") {
+      return;
+    }
+    const { mode, eligible } = preflight.result;
+    if (mode === null || eligible.length === 0) {
+      return;
+    }
+    const label =
+      eligible.length === 1 ? cardLabel(eligible[0]!) : `${eligible.length} cards`;
+    startGuestBatch(
+      { cardIds: eligible, mode, label },
+      targetReviewPanelId,
+      (payload) => events.emit("review.guestBatchRequested", payload),
+      () => events.emit("review.focusRequested", {}),
     );
+    // The handoff is synchronous on purpose: the Review pane takes the Quick
+    // Find clock snapshot before the close event restores it. With no target
+    // pane the shell focused Review, so closing must not put focus back on an
+    // opener behind it; a target pane keeps the normal opener restore.
+    onClose({ keepFocus: targetReviewPanelId === null });
   }, [
-    choiceSelected,
-    gradeOpen,
-    grading,
-    presentation,
-    preview,
-    recognition,
-    showGradeOptions,
-    side,
+    cardLabel,
+    events,
+    onClose,
+    preflight,
+    targetReviewPanelId,
   ]);
 
-  const gradePanel = gradeOpen && preview.status === "card" ? (
-    <div className={styles.grade} data-testid="quick-find-grade">
-      <div className={styles.gradeHeader}>
-        <span
-          className={`${styles.modeBadge} ${
-            decision?.mode === "real"
-              ? styles.modeReal
-              : decision?.mode === "cram"
-                ? styles.modeCram
-                : decision?.mode === "blocked"
-                  ? styles.modeBlocked
-                  : ""
-          }`}
-          data-testid="quick-find-mode"
-        >
-          {modeLabel(decision?.mode ?? null)}
-        </span>
-        {gradeReady && !graded ? (
-          <button
-            className={styles.primary}
-            type="button"
-            disabled={grading || revealed}
-            onClick={() => void showAnswer()}
-          >
-            Show answer
-          </button>
-        ) : null}
-      </div>
-      {decision?.mode === "cram" && !graded ? (
-        <p className={styles.hint}>
-          The first Cram grade of a card each study day changes its schedule;
-          later grades are practice only.
-        </p>
-      ) : null}
-      {gradeError ? (
-        <p className={styles.error} role="alert" data-testid="quick-find-error">
-          {gradeError}
-        </p>
-      ) : null}
-      {notice ? (
-        <p className={styles.notice} role="status" data-testid="quick-find-notice">
-          {notice}
-        </p>
-      ) : null}
-      <div className={styles.ratings} data-testid="quick-find-ratings">
-        {RATINGS.map(({ rating, label }) => (
-          <button
-            key={rating}
-            className={styles.rating}
-            type="button"
-            disabled={!revealed || grading || graded || !gradeReady}
-            onClick={() => void grade(rating)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {graded ? (
-        <button
-          className={styles.secondary}
-          type="button"
-          onClick={() => {
-            clearGrade();
-            setSide("front");
-          }}
-        >
-          Preview again
-        </button>
-      ) : null}
-    </div>
-  ) : null;
+  const reviewIds =
+    selectedCardIds.length > 0
+      ? selectedCardIds
+      : previewCardId
+        ? [previewCardId]
+        : [];
+  const reviewKey = reviewIds.join("\n");
+
+  // A ready preflight is a snapshot of the selection it was run for. Any
+  // selection or preview change invalidates it, so Confirm can never hand off
+  // a set the reviewer has already changed.
+  useEffect(() => {
+    preflightTokenRef.current += 1;
+    setPreflight((current) =>
+      current.status === "closed" ? current : { status: "closed" },
+    );
+  }, [reviewKey]);
+
+  const skippedGroups = useMemo(() => {
+    if (preflight.status !== "ready") {
+      return [];
+    }
+    const groups = new Map<GuestSkipReason, string[]>();
+    for (const skip of preflight.result.skipped) {
+      const ids = groups.get(skip.reason) ?? [];
+      ids.push(skip.cardId);
+      groups.set(skip.reason, ids);
+    }
+    return SKIP_REASON_ORDER.filter((reason) => groups.has(reason)).map(
+      (reason) => ({ reason, cardIds: groups.get(reason)! }),
+    );
+  }, [preflight]);
+
+  const modeOffers = useMemo((): GuestMode[] => {
+    if (preflight.status !== "ready" || preflight.result.mode === null) {
+      return [];
+    }
+    const reasons = new Set(
+      preflight.result.skipped.map((skip) => skip.reason),
+    );
+    const offers: GuestMode[] = [];
+    if (preflight.result.mode === "standard") {
+      // A future REVIEW/LEARNING card that was not reviewed today is labelled
+      // "not due"; Forced is the mode that would actually serve it.
+      if (reasons.has("over limit") || reasons.has("not due")) {
+        offers.push("forced");
+      }
+      if (reasons.has("reviewed today")) {
+        offers.push("cram");
+      }
+    } else if (
+      preflight.result.mode === "forced" &&
+      reasons.has("reviewed today")
+    ) {
+      offers.push("cram");
+    }
+    return offers;
+  }, [preflight]);
+
+  const canUnblock =
+    preflight.status === "ready" &&
+    preflight.result.skipped.some(
+      (skip) => skip.reason === "suspended" || skip.reason === "buried",
+    );
+
+  const rowMenuItems = useMemo((): ContextMenuItem[] => {
+    if (rowMenu === null) {
+      return [];
+    }
+    const { result, index } = rowMenu;
+    const menuCardId =
+      result.kind === "card"
+        ? result.cardId
+        : preview.status === "card" && preview.resultId === result.id
+          ? preview.cardId
+          : null;
+    const isSelected =
+      menuCardId !== null && selectedCardIds.includes(menuCardId);
+    const items: ContextMenuItem[] = [
+      {
+        label: "Preview",
+        testId: "quick-find-menu-preview",
+        onSelect: () => selectResult(index),
+      },
+    ];
+    if (menuCardId !== null) {
+      items.push(
+        {
+          label: "Review this card (auto)",
+          testId: "quick-find-menu-review-card",
+          onSelect: () => openPreflight([menuCardId], "auto"),
+        },
+        {
+          label: isSelected ? "Remove from selection" : "Add to selection",
+          testId: "quick-find-menu-toggle-selection",
+          onSelect: () => toggleSelection(menuCardId, index),
+        },
+      );
+    }
+    // The mode actions target the selection; with no selection they target the
+    // row the menu was opened on, never a different previewed card.
+    const menuSelection =
+      selectedCardIds.length > 0
+        ? selectedCardIds
+        : menuCardId !== null
+          ? [menuCardId]
+          : [];
+    for (const mode of ["standard", "forced", "cram"] as GuestMode[]) {
+      items.push({
+        label: `Review selected as ${modeName(mode)}`,
+        testId: `quick-find-menu-review-${mode}`,
+        disabled: menuSelection.length === 0,
+        onSelect: () => openPreflight(menuSelection, mode),
+      });
+    }
+    return items;
+  }, [
+    openPreflight,
+    preview,
+    rowMenu,
+    selectResult,
+    selectedCardIds,
+    toggleSelection,
+  ]);
+
+  const confirmDisabled =
+    preflight.status !== "ready" ||
+    preflight.result.mode === null ||
+    preflight.result.eligible.length === 0;
 
   return (
     <FloatingWindow
@@ -732,8 +818,11 @@ export const QuickFindWindow = forwardRef<
       ariaLabel="Quick Find"
       closeLabel="Close Quick Find"
       resizeLabel="Resize Quick Find"
-      onClose={handleClose}
+      onClose={onClose}
       container={container}
+      // The row menu owns Escape while it is open; otherwise this listener
+      // would close the whole window before the menu sees the key.
+      closeOnEscape={rowMenu === null}
       modal
       preferredWidth={960}
       preferredHeight={640}
@@ -769,12 +858,32 @@ export const QuickFindWindow = forwardRef<
             clearDisabled={keyword === "" && meaning === ""}
             clearTitle="Clear the search"
             helpSubject="quick find"
-            helpHint="Search and grade a card without leaving Review."
+            helpHint="Search and select cards to review without leaving Review."
             testId="quick-find-search"
           />
         </div>
         <div className={styles.body}>
           <div className={styles.resultsPane}>
+            <div className={styles.selectionBar}>
+              <button
+                className={styles.secondary}
+                type="button"
+                data-testid="quick-find-select-all"
+                disabled={cardResults.length === 0}
+                onClick={selectAllCardResults}
+              >
+                Select all card results
+              </button>
+              <button
+                className={styles.secondary}
+                type="button"
+                data-testid="quick-find-clear-selection"
+                disabled={selectedCardIds.length === 0}
+                onClick={clearSelection}
+              >
+                Clear selection
+              </button>
+            </div>
             {search.status === "error" ? (
               <p className={styles.error} role="alert">
                 {search.error}
@@ -782,41 +891,78 @@ export const QuickFindWindow = forwardRef<
             ) : null}
             {search.status === "idle" ? (
               <p className={styles.hint}>
-                Type to find a card. Preview it, then grade it in isolation.
+                Type to find a card. Preview it, then select cards to review.
               </p>
             ) : null}
             <ul
               className={styles.results}
               role="listbox"
               aria-label="Quick Find results"
+              aria-multiselectable="true"
               data-testid="quick-find-results"
             >
-              {search.results.map((result, index) => (
-                <li key={result.id}>
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={index === activeIndex}
-                    className={`${styles.result} ${
-                      index === activeIndex ? styles.resultActive : ""
-                    }`}
-                    data-testid="quick-find-result"
-                    onClick={() => selectResult(index)}
-                  >
-                    <span className={styles.resultPrimary}>
-                      {result.primary}
-                    </span>
-                    {result.secondary ? (
-                      <span className={styles.resultSecondary}>
-                        {result.secondary}
+              {search.results.map((result, index) => {
+                const checked =
+                  result.kind === "card" &&
+                  selectedCardIds.includes(result.cardId);
+                return (
+                  <li key={result.id}>
+                    <div
+                      role="option"
+                      aria-selected={checked}
+                      data-active={index === activeIndex ? "true" : undefined}
+                      tabIndex={index === activeIndex ? 0 : -1}
+                      className={[
+                        styles.result,
+                        index === activeIndex ? styles.resultActive : "",
+                        checked ? styles.resultSelected : "",
+                        rowMenu?.index === index ? styles.resultMenuOpen : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                      data-testid="quick-find-result"
+                      onClick={(event) =>
+                        handleResultClick(event, index, result)
+                      }
+                      onContextMenu={(event) =>
+                        handleResultContextMenu(event, index, result)
+                      }
+                      onKeyDown={(event) =>
+                        handleResultKeyDown(event, index, result)
+                      }
+                      onFocus={() => setActiveIndex(index)}
+                    >
+                      {result.kind === "card" ? (
+                        <input
+                          type="checkbox"
+                          className={styles.selectBox}
+                          data-testid="quick-find-select"
+                          aria-label={`Select ${result.primary}`}
+                          checked={checked}
+                          tabIndex={-1}
+                          onClick={(event) => event.stopPropagation()}
+                          onChange={() =>
+                            toggleSelection(result.cardId, index)
+                          }
+                        />
+                      ) : (
+                        <span className={styles.selectSpacer} aria-hidden="true" />
+                      )}
+                      <span className={styles.resultPrimary}>
+                        {result.primary}
                       </span>
-                    ) : null}
-                    <span className={styles.resultKind}>
-                      {result.kind === "card" ? "Card" : "Note"}
-                    </span>
-                  </button>
-                </li>
-              ))}
+                      {result.secondary ? (
+                        <span className={styles.resultSecondary}>
+                          {result.secondary}
+                        </span>
+                      ) : null}
+                      <span className={styles.resultKind}>
+                        {result.kind === "card" ? "Card" : "Note"}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
             {search.matched !== null &&
             search.results.length < search.matched ? (
@@ -843,13 +989,14 @@ export const QuickFindWindow = forwardRef<
                       key={card.card_id}
                       className={styles.secondary}
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        addToSelection(card.card_id);
                         void loadCard(
                           preview.resultId,
                           card.card_id,
                           preview.note,
-                        )
-                      }
+                        );
+                      }}
                     >
                       {card.template || `Card ${card.ordinal + 1}`}
                     </button>
@@ -876,24 +1023,188 @@ export const QuickFindWindow = forwardRef<
                   >
                     Back
                   </button>
-                  {!gradeOpen ? (
-                    <button
-                      className={styles.primary}
-                      type="button"
-                      data-testid="quick-find-grade-button"
-                      onClick={() => void beginGrade()}
-                    >
-                      Grade this card
-                    </button>
-                  ) : null}
                 </div>
-                <div className={styles.cardHost}>{previewContent}</div>
+                <div className={styles.cardHost}>
+                  <QuickFindCard
+                    content={preview.content}
+                    note={preview.note}
+                    side={side}
+                  />
+                </div>
               </>
             ) : null}
-            {gradePanel}
+            {preflight.status !== "closed" ? (
+              <section
+                className={styles.preflight}
+                data-testid="quick-find-preflight"
+                aria-label="Review preflight"
+              >
+                <div className={styles.preflightHeader}>
+                  <strong>Review preflight</strong>
+                  {preflight.status === "ready" ? (
+                    <span
+                      className={styles.preflightMode}
+                      data-testid="quick-find-preflight-mode"
+                    >
+                      {preflightModeLabel(preflight.result)}
+                    </span>
+                  ) : null}
+                </div>
+                {preflight.status === "busy" ? (
+                  <p
+                    className={styles.hint}
+                    data-testid="quick-find-preflight-busy"
+                  >
+                    Checking cards…
+                  </p>
+                ) : null}
+                {preflight.status === "error" ? (
+                  <p
+                    className={styles.error}
+                    role="alert"
+                    data-testid="quick-find-preflight-error"
+                  >
+                    {preflight.message}
+                  </p>
+                ) : null}
+                {preflight.status === "ready" ? (
+                  <>
+                    <p
+                      className={styles.preflightEligible}
+                      data-testid="quick-find-preflight-eligible"
+                    >
+                      {preflight.result.eligible.length} eligible
+                    </p>
+                    {preflight.result.trimmed > 0 ? (
+                      <p className={styles.notice}>
+                        Only the first {QUICK_FIND_SELECTION_CAP} selected
+                        cards were checked.
+                      </p>
+                    ) : null}
+                    {skippedGroups.length > 0 ? (
+                      <div
+                        className={styles.skipped}
+                        data-testid="quick-find-preflight-skipped"
+                      >
+                        <p className={styles.hint}>Skipped</p>
+                        <ul className={styles.reasonList}>
+                          {skippedGroups.map((group) => (
+                            <li className={styles.reasonRow} key={group.reason}>
+                              <span
+                                className={styles.reasonName}
+                                data-testid="quick-find-skip-reason"
+                                data-reason={group.reason}
+                              >
+                                {group.reason}
+                              </span>
+                              <span className={styles.reasonCards}>
+                                {group.cardIds
+                                  .map((cardId) => cardLabel(cardId))
+                                  .join(", ")}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                    <div className={styles.preflightActions}>
+                      <button
+                        className={styles.primary}
+                        type="button"
+                        data-testid="quick-find-review-eligible"
+                        disabled={confirmDisabled}
+                        onClick={confirmReview}
+                      >
+                        Review eligible only
+                      </button>
+                      {modeOffers.map((mode) => (
+                        <button
+                          key={mode}
+                          className={styles.secondary}
+                          type="button"
+                          data-testid="quick-find-use-mode"
+                          data-mode={mode}
+                          onClick={() => switchMode(mode)}
+                        >
+                          Review as {modeName(mode)}
+                        </button>
+                      ))}
+                      {canUnblock ? (
+                        <button
+                          className={styles.secondary}
+                          type="button"
+                          data-testid="quick-find-unblock"
+                          onClick={() => void unblockSkipped()}
+                        >
+                          Unbury &amp; unsuspend
+                        </button>
+                      ) : null}
+                      <button
+                        className={styles.secondary}
+                        type="button"
+                        data-testid="quick-find-cancel-preflight"
+                        onClick={cancelPreflight}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className={styles.preflightActions}>
+                    <button
+                      className={styles.secondary}
+                      type="button"
+                      data-testid="quick-find-cancel-preflight"
+                      onClick={cancelPreflight}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+              </section>
+            ) : null}
           </div>
         </div>
+        <div className={styles.footer}>
+          <span
+            className={styles.selectionCount}
+            data-testid="quick-find-selection-count"
+          >
+            {selectedCardIds.length} selected
+          </span>
+          <button
+            className={styles.primary}
+            type="button"
+            data-testid="quick-find-review"
+            disabled={reviewIds.length === 0}
+            onClick={() =>
+              openPreflight(
+                reviewIds,
+                reviewIds.length === 1 ? "auto" : "standard",
+              )
+            }
+          >
+            Review
+          </button>
+        </div>
+        {selectionNotice ? (
+          <p className={styles.notice} role="status">
+            {selectionNotice}
+          </p>
+        ) : null}
       </div>
+      {rowMenu !== null ? (
+        <ContextMenu
+          x={rowMenu.x}
+          y={rowMenu.y}
+          label="Quick Find result actions"
+          items={rowMenuItems}
+          onClose={() => setRowMenu(null)}
+          container={container}
+          testId="quick-find-row-menu"
+          layerZIndex={ROW_MENU_Z_INDEX}
+        />
+      ) : null}
     </FloatingWindow>
   );
 });

@@ -1,7 +1,9 @@
 import { expect, test } from "./fixtures/test";
 import type { APIRequestContext, Page } from "./fixtures/test";
 
-import { openActivityPanel } from "./support/activity";
+import { openActivityPanel, openOverviewFromDecksMenu } from "./support/activity";
+import { setReviewPause } from "./support/review";
+import { pressStartReview } from "./support/shortcuts";
 import {
   createCard,
   createDeck,
@@ -10,26 +12,35 @@ import {
   startSession,
 } from "./support/sessions";
 
-async function setReviewPause(page: Page, enabled: boolean): Promise<void> {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  const toggle = page
-    .getByTestId("settings-panel")
-    .getByTestId("review-next-card-toggle");
-  await expect(toggle).toBeVisible();
-  if (enabled) {
-    await toggle.check();
-    await expect(toggle).toBeChecked();
-  } else {
-    await toggle.uncheck();
-    await expect(toggle).not.toBeChecked();
-  }
-}
-
 async function openReview(page: Page): Promise<ReturnType<Page["getByTestId"]>> {
   await openActivityPanel(page, "Review", "Review");
   const review = page.getByTestId("review-panel");
   await expect(review).toBeVisible();
   return review;
+}
+
+async function openQuickFind(page: Page): Promise<ReturnType<Page["getByTestId"]>> {
+  await page.keyboard.press("Control+f");
+  const window = page.getByTestId("quick-find-window");
+  await expect(window).toBeVisible();
+  return window;
+}
+
+/** Pick a deck in the Decks sidebar and start its stream without a session. */
+async function openDeckStream(page: Page, deckName: string): Promise<void> {
+  await openOverviewFromDecksMenu(page);
+  const sidebar = page.getByTestId("contextual-sidebar");
+  const row = sidebar.locator(`[data-deck-name="${deckName}"]`);
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  await row
+    .getByRole("button", { name: deckName, exact: true })
+    .click();
+  await expect(
+    page
+      .getByTestId("overview-summary")
+      .getByRole("heading", { name: deckName }),
+  ).toBeVisible({ timeout: 15_000 });
+  await pressStartReview(page);
 }
 
 /** Read the queue order the server will serve from the active set. */
@@ -69,6 +80,27 @@ async function settleReviewFrame(page: Page): Promise<void> {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
       }),
   );
+}
+
+async function gradeLiveCard(review: ReturnType<Page["getByTestId"]>): Promise<void> {
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("button", { name: /Good/ }).click();
+}
+
+/** Which of the two cards the stream put on screen. */
+async function visibleCard(
+  review: ReturnType<Page["getByTestId"]>,
+  first: string,
+  second: string,
+): Promise<string> {
+  await expect(
+    review
+      .getByText(first, { exact: true })
+      .or(review.getByText(second, { exact: true })),
+  ).toBeVisible();
+  return (await review.getByText(first, { exact: true }).isVisible())
+    ? first
+    : second;
 }
 
 test.afterEach(async ({ request }) => {
@@ -203,6 +235,8 @@ test("a past card offers card properties and actions without touching the live c
   ).toHaveCount(0);
   await expect(review.getByTestId("review-peek")).toBeVisible();
 
+  // The peek FlagButton ignores cycle requests until its card reads finish.
+  await expect(review.getByTestId("flag-button")).toBeEnabled();
   await page.keyboard.press("f");
   const peekPalette = review.getByTestId("flag-palette");
   await expect(peekPalette).toBeVisible();
@@ -335,7 +369,7 @@ test("ArrowLeft walks older graded cards and ArrowRight returns to live", async 
   await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
 });
 
-test("a Quick Find Cram grade joins the past-card trail and returns to the live card", async ({
+test("a Quick Find Cram guest joins the past-card trail and returns to the live card", async ({
   page,
   request,
 }) => {
@@ -355,33 +389,48 @@ test("a Quick Find Cram grade joins the past-card trail and returns to the live 
   const targetId = target === first ? firstId : secondId;
 
   await page.goto("/");
+  // The pause keeps the guest batch open after its grade, so End batch joins
+  // the pending entry to the trail exactly as a normal finish would.
+  await setReviewPause(page, true);
   const review = await openReview(page);
   await expect(review.getByText(live!)).toBeVisible();
 
-  // With a set active, Quick Find grades the other card as Cram.
-  await page.keyboard.press("Control+f");
-  const window = page.getByTestId("quick-find-window");
-  await expect(window).toBeVisible();
+  // Quick Find hands the selected card to the pane as a Cram guest batch.
+  const window = await openQuickFind(page);
   await window.getByLabel("Find cards", { exact: true }).fill(target!);
   await expect(window.getByTestId("quick-find-result").first()).toBeVisible();
   await expect(window.getByTestId("quick-find-preview")).toContainText(target!);
-  await window.getByTestId("quick-find-grade-button").click();
-  await expect(window.getByTestId("quick-find-mode")).toHaveText(
-    "Cram (practice)",
-  );
-  await window.getByRole("button", { name: "Show answer" }).click();
-  await window
-    .getByTestId("quick-find-ratings")
-    .getByRole("button", { name: "Good" })
+  await window.getByLabel(`Select ${target}`).check();
+  const row = window
+    .getByTestId("quick-find-result")
+    .filter({ hasText: target! });
+  await row.click({ button: "right" });
+  await page
+    .getByTestId("quick-find-row-menu")
+    .getByRole("menuitem", { name: "Review selected as Cram" })
     .click();
-  await expect(window.getByTestId("quick-find-notice")).toBeVisible();
+  await expect(window.getByTestId("quick-find-preflight-mode")).toHaveText(
+    "Cram",
+  );
+  await expect(
+    window.getByTestId("quick-find-preflight-eligible"),
+  ).toHaveText("1 eligible");
+  await window.getByTestId("quick-find-review-eligible").click();
 
-  await page.keyboard.press("Escape");
   await expect(window).toHaveCount(0);
-  await expect(review.getByText(live!)).toBeVisible();
+  await expect(review.getByTestId("review-guest-banner")).toContainText(
+    "Cram",
+  );
+  await expect(review.getByText(target!, { exact: true })).toBeVisible();
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("button", { name: /Good/ }).click();
   await expect.poll(() => historyLength(request, targetId)).toBe(1);
 
-  // The appended grade is one step left of the live card, like any other.
+  await review.getByTestId("review-guest-end").click();
+  await expect(review.getByTestId("review-guest-banner")).toHaveCount(0);
+  await expect(review.getByText(live!)).toBeVisible();
+
+  // The guest grade is one step left of the live card, like any other.
   await settleReviewFrame(page);
   const peek = review.getByTestId("review-peek");
   await page.keyboard.press("ArrowLeft");
@@ -389,10 +438,99 @@ test("a Quick Find Cram grade joins the past-card trail and returns to the live 
   await expect(
     review.getByTestId("review-peek-card").getByText(target!),
   ).toBeVisible();
+  await expect(review.getByTestId("review-peek-mode")).toHaveText("Cram");
 
   await page.keyboard.press("ArrowRight");
   await expect(peek).toHaveCount(0);
   await expect(review.getByText(live!)).toBeVisible();
+});
+
+test("the trail survives a deck switch and layout reset, and the jump list navigates", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckA = `Trail deck A ${suffix}`;
+  const deckAId = await createDeck(request, deckA);
+  const a1 = `Trail A one ${suffix}`;
+  const a2 = `Trail A two ${suffix}`;
+  await createCard(request, deckAId, a1);
+  await createCard(request, deckAId, a2);
+  const deckB = `Trail deck B ${suffix}`;
+  const deckBId = await createDeck(request, deckB);
+  const b1 = `Trail B one ${suffix}`;
+  const b2 = `Trail B two ${suffix}`;
+  await createCard(request, deckBId, b1);
+  await createCard(request, deckBId, b2);
+
+  await page.goto("/");
+  await setReviewPause(page, false);
+  await openDeckStream(page, deckA);
+  const review = page.getByTestId("review-panel");
+  const shownA = await visibleCard(review, a1, a2);
+  await gradeLiveCard(review);
+  const remainingA = shownA === a1 ? a2 : a1;
+  await expect(review.getByText(remainingA, { exact: true })).toBeVisible();
+  await expect(review.getByTestId("review-history-open")).toContainText(
+    "1 earlier",
+  );
+
+  // A new deck scope must not reset the app-session trail.
+  await openDeckStream(page, deckB);
+  await expect(review.getByTestId("review-history-open")).toContainText(
+    "1 earlier",
+  );
+  const shownB = await visibleCard(review, b1, b2);
+  await gradeLiveCard(review);
+  const remainingB = shownB === b1 ? b2 : b1;
+  await expect(review.getByText(remainingB, { exact: true })).toBeVisible();
+  await expect(review.getByTestId("review-history-open")).toContainText(
+    "2 earlier",
+  );
+
+  // A layout reset keeps the same in-memory trail.
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Reset layout" })
+    .click();
+  await expect(page.getByTestId("welcome-panel")).toHaveCount(1);
+  await openDeckStream(page, deckB);
+  await expect(review.getByText(remainingB, { exact: true })).toBeVisible();
+  await expect(review.getByTestId("review-history-open")).toContainText(
+    "2 earlier",
+  );
+
+  // The counter opens a newest-first jump list with the register chip.
+  await review.getByTestId("review-history-open").click();
+  const trail = page.getByTestId("review-trail-menu");
+  await expect(trail).toBeVisible();
+  const rows = trail.getByTestId("review-trail-row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText(shownB);
+  await expect(rows.nth(0)).toContainText("Standard");
+  await expect(rows.nth(1)).toContainText(shownA);
+  await expect(rows.nth(1)).toContainText("Standard");
+
+  await rows.nth(0).click();
+  const peek = review.getByTestId("review-peek");
+  await expect(peek).toContainText("Past card 2 of 2");
+  await expect(
+    review.getByTestId("review-peek-card").getByText(shownB),
+  ).toBeVisible();
+
+  // Current card is the live stream card, not the peek snapshot.
+  await review.getByTestId("review-history-open").click();
+  await expect(trail).toBeVisible();
+  await trail.getByTestId("review-trail-current").click();
+  await expect(peek).toHaveCount(0);
+  await expect(review.getByText(remainingB, { exact: true })).toBeVisible();
+
+  // Clear history removes every entry and the counter itself.
+  await review.getByTestId("review-history-open").click();
+  await expect(trail).toBeVisible();
+  await trail.getByTestId("review-trail-clear").click();
+  await expect(review.getByTestId("review-history-open")).toHaveCount(0);
 });
 
 test("the review history dialog shows the card frame dates", async ({

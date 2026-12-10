@@ -75,11 +75,8 @@ import {
   startAdHocReview,
 } from "./adHocReview";
 import { getReviewCardDeck } from "./reviewCardScope";
-import {
-  clearReviewTrail,
-  resetReviewTrails,
-} from "./reviewTrailStore";
 import { clearReviewEditorReturn } from "./reviewEditorReturn";
+import { hasPendingGuestBatch } from "./guestBatch";
 import {
   QuickFindWindow,
   type QuickFindHandle,
@@ -449,36 +446,50 @@ export function Workbench({
     [services.events],
   );
 
-  const closeQuickFind = useCallback(() => {
-    const current = quickFindRef.current;
-    if (!current) {
-      return;
-    }
-    quickFindRef.current = null;
-    setQuickFindState(null);
-    if (current.targetReviewPanelId) {
-      services.events.emit("review.quickFindClosed", {
-        panelId: current.targetReviewPanelId,
-      });
-    }
-    // The opener's own document decides where focus returns, so a popout
-    // restores its card instead of the main window's.
-    const doc = current.openerDocument;
-    const opener = current.opener;
-    window.setTimeout(() => {
-      if (
-        opener?.isConnected &&
-        opener.ownerDocument === doc &&
-        opener !== doc.body
-      ) {
-        opener.focus({ preventScroll: true });
+  const closeQuickFind = useCallback(
+    (options?: { keepFocus?: boolean }) => {
+      const current = quickFindRef.current;
+      if (!current) {
         return;
       }
-      doc
-        .querySelector<HTMLElement>('[data-testid="review-panel"]')
-        ?.focus({ preventScroll: true });
-    }, 0);
-  }, [services.events]);
+      quickFindRef.current = null;
+      setQuickFindState(null);
+      if (current.targetReviewPanelId) {
+        services.events.emit("review.quickFindClosed", {
+          panelId: current.targetReviewPanelId,
+        });
+      }
+      // A confirmed handoff already focused Review and may be waiting for a
+      // Review pane to mount to start the guest batch. Restoring the old
+      // opener would steal focus from the pane that now owns the batch. The
+      // pending check covers a no-target handoff whose focus event arrived
+      // before Review was ready.
+      if (
+        options?.keepFocus ||
+        (current.targetReviewPanelId === null && hasPendingGuestBatch())
+      ) {
+        return;
+      }
+      // The opener's own document decides where focus returns, so a popout
+      // restores its card instead of the main window's.
+      const doc = current.openerDocument;
+      const opener = current.opener;
+      window.setTimeout(() => {
+        if (
+          opener?.isConnected &&
+          opener.ownerDocument === doc &&
+          opener !== doc.body
+        ) {
+          opener.focus({ preventScroll: true });
+          return;
+        }
+        doc
+          .querySelector<HTMLElement>('[data-testid="review-panel"]')
+          ?.focus({ preventScroll: true });
+      }, 0);
+    },
+    [services.events],
+  );
 
   // Remember the last Review pane so Quick Find can grade into it even after
   // another pane takes focus.
@@ -2050,7 +2061,6 @@ export function Workbench({
     editorReturnRef.current = null;
     api.clear();
     closeQuickFind();
-    resetReviewTrails();
     const next = defaultLayout();
     setPanels(next.panels);
     setActivePanel(next.activePanelId);
@@ -2143,9 +2153,8 @@ export function Workbench({
       event.api.onDidRemovePanel((panel) => {
         panelLocationsRef.current.delete(panel.id);
         // Opening the Notes editor from Review removes the Review pane for the
-        // round trip; its trail must survive until the editor closes.
+        // round trip; the app-session trail survives either way.
         if (panel.id !== editorReturnRef.current?.id) {
-          clearReviewTrail(panel.id);
           clearReviewEditorReturn(panel.id);
         }
         dismissReviewDeckOptions(panel.id);

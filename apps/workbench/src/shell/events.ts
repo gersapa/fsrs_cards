@@ -2,6 +2,7 @@ import type { AdHocReviewRequest } from "./adHocReview";
 import type { AssistantOpenRequest } from "./assistantContext";
 import type { BrowseNotesIntent } from "./browseNotesIntent";
 import type { BrowseSearchIntent } from "./browseSearchIntent";
+import type { GuestBatchMode } from "./guestReview";
 import type { QuickSearchIntent } from "./quickSearchIntent";
 import type { TransferExportIntent } from "./transferExport";
 import type { PanelType } from "./types";
@@ -103,13 +104,16 @@ export interface WorkbenchEventMap {
   "review.quickFindOpened": { panelId: string };
   // Quick Find closed; the Review pane restores its clock and timers.
   "review.quickFindClosed": { panelId: string };
-  // Quick Find graded a card in isolation and appended it to the trail.
-  "review.quickFindGraded": {
+  // Quick Find confirmed a guest batch; the target Review pane runs it over
+  // its held live queue without changing the queue, session, or clock.
+  "review.guestBatchRequested": {
     panelId: string;
-    cardId: string;
-    source: "real" | "cram";
-    scheduled: boolean;
+    cardIds: string[];
+    mode: GuestBatchMode;
+    label?: string;
   };
+  // The Review pane finished or exited a guest batch and restored the live card.
+  "review.guestBatchEnded": { panelId: string };
   // The command palette asks one Review pane to change its presentation.
   "review.presentationRequested": {
     panelId: string;

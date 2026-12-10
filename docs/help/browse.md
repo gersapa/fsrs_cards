@@ -532,7 +532,8 @@ and **Card info** use the clicked row or stay disabled. Sections:
 
 - **Review** opens a submenu with **Standard**, **Forced**, and **Cram (practice)**.
   Standard opens the selected cards in the normal due queue without creating a session.
-  Forced also includes all new cards and all learning not reviewed today, ignoring the
+  Forced also includes every new card, every learning/relearning card not reviewed today,
+  every due/overdue review card, and every review card not reviewed today, ignoring the
   daily limits. Cram includes every selected card regardless of due date; only the first
   grade of a card each study day changes its schedule, and repeats are practice only.
   Suspended and buried cards are skipped; an empty selection or scope reports that there is

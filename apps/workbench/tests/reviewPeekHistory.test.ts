@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   PEEK_HISTORY_LIMIT,
+  TRAIL_MODE_LABELS,
   buildHistoryEntry,
   canStepHistory,
   freezePeekClock,
@@ -15,6 +16,7 @@ import {
   restorePeekClock,
   stepHistoryIndex,
   togglePeekSide,
+  trailMenuRows,
   type BuildHistoryEntryInput,
   type ReviewHistoryEntry,
 } from "../src/panels/review/reviewPeekHistory";
@@ -56,6 +58,11 @@ function card(overrides: Partial<ReviewCardView> = {}): ReviewCardView {
     },
     ...overrides,
   };
+}
+
+function cardWithQuestion(question: string): ReviewCardView {
+  const base = card();
+  return card({ content: { ...base.content, question } });
 }
 
 function presentation(): PresentationOut {
@@ -237,6 +244,106 @@ describe("review history rendering helpers", () => {
         modifiers: [],
       }),
     ).toBe(false);
+  });
+});
+
+describe("review register and jump list", () => {
+  it("defaults an entry to no register and keeps a supplied mode", () => {
+    expect(entry("log-1").mode).toBeNull();
+    expect(entry("log-2", { mode: "standard" }).mode).toBe("standard");
+    expect(entry("log-3", { mode: "forced" }).mode).toBe("forced");
+    expect(entry("log-4", { mode: "cram" }).mode).toBe("cram");
+    expect(entry("log-5", { mode: null }).mode).toBeNull();
+  });
+
+  it("labels the registers", () => {
+    expect(TRAIL_MODE_LABELS).toEqual({
+      standard: "Standard",
+      forced: "Forced",
+      cram: "Cram",
+    });
+  });
+
+  it("builds newest-first rows with the original trail index", () => {
+    const rows = trailMenuRows(
+      [
+        entry("log-1", {
+          card: cardWithQuestion("Older"),
+          rating: 2,
+          mode: "standard",
+          now: Date.UTC(2026, 11, 10, 9, 5),
+        }),
+        entry("log-2", {
+          card: cardWithQuestion("Newer"),
+          rating: 4,
+          mode: "cram",
+          now: Date.UTC(2026, 11, 10, 10, 30),
+        }),
+      ],
+      { 2: "Hard", 4: "Easy" },
+    );
+
+    expect(
+      rows.map((row) => ({
+        index: row.index,
+        id: row.id,
+        label: row.label,
+        ratingLabel: row.ratingLabel,
+        mode: row.mode,
+        modeLabel: row.modeLabel,
+      })),
+    ).toEqual([
+      {
+        index: 1,
+        id: "log-2",
+        label: "Newer",
+        ratingLabel: "Easy",
+        mode: "cram",
+        modeLabel: "Cram",
+      },
+      {
+        index: 0,
+        id: "log-1",
+        label: "Older",
+        ratingLabel: "Hard",
+        mode: "standard",
+        modeLabel: "Standard",
+      },
+    ]);
+    expect(rows[0]?.time).toMatch(/\d{1,2}:\d{2}/);
+    expect(rows[0]?.rating).toBe(4);
+  });
+
+  it("leaves the mode label blank for a plain session grade", () => {
+    const rows = trailMenuRows([entry("log-1", { mode: null })], {
+      3: "Good",
+    });
+    expect(rows[0]?.modeLabel).toBeNull();
+  });
+
+  it("ellipsizes a long question and falls back for an empty one", () => {
+    const [long] = trailMenuRows(
+      [entry("log-1", { card: cardWithQuestion("x".repeat(120)) })],
+      {},
+    );
+    expect(long?.label).toHaveLength(80);
+    expect(long?.label.endsWith("…")).toBe(true);
+
+    const [linked] = trailMenuRows(
+      [
+        entry("log-2", {
+          card: cardWithQuestion("[Read me](https://example.com)"),
+        }),
+      ],
+      {},
+    );
+    expect(linked?.label).toBe("Read me");
+
+    const [blank] = trailMenuRows(
+      [entry("log-3", { card: cardWithQuestion("   ") })],
+      {},
+    );
+    expect(blank?.label).toBe("Untitled card");
   });
 });
 

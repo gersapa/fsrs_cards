@@ -33,8 +33,9 @@ Ad-hoc actions leave a running session untouched. Review shows an **Ad-hoc
 review**, **Forced review**, or **Cram** chip; **Exit** returns to the session.
 
 - **Standard** uses today's due queue and the normal daily limits.
-- **Forced** also includes all new cards and all learning not reviewed today,
-  and bypasses the review and new limits.
+- **Forced** also includes all new cards, all learning/relearning not reviewed today, all
+  due/overdue review cards, and all review cards not reviewed today, and bypasses the review
+  and new limits.
 - **Cram** includes every card in scope, even one already reviewed today. Only
   the first Cram grade of a card each study day updates the schedule; later
   grades show **Practice only — schedule unchanged** and cannot be undone.
@@ -161,7 +162,7 @@ first. The Overview remembers the scope it replaced, so **Back** returns to it.
 ## Comparing earlier cards
 
 The `‹` and `›` buttons in the card footer, beside the timer, or the **Left** and
-**Right** arrow keys, step through cards you have already graded in this review run.
+**Right** arrow keys, step through cards you have already graded during this app run.
 **Left** opens the most recent answered card and moves older; **Right** moves newer
 and returns to the card you are currently reviewing. The oldest card stops there. The
 trail appears once at least one card has been graded.
@@ -184,36 +185,55 @@ immediately, and a note type or deck change returns you to the current card
 because the queue reloads.
 
 Time spent comparing is not counted in the current card's answer time, and the
-question and answer auto-advance timers wait until you return. The trail covers only
-this run, holds the newest 50 cards, and clears when the review scope, ad-hoc mode,
-cram round, or session changes. Undoing a grade removes that card from the trail.
+question and answer auto-advance timers wait until you return.
+
+The trail lasts for the whole app run. The footer counter is a button that opens a
+**jump list**: newest first, each row shows the card label, the rating, a mode chip, and the
+time, with **Current card** returning to the live card and **Clear history** emptying the
+trail. The trail holds the newest 100 cards and does not clear when you change the review
+scope or deck, start or end an ad-hoc review, do **Cram again**, start or pause a session,
+close a Review pane, or reset the layout. It clears when you reload the app, switch profile
+(which reloads the app), or choose **Clear history**. The mode chip names how the card was
+graded: **standard** for the ordinary stream and ad-hoc Standard, **forced** for ad-hoc
+Forced, **cram** for Cram practice, and no chip for a session grade. A card reviewed through
+a guest batch shows the mode the batch used. Undoing a grade removes that card from the trail.
 Opening the Notes editor from Review and closing it returns to the same card with the
 trail intact. If the card was already graded, its **Next card** pause returns too, so the
 queue moves only when you press Next card.
 
 ## Quick Find
 
-**Ctrl/Cmd+F** opens Quick Find over any pane (ADR 0248). Search by keyword or meaning,
-preview a card on the right with **Front** / **Back**, and choose **Grade this card** to
-rate it without leaving the repetition. The current card's timer and auto-advance pause
-while the window is open, and closing it returns you to the same card with the search time
-removed from the timer.
+**Ctrl/Cmd+F** opens Quick Find over any pane (ADR 0248, ADR 0252). Search by keyword or
+meaning and preview a card on the right with **Front** / **Back**. Quick Find selects cards;
+it does not grade them. Select one or many results with the checkbox, Ctrl/Cmd-click,
+Shift-click, **Space**, **Select all card results**, or the row context menu, then review
+the selection in the Review pane.
 
-A grade is a real sessionless review when no set is active and the card is due in Standard;
-otherwise it is Cram practice, where the first grade of a card each study day changes the
-schedule and later grades do not. The badge above the ratings says which applies. If the
-daily limit refuses a real review, Quick Find records the grade as Cram instead and says
-so. Recognition multiple-choice cards pick their shuffled answer through the normal served
-presentation; typed-answer entry is not part of Quick Find yet.
+Before anything is handed over, a preflight loads the chosen mode's queue and shows how many
+selected cards can be reviewed and how many are skipped, with the reason (not due, over the
+daily limit, reviewed today, suspended, buried, the live card, or missing). A single card
+uses the first mode that can serve it — **Standard**, then **Forced**, then **Cram**; a batch
+asks you to choose the mode. When Standard would skip cards you may switch to **Forced**,
+and when Forced would skip cards reviewed today you may switch to **Cram**; **Review
+eligible only** leaves the skipped cards out, and suspended or buried cards can be included
+with **Unsuspend/Unbury & include**. **Cancel** closes the window. There is no silent mode
+switch: the mode you confirm is the mode recorded.
 
-Preview is independent of scheduling state: a suspended or buried card can still be
-searched and read, and only disappears from search when it no longer exists. The card
-already on screen in Review cannot be graded from Quick Find, and neither can a suspended
-or buried card, a card with no review-ready item, or a session with no open Review pane;
-the window names the case that applies. A graded card joins this run's past-card trail, so
-**Left** can revisit it. Browse keeps Ctrl+F for its own search box, and an open dialog
-keeps the chord too. If Review's trail resets while Quick Find is open, the next grade
-starts a new trail and a small notice says so.
+The batch opens in the Review pane as a guest review over the card you were on. The pane
+keeps your live card, queue, stream, and clock frozen, grades each searched card as a
+sessionless review, runs them in the queue's server order, takes at most 100 cards, and
+returns you to the exact same card, timer, queue, and scroll. **End batch** ends the batch
+early. A card that becomes blocked during the batch (for example an auto-buried sibling) is
+skipped and listed at the end; the batch continues unless nothing is left. If the daily
+limit refuses a real grade mid-batch, Review offers **Continue remaining as Forced** or
+**Stop**, and it records Forced for the remaining cards. **Undo grade** removes a guest log
+and its trail entry; while the batch is open the card returns to its batch position, and
+after the batch closes it does not.
+
+If no Review pane is open, the selection is held and Review opens to take it. The card
+already on screen is always skipped, and a deleted card is missing. Preview never writes,
+so a suspended or buried card remains readable until you include it. Browse keeps Ctrl+F
+for its own search box, and an open dialog keeps the chord too.
 
 ## Review history
 

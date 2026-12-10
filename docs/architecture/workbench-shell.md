@@ -141,10 +141,13 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - `review.quickFindOpened` — the shell opened Quick Find over a Review pane
   (`{ panelId }`); that pane freezes its card clock and auto-advance.
 - `review.quickFindClosed` — Quick Find closed (`{ panelId }`); the pane restores its
-  clock and timers without moving the card or the peek index.
-- `review.quickFindGraded` — Quick Find graded and appended a card
-  (`{ panelId, cardId, source, scheduled }`); a sessionless Review queue drops the card
-  when the grade scheduled it.
+  clock and timers without moving the card or the peek index, unless a guest batch is
+  starting or active.
+- `review.guestBatchRequested` — Quick Find confirmed a selection and asked one Review
+  pane to run a guest batch (`{ panelId, cardIds, mode, label? }`). It carries IDs and mode
+  only; the pane loads the mode's server queue itself.
+- `review.guestBatchEnded` — a guest batch finished or was exited (`{ panelId }`); the
+  pane has cleared the guest layer and restored its live card, clock, queue, and scroll.
 - `review.presentationRequested` — a command-palette command asks one Review pane to switch
   to Focus, Theater, or normal (`{ panelId, mode }`). The mode is session-only UI state,
   remembered per Review pane so it survives a child pane replacing it (ADR 0239); it is
@@ -256,17 +259,19 @@ payloads carry IDs; panels fetch through their services.
   (stacked), detaches the active group into its own popout window (`public/popout.html`)
   for a second monitor, or closes the active pane. Starting a session focuses Review.
 - Quick Find: Ctrl/Cmd+F opens a modal floating window from any pane and focuses it when
-  already open (ADR 0248). It searches with the Quick Search path, previews any existing
-  card read-only through the card-content endpoint, and can grade it as a sessionless real
-  review or Cram. Suspended and buried cards stay previewable; their grade is blocked. It
-  is ignored inside a
+  already open (ADR 0248, ADR 0252). It searches with the Quick Search path and previews any
+  existing card read-only through the card-content endpoint. It is a selector and handoff
+  surface, not a grader: the reviewer selects one or many cards, confirms a mode in the
+  preflight, and `review.guestBatchRequested` hands the IDs and mode to the target Review
+  pane, which runs the guest batch. A single card resolves Standard → Forced → Cram; a
+  batch picks a mode explicitly. Suspended and buried cards stay previewable and can be
+  included through Unsuspend/Unbury. It is ignored inside a
   modal dialog and in Browse, which keeps Ctrl+F for its search box, and it is installed in
   each popout window. The window is portaled into the active pane's owning document; the
   opener element is restored on close, falling back to that document's Review pane. The
-  overlay is shell-owned (`shell/quickFind/`) and never imports a panel. A graded card is
-  appended to the target Review pane's trail through `shell/reviewTrailStore.ts`;
-  `review.quickFindOpened`/`Closed` freeze and restore the card clock, and
-  `review.quickFindGraded` removes a scheduled card from a sessionless queue.
+  overlay is shell-owned (`shell/quickFind/`) and never imports a panel.
+  `review.quickFindOpened`/`Closed` freeze and restore the card clock; a guest batch keeps
+  the clock frozen until `review.guestBatchEnded`.
 - Decks activity: the sidebar is a Study Mode header, a ChatGPT-style action list, and
   four sections in a vertical resizable accordion. The header shows the active mode
   (`SRS optimized`) with the deck `⋯` menu

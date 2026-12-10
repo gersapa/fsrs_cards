@@ -187,41 +187,59 @@ date: "2026-12-07"
   the next card rather than re-opening a card that was already rated. A card action that
   removes the card, or a note action on its note, ends the pause and advances. The last
   card of a set pauses too; its **Next card** falls back to the completion screen.
-- **Review history peek (ADR 0230, ADR 0231):** the card footer's `‹`/`›` buttons
-  and ArrowLeft/ArrowRight step through cards graded in this run. A past card replaces the
-  surface read-only: it opens on its back, shows the rating it received, and has its own
-  **Front / Back** toggle (Space or Enter flips it while no button or field owns the key).
-  The active side is a solid accent segment beside a **Side** label, so the comparison
-  surface cannot be mistaken for an ordinary unselected control. The footer carries the
-  trail on the left and the timer on the right; the trail is hidden until the first card
-  is graded.
+- **Review history peek (ADR 0230, ADR 0231, ADR 0252):** the card footer's `‹`/`›`
+  buttons and ArrowLeft/ArrowRight step through cards graded in this app run. A past card
+  replaces the surface read-only: it opens on its back, shows the rating it received and a
+  small mode chip, and has its own **Front / Back** toggle (Space or Enter flips it while no
+  button or field owns the key). The active side is a solid accent segment beside a
+  **Side** label, so the comparison surface cannot be mistaken for an ordinary unselected
+  control. The footer carries the trail on the left and the timer on the right; the trail
+  is hidden until the first card is graded.
   Ratings, Show answer, card tools, the Stats pane and its header button, and session
   controls are absent or disabled, and the assistant's current-card subject is cleared, so
-  no surface describes the past card as live. The trail captures a snapshot when a graded
-  card is left — **Next card**, Escape from the pause, or an immediate advance — keeps the
-  newest 50 entries, is per panel and per run, and resets on scope, ad-hoc, cram, or session
-  changes; **Undo grade** removes the restored card. ArrowRight returns from the newest
-  past card to the live card; the oldest entry clamps. Escape leaves a past card before
-  answer → question → Overview and before leaving Focus or Theater. Peek time is excluded
-  from `duration_ms` (the live clock freezes and shifts back), and question and answer
-  auto-advance timers are suspended until return. Arrows are ignored in typing and media
-  surfaces, dialogs, menus, IME composition, and when an arrow is configured as a rating
-  key on the live answer side. Nothing is written: review logs remain append-only and no
-  scheduling state changes.
-- **Quick Find (ADR 0248):** Ctrl/Cmd+F opens a shell-owned modal window over the active
-  pane. It searches with the Quick Search path and previews a card through the read-only
-  card-content endpoint, so suspended and buried cards remain readable; only a deleted card
-  is missing. Grading is a sessionless real review when no set is active and Standard
-  serves the card, otherwise Cram. The card currently on screen, a suspended or buried
-  card, a card with no review-ready item, and a missing Review target are blocked with a
-  specific message. The shell hangs the grade on the
-  target Review pane's trail, so it appears as a past card without reloading the queue; a
-  scheduled grade also leaves a sessionless local queue. Opening freezes the live card's
-  clock, suspends question/answer auto-advance, and routes rating/reveal/history/card-tool
-  keys away from Review; closing restores the clock with the overlay interval removed and
-  restarts the full auto-advance interval, leaving the card, peek index, queue, and scroll
-  untouched. The overlay opens in its pane's owning document, so a detached Review keeps
-  its own focus and window.
+  no surface describes the past card as live. The trail is one app-session in-memory list
+  shared by every Review pane and Quick Find: it captures a snapshot when a graded card is
+  left — **Next card**, Escape from the pause, or an immediate advance — keeps the newest
+  100 entries, and does not reset on scope or deck changes, ad-hoc review, session
+  start/pause/end, Cram again, pane removal, or layout reset. It clears on reload, a
+  profile switch (which reloads the workbench), and the manual **Clear history** action;
+  **Undo grade** removes the restored card. The footer counter is a button opening a jump list: newest-first rows show
+  the card label, rating, mode chip, and time, with **Current card** returning to the live
+  card and **Clear history** emptying the trail. The mode register is trail-only: a session
+  grade is `null`, the stream is `standard`, ad-hoc Standard/Forced is that mode, ad-hoc
+  Cram is `cram`, and a guest batch records its resolved mode. ArrowRight returns from the
+  newest past card to the live card; the oldest entry clamps. Escape leaves a past card
+  before answer → question → Overview and before leaving Focus or Theater. Peek time is
+  excluded from `duration_ms` (the live clock freezes and shifts back), and question and
+  answer auto-advance timers are suspended until return. Arrows are ignored in typing and
+  media surfaces, dialogs, menus, IME composition, and when an arrow is configured as a
+  rating key on the live answer side. Nothing is written: review logs remain append-only and
+  no scheduling state changes.
+- **Quick Find (ADR 0248, ADR 0252):** Ctrl/Cmd+F opens a shell-owned modal window over the
+  active pane. It searches with the Quick Search path and previews a card through the
+  read-only card-content endpoint, so suspended and buried cards remain readable; only a
+  deleted card is missing. It is now a search-and-select surface, not a grader: the reviewer
+  selects one or many cards (checkbox/Ctrl/Shift-click, Space, Select all card results, Clear
+  selection) or uses the row context menu, then reviews the selection in the target Review
+  pane. A single card resolves Standard → Forced → Cram automatically; a batch requires the
+  reviewer to pick a mode. Before closing, a preflight loads the chosen mode's queue and
+  shows eligible versus skipped counts with reasons (not due, over limit, reviewed today,
+  suspended, buried, live card, missing), offers the next mode (Standard → Forced, Forced →
+  Cram), **Review eligible only**, **Unsuspend/Unbury & include**, and Cancel; there is no
+  silent fallback. The selected card IDs and mode are handed to the Review pane through
+  `review.guestBatchRequested`, and the batch emits `review.guestBatchEnded` when it closes;
+  the former `review.quickFindGraded` event is gone. If no Review pane is open, the request
+  is held and Review is focused. The pane runs a guest layer over the held live queue:
+  sessionless grades, the live state/queue/stream and clock frozen, server queue order, a
+  100-card cap, and an exact return to the held card, clock, queue, and scroll. Blocked
+  cards are skipped and summarized; a mid-batch daily-limit refusal pauses with Continue
+  remaining as Forced or Stop. Opening freezes the live card's clock, suspends
+  question/answer auto-advance, and routes rating/reveal/history/card-tool keys away from
+  Review; closing without a batch restores the clock with the overlay interval removed and
+  restarts the full auto-advance interval, while a guest batch keeps the clock frozen until
+  it ends and then restores it, leaving the card, peek index, queue, and scroll untouched.
+  The overlay opens in its pane's owning document, so a detached Review keeps its own focus
+  and window.
 - **Review history dialog:** Alt+H, or **Review history** in the card actions menu, opens
   one shell-level read-only dialog for the focused card in Review (including a peeked past
   card), Browse, Quick Search, and the note editor. The request travels on the

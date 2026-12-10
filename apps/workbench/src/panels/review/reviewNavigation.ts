@@ -8,7 +8,12 @@
  * first.
  */
 
-export type ReviewEscapeAction = "none" | "cancel" | "exit-peek" | "overview";
+export type ReviewEscapeAction =
+  | "none"
+  | "cancel"
+  | "exit-peek"
+  | "exit-guest"
+  | "overview";
 
 export interface EscapeContext {
   /** A menu, dialog, or floating window is open and owns Escape. */
@@ -17,14 +22,17 @@ export interface EscapeContext {
   paused: boolean;
   /** The answer side is showing. */
   revealed: boolean;
+  /** A guest review batch is running over the held live card. */
+  guest?: boolean;
   /** An earlier graded card is on screen; Escape returns to the live card. */
   peeking?: boolean;
 }
 
 /**
  * What Escape does in the current view. A past card goes back to the current
- * card first; the answer side cancels the repetition and returns to the
- * question side; the question side and the graded pause leave for the Overview.
+ * card first; then a guest batch finishes; the answer side cancels the
+ * repetition and returns to the question side; the question side and the
+ * graded pause leave for the Overview.
  */
 export function escapeActionFor(
   context: EscapeContext,
@@ -34,6 +42,9 @@ export function escapeActionFor(
   }
   if (context.peeking) {
     return "exit-peek";
+  }
+  if (context.guest) {
+    return "exit-guest";
   }
   if (context.paused) {
     return "overview";

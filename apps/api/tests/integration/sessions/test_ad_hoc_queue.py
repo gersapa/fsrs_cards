@@ -64,6 +64,7 @@ def _as_review(
     *,
     front: str,
     due: datetime,
+    last_review: datetime = NOW - timedelta(days=10),
 ) -> UUID:
     note = _basic(content, user, front=front)
     card_id = note.cards[0].card.id
@@ -76,7 +77,7 @@ def _as_review(
         stability=10.0,
         difficulty=5.0,
         due=due,
-        last_review=NOW - timedelta(days=10),
+        last_review=last_review,
         updated_at=NOW,
         reps=5,
     )
@@ -120,11 +121,37 @@ def test_modes_compose_the_expected_sets(
     user: object,
     sessions: SessionService,
 ) -> None:
+    calendar = content.get_settings(user).calendar  # type: ignore[arg-type]
+    today_start = calendar.day_start(calendar.study_day(NOW))
     review_due = _as_review(
         context, content, user, front="review due", due=NOW - timedelta(days=1)
     )
     review_future = _as_review(
         context, content, user, front="review future", due=NOW + timedelta(days=10)
+    )
+    review_future_today = _as_review(
+        context,
+        content,
+        user,
+        front="review future today",
+        due=NOW + timedelta(days=1),
+        last_review=NOW,
+    )
+    review_due_today = _as_review(
+        context,
+        content,
+        user,
+        front="review due today",
+        due=NOW - timedelta(days=1),
+        last_review=NOW,
+    )
+    review_future_prev_day = _as_review(
+        context,
+        content,
+        user,
+        front="review future previous day",
+        due=NOW + timedelta(days=1),
+        last_review=today_start - timedelta(seconds=1),
     )
     learning_due = _as_learning(
         context,
@@ -163,9 +190,17 @@ def test_modes_compose_the_expected_sets(
     )
     cram, _ = sessions.stream_candidates(user, scope, settings, now=NOW, mode="cram")
 
-    assert _ids(standard) == {review_due, learning_due, new_card}
+    assert _ids(standard) == {
+        review_due,
+        review_due_today,
+        learning_due,
+        new_card,
+    }
     assert _ids(forced) == {
         review_due,
+        review_future,
+        review_due_today,
+        review_future_prev_day,
         learning_due,
         learning_future_old,
         new_card,
@@ -173,6 +208,9 @@ def test_modes_compose_the_expected_sets(
     assert _ids(cram) == {
         review_due,
         review_future,
+        review_future_today,
+        review_due_today,
+        review_future_prev_day,
         learning_due,
         learning_future_today,
         learning_future_old,
@@ -230,6 +268,38 @@ def test_forced_lifts_the_review_limit(
 
     assert len(standard) == 1
     assert len(forced) == 3
+
+
+def test_forced_lifts_the_review_limit_for_future_reviews(
+    context: AppContext,
+    content: ContentService,
+    user: object,
+    sessions: SessionService,
+) -> None:
+    future_ids = {
+        _as_review(
+            context,
+            content,
+            user,
+            front=f"future review {index}",
+            due=NOW + timedelta(days=10),
+        )
+        for index in range(3)
+    }
+
+    scope = SessionScope()
+    settings = SessionSettings(review_limit=1)
+    standard, _ = sessions.stream_candidates(
+        user, scope, settings, now=NOW, mode="standard"
+    )
+    forced, _ = sessions.stream_candidates(
+        user, scope, settings, now=NOW, mode="forced"
+    )
+    cram, _ = sessions.stream_candidates(user, scope, settings, now=NOW, mode="cram")
+
+    assert _ids(standard) == set()
+    assert _ids(forced) == future_ids
+    assert _ids(cram) == future_ids
 
 
 def test_cram_excludes_suspended_buried_and_deleted(

@@ -26,6 +26,8 @@ from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.reviews.models import SubmitReviewCommand
 from fsrs_cards_api.modules.reviews.presentation_service import PresentationService
 from fsrs_cards_api.modules.reviews.service import ReviewSubmissionService
+from fsrs_cards_api.modules.sessions.models import SessionScope, SessionSettings
+from fsrs_cards_api.modules.sessions.service import SessionService
 
 NOW = datetime.now(UTC)
 
@@ -215,6 +217,43 @@ def test_sessionless_review_enforces_the_daily_limit(
     # Forced review: the same card is accepted with the claim bypass.
     forced = _submit(reviews, user, second_id, bypass_limits=True)
     assert forced.state is None
+
+
+def test_forced_future_review_submit_and_undo_restores_the_n_state(
+    context: AppContext,
+    content: ContentService,
+    user: object,
+    sessions: SessionService,
+    reviews: ReviewSubmissionService,
+) -> None:
+    card_id = _as_review(
+        context,
+        content,
+        user,
+        front="forced future",
+        due=NOW + timedelta(days=10),
+    )
+    scope = SessionScope()
+    settings = SessionSettings()
+
+    def forced_ids() -> set[UUID]:
+        candidates, _ = sessions.stream_candidates(
+            user, scope, settings, now=NOW, mode="forced"
+        )
+        return {candidate.card.id for candidate in candidates}
+
+    # Not due, but not reviewed today, so Forced serves it.
+    assert forced_ids() == {card_id}
+
+    submission = _submit(reviews, user, card_id, bypass_limits=True)
+
+    assert submission.state is None
+    assert forced_ids() == set()
+
+    reviews.undo(user, submission.result.log.id)  # type: ignore[arg-type]
+
+    # Undo restores the card without today's log, so Forced serves it again.
+    assert forced_ids() == {card_id}
 
 
 def test_sessionless_presentation_links_to_the_review(

@@ -47,6 +47,25 @@ describe("review navigation", () => {
     );
   });
 
+  it("finishes a guest batch after a past card and before the pause", () => {
+    expect(escapeActionFor({ ...card, guest: true })).toBe("exit-guest");
+    expect(
+      escapeActionFor({
+        ...card,
+        guest: true,
+        peeking: true,
+        revealed: true,
+        paused: true,
+      }),
+    ).toBe("exit-peek");
+    expect(
+      escapeActionFor({ ...card, guest: true, revealed: true, paused: true }),
+    ).toBe("exit-guest");
+    expect(escapeActionFor({ ...card, guest: true, overlayOpen: true })).toBe(
+      "none",
+    );
+  });
+
   it("exits a presentation mode before leaving for the Overview", () => {
     expect(presentationEscapeActionFor(card)).toBe("exit-presentation");
     expect(presentationEscapeActionFor({ ...card, paused: true })).toBe(
@@ -57,6 +76,9 @@ describe("review navigation", () => {
     );
     expect(presentationEscapeActionFor({ ...card, peeking: true })).toBe(
       "exit-peek",
+    );
+    expect(presentationEscapeActionFor({ ...card, guest: true })).toBe(
+      "exit-guest",
     );
     expect(presentationEscapeActionFor({ ...card, overlayOpen: true })).toBe(
       "none",

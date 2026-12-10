@@ -52,6 +52,7 @@ MENU_TOPICS: dict[str, str] = {
     "panels/browse/BrowseMenuBar.tsx": "browse",
     "panels/browse/BrowseColumnMenu.tsx": "browse",
     "panels/review/CardActionsMenu.tsx": "review",
+    "panels/review/ReviewHistoryControls.tsx": "review",
     "panels/review/ReviewPanel.tsx": "review",
     "shell/ContextualSidebar.tsx": "decks",
     "shell/deckTree/DeckTreeProvider.tsx": "decks",
@@ -88,6 +89,7 @@ MENU_COVERED_BY: dict[str, str] = {
     "noteTypes/FieldsEditor.tsx": "panels/noteTypes/NoteTypesPanel.tsx",
     "noteTypes/TemplatesEditor.tsx": "panels/noteTypes/NoteTypesPanel.tsx",
     "noteEditor/CardActionsMenu.tsx": "noteEditor/NoteEditor.tsx",
+    "panels/review/ReviewHistoryControls.tsx": "panels/review/ReviewPanel.tsx",
     "shell/FlagButton.tsx": "panels/review/ReviewPanel.tsx",
 }
 

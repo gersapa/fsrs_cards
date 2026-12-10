@@ -985,7 +985,8 @@ class SessionService:
         inputs: _PlanInputs,
         calendar: StudyCalendar,
     ) -> list[QueueCandidate]:
-        """All due/overdue reviews, all new, and every learning card not
+        """All due/overdue reviews plus every review not reviewed today (even
+        with a future due), all new, and every learning/relearning card not
         reviewed today, with no daily limits."""
         if not inputs.card_ids:
             return []
@@ -1006,7 +1007,11 @@ class SessionService:
                 ):
                     picked.append((card, "learning"))
             elif card.state is State.REVIEW:
-                if card.due <= review_due_before:
+                if (
+                    card.due <= review_due_before
+                    or card.last_review is None
+                    or calendar.study_day(card.last_review) != day
+                ):
                     picked.append((card, "review"))
             elif card.state is State.NEW and scope.include_new:
                 picked.append((card, "new"))

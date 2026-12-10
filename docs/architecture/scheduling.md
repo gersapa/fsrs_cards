@@ -180,8 +180,8 @@ read-only `POST /v1/review/queue` with the Start Session scope plus
 - **Standard** is the due stream: learning/relearning due now, review cards due for the
   study day, and new cards within the daily/per-deck limits.
 - **Forced** adds every learning/relearning card not reviewed today (even with a future
-  step), every due/overdue review card, and every new card; it bypasses the review and new
-  limits. It does not add review cards that are not due yet.
+  step), every due/overdue review card, every review card not reviewed today (even with a
+  future due), and every new card; it bypasses the review and new limits (ADR 0252).
 - **Cram** includes every active card in scope — new, learning, and review — regardless of
   due date or today's reviews, with no limits.
 

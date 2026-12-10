@@ -3,6 +3,7 @@ import {
   type CardRetentionOut,
   type CardStatsOut,
   type DeckOut,
+  FsrsCardsApiError,
   type ImportanceLabelOut,
   NoteOut,
   type NoteTypeOut,
@@ -95,6 +96,7 @@ import {
   type ReviewCardSubject,
 } from "../../shell/reviewCardScope";
 import {
+  adHocCardScope,
   clearPendingAdHocReview,
   reviewQueueBody,
   shouldReturnToSession,
@@ -103,6 +105,21 @@ import {
   takePendingAdHocReview,
   type AdHocReviewRequest,
 } from "../../shell/adHocReview";
+import { takePendingGuestBatch } from "../../shell/guestBatch";
+import {
+  guestAdvance,
+  guestCurrentItem,
+  guestDisplayKey,
+  guestHistorySource,
+  guestItems,
+  guestReinsert,
+  isDailyLimitError,
+  resolveSingleCardMode,
+  startGuestBatchState,
+  type GuestBatchRequest,
+  type GuestBatchState,
+  type GuestMode,
+} from "../../shell/guestReview";
 import { setReviewLive } from "../../shell/reviewSurface";
 import type { PanelProps } from "../../shell/types";
 import { FlagButton, type FlagButtonHandle } from "../../shell/FlagButton";
@@ -140,8 +157,11 @@ import {
   type PeekHistorySource,
   type PeekSide,
   type ReviewHistoryEntry,
+  type ReviewRegisterMode,
+  TRAIL_MODE_LABELS,
 } from "./reviewPeekHistory";
 import {
+  clearReviewTrail,
   getReviewTrailSnapshot,
   readReviewTrail,
   subscribeReviewTrail,
@@ -343,6 +363,28 @@ function ReviewTimer({
     return () => window.clearInterval(handle);
   }, [frozenMs, shownAt]);
   return <>Time: {(elapsed / 1000).toFixed(1)}s</>;
+}
+
+/**
+ * The live card surface at the moment a guest batch starts. It is restored
+ * exactly when the batch finishes, so the held queue, timer, and scroll are
+ * never disturbed by the guest cards.
+ */
+interface GuestSurfaceSnapshot {
+  displayKey: string | null;
+  cardId: string | null;
+  returnedCard: { item: ReviewCardView; displayKey: string } | null;
+  revealed: boolean;
+  selectedOptionIds: string[];
+  typedInput: string;
+  typedInputs: Record<string, string>;
+  presentation: PresentationOut | null;
+  servedPresentation: {
+    key: string | null;
+    promise: Promise<PresentationOut>;
+  } | null;
+  scrollTop: number;
+  stopTimerOnAnswer: boolean;
 }
 
 export function ReviewPanel({ instance, active }: PanelProps) {
@@ -752,7 +794,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // The trail lives outside the pane so the Notes editor round trip, which
   // remounts this pane, does not clear it.
   const [historyTrail, setHistoryTrail] = useState<ReviewHistoryEntry[]>(() =>
-    readReviewTrail(instance.id),
+    readReviewTrail(),
   );
   const historyTrailRef = useRef<ReviewHistoryEntry[]>(historyTrail);
   const [peekIndex, setPeekIndex] = useState<number | null>(null);
@@ -773,6 +815,29 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     peeking && peekIndex !== null ? historyTrail[peekIndex] ?? null : null;
   const peekCardId = peekEntry?.card.cardId ?? null;
   const peekNoteId = peekEntry?.card.content.note_id ?? null;
+
+  // A guest batch is a sessionless layer over the held live card. It never
+  // mutates `state`, `stream`, `adHocRef`, `completedSession`, or the live
+  // queue; the snapshot below restores the surface, clock, and scroll on exit.
+  const [guest, setGuest] = useState<GuestBatchState | null>(null);
+  const guestRef = useRef<GuestBatchState | null>(guest);
+  const [guestStarting, setGuestStarting] = useState(false);
+  const guestStartingRef = useRef(false);
+  const guestEpochRef = useRef(0);
+  // One `review.guestBatchEnded` per start attempt, even when a start is
+  // aborted while an Escape or End action already closed it.
+  const guestSettledRef = useRef(true);
+  const guestSurfaceRef = useRef<GuestSurfaceSnapshot | null>(null);
+  const guestClockRef = useRef<PeekClockSnapshot | null>(null);
+  const guestSkippedRef = useRef(0);
+  const guestRestoreScrollRef = useRef<number | null>(null);
+  const noteIdsGradedRef = useRef<Set<string>>(new Set());
+  const [guestLimitPrompt, setGuestLimitPrompt] = useState<number | null>(null);
+  const [guestNotice, setGuestNotice] = useState<string | null>(null);
+  // Grades in the current live run. The shared trail is app-session wide, so
+  // the end screen and "completed" state cannot read its length.
+  const [reviewedInRun, setReviewedInRun] = useState(0);
+  const guestItem = guest ? guestCurrentItem(guest) : null;
 
   // The trail keeps only the rendered snapshot, so the controls on a past card
   // load its stored flag, suspension, burial, importance, retention, and note.
@@ -819,19 +884,21 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   function commitTrail(next: ReviewHistoryEntry[]) {
     historyTrailRef.current = next;
-    writeReviewTrail(instance.id, next);
+    writeReviewTrail(next);
     setHistoryTrail(next);
   }
 
-  // Quick Find appends from the shell. Keeping the pane subscribed means the
-  // new entry is visible to the history arrows without remounting or reloading.
+  // The trail is one app-session store shared by every Review pane and Quick
+  // Find. Keeping the pane subscribed means another writer's entry or a Clear
+  // history is visible to the arrows without remounting or reloading.
   useEffect(() => {
-    return subscribeReviewTrail(instance.id, () => {
-      const next = [...getReviewTrailSnapshot(instance.id)];
+    return subscribeReviewTrail(() => {
+      const next = [...getReviewTrailSnapshot()];
       historyTrailRef.current = next;
       setHistoryTrail(next);
     });
-  }, [instance.id]);
+  }, []);
+
 
   function commitPeekIndex(next: number | null) {
     peekIndexRef.current = next;
@@ -894,6 +961,19 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const exitPeekRef = useRef(exitPeek);
   exitPeekRef.current = exitPeek;
 
+  // If the shared trail shrinks or clears while a past card is on screen (the
+  // jump list's Clear history, or another pane), return to the live card.
+  useEffect(() => {
+    if (
+      peekIndexRef.current !== null &&
+      peekIndexRef.current >= historyTrail.length
+    ) {
+      // The past card is gone (another pane's Clear or undo shrank the shared
+      // trail), so the live clock resumes instead of staying peek-frozen.
+      exitPeek({ restoreFocus: false });
+    }
+  }, [exitPeek, historyTrail.length]);
+
   function startPeek(index: number) {
     if (index < 0 || index >= historyTrailRef.current.length) {
       return;
@@ -949,9 +1029,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const stepPeekRef = useRef(stepPeek);
   stepPeekRef.current = stepPeek;
 
+  // Leaving a scope, queue, session, or Cram run no longer clears the
+  // app-session trail; it only drops the past card that pointed into the
+  // previous view.
   function resetReviewHistory() {
     exitPeek({ restoreTimer: false, restoreFocus: false });
-    commitTrail([]);
   }
   const resetReviewHistoryRef = useRef(resetReviewHistory);
   resetReviewHistoryRef.current = resetReviewHistory;
@@ -975,6 +1057,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }, [instance.id]);
 
   const load = useCallback(async (): Promise<ReviewStreamOut | null> => {
+    // A guest batch holds the live queue; reloading it would move the held
+    // card, session, and clock out from under the layer.
+    if (guestStartingRef.current || guestRef.current !== null) {
+      return null;
+    }
     const seq = ++loadSeqRef.current;
     try {
       const adHocRequest = adHocRef.current;
@@ -1046,6 +1133,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   const clearAdHoc = useCallback(() => {
     resetReviewHistoryRef.current();
+    setReviewedInRun(0);
     adHocRef.current = null;
     setAdHoc(null);
     setCramPractice(null);
@@ -1067,7 +1155,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   const applyAdHocRequest = useCallback(
     (request: AdHocReviewRequest) => {
+      // A guest layer holds the surface the request is about to replace; give
+      // the held live card, clock, and scroll back before mutating it.
+      if (guestRef.current !== null || guestStartingRef.current) {
+        finishGuestBatchRef.current();
+      }
       resetReviewHistoryRef.current();
+      setReviewedInRun(0);
       clearPendingAdHocReview();
       adHocRef.current = request;
       setAdHoc(request);
@@ -1084,6 +1178,217 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     },
     [clearReturnedCard, load],
   );
+
+  /** Emit the end event exactly once for the current start attempt. */
+  function emitGuestBatchEndedOnce() {
+    if (guestSettledRef.current) {
+      return;
+    }
+    guestSettledRef.current = true;
+    events.emit("review.guestBatchEnded", { panelId: instance.id });
+  }
+
+  /** Restore the held live clock once, whether a guest batch started or not. */
+  function restoreGuestClock(revealed: boolean) {
+    const snapshot = guestClockRef.current;
+    guestClockRef.current = null;
+    if (!snapshot) {
+      return;
+    }
+    const restored = restorePeekClock(snapshot, {
+      now: Date.now(),
+      stopTimerOnAnswer: presetOptionsRef.current?.stop_timer_on_answer ?? false,
+      revealed,
+    });
+    shownAtRef.current = restored.shownAt;
+    frozenMsRef.current = restored.frozenMs;
+    setTimerFrozenMs(restored.frozenMs);
+    setTimerEpoch((value) => value + 1);
+  }
+
+  /**
+   * Load the chosen mode's authoritative queue for the requested cards and
+   * start a guest batch over the held live surface. "auto" resolves through
+   * the Standard -> Forced -> Cram ladder for one card, and defensively falls
+   * back to Standard for a multi-card or unresolved request.
+   */
+  async function beginGuestBatch(request: GuestBatchRequest) {
+    if (guestRef.current !== null || guestStartingRef.current) {
+      // Quick Find can be opened during a batch; a second confirmed selection
+      // must not be dropped silently.
+      events.emit("status.hint", {
+        text: "Finish the current guest batch before starting another.",
+      });
+      return;
+    }
+    guestSettledRef.current = false;
+    if (pendingAdvanceRef.current !== null) {
+      // A grade is written and waiting on Next card; finish it first.
+      events.emit("status.hint", {
+        text: "Finish the current card before starting guest review.",
+      });
+      emitGuestBatchEndedOnce();
+      return;
+    }
+    guestStartingRef.current = true;
+    setGuestStarting(true);
+    // The one-step undo now belongs to the guest layer; a live grade from
+    // before the batch must not be undone through the live queue path while
+    // the guest card is on screen.
+    setLastGrade(null);
+    // Invalidate any live queue load already in flight: it must not resolve
+    // and overwrite the held live queue while the guest layer runs.
+    loadSeqRef.current += 1;
+    setGuestLimitPrompt(null);
+    setGuestNotice(null);
+    guestEpochRef.current += 1;
+    const epoch = guestEpochRef.current;
+
+    // Take the Quick Find clock before the close event can restore it. A
+    // snapshot taken while peeking is useless (it froze an already-frozen
+    // clock), so exit peek with its normal timer restore and freeze fresh.
+    const wasPeeking = peekIndexRef.current !== null;
+    const quickFindSnapshot = quickFindClockRef.current;
+    quickFindClockRef.current = null;
+    exitPeekRef.current({ restoreFocus: false });
+    if (!wasPeeking && quickFindSnapshot) {
+      guestClockRef.current = quickFindSnapshot;
+    } else {
+      const snapshot = freezePeekClock({
+        shownAt: shownAtRef.current,
+        frozenMs: frozenMsRef.current,
+        now: Date.now(),
+      });
+      guestClockRef.current = snapshot;
+      if (snapshot.wasRunning) {
+        frozenMsRef.current = Math.max(
+          0,
+          snapshot.startedAt - snapshot.shownAt,
+        );
+        setTimerFrozenMs(frozenMsRef.current);
+        setTimerEpoch((value) => value + 1);
+      }
+    }
+
+    const liveCardId = itemRef.current?.cardId ?? null;
+    const savedSurface: GuestSurfaceSnapshot = {
+      displayKey: displayKeyRef.current,
+      cardId: liveCardId,
+      returnedCard,
+      revealed: revealedRef.current,
+      selectedOptionIds: [...selectedOptionIds],
+      typedInput,
+      typedInputs: { ...typedInputs },
+      presentation,
+      servedPresentation: servedPresentationRef.current,
+      scrollTop: cardBodyElement?.scrollTop ?? 0,
+      stopTimerOnAnswer: presetOptionsRef.current?.stop_timer_on_answer ?? false,
+    };
+    // The editor-return restore must not overwrite the surface we restore.
+    surfaceRestoreRef.current = null;
+
+    const cardIds = [...new Set(request.cardIds)].slice(0, 100);
+    try {
+      let mode: GuestMode;
+      if (request.mode === "auto") {
+        if (cardIds.length === 1) {
+          const cardId = cardIds[0]!;
+          const [standard, forced, cram] = await Promise.all([
+            client.getAdHocReviewQueue({
+              mode: "standard",
+              scope: adHocCardScope([cardId]),
+            }),
+            client.getAdHocReviewQueue({
+              mode: "forced",
+              scope: adHocCardScope([cardId]),
+            }),
+            client.getAdHocReviewQueue({
+              mode: "cram",
+              scope: adHocCardScope([cardId]),
+            }),
+          ]);
+          if (epoch !== guestEpochRef.current) {
+            restoreGuestClock(savedSurface.revealed);
+            emitGuestBatchEndedOnce();
+            return;
+          }
+          const serves = (queue: ReviewStreamOut) =>
+            queue.items.some((item) => item.card_id === cardId);
+          mode =
+            resolveSingleCardMode({
+              standard: serves(standard),
+              forced: serves(forced),
+              cram: serves(cram),
+            }) ?? "standard";
+        } else {
+          mode = "standard";
+        }
+      } else {
+        mode = request.mode;
+      }
+
+      const queue = await client.getAdHocReviewQueue({
+        mode,
+        scope: adHocCardScope(cardIds),
+      });
+      if (epoch !== guestEpochRef.current) {
+        restoreGuestClock(savedSurface.revealed);
+        emitGuestBatchEndedOnce();
+        return;
+      }
+      const items = guestItems(cardIds, queue).filter(
+        (entry) => entry.card_id !== liveCardId,
+      );
+      const started = startGuestBatchState(
+        items,
+        mode,
+        request.label ?? null,
+      );
+      if (started === null) {
+        const skipped = cardIds.length;
+        restoreGuestClock(savedSurface.revealed);
+        guestStartingRef.current = false;
+        setGuestStarting(false);
+        setGuestNotice(
+          skipped > 0
+            ? `No cards were available for guest review (${skipped} skipped).`
+            : "No cards were available for guest review.",
+        );
+        emitGuestBatchEndedOnce();
+        return;
+      }
+      guestSkippedRef.current = new Set(cardIds).size - items.length;
+      noteIdsGradedRef.current = new Set();
+      guestSurfaceRef.current = savedSurface;
+      guestRef.current = started;
+      setGuest(started);
+      // Quick Find closed without restoring its opener when Review had to be
+      // opened or focused; give the batch's first question its keyboard focus.
+      setFocusEpoch((value) => value + 1);
+    } catch (caught) {
+      if (epoch !== guestEpochRef.current) {
+        // An Escape/End already closed the starting layer; do not re-report.
+        emitGuestBatchEndedOnce();
+        return;
+      }
+      restoreGuestClock(savedSurface.revealed);
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not start guest review.",
+      );
+      emitGuestBatchEndedOnce();
+    } finally {
+      // An aborted start must not leave the pane stuck in "starting", which
+      // would block later batches and suppress the Quick Find clock restore A
+      // committed batch stops "starting" too: the guest ref now owns the
+      // guards.
+      guestStartingRef.current = false;
+      setGuestStarting(false);
+    }
+  }
+  const beginGuestBatchRef = useRef(beginGuestBatch);
+  beginGuestBatchRef.current = beginGuestBatch;
 
   function finishAdHocQueue(queue: ReviewStreamOut | null) {
     const request = adHocRef.current;
@@ -1107,7 +1412,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     // A session or scope change outside this pane ends the graded pause: the
     // queue the pause was holding is no longer the one the server serves.
     const reload = () => {
+      // The live queue the guest layer held is being replaced; restore it
+      // before the new scope/session state takes over.
+      if (guestRef.current !== null || guestStartingRef.current) {
+        finishGuestBatchRef.current();
+      }
       resetReviewHistoryRef.current();
+      setReviewedInRun(0);
       if (pendingAdvanceRef.current !== null) {
         pendingAdvanceRef.current = null;
         setPendingAdvance(null);
@@ -1117,6 +1428,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       void load();
     };
     const clearAndReload = () => {
+      // Finish the guest layer before clearAdHoc mutates the live request.
+      if (guestRef.current !== null || guestStartingRef.current) {
+        finishGuestBatchRef.current();
+      }
       clearAdHoc();
       setCompletedSession(null);
       reload();
@@ -1196,6 +1511,54 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       applyAdHocRequest(pending);
     }
   }, [applyAdHocRequest]);
+
+  // A guest request is ID-only and may arrive before Review is mounted. The
+  // pending store is destructive, so exactly one of these paths consumes it.
+  useEffect(() => {
+    return events.on("review.guestBatchRequested", (payload) => {
+      if (payload.panelId !== instance.id) {
+        return;
+      }
+      if (loading) {
+        // The handoff always leaves a pending request; the mount/focus path
+        // takes it once the live surface has loaded.
+        return;
+      }
+      const pending = takePendingGuestBatch();
+      const request: GuestBatchRequest = pending ?? {
+        cardIds: [...payload.cardIds],
+        mode: payload.mode,
+        ...(payload.label ? { label: payload.label } : {}),
+      };
+      void beginGuestBatchRef.current(request);
+    });
+  }, [events, instance.id, loading]);
+
+  // Quick Find had no target pane id and asked the shell to focus Review. The
+  // pane may already be mounted, so the mount take below never runs; consume
+  // the pending request here instead. The mount take still covers the case
+  // where this event arrived before the pane's effects were attached.
+  useEffect(() => {
+    return events.on("review.focusRequested", () => {
+      if (loading) {
+        return;
+      }
+      const pending = takePendingGuestBatch();
+      if (pending) {
+        void beginGuestBatchRef.current(pending);
+      }
+    });
+  }, [events, loading]);
+
+  useEffect(() => {
+    if (loading) {
+      return;
+    }
+    const pending = takePendingGuestBatch();
+    if (pending) {
+      void beginGuestBatchRef.current(pending);
+    }
+  }, [loading]);
 
   // Restore the card (and graded pause) that was on screen when the Notes
   // editor opened. The record is consumed once, after the first load, so the
@@ -1364,6 +1727,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       if (panelId !== instance.id) {
         return;
       }
+      if (guestStartingRef.current || guestRef.current !== null) {
+        // The guest layer owns the frozen clock; Quick Find cannot refreeze it.
+        setQuickFindOpen(true);
+        return;
+      }
       if (quickFindClockRef.current === null) {
         const snapshot = freezePeekClock({
           shownAt: shownAtRef.current,
@@ -1384,6 +1752,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     });
     const offClose = events.on("review.quickFindClosed", ({ panelId }) => {
       if (panelId !== instance.id) {
+        return;
+      }
+      if (guestStartingRef.current || guestRef.current !== null) {
+        // The guest layer owns (or is about to take) the frozen clock; the
+        // close event must not restore it and must leave the snapshot intact.
+        setQuickFindOpen(false);
         return;
       }
       const snapshot = quickFindClockRef.current;
@@ -1408,28 +1782,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     };
   }, [events, instance.id]);
 
-  // A scheduled Quick Find grade leaves a sessionless queue exactly as a local
-  // grade does. The session queue is server-owned and stays untouched; Review
-  // reconciles it on its next natural load.
-  useEffect(() => {
-    return events.on(
-      "review.quickFindGraded",
-      ({ panelId, cardId: gradedCardId, scheduled }) => {
-        if (panelId !== instance.id || !scheduled) {
-          return;
-        }
-        const sessionless =
-          mode === "stream" || adHocRef.current?.mode === "cram";
-        if (!sessionless) {
-          return;
-        }
-        setStream((current) =>
-          current ? streamWithoutCard(current, gradedCardId) : current,
-        );
-      },
-    );
-  }, [events, instance.id, mode]);
-
   const deckById = useMemo(
     () => new Map(decks.map((deck) => [deck.deck_id, deck])),
     [decks],
@@ -1450,17 +1802,23 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     }
   }, [completedSession, setCompletedSession, state?.session.status]);
 
-  const item: ReviewCardView | null =
-    returnedCard?.item ??
-    (completedSession !== null
-      ? null
-      : mode === "session" && sessionItem
-        ? fromSessionItem(sessionItem)
-        : streamItem
-          ? fromStreamItem(streamItem)
-          : null);
+  // A guest card owns the surface while the batch runs; otherwise the editor
+  // return, the session, and the stream take their usual precedence.
+  const item: ReviewCardView | null = guestItem
+    ? fromStreamItem(guestItem)
+    : returnedCard?.item ??
+      (completedSession !== null
+        ? null
+        : mode === "session" && sessionItem
+          ? fromSessionItem(sessionItem)
+          : streamItem
+            ? fromStreamItem(streamItem)
+            : null);
   const pronounce = usePronounce(item?.cardId ?? null);
   const sessionId = mode === "session" && state ? state.session.session_id : null;
+  // A guest card is sessionless; its presentation must never attach to the
+  // held live session.
+  const presentationSessionId = guest ? null : sessionId;
 
   /**
    * Capture the card on screen as the trail entry for the grade that is being
@@ -1471,6 +1829,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     rating: number,
     source: PeekHistorySource,
     entrySessionId: string | null,
+    registerMode: ReviewRegisterMode = null,
   ) {
     if (!item) {
       return;
@@ -1485,6 +1844,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       typedInputs,
       sessionId: entrySessionId,
       source,
+      mode: registerMode,
     });
     commitTrail(pushHistoryEntry(historyTrailRef.current, entry));
   }
@@ -1683,12 +2043,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     [item?.content.css, item?.content.kind],
   );
   const displayKey =
-    returnedCard?.displayKey ??
-    (mode === "session" && sessionItem && state
-      ? sessionDisplayKey(state.session.session_id, sessionItem)
-      : streamItem
-        ? streamDisplayKey(streamItem)
-        : null);
+    guest && guestItem
+      ? guestDisplayKey(guestItem, guest.mode)
+      : returnedCard?.displayKey ??
+        (mode === "session" && sessionItem && state
+          ? sessionDisplayKey(state.session.session_id, sessionItem)
+          : streamItem
+            ? streamDisplayKey(streamItem)
+            : null);
 
   // A viewer belongs to the card surface it was opened from. Reveal and peek
   // side flips keep the same surface; a card or peek-entry change does not.
@@ -1794,11 +2156,179 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     setFocusEpoch((value) => value + 1);
   }, []);
 
+  /**
+   * End the guest layer: restore the exact held live surface, clock, and
+   * scroll, emit the end event once, and show a dismissible summary. The live
+   * queue, session, stream, and ad-hoc request are never touched.
+   */
+  function finishGuestBatch() {
+    const current = guestRef.current;
+    if (current === null && !guestStartingRef.current) {
+      return;
+    }
+    // A batch aborted while it was still loading never showed a card.
+    const aborted = current === null;
+    // The End batch button can fire while a past card is on screen. Leave that
+    // layer without restoring its clock: the guest snapshot is authoritative.
+    exitPeekRef.current({ restoreTimer: false, restoreFocus: false });
+    // A guest grade waiting on Next card joins the trail now; its card was
+    // already written and the pause simply ends with the batch.
+    const held = pendingAdvanceRef.current;
+    if (current && held) {
+      pushCurrentGrade(
+        held.entryId,
+        held.rating,
+        guestHistorySource(current.mode),
+        null,
+        current.mode,
+      );
+      pendingAdvanceRef.current = null;
+      setPendingAdvance(null);
+    }
+    const skipped = guestSkippedRef.current;
+    // A held pause still points at the graded card; it is not remaining work.
+    const remaining = current
+      ? Math.max(0, current.items.length - current.index - (held ? 1 : 0))
+      : 0;
+    const saved = guestSurfaceRef.current;
+    guestSurfaceRef.current = null;
+    guestEpochRef.current += 1;
+    guestRef.current = null;
+    guestStartingRef.current = false;
+    setGuest(null);
+    setGuestStarting(false);
+    setGuestLimitPrompt(null);
+    setBusy(false);
+    if (saved) {
+      // Point the card-change effect at the restored key before it runs, so it
+      // does not wipe the surface we are about to put back.
+      shownKeyRef.current = saved.displayKey;
+      activeCardIdRef.current = saved.cardId;
+      setReturnedCard(saved.returnedCard);
+      setRevealed(saved.revealed);
+      setSelectedOptionIds([...saved.selectedOptionIds]);
+      setTypedInput(saved.typedInput);
+      setTypedInputs({ ...saved.typedInputs });
+      setPresentation(saved.presentation);
+      servedPresentationRef.current = saved.servedPresentation;
+      guestRestoreScrollRef.current = saved.scrollTop;
+    }
+    const clock = guestClockRef.current;
+    guestClockRef.current = null;
+    if (clock) {
+      const restored = restorePeekClock(clock, {
+        now: Date.now(),
+        stopTimerOnAnswer: saved?.stopTimerOnAnswer ?? false,
+        revealed: saved?.revealed ?? false,
+      });
+      shownAtRef.current = restored.shownAt;
+      frozenMsRef.current = restored.frozenMs;
+      setTimerFrozenMs(restored.frozenMs);
+    }
+    setTimerEpoch((value) => value + 1);
+    setFocusEpoch((value) => value + 1);
+    const parts: string[] = [];
+    if (skipped > 0) {
+      parts.push(`${skipped} skipped`);
+    }
+    if (remaining > 0) {
+      parts.push(`${remaining} remaining`);
+    }
+    setGuestNotice(
+      aborted
+        ? "Guest review cancelled."
+        : parts.length > 0
+          ? `Guest review ended · ${parts.join(" · ")}`
+          : "Guest review complete.",
+    );
+    emitGuestBatchEndedOnce();
+  }
+  const finishGuestBatchRef = useRef(finishGuestBatch);
+  finishGuestBatchRef.current = finishGuestBatch;
+
+  /**
+   * Move to the next guest card. A card whose note was already graded is
+   * re-probed against the current mode's queue first, so an auto-buried or
+   * deleted sibling is skipped and summarized.
+   */
+  async function advanceGuestAfterGrade() {
+    const epoch = guestEpochRef.current;
+    let current = guestRef.current;
+    if (current === null) {
+      return;
+    }
+    let next = guestAdvance(current);
+    while (next !== null) {
+      const candidate = guestCurrentItem(next);
+      if (candidate === null) {
+        break;
+      }
+      if (!noteIdsGradedRef.current.has(candidate.content.note_id)) {
+        break;
+      }
+      try {
+        const queue = await client.getAdHocReviewQueue({
+          mode: next.mode,
+          scope: adHocCardScope([candidate.card_id]),
+        });
+        if (epoch !== guestEpochRef.current) {
+          return;
+        }
+        if (!queue.items.some((item) => item.card_id === candidate.card_id)) {
+          guestSkippedRef.current += 1;
+          next = guestAdvance(next);
+          continue;
+        }
+      } catch {
+        if (epoch !== guestEpochRef.current) {
+          return;
+        }
+        // A failed probe is not proof the card is blocked; trust the loaded
+        // queue and present it. Only a successful probe that omits it skips.
+        break;
+      }
+      break;
+    }
+    if (epoch !== guestEpochRef.current) {
+      return;
+    }
+    if (next === null) {
+      // Move the cursor past the last graded card so the summary does not
+      // report it as remaining.
+      guestRef.current = { ...current, index: current.items.length };
+      finishGuestBatchRef.current();
+      return;
+    }
+    guestRef.current = next;
+    setGuest(next);
+    setGuestLimitPrompt(null);
+  }
+
+  // Restore the held card body's scroll after the guest layer gives the live
+  // card back. The layout effect runs after the live content is painted.
+  useLayoutEffect(() => {
+    if (guest !== null || guestStarting) {
+      return;
+    }
+    const top = guestRestoreScrollRef.current;
+    if (top === null) {
+      return;
+    }
+    guestRestoreScrollRef.current = null;
+    if (cardBodyElement) {
+      cardBodyElement.scrollTop = top;
+    }
+  }, [cardBodyElement, guest, guestStarting]);
+
   function cramAgain() {
+    if (guestRef.current !== null || guestStartingRef.current) {
+      return;
+    }
     if (peekIndexRef.current !== null) {
       return;
     }
     resetReviewHistoryRef.current();
+    setReviewedInRun(0);
     const original = cramOriginalRef.current;
     if (!original) {
       return;
@@ -1823,6 +2353,23 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     if (pending === null) {
       return;
     }
+    const activeGuest = guestRef.current;
+    if (activeGuest !== null) {
+      // The held grade belongs to the guest card on screen; record it, then
+      // advance the guest cursor. The live session/stream is never touched.
+      pushCurrentGrade(
+        pending.entryId,
+        pending.rating,
+        guestHistorySource(activeGuest.mode),
+        null,
+        activeGuest.mode,
+      );
+      pendingAdvanceRef.current = null;
+      setPendingAdvance(null);
+      setError(null);
+      await advanceGuestAfterGrade();
+      return;
+    }
     const trailSessionId = pending.sessionState?.session.session_id ?? sessionId;
     const source: PeekHistorySource =
       adHocRef.current?.mode === "cram"
@@ -1830,7 +2377,21 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         : trailSessionId === null
           ? "stream"
           : "session";
-    pushCurrentGrade(pending.entryId, pending.rating, source, trailSessionId);
+    const registerMode: ReviewRegisterMode =
+      trailSessionId !== null
+        ? null
+        : adHocRef.current?.mode === "cram"
+          ? "cram"
+          : adHocRef.current?.mode === "forced"
+            ? "forced"
+            : "standard";
+    pushCurrentGrade(
+      pending.entryId,
+      pending.rating,
+      source,
+      trailSessionId,
+      registerMode,
+    );
     pendingAdvanceRef.current = null;
     setPendingAdvance(null);
     clearReturnedCard();
@@ -2053,6 +2614,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }
       const current = itemRef.current;
       if (!current) {
+        if (guestRef.current !== null || guestStartingRef.current) {
+          // An empty live pane can still be starting a guest batch.
+          event.preventDefault();
+          finishGuestBatchRef.current();
+          return;
+        }
         if (presentationMode !== "normal") {
           event.preventDefault();
           setPresentationMode("normal");
@@ -2072,6 +2639,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         paused: pendingAdvanceRef.current !== null,
         revealed: revealedRef.current,
         peeking: peekIndexRef.current !== null,
+        guest: guestRef.current !== null || guestStartingRef.current,
       };
       const action =
         presentationMode === "normal"
@@ -2084,6 +2652,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       if (action === "exit-peek") {
         // A past card is the innermost Escape layer.
         exitPeekRef.current();
+        return;
+      }
+      if (action === "exit-guest") {
+        // The guest grade already written stays; the layer simply ends.
+        finishGuestBatchRef.current();
         return;
       }
       if (action === "exit-presentation") {
@@ -2261,7 +2834,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         key: displayKey,
         promise: client.servePresentation({
           card_id: cardId,
-          session_id: sessionId,
+          session_id: presentationSessionId,
         }),
       };
       servedPresentationRef.current = served;
@@ -2305,7 +2878,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     mcFreeRecall,
     peeking,
     presentationEpoch,
-    sessionId,
+    presentationSessionId,
   ]);
 
   const presetId = item?.presetId ?? null;
@@ -3402,7 +3975,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }
 
   async function submit(rating: number) {
-    if (peekIndexRef.current !== null) {
+    if (peekIndexRef.current !== null || guestStartingRef.current) {
+      return;
+    }
+    if (guestLimitPrompt !== null) {
+      // The held rating is waiting on Continue/Stop; do not submit it twice.
+      return;
+    }
+    if (guestRef.current !== null) {
+      await submitGuest(rating);
       return;
     }
     if (!item) {
@@ -3431,6 +4012,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             ? { presentation_id: presentation.presentation_id }
             : {}),
         });
+        setReviewedInRun((count) => count + 1);
         setCramPractice(cram.scheduled ? null : cram.preview ?? null);
         if (cram.scheduled && cram.review) {
           setLastGrade({
@@ -3466,7 +4048,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           setFocusEpoch((value) => value + 1);
           return;
         }
-        pushCurrentGrade(cramEntryId, rating, "cram", null);
+        pushCurrentGrade(cramEntryId, rating, "cram", null, "cram");
         setStream((current) =>
           current ? streamWithoutCard(current, item.cardId) : current,
         );
@@ -3488,6 +4070,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         },
         "delta",
       );
+      setReviewedInRun((count) => count + 1);
       const nextState =
         result.session ??
         (result.delta && state && item.itemId
@@ -3557,6 +4140,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         rating,
         currentSessionId === null ? "stream" : "session",
         currentSessionId,
+        currentSessionId === null
+          ? adHocRequest?.mode === "forced"
+            ? "forced"
+            : "standard"
+          : null,
       );
       if (currentSessionId === null) {
         const queue = await load();
@@ -3582,6 +4170,165 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }
 
   /**
+   * Grade the current guest card sessionlessly. The live queue, session,
+   * stream, ad-hoc request, and finished set are never touched; only the guest
+   * cursor, the trail, and the one-step undo move.
+   */
+  async function submitGuest(rating: number) {
+    const current = guestRef.current;
+    if (current === null) {
+      return;
+    }
+    const guestCard = guestCurrentItem(current);
+    if (guestCard === null) {
+      return;
+    }
+    const elapsed =
+      frozenMsRef.current ??
+      (shownAtRef.current > 0 ? Date.now() - shownAtRef.current : 0);
+    const maxSeconds = presetOptions?.max_answer_seconds ?? 0;
+    const durationMs = Math.max(
+      0,
+      Math.round(maxSeconds > 0 ? Math.min(elapsed, maxSeconds * 1000) : elapsed),
+    );
+    const key = guestDisplayKey(guestCard, current.mode);
+    const logId = streamLogId(key);
+    const presentationId =
+      isMultipleChoice && presentation !== null
+        ? presentation.presentation_id
+        : null;
+    setBusy(true);
+    setError(null);
+    try {
+      let entryId = logId;
+      if (current.mode === "cram") {
+        const cram = await client.gradeCram({
+          card_id: guestCard.card_id,
+          rating,
+          duration_ms: durationMs,
+          review_log_id: logId,
+          ...(presentationId ? { presentation_id: presentationId } : {}),
+        });
+        if (cram.scheduled && cram.review) {
+          entryId = cram.review.log_id;
+          setLastGrade({
+            logId: cram.review.log_id,
+            cardId: guestCard.card_id,
+            rating,
+            sessionId: null,
+            guest: true,
+            guestIndex: current.index,
+            guestItem: guestCard,
+          });
+          events.emit("review.submitted", {
+            cardId: guestCard.card_id,
+            rating,
+            sessionId: null,
+          });
+        } else {
+          // A practice-only Cram grade writes no log, so there is no undo.
+          setLastGrade(null);
+        }
+      } else {
+        const result = await client.submitReview(
+          {
+            session_id: null,
+            card_id: guestCard.card_id,
+            rating,
+            duration_ms: durationMs,
+            review_log_id: logId,
+            ...(current.mode === "forced" ? { bypass_limits: true } : {}),
+            ...(presentationId ? { presentation_id: presentationId } : {}),
+          },
+          "full",
+        );
+        entryId = result.review.log_id;
+        setLastGrade({
+          logId: result.review.log_id,
+          cardId: guestCard.card_id,
+          rating,
+          sessionId: null,
+          guest: true,
+          guestIndex: current.index,
+          guestItem: guestCard,
+        });
+        events.emit("review.submitted", {
+          cardId: guestCard.card_id,
+          rating,
+          sessionId: null,
+        });
+      }
+      noteIdsGradedRef.current.add(guestCard.content.note_id);
+      if (nextCardEnabledRef.current) {
+        const pending: PendingAdvance = {
+          sessionState: null,
+          ended: false,
+          rating,
+          entryId,
+        };
+        pendingAdvanceRef.current = pending;
+        setPendingAdvance(pending);
+        frozenMsRef.current = durationMs;
+        setTimerFrozenMs(frozenMsRef.current);
+        setTimerEpoch((value) => value + 1);
+        setFocusEpoch((value) => value + 1);
+        return;
+      }
+      pushCurrentGrade(
+        entryId,
+        rating,
+        guestHistorySource(current.mode),
+        null,
+        current.mode,
+      );
+      await advanceGuestAfterGrade();
+    } catch (caught) {
+      if (current.mode === "standard" && isDailyLimitError(caught)) {
+        // Pause with an explicit Continue-as-Forced or Stop; no silent fallback.
+        setGuestLimitPrompt(rating);
+        return;
+      }
+      const blocked =
+        caught instanceof FsrsCardsApiError &&
+        (caught.status === 404 ||
+          caught.code.includes("card_not_found") ||
+          caught.code.includes("card_suspended"));
+      if (blocked) {
+        guestSkippedRef.current += 1;
+        await advanceGuestAfterGrade();
+        return;
+      }
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not submit the guest review.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Continue the remaining guest cards as Forced after a Standard 409. */
+  function continueGuestAsForced() {
+    const current = guestRef.current;
+    const rating = guestLimitPrompt;
+    if (current === null || rating === null) {
+      return;
+    }
+    const forced: GuestBatchState = { ...current, mode: "forced" };
+    guestRef.current = forced;
+    setGuest(forced);
+    setGuestLimitPrompt(null);
+    void submitGuest(rating);
+  }
+
+  /** Stop the guest batch from the daily-limit prompt. */
+  function stopGuestFromLimit() {
+    setGuestLimitPrompt(null);
+    finishGuestBatchRef.current();
+  }
+
+  /**
    * Undo the latest grade. The server restores the card's exact pre-review
    * state, removes the review everywhere, and reopens the card; this pane just
    * puts the reviewer back on that card with a fresh question side.
@@ -3598,8 +4345,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       setLastGrade(null);
       // A fresh grade needs a fresh idempotency id, never the removed log's.
       streamLogIdRef.current = null;
-      setForcedCardId(result.card.card_id);
-      clearReturnedCard();
       // A grade that was undone never joins the history trail. Prefer the exact
       // log id so an older undo cannot remove a newer Quick Find grade for the
       // same card; fall back to the newest card entry for older trails.
@@ -3615,6 +4360,36 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       // Undoing a grade ends the pause: the restored card is unrated again.
       pendingAdvanceRef.current = null;
       setPendingAdvance(null);
+      events.emit("review.undone", {
+        cardId: target.cardId,
+        rating: target.rating,
+        sessionId: target.sessionId,
+      });
+      if (target.guest) {
+        // A guest undo never touches the live session, queue, or forced card.
+        const batch = guestRef.current;
+        if (batch !== null) {
+          const currentItem = guestCurrentItem(batch);
+          if (
+            target.guestItem &&
+            currentItem?.card_id !== target.cardId
+          ) {
+            const reinserted = guestReinsert(
+              batch,
+              target.guestItem,
+              target.guestIndex ?? batch.index,
+            );
+            guestRef.current = reinserted;
+            setGuest(reinserted);
+          }
+          resetCardSurface();
+          setGuestLimitPrompt(null);
+        }
+        return;
+      }
+      setReviewedInRun((count) => Math.max(0, count - 1));
+      setForcedCardId(result.card.card_id);
+      clearReturnedCard();
       setRevealed(false);
       setSelectedOptionIds([]);
       setTypedInput("");
@@ -3626,11 +4401,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       setTimerFrozenMs(null);
       shownAtRef.current = Date.now();
       setTimerEpoch((value) => value + 1);
-      events.emit("review.undone", {
-        cardId: target.cardId,
-        rating: target.rating,
-        sessionId: target.sessionId,
-      });
       if (adHocRef.current?.mode === "cram") {
         cramGradedIdsRef.current.delete(target.cardId);
         setCramPractice(null);
@@ -3668,8 +4438,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       paused ||
       busy ||
       deckOptionsOpen ||
+      peekIndexRef.current !== null ||
       peeking ||
-      quickFindOpen
+      quickFindOpen ||
+      guestLimitPrompt !== null
     ) {
       return;
     }
@@ -3711,7 +4483,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     };
     win.addEventListener("keydown", onKeyDown);
     return () => win.removeEventListener("keydown", onKeyDown);
-  }, [busy, deckOptionsOpen, documentEpoch, item, paused, peeking, quickFindOpen, ratingKeys, revealed]);
+  }, [busy, deckOptionsOpen, documentEpoch, guestLimitPrompt, item, paused, peeking, quickFindOpen, ratingKeys, revealed]);
 
   useEffect(() => {
     if (
@@ -3721,7 +4493,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       paused ||
       deckOptionsOpen ||
       peeking ||
-      quickFindOpen
+      quickFindOpen ||
+      guestLimitPrompt !== null
     ) {
       return;
     }
@@ -3740,10 +4513,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }
     }, seconds * 1000);
     return () => window.clearTimeout(handle);
-  }, [deckOptionsOpen, item, paused, peeking, presetOptions, quickFindOpen, revealed]);
+  }, [deckOptionsOpen, guestLimitPrompt, item, paused, peeking, presetOptions, quickFindOpen, revealed]);
 
   async function skip() {
-    if (peekIndexRef.current !== null) {
+    if (
+      peekIndexRef.current !== null ||
+      guestRef.current !== null ||
+      guestStartingRef.current
+    ) {
       return;
     }
     if (pendingAdvanceRef.current !== null) {
@@ -3772,7 +4549,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }
 
   async function lifecycle(action: "pause" | "end") {
-    if (peekIndexRef.current !== null || !state) {
+    if (
+      peekIndexRef.current !== null ||
+      guestRef.current !== null ||
+      guestStartingRef.current ||
+      !state
+    ) {
       return;
     }
     resetReviewHistoryRef.current();
@@ -3838,7 +4620,44 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     action: () => Promise<unknown>,
     options: { skipCurrent?: boolean; skipNote?: boolean } = {},
   ) {
-    if (peekIndexRef.current !== null) {
+    if (peekIndexRef.current !== null || guestStartingRef.current) {
+      return;
+    }
+    const guestBatch = guestRef.current;
+    if (guestBatch !== null) {
+      const guestCard = guestCurrentItem(guestBatch);
+      setActionBusy(true);
+      cardActionVersionRef.current += 1;
+      setError(null);
+      try {
+        await action();
+        if (options.skipCurrent || options.skipNote) {
+          if (options.skipNote && guestCard) {
+            // Re-check the note's remaining guest cards; a deleted or
+            // suspended note must not be graded after this.
+            noteIdsGradedRef.current.add(guestCard.content.note_id);
+          }
+          guestSkippedRef.current += 1;
+          events.emit("cards.changed", {});
+          await advanceGuestAfterGrade();
+          return;
+        }
+        // A non-skipping card edit stays on the same guest card: refresh its
+        // options and let the effect reload the card context.
+        if (guestCard) {
+          void refreshCardOptions(guestCard.card_id);
+        }
+        setStatsRefreshKey((key) => key + 1);
+        events.emit("cards.changed", {});
+      } catch (caught) {
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "Could not apply the action.",
+        );
+      } finally {
+        setActionBusy(false);
+      }
       return;
     }
     if (!item && !state) {
@@ -4740,6 +5559,69 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     </>
   );
 
+  const guestBanner = guest ? (
+    <span className={styles.scopeChip} data-testid="review-guest-banner">
+      Guest review · {TRAIL_MODE_LABELS[guest.mode]} · Card {guest.index + 1} of{" "}
+      {guest.items.length}
+      <button
+        className={styles.linkButton}
+        type="button"
+        data-testid="review-guest-end"
+        disabled={busy}
+        onClick={() => finishGuestBatchRef.current()}
+      >
+        End batch
+      </button>
+    </span>
+  ) : null;
+
+  const guestNoticeElement = guestNotice ? (
+    <div
+      className={styles.reviewNotice}
+      role="status"
+      data-testid="review-guest-notice"
+    >
+      {guestNotice}
+      <button
+        className={styles.linkButton}
+        type="button"
+        aria-label="Dismiss guest review notice"
+        onClick={() => setGuestNotice(null)}
+      >
+        Dismiss
+      </button>
+    </div>
+  ) : null;
+
+  const guestLimitPromptElement =
+    guestLimitPrompt !== null ? (
+      <div
+        className={styles.reviewNotice}
+        role="alert"
+        data-testid="review-guest-limit"
+      >
+        Daily limit reached. Continue the remaining cards as Forced?
+        <button
+          className={styles.linkButton}
+          type="button"
+          data-testid="review-guest-limit-continue"
+          disabled={busy}
+          onClick={continueGuestAsForced}
+        >
+          Continue as Forced
+        </button>
+        <button
+          className={styles.linkButton}
+          type="button"
+          data-testid="review-guest-limit-stop"
+          disabled={busy}
+          onClick={stopGuestFromLimit}
+        >
+          Stop
+        </button>
+      </div>
+    ) : null;
+
   if (loading) {
     return (
       <ReviewPresentationSurface
@@ -4757,7 +5639,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   if (!item) {
     const completed =
       completedSession !== null ||
-      reviewCompleted(mode, state, historyTrail.length);
+      reviewCompleted(mode, state, reviewedInRun);
     const emptyMessage = emptyReviewMessage(mode, state, deckScope, adHoc);
     return (
       <ReviewPresentationSurface
@@ -4789,6 +5671,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             {error}
           </p>
         ) : null}
+        {guestNoticeElement}
         <div className={styles.main}>
           {completed ? (
             <ReviewEndScreen
@@ -4797,7 +5680,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               adHoc={adHoc}
               deckScope={deckScope}
               deckLabel={deckLabel}
-              reviewedInRun={historyTrail.length}
+              reviewedInRun={reviewedInRun}
               onBack={returnToOverview}
             />
           ) : (
@@ -5279,12 +6162,23 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   const historyFooter = (
     <ReviewHistoryFooter
+      entries={historyTrail}
       trailLength={historyTrail.length}
       peekIndex={peekIndex}
       canOlder={canStepHistory(peekIndex, historyTrail.length, "older")}
       canNewer={canStepHistory(peekIndex, historyTrail.length, "newer")}
       onOlder={() => stepPeek("older")}
       onNewer={() => stepPeek("newer")}
+      onSelectEntry={(index) => startPeek(index)}
+      onCurrent={() => exitPeek()}
+      onClear={() => {
+        // Clearing while a past card is up returns to the live card, so the
+        // clock must resume from its peek freeze. The footer moves focus to
+        // the Review surface itself: the trigger unmounts with the trail.
+        exitPeek({ restoreFocus: false });
+        clearReviewTrail();
+      }}
+      ratingLabels={RATING_LABELS}
       timer={footerTimer}
     />
   );
@@ -5302,7 +6196,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         <div className={styles.headerTop}>
           <h1>Review</h1>
           <div className={styles.actions}>
-            {mode === "session" ? (
+            {guest ? (
+              guestBanner
+            ) : mode === "session" ? (
               <>
                 <button className={styles.ghost} type="button" onClick={() => void lifecycle("pause")} disabled={busy || peeking}>
                   Pause
@@ -5363,6 +6259,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           {changeNotice}
         </p>
       ) : null}
+      {guestLimitPromptElement}
+      {guestNoticeElement}
       {reminder ? <p className={styles.warning}>{reminder}</p> : null}
       <div className={styles.content}>
         <>
@@ -5371,6 +6269,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             position={(peekIndex ?? 0) + 1}
             total={historyTrail.length}
             ratingLabel={RATING_LABELS[peekEntry.rating] ?? null}
+            mode={peekEntry.mode}
             side={peekSide}
             onSideChange={commitPeekSide}
           />
