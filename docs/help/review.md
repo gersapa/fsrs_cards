@@ -187,7 +187,8 @@ question and answer auto-advance timers wait until you return. The trail covers 
 this run, holds the newest 50 cards, and clears when the review scope, ad-hoc mode,
 cram round, or session changes. Undoing a grade removes that card from the trail.
 Opening the Notes editor from Review and closing it returns to the same card with the
-trail intact.
+trail intact. If the card was already graded, its **Next card** pause returns too, so the
+queue moves only when you press Next card.
 
 ## Quick Find
 

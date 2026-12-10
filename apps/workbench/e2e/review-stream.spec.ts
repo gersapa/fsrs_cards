@@ -70,6 +70,17 @@ async function openDeckReview(page: Page, deckName: string): Promise<void> {
   await dismissReviewSummary(page);
 }
 
+/** Keep the graded card on screen until Next card is pressed. */
+async function enableReviewPause(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const toggle = page
+    .getByTestId("settings-panel")
+    .getByTestId("review-next-card-toggle");
+  await expect(toggle).toBeVisible();
+  await toggle.check();
+  await expect(toggle).toBeChecked();
+}
+
 async function openSessionHistory(page: Page): Promise<void> {
   await selectActivity(page, "Review");
   await page
@@ -430,4 +441,46 @@ test("formatted card text renders in the review face", async ({
   await expect(review.getByText("item one")).toBeVisible();
   await expect(review.locator("u")).toHaveText("item two");
   await review.getByRole("button", { name: /Good/ }).click();
+});
+
+test("editing the graded stream card keeps it on screen until Next card", async ({
+  page,
+  request,
+}) => {
+  await endActiveSession(request);
+  const suffix = Date.now();
+  const deckName = `Stream edit ${suffix}`;
+  const front = `Stream edit question ${suffix}`;
+  const deckId = await createDeck(request, deckName);
+  await createCard(request, deckId, front, `Stream edit answer ${suffix}`);
+
+  await page.goto("/");
+  await enableReviewPause(page);
+  await openDeckReview(page, deckName);
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(front)).toBeVisible();
+
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("button", { name: /Good/ }).click();
+  await expect(review.getByTestId("review-next")).toBeVisible();
+
+  await page.keyboard.press("e");
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  const editedBack = `Edited stream answer ${suffix}`;
+  await notes.getByRole("textbox", { name: /back/i }).fill(editedBack);
+  await page.keyboard.press("Control+s");
+  await expect(
+    notes.getByRole("button", { name: "Save", exact: true }),
+  ).toBeEnabled();
+  await page.keyboard.press("Control+w");
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+
+  // The graded card left the stream, but the pause still holds the advance and
+  // its rendered answer is refreshed from the saved note.
+  await expect(review.getByText(front)).toBeVisible();
+  await expect(
+    review.locator('[data-card-side="back"]').getByText(editedBack),
+  ).toBeVisible();
+  await expect(review.getByTestId("review-next")).toBeVisible();
 });

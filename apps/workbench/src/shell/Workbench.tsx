@@ -79,6 +79,7 @@ import {
   clearReviewTrail,
   resetReviewTrails,
 } from "./reviewTrailStore";
+import { clearReviewEditorReturn } from "./reviewEditorReturn";
 import {
   QuickFindWindow,
   type QuickFindHandle,
@@ -955,6 +956,9 @@ export function Workbench({
       editorReturnRef.current = null;
       const originView = api.getPanel(origin.id);
       if (originView) {
+        // The Review pane never unmounted, so no return mount will consume the
+        // card record; drop it rather than pin a stale card the next time.
+        clearReviewEditorReturn(origin.id);
         if (originView.api.location.type === "popout") {
           try {
             originView.api.location.getWindow().focus();
@@ -2142,6 +2146,7 @@ export function Workbench({
         // round trip; its trail must survive until the editor closes.
         if (panel.id !== editorReturnRef.current?.id) {
           clearReviewTrail(panel.id);
+          clearReviewEditorReturn(panel.id);
         }
         dismissReviewDeckOptions(panel.id);
         setPanels(panelsRef.current.filter((candidate) => candidate.id !== panel.id));

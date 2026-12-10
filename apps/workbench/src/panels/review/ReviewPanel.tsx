@@ -145,6 +145,14 @@ import {
   subscribeReviewTrail,
   writeReviewTrail,
 } from "./reviewTrailStore";
+import {
+  clearReviewEditorReturn,
+  peekReviewEditorReturn,
+  planReviewEditorReturn,
+  rememberReviewEditorReturn,
+  takeReviewEditorReturn,
+  type PendingAdvance,
+} from "../../shell/reviewEditorReturn";
 import { setReviewLiveCard } from "../../shell/reviewLiveCard";
 import {
   readReviewCompletion,
@@ -283,23 +291,16 @@ const RATING_LABELS: Record<number, string> = {
 const PEEK_FLIP_KEEPS_KEY =
   "input, textarea, select, audio, video, [contenteditable='true'], [role='dialog'], [role='menu'], button";
 
-/**
- * The grade that leaves its card on screen until the learner presses Next
- * card. The queue update the server already applied is held here and lands
- * only when the learner moves on, so the graded card — question, answer, and
- * statistics — never disappears behind a transition screen.
- */
-interface PendingAdvance {
-  /** The queue state to show next; null means reload the stream. */
-  sessionState: SessionStateOut | null;
-  /** The graded review completed the set; announce it when Next is pressed. */
-  ended: boolean;
-  /** The grade the pause is showing, needed when the card joins the trail. */
-  rating: number;
-  /** Review log id, or the client idempotency id for a cram practice card. */
-  entryId: string;
+/** The card surface the editor was opened from, restored on the return mount. */
+interface ReturnedCardSurface {
+  key: string;
+  revealed: boolean;
+  selectedOptionIds: readonly string[];
+  typedInput: string;
+  typedInputs: Readonly<Record<string, string>>;
+  presentation: PresentationOut | null;
+  frozenMs: number | null;
 }
-
 
 function formatInterval(seconds: number): string {
   if (seconds < 60) {
@@ -344,23 +345,40 @@ function ReviewTimer({
 
 export function ReviewPanel({ instance, active }: PanelProps) {
   const { client, events } = useServices();
+  // A Notes-editor round trip remounts this pane. Read (do not consume) the
+  // record left by requestNoteEdit: the first load must already run in the same
+  // queue mode, and the card is restored once that load lands.
+  const [editorReturn] = useState(() => peekReviewEditorReturn(instance.id));
   const [state, setState] = useState<SessionStateOut | null>(null);
-  const [stream, setStream] = useState<ReviewStreamOut | null>(null);
-  const [adHoc, setAdHoc] = useState<AdHocReviewRequest | null>(null);
-  const [cramPractice, setCramPractice] = useState<PreviewOutcomeOut | null>(
-    null,
+  const [stream, setStream] = useState<ReviewStreamOut | null>(() => {
+    // A cram queue is local: `load` returns the stored original without
+    // setting the stream, so paint it here without the graded cards.
+    const cram = editorReturn?.cram;
+    return cram ? streamWithoutCards(cram.original, new Set(cram.graded)) : null;
+  });
+  const [adHoc, setAdHoc] = useState<AdHocReviewRequest | null>(
+    editorReturn?.adHoc ?? null,
   );
-  const adHocRef = useRef<AdHocReviewRequest | null>(null);
+  const [cramPractice, setCramPractice] = useState<PreviewOutcomeOut | null>(
+    editorReturn?.cram?.practice ?? null,
+  );
+  const adHocRef = useRef<AdHocReviewRequest | null>(adHoc);
   const adHocHadItemsRef = useRef(false);
   const adHocHadSessionRef = useRef(false);
-  const cramLoadedRef = useRef(false);
-  const cramOriginalRef = useRef<ReviewStreamOut | null>(null);
-  const cramGradedIdsRef = useRef<Set<string>>(new Set());
+  const cramLoadedRef = useRef(editorReturn?.cram != null);
+  const cramOriginalRef = useRef<ReviewStreamOut | null>(
+    editorReturn?.cram?.original ?? null,
+  );
+  const cramGradedIdsRef = useRef<Set<string>>(
+    new Set(editorReturn?.cram?.graded ?? []),
+  );
   const pendingCramCardIdRef = useRef<string | null>(null);
   const [deckScope, setDeckScope] = useState<ReviewScope>(() => getReviewScope());
   const [preview, setPreview] = useState<PreviewOut | null>(null);
   const [stats, setStats] = useState<CardStatsOut | null>(null);
-  const [presentation, setPresentation] = useState<PresentationOut | null>(null);
+  const [presentation, setPresentation] = useState<PresentationOut | null>(
+    editorReturn?.presentation ?? null,
+  );
   // Presentation is UI-only and never enters the layout. The appearance
   // preferences (scrim transparency and maximum width) are profile-local.
   // A presentation mode belongs to this Review pane for the session. A child
@@ -403,13 +421,28 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [typedInputs, setTypedInputs] = useState<Record<string, string>>({});
   const [history, setHistory] = useState<ReviewHistoryRowOut[]>([]);
   // The graded card stays on screen until Next card; its queue update waits.
-  const [pendingAdvance, setPendingAdvance] = useState<PendingAdvance | null>(null);
-  const pendingAdvanceRef = useRef<PendingAdvance | null>(null);
+  // A round trip through the Notes editor restores the pause it held.
+  const [pendingAdvance, setPendingAdvance] = useState<PendingAdvance | null>(
+    editorReturn?.pending ?? null,
+  );
+  const pendingAdvanceRef = useRef<PendingAdvance | null>(
+    editorReturn?.pending ?? null,
+  );
+  // The card the editor was opened from, shown until the learner advances.
+  const [returnedCard, setReturnedCard] = useState<{
+    item: ReviewCardView;
+    displayKey: string;
+  } | null>(null);
+  const returnAppliedRef = useRef(false);
+  const pendingAdHocTookRef = useRef(false);
+  const surfaceRestoreRef = useRef<ReturnedCardSurface | null>(null);
   // Set when a live queue refresh arrives while the graded pause is showing.
   const [revealed, setRevealed] = useState(false);
   const revealedRef = useRef(false);
   const [presetOptions, setPresetOptions] = useState<PresetOptionsOut | null>(null);
-  const [timerFrozenMs, setTimerFrozenMs] = useState<number | null>(null);
+  const [timerFrozenMs, setTimerFrozenMs] = useState<number | null>(
+    editorReturn?.frozenMs ?? null,
+  );
   const [reminder, setReminder] = useState<string | null>(null);
   const shownAtRef = useRef(0);
   const frozenMsRef = useRef<number | null>(null);
@@ -424,6 +457,18 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     key: string | null;
     promise: Promise<PresentationOut>;
   } | null>(null);
+  // A card answered before the editor opened keeps its served presentation;
+  // re-serving would shuffle its choices again on the return mount.
+  if (
+    servedPresentationRef.current === null &&
+    editorReturn?.presentation &&
+    editorReturn.displayKey
+  ) {
+    servedPresentationRef.current = {
+      key: editorReturn.displayKey,
+      promise: Promise.resolve(editorReturn.presentation),
+    };
+  }
   const [flag, setFlag] = useState(0);
   const [buriedUntil, setBuriedUntil] = useState<string | null>(null);
   const [cardSuspended, setCardSuspended] = useState(false);
@@ -896,6 +941,16 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     wasPeekingRef.current = peeking;
   }, [peeking]);
 
+  /**
+   * Drop the card restored from the Notes-editor round trip. The learner has
+   * advanced, so the server queue owns the surface again.
+   */
+  const clearReturnedCard = useCallback(() => {
+    surfaceRestoreRef.current = null;
+    setReturnedCard(null);
+    clearReviewEditorReturn(instance.id);
+  }, [instance.id]);
+
   const load = useCallback(async (): Promise<ReviewStreamOut | null> => {
     const seq = ++loadSeqRef.current;
     try {
@@ -979,7 +1034,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     adHocHadSessionRef.current = false;
     pendingAdvanceRef.current = null;
     setPendingAdvance(null);
-  }, []);
+    clearReturnedCard();
+  }, [clearReturnedCard]);
 
   const exitAdHoc = useCallback(() => {
     clearAdHoc();
@@ -1000,9 +1056,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       adHocHadItemsRef.current = false;
       adHocHadSessionRef.current = false;
       setCompletedSession(null);
+      clearReturnedCard();
       void load();
     },
-    [load],
+    [clearReturnedCard, load],
   );
 
   function finishAdHocQueue(queue: ReviewStreamOut | null) {
@@ -1033,6 +1090,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         setPendingAdvance(null);
         setRevealed(false);
       }
+      clearReturnedCard();
       void load();
     };
     const clearAndReload = () => {
@@ -1098,15 +1156,86 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }),
     ];
     return () => offs.forEach((off) => off());
-  }, [applyAdHocRequest, clearAdHoc, events, instance.id, load]);
+  }, [
+    applyAdHocRequest,
+    clearAdHoc,
+    clearReturnedCard,
+    events,
+    instance.id,
+    load,
+  ]);
 
   // The request can arrive before this panel is mounted; take it on mount.
   useEffect(() => {
     const pending = takePendingAdHocReview();
     if (pending) {
+      pendingAdHocTookRef.current = true;
       applyAdHocRequest(pending);
     }
   }, [applyAdHocRequest]);
+
+  // Restore the card (and graded pause) that was on screen when the Notes
+  // editor opened. The record is consumed once, after the first load, so the
+  // edited card does not lose its place to the server's already-moved queue.
+  useEffect(() => {
+    if (!editorReturn || returnAppliedRef.current || loading) {
+      return;
+    }
+    returnAppliedRef.current = true;
+    takeReviewEditorReturn(instance.id);
+    if (pendingAdHocTookRef.current) {
+      // A new ad-hoc request arrived while the editor was open; it owns the
+      // queue now.
+      return;
+    }
+    const plan = planReviewEditorReturn(editorReturn, state, stream);
+    if (!plan) {
+      // The queue or session moved on while the editor was open; the freshly
+      // loaded state owns the surface, and a seeded pause must not linger.
+      if (pendingAdvanceRef.current !== null) {
+        pendingAdvanceRef.current = null;
+        setPendingAdvance(null);
+      }
+      return;
+    }
+    setReturnedCard({ item: plan.item, displayKey: plan.displayKey });
+    pendingAdvanceRef.current = plan.pending;
+    setPendingAdvance(plan.pending);
+    if (adHocRef.current?.mode === "cram") {
+      // Cram keeps its queue locally; the graded cards must stay out of it.
+      setStream((current) =>
+        current ? streamWithoutCards(current, cramGradedIdsRef.current) : current,
+      );
+      if (plan.pending) {
+        pendingCramCardIdRef.current = plan.item.cardId;
+      }
+    }
+    surfaceRestoreRef.current = {
+      key: plan.displayKey,
+      revealed: editorReturn.revealed,
+      selectedOptionIds: editorReturn.selectedOptionIds,
+      typedInput: editorReturn.typedInput,
+      typedInputs: editorReturn.typedInputs,
+      presentation: editorReturn.presentation,
+      frozenMs: editorReturn.frozenMs,
+    };
+    if (!plan.needsContent) {
+      return;
+    }
+    const cardId = plan.item.cardId;
+    void client
+      .getReviewCardContent(cardId)
+      .then((content) => {
+        setReturnedCard((current) =>
+          current !== null && current.item.cardId === cardId
+            ? { ...current, item: { ...current.item, content } }
+            : current,
+        );
+      })
+      .catch(() => {
+        // Keep the snapshot; the edit itself is already saved on the server.
+      });
+  }, [client, editorReturn, instance.id, loading, state, stream]);
 
   // Settings changes reach an open Theater window without reopening it.
   useEffect(
@@ -1299,13 +1428,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }, [completedSession, setCompletedSession, state?.session.status]);
 
   const item: ReviewCardView | null =
-    completedSession !== null
+    returnedCard?.item ??
+    (completedSession !== null
       ? null
       : mode === "session" && sessionItem
         ? fromSessionItem(sessionItem)
         : streamItem
           ? fromStreamItem(streamItem)
-          : null;
+          : null);
   const pronounce = usePronounce(item?.cardId ?? null);
   const sessionId = mode === "session" && state ? state.session.session_id : null;
 
@@ -1530,11 +1660,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     [item?.content.css, item?.content.kind],
   );
   const displayKey =
-    mode === "session" && sessionItem && state
+    returnedCard?.displayKey ??
+    (mode === "session" && sessionItem && state
       ? sessionDisplayKey(state.session.session_id, sessionItem)
       : streamItem
         ? streamDisplayKey(streamItem)
-        : null;
+        : null);
 
   // A viewer belongs to the card surface it was opened from. Reveal and peek
   // side flips keep the same surface; a card or peek-entry change does not.
@@ -1669,15 +1800,17 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     if (pending === null) {
       return;
     }
+    const trailSessionId = pending.sessionState?.session.session_id ?? sessionId;
     const source: PeekHistorySource =
       adHocRef.current?.mode === "cram"
         ? "cram"
-        : sessionId === null
+        : trailSessionId === null
           ? "stream"
           : "session";
-    pushCurrentGrade(pending.entryId, pending.rating, source, sessionId);
+    pushCurrentGrade(pending.entryId, pending.rating, source, trailSessionId);
     pendingAdvanceRef.current = null;
     setPendingAdvance(null);
+    clearReturnedCard();
     setError(null);
     resetCardSurface();
     const cramCardId = pendingCramCardIdRef.current;
@@ -2067,6 +2200,27 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       mounted = false;
     };
   }, [cardId, client, displayKey, noteId, statsRefreshKey]);
+
+  // Put the card back on the side, input, and clock it had before the edit.
+  // Declared after the card-context effect so that effect's question-side
+  // reset does not erase the restored answer side.
+  useEffect(() => {
+    const restore = surfaceRestoreRef.current;
+    if (!restore || returnedCard === null || displayKey !== restore.key) {
+      return;
+    }
+    surfaceRestoreRef.current = null;
+    setRevealed(restore.revealed);
+    setSelectedOptionIds([...restore.selectedOptionIds]);
+    setTypedInput(restore.typedInput);
+    setTypedInputs({ ...restore.typedInputs });
+    if (restore.presentation) {
+      setPresentation(restore.presentation);
+    }
+    frozenMsRef.current = restore.frozenMs;
+    setTimerFrozenMs(restore.frozenMs);
+    setTimerEpoch((value) => value + 1);
+  }, [displayKey, returnedCard]);
 
   // Recognition cards serve their shuffled presentation only once the card is
   // on screen.
@@ -3280,6 +3434,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           setLastGrade(null);
         }
         setForcedCardId(null);
+        clearReturnedCard();
         cramGradedIdsRef.current.add(item.cardId);
         if (nextCardEnabledRef.current) {
           const pending: PendingAdvance = {
@@ -3331,6 +3486,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         sessionId: currentSessionId,
       });
       setForcedCardId(null);
+      clearReturnedCard();
       events.emit("review.submitted", {
         cardId: item.cardId,
         rating,
@@ -3429,6 +3585,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       // A fresh grade needs a fresh idempotency id, never the removed log's.
       streamLogIdRef.current = null;
       setForcedCardId(result.card.card_id);
+      clearReturnedCard();
       // A grade that was undone never joins the history trail. Prefer the exact
       // log id so an older undo cannot remove a newer Quick Find grade for the
       // same card; fall back to the newest card entry for older trails.
@@ -3708,10 +3865,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         } else {
           await load();
         }
+        clearReturnedCard();
         setRevealed(false);
       } else if (options.skipCurrent) {
         // An undone/forced card must not stay on screen after it is buried.
         setForcedCardId(null);
+        clearReturnedCard();
         if (pending) {
           // The graded card already left the queue; the pause simply ends.
           await resumeFromPause();
@@ -4078,6 +4237,36 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           : null;
     if (candidate) {
       primeNoteEditor(candidate);
+    }
+    // The Notes editor replaces this pane, so the round trip must carry the
+    // live card (and any graded pause) across the remount. A peeked card that
+    // shares the live note still returns to the live card.
+    if (
+      item !== null &&
+      displayKey !== null &&
+      targetNoteId === item.content.note_id
+    ) {
+      rememberReviewEditorReturn(instance.id, {
+        cardId: item.cardId,
+        displayKey,
+        item,
+        pending: pendingAdvanceRef.current,
+        revealed: revealedRef.current,
+        selectedOptionIds,
+        typedInput,
+        typedInputs,
+        presentation,
+        frozenMs: frozenMsRef.current,
+        adHoc: adHocRef.current,
+        cram:
+          adHocRef.current?.mode === "cram" && cramOriginalRef.current !== null
+            ? {
+                original: cramOriginalRef.current,
+                graded: [...cramGradedIdsRef.current],
+                practice: cramPractice,
+              }
+            : null,
+      });
     }
     events.emit("note.editRequested", { noteId: targetNoteId });
   }

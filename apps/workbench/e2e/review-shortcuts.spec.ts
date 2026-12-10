@@ -684,6 +684,56 @@ test("Ctrl+S saves and Ctrl+W returns to Review from the editor", async ({
   ).toBeVisible();
 });
 
+test("editing a graded card during the Next card pause returns to that card", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Pause edit deck ${stamp}`);
+  const firstFront = `Pause edit first ${stamp}`;
+  const firstBack = `Pause edit answer ${stamp}`;
+  const secondFront = `Pause edit second ${stamp}`;
+  const first = await createCard(request, deckId, firstFront, firstBack);
+  await createCard(request, deckId, secondFront);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await enableReviewPause(page);
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(firstFront)).toBeVisible();
+
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("button", { name: /Good/ }).click();
+  await expect(review.getByTestId("review-next")).toBeVisible();
+
+  await page.keyboard.press("e");
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  const editedBack = `Edited pause answer ${stamp}`;
+  await notes.getByRole("textbox", { name: /back/i }).fill(editedBack);
+  await page.keyboard.press("Control+s");
+  await expect(notes.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+  await page.keyboard.press("Control+w");
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+
+  // The pause held the queue: the graded card, its edited answer, and the
+  // Next card action are all still here.
+  await expect(review.getByText(firstFront)).toBeVisible();
+  await expect(
+    review.locator('[data-card-side="back"]').getByText(editedBack),
+  ).toBeVisible();
+  await expect(review.getByTestId("review-next")).toBeVisible();
+
+  // Restoring the pause must not write a second review log.
+  const history = await request.get(`/v1/cards/${first.cardId}/history`);
+  expect(history.ok()).toBeTruthy();
+  expect(((await history.json()) as unknown[]).length).toBe(1);
+
+  await review.getByTestId("review-next").click();
+  await expect(review.getByText(secondFront)).toBeVisible();
+});
+
 test("Ctrl+W during an in-flight save waits for it instead of asking to discard", async ({
   page,
   request,
