@@ -2,12 +2,22 @@ import { useEffect, useRef, useState } from "react";
 import type {
   CardFrameOut,
   CardRetentionOut,
+  CurveMode,
+  CurveRange,
+  ForgettingCurveOut,
   NextReviewOut,
   ReviewHistoryRowOut,
 } from "@fsrs-cards/api-client";
 
+import { ForgettingCurveChart } from "../charts/ForgettingCurveChart";
+import {
+  adaptiveCurveRange,
+  curveCaption,
+  curveRangeLabel,
+} from "./forgettingCurve";
 import { HelpButton } from "./HelpButton";
 import { useServices } from "./PanelServicesContext";
+import { persistDisclosure, readDisclosure } from "./profileStorage";
 import {
   formatHistoryDuration,
   formatHistoryIntervalSeconds,
@@ -35,6 +45,7 @@ export interface ReviewHistoryDialogProps {
 }
 
 const HISTORY_LIMIT = 200;
+const CURVE_OPEN_KEY = "fsrs-cards.review.history.curve-open.v1";
 
 /**
  * One date/time cell: the date stays primary and the time recedes, so the two
@@ -119,6 +130,16 @@ export function ReviewHistoryDialog({
   const [retention, setRetention] = useState<CardRetentionOut | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [curveOpen, setCurveOpen] = useState(() =>
+    readDisclosure(CURVE_OPEN_KEY),
+  );
+  const [curveMode, setCurveMode] = useState<CurveMode>("first");
+  const [curveRange, setCurveRange] = useState<CurveRange | null>(null);
+  const [curve, setCurve] = useState<ForgettingCurveOut | null>(null);
+  const [curveLoading, setCurveLoading] = useState(false);
+  const [curveError, setCurveError] = useState<string | null>(null);
+  const [openedAt] = useState(() => Date.now());
+  const curveCache = useRef(new Map<string, ForgettingCurveOut>());
   useFocusTrap(dialogRef, onClose);
 
   useEffect(() => {
@@ -128,6 +149,12 @@ export function ReviewHistoryDialog({
     setRows([]);
     setNext(null);
     setRetention(null);
+    setCurveMode("first");
+    setCurveRange(null);
+    setCurve(null);
+    setCurveLoading(false);
+    setCurveError(null);
+    curveCache.current.clear();
     Promise.all([
       client.getCardHistory(cardId, HISTORY_LIMIT),
       client.getNextReview(cardId),
@@ -158,6 +185,63 @@ export function ReviewHistoryDialog({
       cancelled = true;
     };
   }, [cardId, client]);
+
+  const firstReviewAt =
+    next?.frame?.first_review_day ??
+    rows[rows.length - 1]?.review_time ??
+    null;
+  const effectiveRange =
+    curveRange ?? adaptiveCurveRange(firstReviewAt, openedAt);
+  const curveRetention =
+    retention?.retention ??
+    rows[0]?.effective_desired_retention ??
+    null;
+
+  useEffect(() => {
+    if (!curveOpen || rows.length === 0) {
+      return;
+    }
+    const key = `${curveMode}:${effectiveRange}`;
+    const cached = curveCache.current.get(key);
+    if (cached !== undefined) {
+      setCurve(cached);
+      setCurveError(null);
+      setCurveLoading(false);
+      return;
+    }
+    let cancelled = false;
+    const controller = new AbortController();
+    setCurveLoading(true);
+    setCurveError(null);
+    client
+      .getCardForgettingCurve(cardId, effectiveRange, curveMode, {
+        signal: controller.signal,
+      })
+      .then((data) => {
+        if (!cancelled) {
+          curveCache.current.set(key, data);
+          setCurve(data);
+        }
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled && !controller.signal.aborted) {
+          setCurveError(
+            caught instanceof Error
+              ? caught.message
+              : "Could not load the forgetting curve.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setCurveLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [cardId, client, curveMode, curveOpen, effectiveRange, rows.length]);
 
   return (
     <div
@@ -195,7 +279,7 @@ export function ReviewHistoryDialog({
             <div className={styles.headerActions}>
               <HelpButton
                 topic="review"
-                hint="Every repetition for this card, including the desired retention it was graded under, the rating, the interval it came from, and the FSRS memory state it produced."
+                hint="Every repetition for this card, including the desired retention it was graded under, the rating, the interval it came from, and the FSRS memory state it produced. The forgetting curve below charts the estimated recall between repetitions; hover a point for its date, elapsed time, retrievability, stability, and difficulty."
                 subject="Review history"
               />
               <button
@@ -211,7 +295,8 @@ export function ReviewHistoryDialog({
           <CardFrameStrip frame={next?.frame ?? null} />
         </header>
 
-        {loading ? (
+        <div className={styles.body}>
+          {loading ? (
           <p className={styles.state} role="status" aria-busy="true">
             Loading review history…
           </p>
@@ -224,7 +309,8 @@ export function ReviewHistoryDialog({
             No repetitions yet. This card has not been reviewed.
           </p>
         ) : (
-          <div className={styles.tableWrap}>
+          <>
+            <div className={styles.tableWrap}>
             <table className={styles.table} aria-label="Review history">
               <colgroup>
                 <col className={styles.colNo} />
@@ -376,8 +462,103 @@ export function ReviewHistoryDialog({
                 ))}
               </tbody>
             </table>
-          </div>
+            </div>
+            {rows.length > 0 ? (
+              <details
+                className={styles.curveSection}
+                open={curveOpen}
+                onToggle={(event) => {
+                  const open = event.currentTarget.open;
+                  setCurveOpen(open);
+                  persistDisclosure(CURVE_OPEN_KEY, open);
+                }}
+                data-testid="review-history-curve-disclosure"
+              >
+                <summary
+                  className={styles.curveSummary}
+                  data-testid="review-history-curve-toggle"
+                >
+                  <span className={styles.curveChevron} aria-hidden="true" />
+                  Forgetting curve
+                </summary>
+                <div
+                  className={styles.curveBody}
+                  data-testid="review-history-curve"
+                >
+                  <div className={styles.curveControls}>
+                    <div
+                      className={styles.curveGroup}
+                      role="group"
+                      aria-label="Curve direction"
+                    >
+                      <button
+                        type="button"
+                        className={styles.curveChip}
+                        aria-pressed={curveMode === "first"}
+                        data-testid="review-history-curve-mode-first"
+                        onClick={() => setCurveMode("first")}
+                      >
+                        From start
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.curveChip}
+                        aria-pressed={curveMode === "last"}
+                        data-testid="review-history-curve-mode-last"
+                        onClick={() => setCurveMode("last")}
+                      >
+                        Up to now
+                      </button>
+                    </div>
+                    <div
+                      className={styles.curveGroup}
+                      role="group"
+                      aria-label="Curve range"
+                    >
+                      {(["week", "month", "year", "all"] as CurveRange[]).map(
+                        (range) => (
+                          <button
+                            key={range}
+                            type="button"
+                            className={styles.curveChip}
+                            aria-pressed={effectiveRange === range}
+                            data-testid={`review-history-curve-range-${range}`}
+                            onClick={() => setCurveRange(range)}
+                          >
+                            {curveRangeLabel(range, curveMode)}
+                          </button>
+                        ),
+                      )}
+                    </div>
+                  </div>
+                  <p className={styles.curveCaptionText}>
+                    {curveCaption(effectiveRange, curveMode)}
+                  </p>
+                  {curveError !== null ? (
+                    <p className={styles.curveError} role="alert">
+                      {curveError}
+                    </p>
+                  ) : curveLoading ? (
+                    <p
+                      className={styles.curveState}
+                      role="status"
+                      aria-busy="true"
+                    >
+                      Loading curve…
+                    </p>
+                  ) : curve !== null ? (
+                    <ForgettingCurveChart
+                      key={`${curve.mode}:${curve.range}`}
+                      curve={curve}
+                      retention={curveRetention}
+                    />
+                  ) : null}
+                </div>
+              </details>
+            ) : null}
+          </>
         )}
+        </div>
       </div>
     </div>
   );

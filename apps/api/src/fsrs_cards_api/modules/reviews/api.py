@@ -18,13 +18,18 @@ from fsrs_cards_api.modules.content.api import (
     get_card_suspension,
 )
 from fsrs_cards_api.modules.content.errors import CardDefinitionNotFound
-from fsrs_cards_api.modules.reviews.models import SubmitReviewCommand
+from fsrs_cards_api.modules.reviews.models import (
+    CurveMode,
+    CurveRange,
+    SubmitReviewCommand,
+)
 from fsrs_cards_api.modules.reviews.presentation_service import PresentationService
 from fsrs_cards_api.modules.reviews.schemas import (
     AnswerPresentationSchema,
     CardContextOut,
     CramGradeOut,
     CramGradeSchema,
+    ForgettingCurveOut,
     HistoryRescheduleOut,
     HistoryRescheduleSchema,
     NextReviewOut,
@@ -42,6 +47,7 @@ from fsrs_cards_api.modules.reviews.schemas import (
     UndoReviewOut,
     card_stats_out,
     cram_grade_out,
+    forgetting_curve_out,
     history_reschedule_out,
     next_review_out,
     presentation_out,
@@ -212,6 +218,29 @@ def next_review(
     """The schedule the card is currently waiting on (the Next row)."""
 
     return next_review_out(service.next_review_row(user, card_id))
+
+
+@router.get(
+    "/cards/{card_id}/forgetting-curve",
+    response_model=ForgettingCurveOut,
+)
+def card_forgetting_curve(
+    card_id: UUID,
+    user: LocalUserDep,
+    service: ServiceDep,
+    curve_range: Annotated[CurveRange, Query(alias="range")] = "all",
+    mode: Annotated[CurveMode, Query()] = "first",
+) -> ForgettingCurveOut:
+    """Sampled recall history and forecast for the card's history dialog.
+
+    Read-only: the series is computed from stored review logs and the FSRS
+    engine, and never writes cards, logs, or schedules.
+    """
+
+    return forgetting_curve_out(
+        card_id,
+        service.forgetting_curve(user, card_id, range_=curve_range, mode=mode),
+    )
 
 
 @router.get("/review/cards/{card_id}/context", response_model=CardContextOut)

@@ -16,29 +16,16 @@ import {
 
 import { deckDisplayPath } from "../../shell/deckPath";
 import { useServices } from "../../shell/PanelServicesContext";
-import { profileStorage } from "../../shell/profileStorage";
+import {
+  persistDisclosure,
+  readDisclosure,
+} from "../../shell/profileStorage";
 import { buildReviewStats } from "./reviewStats";
 import type { ReviewCardView } from "./reviewStream";
 import styles from "./ReviewStatsSidebar.module.css";
 
 const PERFORMANCE_OPEN_KEY = "fsrs-cards.review.stats.performance-open.v1";
 const CARD_OPEN_KEY = "fsrs-cards.review.stats.card-open.v1";
-
-function readDisclosure(key: string): boolean {
-  try {
-    return profileStorage()?.getItem(key) === "true";
-  } catch {
-    return false;
-  }
-}
-
-function persistDisclosure(key: string, open: boolean): void {
-  try {
-    profileStorage()?.setItem(key, open ? "true" : "false");
-  } catch {
-    // Blocked storage must not break the review.
-  }
-}
 
 export interface ReviewStatsSidebarProps {
   item: ReviewCardView;

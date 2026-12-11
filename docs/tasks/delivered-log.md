@@ -7,7 +7,7 @@ date: "2026-12-10"
 
 # Delivered Slice Log
 
-- **Status:** 118 delivery records; newest first.
+- **Status:** 119 delivery records; newest first.
 - **Date:** 2026-12-10
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
@@ -15,6 +15,7 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
 | 2026-12-10 | [Review zoom for pictures rendered from links](slices/2026-12-10-review-remote-link-image-zoom.md) | Delivered | 0251 | — |
+| 2026-12-10 | [Review history forgetting curve](slices/2026-12-10-review-history-forgetting-curve.md) | Delivered | 0254 | — |
 | 2026-12-10 | [Guest review batches and an app-session trail](slices/2026-12-10-guest-review-batches.md) | Delivered | 0252 | — |
 | 2026-12-10 | [Card actions access keys](slices/2026-12-10-card-actions-access-keys.md) | Delivered | 0253 | — |
 | 2026-12-09 | [Review stats sidebar](slices/2026-12-09-review-stats-sidebar.md) | Delivered | 0249 | — |

@@ -571,3 +571,76 @@ test("the review history dialog shows the card frame dates", async ({
   }
   await expect(dialog.getByTestId("review-history-next")).toBeVisible();
 });
+
+test("the forgetting curve starts collapsed and explains its points", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `Curve deck ${suffix}`);
+  const front = `Curve card ${suffix}`;
+  await createCard(request, deckId, front);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await setReviewPause(page, true);
+  const reviewPanel = await openReview(page);
+  await expect(reviewPanel.getByText(front)).toBeVisible();
+
+  await reviewPanel.getByRole("button", { name: "Show answer" }).click();
+  await reviewPanel.getByRole("button", { name: /Good/ }).click();
+  await expect(reviewPanel.getByTestId("review-next")).toBeVisible();
+  await settleReviewFrame(page);
+
+  await page.keyboard.press("Alt+h");
+  const dialog = page.getByRole("dialog", { name: "Review history" });
+  await expect(dialog).toBeVisible();
+
+  const disclosure = dialog.getByTestId("review-history-curve-disclosure");
+  const panel = dialog.getByTestId("review-history-curve");
+  const toggle = dialog.getByTestId("review-history-curve-toggle");
+  await expect(disclosure).toBeVisible();
+  await expect(panel).toBeHidden();
+
+  await toggle.click();
+  await expect(panel).toBeVisible();
+  const chart = dialog.getByRole("img", { name: /Forgetting curve/ });
+  await expect(chart).toBeVisible();
+  await expect(panel).toContainText("First week since the first review");
+
+  await dialog.getByTestId("review-history-curve-mode-last").click();
+  await expect(panel).toContainText("Last week ending now");
+  await dialog.getByTestId("review-history-curve-range-month").click();
+  await expect(panel).toContainText("Last month ending now");
+
+  await chart.hover();
+  const tooltip = dialog.getByTestId("review-history-curve-tooltip");
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toContainText("Retrievability");
+  await expect(tooltip).toContainText("Stability");
+  await expect(tooltip).toContainText("Difficulty");
+
+  const viewport = await page.evaluate(() => window.innerHeight);
+  const box = await dialog.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.height).toBeLessThanOrEqual(viewport * 0.85 + 1);
+
+  // The profile remembers the last choice: an opened curve reopens open.
+  await dialog.getByRole("button", { name: "Close review history" }).click();
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press("Alt+h");
+  const reopened = page.getByRole("dialog", { name: "Review history" });
+  await expect(reopened).toBeVisible();
+  await expect(reopened.getByTestId("review-history-curve")).toBeVisible();
+
+  // Collapsing is remembered too, across another close and reopen.
+  await reopened.getByTestId("review-history-curve-toggle").click();
+  await expect(reopened.getByTestId("review-history-curve")).toBeHidden();
+  await reopened.getByRole("button", { name: "Close review history" }).click();
+  await expect(reopened).toBeHidden();
+  await page.keyboard.press("Alt+h");
+  const again = page.getByRole("dialog", { name: "Review history" });
+  await expect(again).toBeVisible();
+  await expect(again.getByTestId("review-history-curve")).toBeHidden();
+});

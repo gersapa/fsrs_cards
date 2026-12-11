@@ -817,6 +817,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cards/{card_id}/forgetting-curve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Card Forgetting Curve
+         * @description Sampled recall history and forecast for the card's history dialog.
+         *
+         *     Read-only: the series is computed from stored review logs and the FSRS
+         *     engine, and never writes cards, logs, or schedules.
+         */
+        get: operations["card_forgetting_curve_v1_cards__card_id__forgetting_curve_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cards/{card_id}/history": {
         parameters: {
             query?: never;
@@ -5724,6 +5747,122 @@ export interface components {
              * Format: date
              */
             study_day: string;
+        };
+        /**
+         * ForgettingCurveOut
+         * @description A read-only forgetting-curve projection for one card.
+         */
+        ForgettingCurveOut: {
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /** Domain End */
+            domain_end: string | null;
+            /** Domain Start */
+            domain_start: string | null;
+            /** Due */
+            due: string | null;
+            /** Forecast End */
+            forecast_end: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "first" | "last";
+            /**
+             * Now
+             * Format: date-time
+             */
+            now: string;
+            /** Points */
+            points: components["schemas"]["ForgettingCurvePointOut"][];
+            /**
+             * Range
+             * @enum {string}
+             */
+            range: "week" | "month" | "year" | "all";
+            /** Reviews */
+            reviews: components["schemas"]["ForgettingCurveReviewOut"][];
+            /**
+             * Truncated
+             * @description True when the point or review budget dropped samples.
+             */
+            truncated: boolean;
+        };
+        /**
+         * ForgettingCurvePointOut
+         * @description One sampled recall estimate, with the state that produced it.
+         */
+        ForgettingCurvePointOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Difficulty
+             * @description Difficulty written by the review that opened this segment.
+             */
+            difficulty: number;
+            /**
+             * Elapsed Seconds
+             * @description Raw wall-clock seconds since that review.
+             */
+            elapsed_seconds: number;
+            /**
+             * Phase
+             * @description Past is solid; future is the dashed forecast after now.
+             * @enum {string}
+             */
+            phase: "past" | "future";
+            /**
+             * Retrievability
+             * @description Estimated probability of recall at ``at``. At a review instant this is the post-grading value (1.0); the pre-grading estimate is on the matching reviews entry as ``retrievability_before``.
+             */
+            retrievability: number;
+            /**
+             * Segment
+             * @description Zero-based review index; a reset starts a new segment.
+             */
+            segment: number;
+            /**
+             * Stability
+             * @description Stability written by the review that opened this segment.
+             */
+            stability: number;
+            /**
+             * Utc Offset Minutes
+             * @description Offset stored with the review that opened this segment.
+             */
+            utc_offset_minutes: number;
+        };
+        /**
+         * ForgettingCurveReviewOut
+         * @description A review instant inside the curve's domain.
+         */
+        ForgettingCurveReviewOut: {
+            /** Difficulty After */
+            difficulty_after: number;
+            /** Rating */
+            rating: number;
+            /**
+             * Retrievability Before
+             * @description Pre-grading retrievability (the history table's Ret); null on the first review and on the first review after a reset.
+             */
+            retrievability_before: number | null;
+            /**
+             * Review Time
+             * Format: date-time
+             */
+            review_time: string;
+            /** Sequence */
+            sequence: number;
+            /** Stability After */
+            stability_after: number;
+            /** Utc Offset Minutes */
+            utc_offset_minutes: number;
         };
         /** FszExportRequest */
         FszExportRequest: {
@@ -12045,6 +12184,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CardFlagOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    card_forgetting_curve_v1_cards__card_id__forgetting_curve_get: {
+        parameters: {
+            query?: {
+                range?: "week" | "month" | "year" | "all";
+                mode?: "first" | "last";
+            };
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForgettingCurveOut"];
                 };
             };
             /** @description Validation Error */

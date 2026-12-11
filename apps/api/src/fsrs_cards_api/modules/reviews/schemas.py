@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date, datetime
+from typing import Literal
 from uuid import UUID
 
 from fsrs_core.domain.dto import (
@@ -25,6 +26,9 @@ from fsrs_cards_api.modules.content.schemas import (
 from fsrs_cards_api.modules.reviews.models import (
     CardStats,
     CramSubmission,
+    CurveMode,
+    CurveRange,
+    ForgettingCurve,
     HistoryRescheduleItem,
     NextReviewRow,
     PresentationView,
@@ -189,6 +193,76 @@ class NextReviewOut(BaseModel):
             "Added, edited, first review, and last review study days for the "
             "history header; null when the card projection is unavailable."
         ),
+    )
+
+
+class ForgettingCurvePointOut(BaseModel):
+    """One sampled recall estimate, with the state that produced it."""
+
+    at: datetime
+    retrievability: float = Field(
+        ge=0,
+        le=1,
+        description=(
+            "Estimated probability of recall at ``at``. At a review instant "
+            "this is the post-grading value (1.0); the pre-grading estimate is "
+            "on the matching reviews entry as ``retrievability_before``."
+        ),
+    )
+    stability: float = Field(
+        description="Stability written by the review that opened this segment.",
+    )
+    difficulty: float = Field(
+        description="Difficulty written by the review that opened this segment.",
+    )
+    elapsed_seconds: int = Field(
+        ge=0,
+        description="Raw wall-clock seconds since that review.",
+    )
+    segment: int = Field(
+        ge=0,
+        description="Zero-based review index; a reset starts a new segment.",
+    )
+    phase: Literal["past", "future"] = Field(
+        description="Past is solid; future is the dashed forecast after now.",
+    )
+    utc_offset_minutes: int = Field(
+        description="Offset stored with the review that opened this segment.",
+    )
+
+
+class ForgettingCurveReviewOut(BaseModel):
+    """A review instant inside the curve's domain."""
+
+    sequence: int = Field(ge=0)
+    review_time: datetime
+    rating: int
+    retrievability_before: float | None = Field(
+        description=(
+            "Pre-grading retrievability (the history table's Ret); null on the "
+            "first review and on the first review after a reset."
+        ),
+    )
+    stability_after: float
+    difficulty_after: float
+    utc_offset_minutes: int
+
+
+class ForgettingCurveOut(BaseModel):
+    """A read-only forgetting-curve projection for one card."""
+
+    card_id: UUID
+    range: CurveRange
+    mode: CurveMode
+    now: datetime
+    domain_start: datetime | None
+    domain_end: datetime | None
+    forecast_end: datetime | None
+    due: datetime | None
+    points: list[ForgettingCurvePointOut]
+    reviews: list[ForgettingCurveReviewOut]
+    truncated: bool = Field(
+        description="True when the point or review budget dropped samples.",
     )
 
 
@@ -389,6 +463,48 @@ def review_history_row_out(row: ReviewHistoryRow) -> ReviewHistoryRowOut:
         difficulty_after=row.log.difficulty_after,
         utc_offset_minutes=row.log.utc_offset_minutes,
         review_type=row.review_type,
+    )
+
+
+def forgetting_curve_out(
+    card_id: UUID,
+    curve: ForgettingCurve,
+) -> ForgettingCurveOut:
+    return ForgettingCurveOut(
+        card_id=card_id,
+        range=curve.range,
+        mode=curve.mode,
+        now=curve.now,
+        domain_start=curve.domain_start,
+        domain_end=curve.domain_end,
+        forecast_end=curve.forecast_end,
+        due=curve.due,
+        points=[
+            ForgettingCurvePointOut(
+                at=point.at,
+                retrievability=point.retrievability,
+                stability=point.stability,
+                difficulty=point.difficulty,
+                elapsed_seconds=point.elapsed_seconds,
+                segment=point.segment,
+                phase=point.phase,
+                utc_offset_minutes=point.utc_offset_minutes,
+            )
+            for point in curve.points
+        ],
+        reviews=[
+            ForgettingCurveReviewOut(
+                sequence=review.sequence,
+                review_time=review.review_time,
+                rating=review.rating,
+                retrievability_before=review.retrievability_before,
+                stability_after=review.stability_after,
+                difficulty_after=review.difficulty_after,
+                utc_offset_minutes=review.utc_offset_minutes,
+            )
+            for review in curve.reviews
+        ],
+        truncated=curve.truncated,
     )
 
 

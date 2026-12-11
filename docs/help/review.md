@@ -293,6 +293,29 @@ first review because there is no prior stability to measure recall from, and
 card's first reviewed row, including after a reset, because no earlier review
 scheduled an interval for it.
 
+### Forgetting curve
+
+Below the table, the **Forgetting curve** chip expands a chart of the card's
+estimated recall. It starts collapsed the first time; after that the dialog
+remembers whether you left it open or closed for this profile.
+**From start / Up to now** switches the range chips between the first
+7 days, 30 days, or 365 days since the first review and the last 7 days,
+30 days, or 365 days ending now; **All time** is the same either way, and the
+initial range follows the card's age. The line is solid for the past, dashed
+for the forecast, and runs from red at the lowest sampled recall through blue
+at desired retention to green at 100%. A dashed line marks desired retention,
+and a dashed rule shows the due date. The forecast runs to the due date and
+then one scheduled interval beyond it — "if you miss it once" — with at least
+a day and at most a year; an overdue card starts at today.
+
+Hover a point to read its **Date**, **Elapsed** time since the last review,
+**Retrievability**, **Stability**, and **Difficulty**. Retrievability is the
+estimate at that instant. Stability and difficulty are the values the last
+completed review wrote; they stay constant until the next review. At a
+repetition the line jumps back to 100% with that review's new values, and the
+table's **Ret** is the pre-grading estimate for the same instant. The curve is
+read-only and never changes the card.
+
 ## Pronunciation
 
 With **Settings → Study → Pronunciation** enabled, Review can speak card text with an

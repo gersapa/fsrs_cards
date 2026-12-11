@@ -5395,6 +5395,240 @@
         "title": "ForecastDayOut",
         "type": "object"
       },
+      "ForgettingCurveOut": {
+        "description": "A read-only forgetting-curve projection for one card.",
+        "properties": {
+          "card_id": {
+            "format": "uuid",
+            "title": "Card Id",
+            "type": "string"
+          },
+          "domain_end": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain End"
+          },
+          "domain_start": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain Start"
+          },
+          "due": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due"
+          },
+          "forecast_end": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forecast End"
+          },
+          "mode": {
+            "enum": [
+              "first",
+              "last"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "now": {
+            "format": "date-time",
+            "title": "Now",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/ForgettingCurvePointOut"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "range": {
+            "enum": [
+              "week",
+              "month",
+              "year",
+              "all"
+            ],
+            "title": "Range",
+            "type": "string"
+          },
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/ForgettingCurveReviewOut"
+            },
+            "title": "Reviews",
+            "type": "array"
+          },
+          "truncated": {
+            "description": "True when the point or review budget dropped samples.",
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "card_id",
+          "range",
+          "mode",
+          "now",
+          "domain_start",
+          "domain_end",
+          "forecast_end",
+          "due",
+          "points",
+          "reviews",
+          "truncated"
+        ],
+        "title": "ForgettingCurveOut",
+        "type": "object"
+      },
+      "ForgettingCurvePointOut": {
+        "description": "One sampled recall estimate, with the state that produced it.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "difficulty": {
+            "description": "Difficulty written by the review that opened this segment.",
+            "title": "Difficulty",
+            "type": "number"
+          },
+          "elapsed_seconds": {
+            "description": "Raw wall-clock seconds since that review.",
+            "minimum": 0.0,
+            "title": "Elapsed Seconds",
+            "type": "integer"
+          },
+          "phase": {
+            "description": "Past is solid; future is the dashed forecast after now.",
+            "enum": [
+              "past",
+              "future"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "retrievability": {
+            "description": "Estimated probability of recall at ``at``. At a review instant this is the post-grading value (1.0); the pre-grading estimate is on the matching reviews entry as ``retrievability_before``.",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Retrievability",
+            "type": "number"
+          },
+          "segment": {
+            "description": "Zero-based review index; a reset starts a new segment.",
+            "minimum": 0.0,
+            "title": "Segment",
+            "type": "integer"
+          },
+          "stability": {
+            "description": "Stability written by the review that opened this segment.",
+            "title": "Stability",
+            "type": "number"
+          },
+          "utc_offset_minutes": {
+            "description": "Offset stored with the review that opened this segment.",
+            "title": "Utc Offset Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "retrievability",
+          "stability",
+          "difficulty",
+          "elapsed_seconds",
+          "segment",
+          "phase",
+          "utc_offset_minutes"
+        ],
+        "title": "ForgettingCurvePointOut",
+        "type": "object"
+      },
+      "ForgettingCurveReviewOut": {
+        "description": "A review instant inside the curve's domain.",
+        "properties": {
+          "difficulty_after": {
+            "title": "Difficulty After",
+            "type": "number"
+          },
+          "rating": {
+            "title": "Rating",
+            "type": "integer"
+          },
+          "retrievability_before": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pre-grading retrievability (the history table's Ret); null on the first review and on the first review after a reset.",
+            "title": "Retrievability Before"
+          },
+          "review_time": {
+            "format": "date-time",
+            "title": "Review Time",
+            "type": "string"
+          },
+          "sequence": {
+            "minimum": 0.0,
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "stability_after": {
+            "title": "Stability After",
+            "type": "number"
+          },
+          "utc_offset_minutes": {
+            "title": "Utc Offset Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sequence",
+          "review_time",
+          "rating",
+          "retrievability_before",
+          "stability_after",
+          "difficulty_after",
+          "utc_offset_minutes"
+        ],
+        "title": "ForgettingCurveReviewOut",
+        "type": "object"
+      },
       "FszExportRequest": {
         "properties": {
           "include_media": {
@@ -20892,6 +21126,85 @@
         "summary": "Set Card Flag",
         "tags": [
           "content"
+        ]
+      }
+    },
+    "/v1/cards/{card_id}/forgetting-curve": {
+      "get": {
+        "description": "Sampled recall history and forecast for the card's history dialog.\n\nRead-only: the series is computed from stored review logs and the FSRS\nengine, and never writes cards, logs, or schedules.",
+        "operationId": "card_forgetting_curve_v1_cards__card_id__forgetting_curve_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "range",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "week",
+                "month",
+                "year",
+                "all"
+              ],
+              "title": "Range",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "default": "first",
+              "enum": [
+                "first",
+                "last"
+              ],
+              "title": "Mode",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForgettingCurveOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Card Forgetting Curve",
+        "tags": [
+          "reviews"
         ]
       }
     },

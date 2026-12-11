@@ -116,6 +116,24 @@ export function profileStorage(storage: Storage | null = null): Storage | null {
   return new ScopedStorage(target, prefixFor(activeUserId));
 }
 
+/** Read a remembered disclosure state; missing or blocked storage is closed. */
+export function readDisclosure(key: string): boolean {
+  try {
+    return profileStorage()?.getItem(key) === "true";
+  } catch {
+    return false;
+  }
+}
+
+/** Remember a disclosure state for the active profile. */
+export function persistDisclosure(key: string, open: boolean): void {
+  try {
+    profileStorage()?.setItem(key, open ? "true" : "false");
+  } catch {
+    // Blocked storage must not break the surface.
+  }
+}
+
 class ScopedStorage implements Storage {
   constructor(
     private readonly target: Storage,

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
+from typing import Literal
 from uuid import UUID
 
 from fsrs_core.domain.card import Card
@@ -156,6 +157,63 @@ class CardHistoryBundle:
 
     rows: tuple[ReviewHistoryRow, ...]
     stats: CardStats
+
+
+CurveRange = Literal["week", "month", "year", "all"]
+CurveMode = Literal["first", "last"]
+CurvePhase = Literal["past", "future"]
+
+
+@dataclass(frozen=True, slots=True)
+class ForgettingCurvePoint:
+    """One sample of the card's estimated recall over time.
+
+    ``stability`` and ``difficulty`` are the values written by the review that
+    opened ``segment``; they stay constant until the next review. ``phase``
+    splits the solid history from the dashed forecast at ``now``.
+    """
+
+    at: datetime
+    retrievability: float
+    stability: float
+    difficulty: float
+    elapsed_seconds: int
+    segment: int
+    phase: CurvePhase
+    utc_offset_minutes: int
+
+
+@dataclass(frozen=True, slots=True)
+class ForgettingCurveReview:
+    """A review instant inside the curve's domain.
+
+    ``retrievability_before`` is the pre-grading estimate (the table's ``Ret``);
+    it is null on a card's first review and on the first review after a reset.
+    """
+
+    sequence: int
+    review_time: datetime
+    rating: int
+    retrievability_before: float | None
+    stability_after: float
+    difficulty_after: float
+    utc_offset_minutes: int
+
+
+@dataclass(frozen=True, slots=True)
+class ForgettingCurve:
+    """A read-only forgetting-curve projection for one card."""
+
+    range: CurveRange
+    mode: CurveMode
+    now: datetime
+    domain_start: datetime | None
+    domain_end: datetime | None
+    forecast_end: datetime | None
+    due: datetime | None
+    points: tuple[ForgettingCurvePoint, ...]
+    reviews: tuple[ForgettingCurveReview, ...]
+    truncated: bool
 
 
 @dataclass(frozen=True, slots=True)

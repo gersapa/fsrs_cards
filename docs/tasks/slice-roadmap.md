@@ -8,6 +8,12 @@ date: "2026-11-28"
 # Slice Roadmap and Handoff
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
+- **2026-12-10 — Review history forgetting curve (ADR 0254).** The Review history dialog
+  gains a collapsed forgetting curve: engine-sampled recall between repetitions, solid
+  past and dashed forecast, a desired-retention line and due marker, both First and Last
+  range meanings, and a hover readout with date, elapsed, retrievability, stability, and
+  difficulty. Read-only; no schema or migration.
+  [Record](slices/2026-12-10-review-history-forgetting-curve.md).
 - **2026-12-10 — Card actions access keys (ADR 0253).** With the Review Card
   actions menu open on its Card tab, **U**, **B**, and **R** run Undo grade, Bury
   card, and Reschedule. A row underlines its letter only while the action is

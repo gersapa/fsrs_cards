@@ -215,6 +215,11 @@ export type ReviewLogOut = Schemas["ReviewLogOut"];
 export type ReviewHistoryRowOut = Schemas["ReviewHistoryRowOut"];
 export type CardFrameOut = Schemas["CardFrameOut"];
 export type NextReviewOut = Schemas["NextReviewOut"];
+export type ForgettingCurvePointOut = Schemas["ForgettingCurvePointOut"];
+export type ForgettingCurveReviewOut = Schemas["ForgettingCurveReviewOut"];
+export type ForgettingCurveOut = Schemas["ForgettingCurveOut"];
+export type CurveRange = ForgettingCurveOut["range"];
+export type CurveMode = ForgettingCurveOut["mode"];
 export type StatsSummaryOut = Schemas["StatsSummaryOut"];
 export type GraphicsStatsOut = Schemas["GraphicsStatsOut"];
 export type StepsStatsOut = Schemas["StepsStatsOut"];
@@ -824,6 +829,12 @@ export interface FsrsCardsClient {
   previewReview(cardId: string): Promise<PreviewOut>;
   getCardHistory(cardId: string, limit?: number): Promise<ReviewHistoryRowOut[]>;
   getNextReview(cardId: string): Promise<NextReviewOut>;
+  getCardForgettingCurve(
+    cardId: string,
+    range?: CurveRange,
+    mode?: CurveMode,
+    options?: { signal?: AbortSignal },
+  ): Promise<ForgettingCurveOut>;
   getReviewCardContext(cardId: string): Promise<CardContextOut>;
   getReviewCardContent(cardId: string): Promise<SessionCardContentOut>;
   getStatsSummary(options?: StatsRangeOptions): Promise<StatsSummaryOut>;
@@ -1860,6 +1871,18 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<ReviewHistoryRowOut[]>(`/v1/cards/${cardId}/history?limit=${limit}`),
     getNextReview: (cardId) =>
       call<NextReviewOut>(`/v1/cards/${cardId}/history/next`),
+    getCardForgettingCurve: (
+      cardId,
+      range = "all",
+      mode = "first",
+      options,
+    ) => {
+      const params = new URLSearchParams({ range, mode });
+      return call<ForgettingCurveOut>(
+        `/v1/cards/${cardId}/forgetting-curve?${params.toString()}`,
+        { signal: options?.signal },
+      );
+    },
     getReviewCardContext: (cardId) =>
       call<CardContextOut>(`/v1/review/cards/${cardId}/context`),
     getReviewCardContent: (cardId) =>

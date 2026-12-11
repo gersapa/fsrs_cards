@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import math
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
@@ -34,10 +33,7 @@ from fsrs_cards_api.modules.content.errors import (
     CardDefinitionNotFound,
     CardSuspended,
 )
-from fsrs_cards_api.modules.content.models import (
-    PresetOptimization,
-    PresetRescheduleScope,
-)
+from fsrs_cards_api.modules.content.models import PresetRescheduleScope
 from fsrs_cards_api.modules.content.ports import ScheduleChangeRecord
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.sessions.errors import (
@@ -70,11 +66,16 @@ from .errors import (
     ReviewUndoSessionClosed,
     ReviewUndoUnavailable,
 )
+from .forgetting_curve import CurveEngine, build_forgetting_curve
+from .history_decay import decay_for_preset, decay_resolver
 from .models import (
     CardFrameRow,
     CardHistoryBundle,
     CardStats,
     CramSubmission,
+    CurveMode,
+    CurveRange,
+    ForgettingCurve,
     HistoryRescheduleItem,
     NextReviewRow,
     PresetRescheduleReport,
@@ -94,46 +95,6 @@ from .reschedule_progress import (
 logger = logging.getLogger(__name__)
 
 PRESET_RESCHEDULE_BATCH = 100
-
-
-def _decay_for_preset(parameters: Sequence[float] | None) -> float:
-    """The preset's negative FSRS-6 decay, with the default as a fallback."""
-
-    if parameters:
-        decay = -float(parameters[-1])
-        if math.isfinite(decay) and decay < 0:
-            return decay
-    return -FSRS_DEFAULT_DECAY
-
-
-def _decay_for_history_version(
-    *,
-    current_parameters: Sequence[float],
-    current_version: int,
-    optimizations: Sequence[PresetOptimization],
-    version: int,
-) -> float:
-    """The decay (w20) in effect when a log written at ``version`` was recorded.
-
-    Preset edits bump the version without changing the FSRS weights, and
-    optimize records are the only weight history. The current weights apply at
-    and after the current version, while older logs resolve through the
-    recorded chain, which is ordered oldest first.
-    """
-
-    if version >= current_version or not optimizations:
-        return _decay_for_preset(current_parameters)
-    previous: PresetOptimization | None = None
-    for record in optimizations:
-        if version >= record.preset_version_after:
-            previous = record
-        elif version >= record.preset_version_before:
-            return _decay_for_preset(record.previous_parameters)
-        else:
-            break
-    if previous is not None:
-        return _decay_for_preset(previous.parameters)
-    return _decay_for_preset(optimizations[0].previous_parameters)
 
 
 def _review_type(log: ReviewLog) -> str:
@@ -1388,16 +1349,7 @@ class ReviewSubmissionService:
         if not logs:
             return CardHistoryBundle(rows=(), stats=stats)
 
-        def decay_for(log: ReviewLog) -> float | None:
-            preset = presets.get(log.preset_id)
-            if preset is None:
-                return None
-            return _decay_for_history_version(
-                current_parameters=preset.scheduler.parameters,
-                current_version=preset.version,
-                optimizations=optimizations.get(preset.id, ()),
-                version=log.preset_version,
-            )
+        decay_for_log = decay_resolver(presets, optimizations)
 
         # Cumulative lapses and the explicit postponements since the previous
         # review are historical facts, so they are computed over the whole
@@ -1448,13 +1400,62 @@ class ReviewSubmissionService:
                 retrievability=_review_retrievability(
                     row.log,
                     cast(_RetrievabilityEngine, self._engine),
-                    decay_for(row.log),
+                    decay_for_log(row.log),
                 ),
             )
             for row in selected
         ]
         enriched.reverse()
         return CardHistoryBundle(rows=tuple(enriched), stats=stats)
+
+    def forgetting_curve(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        range_: CurveRange,
+        mode: CurveMode,
+    ) -> ForgettingCurve:
+        """The card's sampled recall history and forecast, read-only.
+
+        The curve is built over the full log history, not the history page, so
+        a range may reach further back than the dialog's visible rows.
+        """
+
+        with self._content.unit_of_work() as uow:
+            card = uow.cards.get(user_id, CardId(card_id))
+            if card is None:
+                raise CardNotFound(card_id)
+            logs = tuple(
+                uow.review_logs.list_for_card(
+                    user_id,
+                    CardId(card_id),
+                    ascending=True,
+                    limit=None,
+                )
+            )
+            presets = {preset.id: preset for preset in uow.presets.list_for_user(user_id)}
+            optimizations = {
+                preset_id: tuple(uow.optimizations.list_for_preset(user_id, preset_id))
+                for preset_id in presets
+            }
+
+        preset = presets.get(card.preset_id)
+        tail_decay = (
+            decay_for_preset(preset.scheduler.parameters)
+            if preset is not None
+            else -FSRS_DEFAULT_DECAY
+        )
+        return build_forgetting_curve(
+            card=card,
+            logs=logs,
+            range_=range_,
+            mode=mode,
+            now=self._clock.now_utc(),
+            engine=cast(CurveEngine, self._engine),
+            decay_for=decay_resolver(presets, optimizations),
+            tail_decay=tail_decay,
+        )
 
     def next_review_row(
         self,
@@ -1543,7 +1544,7 @@ class ReviewSubmissionService:
             )
             preset = presets.get(card.preset_id)
             decay = (
-                _decay_for_preset(preset.scheduler.parameters)
+                decay_for_preset(preset.scheduler.parameters)
                 if preset is not None
                 else -FSRS_DEFAULT_DECAY
             )
