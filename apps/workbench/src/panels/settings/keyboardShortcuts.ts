@@ -85,8 +85,8 @@ export function buildKeyboardShortcuts(
       entries: [
         {
           action: "Open Quick Add (Fast Add)",
-          keys: "Ctrl+Shift+A",
-          note: "also Ctrl+Alt+N; during Review the card clock and auto-advance pause, and closing returns to the same card and answer",
+          keys: "Ctrl+Alt+N",
+          note: "Cmd+Alt+N on macOS; app-scoped, ignores AltGr, and pauses Review's clock while open",
         },
       ],
     },

@@ -551,6 +551,13 @@ Archived records are read-only and are read only when tracing an earlier decisio
 generated `archive/README.md` indexes them; `docs/README.md` links only that index. Never
 move an ADR or a slice record.
 
+**Rolling current-work sections.** The slice roadmap is a living handoff, not a history. It
+keeps current work and the newest delivered slices; older delivered bullets compress to one
+or two lines or drop out, because their permanent record is the slice file and the delivered
+log. Never archive the roadmap or delete a slice record. When a new slice would cross the
+1,000-line budget, trim the oldest current-work bullets in that same slice; the
+documentation gate fails otherwise.
+
 Every slice updates the owning documents and archives any point-in-time record it finishes.
 Every ten delivered slices, and at each release, run `pnpm docs:audit` and hold a docs garden
 pass. The audit reports over-budget living documents and archive candidates; it never moves

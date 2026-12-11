@@ -91,7 +91,7 @@ test("Quick Add over Review keeps the card, answer side, and focus", async ({
 
   const good = review.getByRole("button", { name: /Good/ });
   await good.focus();
-  await page.keyboard.press("Control+Shift+A");
+  await page.keyboard.press("Control+Alt+N");
   await addCardThroughQuickAdd(page, `Quick Add capture ${suffix}`);
 
   // The card did not advance, the answer stayed revealed, and the opener has
@@ -141,7 +141,7 @@ test("Quick Add from Browse keeps the selection and scroll position", async ({
   const scrollBefore = await wrap.evaluate((node) => node.scrollTop);
   expect(scrollBefore).toBeGreaterThan(0);
 
-  await page.keyboard.press("Control+Shift+A");
+  await page.keyboard.press("Control+Alt+N");
   await addCardThroughQuickAdd(page, `Browse capture ${suffix}`);
 
   // The held refresh lands after the close; the scroll offset must survive it.
@@ -170,7 +170,7 @@ test("Quick Add stacks over another modal and Escape closes only it", async ({
   const manager = page.getByRole("dialog", { name: "Saved filters" });
   await expect(manager).toBeVisible();
 
-  await page.keyboard.press("Control+Shift+A");
+  await page.keyboard.press("Control+Alt+N");
   const dialog = page.getByRole("dialog", { name: "Add note" });
   await expect(dialog).toBeVisible();
   await expect(manager).toBeVisible();
@@ -181,6 +181,28 @@ test("Quick Add stacks over another modal and Escape closes only it", async ({
 
   await page.keyboard.press("Escape");
   await expect(manager).toHaveCount(0);
+});
+
+test("Quick Add opens from a focused text field and returns focus", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator('[data-workbench-ready="true"]')).toBeAttached();
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  const front = notes.getByRole("textbox", { name: /front/i });
+  await front.fill(`Typing capture ${Date.now()}`);
+  await front.focus();
+
+  await page.keyboard.press("Control+Alt+N");
+  const dialog = page.getByRole("dialog", { name: "Add note" });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  await expect(front).toBeFocused();
+  await expect(front).toContainText("Typing capture");
 });
 
 test("Quick Add from the Import panel leaves its step untouched", async ({
@@ -198,14 +220,14 @@ test("Quick Add from the Import panel leaves its step untouched", async ({
   await expect(transfer).toBeVisible();
   await expect(transfer.getByTestId("import-surface")).toBeVisible();
 
-  await page.keyboard.press("Control+Shift+A");
+  await page.keyboard.press("Control+Alt+N");
   await addCardThroughQuickAdd(page, `Import capture ${Date.now()}`);
 
   await expect(transfer).toBeVisible();
   await expect(transfer.getByTestId("import-surface")).toBeVisible();
 });
 
-test("Ctrl+Shift+A in a detached Review pane stays in that window", async ({
+test("Ctrl+Alt+N in a detached Review pane stays in that window", async ({
   page,
   request,
 }) => {
@@ -229,7 +251,7 @@ test("Ctrl+Shift+A in a detached Review pane stays in that window", async ({
   await expect(detached.getByText(front)).toBeVisible();
   await detached.focus();
 
-  await popup.keyboard.press("Control+Shift+A");
+  await popup.keyboard.press("Control+Alt+N");
   const popupDialog = popup.getByRole("dialog", { name: "Add note" });
   await expect(popupDialog).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Add note" })).toHaveCount(0);

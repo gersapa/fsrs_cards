@@ -597,9 +597,21 @@ not a dockview panel: `Workbench` mounts `FastAddDialog` permanently and toggles
 `open` prop, so draft state survives closing. The shell never imports it from a panel.
 
 - **Entry and shortcut.** The activity-bar `+`, the command palette's **Add note (Fast
-  Add)**, and `Ctrl/Cmd+Alt+N` open the dialog. The chord ignores auto-repeat, IME
-  composition, and `AltGraph`; it does not open over another modal, and the palette does
-  not open over Fast Add.
+  Add)**, and `Ctrl/Cmd+Alt+N` open the dialog from any pane, preview, or dialog. The
+  chord is app-scoped and avoids Ctrl/Cmd+A select-all, Ctrl/Cmd+Shift+A (browser tab
+  search or add-ons), Ctrl/Cmd+N, and Ctrl/Cmd+Shift+N. It ignores auto-repeat, IME
+  composition, and `AltGraph`, so a layout's Ctrl+Alt character is never stolen. Fast Add
+  stacks above another modal with its own top-layer z-index and inert background; Escape
+  closes only the topmost overlay, and the dialog underneath stays open. The shortcut
+  installer runs in the main window and in every detached window, and the dialog portals
+  into the pressed window's body.
+- **Freeze and refresh.** While the overlay is open, every Review pane holds its card
+  clock and auto-advance through `review.overlayOpened` / `overlayClosed`. The shell wraps
+  the event bus for the dialog and buffers `note.saved`, `cards.changed`, and
+  `media.changed` until it closes; the released `cards.changed` carries
+  `{ source: "capture" }`, which Review ignores so the visible card keeps its side, typed
+  answer, selection, and scroll. Browse and other consumers refresh once after close, and
+  Review refreshes on the next grade.
 - **Fields.** Auto-growing textareas (one line tall until the text wraps), a native
   deck selector labelled with the full `Parent::Child` path, and a comma-separated tags
   input. No preview, importance, or retention controls.

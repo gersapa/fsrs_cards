@@ -14,10 +14,21 @@ editor. It stays open after a save so you can add the next note immediately.
 
 - The **+** button on the activity bar.
 - The command palette's **Add note (Fast Add)**.
-- **Ctrl/Cmd+Alt+N**.
+- **Ctrl/Cmd+Alt+N** from any pane, preview, or open dialog.
 
-The dialog does not open over another modal, and the chord ignores auto-repeat,
-IME composition, and AltGr.
+Ctrl/Cmd+Alt+N is app-scoped and avoids the chords browsers and the app already
+use: Ctrl/Cmd+A select-all, Ctrl/Cmd+Shift+A (browser tab search or add-ons),
+Ctrl/Cmd+N, and Ctrl/Cmd+Shift+N. On a layout where Ctrl+Alt is AltGr, the
+chord is ignored so a typed character is never stolen.
+
+The dialog opens above the current pane and above another modal dialog. Escape
+closes only Fast Add, so the dialog or window underneath stays open. When Fast
+Add closes, it returns focus to where it was opened.
+
+During Review, the card timer and auto-advance pause while Fast Add is open.
+Saving one or several cards does not move the card on screen: closing Quick Add
+returns to the same card, side, typed answer, selection, and scroll position.
+The queued card refreshes on the next grade, not underneath the window.
 
 ## Note type
 

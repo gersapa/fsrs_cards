@@ -25,7 +25,7 @@ describe("HeldEventBus", () => {
     expect(cards).toEqual([{}]);
   });
 
-  it("buffers refresh events and releases one coalesced copy", () => {
+  it("buffers refresh events and releases the coalesced copy", () => {
     const { held, notes, cards, media, hints } = setup();
     held.hold();
     held.emit("note.saved", { noteId: "n1" });
@@ -43,7 +43,7 @@ describe("HeldEventBus", () => {
     expect(hints).toEqual(["Uploading"]);
 
     held.release();
-    expect(notes).toEqual(["n2"]);
+    expect(notes).toEqual(["n1", "n2"]);
     expect(cards).toEqual([{ source: "capture" }]);
     expect(media).toEqual([{ mediaIds: ["m1", "m2"], deleted: false }]);
   });

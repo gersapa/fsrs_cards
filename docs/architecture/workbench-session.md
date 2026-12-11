@@ -243,6 +243,14 @@ date: "2026-12-07"
   it ends and then restores it, leaving the card, peek index, queue, and scroll untouched.
   The overlay opens in its pane's owning document, so a detached Review keeps its own focus
   and window.
+- **Quick Add freeze (ADR 0256):** Ctrl/Cmd+Alt+N opens the Fast Add window from any
+  surface. Review panes share the overlay hold: the first `review.overlayOpened` freezes the
+  card clock, the last `review.overlayClosed` restores it with the overlay interval removed,
+  and every auto-advance, auto-reveal, rating, and navigation guard treats the hold like
+  Quick Find. Saving in Fast Add buffers `note.saved`, `cards.changed`, and `media.changed`
+  until close; the released `cards.changed` is marked `source: "capture"` and Review ignores
+  it, so the visible card keeps its side, typed answer, selection, and scroll and the queue
+  refreshes on the next grade. Browse and other panels refresh once after the window closes.
 - **Review history window:** Alt+H, or **Review history** in the card actions menu, opens
   one shell-level read-only window for the focused card in Review (including a peeked past
   card), Browse, Quick Search, and the note editor. The request travels on the

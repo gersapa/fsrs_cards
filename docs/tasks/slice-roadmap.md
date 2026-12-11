@@ -8,23 +8,23 @@ date: "2026-11-28"
 # Slice Roadmap and Handoff
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
-- **2026-12-11 — Review history as a movable floating window (ADR 0255).** Alt+H now opens
-  the repetition history as a non-modal draggable `FloatingWindow`, 20px above the Review
-  pane's lower border (app window for Browse, Quick Search, and the note editor). Escape
-  closes it before Review's card hierarchy, a drag lasts for the current open only, and a
-  Review-opened window follows the displayed card (grade refresh, Next, and peek).
+- **2026-12-11 — Global Quick Add with a Review-safe freeze (ADR 0256).** Ctrl/Cmd+Alt+N
+  opens Fast Add from any pane, preview, dialog, or popout; Review freezes its clock and
+  auto-advance, defers capture refreshes, and returns the same card, answer, selection,
+  scroll, and focus. Modal dialogs stack; Escape closes only the topmost. Frontend-only.
+  [Record](slices/2026-12-11-global-quick-add.md).
+- **2026-12-11 — Review history as a movable floating window (ADR 0255).** Alt+H opens the
+  repetition history as a non-modal draggable `FloatingWindow` above the Review pane (app
+  window for Browse, Quick Search, and the note editor), closing before Review's card
+  hierarchy and following the displayed card.
   [Record](slices/2026-12-11-review-history-floating-window.md).
 - **2026-12-10 — Review history forgetting curve (ADR 0254).** The Review history dialog
-  gains a collapsed forgetting curve: engine-sampled recall between repetitions, solid
-  past and dashed forecast, a desired-retention line and due marker, both First and Last
-  range meanings, and a hover readout with date, elapsed, retrievability, stability, and
-  difficulty. Read-only; no schema or migration.
+  gains a collapsed engine-sampled recall curve with past/forecast, desired retention, due
+  marker, and a hover readout; read-only, no migration.
   [Record](slices/2026-12-10-review-history-forgetting-curve.md).
-- **2026-12-10 — Card actions access keys (ADR 0253).** With the Review Card
-  actions menu open on its Card tab, **U**, **B**, and **R** run Undo grade, Bury
-  card, and Reschedule. A row underlines its letter only while the action is
-  available; Delete has no key, and the letters do nothing while the menu is
-  closed. No global binding, schema, or API change.
+- **2026-12-10 — Card actions access keys (ADR 0253).** With the Review Card actions menu
+  open on its Card tab, **U**, **B**, and **R** run Undo grade, Bury card, and Reschedule;
+  a row underlines its letter only while the action is available, and Delete has no key.
   [Record](slices/2026-12-10-card-actions-access-keys.md).
 - **2026-12-10 — Guest review batches and an app-session trail (ADR 0252).** Quick Find is
   now search-and-select: it preflights a card-ID selection and hands it to Review, which

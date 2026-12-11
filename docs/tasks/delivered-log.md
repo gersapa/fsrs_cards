@@ -7,7 +7,7 @@ date: "2026-12-11"
 
 # Delivered Slice Log
 
-- **Status:** 120 delivery records; newest first.
+- **Status:** 121 delivery records; newest first.
 - **Date:** 2026-12-11
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
@@ -15,6 +15,7 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
 | 2026-12-11 | [Review history as a movable floating window](slices/2026-12-11-review-history-floating-window.md) | Delivered | 0255 | — |
+| 2026-12-11 | [Global Quick Add with a Review-safe freeze](slices/2026-12-11-global-quick-add.md) | Delivered | 0256 | — |
 | 2026-12-10 | [Review zoom for pictures rendered from links](slices/2026-12-10-review-remote-link-image-zoom.md) | Delivered | 0251 | — |
 | 2026-12-10 | [Review history forgetting curve](slices/2026-12-10-review-history-forgetting-curve.md) | Delivered | 0254 | — |
 | 2026-12-10 | [Guest review batches and an app-session trail](slices/2026-12-10-guest-review-batches.md) | Delivered | 0252 | — |

@@ -378,7 +378,14 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   `zz-note-types-panel.spec.ts` covers the options
   checkbox, a marked custom type appearing in Fast Add, and an ineligible Multiple Choice
   type staying hidden; `notes-editor.spec.ts` checks the Manage Options checkbox;
-  `shell.spec.ts` covers the activity-bar entry and context decks. Backend coverage
+  `shell.spec.ts` covers the activity-bar entry and context decks. `fastAddShortcut.test.ts`
+  covers Ctrl/Cmd+Alt+N, the rejected browser/app chords (Ctrl+A, Ctrl+Shift+A, Ctrl+N,
+  Ctrl+Shift+N), and the repeat, composition, AltGr, and handled-press guards;
+  `fastAddEventHold.test.ts` covers the buffered `note.saved` / `cards.changed` /
+  `media.changed` release and its capture marker.
+  `e2e/fast-add-overlay.spec.ts` opens Quick Add over Review (same card, answer side, and
+  focus), Browse (same selection and scroll after the held refresh), Import (same step),
+  another modal (Escape closes only Quick Add), and a detached Review window. Backend coverage
   includes Basic create/update with a blank `back`, delimited import of a question-only row, the
   quick-add defaults and per-user overrides, materialization/clone behavior, migration
   0029, import/export, and the `POST /v1/retrieval/suggest` contract, aggregation,

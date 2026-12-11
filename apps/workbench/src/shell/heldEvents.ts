@@ -4,8 +4,9 @@
  * Quick Add is modal, so panels underneath must not reload while it is open:
  * a Review reload would reset the card's side, and a Browse reload could move
  * the table. Saves made in the window buffer the three refresh events and
- * release one coalesced copy when it closes. Everything else (status hints,
- * media/note errors) passes through immediately.
+ * release them when it closes; note ids stay distinct, while the card and
+ * media refreshes are coalesced. Everything else (status hints, media/note
+ * errors) passes through immediately.
  */
 
 import type {
@@ -17,7 +18,7 @@ import type {
 export class HeldEventBus implements WorkbenchEventEmitter {
   private readonly inner: WorkbenchEventBus;
   private holding = false;
-  private noteId: string | null = null;
+  private noteIds = new Set<string>();
   private cardsChanged = false;
   private mediaIds = new Set<string>();
   private mediaDeleted = false;
@@ -29,28 +30,30 @@ export class HeldEventBus implements WorkbenchEventEmitter {
   /** Start buffering refresh events; any earlier buffer is discarded. */
   hold(): void {
     this.holding = true;
-    this.noteId = null;
+    this.noteIds = new Set();
     this.cardsChanged = false;
     this.mediaIds = new Set();
     this.mediaDeleted = false;
   }
 
-  /** Stop buffering and publish one coalesced refresh. */
+  /** Stop buffering and publish the coalesced refresh. */
   release(): void {
     if (!this.holding) {
       return;
     }
     this.holding = false;
-    const noteId = this.noteId;
+    const noteIds = [...this.noteIds];
     const cardsChanged = this.cardsChanged;
     const mediaIds = [...this.mediaIds];
     const mediaDeleted = this.mediaDeleted;
-    this.noteId = null;
+    this.noteIds = new Set();
     this.cardsChanged = false;
     this.mediaIds = new Set();
     this.mediaDeleted = false;
 
-    if (noteId !== null) {
+    // Every saved note keeps its id for the semantic index; the card and media
+    // refreshes are coalesced because consumers reload those as a set.
+    for (const noteId of noteIds) {
       this.inner.emit("note.saved", { noteId });
     }
     if (mediaIds.length > 0) {
@@ -70,7 +73,7 @@ export class HeldEventBus implements WorkbenchEventEmitter {
       return;
     }
     if (name === "note.saved") {
-      this.noteId = (payload as WorkbenchEventMap["note.saved"]).noteId;
+      this.noteIds.add((payload as WorkbenchEventMap["note.saved"]).noteId);
       return;
     }
     if (name === "cards.changed") {

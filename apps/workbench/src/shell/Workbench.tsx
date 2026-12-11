@@ -249,6 +249,8 @@ interface ReviewDeckOptionsState {
 interface QuickFindState {
   container: Element | null;
   targetReviewPanelId: string | null;
+  /** Every Review pane notified at open; the same set receives the close. */
+  overlayPanelIds: string[];
   opener: HTMLElement | null;
   openerDocument: Document;
 }
@@ -448,17 +450,21 @@ export function Workbench({
         typeof (active as HTMLElement).focus === "function"
           ? (active as HTMLElement)
           : null;
+      const overlayPanelIds = panelsRef.current
+        .filter((panel) => panel.type === "review")
+        .map((panel) => panel.id);
       const next: QuickFindState = {
         container: ownerDocument.body,
         targetReviewPanelId,
+        overlayPanelIds,
         opener,
         openerDocument: ownerDocument,
       };
       quickFindRef.current = next;
       setQuickFindState(next);
-      if (targetReviewPanelId) {
+      for (const panelId of overlayPanelIds) {
         services.events.emit("review.overlayOpened", {
-          panelId: targetReviewPanelId,
+          panelId,
           overlay: "quick-find",
         });
       }
@@ -474,9 +480,9 @@ export function Workbench({
       }
       quickFindRef.current = null;
       setQuickFindState(null);
-      if (current.targetReviewPanelId) {
+      for (const panelId of current.overlayPanelIds) {
         services.events.emit("review.overlayClosed", {
-          panelId: current.targetReviewPanelId,
+          panelId,
           overlay: "quick-find",
         });
       }
@@ -706,7 +712,6 @@ export function Workbench({
         fastAddContainerRef.current?.ownerDocument.defaultView?.focus();
         return;
       }
-      setPaletteOpen(false);
       const doc = pressedWindow?.document ?? window.document;
       const container = doc.body;
       fastAddContainerRef.current = container;

@@ -1,11 +1,11 @@
 /**
- * The global Quick Add chord (Ctrl/Cmd+Shift+A) and the legacy Fast Add chord
- * (Ctrl/Cmd+Alt+N).
+ * The global Quick Add chord (Ctrl/Cmd+Alt+N).
  *
- * Ctrl/Cmd+Shift+A is primary because it produces no character: it can open
- * while a reviewer is typing, and Ctrl/Cmd+A stays native select-all. The
- * legacy chord remains for muscle memory and for browsers that reserve the
- * primary chord.
+ * Ctrl/Cmd+Alt+N is application-scoped and avoids the chords browsers reserve
+ * and the app already uses: Ctrl/Cmd+A select-all, Ctrl/Cmd+Shift+A (Chrome tab
+ * search, Firefox add-ons), Ctrl/Cmd+N, and Ctrl/Cmd+Shift+N. AltGr reports
+ * Ctrl+Alt on several layouts, so the resolver rejects it and never steals a
+ * typed character.
  *
  * The listener is installed once per window, so a detached pane keeps the
  * chord in its own document. Everything is decided by the pure resolver below.
@@ -41,17 +41,11 @@ export function resolveFastAddShortcut(
   ) {
     return null;
   }
-  if (!(input.ctrlKey || input.metaKey)) {
+  if (!(input.ctrlKey || input.metaKey) || input.shiftKey || !input.altKey) {
     return null;
   }
   const key = input.key.toLowerCase();
-  const isA = key === "a" || input.code === "KeyA";
-  const isN = key === "n" || input.code === "KeyN";
-  // Ctrl/Cmd+Shift+A opens even from a text field; the key types nothing.
-  const shiftA = isA && input.shiftKey && !input.altKey;
-  // Ctrl/Cmd+Alt+N is the legacy binding; it must not take a shifted chord.
-  const altN = isN && input.altKey && !input.shiftKey;
-  if (!shiftA && !altN) {
+  if (key !== "n" && input.code !== "KeyN") {
     return null;
   }
   return input.fastAddOpen ? "focus" : "open";

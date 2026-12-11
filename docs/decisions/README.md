@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0255."
+summary: "Index of every architecture decision record, numbered 0001–0256."
 status: "Active"
 date: "2026-12-11"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 254 accepted records, numbered 0001–0255; this page indexes every ADR.
+- **Status:** 255 accepted records, numbered 0001–0256; this page indexes every ADR.
 - **Date:** 2026-12-11
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -272,6 +272,7 @@ authority for its decision, status, and supersession history.
 | 0253 | [Review card-action access keys](0253-review-card-actions-access-keys.md) |
 | 0254 | [Review history forgetting curve](0254-review-history-forgetting-curve.md) |
 | 0255 | [Review history as a movable floating window](0255-review-history-floating-window.md) |
+| 0256 | [Global Quick Add and a Review-safe capture overlay](0256-global-quick-add-and-review-freeze.md) |
 
 ## Adding a decision
 

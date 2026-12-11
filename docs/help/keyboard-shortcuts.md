@@ -30,6 +30,7 @@ can be added to its section without reorganizing the page. Actions listed as
 | Theater mode | T (also while the inline image viewer is open) |
 | Review history for the card on screen | Alt+H (also in Browse, Quick Search, and the note editor) |
 | Quick Find (search, preview, and select cards to review) | Ctrl+F (Cmd+F on macOS) from any pane; a modal dialog or Browse keeps the chord |
+| Quick Add (Fast Add) | Ctrl+Alt+N (Cmd+Alt+N on macOS) from any pane, preview, or dialog |
 | Older graded card (read-only comparison) | Left arrow, or ‹ in the review card footer |
 | Newer graded card / return to current | Right arrow, or › in the review card footer |
 | Flip a past card | Space or Enter while a past card is showing |
@@ -46,6 +47,12 @@ time removed, unless a confirmed selection starts a guest batch, which keeps the
 frozen until that batch ends. Browse is the one pane that keeps Ctrl+F for its own search
 box, and an open modal dialog keeps the chord too. A second Ctrl+F focuses Quick Find's
 search field.
+
+Quick Add uses the same freeze and adds above any dialog. Its chord is app-scoped and
+ignores AltGr, so a layout's Ctrl+Alt character is never stolen; Ctrl+A remains select-all.
+While it is open the card clock and auto-advance wait, saves do not move the card or reset
+the answer side, and Escape closes only Quick Add. Closing returns focus, selection, and
+scroll to where the window was opened. A second Ctrl+Alt+N focuses the question field.
 
 ## Card tools
 
