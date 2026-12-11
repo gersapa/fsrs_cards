@@ -1,7 +1,7 @@
 .backdrop {
   position: fixed;
   inset: 0;
-  z-index: var(--z-command-palette, 100);
+  z-index: var(--z-capture, 200);
   display: flex;
   justify-content: center;
   align-items: flex-start;

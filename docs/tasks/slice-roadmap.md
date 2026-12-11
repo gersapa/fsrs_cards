@@ -8,6 +8,12 @@ date: "2026-11-28"
 # Slice Roadmap and Handoff
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
+- **2026-12-11 — Review history as a movable floating window (ADR 0255).** Alt+H now opens
+  the repetition history as a non-modal draggable `FloatingWindow`, 20px above the Review
+  pane's lower border (app window for Browse, Quick Search, and the note editor). Escape
+  closes it before Review's card hierarchy, a drag lasts for the current open only, and a
+  Review-opened window follows the displayed card (grade refresh, Next, and peek).
+  [Record](slices/2026-12-11-review-history-floating-window.md).
 - **2026-12-10 — Review history forgetting curve (ADR 0254).** The Review history dialog
   gains a collapsed forgetting curve: engine-sampled recall between repetitions, solid
   past and dashed forecast, a desired-retention line and due marker, both First and Last

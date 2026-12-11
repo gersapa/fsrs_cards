@@ -5,8 +5,10 @@ import {
   type NoteTypeOut,
 } from "@fsrs-cards/api-client";
 import {
+  forwardRef,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -15,9 +17,16 @@ import {
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
+import { createPortal } from "react-dom";
 
 import { deckPathLabel } from "../deckPath";
-import type { WorkbenchEventBus } from "../events";
+import type { WorkbenchEventEmitter } from "../events";
+import { documentFloatingWindowStack } from "../floatingWindowStack";
+import {
+  ownerDocumentOf,
+  ownerWindowOf,
+  portalTargetOf,
+} from "../portalTarget";
 import { HelpButton } from "../HelpButton";
 import {
   isCloseShortcutEvent,
@@ -92,23 +101,37 @@ type CaptureNotice =
       previousAnswer: string;
     };
 
-export function FastAddDialog({
-  open,
-  client,
-  events,
-  userId,
-  initialDeckId,
-  onClose,
-  onOpenEditor,
-}: {
+export interface FastAddHandle {
+  /** Return focus to the question field, for a repeated Quick Add chord. */
+  focusQuestion(): void;
+}
+
+export interface FastAddDialogProps {
   open: boolean;
   client: FsrsCardsClient;
-  events: WorkbenchEventBus;
+  events: WorkbenchEventEmitter;
   userId: string;
   initialDeckId: string | null;
+  /** The body of the document that owns this open dialog (a popout or main). */
+  container: Element | null;
   onClose: () => void;
   onOpenEditor: () => void;
-}) {
+}
+
+export const FastAddDialog = forwardRef<FastAddHandle, FastAddDialogProps>(
+  function FastAddDialog(
+    {
+      open,
+      client,
+      events,
+      userId,
+      initialDeckId,
+      container,
+      onClose,
+      onOpenEditor,
+    },
+    ref,
+  ) {
   const [types, setTypes] = useState<NoteTypeOut[]>([]);
   const [selectedTypeId, setSelectedTypeId] = useState<string | null>(null);
   const [decks, setDecks] = useState<DeckOut[]>([]);
@@ -138,10 +161,24 @@ export function FastAddDialog({
   const deckRef = useRef<HTMLSelectElement>(null);
   const tagsRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const inertedRef = useRef<HTMLElement[]>([]);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
   const savingRef = useRef(false);
   const openRef = useRef(open);
   const pendingUploadsRef = useRef(0);
+  const ownerDoc = ownerDocumentOf(container);
+  const ownerWin = ownerWindowOf(container);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      focusQuestion() {
+        questionRef.current?.focus({ preventScroll: true });
+      },
+    }),
+    [],
+  );
 
   const availableTypes = useMemo(() => quickAddTypes(types), [types]);
   const type = useMemo(
@@ -260,17 +297,20 @@ export function FastAddDialog({
   useEffect(() => {
     if (open && !openRef.current) {
       restoreFocusRef.current =
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement
+        ownerDoc.activeElement instanceof HTMLElement
+          ? ownerDoc.activeElement
           : null;
       setError(null);
       setMediaNotice(null);
       setTypeManuallyChosen(false);
       setCaptureNotice(null);
-      window.setTimeout(() => questionRef.current?.focus(), 0);
+      ownerWin.setTimeout(
+        () => questionRef.current?.focus({ preventScroll: true }),
+        0,
+      );
     }
     openRef.current = open;
-  }, [open]);
+  }, [open, ownerDoc, ownerWin]);
 
   // Auto-grow both textareas with their text; CSS caps the height.
   useLayoutEffect(() => {
@@ -347,17 +387,17 @@ export function FastAddDialog({
           setQuestion(converted.text);
         }
       }
-      window.setTimeout(() => {
+      ownerWin.setTimeout(() => {
         const element = questionRef.current;
         if (!element) {
           return;
         }
-        element.focus();
+        element.focus({ preventScroll: true });
         const end = element.value.length;
         element.setSelectionRange(end, end);
       }, 0);
     },
-    [availableTypes, question, userId],
+    [availableTypes, ownerWin, question, userId],
   );
 
   function insertCloze() {
@@ -374,12 +414,12 @@ export function FastAddDialog({
     if (error?.field === "question") {
       setError(null);
     }
-    window.requestAnimationFrame(() => {
+    ownerWin.requestAnimationFrame(() => {
       const target = questionRef.current;
       if (!target) {
         return;
       }
-      target.focus();
+      target.focus({ preventScroll: true });
       target.setSelectionRange(result.selectionStart, result.selectionEnd);
     });
   }
@@ -389,7 +429,7 @@ export function FastAddDialog({
     element: HTMLTextAreaElement,
   ): TextInsertionTarget {
     const value = field === "question" ? question : answer;
-    if (document.activeElement !== element) {
+    if (ownerDoc.activeElement !== element) {
       // A drop can target an unfocused field; append instead of using a stale
       // or zero selection range.
       return { start: value.length, end: value.length, snapshot: value };
@@ -413,11 +453,11 @@ export function FastAddDialog({
     } else {
       setAnswer(apply);
     }
-    window.requestAnimationFrame(() => {
+    ownerWin.requestAnimationFrame(() => {
       const element =
         field === "question" ? questionRef.current : answerRef.current;
       // Do not steal focus if the user moved on while the upload was running.
-      if (element && document.activeElement === element) {
+      if (element && ownerDoc.activeElement === element) {
         element.setSelectionRange(caret, caret);
       }
     });
@@ -625,41 +665,91 @@ export function FastAddDialog({
   }, []);
 
   const close = useCallback(() => {
+    // Focus cannot land on an inert element, so give the background back
+    // before returning focus to wherever Quick Add was opened from.
+    for (const element of inertedRef.current) {
+      element.inert = false;
+    }
+    inertedRef.current = [];
     const target = restoreFocusRef.current;
     if (target?.isConnected) {
-      target.focus();
+      target.focus({ preventScroll: true });
     } else {
-      document
+      ownerDoc
         .querySelector<HTMLElement>('[data-testid="add-note-shortcut"]')
-        ?.focus();
+        ?.focus({ preventScroll: true });
     }
     onClose();
-  }, [onClose]);
+  }, [onClose, ownerDoc]);
 
-  // Escape must close the modal even when the click that preceded it landed on
-  // a non-focusable part of the dialog (the title, a label, or empty space), so
-  // the keydown no longer bubbles through the dialog's own handler. The React
-  // handler runs first while focus is inside and marks the event handled;
-  // otherwise this window listener is the fallback.
+  // Escape closes only the topmost floating surface in this document. The
+  // capture listener runs before a DialogFrame or FloatingWindow bubble
+  // listener, so an inherited modal stays open underneath Quick Add.
   useEffect(() => {
     if (!open) {
       return;
     }
-    const onWindowKeyDown = (event: KeyboardEvent) => {
+    const handle = documentFloatingWindowStack.register(ownerDoc, close);
+    const onKeyDown = (event: KeyboardEvent) => {
       if (
         event.key !== "Escape" ||
         event.defaultPrevented ||
         event.repeat ||
-        event.isComposing
+        event.isComposing ||
+        !handle.isTop()
       ) {
         return;
       }
       event.preventDefault();
+      event.stopImmediatePropagation();
       close();
     };
-    window.addEventListener("keydown", onWindowKeyDown);
-    return () => window.removeEventListener("keydown", onWindowKeyDown);
-  }, [open, close]);
+    ownerDoc.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      ownerDoc.removeEventListener("keydown", onKeyDown, true);
+      handle.remove();
+    };
+  }, [close, open, ownerDoc]);
+
+  // Quick Add is modal. Inert the rest of its document, and the main window
+  // too when a popout hosts it, so neither a panel nor a modal underneath can
+  // take focus or a screen reader's cursor while the window is open.
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const portalRoot = backdropRef.current;
+    if (!portalRoot) {
+      return;
+    }
+    const documents = new Set<Document>([ownerDoc]);
+    if (typeof document !== "undefined" && ownerDoc !== document) {
+      documents.add(document);
+    }
+    const changed: HTMLElement[] = [];
+    for (const doc of documents) {
+      for (const child of Array.from(doc.body.children)) {
+        if (child === portalRoot || child.tagName === "SCRIPT") {
+          continue;
+        }
+        const element = child as HTMLElement;
+        if (typeof element.inert !== "boolean" || element.inert) {
+          continue;
+        }
+        element.inert = true;
+        changed.push(element);
+      }
+    }
+    inertedRef.current = changed;
+    return () => {
+      for (const element of changed) {
+        element.inert = false;
+      }
+      if (inertedRef.current === changed) {
+        inertedRef.current = [];
+      }
+    };
+  }, [open, ownerDoc]);
 
   const applyCaptureResult = useCallback(
     (
@@ -691,7 +781,7 @@ export function FastAddDialog({
       }
       if (result.cursor !== null) {
         const cursor = result.cursor;
-        window.requestAnimationFrame(() => {
+        ownerWin.requestAnimationFrame(() => {
           const element = questionRef.current;
           if (!element) {
             return;
@@ -701,7 +791,7 @@ export function FastAddDialog({
         });
       }
     },
-    [],
+    [ownerWin],
   );
 
   function undoCaptureSwitch() {
@@ -716,10 +806,10 @@ export function FastAddDialog({
     setCaptureNotice(null);
     setTypeManuallyChosen(false);
     const length = captureNotice.previousQuestion.length;
-    window.requestAnimationFrame(() => {
+    ownerWin.requestAnimationFrame(() => {
       const element = questionRef.current;
       if (element) {
-        element.focus();
+        element.focus({ preventScroll: true });
         element.setSelectionRange(length, length);
       }
     });
@@ -839,7 +929,10 @@ export function FastAddDialog({
         if (closeAfter) {
           close();
         } else {
-          window.setTimeout(() => questionRef.current?.focus(), 0);
+          ownerWin.setTimeout(
+            () => questionRef.current?.focus({ preventScroll: true }),
+            0,
+          );
         }
       } catch (caught) {
         if (caught instanceof FsrsCardsApiError) {
@@ -877,6 +970,7 @@ export function FastAddDialog({
       focusField,
       includeSuggestions,
       loadReferenceData,
+      ownerWin,
       removedSuggestions,
       tagsText,
       type,
@@ -908,23 +1002,25 @@ export function FastAddDialog({
     if (!firstNode || !lastNode) {
       return;
     }
-    if (event.shiftKey && document.activeElement === firstNode) {
+    if (event.shiftKey && ownerDoc.activeElement === firstNode) {
       event.preventDefault();
-      lastNode.focus();
-    } else if (!event.shiftKey && document.activeElement === lastNode) {
+      lastNode.focus({ preventScroll: true });
+    } else if (!event.shiftKey && ownerDoc.activeElement === lastNode) {
       event.preventDefault();
-      firstNode.focus();
+      firstNode.focus({ preventScroll: true });
     }
   }
 
   function onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (isCloseShortcutEvent(event)) {
       event.preventDefault();
+      event.stopPropagation();
       close();
       return;
     }
     if (isSaveShortcutEvent(event)) {
       event.preventDefault();
+      event.stopPropagation();
       if (!busy) {
         void save(false);
       }
@@ -1014,8 +1110,9 @@ export function FastAddDialog({
   const showBlocker = loaded && !type;
   const loadFailed = loaded && loadError;
 
-  return (
+  return createPortal(
     <div
+      ref={backdropRef}
       className={styles.backdrop}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
@@ -1417,6 +1514,7 @@ export function FastAddDialog({
           </>
         )}
       </div>
-    </div>
+    </div>,
+    portalTargetOf(container),
   );
-}
+});

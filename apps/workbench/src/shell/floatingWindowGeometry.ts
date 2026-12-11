@@ -85,6 +85,15 @@ function hasMaxHeight(limits: FloatingLimits): boolean {
   );
 }
 
+/** The parts of a measured element rect a window anchor needs. */
+export interface FloatingAnchorRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  bottom: number;
+}
+
 export function initialFloatingBox(
   viewport: FloatingViewport,
   preferred: FloatingSize,
@@ -109,6 +118,33 @@ export function initialFloatingBox(
     width,
     height,
   };
+}
+
+/**
+ * A box whose bottom edge sits `bottomGap` above the anchor's bottom edge and
+ * whose horizontal centre follows the anchor. A null anchor means the owning
+ * viewport, so a window opened outside Review still keeps the same bottom gap.
+ */
+export function anchoredFloatingBox(
+  viewport: FloatingViewport,
+  preferred: FloatingSize,
+  limits: FloatingLimits,
+  anchor: FloatingAnchorRect | null,
+  bottomGap = 20,
+): FloatingBox {
+  const box = initialFloatingBox(viewport, preferred, limits);
+  const anchorLeft = anchor?.left ?? 0;
+  const anchorWidth = anchor?.width ?? viewport.width;
+  const anchorBottom = anchor?.bottom ?? viewport.height;
+  return clampFloatingBox(
+    {
+      ...box,
+      x: anchorLeft + (anchorWidth - box.width) / 2,
+      y: anchorBottom - box.height - bottomGap,
+    },
+    viewport,
+    limits,
+  );
 }
 
 /** Remembered window size, device-level and best effort. */

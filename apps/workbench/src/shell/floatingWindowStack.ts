@@ -21,6 +21,10 @@ export interface FloatingWindowStack<TDoc> {
   register(doc: TDoc, close: () => void): FloatingStackHandle<TDoc>;
 }
 
+/** The app-wide stack: Escape belongs to the topmost window in a document. */
+export const documentFloatingWindowStack =
+  createFloatingWindowStack<Document>();
+
 export function createFloatingWindowStack<TDoc>(): FloatingWindowStack<TDoc> {
   const entries: Array<FloatingStackEntry<TDoc>> = [];
 

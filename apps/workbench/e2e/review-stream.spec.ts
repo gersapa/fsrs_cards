@@ -443,6 +443,41 @@ test("formatted card text renders in the review face", async ({
   await review.getByRole("button", { name: /Good/ }).click();
 });
 
+test("editing an ungraded stream card returns to that card", async ({
+  page,
+  request,
+}) => {
+  await endActiveSession(request);
+  const suffix = Date.now();
+  const deckName = `Stream ungraded edit ${suffix}`;
+  const deckId = await createDeck(request, deckName);
+  await createCard(request, deckId, `Stream ungraded first ${suffix}`);
+  await createCard(request, deckId, `Stream ungraded second ${suffix}`);
+
+  await page.goto("/");
+  await openDeckReview(page, deckName);
+  const review = page.getByTestId("review-panel");
+  const front = review.locator('[data-card-side="front"]');
+  await expect(front).toBeVisible();
+  const shown = (await front.innerText()).trim();
+
+  await page.keyboard.press("e");
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  await notes
+    .getByRole("textbox", { name: /back/i })
+    .fill(`Edited ungraded answer ${suffix}`);
+  await page.keyboard.press("Control+s");
+  await expect(
+    notes.getByRole("button", { name: "Save", exact: true }),
+  ).toBeEnabled();
+  await page.keyboard.press("Control+w");
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+
+  await expect(review.locator('[data-card-side="front"]')).toHaveText(shown);
+  await expect(review.getByText(`Edited ungraded answer ${suffix}`)).toBeHidden();
+});
+
 test("editing the graded stream card keeps it on screen until Next card", async ({
   page,
   request,

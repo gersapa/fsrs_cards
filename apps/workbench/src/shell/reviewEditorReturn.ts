@@ -15,16 +15,19 @@
 import type {
   PresentationOut,
   PreviewOutcomeOut,
+  ReviewStreamItemOut,
   ReviewStreamOut,
   SessionStateOut,
 } from "@fsrs-cards/api-client";
 
 import type { AdHocReviewRequest } from "./adHocReview";
+import type { GuestMode } from "./guestReview";
 import {
   fromSessionItem,
   fromStreamItem,
   type ReviewCardView,
 } from "./reviewCard";
+import type { PeekClockSnapshot } from "./reviewPeek";
 
 /**
  * The grade that leaves its card on screen until the learner presses Next
@@ -49,6 +52,42 @@ export interface ReviewEditorCramState {
   readonly practice: PreviewOutcomeOut | null;
 }
 
+/**
+ * The live card's held surface while a guest batch runs. The batch overlays the
+ * live queue without touching it, so the exact surface, clock, and scroll have
+ * to survive the Notes-editor round trip and come back when the batch ends.
+ */
+export interface GuestSurfaceSnapshot {
+  readonly displayKey: string | null;
+  readonly cardId: string | null;
+  readonly returnedCard: { item: ReviewCardView; displayKey: string } | null;
+  readonly revealed: boolean;
+  readonly selectedOptionIds: readonly string[];
+  readonly typedInput: string;
+  readonly typedInputs: Readonly<Record<string, string>>;
+  readonly presentation: PresentationOut | null;
+  readonly servedPresentation: {
+    readonly key: string | null;
+    readonly promise: Promise<PresentationOut>;
+  } | null;
+  readonly scrollTop: number;
+  readonly stopTimerOnAnswer: boolean;
+}
+
+/** A guest batch's cursor and the live surface it holds, kept across a remount. */
+export interface ReviewEditorGuest {
+  readonly mode: GuestMode;
+  readonly items: readonly ReviewStreamItemOut[];
+  readonly index: number;
+  readonly label: string | null;
+  readonly surface: GuestSurfaceSnapshot | null;
+  /** The held live clock; the batch interval is removed when the batch ends. */
+  readonly clock: PeekClockSnapshot | null;
+  readonly skipped: number;
+  /** Notes already graded in this batch, so a sibling is not served again. */
+  readonly gradedNoteIds: readonly string[];
+}
+
 export interface ReviewEditorReturn {
   /** The live card at the moment the editor opened. */
   readonly cardId: string;
@@ -66,6 +105,8 @@ export interface ReviewEditorReturn {
   readonly frozenMs: number | null;
   readonly adHoc: AdHocReviewRequest | null;
   readonly cram: ReviewEditorCramState | null;
+  /** A guest batch that owns the surface when the editor opened. */
+  readonly guest: ReviewEditorGuest | null;
 }
 
 export interface ReviewEditorReturnPlan {
@@ -88,6 +129,24 @@ function freezeReturn(value: ReviewEditorReturn): ReviewEditorReturn {
       ? Object.freeze({
           ...value.cram,
           graded: Object.freeze([...value.cram.graded]),
+        })
+      : null,
+    guest: value.guest
+      ? Object.freeze({
+          ...value.guest,
+          items: Object.freeze([...value.guest.items]),
+          gradedNoteIds: Object.freeze([...value.guest.gradedNoteIds]),
+          surface: value.guest.surface
+            ? Object.freeze({
+                ...value.guest.surface,
+                selectedOptionIds: Object.freeze([
+                  ...value.guest.surface.selectedOptionIds,
+                ]),
+                typedInputs: Object.freeze({
+                  ...value.guest.surface.typedInputs,
+                }),
+              })
+            : null,
         })
       : null,
   });

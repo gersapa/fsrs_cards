@@ -198,8 +198,9 @@ graded: **standard** for the ordinary stream and ad-hoc Standard, **forced** for
 Forced, **cram** for Cram practice, and no chip for a session grade. A card reviewed through
 a guest batch shows the mode the batch used. Undoing a grade removes that card from the trail.
 Opening the Notes editor from Review and closing it returns to the same card with the
-trail intact. If the card was already graded, its **Next card** pause returns too, so the
-queue moves only when you press Next card.
+trail intact, including a card in a guest batch or ad-hoc queue. If the card was already
+graded, its **Next card** pause returns too, so the queue moves only when you press Next
+card.
 
 ## Quick Find
 
@@ -239,16 +240,29 @@ for its own search box, and an open dialog keeps the chord too.
 
 **Alt+H**, or **Review history** in the card actions menu, opens the repetition
 history for the card on screen. While comparing a past card, it opens that card's
-history instead. Browse, Quick Search, and the note editor use the same dialog on
+history instead. Browse, Quick Search, and the note editor use the same window on
 their focused card, so the columns and formatting stay identical. In **Focus** or
 **Theater**, the visible card owns the chord, so Alt+H works without clicking the
 card first.
+
+The history opens as a floating window above the bottom of the Review pane, about
+20px above its lower border. It does not block the card: drag it by its title bar to
+move it aside, resize it from the lower edge, and keep reviewing behind it. When the
+window overlaps the card, **Escape** closes the history first; a second Escape acts on
+the card. Opened from Browse, Quick Search, or the note editor, it instead sits about
+20px above the app window's lower border. The window re-opens at that anchored
+position every time; a drag lasts for the current open only.
+
+While it is open from Review, the window follows the card on screen: grading refreshes
+the repetition you just wrote, **Next card** switches the window to the next card, and
+peeking a past card switches it to that card's history. The window does not follow
+cards in Browse, Quick Search, or the note editor.
 
 Above the table, a card timeline strip shows the date the note was **Added**, the
 date it was last **Edited**, and its **First review** and **Last review** study days.
 Values use the same fixed-width `yyyy.mm.dd` form as the date column; a card that has
 not been reviewed shows `—` for both review dates. The strip stays in the header while
-the table scrolls, and the pairs wrap on a narrow dialog.
+the table scrolls, and the pairs wrap on a narrow window.
 
 The first row, **Next**, describes the repetition the card is waiting on. Its
 **Rep** is the upcoming counter and current lapses (`3:0` after two completed
@@ -411,7 +425,7 @@ interval), and **Repetitions** (reviews, lapses, reps, postponed).
 Performance shows the correct rate and measured review times, and Card shows the
 note type, card type, deck, preset, sort field, and IDs. Reviews count
 review-state attempts; learning and relearning attempts are reps but not reviews.
-Repetition history is in the **Review history** dialog (Alt+H), not the sidebar.
+Repetition history is in the **Review history** window (Alt+H), not the sidebar.
 While comparing a past card, **S** does nothing: the sidebar and its facts belong
 to the live card.
 

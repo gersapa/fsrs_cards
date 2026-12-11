@@ -497,6 +497,7 @@ export function QuickSearchPanel(_props: PanelProps) {
       events.emit("reviewHistory.openRequested", {
         cardId: result.cardId,
         cardLabel: result.primary,
+        source: "quick-search",
       });
       return;
     }
@@ -507,6 +508,7 @@ export function QuickSearchPanel(_props: PanelProps) {
         events.emit("reviewHistory.openRequested", {
           cardId: card.card_id,
           cardLabel: result.primary,
+          source: "quick-search",
         });
       }
     } catch (caught) {

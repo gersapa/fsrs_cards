@@ -81,8 +81,12 @@ test("the fast-add shortcut opens the dialog", async ({ page }) => {
   await expect(page.locator('[data-workbench-ready="true"]')).toBeAttached();
   await expect(page.getByTestId("add-note-shortcut")).toHaveAttribute(
     "title",
-    "Quick note (Ctrl + Alt + N)",
+    "Quick note (Ctrl + Shift + A, or Ctrl + Alt + N)",
   );
+  await page.keyboard.press("Control+Shift+A");
+  await expect(page.getByRole("dialog", { name: "Add note" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Add note" })).toHaveCount(0);
   await page.keyboard.press("Control+Alt+N");
   await expect(page.getByRole("dialog", { name: "Add note" })).toBeVisible();
 });

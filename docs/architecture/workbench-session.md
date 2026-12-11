@@ -231,7 +231,10 @@ date: "2026-12-07"
   the former `review.quickFindGraded` event is gone. If no Review pane is open, the request
   is held and Review is focused. The pane runs a guest layer over the held live queue:
   sessionless grades, the live state/queue/stream and clock frozen, server queue order, a
-  100-card cap, and an exact return to the held card, clock, queue, and scroll. Blocked
+  100-card cap, and an exact return to the held card, clock, queue, and scroll. Opening the
+  Notes editor from a guest card round-trips the batch itself: the cursor, the guest card's
+  side, input, and clock, and the held live surface return when the editor closes, so the
+  edit never falls through to the live queue. Blocked
   cards are skipped and summarized; a mid-batch daily-limit refusal pauses with Continue
   remaining as Forced or Stop. Opening freezes the live card's clock, suspends
   question/answer auto-advance, and routes rating/reveal/history/card-tool keys away from
@@ -240,11 +243,19 @@ date: "2026-12-07"
   it ends and then restores it, leaving the card, peek index, queue, and scroll untouched.
   The overlay opens in its pane's owning document, so a detached Review keeps its own focus
   and window.
-- **Review history dialog:** Alt+H, or **Review history** in the card actions menu, opens
-  one shell-level read-only dialog for the focused card in Review (including a peeked past
+- **Review history window:** Alt+H, or **Review history** in the card actions menu, opens
+  one shell-level read-only window for the focused card in Review (including a peeked past
   card), Browse, Quick Search, and the note editor. The request travels on the
-  `reviewHistory.openRequested` event, so panels never import each other and the dialog
-  fetches `GET /v1/cards/{card_id}/history` and `.../history/next` itself. The top
+  `reviewHistory.openRequested` event with a `source`, so panels never import each other.
+  The window reuses `FloatingWindow` non-modally: it is draggable by its title bar and
+  resizable, and the document-level Escape stack closes it before Review's card hierarchy.
+  A Review opener anchors its bottom edge 20px above the visible
+  `[data-testid="review-panel"]` and centres on that pane; the other sources anchor to the
+  app window's bottom edge. Position is not remembered, so every open re-anchors. A Review
+  opener also carries its `panelId` and follows that pane's `review.cardShown` event
+  (grade + Next, or a peeked past card), reloading its rows for the new card; a
+  `review.submitted`/`review.undone` for the card it shows refreshes the rows in place.
+  The window fetches `GET /v1/cards/{card_id}/history` and `.../history/next` itself. The top
   **Next** row describes the waiting repetition (the upcoming counter and current
   lapses, due date with **Future** as its time unless the card is in a learning
   step, the interval the last review scheduled (`scheduled_interval_seconds`),
@@ -255,13 +266,12 @@ date: "2026-12-07"
   renders the date in fixed-width `yyyy.mm.dd` and the time in a lighter tone, separated
   by a gap rather than a punctuation mark; a **Future** placeholder keeps the accent. The
   **Date Time** header mirrors the two-part cell. Fixed column widths total 59rem, so
-  switching cards never shifts the columns, and a narrow dialog scrolls horizontally. On
+  switching cards never shifts the columns, and a narrow window scrolls horizontally. On
   reviewed rows **Int** is the interval the previous review scheduled
   (`previous_scheduled_interval_seconds`) — the interval the card was on when
   the repetition happened; on **Next** it remains the last review's
   `scheduled_interval_seconds`. The Next row
-  stays pinned under the header, and about ten reviewed rows are visible before
-  the table scrolls. Focus and Theater cover the shell, so their visible card
+  stays pinned under the header, and the resizable table scrolls older rows. Focus and Theater cover the shell, so their visible card
   owns Alt+H even if another control still holds focus. The backend adds cumulative reps/lapses,
   postponements since the previous review, the previous scheduled interval, the review type,
   the stability and difficulty written by that review, and the retrievability evaluated by

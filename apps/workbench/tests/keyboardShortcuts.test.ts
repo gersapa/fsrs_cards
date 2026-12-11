@@ -61,6 +61,7 @@ describe("keyboard shortcuts model", () => {
   it("groups the menu actions as titled placeholder sections", () => {
     expect(sections.map((section) => section.id)).toEqual([
       "review",
+      "capture",
       "editing",
       "card-tools",
       "overview",

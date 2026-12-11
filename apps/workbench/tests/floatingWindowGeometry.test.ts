@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  anchoredFloatingBox,
   clampFloatingBox,
   initialFloatingBox,
   maxFloatingSize,
@@ -84,6 +85,45 @@ describe("floating window geometry", () => {
         limits,
       ),
     ).toEqual({ x: 8, y: 8, width: 1184, height: 784 });
+  });
+});
+
+describe("bottom-anchored floating window", () => {
+  const historyLimits: FloatingLimits = {
+    minWidth: 480,
+    minHeight: 360,
+    maxWidthFraction: 0.95,
+    maxHeightFraction: 0.85,
+  };
+
+  it("sits 20px above the anchor's bottom edge, centred on it", () => {
+    const box = anchoredFloatingBox(
+      { width: 1400, height: 900 },
+      { width: 992, height: 680 },
+      historyLimits,
+      { left: 200, top: 40, width: 1000, height: 840, bottom: 880 },
+    );
+    expect(box).toEqual({ x: 204, y: 180, width: 992, height: 680 });
+  });
+
+  it("uses the viewport bottom when no anchor is supplied", () => {
+    const box = anchoredFloatingBox(
+      { width: 1200, height: 800 },
+      { width: 992, height: 680 },
+      historyLimits,
+      null,
+    );
+    expect(box).toEqual({ x: 104, y: 100, width: 992, height: 680 });
+  });
+
+  it("clamps an anchor that runs past the viewport edge", () => {
+    const box = anchoredFloatingBox(
+      { width: 1200, height: 800 },
+      { width: 992, height: 680 },
+      historyLimits,
+      { left: 900, top: 700, width: 600, height: 500, bottom: 1200 },
+    );
+    expect(box).toEqual({ x: 200, y: 112, width: 992, height: 680 });
   });
 });
 

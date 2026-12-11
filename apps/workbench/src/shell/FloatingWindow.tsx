@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 
 import {
+  anchoredFloatingBox,
   clampFloatingBox,
   initialFloatingBox,
   moveFloatingBox,
@@ -18,6 +19,7 @@ import {
   resizeFloatingBox,
   saveRememberedSize,
   viewportOfWindow,
+  type FloatingAnchorRect,
   type FloatingBox,
   type FloatingLimits,
 } from "./floatingWindowGeometry";
@@ -25,11 +27,9 @@ import { ownerDocumentOf, ownerWindowOf, portalTargetOf } from "./portalTarget";
 import { isCloseShortcutEvent } from "./saveShortcut";
 import styles from "./FloatingWindow.module.css";
 import {
-  createFloatingWindowStack,
+  documentFloatingWindowStack,
   type FloatingStackHandle,
 } from "./floatingWindowStack";
-
-const floatingWindowStack = createFloatingWindowStack<Document>();
 
 export interface FloatingWindowProps {
   title: string;
@@ -65,6 +65,14 @@ export interface FloatingWindowProps {
   maxHeightFraction?: number;
   /** Viewport inset for the initial box and edge clamps; defaults to 8. */
   margin?: number;
+  /**
+   * Bottom-anchor the initial box to a measured element. A null rect anchors to
+   * the owning viewport. Omitted, the box is centred as before.
+   */
+  initialPlacement?: {
+    anchorRect: FloatingAnchorRect | null;
+    bottomGap?: number;
+  };
   /** Marks an overlay owned by the Review surface (keeps O/T reachable). */
   reviewOwned?: boolean;
   /** Extra controls shown before the close button in the title bar. */
@@ -115,6 +123,7 @@ export function FloatingWindow({
   headerActions,
   layerZIndex,
   rememberBox,
+  initialPlacement,
 }: FloatingWindowProps) {
   const limits = useMemo<FloatingLimits>(
     () => ({
@@ -156,11 +165,17 @@ export function FloatingWindow({
           ? preferredHeight
           : viewport.height * preferredHeightFraction,
     };
-    return initialFloatingBox(
-      viewport,
-      rememberedSize ?? preferred,
-      limits,
-    );
+    const size = rememberedSize ?? preferred;
+    if (initialPlacement) {
+      return anchoredFloatingBox(
+        viewport,
+        size,
+        limits,
+        initialPlacement.anchorRect,
+        initialPlacement.bottomGap,
+      );
+    }
+    return initialFloatingBox(viewport, size, limits);
   });
   const boxRef = useRef<Box>(box);
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -177,7 +192,7 @@ export function FloatingWindow({
   useEffect(() => {
     const win = ownerWindowOf(container);
     const doc = win.document;
-    const handle = floatingWindowStack.register(doc, () =>
+    const handle = documentFloatingWindowStack.register(doc, () =>
       onCloseRef.current(),
     );
     stackHandleRef.current = handle;

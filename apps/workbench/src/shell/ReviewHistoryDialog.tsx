@@ -15,6 +15,8 @@ import {
   curveCaption,
   curveRangeLabel,
 } from "./forgettingCurve";
+import { FloatingWindow } from "./FloatingWindow";
+import type { FloatingAnchorRect } from "./floatingWindowGeometry";
 import { HelpButton } from "./HelpButton";
 import { useServices } from "./PanelServicesContext";
 import { persistDisclosure, readDisclosure } from "./profileStorage";
@@ -33,14 +35,17 @@ import {
   historyRetentionTitle,
 } from "./reviewHistory";
 import type { HistoryDateTimeParts } from "./reviewHistory";
-import { isCloseShortcutEvent } from "./saveShortcut";
-import { useFocusTrap } from "./useFocusTrap";
+import type { ReviewHistorySource } from "./events";
 import styles from "./ReviewHistoryDialog.module.css";
 
 export interface ReviewHistoryDialogProps {
   cardId: string;
   /** A short card label for the header, when the opener already has one. */
   cardLabel?: string | null;
+  /** Which surface opened the window; Review anchors to its pane. */
+  source?: ReviewHistorySource;
+  /** The Review pane this window follows, for an Alt+H/card-actions open. */
+  panelId?: string | null;
   onClose: () => void;
 }
 
@@ -114,6 +119,40 @@ function CardFrameStrip({ frame }: { frame: CardFrameOut | null }) {
 }
 
 /**
+ * The Review pane the history window should sit above. Only a Review opener
+ * supplies one; the other panels fall back to the app window's bottom edge.
+ */
+function reviewAnchorRect(
+  source: ReviewHistorySource | undefined,
+): FloatingAnchorRect | null {
+  if (source !== "review" || typeof document === "undefined") {
+    return null;
+  }
+  const panels = Array.from(
+    document.querySelectorAll<HTMLElement>('[data-testid="review-panel"]'),
+  ).filter((panel) => {
+    const rect = panel.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  });
+  if (panels.length === 0) {
+    return null;
+  }
+  const focused = panels.find((panel) => panel.contains(document.activeElement));
+  const target = focused ?? panels[panels.length - 1];
+  if (!target) {
+    return null;
+  }
+  const rect = target.getBoundingClientRect();
+  return {
+    left: rect.left,
+    top: rect.top,
+    width: rect.width,
+    height: rect.height,
+    bottom: rect.bottom,
+  };
+}
+
+/**
  * Read-only repetition history for one card. Every opener (Review, Browse,
  * Quick Search, and the note editor) uses this single dialog so the columns
  * and their formatting cannot drift between panels.
@@ -121,10 +160,20 @@ function CardFrameStrip({ frame }: { frame: CardFrameOut | null }) {
 export function ReviewHistoryDialog({
   cardId,
   cardLabel,
+  source,
+  panelId,
   onClose,
 }: ReviewHistoryDialogProps) {
-  const { client } = useServices();
-  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const { client, events } = useServices();
+  // Captured before FloatingWindow focuses its section, while the opener still
+  // owns focus and the Review pane is unambiguous.
+  const [anchorRect] = useState(() => reviewAnchorRect(source));
+  // A Review-opened window follows its pane; other openers stay on this card.
+  const [target, setTarget] = useState({
+    cardId,
+    cardLabel: cardLabel ?? null,
+  });
+  const [refreshToken, setRefreshToken] = useState(0);
   const [rows, setRows] = useState<ReviewHistoryRowOut[]>([]);
   const [next, setNext] = useState<NextReviewOut | null>(null);
   const [retention, setRetention] = useState<CardRetentionOut | null>(null);
@@ -140,7 +189,45 @@ export function ReviewHistoryDialog({
   const [curveError, setCurveError] = useState<string | null>(null);
   const [openedAt] = useState(() => Date.now());
   const curveCache = useRef(new Map<string, ForgettingCurveOut>());
-  useFocusTrap(dialogRef, onClose);
+
+  // Follow the card the owning Review pane displays, including a peeked past
+  // card. Events from another Review pane are ignored.
+  useEffect(() => {
+    if (source !== "review" || !panelId) {
+      return;
+    }
+    return events.on("review.cardShown", (shown) => {
+      const shownCardId = shown.cardId;
+      if (shown.panelId !== panelId || shownCardId === null) {
+        return;
+      }
+      setTarget((current) =>
+        current.cardId === shownCardId &&
+        current.cardLabel === (shown.cardLabel ?? null)
+          ? current
+          : { cardId: shownCardId, cardLabel: shown.cardLabel ?? null },
+      );
+    });
+  }, [events, panelId, source]);
+
+  // A grade or undo on the displayed card refreshes the rows immediately, even
+  // while the Next-card pause keeps that same card on screen.
+  useEffect(() => {
+    if (source !== "review") {
+      return;
+    }
+    const refreshIfCurrent = (payload: { cardId: string }) => {
+      if (payload.cardId === target.cardId) {
+        setRefreshToken((token) => token + 1);
+      }
+    };
+    const offSubmitted = events.on("review.submitted", refreshIfCurrent);
+    const offUndone = events.on("review.undone", refreshIfCurrent);
+    return () => {
+      offSubmitted();
+      offUndone();
+    };
+  }, [events, source, target.cardId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -156,9 +243,9 @@ export function ReviewHistoryDialog({
     setCurveError(null);
     curveCache.current.clear();
     Promise.all([
-      client.getCardHistory(cardId, HISTORY_LIMIT),
-      client.getNextReview(cardId),
-      client.getCardRetention(cardId).catch(() => null),
+      client.getCardHistory(target.cardId, HISTORY_LIMIT),
+      client.getNextReview(target.cardId),
+      client.getCardRetention(target.cardId).catch(() => null),
     ])
       .then(([history, upcoming, currentRetention]) => {
         if (!cancelled) {
@@ -184,7 +271,7 @@ export function ReviewHistoryDialog({
     return () => {
       cancelled = true;
     };
-  }, [cardId, client]);
+  }, [client, refreshToken, target.cardId]);
 
   const firstReviewAt =
     next?.frame?.first_review_day ??
@@ -214,7 +301,7 @@ export function ReviewHistoryDialog({
     setCurveLoading(true);
     setCurveError(null);
     client
-      .getCardForgettingCurve(cardId, effectiveRange, curveMode, {
+      .getCardForgettingCurve(target.cardId, effectiveRange, curveMode, {
         signal: controller.signal,
       })
       .then((data) => {
@@ -241,61 +328,43 @@ export function ReviewHistoryDialog({
       cancelled = true;
       controller.abort();
     };
-  }, [cardId, client, curveMode, curveOpen, effectiveRange, rows.length]);
+  }, [client, curveMode, curveOpen, effectiveRange, rows.length, target.cardId]);
 
   return (
-    <div
-      className={styles.backdrop}
-      role="presentation"
-      onPointerDown={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose();
-        }
-      }}
+    <FloatingWindow
+      title="Review history"
+      ariaLabel="Review history"
+      closeLabel="Close review history"
+      resizeLabel="Resize review history"
+      onClose={onClose}
+      modal={false}
+      surfaceRole="dialog"
+      testId="review-history-dialog"
+      preferredWidth={992}
+      preferredHeight={680}
+      minWidth={480}
+      minHeight={360}
+      maxWidthFraction={0.95}
+      maxHeightFraction={0.85}
+      initialPlacement={{ anchorRect, bottomGap: 20 }}
+      headerActions={
+        <HelpButton
+          topic="review"
+          hint="Every repetition for this card, including the desired retention it was graded under, the rating, the interval it came from, and the FSRS memory state it produced. The forgetting curve below charts the estimated recall between repetitions; hover a point for its date, elapsed time, retrievability, stability, and difficulty."
+          subject="Review history"
+        />
+      }
     >
-      <div
-        ref={dialogRef}
-        className={styles.dialog}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Review history"
-        data-testid="review-history-dialog"
-        onKeyDown={(event) => {
-          if (!isCloseShortcutEvent(event)) {
-            return;
-          }
-          event.preventDefault();
-          onClose();
-        }}
-      >
+      <div className={styles.content}>
         <header className={styles.header}>
-          <div className={styles.headerRow}>
-            <div className={styles.headerMain}>
-              <h2 className={styles.title}>Review history</h2>
-              <p className={styles.subtitle}>
-                {cardLabel ?? "This card"} · next, then newest first
-              </p>
-            </div>
-            <div className={styles.headerActions}>
-              <HelpButton
-                topic="review"
-                hint="Every repetition for this card, including the desired retention it was graded under, the rating, the interval it came from, and the FSRS memory state it produced. The forgetting curve below charts the estimated recall between repetitions; hover a point for its date, elapsed time, retrievability, stability, and difficulty."
-                subject="Review history"
-              />
-              <button
-                className={styles.close}
-                type="button"
-                aria-label="Close review history"
-                onClick={onClose}
-              >
-                ×
-              </button>
-            </div>
-          </div>
+          <p className={styles.subtitle}>
+            {target.cardLabel ?? "This card"} · next, then newest first
+          </p>
           <CardFrameStrip frame={next?.frame ?? null} />
         </header>
 
         <div className={styles.body}>
+
           {loading ? (
           <p className={styles.state} role="status" aria-busy="true">
             Loading review history…
@@ -560,7 +629,7 @@ export function ReviewHistoryDialog({
         )}
         </div>
       </div>
-    </div>
+    </FloatingWindow>
   );
 }
 

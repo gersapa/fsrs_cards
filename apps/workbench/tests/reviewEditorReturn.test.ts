@@ -58,6 +58,7 @@ function stored(cardId: string, pending: PendingAdvance | null = null): ReviewEd
     frozenMs: null,
     adHoc: null,
     cram: null,
+    guest: null,
   };
 }
 
@@ -165,6 +166,30 @@ describe("review editor return store", () => {
     expect(Object.isFrozen(remembered)).toBe(true);
     expect(Object.isFrozen(remembered?.selectedOptionIds)).toBe(true);
     expect(Object.isFrozen(remembered?.typedInputs)).toBe(true);
+  });
+
+  it("carries a guest batch across the round trip", () => {
+    const guestItem = stream(["card-g"]).items[0]!;
+    rememberReviewEditorReturn("pane-a", {
+      ...stored("card-g"),
+      guest: {
+        mode: "cram",
+        items: [guestItem],
+        index: 0,
+        label: "Quick Find",
+        surface: null,
+        clock: { shownAt: 1, frozenMs: null, startedAt: 2, wasRunning: true },
+        skipped: 1,
+        gradedNoteIds: ["note-a"],
+      },
+    });
+    const remembered = peekReviewEditorReturn("pane-a");
+    expect(remembered?.guest?.mode).toBe("cram");
+    expect(remembered?.guest?.items[0]?.card_id).toBe("card-g");
+    expect(remembered?.guest?.gradedNoteIds).toEqual(["note-a"]);
+    expect(Object.isFrozen(remembered?.guest)).toBe(true);
+    expect(Object.isFrozen(remembered?.guest?.items)).toBe(true);
+    expect(Object.isFrozen(remembered?.guest?.gradedNoteIds)).toBe(true);
   });
 });
 

@@ -2467,6 +2467,7 @@ export function NoteEditor({
       events.emit("reviewHistory.openRequested", {
         cardId: activeSavedCardId,
         cardLabel: selectedNote ? previewText(selectedNote) : null,
+        source: "note-editor",
       });
     };
     doc.addEventListener("keydown", onKeyDown, true);
@@ -5119,6 +5120,7 @@ export function NoteEditor({
                   events.emit("reviewHistory.openRequested", {
                     cardId: activeSavedCardId,
                     cardLabel: selectedNote ? previewText(selectedNote) : null,
+                    source: "note-editor",
                   });
                 }}
                 onCopyNoteGuid={() => {

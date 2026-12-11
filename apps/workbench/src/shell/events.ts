@@ -7,9 +7,21 @@ import type { QuickSearchIntent } from "./quickSearchIntent";
 import type { TransferExportIntent } from "./transferExport";
 import type { PanelType } from "./types";
 
+/** The surface that asked for the shared review-history window. */
+export type ReviewHistorySource =
+  | "review"
+  | "browse"
+  | "quick-search"
+  | "note-editor";
+
+/** A shell-owned overlay that can hold a Review pane's clock. */
+export type ReviewOverlay = "quick-find" | "fast-add";
+
 export interface WorkbenchEventMap {
   "resource.focused": { panelId: string; resourceId: string | null };
-  "cards.changed": Record<string, never>;
+  // `capture` marks a refresh produced by Quick Add after it closes. Review
+  // ignores it so the card on screen keeps its side, answer, and clock.
+  "cards.changed": { source?: "capture" };
   "media.changed": { mediaIds: string[]; deleted: boolean };
   // A content recycle-bin action restored or permanently deleted entries.
   "recycleBin.changed": {
@@ -62,10 +74,20 @@ export interface WorkbenchEventMap {
     rating: number;
     sessionId?: string | null;
   };
+  // The card a Review pane is displaying, including a peeked past card.
+  "review.cardShown": {
+    panelId: string;
+    cardId: string | null;
+    cardLabel?: string | null;
+  };
   // A panel asks the shell to open the read-only repetition history dialog.
   "reviewHistory.openRequested": {
     cardId: string;
     cardLabel?: string | null;
+    /** Review anchors the window above its pane; other surfaces use the viewport. */
+    source?: ReviewHistorySource;
+    /** The Review pane an Alt+H/card-actions open belongs to, when any. */
+    panelId?: string;
   };
   "library.changed": { imported: number };
   "decks.changed": Record<string, never>;
@@ -100,10 +122,11 @@ export interface WorkbenchEventMap {
   // The shell asks one Review pane to restart its current repetition after the
   // floating Deck Options window closed.
   "review.repetitionRestartRequested": { panelId: string };
-  // Quick Find opened over one Review pane; its clock and auto-advance freeze.
-  "review.quickFindOpened": { panelId: string };
-  // Quick Find closed; the Review pane restores its clock and timers.
-  "review.quickFindClosed": { panelId: string };
+  // A shell overlay (Quick Find or Quick Add) opened over one Review pane; its
+  // clock and auto-advance freeze until the last overlay closes.
+  "review.overlayOpened": { panelId: string; overlay: ReviewOverlay };
+  // The overlay closed; the Review pane restores its clock and timers.
+  "review.overlayClosed": { panelId: string; overlay: ReviewOverlay };
   // Quick Find confirmed a guest batch; the target Review pane runs it over
   // its held live queue without changing the queue, session, or clock.
   "review.guestBatchRequested": {
@@ -160,9 +183,17 @@ export interface WorkbenchEventMap {
   "settings.categoryRequested": { category: string; section?: string };
 }
 
+/** The emit half of the bus, for wrappers and components that only publish. */
+export interface WorkbenchEventEmitter {
+  emit<K extends keyof WorkbenchEventMap>(
+    name: K,
+    payload: WorkbenchEventMap[K],
+  ): void;
+}
+
 type AnyHandler = (payload: unknown) => unknown;
 
-export class WorkbenchEventBus {
+export class WorkbenchEventBus implements WorkbenchEventEmitter {
   private readonly handlers = new Map<keyof WorkbenchEventMap, Set<AnyHandler>>();
 
   on<K extends keyof WorkbenchEventMap>(

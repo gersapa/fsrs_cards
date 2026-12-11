@@ -233,6 +233,67 @@ test("a guest batch returns to the exact live card with its clock frozen", async
   }
 });
 
+test("editing a guest card keeps the batch position and the guest card", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const liveDeckId = await createDeck(request, `Guest edit live ${suffix}`);
+  await makeCard(request, liveDeckId, `Guest edit live card ${suffix}`);
+  await startSession(request, liveDeckId);
+
+  const guestDeckId = await createDeck(request, `Guest edit extra ${suffix}`);
+  const first = `Guest edit A ${suffix}`;
+  const second = `Guest edit B ${suffix}`;
+  await makeCard(request, guestDeckId, first);
+  await makeCard(request, guestDeckId, second);
+
+  const review = await openReview(page);
+  const window = await openQuickFind(page);
+  await searchFor(window, first);
+  await selectCard(window, first);
+  await searchFor(window, second);
+  await selectCard(window, second);
+  await reviewSelectedAs(
+    page,
+    window,
+    window.getByTestId("quick-find-result").filter({ hasText: second }),
+    "Cram",
+  );
+  await window.getByTestId("quick-find-review-eligible").click();
+
+  const banner = review.getByTestId("review-guest-banner");
+  await expect(banner).toContainText("Card 1 of 2");
+  const shown = (await review.getByText(first, { exact: true }).isVisible())
+    ? first
+    : second;
+  await expect(review.getByText(shown, { exact: true })).toBeVisible();
+
+  await page.keyboard.press("e");
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  await notes
+    .getByRole("textbox", { name: /back/i })
+    .fill(`Edited guest answer ${suffix}`);
+  await page.keyboard.press("Control+s");
+  await expect(
+    notes.getByRole("button", { name: "Save", exact: true }),
+  ).toBeEnabled();
+  await page.keyboard.press("Control+w");
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+
+  // The round trip must not drop the guest layer or move the batch cursor.
+  await expect(review.getByTestId("review-guest-banner")).toContainText(
+    "Card 1 of 2",
+  );
+  await expect(review.getByText(shown, { exact: true })).toBeVisible();
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await expect(
+    review.getByText(`Edited guest answer ${suffix}`, { exact: true }),
+  ).toBeVisible();
+});
+
 test("undoing a guest grade removes its log, trail entry, and batch position", async ({
   page,
   request,

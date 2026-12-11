@@ -67,7 +67,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 253 accepted records, numbered 0001–0254.
+- [ADR index](decisions/README.md) — 254 accepted records, numbered 0001–0255.
 
 ## Online help
 
@@ -102,6 +102,7 @@ authority.
 
 ## Slice records
 
+- [Review history as a movable floating window](tasks/slices/2026-12-11-review-history-floating-window.md) — Makes the shared Review history dialog a non-modal draggable window anchored 20px above the Review pane, with source-aware placement and Escape closing it before Review's card hierarchy.
 - [Review zoom for pictures rendered from links](tasks/slices/2026-12-10-review-remote-link-image-zoom.md) — Remote pictures that card links render as images now open the shared floating zoom viewer from Review and its history peek, with the same gestures and sizing as library images.
 - [Review history forgetting curve](tasks/slices/2026-12-10-review-history-forgetting-curve.md) — Adds a collapsed forgetting curve below the Review history table, sampled by fsrs_core, with first/last range modes and a difficulty hover readout.
 - [Guest review batches and an app-session trail](tasks/slices/2026-12-10-guest-review-batches.md) — Quick Find becomes search-and-select, Review runs bounded guest batches over the frozen live queue, and one app-session trail records every grade and its mode.

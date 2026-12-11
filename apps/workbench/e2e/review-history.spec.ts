@@ -572,6 +572,139 @@ test("the review history dialog shows the card frame dates", async ({
   await expect(dialog.getByTestId("review-history-next")).toBeVisible();
 });
 
+test("history floats above the Review pane, moves, and Escape closes it first", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `History float deck ${suffix}`);
+  const front = `History float ${suffix}`;
+  await createCard(request, deckId, front);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await setReviewPause(page, true);
+  const reviewPanel = await openReview(page);
+  await expect(reviewPanel.getByText(front)).toBeVisible();
+
+  await reviewPanel.getByRole("button", { name: "Show answer" }).click();
+  await reviewPanel.getByRole("button", { name: /Good/ }).click();
+  await expect(reviewPanel.getByTestId("review-next")).toBeVisible();
+  await settleReviewFrame(page);
+
+  await page.keyboard.press("Alt+h");
+  const dialog = page.getByRole("dialog", { name: "Review history" });
+  await expect(dialog).toBeVisible();
+
+  const reviewBox = await reviewPanel.boundingBox();
+  const dialogBox = await dialog.boundingBox();
+  expect(reviewBox).not.toBeNull();
+  expect(dialogBox).not.toBeNull();
+  // The bottom border sits 20px above the Review pane's lower border.
+  expect(
+    Math.abs(
+      reviewBox!.y +
+        reviewBox!.height -
+        (dialogBox!.y + dialogBox!.height) -
+        20,
+    ),
+  ).toBeLessThanOrEqual(2);
+  // Centred on the pane unless the window is wider than the pane and the
+  // viewport edge wins; the floating-window margin then holds the right edge.
+  const viewport = page.viewportSize();
+  expect(viewport).not.toBeNull();
+  const centeredX =
+    reviewBox!.x + reviewBox!.width / 2 - dialogBox!.width / 2;
+  const expectedX = Math.max(
+    8,
+    Math.min(centeredX, viewport!.width - dialogBox!.width - 8),
+  );
+  expect(Math.abs(dialogBox!.x - expectedX)).toBeLessThanOrEqual(2);
+
+  // Drag the floating title bar; the window follows and stays on screen.
+  const title = dialog.getByText("Review history", { exact: true });
+  const titleBox = await title.boundingBox();
+  expect(titleBox).not.toBeNull();
+  await page.mouse.move(
+    titleBox!.x + titleBox!.width / 2,
+    titleBox!.y + titleBox!.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(titleBox!.x - 80, titleBox!.y - 40, { steps: 6 });
+  await page.mouse.up();
+  const movedBox = await dialog.boundingBox();
+  expect(movedBox).not.toBeNull();
+  expect(movedBox!.x).toBeLessThan(dialogBox!.x - 20);
+
+  // Focus returns to the card behind; Escape still closes the top floating
+  // window instead of abandoning the card.
+  await reviewPanel.getByTestId("review-next").focus();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(reviewPanel.getByTestId("review-next")).toBeVisible();
+});
+
+test("an open history window follows the graded and displayed card", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `History follow deck ${suffix}`);
+  const first = `History follow A ${suffix}`;
+  const second = `History follow B ${suffix}`;
+  const firstId = await createCard(request, deckId, first);
+  const secondId = await createCard(request, deckId, second);
+  await startSession(request, deckId);
+  const [shown, live] = await sessionOrder(request, {
+    [firstId]: first,
+    [secondId]: second,
+  });
+
+  await page.goto("/");
+  await setReviewPause(page, true);
+  const reviewPanel = await openReview(page);
+  await expect(reviewPanel.getByText(shown!)).toBeVisible();
+  await settleReviewFrame(page);
+
+  await page.keyboard.press("Alt+h");
+  const dialog = page.getByRole("dialog", { name: "Review history" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(shown!);
+
+  // Grade without closing the window: the just-written repetition appears in
+  // the open history while the Next-card pause keeps the card on screen.
+  await page.evaluate(() =>
+    (document.activeElement as HTMLElement | null)?.blur(),
+  );
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Space");
+  await expect(reviewPanel.getByTestId("review-next")).toBeVisible();
+  await expect(dialog.getByText("Good", { exact: true })).toBeVisible();
+  await expect(dialog).toContainText(shown!);
+
+  // Next advances the Review pane; the window switches to the live card.
+  await reviewPanel
+    .getByTestId("review-next")
+    .evaluate((element) => (element as HTMLElement).click());
+  await expect(reviewPanel.getByText(live!)).toBeVisible();
+  await expect(dialog).toContainText(live!);
+  await expect(dialog).not.toContainText(shown!);
+
+  // A peeked past card is followed too, and returning restores the live card.
+  await settleReviewFrame(page);
+  await page.evaluate(() =>
+    (document.activeElement as HTMLElement | null)?.blur(),
+  );
+  await page.keyboard.press("ArrowLeft");
+  await expect(reviewPanel.getByTestId("review-peek")).toBeVisible();
+  await expect(dialog).toContainText(shown!);
+  await page.keyboard.press("ArrowRight");
+  await expect(reviewPanel.getByTestId("review-peek")).toHaveCount(0);
+  await expect(dialog).toContainText(live!);
+});
+
 test("the forgetting curve starts collapsed and explains its points", async ({
   page,
   request,

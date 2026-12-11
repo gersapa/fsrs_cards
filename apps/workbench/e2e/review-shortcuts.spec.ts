@@ -572,6 +572,31 @@ test("E opens the editor while Review is in Focus mode", async ({
   await expect(page.getByTestId("notes-panel")).toBeVisible();
 });
 
+test("closing the editor opened from Theater returns to the same card", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Theater return deck ${stamp}`);
+  const front = `Theater return card ${stamp}`;
+  await createCard(request, deckId, front);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(front)).toBeVisible();
+  await review.focus();
+  await page.keyboard.press("t");
+  await expect(review).toHaveAttribute("data-review-presentation", "theater");
+  await page.keyboard.press("e");
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  await notes.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+  await expect(review.getByText(front)).toBeVisible();
+});
+
 test("E opens the editor while Review is in Theater mode", async ({
   page,
   request,

@@ -5530,6 +5530,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         events.emit("reviewHistory.openRequested", {
           cardId: row.card_id,
           cardLabel: row.sort_field,
+          source: "browse",
         });
       }
       return;

@@ -1,41 +1,17 @@
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-floating-dialog);
-  display: grid;
-  place-items: center;
-  padding: 1rem;
-  background: var(--scrim);
-}
-
-.dialog {
+.content {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  width: min(62rem, 100%);
-  max-height: min(85vh, 46rem);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface-0);
-  box-shadow: var(--shadow-overlay);
+  width: 100%;
+  min-height: 0;
 }
 
 .header {
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
-  padding: 0.9rem 1rem 0.65rem;
+  padding: 0.75rem 1rem 0.65rem;
   border-bottom: 1px solid var(--border);
-}
-
-.headerRow {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.headerMain {
-  min-width: 0;
 }
 
 .metaStrip {
@@ -90,40 +66,10 @@
   }
 }
 
-.title {
-  margin: 0;
-  font-size: 1rem;
-  color: var(--text-primary);
-}
-
 .subtitle {
-  margin: 0.2rem 0 0;
+  margin: 0;
   color: var(--text-muted);
   font-size: var(--text-xs);
-}
-
-.headerActions {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.close {
-  width: 1.8rem;
-  height: 1.8rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 1.15rem;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.close:hover {
-  border-color: var(--border);
-  background: var(--surface-2);
-  color: var(--text-primary);
 }
 
 .state,
@@ -149,8 +95,6 @@
   --history-row-height: 2.15rem;
   flex: 1 1 auto;
   min-height: 0;
-  /* Sticky header + Next row + about 10 reviewed rows; older rows scroll. */
-  max-height: calc(var(--history-row-height) * 12);
   overflow: auto;
   scrollbar-gutter: stable;
   padding: 0 0.5rem 0.5rem;

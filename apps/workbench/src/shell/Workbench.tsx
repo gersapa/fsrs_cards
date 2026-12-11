@@ -21,8 +21,14 @@ import {
 import { ActivityBar } from "./ActivityBar";
 import { resolveActivityClick } from "./activity";
 import { CommandPalette, type WorkbenchCommand } from "./CommandPalette";
-import { FastAddDialog } from "./fastAdd/FastAddDialog";
+import {
+  FastAddDialog,
+  type FastAddHandle,
+} from "./fastAdd/FastAddDialog";
+import { installFastAddShortcut } from "./fastAdd/installFastAddShortcut";
 import { FloatingWindow } from "./FloatingWindow";
+import { HeldEventBus } from "./heldEvents";
+import type { ReviewHistorySource } from "./events";
 import { ReviewHistoryDialog } from "./ReviewHistoryDialog";
 import { ContextualSidebar } from "./ContextualSidebar";
 import { ExternalBackupBanner } from "./ExternalBackupBanner";
@@ -309,6 +315,8 @@ export function Workbench({
   const [historyTarget, setHistoryTarget] = useState<{
     cardId: string;
     cardLabel?: string | null;
+    source?: ReviewHistorySource;
+    panelId?: string;
   } | null>(null);
   const [profilePickerOpen, setProfilePickerOpen] = useState(false);
   const [profilePickerCreate, setProfilePickerCreate] = useState(false);
@@ -328,6 +336,17 @@ export function Workbench({
   }, [services.events]);
   const [fastAddOpen, setFastAddOpen] = useState(false);
   const [fastAddDeckId, setFastAddDeckId] = useState<string | null>(null);
+  const [fastAddContainer, setFastAddContainer] = useState<Element | null>(
+    null,
+  );
+  const fastAddHandleRef = useRef<FastAddHandle | null>(null);
+  const fastAddContainerRef = useRef<Element | null>(null);
+  /** Review panes notified when Quick Add opened; the same set gets the close. */
+  const fastAddOverlayPanelIdsRef = useRef<string[]>([]);
+  const fastAddEvents = useMemo(
+    () => new HeldEventBus(services.events),
+    [services.events],
+  );
   const [statusHint, setStatusHint] = useState<string | null>(null);
   // Panes replace each other, so "previous pane" means the last pane shown,
   // even when opening another panel removed it. History keeps the full
@@ -438,8 +457,9 @@ export function Workbench({
       quickFindRef.current = next;
       setQuickFindState(next);
       if (targetReviewPanelId) {
-        services.events.emit("review.quickFindOpened", {
+        services.events.emit("review.overlayOpened", {
           panelId: targetReviewPanelId,
+          overlay: "quick-find",
         });
       }
     },
@@ -455,8 +475,9 @@ export function Workbench({
       quickFindRef.current = null;
       setQuickFindState(null);
       if (current.targetReviewPanelId) {
-        services.events.emit("review.quickFindClosed", {
+        services.events.emit("review.overlayClosed", {
           panelId: current.targetReviewPanelId,
+          overlay: "quick-find",
         });
       }
       // A confirmed handoff already focused Review and may be waiting for a
@@ -677,18 +698,70 @@ export function Workbench({
     return lastSelectedDeckRef.current;
   }, []);
 
-  const openFastAdd = useCallback(() => {
-    setPaletteOpen(false);
-    setFastAddDeckId(resolveContextDeck());
-    setFastAddOpen(true);
-  }, [resolveContextDeck]);
+  const openFastAdd = useCallback(
+    (pressedWindow?: Window) => {
+      if (fastAddOpenRef.current) {
+        // A second chord returns to the open window instead of opening another.
+        fastAddHandleRef.current?.focusQuestion();
+        fastAddContainerRef.current?.ownerDocument.defaultView?.focus();
+        return;
+      }
+      setPaletteOpen(false);
+      const doc = pressedWindow?.document ?? window.document;
+      const container = doc.body;
+      fastAddContainerRef.current = container;
+      setFastAddContainer(container);
+      setFastAddDeckId(resolveContextDeck());
+      const reviewIds = panelsRef.current
+        .filter((panel) => panel.type === "review")
+        .map((panel) => panel.id);
+      fastAddOverlayPanelIdsRef.current = reviewIds;
+      for (const panelId of reviewIds) {
+        services.events.emit("review.overlayOpened", {
+          panelId,
+          overlay: "fast-add",
+        });
+      }
+      fastAddEvents.hold();
+      fastAddOpenRef.current = true;
+      setFastAddOpen(true);
+    },
+    [fastAddEvents, resolveContextDeck, services.events],
+  );
+
+  const closeFastAdd = useCallback(() => {
+    fastAddOpenRef.current = false;
+    setFastAddOpen(false);
+    const reviewIds = fastAddOverlayPanelIdsRef.current;
+    fastAddOverlayPanelIdsRef.current = [];
+    for (const panelId of reviewIds) {
+      services.events.emit("review.overlayClosed", {
+        panelId,
+        overlay: "fast-add",
+      });
+    }
+    fastAddEvents.release();
+    fastAddContainerRef.current = null;
+    setFastAddContainer(null);
+  }, [fastAddEvents, services.events]);
+
+  useEffect(() => {
+    return installFastAddShortcut({
+      ownerWindow: window,
+      fastAddOpen: () => fastAddOpenRef.current,
+      focusQuestion: () => {
+        fastAddHandleRef.current?.focusQuestion();
+        fastAddContainerRef.current?.ownerDocument.defaultView?.focus();
+      },
+      open: () => openFastAdd(window),
+    });
+  }, [openFastAdd]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.repeat || event.isComposing) {
         return;
       }
-      const commandKey = event.ctrlKey || event.metaKey;
       if (
         resolveSaveShortcut({
           key: event.key,
@@ -721,30 +794,6 @@ export function Workbench({
         // The focused editor or window performs the close. This handler only
         // keeps the browser from closing its tab or window when nothing does.
         event.preventDefault();
-        return;
-      }
-      if (
-        commandKey &&
-        event.altKey &&
-        event.key.toLowerCase() === "n"
-      ) {
-        // Ctrl+Alt is AltGr on many layouts; never steal a character. The
-        // chord is used instead of Ctrl/Cmd+N because browsers reserve that
-        // for a new window.
-        if (event.getModifierState("AltGraph") || fastAddOpenRef.current) {
-          return;
-        }
-        const modal = document.querySelector(
-          '[role="dialog"][aria-modal="true"]',
-        );
-        if (
-          modal &&
-          modal.getAttribute("aria-label") !== "Command palette"
-        ) {
-          return;
-        }
-        event.preventDefault();
-        openFastAdd();
         return;
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
@@ -780,7 +829,7 @@ export function Workbench({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [openFastAdd]);
+  }, []);
 
   const refreshPaneHistoryState = useCallback(() => {
     const { entries, index } = paneHistoryRef.current;
@@ -1075,13 +1124,23 @@ export function Workbench({
               const uninstallShortcuts = installCardFontScaleShortcuts(
                 event.window,
               );
-              // The Quick Find chord follows the pane into its own window.
+              // The Quick Find and Quick Add chords follow the pane into its
+              // own window.
               const uninstallQuickFind = installQuickFindShortcut({
                 ownerWindow: event.window,
                 quickFindOpen: () => quickFindRef.current !== null,
                 focusSearch: () => quickFindHandleRef.current?.focusSearch(),
                 open: () => openQuickFind(event.window),
                 browseActive: () => browseActiveInWindow(event.window),
+              });
+              const uninstallFastAdd = installFastAddShortcut({
+                ownerWindow: event.window,
+                fastAddOpen: () => fastAddOpenRef.current,
+                focusQuestion: () => {
+                  fastAddHandleRef.current?.focusQuestion();
+                  event.window.focus();
+                },
+                open: () => openFastAdd(event.window),
               });
               event.window.addEventListener(
                 "beforeunload",
@@ -1090,6 +1149,14 @@ export function Workbench({
                   unregisterFont();
                   uninstallShortcuts();
                   uninstallQuickFind();
+                  uninstallFastAdd();
+                  // A dialog portaled into this window cannot outlive it.
+                  if (
+                    fastAddContainerRef.current?.ownerDocument ===
+                    event.window.document
+                  ) {
+                    closeFastAdd();
+                  }
                 },
                 { once: true },
               );
@@ -1106,7 +1173,13 @@ export function Workbench({
           });
         }
       });
-  }, [browseActiveInWindow, openQuickFind, services.events]);
+  }, [
+    browseActiveInWindow,
+    closeFastAdd,
+    openFastAdd,
+    openQuickFind,
+    services.events,
+  ]);
 
   const focusPanel = useCallback(
     (panelId: string): boolean => {
@@ -2712,6 +2785,8 @@ export function Workbench({
         <ReviewHistoryDialog
           cardId={historyTarget.cardId}
           cardLabel={historyTarget.cardLabel}
+          source={historyTarget.source}
+          panelId={historyTarget.panelId}
           onClose={() => setHistoryTarget(null)}
         />
       ) : null}
@@ -2744,14 +2819,16 @@ export function Workbench({
       ) : null}
       <FastAddDialog
         key={user?.user_id ?? "anonymous"}
+        ref={fastAddHandleRef}
         open={fastAddOpen}
         client={services.client}
-        events={services.events}
+        events={fastAddEvents}
         userId={user?.user_id ?? "anonymous"}
         initialDeckId={fastAddDeckId}
-        onClose={() => setFastAddOpen(false)}
+        container={fastAddContainer}
+        onClose={closeFastAdd}
         onOpenEditor={() => {
-          setFastAddOpen(false);
+          closeFastAdd();
           openNotes();
         }}
       />

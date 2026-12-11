@@ -78,6 +78,19 @@ export function buildKeyboardShortcuts(
       ],
     },
     {
+      id: "capture",
+      title: "Capture",
+      description:
+        "Open the quick note window from any pane, preview, or dialog without leaving what you were doing.",
+      entries: [
+        {
+          action: "Open Quick Add (Fast Add)",
+          keys: "Ctrl+Shift+A",
+          note: "also Ctrl+Alt+N; during Review the card clock and auto-advance pause, and closing returns to the same card and answer",
+        },
+      ],
+    },
+    {
       id: "editing",
       title: "Saving and closing",
       description:
