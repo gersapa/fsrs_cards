@@ -408,6 +408,20 @@ export function GraphicsStatisticsPanel({ instance }: PanelProps) {
   const tabOrder = graphOrder[activeTab.id] ?? [...activeTab.graphIds];
   const visibleInTab = tabOrder.filter((id) => visible.has(id));
   const activeSet = new Set(visibleInTab);
+  // Retrievability is usually concentrated near 100%, so show only the bins
+  // between the lowest and highest populated one instead of an empty 0-100% axis.
+  const retrievabilityBins = (() => {
+    const bins = report?.card_retrievability.bins ?? [];
+    const first = bins.findIndex((bin) => bin.count > 0);
+    if (first === -1) {
+      return bins;
+    }
+    let last = bins.length - 1;
+    while (last > first && bins[last]?.count === 0) {
+      last -= 1;
+    }
+    return bins.slice(first, last + 1);
+  })();
   const gridClass =
     visibleInTab.length === 1 ? styles.gridOne : styles.gridThree;
 
@@ -923,17 +937,16 @@ export function GraphicsStatisticsPanel({ instance }: PanelProps) {
               }
             >
               <BarChart
-                labels={report.card_retrievability.bins.map(
+                labels={retrievabilityBins.map(
                   (bin) => `${Math.round(bin.low)}%`,
                 )}
-                colors={report.card_retrievability.bins.map(
-                  (_bin, index) =>
+                colors={retrievabilityBins.map(
+                  (bin) =>
                     RETRIEVABILITY_COLORS[
                       Math.min(
                         RETRIEVABILITY_COLORS.length - 1,
                         Math.floor(
-                          (index / report.card_retrievability.bins.length) *
-                            RETRIEVABILITY_COLORS.length,
+                          (bin.low / 100) * RETRIEVABILITY_COLORS.length,
                         ),
                       )
                     ] ?? BAR_COLORS.green,
@@ -942,11 +955,11 @@ export function GraphicsStatisticsPanel({ instance }: PanelProps) {
                   {
                     label: "Cards",
                     color: BAR_COLORS.green,
-                    values: report.card_retrievability.bins.map((bin) => bin.count),
+                    values: retrievabilityBins.map((bin) => bin.count),
                   },
                 ]}
                 height={170}
-                labelEvery={4}
+                labelEvery={Math.max(1, Math.ceil(retrievabilityBins.length / 5))}
               />
             </GraphCard>
           )) : null}
