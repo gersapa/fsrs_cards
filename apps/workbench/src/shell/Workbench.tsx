@@ -26,6 +26,10 @@ import {
   type FastAddHandle,
 } from "./fastAdd/FastAddDialog";
 import { installFastAddShortcut } from "./fastAdd/installFastAddShortcut";
+import {
+  primeNoteEditorCompose,
+  resetNoteEditorComposeSeeds,
+} from "./noteEditorComposeSeed";
 import { FloatingWindow } from "./FloatingWindow";
 import { HeldEventBus } from "./heldEvents";
 import type { ReviewHistorySource } from "./events";
@@ -330,6 +334,10 @@ export function Workbench({
   }, [user?.display_name]);
   useEffect(() => {
     applyCardFontScale(loadCardFontScale());
+  }, [user?.user_id]);
+  useEffect(() => {
+    // A pending Quick Note handoff is content and must not cross profiles.
+    resetNoteEditorComposeSeeds();
   }, [user?.user_id]);
   useEffect(() => {
     return services.events.on("profile.renamed", ({ name }) =>
@@ -1760,7 +1768,7 @@ export function Workbench({
   }, [requestNoteEdit, services.events]);
 
   const requestNoteAdd = useCallback(
-    (payload: { deckId: string | null }) => {
+    (payload: { deckId: string | null; draftToken?: string | null }) => {
       editorReturnRef.current = null;
       const existing = panelsRef.current.find(
         (panel) => panel.type === "notes",
@@ -1772,7 +1780,11 @@ export function Workbench({
       if (existing) {
         discardPanel(existing);
       }
-      addPanel("notes", { kind: "notes", deckId: payload.deckId });
+      addPanel("notes", {
+        kind: "notes",
+        deckId: payload.deckId,
+        draftToken: payload.draftToken ?? null,
+      });
     },
     [addPanel, discardPanel, focusPanel, services.events],
   );
@@ -2832,9 +2844,14 @@ export function Workbench({
         initialDeckId={fastAddDeckId}
         container={fastAddContainer}
         onClose={closeFastAdd}
-        onOpenEditor={() => {
+        onOpenEditor={(seed) => {
           closeFastAdd();
-          openNotes();
+          if (!seed) {
+            openNotes();
+            return;
+          }
+          const draftToken = primeNoteEditorCompose(seed);
+          requestNoteAdd({ deckId: seed.deckId, draftToken });
         }}
       />
       {profilePickerOpen ? (

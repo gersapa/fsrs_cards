@@ -67,6 +67,11 @@ import {
   readNoteEditorSeed,
 } from "../shell/noteEditorSeed";
 import {
+  clearNoteEditorComposeSeed,
+  readNoteEditorComposeSeed,
+  type NoteEditorComposeSeed,
+} from "../shell/noteEditorComposeSeed";
+import {
   DEFAULT_IMPORTANCE_LABELS,
   DEFAULT_RETENTION_OPTIONS,
   ensureReferenceData,
@@ -100,6 +105,7 @@ import { useMediaContext } from "../media/MediaContext";
 import { MediaLinkViewer } from "../media/MediaLinkViewer";
 import { extractPastedDiagrams } from "../media/pastedDiagram";
 import { pastedHtmlToMarkdown } from "../media/pastedHtml";
+import { normalizePastedDollarMath } from "../media/pastedMath";
 import { TemplatesEditor } from "../noteTypes/TemplatesEditor";
 import { OcclusionCard } from "../noteTypes/OcclusionCard";
 import { scopedCardCss } from "../noteTypes/defaultCardCss";
@@ -362,6 +368,8 @@ export function NoteEditor({
     instance?.type === "notes" ? instance.config.deckId ?? "" : "";
   const initialNoteId =
     noteId ?? (instance?.type === "notes" ? instance.config.noteId ?? null : null);
+  const initialComposeToken =
+    instance?.type === "notes" ? instance.config.draftToken ?? null : null;
 
   const [noteTypes, setNoteTypes] = useState<NoteTypeOut[]>([]);
   const [decks, setDecks] = useState<DeckOut[]>([]);
@@ -1061,6 +1069,26 @@ export function NoteEditor({
     [replaceFields, resetFieldHistory],
   );
 
+  /** Start a new note with a Quick Note draft already in its fields. */
+  const beginNewSeeded = useCallback(
+    (
+      typeList: NoteTypeOut[],
+      deckList: DeckOut[],
+      seed: NoteEditorComposeSeed,
+    ) => {
+      if (!typeList.some((candidate) => candidate.key === seed.typeKey)) {
+        // A deleted or renamed type would leave the seed keys orphaned.
+        beginNew(typeList, deckList, undefined, seed.deckId);
+        return;
+      }
+      beginNew(typeList, deckList, seed.typeKey, seed.deckId);
+      replaceFields(seed.fields);
+      setTagsText(formatTagList(seed.tags));
+      setTypeManuallyChosen(true);
+    },
+    [beginNew, replaceFields],
+  );
+
   /** Read flags, suspension, and burial for every card in the loaded note. */
   const refreshCardState = useCallback(
     async (cardsToRead: readonly CardOut[]) => {
@@ -1236,6 +1264,9 @@ export function NoteEditor({
   useEffect(() => {
     let active = true;
     const seed = initialNoteId ? readNoteEditorSeed(initialNoteId) : null;
+    const composeSeed = initialComposeToken
+      ? readNoteEditorComposeSeed(initialComposeToken)
+      : null;
     const cached = readReferenceData(client);
     // Fields come from the note type; if the cached types do not contain the
     // seeded type, the `beginNew` fallback would discard the seeded note.
@@ -1314,7 +1345,11 @@ export function NoteEditor({
 
     if (cacheFitsSeed && initialNoteId === null) {
       applyReferenceData(cached);
-      beginNew(cached.types, cached.decks, undefined, initialDeckId);
+      if (composeSeed) {
+        beginNewSeeded(cached.types, cached.decks, composeSeed);
+      } else {
+        beginNew(cached.types, cached.decks, undefined, initialDeckId);
+      }
       setReady(true);
       revalidateReferences();
       return () => {
@@ -1340,6 +1375,8 @@ export function NoteEditor({
           if (fresh && (seed === null || fresh.revision !== seed.revision)) {
             startEdit(fresh);
           }
+        } else if (composeSeed) {
+          beginNewSeeded(refs.types, refs.deckList, composeSeed);
         } else {
           beginNew(refs.types, refs.deckList, undefined, initialDeckId);
         }
@@ -1361,12 +1398,22 @@ export function NoteEditor({
     applyFreshNote,
     applyReferenceData,
     beginNew,
+    beginNewSeeded,
     client,
+    initialComposeToken,
     initialDeckId,
     initialNoteId,
     refreshReferenceData,
     startEdit,
   ]);
+
+  // The compose seed is content; drop it once the editor applied it. This runs
+  // after the mount effect so StrictMode's double invocation still sees it.
+  useEffect(() => {
+    if (ready && initialComposeToken) {
+      clearNoteEditorComposeSeed(initialComposeToken);
+    }
+  }, [ready, initialComposeToken]);
 
   // The Settings toggle is a profile-local preference; every open editor reacts
   // without waiting for a server settings refresh.
@@ -1393,12 +1440,25 @@ export function NoteEditor({
     const offDecks = events.on("decks.changed", refresh);
     const offSettings = events.on("settings.changed", refresh);
     const offEdit = events.on("note.edit", ({ noteId }) => loadNote(noteId));
-    const offAdd = events.on("note.add", ({ deckId: requested }) => {
-      if (instance?.type !== "notes") {
-        return;
-      }
-      beginNew(noteTypes, decks, undefined, requested ?? deckId);
-    });
+    const offAdd = events.on(
+      "note.add",
+      ({ deckId: requested, draftToken }) => {
+        if (instance?.type !== "notes") {
+          return;
+        }
+        const compose = draftToken
+          ? readNoteEditorComposeSeed(draftToken)
+          : null;
+        if (compose) {
+          beginNewSeeded(noteTypes, decks, compose);
+          if (draftToken) {
+            clearNoteEditorComposeSeed(draftToken);
+          }
+          return;
+        }
+        beginNew(noteTypes, decks, undefined, requested ?? deckId);
+      },
+    );
     return () => {
       active = false;
       offLibrary();
@@ -1409,6 +1469,7 @@ export function NoteEditor({
     };
   }, [
     beginNew,
+    beginNewSeeded,
     deckId,
     decks,
     events,
@@ -1781,22 +1842,37 @@ export function NoteEditor({
     target: { start: number; end: number; snapshot: string },
     text: string,
   ): boolean {
+    const normalized = normalizePastedDollarMath(text);
+    const changed = normalized !== text;
     if (!selectedType || !isCaptureShortcutType(selectedType)) {
+      if (changed) {
+        insertAtCapturedSelection({ field: fieldName, ...target }, normalized);
+        return true;
+      }
       return false;
     }
     const primary = primaryCaptureFieldName(selectedType);
     if (!primary || fieldName !== primary) {
+      if (changed) {
+        insertAtCapturedSelection({ field: fieldName, ...target }, normalized);
+        return true;
+      }
       return false;
     }
-    const next = `${target.snapshot.slice(0, target.start)}${text}${
+    const next = `${target.snapshot.slice(0, target.start)}${normalized}${
       target.snapshot.slice(target.end)
     }`;
-    return handleFieldCapture(
+    const handled = handleFieldCapture(
       fieldName,
       next,
-      target.start + text.length,
+      target.start + normalized.length,
       "paste",
     );
+    if (!handled && changed) {
+      insertAtCapturedSelection({ field: fieldName, ...target }, normalized);
+      return true;
+    }
+    return handled;
   }
 
   function handleFieldPasteHtml(
@@ -1810,7 +1886,11 @@ export function NoteEditor({
       if (markdown === null) {
         return false;
       }
-      insertAtCapturedSelection({ field: fieldName, ...target }, markdown);
+      const normalized = normalizePastedDollarMath(markdown);
+      if (handleFieldPaste(fieldName, target, normalized)) {
+        return true;
+      }
+      insertAtCapturedSelection({ field: fieldName, ...target }, normalized);
       return true;
     }
     if (result.files.length > 0) {

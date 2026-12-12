@@ -40,7 +40,8 @@ type is offered. Basic is the initial default; your last manual choice is
 remembered.
 
 A Cloze type shows one text field and no answer row. Extra fields such as Back
-Extra stay empty in Fast Add; use the full editor when you need them.
+Extra stay empty in Fast Add; use the **Open in editor** chip or the full editor
+when you need them.
 
 ## Fields, deck, and tags
 
@@ -53,6 +54,33 @@ Extra stay empty in Fast Add; use the full editor when you need them.
   untouched; click a suggested chip to remove it, or start typing to make the
   remaining suggestions opt-in. The limits and similarity thresholds are in
   Settings → Assistant & automation → **Fast Add suggestions**.
+
+## Formatting on paste
+
+The fields stay plain text, but a paste from ChatGPT, Obsidian, or another
+rendered page keeps its basic formatting. HTML becomes Markdown: headings, bold
+and italic, strikethrough, lists, links, blockquotes, inline and fenced code,
+simple tables, and the safe inline tags `<u>`, `<mark>`, `<sub>`, and `<sup>`.
+Remote `https:` pictures stay `![alt](https://…)`; an inline SVG or `data:`
+diagram still uploads as media.
+
+Math copied as KaTeX or MathJax comes back as LaTeX: `\(...\)` inline and
+`\[...\]` for display math. Obsidian-style `$...$` is converted to `\(...\)`
+when it clearly looks like math; prices such as `$5 and $10` are left alone.
+There is no live preview: the field shows the Markdown source, and the saved
+card renders it in Review, Browse, and the note editor.
+
+## Open in the full editor
+
+The **Open in editor** chip next to the note-type selector carries the current
+draft — fields, note type, deck, and tags — into the full Notes editor, where
+you can fill extra fields, change the type, or use the full preview. A
+`question::answer` or `==answer==` shortcut is applied first. Quick Add closes
+and clears its draft; the Notes editor then owns it.
+
+The chip is click-only and skipped by Tab, like the note-type selector. It is
+unavailable while a media upload is in flight or when no quick note type or deck
+is available.
 
 ## Capture shortcuts
 

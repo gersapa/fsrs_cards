@@ -184,7 +184,11 @@ inline, and **Upload from this device…** adds a new file (an image PNG, JPEG, 
 up to 10 MB, an MP4 video up to 250 MB, or supported audio up to 80 MB). Files can also be
 pasted or dropped onto a field. Pasting a diagram copied from a rendered explanation keeps
 its SVG as an image, so the field stores a normal `![diagram](media:<uuid>)` reference. The
-reference renders an inline image, a video player, or an audio player.
+reference renders an inline image, a video player, or an audio player. A paste of rich HTML
+from ChatGPT or Obsidian keeps its basic formatting: headings, emphasis, lists, links,
+blockquotes, code, simple tables, and the safe inline tags become Markdown; KaTeX and
+MathJax formulas become LaTeX. Obsidian-style `$...$` that clearly looks like math is
+normalized to `\(...\)` on paste, while prices such as `$5 and $10` are left alone.
 Math renders from the delimiters described under **Formulas** below; the toolbar has no
 math-insert action, and abbreviation remains unavailable. The `<>` button on a field
 header toggles the raw Markdown source for that field. Field headers collapse with their
@@ -271,8 +275,9 @@ its own block for display math; `$$...$$` also works, displaying when it starts 
 block. Type or paste the delimiters
 directly — formulas copied from ChatGPT already use them; a doubled backslash such as
 `\\[ ... \\]` also works. A display formula must start its block, and its closing `\]` must be followed only by spaces or a line ending; a
-mid-line `\[...\]` stays ordinary text. Single dollars are not math, so `$5-$10` remains
-a price. A formula KaTeX cannot parse shows in red in place. The field keeps the raw
+mid-line `\[...\]` stays ordinary text. Single dollars are not math when stored, so
+`$5-$10` remains a price; a pasted `$...$` that clearly looks like math is normalized to
+`\(...\)` on the way in. A formula KaTeX cannot parse shows in red in place. The field keeps the raw
 source (use `<>` to edit it), while the preview and Review show the rendered formula.
 
 **Fields…** edits the note type's field list and each field's description, font, size,

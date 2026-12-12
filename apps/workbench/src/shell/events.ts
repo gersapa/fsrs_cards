@@ -35,7 +35,8 @@ export interface WorkbenchEventMap {
   "noteTypes.changed": Record<string, never>;
   "note.editRequested": { noteId: string };
   // Opens the Notes editor on a new note; the deck, when given, is preselected.
-  "note.addRequested": { deckId: string | null };
+  // `draftToken` names a short-lived Quick Note compose seed.
+  "note.addRequested": { deckId: string | null; draftToken?: string | null };
   // The Notes editor's Close action asks the shell to remove that pane and
   // return to the pane shown before it.
   "pane.closeRequested": { panelId: string };
@@ -46,7 +47,8 @@ export interface WorkbenchEventMap {
   "palette.openRequested": Record<string, never>;
   "note.edit": { noteId: string };
   // Applied by the Notes pane when Add note targets an already-open editor.
-  "note.add": { deckId: string | null };
+  // `draftToken`, when present, names a Quick Note compose seed to apply.
+  "note.add": { deckId: string | null; draftToken?: string | null };
   // The browser's embedded editor asks the shell for its own split pane.
   "editor.detachRequested": { noteId: string };
   "settings.changed": Record<string, never>;

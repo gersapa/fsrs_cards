@@ -67,7 +67,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 255 accepted records, numbered 0001–0256.
+- [ADR index](decisions/README.md) — 256 accepted records, numbered 0001–0257.
 
 ## Online help
 
@@ -103,6 +103,7 @@ authority.
 ## Slice records
 
 - [Review history as a movable floating window](tasks/slices/2026-12-11-review-history-floating-window.md) — Makes the shared Review history dialog a non-modal draggable window anchored 20px above the Review pane, with source-aware placement and Escape closing it before Review's card hierarchy.
+- [Quick Note paste formatting and full-editor handoff](tasks/slices/2026-12-11-quick-note-paste-and-editor-handoff.md) — Quick Note keeps basic rich-text formatting on paste and can carry the current draft into the full Notes editor.
 - [Global Quick Add with a Review-safe freeze](tasks/slices/2026-12-11-global-quick-add.md) — Ctrl/Cmd+Alt+N opens Fast Add from any surface; Review freezes its clock, saves defer refresh, and the same card, answer, selection, scroll, and focus return.
 - [Review zoom for pictures rendered from links](tasks/slices/2026-12-10-review-remote-link-image-zoom.md) — Remote pictures that card links render as images now open the shared floating zoom viewer from Review and its history peek, with the same gestures and sizing as library images.
 - [Review history forgetting curve](tasks/slices/2026-12-10-review-history-forgetting-curve.md) — Adds a collapsed forgetting curve below the Review history table, sampled by fsrs_core, with first/last range modes and a difficulty hover readout.

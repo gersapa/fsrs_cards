@@ -22,6 +22,7 @@ import { createPortal } from "react-dom";
 import { deckPathLabel } from "../deckPath";
 import type { WorkbenchEventEmitter } from "../events";
 import { documentFloatingWindowStack } from "../floatingWindowStack";
+import type { NoteEditorComposeSeed } from "../noteEditorComposeSeed";
 import {
   ownerDocumentOf,
   ownerWindowOf,
@@ -45,6 +46,7 @@ import {
 import { useMediaContext } from "../../media/MediaContext";
 import { extractPastedDiagrams } from "../../media/pastedDiagram";
 import { pastedHtmlToMarkdown } from "../../media/pastedHtml";
+import { normalizePastedDollarMath } from "../../media/pastedMath";
 import { getCapturePreferences } from "../../noteTypes/capturePreferences";
 import { parseCaptureSyntax } from "../../noteTypes/captureSyntax";
 import {
@@ -54,6 +56,7 @@ import {
 } from "../../noteTypes/quickAdd";
 import {
   answerField,
+  buildFastAddFields,
   buildFastAddPayload,
   fastAddKeyAction,
   humanizeFieldName,
@@ -115,7 +118,8 @@ export interface FastAddDialogProps {
   /** The body of the document that owns this open dialog (a popout or main). */
   container: Element | null;
   onClose: () => void;
-  onOpenEditor: () => void;
+  /** Open the full editor blank, or carry this Quick Note draft into it. */
+  onOpenEditor: (seed?: NoteEditorComposeSeed) => void;
 }
 
 export const FastAddDialog = forwardRef<FastAddHandle, FastAddDialogProps>(
@@ -463,6 +467,55 @@ export const FastAddDialog = forwardRef<FastAddHandle, FastAddDialogProps>(
     });
   }
 
+  /**
+   * Insert pasted text, running the capture shortcuts first and normalizing
+   * Obsidian-style `$...$` math. Returns false when the browser should perform
+   * its normal plain-text paste instead.
+   */
+  function insertPastedText(
+    field: FastAddField,
+    element: HTMLTextAreaElement,
+    text: string,
+    force = false,
+  ): boolean {
+    const value = normalizePastedDollarMath(text);
+    if (field === "answer") {
+      if (value === text && !force) {
+        return false;
+      }
+      insertMediaAt("answer", captureTarget("answer", element), value);
+      return true;
+    }
+    const target = captureTarget("question", element);
+    const next = `${target.snapshot.slice(0, target.start)}${value}${target.snapshot.slice(target.end)}`;
+    const result = prepareFastAddCapture({
+      question: next,
+      answer,
+      type,
+      types: availableTypes,
+      preferences: getCapturePreferences(),
+      allowAutoSwitch: !typeManuallyChosen,
+      source: "paste",
+      cursor: target.start + value.length,
+    });
+    if (result.handled) {
+      applyCaptureResult(result, {
+        typeId: type?.note_type_id ?? null,
+        question: next,
+        answer,
+      });
+      return true;
+    }
+    if (result.notice) {
+      setCaptureNotice({ kind: result.notice });
+    }
+    if (value === text && !force) {
+      return false;
+    }
+    insertMediaAt("question", target, value);
+    return true;
+  }
+
   function adjustUploads(delta: number) {
     pendingUploadsRef.current = Math.max(
       0,
@@ -597,45 +650,17 @@ export const FastAddDialog = forwardRef<FastAddHandle, FastAddDialogProps>(
           }
           const markdown = pastedHtmlToMarkdown(html);
           if (markdown !== null) {
-            insertMediaAt(
-              field,
-              captureTarget(field, event.currentTarget),
-              markdown,
-            );
+            insertPastedText(field, event.currentTarget, markdown, true);
             event.preventDefault();
             return;
           }
-        }
-        if (field !== "question") {
-          return;
         }
         const text = event.clipboardData.getData("text/plain");
         if (!text) {
           return;
         }
-        const element = event.currentTarget;
-        const start = element.selectionStart ?? question.length;
-        const end = element.selectionEnd ?? start;
-        const next = `${question.slice(0, start)}${text}${question.slice(end)}`;
-        const result = prepareFastAddCapture({
-          question: next,
-          answer,
-          type,
-          types: availableTypes,
-          preferences: getCapturePreferences(),
-          allowAutoSwitch: !typeManuallyChosen,
-          source: "paste",
-          cursor: start + text.length,
-        });
-        if (result.handled) {
+        if (insertPastedText(field, event.currentTarget, text)) {
           event.preventDefault();
-          applyCaptureResult(result, {
-            typeId: type?.note_type_id ?? null,
-            question: next,
-            answer,
-          });
-        } else if (result.notice) {
-          setCaptureNotice({ kind: result.notice });
         }
       },
       onDragOver: (event: ReactDragEvent<HTMLTextAreaElement>) => {
@@ -982,6 +1007,54 @@ export const FastAddDialog = forwardRef<FastAddHandle, FastAddDialogProps>(
     ],
   );
 
+  function openInEditor() {
+    if (savingRef.current || pendingUploadsRef.current > 0) {
+      return;
+    }
+    const prepared = prepareFastAddCapture({
+      question,
+      answer,
+      type,
+      types: availableTypes,
+      preferences: getCapturePreferences(),
+      allowAutoSwitch: !typeManuallyChosen,
+      source: "save",
+    });
+    const effectiveType = prepared.type ?? type;
+    if (!effectiveType) {
+      onOpenEditor();
+      return;
+    }
+    const tags = mergeFastAddTags(
+      tagsText,
+      visibleSuggestions.map((tag) => tag.name),
+      removedSuggestions,
+      includeSuggestions,
+    );
+    const seed: NoteEditorComposeSeed = {
+      typeKey: effectiveType.key,
+      deckId,
+      fields: buildFastAddFields(
+        effectiveType,
+        prepared.question,
+        prepared.answer,
+      ),
+      tags,
+    };
+    saveLastFastAddDeck(userId, deckId);
+    clearFastAddDraft(userId);
+    setQuestion("");
+    setAnswer("");
+    setTagsText("");
+    setTagsTouched(false);
+    setRemovedSuggestions(new Set());
+    setMediaNotice(null);
+    setCaptureNotice(null);
+    setTypeManuallyChosen(false);
+    setError(null);
+    onOpenEditor(seed);
+  }
+
   function trapFocus(event: ReactKeyboardEvent<HTMLDivElement>) {
     const root = dialogRef.current;
     if (!root) {
@@ -1170,7 +1243,7 @@ export const FastAddDialog = forwardRef<FastAddHandle, FastAddDialogProps>(
               <button
                 className={styles.secondary}
                 type="button"
-                onClick={onOpenEditor}
+                onClick={() => onOpenEditor()}
               >
                 Open Note Editor
               </button>
@@ -1483,6 +1556,40 @@ export const FastAddDialog = forwardRef<FastAddHandle, FastAddDialogProps>(
                   {type?.name ?? ""}
                 </span>
               )}
+              <button
+                className={styles.openEditorChip}
+                type="button"
+                data-testid="open-in-editor"
+                title="Open this draft in the full note editor"
+                aria-label="Open in the full note editor"
+                tabIndex={-1}
+                disabled={
+                  busy ||
+                  uploadingMedia > 0 ||
+                  !type ||
+                  !deckId ||
+                  deckOptions.length === 0
+                }
+                onClick={openInEditor}
+              >
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M14 4h6v6" />
+                  <path d="M20 4 11 13" />
+                  <path d="M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5" />
+                </svg>
+                Open in editor
+              </button>
               <span className={styles.saved} role="status" aria-live="polite">
                 {savedMessage}
               </span>

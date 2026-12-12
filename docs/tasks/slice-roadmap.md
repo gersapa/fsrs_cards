@@ -8,15 +8,14 @@ date: "2026-11-28"
 # Slice Roadmap and Handoff
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
+- **2026-12-11 — Quick Note paste formatting and full-editor handoff (ADR 0257).** Quick
+  Note keeps basic ChatGPT/Obsidian formatting; a footer chip carries the draft into the
+  full Notes editor. `$...$` math is normalized on paste only. [Record](slices/2026-12-11-quick-note-paste-and-editor-handoff.md).
 - **2026-12-11 — Global Quick Add with a Review-safe freeze (ADR 0256).** Ctrl/Cmd+Alt+N
-  opens Fast Add from any pane, preview, dialog, or popout; Review freezes its clock and
-  auto-advance, defers capture refreshes, and returns the same card, answer, selection,
-  scroll, and focus. Modal dialogs stack; Escape closes only the topmost. Frontend-only.
-  [Record](slices/2026-12-11-global-quick-add.md).
+  opens Fast Add from any surface; Review freezes and returns the same card, answer,
+  selection, scroll, and focus. [Record](slices/2026-12-11-global-quick-add.md).
 - **2026-12-11 — Review history as a movable floating window (ADR 0255).** Alt+H opens the
-  repetition history as a non-modal draggable `FloatingWindow` above the Review pane (app
-  window for Browse, Quick Search, and the note editor), closing before Review's card
-  hierarchy and following the displayed card.
+  history as a non-modal draggable window above Review, following the displayed card.
   [Record](slices/2026-12-11-review-history-floating-window.md).
 - **2026-12-10 — Review history forgetting curve (ADR 0254).** The Review history dialog
   gains a collapsed engine-sampled recall curve with past/forecast, desired retention, due

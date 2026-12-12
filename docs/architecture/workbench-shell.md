@@ -615,6 +615,14 @@ not a dockview panel: `Workbench` mounts `FastAddDialog` permanently and toggles
 - **Fields.** Auto-growing textareas (one line tall until the text wraps), a native
   deck selector labelled with the full `Parent::Child` path, and a comma-separated tags
   input. No preview, importance, or retention controls.
+- **Paste bridge.** `src/media/pastedHtml.ts` converts clipboard HTML into field
+  Markdown when it carries meaningful formatting: headings, emphasis, lists, links,
+  blockquotes, inline and fenced code, simple tables, and the safe inline tags `<u>`,
+  `<mark>`, `<sub>`, and `<sup>`. KaTeX/MathJax TeX annotations become `\(...\)` or
+  `\[...\]`; remote images keep the existing https-only rule. Unformatted fragments
+  return null so plain paste and the capture shortcuts keep native behavior.
+  `src/media/pastedMath.ts` normalizes clearly-math `$...$` to `\(...\)`. The same
+  bridge runs in the note editor.
 - **Quick note types.** The footer's lower-left **Note type** chip is an interactive
   pull-down selector (a native select styled as the chip, deliberately outside the Tab
   order) listing the types
@@ -688,6 +696,14 @@ not a dockview panel: `Workbench` mounts `FastAddDialog` permanently and toggles
   question, and shows a transient “Saved to …” line plus a polite live announcement.
   Errors keep every input; 404 reloads decks and focuses the selector, 422 shows the
   server message, and an unreachable backend says the draft is kept.
+- **Full editor handoff.** The footer **Open in editor** chip (next to the type chip,
+  click-only and skipped by Tab) applies the capture shortcuts and hands the fields,
+  type, deck, and tags to the notes editor. The draft lives in
+  `src/shell/noteEditorComposeSeed.ts` under a one-shot token for 15 s; the
+  `note.addRequested` / `note.add` payload and the Notes panel config carry only the
+  token, never the content. Quick Add closes and clears its in-memory draft; an
+  already-open Notes pane switches to a new note with the seed, while a cold pane
+  applies it on mount.
 - **Drafts.** Unsaved text is held in memory per profile (`fastAddDraft.ts`), never in
   localStorage, and cleared after a successful save. The dialog is keyed by user id so a
   shared browser profile cannot show another account's draft.

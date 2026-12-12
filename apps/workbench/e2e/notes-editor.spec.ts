@@ -5,6 +5,8 @@ import { expect, test, type Locator } from "./fixtures/test";
 import { openActivityPanel } from "./support/activity";
 import {
   expectFieldValue,
+  pasteHtml,
+  pasteText,
   selectFieldRange,
 } from "./support/fields";
 import { createDeck } from "./support/sessions";
@@ -978,4 +980,29 @@ test("the field caret is thick and text-coloured, and the drawn selection uses t
       text: getComputedStyle(element).color,
     }));
   expect(tagsColors.caret).toBe(tagsColors.text);
+});
+
+test("the notes editor keeps pasted HTML formatting and normalizes inline math", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  await notes.getByRole("button", { name: "New", exact: true }).click();
+
+  const front = notes.getByRole("textbox", { name: /front/i });
+  const back = notes.getByRole("textbox", { name: /back/i });
+  await pasteHtml(
+    front,
+    '<p><strong>Pasted</strong> and <a href="https://example.com/a">link</a></p>',
+    "Pasted and link",
+  );
+  await expectFieldValue(
+    front,
+    "**Pasted** and [link](<https://example.com/a>)",
+  );
+
+  await pasteText(back, "Energy is $E = mc^2$.");
+  await expectFieldValue(back, "Energy is \\(E = mc^2\\).");
 });

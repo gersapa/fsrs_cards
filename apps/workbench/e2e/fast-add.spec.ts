@@ -5,7 +5,7 @@ import {
   type Page,
 } from "./fixtures/test";
 
-import { pasteText } from "./support/fields";
+import { expectFieldValue, pasteHtml, pasteText } from "./support/fields";
 import { PNG_1X1, WEBP_1X1 } from "./support/media";
 
 
@@ -710,4 +710,55 @@ test("Fast Add waits for an image upload before saving", async ({
   };
   expect(body.total).toBe(1);
   expect(body.items[0]!.fields.front).toContain("media:");
+});
+
+test("Fast Add keeps pasted rich formatting as Markdown", async ({ page }) => {
+  const dialog = await openFastAdd(page);
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  await pasteHtml(
+    question,
+    '<p><strong>Bold</strong> and <a href="https://example.com/a">link</a></p>' +
+      "<ul><li>One</li><li>Two</li></ul>",
+    "Bold and link",
+  );
+  await expect(question).toHaveValue(
+    "**Bold** and [link](<https://example.com/a>)\n\n- One\n- Two",
+  );
+});
+
+test("Fast Add normalizes Obsidian inline math on paste", async ({ page }) => {
+  const dialog = await openFastAdd(page);
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  await pasteText(question, "Energy is $E = mc^2$.");
+  await expect(question).toHaveValue("Energy is \\(E = mc^2\\).");
+});
+
+test("Fast Add hands the current draft to the full Notes editor", async ({
+  page,
+}) => {
+  const dialog = await openFastAdd(page);
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  const answer = dialog.getByRole("textbox", { name: "Back" });
+  await question.fill("Handoff question");
+  await answer.fill("Handoff answer");
+  await dialog.getByLabel("Tags").fill("handoff, paste");
+  await dialog.getByTestId("open-in-editor").click();
+
+  await expect(dialog).toHaveCount(0);
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  await expectFieldValue(
+    notes.getByRole("textbox", { name: /front/i }),
+    "Handoff question",
+  );
+  await expectFieldValue(
+    notes.getByRole("textbox", { name: /back/i }),
+    "Handoff answer",
+  );
+  await expect(notes.getByLabel("Tags")).toHaveValue("handoff, paste");
+
+  // The Quick Note draft is gone when the dialog next opens.
+  await page.getByTestId("add-note-shortcut").click();
+  const reopened = page.getByRole("dialog", { name: "Add note" });
+  await expect(reopened.getByRole("textbox", { name: "Front" })).toHaveValue("");
 });

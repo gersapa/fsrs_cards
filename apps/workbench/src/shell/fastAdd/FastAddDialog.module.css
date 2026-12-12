@@ -305,6 +305,42 @@
   border-radius: 999px;
 }
 
+.openEditorChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px dashed var(--border-strong);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.openEditorChip:hover {
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+
+.openEditorChip:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: 0;
+}
+
+.openEditorChip:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.openEditorChip:disabled:hover {
+  color: var(--text-secondary);
+  background: transparent;
+  border-color: var(--border-strong);
+}
+
 .typeChipBox {
   position: relative;
   display: inline-flex;

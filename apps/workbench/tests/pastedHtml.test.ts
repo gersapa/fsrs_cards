@@ -137,4 +137,91 @@ describe("pastedHtmlToMarkdown", () => {
       ),
     ).toContain("](<https://example.com/a.png>)");
   });
+
+  it("keeps basic rich-text structure as Markdown", () => {
+    const markdown = pastedHtmlToMarkdown(
+      "<h2>Findings</h2>" +
+        "<p><strong>Bold</strong> and <em>italic</em> and <del>removed</del></p>" +
+        "<ul><li>One</li><li>Two</li></ul>" +
+        '<p>Read <a href="https://example.com/a">the source</a>.</p>',
+    );
+    expect(markdown).not.toBeNull();
+    const text = markdown ?? "";
+    expect(text).toContain("## Findings");
+    expect(text).toContain("**Bold** and *italic* and ~~removed~~");
+    expect(text).toContain("- One");
+    expect(text).toContain("- Two");
+    expect(text).toContain("[the source](<https://example.com/a>)");
+  });
+
+  it("converts nested emphasis without dropping the outer tag", () => {
+    expect(
+      pastedHtmlToMarkdown("<p><strong>bold <em>both</em></strong></p>"),
+    ).toBe("**bold *both***");
+  });
+
+  it("turns pre/code into a fenced block with its language", () => {
+    const markdown = pastedHtmlToMarkdown(
+      '<pre><code class="language-python">print(&quot;hi&quot;)\nnext</code></pre>',
+    );
+    expect(markdown).toBe('```python\nprint("hi")\nnext\n```');
+  });
+
+  it("converts inline code and keeps backticks balanced", () => {
+    expect(pastedHtmlToMarkdown("<p>Use <code>a`b</code> now</p>")).toBe(
+      "Use ``a`b`` now",
+    );
+  });
+
+  it("extracts LaTeX from a KaTeX container and drops rendered glyphs", () => {
+    const markdown = pastedHtmlToMarkdown(
+      '<p>Energy <span class="katex"><span class="katex-mathml"><math><semantics>' +
+        '<annotation encoding="application/x-tex">E = mc^2</annotation>' +
+        '</semantics></math></span><span class="katex-html" aria-hidden="true">E=mc2</span>' +
+        "</span> stays.</p>",
+    );
+    expect(markdown).toBe("Energy \\(E = mc^2\\) stays.");
+  });
+
+  it("uses display delimiters for MathJax block math", () => {
+    const markdown = pastedHtmlToMarkdown(
+      '<mjx-container display="true"><mjx-math><semantics>' +
+        '<annotation encoding="application/x-tex">\\begin{aligned}a&amp;=b\\end{aligned}</annotation>' +
+        "</semantics></mjx-math></mjx-container>",
+    );
+    expect(markdown).toBe("\\[\\begin{aligned}a&=b\\end{aligned}\\]");
+  });
+
+  it("converts a simple table to a GFM table", () => {
+    expect(
+      pastedHtmlToMarkdown(
+        "<table><thead><tr><th>Name</th><th>Value</th></tr></thead>" +
+          "<tbody><tr><td><strong>A</strong></td><td>1</td></tr></tbody></table>",
+      ),
+    ).toBe("| Name | Value |\n| --- | --- |\n| **A** | 1 |");
+  });
+
+  it("keeps the inline tags Markdown cannot express", () => {
+    expect(
+      pastedHtmlToMarkdown(
+        "<p>H<sub>2</sub>O, <sup>14</sup>C, <u>under</u>, <mark>mark</mark></p>",
+      ),
+    ).toBe("H<sub>2</sub>O, <sup>14</sup>C, <u>under</u>, <mark>mark</mark>");
+  });
+
+  it("extracts TeX from plain MathML", () => {
+    expect(
+      pastedHtmlToMarkdown(
+        '<math><semantics><annotation encoding="application/x-tex">\\alpha</annotation>' +
+          "</semantics></math>",
+      ),
+    ).toBe("\\(\\alpha\\)");
+  });
+
+  it("returns null for an unformatted fragment or an unsafe-only link", () => {
+    expect(pastedHtmlToMarkdown("<p>just text</p>")).toBeNull();
+    expect(
+      pastedHtmlToMarkdown('<p><a href="javascript:alert(1)">Tap</a></p>'),
+    ).toBeNull();
+  });
 });

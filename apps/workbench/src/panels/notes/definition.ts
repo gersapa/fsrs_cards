@@ -5,6 +5,8 @@ export interface NotesPanelConfig {
   readonly kind?: "notes";
   readonly deckId?: string | null;
   readonly noteId?: string | null;
+  /** One-shot Quick Note compose seed; content lives in memory, not layout. */
+  readonly draftToken?: string | null;
 }
 
 declare module "../../shell/panelTypes" {
