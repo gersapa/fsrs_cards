@@ -12,6 +12,8 @@ import {
   startSession,
 } from "./support/sessions";
 
+test.use({ permissions: ["clipboard-read", "clipboard-write"] });
+
 async function openReview(page: Page): Promise<ReturnType<Page["getByTestId"]>> {
   await openActivityPanel(page, "Review", "Review");
   const review = page.getByTestId("review-panel");
@@ -169,6 +171,19 @@ test("a past card stays ungradeable, flips sides, and returns to the live card",
     "true",
   );
   await expect(peekCard.getByText(shown!)).toBeVisible();
+
+  // Alt+C copies the past card's whole question and answer, not the live one.
+  await page.keyboard.press("Alt+c");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        navigator.clipboard
+          .readText()
+          .then((text) => text.replace(/\r\n/g, "\n")),
+      ),
+    )
+    .toBe(`${shown}\n\nHistory answer`);
+  await expect(page.getByTestId("status-hint")).toHaveText("Card copied");
 
   // Ratings and shortcuts stay locked on the past card; writes go through its
   // own tools, which target the stored card.

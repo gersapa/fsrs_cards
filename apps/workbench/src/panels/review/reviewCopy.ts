@@ -1,3 +1,4 @@
+import type { ReviewHistoryEntry } from "../../shell/reviewPeek";
 import { htmlToText } from "../../noteTypes/templateLanguage";
 
 export interface BuildReviewCardCopyTextInput {
@@ -112,6 +113,49 @@ export function buildReviewCardCopyText(
   }
   const answer = stripLeadingFront(question, cardText(input.answer));
   return cleanText([question, answer].filter(Boolean).join("\n\n"));
+}
+
+/**
+ * The whole graded card as plain text, from the trail's rendered snapshot.
+ *
+ * Peeking only changes which face is visible; a copy still carries the
+ * question, the answer, and any multiple-choice options. The presentation
+ * snapshot is preferred because it holds the served order and correctness
+ * flags; the card content is the fallback when no presentation was captured.
+ */
+export function buildReviewHistoryCopyText(
+  entry: ReviewHistoryEntry,
+): string {
+  const content = entry.card.content;
+  const presented =
+    entry.presentation && entry.presentation.card_id === entry.card.cardId
+      ? entry.presentation
+      : null;
+  const orderedOptions = presented
+    ? [...presented.options].sort(
+        (left, right) => left.display_position - right.display_position,
+      )
+    : [];
+  const options = (presented ? orderedOptions : content.options).map(
+    (option) => option.text,
+  );
+  const answered =
+    presented?.answered_at !== null && presented?.answered_at !== undefined;
+  return buildReviewCardCopyText({
+    kind: content.kind,
+    question: presented?.question ?? content.question,
+    answer: content.answer,
+    options,
+    correctOptionIndexes: answered
+      ? orderedOptions.flatMap((option, index) =>
+          option.is_correct ? [index] : [],
+        )
+      : [],
+    answered,
+    choicesOnFront: content.front_segments.some(
+      (segment) => segment.kind === "choices",
+    ),
+  });
 }
 
 /**

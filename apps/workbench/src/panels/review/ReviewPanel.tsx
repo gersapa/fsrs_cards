@@ -202,6 +202,7 @@ import {
 } from "./ReviewPresentationSurface";
 import {
   buildReviewCardCopyText,
+  buildReviewHistoryCopyText,
   copyTextToClipboard,
 } from "./reviewCopy";
 import {
@@ -3866,12 +3867,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }, [peekPropertiesOpen, propertiesOpen]);
 
   // Alt+C (or Ctrl/Cmd+Alt+C) copies the whole card: the question, then the
-  // answer with a leading repeat of the question dropped. The status hint is
-  // the feedback because the clipboard holds both sides, not just the visible
+  // answer with a leading repeat of the question dropped. A peeked past card
+  // copies the same way from its trail snapshot, so a previously graded card
+  // can be copied without leaving the comparison. The status hint is the
+  // feedback because the clipboard holds both sides, not just the visible
   // one. Alt+C is the working chord because Windows/WebView2 consumes
   // Ctrl+Alt+C before the page sees it.
   useEffect(() => {
-    if (!active || !item || peeking) {
+    if (!active || (!item && !peekEntry)) {
       return;
     }
     const root = reviewRootRef.current;
@@ -3918,32 +3921,38 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       if (target?.closest('[role="menu"]')) {
         return;
       }
-      const content = item.content;
-      const presented =
-        presentation && presentation.card_id === item.cardId
-          ? presentation
-          : null;
-      const answered =
-        presented?.answered_at !== null && presented?.answered_at !== undefined;
-      const options = (presented ? orderedOptions : content.options).map(
-        (option) => option.text,
-      );
-      const correctOptionIndexes = answered
-        ? orderedOptions.flatMap((option, index) =>
-            option.is_correct ? [index] : [],
-          )
-        : [];
-      const text = buildReviewCardCopyText({
-        kind: content.kind,
-        question: presented?.question ?? content.question,
-        answer: content.answer,
-        options,
-        correctOptionIndexes,
-        answered,
-        choicesOnFront: content.front_segments.some(
-          (segment) => segment.kind === "choices",
-        ),
-      });
+      let text = "";
+      if (peekEntry) {
+        text = buildReviewHistoryCopyText(peekEntry);
+      } else if (item) {
+        const content = item.content;
+        const presented =
+          presentation && presentation.card_id === item.cardId
+            ? presentation
+            : null;
+        const answered =
+          presented?.answered_at !== null &&
+          presented?.answered_at !== undefined;
+        const options = (presented ? orderedOptions : content.options).map(
+          (option) => option.text,
+        );
+        const correctOptionIndexes = answered
+          ? orderedOptions.flatMap((option, index) =>
+              option.is_correct ? [index] : [],
+            )
+          : [];
+        text = buildReviewCardCopyText({
+          kind: content.kind,
+          question: presented?.question ?? content.question,
+          answer: content.answer,
+          options,
+          correctOptionIndexes,
+          answered,
+          choicesOnFront: content.front_segments.some(
+            (segment) => segment.kind === "choices",
+          ),
+        });
+      }
       if (!text) {
         return;
       }
@@ -3971,7 +3980,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     documentEpoch,
     item,
     orderedOptions,
-    peeking,
+    peekEntry,
     presentation,
     presentationMode,
   ]);

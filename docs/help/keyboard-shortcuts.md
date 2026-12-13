@@ -21,7 +21,7 @@ can be added to its section without reorganizing the page. Actions listed as
 | Rate Good | Space or Enter on the answer side |
 | Next card after a rating | Space or Enter during the graded-card pause |
 | Bury card (question, answer, or the Next card pause) | Alt+B |
-| Copy card contents | Alt+C (whole card; a repeated front is left out) |
+| Copy card contents | Alt+C (also on a past card in the history trail; a repeated front is left out) |
 | Edit note | E (a rating key set to E wins on the answer side) |
 | Open the flag palette | F (F again advances while it is open; Alt+F while typing, or when a rating key set to F wins) |
 | Open Card properties | P (Alt+P while typing, or when a rating key set to P wins) |

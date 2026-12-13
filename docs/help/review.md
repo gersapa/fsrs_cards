@@ -84,7 +84,9 @@ first card; the Overview shows the set's counts, workload, and current session.
   the question, then the answer. When the answer repeats the front (the stock
   Basic back does), the repeat is left out, so the front appears once. A
   multiple-choice card includes its options and, after you answer, the correct
-  choices. The status bar confirms **Card copied**.
+  choices. The same works while comparing a past card in the history trail:
+  **Alt+C** copies that graded card, whichever side is showing. The status bar
+  confirms **Card copied**.
 - A preset can show the answer timer. It is informational; the rating remains
   your choice.
 

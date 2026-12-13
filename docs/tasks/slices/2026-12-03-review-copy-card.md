@@ -37,7 +37,9 @@ Windows, where the desktop webview reports Ctrl+Alt as AltGraph.
   `status.hint` (`Card copied`).
 - **Review panel:** the copy effect uses the resolver and builder; the
   last-clicked-side ref and its `onPointerDown` recording are removed.
-  `data-card-side` markers stay for pronunciation.
+  `data-card-side` markers stay for pronunciation. The effect also copies a
+  peeked past card from its history-trail snapshot, so a previously graded
+  card can be copied without leaving the comparison.
 - **Settings and help:** the shortcut row is **Copy card contents**; the
   Review and keyboard-shortcut help describe whole-card copy, repeat removal,
   and the multiple-choice behavior.
@@ -50,11 +52,13 @@ Presentation and clipboard behavior only.
 
 - `apps/workbench/tests/reviewCopy.test.ts` covers the Basic repeat, trailing
   source, occlusion header repeat, partial prefixes, later repeats, entity and
-  CRLF normalization, empty sides, and multiple choice answered/unanswered.
+  CRLF normalization, empty sides, and multiple choice answered/unanswered, plus
+  the history-trail snapshot builder.
 - `apps/workbench/tests/reviewShortcuts.test.ts` covers the physical-key
   fallback, AltGraph acceptance, rejected modifiers/composition, and kept
   targets; `keyboardShortcuts.test.ts` covers the new label.
 - `e2e/review-action-bar.spec.ts` reads the clipboard after the chord and
-  asserts the front appears once followed by the answer, plus the status hint.
+  asserts the front appears once followed by the answer, plus the status hint;
+  `e2e/review-history.spec.ts` copies a peeked past card.
 - `pnpm workbench:typecheck`, the targeted Vitest files, `pnpm workbench:build`,
   the targeted Playwright spec, and the documentation gate pass.
