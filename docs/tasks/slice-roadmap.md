@@ -270,9 +270,8 @@ date: "2026-11-28"
   chord because Windows/WebView2 consumes Ctrl+Alt+C; the resolver also accepts the
   physical `KeyC` and ignores the AltGraph report, and text inputs, dialogs, and menus
   keep the key. Multiple-choice cards add lettered options and the correct choices once
-  answered. The same chord copies a past card from the history trail, so a previously
-  graded card's question and answer can be compared and copied without returning to the
-  live card. No schema, API, or scheduler change. Traceability:
+  answered. The same chord copies a past card from the history trail, so its question and
+  answer can be compared without leaving the live card; no schema change. Traceability:
   `apps/workbench/src/panels/review/{reviewShortcuts.ts,reviewCopy.ts,ReviewPanel.tsx}`,
   `apps/workbench/src/panels/settings/keyboardShortcuts.ts`,
   `apps/workbench/tests/{reviewCopy,reviewShortcuts,keyboardShortcuts}.test.ts`,
