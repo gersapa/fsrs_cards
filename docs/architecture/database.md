@@ -60,6 +60,12 @@ optional password hash. Nothing is shared between profiles at the data level.
 - **One active profile:** the Tauri shell stops the sidecar, updates the registry, and
   launches the sidecar with that profile's `LIBRARY_PATH`. The backend process serves one
   profile at a time.
+- **Window state:** `window-state.json` (version 1) beside `profiles.json` maps profile
+  UUIDs to device-local main-window bounds and a maximized flag. A profile with no entry
+  opens maximized; a resize or move is saved for the active profile on close and profile
+  switch, and restored on launch or switch after fitting to a connected monitor's work
+  area. Deleting a profile removes its entry. The file is not part of a portable profile
+  backup.
 - **Migration:** on the first launch after ADR 0118, the old `library\` folder is renamed
   into `profiles\<id>\` (same volume, atomic), the embedding model moves to the shared
   `models\` folder, a `pre-migration` snapshot is written first, and the registry is

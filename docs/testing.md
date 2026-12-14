@@ -140,7 +140,9 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   checks, and the never-empty removal plan (last-profile replacement, active/inactive
   transitions, unknown profile, empty-registry startup). `backend.rs` covers the removal
   orchestration: archive failure, folder-removal failure, replacement-folder creation
-  failure, save retry, and the replacement Default for delete/forget. Workbench Vitest
+  failure, save retry, and the replacement Default for delete/forget. `window_state.rs`
+  covers per-profile placement round-trips and deletion, corrupt or unknown state files,
+  and fitting saved bounds to connected monitor work areas. Workbench Vitest
   covers profile name validation, active/last-used sorting, avatar initials/colour,
   switch/delete/erase/remove warning text (including last-profile replacement), exact
   typed-name matching, password minimum and current-password validation, profile-scoped

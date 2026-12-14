@@ -712,6 +712,10 @@ pub fn stop(state: &BackendState) {
     }
 }
 
+pub(crate) fn profiles_managed() -> bool {
+    should_spawn()
+}
+
 fn should_spawn() -> bool {
     if std::env::var_os("FSRS_CARDS_API_URL").is_some() {
         return false;
@@ -1074,12 +1078,14 @@ fn switch_profile_inner(
     if registry.active_profile_id.as_deref() == Some(profile_id) {
         return Ok(());
     }
+    crate::window_state::save_current(app);
     let now = profiles::now_unix();
     if let Some(entry) = registry.find_mut(profile_id) {
         entry.last_used_at = now;
     }
     registry.active_profile_id = Some(profile_id.to_string());
     profiles::save(&data, &registry)?;
+    crate::window_state::restore_for_active_profile(app);
     stop(state);
     start_async(app.clone());
     Ok(())
@@ -1090,6 +1096,7 @@ pub fn show_profile_picker(app: &AppHandle) -> Result<(), String> {
     let data = app_data_dir(app)?;
     let mut registry =
         profiles::load(&data)?.ok_or_else(|| "The profile registry is missing.".to_string())?;
+    crate::window_state::save_current(app);
     registry.active_profile_id = None;
     profiles::save(&data, &registry)?;
     let state = app.state::<BackendState>();
@@ -1215,8 +1222,12 @@ where
         profiles::remove_profile_dir,
         profiles::save,
     );
+    if outcome.is_ok() {
+        crate::window_state::forget_profile(app, removed_id);
+    }
     match &outcome {
         Ok(outcome) if outcome.removed_was_active || outcome.replacement_created => {
+            crate::window_state::restore_for_active_profile(app);
             start_async(app.clone());
         }
         Err(_) if removed_was_active && directory.is_some() => {

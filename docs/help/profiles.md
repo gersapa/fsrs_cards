@@ -62,6 +62,9 @@ Open the command palette (`Ctrl/Cmd+K`) and choose **Switch profile…**, or use
 - Unsaved note-editor drafts are discarded. The dialog says so when an editor has
   changes.
 - The selected profile opens in the same window.
+- Each profile remembers its own window placement. The app opens maximized by default;
+  after you resize or move the window, that placement is saved for the active profile and
+  restored the next time it opens or when you switch back to it.
 
 **Create profile…** in the command palette, or the picker's create dialog, makes a new
 empty profile with the normal default deck, preset, and settings.
@@ -116,6 +119,8 @@ cadence, last-export time, and snooze state.
 On Windows the app keeps:
 
 - `%LOCALAPPDATA%\app.fsrscards.workbench\profiles.json` — the profile list.
+- `%LOCALAPPDATA%\app.fsrscards.workbench\window-state.json` — each profile's remembered
+  window placement on this device; it is not part of a profile backup.
 - `%LOCALAPPDATA%\app.fsrscards.workbench\profiles\<id>\` — one profile's
   `library.sqlite` and its `-wal`/`-shm` sidecars, `library.media.sqlite` and the
   `library.media\` image folder, the assistant index, and default backups under

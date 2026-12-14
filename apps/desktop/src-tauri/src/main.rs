@@ -3,6 +3,7 @@
 mod backend;
 mod profiles;
 mod restore_media;
+mod window_state;
 
 use tauri::Manager;
 
@@ -250,6 +251,20 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
+        .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
+            match event {
+                tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Moved(_) => {
+                    window_state::observe(window.app_handle());
+                }
+                tauri::WindowEvent::CloseRequested { .. } => {
+                    window_state::save_current(window.app_handle());
+                }
+                _ => {}
+            }
+        })
         .manage(backend::BackendState::new())
         .invoke_handler(tauri::generate_handler![
             backend_info,
@@ -272,6 +287,11 @@ fn main() {
             profile_forget
         ])
         .setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                window_state::restore_for_active_profile(app.handle());
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
             backend::start_async(app.handle().clone());
             Ok(())
         })

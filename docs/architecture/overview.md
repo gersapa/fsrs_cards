@@ -140,8 +140,9 @@ registry, launches the new `LIBRARY_PATH`, and reloads. Removing the last profil
 allowed: the shell creates a new empty **Default**, makes it active, and starts its
 backend, so the registry is never empty. The old single `library/` folder migrates once
 into a profile named **Default**. Profile-level browser preferences are namespaced by the
-local `user_id`; theme and layout stay device-level. See ADR 0118, ADR 0150, and
-[Profiles help](../help/profiles.md).
+local `user_id`; theme and layout stay device-level. The desktop shell opens the main
+window maximized by default and saves a resized or moved window's placement per profile in
+`window-state.json`. See ADR 0118, ADR 0150, and [Profiles help](../help/profiles.md).
 
 Local profiles may set an optional password. The backend holds a process-level unlocked
 flag initialized from `users.password_hash`, so a protected profile locks on every start
