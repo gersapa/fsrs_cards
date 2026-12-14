@@ -72,7 +72,9 @@ date: "2026-12-07"
   the same scoped template CSS as the live preview and the Review card. Every card face
   uses the global `.card` base (`text-align: left`) and `TemplateSegments`' left-aligned
   80ch column; the face wrappers do not set `text-align`, so a note type's scoped CSS
-  still overrides the alignment. The template editor's Back label is preview chrome
+  still overrides the alignment. Review centers that column in the card body (the card
+  width minus any vertical scrollbar) along with the card's top meta row and history
+  footer, so text stays left-aligned inside a centered reading column. The template editor's Back label is preview chrome
   outside the card flow, so its Front and Back first lines share the card origin
   (ADR 0203). It is a non-modal
   `FloatingWindow` portaled to the owning window body: the card is shown at real review

@@ -2,6 +2,7 @@
   --review-sidebar-w: 260px;
   --review-column-gap: 16px;
   --review-card-pad: 20px;
+  --review-measure: 80ch;
 
   position: relative;
   display: flex;
@@ -452,6 +453,15 @@
   overflow: auto;
 }
 
+/* One centered reading column inside the card body (auto margins center
+   against the scrollport, so a vertical scrollbar is excluded automatically). */
+.cardColumn {
+  width: 100%;
+  max-width: var(--review-measure);
+  margin-inline: auto;
+  font-size: calc(1em * var(--card-font-scale, 1));
+}
+
 /* The no-session card centers its message. */
 .emptyBody {
   display: flex;
@@ -521,16 +531,14 @@
 }
 
 .question {
-  max-width: 80ch;
   margin: 0 0 18px;
-  font-size: calc(1em * var(--card-font-scale, 1));
+  font-size: inherit;
   line-height: 1.6;
 }
 
 .answer {
-  max-width: 80ch;
   margin: 0 0 18px;
-  font-size: calc(1em * var(--card-font-scale, 1));
+  font-size: inherit;
   line-height: 1.6;
   color: var(--text-primary);
 }
@@ -878,9 +886,8 @@
 }
 
 .templateBack {
-  max-width: 80ch;
   margin: 0 0 18px;
-  font-size: calc(1em * var(--card-font-scale, 1));
+  font-size: inherit;
   line-height: 1.6;
   color: var(--text-primary);
 }

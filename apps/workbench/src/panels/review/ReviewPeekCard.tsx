@@ -140,6 +140,7 @@ export function ReviewPeekCard({
     >
       <style>{cardCss}</style>
       <div className={styles.cardBody} ref={setCardBodyElement}>
+        <div className={styles.cardColumn}>
         <div className={styles.cardTop}>
           <p className={styles.kicker}>
             {content.note_type_name} · {content.template_name}
@@ -241,6 +242,7 @@ export function ReviewPeekCard({
             {typedCorrect ? "Correct" : "Incorrect"}
           </p>
         ) : null}
+        </div>
       </div>
       {footer}
     </article>

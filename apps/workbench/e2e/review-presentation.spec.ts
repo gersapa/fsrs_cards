@@ -402,3 +402,81 @@ test("a child pane returns to the same presentation mode", async ({
   const browsed = page.getByTestId("review-panel");
   await expect(browsed).toHaveAttribute("data-review-presentation", "focus");
 });
+
+test("the reading column centers in the card width in Focus and Theater", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await endAllSessions(request);
+  await raiseDailyLimits(request);
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Column deck ${stamp}`);
+  const front = `Column card ${stamp}`;
+  const back = Array.from(
+    { length: 40 },
+    (_, index) => `Long answer line ${index + 1} to force the body scrollbar.`,
+  ).join("\n");
+  await createCard(request, deckId, front, back);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(front)).toBeVisible();
+  await page.waitForTimeout(300);
+
+  const columnGeometry = async () =>
+    page.evaluate(() => {
+      const body = document.querySelector('[data-testid="review-card-body"]');
+      const column = document.querySelector(
+        '[data-testid="review-card-column"]',
+      );
+      if (!(body instanceof HTMLElement) || !(column instanceof HTMLElement)) {
+        return null;
+      }
+      const bodyRect = body.getBoundingClientRect();
+      const columnRect = column.getBoundingClientRect();
+      const contentLeft = bodyRect.left + body.clientLeft;
+      const contentRight = contentLeft + body.clientWidth;
+      return {
+        leftGap: columnRect.left - contentLeft,
+        rightGap: contentRight - columnRect.right,
+        columnWidth: columnRect.width,
+        clientWidth: body.clientWidth,
+        scrollbarWidth: body.offsetWidth - body.clientWidth,
+        overflowing: body.scrollHeight > body.clientHeight,
+      };
+    });
+
+  const expectCentered = async (label: string) => {
+    const geometry = await columnGeometry();
+    expect(geometry, label).not.toBeNull();
+    expect(geometry!.leftGap, `${label} left gutter`).toBeGreaterThan(20);
+    expect(
+      Math.abs(geometry!.leftGap - geometry!.rightGap),
+      `${label} gutters match`,
+    ).toBeLessThanOrEqual(1);
+    expect(geometry!.columnWidth, `${label} capped width`).toBeLessThan(
+      geometry!.clientWidth - 20,
+    );
+    return geometry!;
+  };
+
+  await review.focus();
+  await page.keyboard.press("o");
+  await expect(review).toHaveAttribute("data-review-presentation", "focus");
+  await expectCentered("focus front");
+
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await expect(review.getByText("Long answer line 1", { exact: false })).toBeVisible();
+
+  await review.focus();
+  await page.keyboard.press("t");
+  await expect(review).toHaveAttribute("data-review-presentation", "theater");
+  await expect(page.getByTestId("review-theater-window")).toBeVisible();
+  const theaterGeometry = await expectCentered("theater back");
+  // Headless Chromium may use overlay scrollbars (width 0); centering is
+  // still checked against clientWidth, which excludes any layout scrollbar.
+  expect(theaterGeometry.overflowing).toBe(true);
+});

@@ -6302,26 +6302,28 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   ) : null;
 
   const historyFooter = (
-    <ReviewHistoryFooter
-      entries={historyTrail}
-      trailLength={historyTrail.length}
-      peekIndex={peekIndex}
-      canOlder={canStepHistory(peekIndex, historyTrail.length, "older")}
-      canNewer={canStepHistory(peekIndex, historyTrail.length, "newer")}
-      onOlder={() => stepPeek("older")}
-      onNewer={() => stepPeek("newer")}
-      onSelectEntry={(index) => startPeek(index)}
-      onCurrent={() => exitPeek()}
-      onClear={() => {
-        // Clearing while a past card is up returns to the live card, so the
-        // clock must resume from its peek freeze. The footer moves focus to
-        // the Review surface itself: the trigger unmounts with the trail.
-        exitPeek({ restoreFocus: false });
-        clearReviewTrail();
-      }}
-      ratingLabels={RATING_LABELS}
-      timer={footerTimer}
-    />
+    <div className={styles.cardColumn}>
+      <ReviewHistoryFooter
+        entries={historyTrail}
+        trailLength={historyTrail.length}
+        peekIndex={peekIndex}
+        canOlder={canStepHistory(peekIndex, historyTrail.length, "older")}
+        canNewer={canStepHistory(peekIndex, historyTrail.length, "newer")}
+        onOlder={() => stepPeek("older")}
+        onNewer={() => stepPeek("newer")}
+        onSelectEntry={(index) => startPeek(index)}
+        onCurrent={() => exitPeek()}
+        onClear={() => {
+          // Clearing while a past card is up returns to the live card, so the
+          // clock must resume from its peek freeze. The footer moves focus to
+          // the Review surface itself: the trigger unmounts with the trail.
+          exitPeek({ restoreFocus: false });
+          clearReviewTrail();
+        }}
+        ratingLabels={RATING_LABELS}
+        timer={footerTimer}
+      />
+    </div>
   );
 
   return (
@@ -6439,6 +6441,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         <style>{cardCss}</style>
         <div
           className={styles.cardBody}
+          data-testid="review-card-body"
           ref={setCardBodyElement}
           onClick={openImageFromClick}
           onDoubleClick={(event) => {
@@ -6497,6 +6500,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             }
           }}
         >
+        <div className={styles.cardColumn} data-testid="review-card-column">
         <div className={styles.cardTop}>
           <p className={styles.kicker}>
             {flag ? (
@@ -6623,6 +6627,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             {typedCorrect ? "Correct" : "Incorrect"}
           </p>
         ) : null}
+        </div>
         </div>
 
         {historyFooter}
