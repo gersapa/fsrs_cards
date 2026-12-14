@@ -3494,9 +3494,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     return () => win.removeEventListener("keydown", onKeyDown, true);
   }, [active, documentEpoch, presentationMode]);
 
-  // E opens the current note for editing, matching Edit note in the card menu.
-  // A rating key configured as E keeps the key on the answer side.
-  editNoteShortcutRef.current = () => requestNoteEdit(noteId);
+  // E opens the note on screen for editing, matching Edit note in the card
+  // menu: the live card's note, or the past card's while comparing. A rating
+  // key configured as E keeps the key on the live card's answer side.
+  editNoteShortcutRef.current = () =>
+    requestNoteEdit(peekIndexRef.current !== null ? peekNoteId : noteId);
   useEffect(() => {
     if (!active) {
       return;
@@ -3514,7 +3516,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       ) {
         return;
       }
-      if (revealed && !paused) {
+      const peekingNow = peekIndexRef.current !== null;
+      if (!peekingNow && revealed && !paused) {
         const taken = [1, 2, 3, 4].some(
           (rating) => (ratingKeys[rating] ?? "").toLowerCase() === "e",
         );
@@ -3522,14 +3525,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           return;
         }
       }
+      const targetNoteId = peekingNow ? peekNoteId : noteId;
       if (
         busy ||
         actionBusy ||
         deckOptionsOpen ||
         rescheduleCard ||
         propertiesOverlayOpenRef.current ||
-        peekIndexRef.current !== null ||
-        !noteId
+        !targetNoteId
       ) {
         return;
       }
@@ -3571,6 +3574,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     documentEpoch,
     noteId,
     paused,
+    peekNoteId,
+    peeking,
     presentationMode,
     ratingKeys,
     rescheduleCard,

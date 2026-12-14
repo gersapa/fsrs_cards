@@ -210,6 +210,51 @@ test("a past card stays ungradeable, flips sides, and returns to the live card",
   await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
 });
 
+test("E edits the note of the past card on screen, not the live card", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `History edit deck ${suffix}`);
+  const first = `History edit A ${suffix}`;
+  const second = `History edit B ${suffix}`;
+  const firstId = await createCard(request, deckId, first);
+  const secondId = await createCard(request, deckId, second);
+  await startSession(request, deckId);
+  const [shown, live] = await sessionOrder(request, {
+    [firstId]: first,
+    [secondId]: second,
+  });
+
+  await page.goto("/");
+  await setReviewPause(page, true);
+  const review = await openReview(page);
+  await expect(review.getByText(shown!)).toBeVisible();
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("button", { name: /Good/ }).click();
+  await expect(review.getByTestId("review-next")).toBeVisible();
+  await review.getByTestId("review-next").click();
+  await expect(review.getByText(live!)).toBeVisible();
+
+  await settleReviewFrame(page);
+  await page.keyboard.press("ArrowLeft");
+  await expect(review.getByTestId("review-peek")).toBeVisible();
+  await page.keyboard.press("e");
+
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  const field = notes.getByRole("textbox", { name: "front" });
+  await expect
+    .poll(async () =>
+      field.evaluate(
+        (element) =>
+          (element as HTMLInputElement).value ?? element.textContent ?? "",
+      ),
+    )
+    .toContain(shown!);
+});
+
 test("a past card offers card properties and actions without touching the live card", async ({
   page,
   request,

@@ -184,7 +184,8 @@ floating viewer; it stays open when you flip the side.
 The card tools stay available on a past card and target that stored card, not
 the one you are reviewing: the flag, **Card properties** (importance, retention,
 note type, card type, deck), and **Card actions** menu. **F**, **P**, and **M**
-open them for the past card too. They behave
+open them for the past card too, and **E** opens the past card's note in the
+Notes editor. They behave
 exactly as they do on the current card, including the confirmation before a note
 type or deck change applies; **Undo grade** is disabled. Changes apply
 immediately, and a note type or deck change returns you to the current card
@@ -393,9 +394,10 @@ open menu's access keys, not global shortcuts.
 **Alt+B** buries the current card without opening the menu; it does the same as
 **Bury card** and advances the queue. It works on the question side, the answer
 side, and the graded **Next card** pause; a text field, an open menu or dialog,
-and another panel's focus keep the key. **E** opens the current note in the Notes
-editor, like **Edit note**, with the caret in the first field; if a rating key is
-set to E, that key rates the card on the answer side instead. Closing that editor
+and another panel's focus keep the key. **E** opens the note on screen in the Notes
+editor, like **Edit note**, with the caret in the first field; while comparing a
+past card it edits that card's note, and if a rating key is set to E, that key
+rates the live card on the answer side instead. Closing that editor
 returns to Review on the same card, including when the editor was in its own
 detached window. See
 [Keyboard shortcuts](keyboard-shortcuts.md) for the other keys.
