@@ -63,7 +63,8 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - **Browser storage:** `shell/profileStorage.ts` prefixes profile-level keys with the local
   `user_id`; device-level appearance/layout keys stay raw. The Preview window's remembered
   position and size use the profile-level key
-  `fsrs-cards.note-editor.preview-window.geometry.v1`; other floating windows keep their
+  `fsrs-cards.note-editor.preview-window.geometry.v1`; Quick Find keeps its remembered size
+  and results/preview split under profile-level keys; other floating windows keep their
   device-level size-only keys. The first migrated `Default` profile receives the old
   unscoped values once; a new profile never inherits another person's assistant keys,
   conversations, or saved searches. A source-usage test allows raw `localStorage` only in
@@ -265,9 +266,11 @@ payloads carry IDs; panels fetch through their services.
   preflight, and `review.guestBatchRequested` hands the IDs and mode to the target Review
   pane, which runs the guest batch. A single card resolves Standard → Forced → Cram; a
   batch picks a mode explicitly. Suspended and buried cards stay previewable and can be
-  included through Unsuspend/Unbury. It is ignored inside a
-  modal dialog and in Browse, which keeps Ctrl+F for its search box, and it is installed in
-  each popout window. The window is portaled into the active pane's owning document; the
+  included through Unsuspend/Unbury. The results/preview divider is draggable (arrow keys
+  when focused, double-click resets), and both the divider share and the window size are
+  stored per profile through `shell/quickFind/quickFindPreferences.ts`. It is ignored inside
+  a modal dialog and in Browse, which keeps Ctrl+F for its search box, and it is installed
+  in each popout window. The window is portaled into the active pane's owning document; the
   opener element is restored on close, falling back to that document's Review pane. The
   overlay is shell-owned (`shell/quickFind/`) and never imports a panel.
   `review.quickFindOpened`/`Closed` freeze and restore the card clock; a guest batch keeps

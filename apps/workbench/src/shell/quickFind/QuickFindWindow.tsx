@@ -27,8 +27,10 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 
 import { ContextMenu, type ContextMenuItem } from "../ContextMenu";
@@ -57,6 +59,16 @@ import {
   type QuickFindPreflightRequest,
   type QuickFindPreflightResult,
 } from "./quickFindPreflight";
+import {
+  clampQuickFindSplit,
+  DEFAULT_QUICK_FIND_SPLIT,
+  loadQuickFindSplit,
+  MAX_QUICK_FIND_SPLIT,
+  MIN_QUICK_FIND_SPLIT,
+  QUICK_FIND_RESULTS_MIN_WIDTH,
+  quickFindWindowSizePreference,
+  saveQuickFindSplit,
+} from "./quickFindPreferences";
 import { useQuickFindSearch } from "./useQuickFindSearch";
 import styles from "./QuickFind.module.css";
 
@@ -97,6 +109,12 @@ interface RowMenuState {
   y: number;
   index: number;
   result: QuickResult;
+}
+
+interface SplitDragState {
+  startX: number;
+  startWidth: number;
+  bodyWidth: number;
 }
 
 type PreflightState =
@@ -171,6 +189,9 @@ export const QuickFindWindow = forwardRef<
   const keywordRef = useRef<HTMLInputElement | null>(null);
   const resultIdRef = useRef(0);
   const preflightTokenRef = useRef(0);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const resultsPaneRef = useRef<HTMLDivElement | null>(null);
+  const splitDragRef = useRef<SplitDragState | null>(null);
 
   const [keyword, setKeyword] = useState("");
   const [meaning, setMeaning] = useState("");
@@ -181,6 +202,9 @@ export const QuickFindWindow = forwardRef<
   const [activeIndex, setActiveIndex] = useState(-1);
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
   const [side, setSide] = useState<"front" | "back">("front");
+  const [split, setSplit] = useState(() => loadQuickFindSplit());
+  const splitRef = useRef(split);
+  splitRef.current = split;
 
   const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
   const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null);
@@ -812,6 +836,98 @@ export const QuickFindWindow = forwardRef<
     preflight.result.mode === null ||
     preflight.result.eligible.length === 0;
 
+  /** The share the rendered 200px results minimum represents at this width. */
+  function renderedMinSplit(): number {
+    const width = bodyRef.current?.getBoundingClientRect().width ?? 0;
+    if (width <= 0) {
+      return MIN_QUICK_FIND_SPLIT;
+    }
+    return Math.min(
+      MAX_QUICK_FIND_SPLIT,
+      Math.max(MIN_QUICK_FIND_SPLIT, QUICK_FIND_RESULTS_MIN_WIDTH / width),
+    );
+  }
+
+  function updateSplit(value: number): number {
+    const next = Math.max(
+      renderedMinSplit(),
+      clampQuickFindSplit(value),
+    );
+    splitRef.current = next;
+    setSplit(next);
+    return next;
+  }
+
+  function beginSplitResize(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) {
+      return;
+    }
+    const body = bodyRef.current;
+    const results = resultsPaneRef.current;
+    if (!body || !results) {
+      return;
+    }
+    const bodyWidth = body.getBoundingClientRect().width;
+    if (bodyWidth <= 0) {
+      return;
+    }
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.dataset.active = "true";
+    splitDragRef.current = {
+      startX: event.clientX,
+      startWidth: results.getBoundingClientRect().width,
+      bodyWidth,
+    };
+  }
+
+  function moveSplitResize(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = splitDragRef.current;
+    if (!drag) {
+      return;
+    }
+    updateSplit(
+      (drag.startWidth + event.clientX - drag.startX) / drag.bodyWidth,
+    );
+  }
+
+  function endSplitResize(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!splitDragRef.current) {
+      return;
+    }
+    splitDragRef.current = null;
+    delete event.currentTarget.dataset.active;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    saveQuickFindSplit(splitRef.current);
+  }
+
+  function keySplitResize(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const step = event.shiftKey ? 0.1 : 0.02;
+    let next: number | null = null;
+    if (event.key === "ArrowLeft") {
+      next = splitRef.current - step;
+    } else if (event.key === "ArrowRight") {
+      next = splitRef.current + step;
+    } else if (event.key === "Home") {
+      next = MIN_QUICK_FIND_SPLIT;
+    } else if (event.key === "End") {
+      next = MAX_QUICK_FIND_SPLIT;
+    }
+    if (next === null) {
+      return;
+    }
+    event.preventDefault();
+    updateSplit(next);
+    saveQuickFindSplit(splitRef.current);
+  }
+
+  function resetSplit() {
+    updateSplit(DEFAULT_QUICK_FIND_SPLIT);
+    saveQuickFindSplit(DEFAULT_QUICK_FIND_SPLIT);
+  }
+
   return (
     <FloatingWindow
       title="Quick Find"
@@ -829,7 +945,7 @@ export const QuickFindWindow = forwardRef<
       minWidth={560}
       minHeight={380}
       testId="quick-find-window"
-      rememberSizeKey="quick-find"
+      rememberSize={quickFindWindowSizePreference}
     >
       <div className={styles.layout}>
         <div className={styles.searchRow}>
@@ -862,8 +978,17 @@ export const QuickFindWindow = forwardRef<
             testId="quick-find-search"
           />
         </div>
-        <div className={styles.body}>
-          <div className={styles.resultsPane}>
+        <div
+          ref={bodyRef}
+          className={styles.body}
+          style={
+            {
+              "--results-share": split,
+              "--results-min": `${QUICK_FIND_RESULTS_MIN_WIDTH}px`,
+            } as CSSProperties
+          }
+        >
+          <div ref={resultsPaneRef} className={styles.resultsPane}>
             <div className={styles.selectionBar}>
               <button
                 className={styles.secondary}
@@ -971,6 +1096,24 @@ export const QuickFindWindow = forwardRef<
               </p>
             ) : null}
           </div>
+          <div
+            className={styles.splitter}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize Quick Find results and preview"
+            aria-valuemin={Math.round(MIN_QUICK_FIND_SPLIT * 100)}
+            aria-valuemax={Math.round(MAX_QUICK_FIND_SPLIT * 100)}
+            aria-valuenow={Math.round(split * 100)}
+            tabIndex={0}
+            title="Drag to resize the results and preview; use Left/Right arrows; double-click to reset"
+            data-testid="quick-find-split"
+            onPointerDown={beginSplitResize}
+            onPointerMove={moveSplitResize}
+            onPointerUp={endSplitResize}
+            onPointerCancel={endSplitResize}
+            onKeyDown={keySplitResize}
+            onDoubleClick={resetSplit}
+          />
           <div className={styles.previewPane} data-testid="quick-find-preview">
             {preview.status === "loading" ? (
               <p className={styles.hint}>Loading card…</p>

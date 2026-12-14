@@ -12,8 +12,11 @@
 
 .body {
   display: grid;
-  grid-template-columns: minmax(220px, 38%) minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns:
+    minmax(var(--results-min, 200px), calc(var(--results-share, 0.38) * 100%))
+    9px
+    minmax(0, 1fr);
+  gap: 0;
   min-height: 0;
   flex: 1 1 auto;
 }
@@ -24,7 +27,7 @@
   gap: 6px;
   min-height: 0;
   overflow: auto;
-  padding-right: 4px;
+  padding-right: 2px;
 }
 
 .selectionBar {
@@ -125,14 +128,43 @@
   text-transform: uppercase;
 }
 
+.splitter {
+  position: relative;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.splitter::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  background: var(--border);
+}
+
+.splitter:hover::before,
+.splitter:focus-visible::before,
+.splitter[data-active="true"]::before {
+  width: 2px;
+  background: var(--accent-text);
+}
+
+.splitter:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}
+
 .previewPane {
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-height: 0;
   overflow: auto;
-  border-left: 1px solid var(--border);
-  padding-left: 12px;
+  padding-left: 10px;
 }
 
 .previewActions {
@@ -306,8 +338,11 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .splitter {
+    display: none;
+  }
+
   .previewPane {
-    border-left: none;
     border-top: 1px solid var(--border);
     padding-left: 0;
     padding-top: 10px;

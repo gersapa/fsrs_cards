@@ -22,6 +22,7 @@ import {
   type FloatingAnchorRect,
   type FloatingBox,
   type FloatingLimits,
+  type FloatingSize,
 } from "./floatingWindowGeometry";
 import { ownerDocumentOf, ownerWindowOf, portalTargetOf } from "./portalTarget";
 import { isCloseShortcutEvent } from "./saveShortcut";
@@ -84,6 +85,11 @@ export interface FloatingWindowProps {
     read(): FloatingBox | null;
     save(box: FloatingBox): void;
   };
+  /** Persist only the size through a profile-scoped store. */
+  rememberSize?: {
+    read(): FloatingSize | null;
+    save(size: FloatingSize): void;
+  };
 }
 
 /**
@@ -123,6 +129,7 @@ export function FloatingWindow({
   headerActions,
   layerZIndex,
   rememberBox,
+  rememberSize,
   initialPlacement,
 }: FloatingWindowProps) {
   const limits = useMemo<FloatingLimits>(
@@ -152,9 +159,9 @@ export function FloatingWindow({
     if (remembered !== null) {
       return clampFloatingBox(remembered, viewport, limits);
     }
-    const rememberedSize = rememberSizeKey
-      ? readRememberedSize(win, rememberSizeKey)
-      : null;
+    const rememberedSize =
+      rememberSize?.read() ??
+      (rememberSizeKey ? readRememberedSize(win, rememberSizeKey) : null);
     const preferred: { width: number; height: number } = {
       width:
         preferredWidthFraction === undefined
@@ -289,8 +296,16 @@ export function FloatingWindow({
       cleanupRef.current = null;
       if (rememberBox) {
         rememberBox.save(boxRef.current);
-      } else if (mode === "resize" && rememberSizeKey) {
-        saveRememberedSize(win, rememberSizeKey, boxRef.current);
+      } else if (mode === "resize") {
+        const size = {
+          width: boxRef.current.width,
+          height: boxRef.current.height,
+        };
+        if (rememberSize) {
+          rememberSize.save(size);
+        } else if (rememberSizeKey) {
+          saveRememberedSize(win, rememberSizeKey, size);
+        }
       }
     };
     cleanupRef.current = onUp;

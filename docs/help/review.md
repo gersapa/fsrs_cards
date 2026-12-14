@@ -211,9 +211,12 @@ card.
 ## Quick Find
 
 **Ctrl/Cmd+F** opens Quick Find over any pane (ADR 0248, ADR 0252). Search by keyword or
-meaning and preview a card on the right with **Front** / **Back**. Quick Find selects cards;
-it does not grade them. Select one or many results with the checkbox, Ctrl/Cmd-click,
-Shift-click, **Space**, **Select all card results**, or the row context menu, then review
+meaning and preview a card on the right with **Front** / **Back**. Drag the divider between
+the results and the preview to widen either side, or focus it and use the arrow keys;
+double-click the divider to reset it. Quick Find remembers the divider position and the
+window size for the active profile. Quick Find selects cards; it does not grade them.
+Select one or many results with the checkbox, Ctrl/Cmd-click, Shift-click, **Space**,
+**Select all card results**, or the row context menu, then review
 the selection in the Review pane.
 
 Before anything is handed over, a preflight loads the chosen mode's queue and shows how many

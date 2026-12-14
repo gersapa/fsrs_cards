@@ -147,13 +147,16 @@ export function anchoredFloatingBox(
   );
 }
 
-/** Remembered window size, device-level and best effort. */
-export function readRememberedSize(
-  win: Pick<Window, "localStorage">,
+/** Remembered window size from a Storage-compatible object, best effort. */
+export function readRememberedSizeFrom(
+  storage: FloatingGeometryStorage | null,
   key: string,
 ): FloatingSize | null {
+  if (storage === null) {
+    return null;
+  }
   try {
-    const raw = win.localStorage.getItem(key);
+    const raw = storage.getItem(key);
     if (!raw) {
       return null;
     }
@@ -174,19 +177,46 @@ export function readRememberedSize(
   }
 }
 
-export function saveRememberedSize(
-  win: Pick<Window, "localStorage">,
+export function saveRememberedSizeTo(
+  storage: FloatingGeometryStorage | null,
   key: string,
   size: FloatingSize,
 ): void {
+  if (storage === null) {
+    return;
+  }
   try {
-    win.localStorage.setItem(
+    storage.setItem(
       key,
       JSON.stringify({
         width: Math.round(size.width),
         height: Math.round(size.height),
       }),
     );
+  } catch {
+    // Blocked storage simply means the next window uses its preferred size.
+  }
+}
+
+/** Remembered window size, device-level and best effort. */
+export function readRememberedSize(
+  win: Pick<Window, "localStorage">,
+  key: string,
+): FloatingSize | null {
+  try {
+    return readRememberedSizeFrom(win.localStorage, key);
+  } catch {
+    return null;
+  }
+}
+
+export function saveRememberedSize(
+  win: Pick<Window, "localStorage">,
+  key: string,
+  size: FloatingSize,
+): void {
+  try {
+    saveRememberedSizeTo(win.localStorage, key, size);
   } catch {
     // Blocked storage simply means the next window uses its preferred size.
   }
