@@ -129,9 +129,15 @@ test("Review keeps the default paragraph rhythm", async ({ page, request }) => {
   const paragraph = review.locator('[data-segment-kind="text"] p').first();
   await expect
     .poll(() =>
-      paragraph.evaluate((element) => getComputedStyle(element).marginBottom),
+      paragraph.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          marginBottom: style.marginBottom,
+          lineHeight: style.lineHeight,
+        };
+      }),
     )
-    .toBe("8px");
+    .toEqual({ marginBottom: "16.25px", lineHeight: "20.8px" });
 });
 
 test("a Uworld Qbank card keeps its own CSS over the default", async ({

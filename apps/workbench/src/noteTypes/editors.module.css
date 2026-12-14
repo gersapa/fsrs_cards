@@ -469,7 +469,7 @@
   max-width: 80ch;
   margin: 0;
   font-size: calc(1em * var(--card-font-scale, 1));
-  line-height: 1.5;
+  line-height: 1.6;
 }
 
 .previewAnswer {
@@ -477,7 +477,7 @@
   max-width: 80ch;
   margin-inline: 0;
   font-size: calc(1em * var(--card-font-scale, 1));
-  line-height: 1.5;
+  line-height: 1.6;
 }
 
 .placeholder {

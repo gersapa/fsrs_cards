@@ -63,6 +63,13 @@ describe("defaultCardCss", () => {
     }
   });
 
+  it("uses the generous reading rhythm for card text", () => {
+    expect(CONTENT_DEFAULT_CSS).toContain("line-height: 1.6");
+    expect(CONTENT_DEFAULT_CSS).toContain("margin: 0 0 1.25em");
+    expect(CONTENT_DEFAULT_CSS).toContain("margin: 1.6em 0 0.4em");
+    expect(CONTENT_DEFAULT_CSS).toContain("margin-top: 0.4em");
+  });
+
   it("mirrors the module defaults it stands in for", () => {
     expect(CONTENT_DEFAULT_CSS).toContain("max-width: 80ch");
     expect(CONTENT_DEFAULT_CSS).toContain("padding: 8px 12px");

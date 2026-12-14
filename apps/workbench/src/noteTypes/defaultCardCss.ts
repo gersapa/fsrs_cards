@@ -29,7 +29,7 @@ export const CONTENT_DEFAULT_CSS = `:where(.fsrs-segments) {
 
 :where(.fsrs-text) {
   font-size: inherit;
-  line-height: 1.5;
+  line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: inherit;
 }
@@ -77,7 +77,7 @@ export const CONTENT_DEFAULT_CSS = `:where(.fsrs-segments) {
 
 :where(.fsrs-note-body) {
   font-size: 0.9em;
-  line-height: 1.5;
+  line-height: 1.6;
 }
 
 :where(.fsrs-choices) {
@@ -163,7 +163,7 @@ label:where(.fsrs-choice) {
 
 :where(.fsrs-correct-answers) {
   font-size: inherit;
-  line-height: 1.5;
+  line-height: 1.6;
   color: var(--text-primary);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -193,7 +193,7 @@ label:where(.fsrs-choice) {
   padding: 6px 10px;
   margin-top: 6px;
   font-size: inherit;
-  line-height: 1.5;
+  line-height: 1.6;
   background: var(--surface-raised, transparent);
   border-left: 2px solid var(--border);
 }
@@ -238,7 +238,7 @@ label:where(.fsrs-choice) {
   min-width: 0;
   font-family: inherit;
   font-size: inherit;
-  line-height: 1.5;
+  line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: normal;
 }
@@ -273,11 +273,11 @@ label:where(.fsrs-choice) {
 }
 
 :where(.fsrs-md) p {
-  margin: 0 0 8px;
+  margin: 0 0 1.25em;
 }
 
 :where(.fsrs-md) h1 {
-  margin: 10px 0 6px;
+  margin: 1.6em 0 0.4em;
   font-size: 1.05em;
   font-weight: 600;
   line-height: 1.3;
@@ -285,7 +285,7 @@ label:where(.fsrs-choice) {
 }
 
 :where(.fsrs-md) h2 {
-  margin: 10px 0 6px;
+  margin: 1.6em 0 0.4em;
   font-size: 1.05em;
   font-weight: 600;
   line-height: 1.3;
@@ -293,7 +293,7 @@ label:where(.fsrs-choice) {
 }
 
 :where(.fsrs-md) h3 {
-  margin: 10px 0 6px;
+  margin: 1.6em 0 0.4em;
   font-size: 1.05em;
   font-weight: 600;
   line-height: 1.3;
@@ -301,7 +301,7 @@ label:where(.fsrs-choice) {
 }
 
 :where(.fsrs-md) h4 {
-  margin: 10px 0 6px;
+  margin: 1.6em 0 0.4em;
   font-size: 1.05em;
   font-weight: 600;
   line-height: 1.3;
@@ -309,7 +309,7 @@ label:where(.fsrs-choice) {
 }
 
 :where(.fsrs-md) h5 {
-  margin: 10px 0 6px;
+  margin: 1.6em 0 0.4em;
   font-size: 1.05em;
   font-weight: 600;
   line-height: 1.3;
@@ -317,7 +317,7 @@ label:where(.fsrs-choice) {
 }
 
 :where(.fsrs-md) h6 {
-  margin: 10px 0 6px;
+  margin: 1.6em 0 0.4em;
   font-size: 1.05em;
   font-weight: 600;
   line-height: 1.3;
@@ -326,16 +326,24 @@ label:where(.fsrs-choice) {
 
 :where(.fsrs-md) ul {
   padding-left: 18px;
-  margin: 0 0 8px;
+  margin: 0 0 1.25em;
 }
 
 :where(.fsrs-md) ol {
   padding-left: 18px;
-  margin: 0 0 8px;
+  margin: 0 0 1.25em;
 }
 
-:where(.fsrs-md) li {
-  margin: 2px 0;
+:where(.fsrs-md) li + li {
+  margin-top: 0.4em;
+}
+
+:where(.fsrs-md) li > p {
+  margin: 0;
+}
+
+:where(.fsrs-md) li > p + p {
+  margin-top: 0.4em;
 }
 
 :where(.fsrs-md) a {
@@ -371,14 +379,14 @@ label:where(.fsrs-choice) {
 
 :where(.fsrs-md) blockquote {
   padding-left: 8px;
-  margin: 0 0 8px;
+  margin: 0 0 1.25em;
   color: var(--text-secondary);
   border-left: 2px solid var(--border-strong);
 }
 
 :where(.fsrs-table-scroll) {
   max-width: 100%;
-  margin: 0 0 8px;
+  margin: 0 0 1.25em;
   overflow-x: auto;
 }
 
