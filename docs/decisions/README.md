@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0258."
+summary: "Index of every architecture decision record, numbered 0001–0259."
 status: "Active"
 date: "2026-12-14"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 257 accepted records, numbered 0001–0258; this page indexes every ADR.
+- **Status:** 258 accepted records, numbered 0001–0259; this page indexes every ADR.
 - **Date:** 2026-12-14
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -275,6 +275,7 @@ authority for its decision, status, and supersession history.
 | 0256 | [Global Quick Add and a Review-safe capture overlay](0256-global-quick-add-and-review-freeze.md) |
 | 0257 | [Clipboard formatting and Quick Note's full-editor handoff](0257-clipboard-formatting-and-quick-note-handoff.md) |
 | 0258 | [Selection capture for Quick Note](0258-selection-capture-for-quick-note.md) |
+| 0259 | [Ad hoc Documents panel](0259-ad-hoc-documents-panel.md) |
 
 ## Adding a decision
 

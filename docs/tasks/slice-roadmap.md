@@ -8,6 +8,9 @@ date: "2026-11-28"
 # Slice Roadmap and Handoff
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
+- **2026-12-14 — Ad hoc Documents panel (ADR 0259).** Standalone user-scoped Markdown
+  documents (`documents`, schema 69) open one per tab with explicit Save, Preview, and
+  Recycle Bin soft delete; no scheduling, search, or export. [Record](slices/2026-12-14-ad-hoc-documents-panel.md).
 - **2026-12-14 — Quick Note from selected study text (ADR 0258).** The Review and
   assistant **Selection** menus add **Make quick note**; Ctrl/Cmd+Alt+N prefills an empty
   front and never replaces a draft. [Record](slices/2026-12-14-selection-capture-quick-note.md).
@@ -264,19 +267,14 @@ date: "2026-11-28"
   [2026-12-03-fsrs-stats](slices/2026-12-03-fsrs-stats.md).
 
 - **2026-12-03 — Copy the whole Review card.** **Alt+C** (or **Ctrl/Cmd+Alt+C**)
-  copies the whole card as plain text — the question, then the answer with a repeated
-  front removed — and emits **Card copied** in the status bar. Alt+C is the working
-  chord because Windows/WebView2 consumes Ctrl+Alt+C; the resolver also accepts the
-  physical `KeyC` and ignores the AltGraph report, and text inputs, dialogs, and menus
-  keep the key. Multiple-choice cards add lettered options and the correct choices once
-  answered. The same chord copies a past card from the history trail, so its question and
-  answer can be compared without leaving the live card; no schema change. Traceability:
-  `apps/workbench/src/panels/review/{reviewShortcuts.ts,reviewCopy.ts,ReviewPanel.tsx}`,
-  `apps/workbench/src/panels/settings/keyboardShortcuts.ts`,
-  `apps/workbench/tests/{reviewCopy,reviewShortcuts,keyboardShortcuts}.test.ts`,
-  `apps/workbench/e2e/{review-action-bar,review-history}.spec.ts`,
-  `docs/help/{review,keyboard-shortcuts}.md`. Record:
-  [2026-12-03-review-copy-card](slices/2026-12-03-review-copy-card.md).
+  copies the whole card as plain text — question, then answer without a repeated front
+  — and emits **Card copied**. Alt+C is the working chord because Windows/WebView2
+  consumes Ctrl+Alt+C; the resolver accepts physical `KeyC`, ignores AltGraph, and text
+  inputs/dialogs/menus keep the key. Multiple-choice cards include lettered options and
+  correct choices. Past history cards copy the same way; no schema change. Traceability:
+  `panels/review/{reviewShortcuts,reviewCopy}.ts`, `panels/settings/keyboardShortcuts.ts`,
+  `tests/{reviewCopy,reviewShortcuts,keyboardShortcuts}.test.ts`, `docs/help/{review,keyboard-shortcuts}.md`.
+  Record: [2026-12-03-review-copy-card](slices/2026-12-03-review-copy-card.md).
 
 - **2026-12-02 — Local pronunciation helper in Review (ADR 0234).** Review can speak a
   word on **Ctrl/Cmd + double-click** or a selection via **Pronounce** in the context

@@ -100,6 +100,7 @@ import { installQuickFindShortcut } from "./quickFind/installQuickFindShortcut";
 import { switchToProfile } from "./profile/profileSwitch";
 import { SecondarySidebar } from "./SecondarySidebar";
 import { StatusBar } from "./StatusBar";
+import { DocumentsPickerDialog } from "../panels/documents/DocumentsPickerDialog";
 import { ProfilePicker } from "./profile/ProfilePicker";
 import type { ProfileSummary } from "../platform";
 import {
@@ -238,6 +239,7 @@ const dockviewComponents: Record<PanelType, typeof PanelHost> = {
   simulation: PanelHost,
   "recycle-bin": PanelHost,
   profiles: PanelHost,
+  documents: PanelHost,
 };
 
 /**
@@ -323,6 +325,7 @@ export function Workbench({
     ...DEFAULT_DECK_COLUMNS,
   });
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [documentsPickerOpen, setDocumentsPickerOpen] = useState(false);
   const [historyTarget, setHistoryTarget] = useState<{
     cardId: string;
     cardLabel?: string | null;
@@ -1769,6 +1772,41 @@ export function Workbench({
     addPanel("notes");
   }, [addPanel, discardPanel, focusPanel]);
 
+  const openDocument = useCallback(
+    (documentId: string, title: string) => {
+      const existing = panelsRef.current.find(
+        (panel) =>
+          panel.type === "documents" &&
+          panel.config.documentId === documentId,
+      );
+      if (existing) {
+        focusPanel(existing.id);
+        return;
+      }
+      const instance = createPanelInstance("documents", {
+        title: title.trim() || "Untitled document",
+        config: { kind: "documents", documentId },
+      });
+      showPanelInstance(instance);
+      recordPane(instance);
+    },
+    [focusPanel, recordPane, showPanelInstance],
+  );
+
+  const createNewDocument = useCallback(() => {
+    void services.client
+      .createDocument({ title: "", body: "" })
+      .then((document) => openDocument(document.document_id, document.title))
+      .catch((caught: unknown) => {
+        services.events.emit("status.hint", {
+          text:
+            caught instanceof Error
+              ? caught.message
+              : "Could not create the document.",
+        });
+      });
+  }, [openDocument, services.client, services.events]);
+
   const openMedia = useCallback(() => {
     openPanelOfType("media");
   }, [openPanelOfType]);
@@ -2364,6 +2402,18 @@ export function Workbench({
         run: () => addPanel("notes"),
       },
       {
+        id: "documents.new",
+        label: "New document",
+        group: "Documents",
+        run: createNewDocument,
+      },
+      {
+        id: "documents.open",
+        label: "Open document…",
+        group: "Documents",
+        run: () => setDocumentsPickerOpen(true),
+      },
+      {
         id: "panel.add.browser",
         label: "Open Start Session panel",
         group: "Panels",
@@ -2604,6 +2654,7 @@ export function Workbench({
       activePanel,
       addPanel,
       closeActivePane,
+      createNewDocument,
       detachActivePane,
       focusPanel,
       openFastAdd,
@@ -2831,6 +2882,16 @@ export function Workbench({
       />
       {paletteOpen ? (
         <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />
+      ) : null}
+      {documentsPickerOpen ? (
+        <DocumentsPickerDialog
+          client={services.client}
+          onChoose={(documentId, title) => {
+            setDocumentsPickerOpen(false);
+            openDocument(documentId, title);
+          }}
+          onClose={() => setDocumentsPickerOpen(false)}
+        />
       ) : null}
       {historyTarget ? (
         <ReviewHistoryDialog

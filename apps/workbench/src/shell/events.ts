@@ -25,10 +25,12 @@ export interface WorkbenchEventMap {
   "media.changed": { mediaIds: string[]; deleted: boolean };
   // A content recycle-bin action restored or permanently deleted entries.
   "recycleBin.changed": {
-    kind: "note" | "card";
+    kind: "note" | "card" | "document";
     ids: string[];
     action: "restored" | "purged";
   };
+  // A standalone document was created, saved, deleted, or restored.
+  "documents.changed": { documentId: string };
   "note.saved": { noteId: string };
   "note.deleted": { noteId: string };
   // A note-type definition or a note's type assignment changed.

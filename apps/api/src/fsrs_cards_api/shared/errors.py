@@ -63,6 +63,10 @@ from fsrs_cards_api.modules.content.errors import (
     TagChangeConflict,
     WeightProfileNotFound,
 )
+from fsrs_cards_api.modules.documents.errors import (
+    DocumentNotFound,
+    InvalidDocument,
+)
 from fsrs_cards_api.modules.import_export.errors import (
     ArchiveCancelled,
     ArchiveFormatError,
@@ -289,6 +293,8 @@ def install_error_handlers(app: FastAPI) -> None:
         (InvalidSessionSettings, 422, "validation_error"),
         (SessionError, 422, "session_error"),
         (RecycleBinConflict, 409, "recycle_bin_conflict"),
+        (DocumentNotFound, 404, "document_not_found"),
+        (InvalidDocument, 422, "validation_error"),
         (PresentationNotFound, 404, "not_found"),
         (PresentationStale, 409, "presentation_stale"),
         (PresentationNotAnswered, 409, "presentation_not_answered"),

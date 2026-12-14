@@ -22,6 +22,7 @@ PANEL_TOPICS: dict[str, str] = {
     "browser": "browse",
     "deckOptions": "decks",
     "deckSummary": "decks",
+    "documents": "documents",
     "revisionSimulator": "revision-simulator",
     "revisionScheduler": "revision-simulator",
     "graphicsStatistics": "graphics-statistics",

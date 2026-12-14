@@ -26,6 +26,7 @@ import {
   deletedLabel,
   emptyConfirmation,
   entryKey,
+  kindLabel,
   pruneSelection,
   purgeConfirmation,
   type RecycleBinConfirm,
@@ -105,6 +106,7 @@ export function RecycleBinPanel({ instance }: PanelProps) {
       events.on("recycleBin.changed", refresh),
       events.on("note.deleted", refresh),
       events.on("note.saved", refresh),
+      events.on("documents.changed", refresh),
       events.on("cards.changed", refresh),
       events.on("library.changed", refresh),
       events.on("decks.changed", refresh),
@@ -122,7 +124,7 @@ export function RecycleBinPanel({ instance }: PanelProps) {
     () => binActions(entries, selected),
     [entries, selected],
   );
-  const counts = page?.counts ?? { notes: 0, cards: 0, total: 0 };
+  const counts = page?.counts ?? { notes: 0, cards: 0, total: 0, documents: 0 };
 
   function changeKind(next: RecycleBinKindFilter) {
     setKind(next);
@@ -212,12 +214,18 @@ export function RecycleBinPanel({ instance }: PanelProps) {
       kind: "purge",
       noteIds: actions.noteIds,
       cardIds: actions.cardIds,
+      documentIds: actions.documentIds,
     });
   }
 
   function requestEmpty() {
     if (counts.total === 0) return;
-    setConfirm({ kind: "empty", notes: counts.notes, cards: counts.cards });
+    setConfirm({
+      kind: "empty",
+      notes: counts.notes,
+      cards: counts.cards,
+      documents: counts.documents ?? 0,
+    });
   }
 
   function finishMutation() {
@@ -232,12 +240,20 @@ export function RecycleBinPanel({ instance }: PanelProps) {
   async function runRestore() {
     const noteIds = actions.restoreNoteIds;
     const cardIds = actions.restoreCardIds;
-    if (noteIds.length === 0 && cardIds.length === 0) return;
+    const documentIds = actions.restoreDocumentIds;
+    if (
+      noteIds.length === 0 &&
+      cardIds.length === 0 &&
+      documentIds.length === 0
+    ) {
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       let restoredNotes = 0;
       let restoredCards = 0;
+      let restoredDocuments = 0;
       if (noteIds.length > 0) {
         const result = await client.restoreRecycleNotes(noteIds);
         restoredNotes = result.restored.length;
@@ -260,9 +276,22 @@ export function RecycleBinPanel({ instance }: PanelProps) {
           action: "restored",
         });
       }
+      if (documentIds.length > 0) {
+        const result = await client.restoreRecycleDocuments(documentIds);
+        restoredDocuments = result.restored.length;
+        events.emit("recycleBin.changed", {
+          kind: "document",
+          ids: result.restored,
+          action: "restored",
+        });
+        for (const id of result.restored) {
+          events.emit("documents.changed", { documentId: id });
+        }
+      }
       setMessage(
-        `Restored ${restoredNotes} note${restoredNotes === 1 ? "" : "s"} ` +
-          `and ${restoredCards} card${restoredCards === 1 ? "" : "s"}.`,
+        `Restored ${restoredNotes} note${restoredNotes === 1 ? "" : "s"}, ` +
+          `${restoredCards} card${restoredCards === 1 ? "" : "s"}, and ` +
+          `${restoredDocuments} document${restoredDocuments === 1 ? "" : "s"}.`,
       );
       finishMutation();
     } catch (caught) {
@@ -276,12 +305,17 @@ export function RecycleBinPanel({ instance }: PanelProps) {
     }
   }
 
-  async function runPurge(noteIds: string[], cardIds: string[]) {
+  async function runPurge(
+    noteIds: string[],
+    cardIds: string[],
+    documentIds: string[],
+  ) {
     setBusy(true);
     setError(null);
     try {
       let notes = 0;
       let cards = 0;
+      let documents = 0;
       let logs = 0;
       if (noteIds.length > 0) {
         const result = await client.purgeRecycleNotes(noteIds);
@@ -307,9 +341,19 @@ export function RecycleBinPanel({ instance }: PanelProps) {
           action: "purged",
         });
       }
+      if (documentIds.length > 0) {
+        const result = await client.purgeRecycleDocuments(documentIds);
+        documents += result.purged.length;
+        events.emit("recycleBin.changed", {
+          kind: "document",
+          ids: result.purged,
+          action: "purged",
+        });
+      }
       setMessage(
-        `Permanently deleted ${notes} note${notes === 1 ? "" : "s"} ` +
-          `and ${cards} card${cards === 1 ? "" : "s"}` +
+        `Permanently deleted ${notes} note${notes === 1 ? "" : "s"}, ` +
+          `${cards} card${cards === 1 ? "" : "s"}, and ` +
+          `${documents} document${documents === 1 ? "" : "s"}` +
           (logs > 0 ? `, including ${logs} review record${logs === 1 ? "" : "s"}.` : "."),
       );
       finishMutation();
@@ -329,9 +373,11 @@ export function RecycleBinPanel({ instance }: PanelProps) {
     setError(null);
     try {
       const result = await client.emptyRecycleBin();
+      const removedDocuments = result.documents_purged ?? 0;
       setMessage(
-        `Permanently deleted ${result.notes_purged} note${result.notes_purged === 1 ? "" : "s"} ` +
-          `and ${result.cards_purged} card${result.cards_purged === 1 ? "" : "s"}` +
+        `Permanently deleted ${result.notes_purged} note${result.notes_purged === 1 ? "" : "s"}, ` +
+          `${result.cards_purged} card${result.cards_purged === 1 ? "" : "s"}, and ` +
+          `${removedDocuments} document${removedDocuments === 1 ? "" : "s"}` +
           (result.review_logs_deleted > 0
             ? `, including ${result.review_logs_deleted} review record${result.review_logs_deleted === 1 ? "" : "s"}.`
             : "."),
@@ -353,7 +399,7 @@ export function RecycleBinPanel({ instance }: PanelProps) {
     const pending = confirm;
     setConfirm(null);
     if (pending.kind === "purge") {
-      await runPurge(pending.noteIds, pending.cardIds);
+      await runPurge(pending.noteIds, pending.cardIds, pending.documentIds);
     } else {
       await runEmpty();
     }
@@ -361,9 +407,13 @@ export function RecycleBinPanel({ instance }: PanelProps) {
 
   const confirmation =
     confirm?.kind === "purge"
-      ? purgeConfirmation(confirm.noteIds.length, confirm.cardIds.length)
+      ? purgeConfirmation(
+          confirm.noteIds.length,
+          confirm.cardIds.length,
+          confirm.documentIds.length,
+        )
       : confirm?.kind === "empty"
-        ? emptyConfirmation(confirm.notes, confirm.cards)
+        ? emptyConfirmation(confirm.notes, confirm.cards, confirm.documents)
         : null;
 
   return (
@@ -381,6 +431,7 @@ export function RecycleBinPanel({ instance }: PanelProps) {
               ["all", "All", counts.total],
               ["notes", "Notes", counts.notes],
               ["cards", "Cards", counts.cards],
+              ["documents", "Documents", counts.documents ?? 0],
             ] as const
           ).map(([value, label, count]) => (
             <button
@@ -399,7 +450,7 @@ export function RecycleBinPanel({ instance }: PanelProps) {
           className={styles.search}
           type="search"
           value={query}
-          placeholder="Search notes and cards…"
+          placeholder="Search notes, cards, and documents…"
           aria-label="Search the Recycle Bin"
           data-testid="recycle-bin-search"
           onChange={(event) => setQuery(event.target.value)}
@@ -435,7 +486,7 @@ export function RecycleBinPanel({ instance }: PanelProps) {
           <HelpButton
             topic="recycle-bin"
             subject="the Recycle Bin"
-            hint="Restore deleted notes and cards, or permanently erase them and their review history."
+            hint="Restore deleted notes, cards, and documents, or permanently erase them."
           />
         </div>
       </header>
@@ -482,7 +533,7 @@ export function RecycleBinPanel({ instance }: PanelProps) {
               <tr>
                 <td colSpan={8} className={styles.empty}>
                   {committed
-                    ? "No deleted notes or cards match this search."
+                    ? "No deleted items match this search."
                     : "The Recycle Bin is empty."}
                 </td>
               </tr>
@@ -588,11 +639,11 @@ function RecycleRow({
           }
         />
       </td>
-      <td>{entry.kind === "note" ? "Note" : "Card"}</td>
-      <td className={styles.title}>{entry.title}</td>
+      <td>{kindLabel(entry.kind)}</td>
+      <td className={styles.title}>{entry.title || "Untitled"}</td>
       <td>{entry.deck_path || "—"}</td>
       <td>
-        {entry.note_type_name}
+        {entry.note_type_name ?? "—"}
         {entry.template_name ? ` · ${entry.template_name}` : ""}
       </td>
       <td>{entry.card_count}</td>

@@ -8,8 +8,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-EntryKind = Literal["note", "card"]
-KindFilter = Literal["all", "notes", "cards"]
+EntryKind = Literal["note", "card", "document"]
+KindFilter = Literal["all", "notes", "cards", "documents"]
 BlockedReason = Literal[
     "deck_deleted", "template_removed", "note_deleted", "card_exists"
 ]
@@ -18,13 +18,13 @@ BlockedReason = Literal[
 class RecycleBinEntryOut(BaseModel):
     kind: EntryKind
     id: UUID
-    note_id: UUID
+    note_id: UUID | None
     card_id: UUID | None
     card_definition_id: UUID | None
     title: str
-    deck_id: UUID
-    deck_path: str
-    note_type_name: str
+    deck_id: UUID | None
+    deck_path: str | None
+    note_type_name: str | None
     template_name: str | None
     card_count: int
     deleted_at: datetime
@@ -35,6 +35,7 @@ class RecycleBinCountsOut(BaseModel):
     notes: int
     cards: int
     total: int
+    documents: int = 0
 
 
 class RecycleBinPageOut(BaseModel):
@@ -51,6 +52,10 @@ class RecycleBinNoteIdsSchema(BaseModel):
 
 class RecycleBinCardDefinitionIdsSchema(BaseModel):
     card_definition_ids: list[UUID] = Field(min_length=1, max_length=500)
+
+
+class RecycleBinDocumentIdsSchema(BaseModel):
+    document_ids: list[UUID] = Field(min_length=1, max_length=500)
 
 
 class RecycleBinBlockedOut(BaseModel):
@@ -77,3 +82,4 @@ class RecycleBinEmptyOut(BaseModel):
     notes_purged: int
     cards_purged: int
     review_logs_deleted: int
+    documents_purged: int = 0

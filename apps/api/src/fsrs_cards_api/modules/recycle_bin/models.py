@@ -7,8 +7,8 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-EntryKind = Literal["note", "card"]
-KindFilter = Literal["all", "notes", "cards"]
+EntryKind = Literal["note", "card", "document"]
+KindFilter = Literal["all", "notes", "cards", "documents"]
 BlockedReason = Literal[
     "deck_deleted", "template_removed", "note_deleted", "card_exists"
 ]
@@ -18,13 +18,13 @@ BlockedReason = Literal[
 class RecycleBinEntry:
     kind: EntryKind
     entry_id: UUID
-    note_id: UUID
+    note_id: UUID | None
     card_id: UUID | None
     card_definition_id: UUID | None
     title: str
-    deck_id: UUID
-    deck_path: str
-    note_type_name: str
+    deck_id: UUID | None
+    deck_path: str | None
+    note_type_name: str | None
     template_name: str | None
     card_count: int
     deleted_at: datetime
@@ -37,6 +37,7 @@ class RecycleBinPage:
     total: int
     note_count: int
     card_count: int
+    document_count: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +68,7 @@ class EmptyOutcome:
     notes_purged: int
     cards_purged: int
     review_logs_deleted: int
+    documents_purged: int = 0
 
 
 @dataclass(frozen=True, slots=True)

@@ -8,7 +8,7 @@ from typing import Any
 from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
-from sqlalchemy import delete, exists, func, literal, or_, select, union_all
+from sqlalchemy import delete, exists, func, literal, or_, select, union_all, update
 from sqlalchemy.orm import Session
 
 from fsrs_cards_api.infrastructure.content.mappers import (
@@ -34,6 +34,7 @@ from fsrs_cards_api.infrastructure.content.models import (
     notes,
 )
 from fsrs_cards_api.infrastructure.content.repositories import SqlDeckRepository
+from fsrs_cards_api.infrastructure.documents.models import documents
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards, review_logs
 from fsrs_cards_api.infrastructure.reviews.models import (
     card_presentation_options,
@@ -110,6 +111,14 @@ class SqlRecycleBinRepository:
                 ),
             )
         )
+        document_select = select(
+            literal("document").label("kind"),
+            documents.c.document_id.label("entity_id"),
+            documents.c.deleted_at.label("deleted_at"),
+        ).where(
+            documents.c.user_id == user_id,
+            documents.c.deleted_at.is_not(None),
+        )
         if folded is not None:
             note_select = note_select.where(
                 notes.c.search_text_fold.like(f"%{folded}%")
@@ -117,11 +126,16 @@ class SqlRecycleBinRepository:
             card_select = card_select.where(
                 notes.c.search_text_fold.like(f"%{folded}%")
             )
+            document_select = document_select.where(
+                func.lower(documents.c.title).like(f"%{folded}%")
+            )
         if kind == "notes":
             return note_select
         if kind == "cards":
             return card_select
-        return union_all(note_select, card_select)
+        if kind == "documents":
+            return document_select
+        return union_all(note_select, card_select, document_select)
 
     def list_page(
         self,
@@ -170,6 +184,16 @@ class SqlRecycleBinRepository:
                 )
             ).scalar_one()
         )
+        document_count = int(
+            self._session.execute(
+                select(func.count())
+                .select_from(documents)
+                .where(
+                    documents.c.user_id == user_id,
+                    documents.c.deleted_at.is_not(None),
+                )
+            ).scalar_one()
+        )
         rows = self._session.execute(
             select(keys)
             .order_by(
@@ -186,11 +210,15 @@ class SqlRecycleBinRepository:
                 total=total,
                 note_count=note_count,
                 card_count=card_count,
+                document_count=document_count,
             )
 
         note_ids = [row["entity_id"] for row in rows if row["kind"] == "note"]
         definition_ids = [
             row["entity_id"] for row in rows if row["kind"] == "card"
+        ]
+        document_ids = [
+            row["entity_id"] for row in rows if row["kind"] == "document"
         ]
         user_decks = SqlDeckRepository(self._session).list_for_user(
             user_id, include_deleted=True
@@ -352,6 +380,34 @@ class SqlRecycleBinRepository:
                     blocked_reason=blocked,
                 )
 
+        if document_ids:
+            document_rows = self._session.execute(
+                select(
+                    documents.c.document_id,
+                    documents.c.title,
+                    documents.c.deleted_at,
+                ).where(
+                    documents.c.user_id == user_id,
+                    documents.c.document_id.in_(document_ids),
+                )
+            ).mappings()
+            for row in document_rows:
+                entries[("document", row["document_id"])] = RecycleBinEntry(
+                    kind="document",
+                    entry_id=row["document_id"],
+                    note_id=None,
+                    card_id=None,
+                    card_definition_id=None,
+                    title=str(row["title"]),
+                    deck_id=None,
+                    deck_path=None,
+                    note_type_name=None,
+                    template_name=None,
+                    card_count=0,
+                    deleted_at=row["deleted_at"],
+                    blocked_reason=None,
+                )
+
         ordered = tuple(
             entries[(row["kind"], row["entity_id"])]
             for row in rows
@@ -362,6 +418,7 @@ class SqlRecycleBinRepository:
             total=total,
             note_count=note_count,
             card_count=card_count,
+            document_count=document_count,
         )
 
     # -- restore lookups -------------------------------------------------
@@ -376,6 +433,43 @@ class SqlRecycleBinRepository:
                 )
             ).scalars()
         )
+
+    def list_deleted_document_ids(self, user_id: UserId) -> tuple[UUID, ...]:
+        return tuple(
+            self._session.execute(
+                select(documents.c.document_id).where(
+                    documents.c.user_id == user_id,
+                    documents.c.deleted_at.is_not(None),
+                )
+            ).scalars()
+        )
+
+    def restore_document(
+        self,
+        user_id: UserId,
+        document_id: UUID,
+        now: datetime,
+    ) -> bool:
+        result = self._session.execute(
+            update(documents)
+            .where(
+                documents.c.user_id == user_id,
+                documents.c.document_id == document_id,
+                documents.c.deleted_at.is_not(None),
+            )
+            .values(deleted_at=None, updated_at=now)
+        )
+        return bool(getattr(result, "rowcount", 0))
+
+    def purge_document(self, user_id: UserId, document_id: UUID) -> bool:
+        result = self._session.execute(
+            delete(documents).where(
+                documents.c.user_id == user_id,
+                documents.c.document_id == document_id,
+                documents.c.deleted_at.is_not(None),
+            )
+        )
+        return bool(getattr(result, "rowcount", 0))
 
     def list_deleted_card_definition_ids(
         self, user_id: UserId

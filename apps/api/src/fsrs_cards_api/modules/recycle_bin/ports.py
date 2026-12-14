@@ -28,6 +28,17 @@ class RecycleBinRepository(Protocol):
 
     def list_deleted_note_ids(self, user_id: UserId) -> tuple[UUID, ...]: ...
 
+    def list_deleted_document_ids(self, user_id: UserId) -> tuple[UUID, ...]: ...
+
+    def restore_document(
+        self,
+        user_id: UserId,
+        document_id: UUID,
+        now: datetime,
+    ) -> bool: ...
+
+    def purge_document(self, user_id: UserId, document_id: UUID) -> bool: ...
+
     def list_deleted_card_definition_ids(
         self, user_id: UserId
     ) -> tuple[UUID, ...]: ...

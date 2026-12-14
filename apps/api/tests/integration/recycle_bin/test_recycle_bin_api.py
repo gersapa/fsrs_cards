@@ -75,7 +75,7 @@ def test_deleted_note_is_listed_and_restored(client: TestClient) -> None:
     assert deleted.status_code == 204
 
     page = client.get("/v1/recycle-bin").json()
-    assert page["counts"] == {"notes": 1, "cards": 0, "total": 1}
+    assert page["counts"] == {"notes": 1, "cards": 0, "total": 1, "documents": 0}
     entry = page["entries"][0]
     assert entry["kind"] == "note"
     assert entry["id"] == note["note_id"]
@@ -111,7 +111,7 @@ def test_one_card_of_a_multi_card_note_is_its_own_entry(
     assert deleted.status_code == 204
 
     page = client.get("/v1/recycle-bin?kind=cards").json()
-    assert page["counts"] == {"notes": 0, "cards": 1, "total": 1}
+    assert page["counts"] == {"notes": 0, "cards": 1, "total": 1, "documents": 0}
     entry = page["entries"][0]
     assert entry["kind"] == "card"
     assert entry["card_definition_id"] == removed["card_definition_id"]
@@ -143,7 +143,7 @@ def test_restoring_a_card_recreated_by_a_type_change_is_blocked(
     assert back.status_code == 200, back.text
 
     page = client.get("/v1/recycle-bin?kind=cards").json()
-    assert page["counts"] == {"notes": 0, "cards": 1, "total": 1}
+    assert page["counts"] == {"notes": 0, "cards": 1, "total": 1, "documents": 0}
     entry = page["entries"][0]
     assert entry["card_definition_id"] == removed["card_definition_id"]
     assert entry["blocked_reason"] == "card_exists"
@@ -244,7 +244,7 @@ def test_empty_purges_every_user_deleted_entry(client: TestClient) -> None:
     assert client.delete(f"/v1/cards/{second['cards'][0]['card_id']}").status_code == 204
 
     page = client.get("/v1/recycle-bin").json()
-    assert page["counts"] == {"notes": 1, "cards": 1, "total": 2}
+    assert page["counts"] == {"notes": 1, "cards": 1, "total": 2, "documents": 0}
 
     emptied = client.post("/v1/recycle-bin/empty")
     assert emptied.status_code == 200, emptied.text
@@ -355,7 +355,7 @@ def test_restore_reports_missing_and_cross_batch_cards_stay_binned(
     assert client.delete(f"/v1/notes/{note['note_id']}").status_code == 204
 
     page = client.get("/v1/recycle-bin").json()
-    assert page["counts"] == {"notes": 1, "cards": 1, "total": 2}
+    assert page["counts"] == {"notes": 1, "cards": 1, "total": 2, "documents": 0}
 
     restored = client.post(
         "/v1/recycle-bin/notes/restore",
@@ -367,7 +367,7 @@ def test_restore_reports_missing_and_cross_batch_cards_stay_binned(
     assert restored.json()["restored_cards"] == 1
 
     remaining = client.get("/v1/recycle-bin?kind=cards").json()
-    assert remaining["counts"] == {"notes": 0, "cards": 1, "total": 1}
+    assert remaining["counts"] == {"notes": 0, "cards": 1, "total": 1, "documents": 0}
     assert remaining["entries"][0]["card_definition_id"] == first["card_definition_id"]
     assert remaining["entries"][0]["note_id"] == note["note_id"]
     assert second  # the batch card came back and is no longer an entry
@@ -466,3 +466,84 @@ def test_batch_purge_rebuilds_projection_once(
 
     repository = SqlStatisticsRepository(context.session_factory)
     assert repository.list_review_buckets(context.local_profile_id()) == ()
+
+
+def test_deleted_document_is_listed_restored_and_purged(client: TestClient) -> None:
+    created = client.post(
+        "/v1/documents",
+        json={"title": "Reading list", "body": "body"},
+    )
+    assert created.status_code == 201, created.text
+    document_id = created.json()["document_id"]
+    assert client.delete(f"/v1/documents/{document_id}").status_code == 204
+
+    page = client.get("/v1/recycle-bin").json()
+    assert page["counts"] == {"notes": 0, "cards": 0, "total": 1, "documents": 1}
+    entry = page["entries"][0]
+    assert entry["kind"] == "document"
+    assert entry["id"] == document_id
+    assert entry["title"] == "Reading list"
+    assert entry["note_id"] is None
+    assert entry["deck_path"] is None
+    assert entry["blocked_reason"] is None
+
+    filtered = client.get("/v1/recycle-bin?kind=documents").json()
+    assert filtered["total"] == 1
+    assert client.get("/v1/recycle-bin?kind=notes").json()["total"] == 0
+    assert client.get("/v1/recycle-bin?q=reading").json()["total"] == 1
+    assert client.get("/v1/recycle-bin?q=missing").json()["total"] == 0
+
+    restored = client.post(
+        "/v1/recycle-bin/documents/restore",
+        json={"document_ids": [document_id]},
+    )
+    assert restored.status_code == 200, restored.text
+    assert restored.json() == {
+        "restored": [document_id],
+        "blocked": [],
+        "missing": [],
+        "restored_cards": 0,
+    }
+    fetched = client.get(f"/v1/documents/{document_id}")
+    assert fetched.status_code == 200
+    assert fetched.json()["title"] == "Reading list"
+    assert client.get("/v1/recycle-bin").json()["total"] == 0
+
+    assert client.delete(f"/v1/documents/{document_id}").status_code == 204
+    purged = client.post(
+        "/v1/recycle-bin/documents/purge",
+        json={"document_ids": [document_id]},
+    )
+    assert purged.status_code == 200, purged.text
+    assert purged.json() == {
+        "purged": [document_id],
+        "blocked": [],
+        "missing": [],
+        "purged_cards": 0,
+        "review_logs_deleted": 0,
+    }
+    assert client.get(f"/v1/documents/{document_id}").status_code == 404
+    assert client.post(
+        "/v1/recycle-bin/documents/purge",
+        json={"document_ids": [document_id]},
+    ).json()["missing"] == [document_id]
+
+
+def test_empty_recycle_bin_purges_documents(client: TestClient) -> None:
+    ids = []
+    for title in ("One", "Two"):
+        created = client.post(
+            "/v1/documents",
+            json={"title": title, "body": ""},
+        )
+        assert created.status_code == 201, created.text
+        document_id = created.json()["document_id"]
+        ids.append(document_id)
+        assert client.delete(f"/v1/documents/{document_id}").status_code == 204
+
+    emptied = client.post("/v1/recycle-bin/empty")
+    assert emptied.status_code == 200, emptied.text
+    assert emptied.json()["documents_purged"] == 2
+    assert client.get("/v1/recycle-bin").json()["entries"] == []
+    for document_id in ids:
+        assert client.get(f"/v1/documents/{document_id}").status_code == 404

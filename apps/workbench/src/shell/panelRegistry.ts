@@ -59,3 +59,5 @@ export function createPanelInstance(
 export function isPanelType(value: string): value is PanelType {
   return (PANEL_TYPES as readonly string[]).includes(value);
 }
+
+// Panel definitions self-register through the glob above.

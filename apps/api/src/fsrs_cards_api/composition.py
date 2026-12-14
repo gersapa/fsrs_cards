@@ -73,6 +73,7 @@ from fsrs_cards_api.modules.assistant.automation_service import AutomationTokenS
 from fsrs_cards_api.modules.assistant.service import ProposalService
 from fsrs_cards_api.modules.content.media_usage import ContentMediaUsageService
 from fsrs_cards_api.modules.content.service import ContentService
+from fsrs_cards_api.modules.documents.service import DocumentsService
 from fsrs_cards_api.modules.identity.service import IdentityService, IdentitySettings
 from fsrs_cards_api.modules.import_export.progress import ImportProgressRegistry
 from fsrs_cards_api.modules.import_export.service import TransferService
@@ -135,6 +136,7 @@ class AppContext:
     local_profile_lock: LocalProfileLock
     uow_factory: UnitOfWorkFactory
     content_service: ContentService
+    documents_service: DocumentsService
     recycle_bin_service: RecycleBinService
     proposal_service: ProposalService
     retrieval_service: RetrievalService
@@ -420,6 +422,7 @@ def create_app_context(
                 pronunciation_root / CUSTOM_WORDS_FILE
             ),
         )
+    documents_service = DocumentsService(session_factory, app_clock)
     recycle_bin_service = RecycleBinService(
         content_uow_factory,
         app_clock,
@@ -487,6 +490,7 @@ def create_app_context(
         local_profile_lock=local_profile_lock,
         uow_factory=fsrs_uow_factory,
         content_service=content_service,
+        documents_service=documents_service,
         recycle_bin_service=recycle_bin_service,
         proposal_service=proposal_service,
         retrieval_service=retrieval_service,

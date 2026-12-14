@@ -342,7 +342,11 @@ export type RecycleBinPageOut = Schemas["RecycleBinPageOut"];
 export type RecycleBinRestoreOut = Schemas["RecycleBinRestoreOut"];
 export type RecycleBinPurgeOut = Schemas["RecycleBinPurgeOut"];
 export type RecycleBinEmptyOut = Schemas["RecycleBinEmptyOut"];
-export type RecycleBinKind = "all" | "notes" | "cards";
+export type RecycleBinKind = "all" | "notes" | "cards" | "documents";
+export type DocumentOut = Schemas["DocumentOut"];
+export type DocumentSummaryOut = Schemas["DocumentSummaryOut"];
+export type DocumentCreate = Schemas["DocumentCreateSchema"];
+export type DocumentUpdate = Schemas["DocumentUpdateSchema"];
 
 export interface RecycleBinListOptions {
   kind?: RecycleBinKind;
@@ -592,7 +596,23 @@ export interface FsrsCardsClient {
   purgeRecycleCards(
     cardDefinitionIds: string[],
   ): Promise<RecycleBinPurgeOut>;
+  restoreRecycleDocuments(
+    documentIds: string[],
+  ): Promise<RecycleBinRestoreOut>;
+  purgeRecycleDocuments(
+    documentIds: string[],
+  ): Promise<RecycleBinPurgeOut>;
   emptyRecycleBin(): Promise<RecycleBinEmptyOut>;
+  listDocuments(request?: {
+    signal?: AbortSignal;
+  }): Promise<DocumentSummaryOut[]>;
+  createDocument(body: DocumentCreate): Promise<DocumentOut>;
+  getDocument(documentId: string): Promise<DocumentOut>;
+  updateDocument(
+    documentId: string,
+    body: DocumentUpdate,
+  ): Promise<DocumentOut>;
+  deleteDocument(documentId: string): Promise<void>;
   deleteUnusedMedia(
     input?: MediaDeleteUnusedOptions,
   ): Promise<MediaBulkDeleteOut>;
@@ -1349,10 +1369,35 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         "/v1/recycle-bin/cards/purge",
         jsonBody("POST", { card_definition_ids: cardDefinitionIds }),
       ),
+    restoreRecycleDocuments: (documentIds) =>
+      call<RecycleBinRestoreOut>(
+        "/v1/recycle-bin/documents/restore",
+        jsonBody("POST", { document_ids: documentIds }),
+      ),
+    purgeRecycleDocuments: (documentIds) =>
+      call<RecycleBinPurgeOut>(
+        "/v1/recycle-bin/documents/purge",
+        jsonBody("POST", { document_ids: documentIds }),
+      ),
     emptyRecycleBin: () =>
       call<RecycleBinEmptyOut>("/v1/recycle-bin/empty", {
         method: "POST",
       }),
+    listDocuments: (request) =>
+      call<DocumentSummaryOut[]>("/v1/documents", {
+        signal: request?.signal,
+      }),
+    createDocument: (body) =>
+      call<DocumentOut>("/v1/documents", jsonBody("POST", body)),
+    getDocument: (documentId) =>
+      call<DocumentOut>(`/v1/documents/${documentId}`),
+    updateDocument: (documentId, body) =>
+      call<DocumentOut>(
+        `/v1/documents/${documentId}`,
+        jsonBody("PATCH", body),
+      ),
+    deleteDocument: (documentId) =>
+      call<void>(`/v1/documents/${documentId}`, { method: "DELETE" }),
     deleteUnusedMedia: (input = {}) =>
       call<MediaBulkDeleteOut>(
         "/v1/media/delete-unused",

@@ -299,9 +299,49 @@ class RecycleBinService:
             review_logs_deleted=logs,
         )
 
+    def restore_documents(
+        self, user_id: UserId, document_ids: Sequence[UUID]
+    ) -> RestoreOutcome:
+        now = self._clock.now_utc()
+        restored: list[UUID] = []
+        missing: list[UUID] = []
+        with self._uow() as base:
+            uow = cast(RecycleBinUnitOfWork, base)
+            for document_id in _unique(document_ids):
+                if uow.recycle_bin.restore_document(user_id, document_id, now):
+                    restored.append(document_id)
+                else:
+                    missing.append(document_id)
+            self._commit(uow)
+        return RestoreOutcome(
+            restored=tuple(restored),
+            blocked=(),
+            missing=tuple(missing),
+        )
+
+    def purge_documents(
+        self, user_id: UserId, document_ids: Sequence[UUID]
+    ) -> PurgeOutcome:
+        purged: list[UUID] = []
+        missing: list[UUID] = []
+        with self._uow() as base:
+            uow = cast(RecycleBinUnitOfWork, base)
+            for document_id in _unique(document_ids):
+                if uow.recycle_bin.purge_document(user_id, document_id):
+                    purged.append(document_id)
+                else:
+                    missing.append(document_id)
+            self._commit(uow)
+        return PurgeOutcome(
+            purged=tuple(purged),
+            blocked=(),
+            missing=tuple(missing),
+        )
+
     def empty(self, user_id: UserId) -> EmptyOutcome:
         notes_purged = 0
         cards_purged = 0
+        documents_purged = 0
         logs = 0
         note_ids: tuple[UUID, ...]
         with self._uow() as base:
@@ -320,6 +360,10 @@ class RecycleBinService:
                 if counts.cards_purged:
                     cards_purged += counts.cards_purged
                     logs += counts.review_logs_deleted
+            document_ids = uow.recycle_bin.list_deleted_document_ids(user_id)
+            for document_id in document_ids:
+                if uow.recycle_bin.purge_document(user_id, document_id):
+                    documents_purged += 1
             uow.recycle_bin.delete_orphaned_hidden_note_types(user_id)
             if logs:
                 uow.recycle_bin.rebuild_statistics(user_id)
@@ -329,6 +373,7 @@ class RecycleBinService:
             notes_purged=notes_purged,
             cards_purged=cards_purged,
             review_logs_deleted=logs,
+            documents_purged=documents_purged,
         )
 
     def _commit(self, uow: RecycleBinUnitOfWork) -> None:

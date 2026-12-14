@@ -501,6 +501,17 @@ date: "2026-12-08"
   defaults the keeper to the most-reviewed copy (ties to the oldest), and hands the
   non-keepers selected by the single keeper radio to the existing Recycle Bin confirmation
   (ADR 0229).
+- **Documents:** one ad hoc Markdown document per panel tab (`config.documentId`;
+  several tabs or splits may show different documents). The command palette offers
+  **New document** (creates an empty document and opens its panel) and **Open
+  document…** (a `DialogFrame` picker listing active documents). Opening an already
+  open document focuses its panel. The panel holds a title input, the shared
+  `MarkdownFieldEditor` body with HTML-paste-to-Markdown conversion (files are
+  ignored), a Preview/Edit toggle rendering through `CardMarkdown`, an explicit
+  **Save** with a dirty marker and Ctrl/Cmd+S (`updateDocument`), and **Move to
+  Recycle Bin…** with confirmation (soft delete, closes the tab). It is not a note
+  or card and has no scheduling state (ADR 0259). The Recycle Bin gains a Documents
+  filter, count, and restore/purge actions for that kind.
 - Panels receive `PanelProps` (`instance`) and use `useServices()` / `usePlatform()`.
 - Each panel's `definition.ts` is its only registry coupling. It imports shared shell
   services, never another panel or the registry.

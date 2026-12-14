@@ -1,16 +1,23 @@
 import type { RecycleBinEntryOut } from "@fsrs-cards/api-client";
 
-export type RecycleBinKindFilter = "all" | "notes" | "cards";
+export type RecycleBinKindFilter = "all" | "notes" | "cards" | "documents";
 
 export type RecycleBinConfirm =
-  | { kind: "purge"; noteIds: string[]; cardIds: string[] }
-  | { kind: "empty"; notes: number; cards: number };
+  | {
+      kind: "purge";
+      noteIds: string[];
+      cardIds: string[];
+      documentIds: string[];
+    }
+  | { kind: "empty"; notes: number; cards: number; documents: number };
 
 export interface RecycleBinActions {
   noteIds: string[];
   cardIds: string[];
+  documentIds: string[];
   restoreNoteIds: string[];
   restoreCardIds: string[];
+  restoreDocumentIds: string[];
   blockedCount: number;
   canRestore: boolean;
   canPurge: boolean;
@@ -35,27 +42,42 @@ export function binActions(
   const chosen = selectedEntries(entries, selected);
   const noteEntries = chosen.filter((entry) => entry.kind === "note");
   const cardEntries = chosen.filter((entry) => entry.kind === "card");
+  const documentEntries = chosen.filter((entry) => entry.kind === "document");
   const restoreNoteIds = noteEntries
     .filter((entry) => entry.blocked_reason === null)
     .map((entry) => entry.id);
   const restoreCardIds = cardEntries
     .filter((entry) => entry.blocked_reason === null)
     .map((entry) => entry.id);
+  const restoreDocumentIds = documentEntries
+    .filter((entry) => entry.blocked_reason === null)
+    .map((entry) => entry.id);
   return {
     noteIds: noteEntries.map((entry) => entry.id),
     cardIds: cardEntries.map((entry) => entry.id),
+    documentIds: documentEntries.map((entry) => entry.id),
     restoreNoteIds,
     restoreCardIds,
-    blockedCount: chosen.length - restoreNoteIds.length - restoreCardIds.length,
-    canRestore: restoreNoteIds.length + restoreCardIds.length > 0,
+    restoreDocumentIds,
+    blockedCount:
+      chosen.length -
+      restoreNoteIds.length -
+      restoreCardIds.length -
+      restoreDocumentIds.length,
+    canRestore:
+      restoreNoteIds.length +
+        restoreCardIds.length +
+        restoreDocumentIds.length >
+      0,
     canPurge: chosen.length > 0,
   };
 }
 
-export function purgeConfirmation(
+function countParts(
   notes: number,
   cards: number,
-): { title: string; message: string; confirmLabel: string } {
+  documents: number,
+): string[] {
   const parts: string[] = [];
   if (notes > 0) {
     parts.push(`${notes} note${notes === 1 ? "" : "s"}`);
@@ -63,7 +85,28 @@ export function purgeConfirmation(
   if (cards > 0) {
     parts.push(`${cards} card${cards === 1 ? "" : "s"}`);
   }
-  const what = parts.join(" and ");
+  if (documents > 0) {
+    parts.push(`${documents} document${documents === 1 ? "" : "s"}`);
+  }
+  return parts;
+}
+
+function joinParts(parts: string[]): string {
+  if (parts.length <= 1) {
+    return parts.join("");
+  }
+  if (parts.length === 2) {
+    return `${parts[0]} and ${parts[1]}`;
+  }
+  return `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
+}
+
+export function purgeConfirmation(
+  notes: number,
+  cards: number,
+  documents = 0,
+): { title: string; message: string; confirmLabel: string } {
+  const what = joinParts(countParts(notes, cards, documents));
   return {
     title: "Delete permanently?",
     message:
@@ -77,22 +120,27 @@ export function purgeConfirmation(
 export function emptyConfirmation(
   notes: number,
   cards: number,
+  documents = 0,
 ): { title: string; message: string; confirmLabel: string } {
-  const parts: string[] = [];
-  if (notes > 0) {
-    parts.push(`${notes} note${notes === 1 ? "" : "s"}`);
-  }
-  if (cards > 0) {
-    parts.push(`${cards} card${cards === 1 ? "" : "s"}`);
-  }
+  const parts = countParts(notes, cards, documents);
   return {
     title: "Empty Recycle Bin?",
     message:
-      `Permanently delete ${parts.join(" and ") || "every item"}? ` +
+      `Permanently delete ${joinParts(parts) || "every item"}? ` +
       "This also erases their review history, statistics, and session records. " +
       "This cannot be undone.",
     confirmLabel: "Empty Recycle Bin",
   };
+}
+
+export function kindLabel(kind: RecycleBinEntryOut["kind"]): string {
+  if (kind === "note") {
+    return "Note";
+  }
+  if (kind === "card") {
+    return "Card";
+  }
+  return "Document";
 }
 
 export function blockedLabel(reason: string | null): string | null {

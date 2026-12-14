@@ -173,6 +173,11 @@ const profilesPanelConfigSchema = z.strictObject({
   kind: z.literal("profiles").optional(),
 });
 
+const documentsPanelConfigSchema = z.strictObject({
+  kind: z.literal("documents").optional(),
+  documentId: z.string().uuid().nullable().optional(),
+});
+
 const panelBase = {
   id: z.string().min(1),
   title: z.string().min(1),
@@ -303,6 +308,11 @@ export const panelInstanceSchema = z.discriminatedUnion("type", [
     ...panelBase,
     type: z.literal("profiles"),
     config: profilesPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("documents"),
+    config: documentsPanelConfigSchema,
   }),
 ]);
 

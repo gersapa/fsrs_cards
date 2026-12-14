@@ -17,6 +17,8 @@ active.
 - **Notes** you deleted. A note entry carries the cards that were deleted with it.
 - **Cards** you removed on their own from a note that is still active. The note
   stays in the library; only that card waits in the bin.
+- **Documents** you moved from the Documents panel. Documents have no cards or
+  review history, so restoring or purging one only affects that document.
 - If a note is deleted and you had already removed one of its cards earlier, the
   note and that earlier card are separate entries. Restoring the note does not
   bring back the card you removed earlier.

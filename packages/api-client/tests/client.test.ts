@@ -3001,4 +3001,95 @@ describe("progress and cancellation calls", () => {
     expect(snapshot.overall_processed).toBe(1);
     expect(snapshot.stage).toBe("writing");
   });
+
+  it("calls document and recycle-bin document endpoints", async () => {
+    const documentId = "44444444-4444-4444-8444-444444444444";
+    const document = {
+      document_id: documentId,
+      title: "Reading notes",
+      body: "# Body",
+      created_at: "2026-12-14T10:00:00Z",
+      updated_at: "2026-12-14T10:00:00Z",
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "DELETE") {
+        return new Response(null, { status: 204 });
+      }
+      if (url.endsWith("/v1/documents")) {
+        return init?.method === "POST"
+          ? new Response(JSON.stringify(document), {
+              status: 201,
+              headers: { "Content-Type": "application/json" },
+            })
+          : new Response(
+              JSON.stringify([
+                {
+                  document_id: documentId,
+                  title: "Reading notes",
+                  created_at: document.created_at,
+                  updated_at: document.updated_at,
+                },
+              ]),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+      }
+      if (url.endsWith("/v1/recycle-bin/documents/restore")) {
+        return new Response(
+          JSON.stringify({
+            restored: [documentId],
+            blocked: [],
+            missing: [],
+            restored_cards: 0,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/v1/recycle-bin/documents/purge")) {
+        return new Response(
+          JSON.stringify({
+            purged: [documentId],
+            blocked: [],
+            missing: [],
+            purged_cards: 0,
+            review_logs_deleted: 0,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify(document), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(client.listDocuments()).resolves.toMatchObject([
+      { document_id: documentId, title: "Reading notes" },
+    ]);
+    await expect(
+      client.createDocument({ title: "Reading notes", body: "# Body" }),
+    ).resolves.toMatchObject({ document_id: documentId });
+    await expect(client.getDocument(documentId)).resolves.toMatchObject({
+      body: "# Body",
+    });
+    await expect(
+      client.updateDocument(documentId, { title: "Renamed" }),
+    ).resolves.toMatchObject({ document_id: documentId });
+    await expect(client.deleteDocument(documentId)).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledWith(
+      `http://127.0.0.1:8000/v1/documents/${documentId}`,
+      expect.objectContaining({ method: "DELETE" }),
+    );
+
+    await expect(
+      client.restoreRecycleDocuments([documentId]),
+    ).resolves.toMatchObject({ restored: [documentId] });
+    await expect(
+      client.purgeRecycleDocuments([documentId]),
+    ).resolves.toMatchObject({ purged: [documentId] });
+  });
 });

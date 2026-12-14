@@ -7,6 +7,7 @@ import {
   blockedLabel,
   emptyConfirmation,
   entryKey,
+  kindLabel,
   pruneSelection,
   purgeConfirmation,
   selectedEntries,
@@ -97,5 +98,25 @@ describe("recycle bin model", () => {
     expect(pruneSelection([note], [entryKey(note), entryKey(card)])).toEqual([
       entryKey(note),
     ]);
+  });
+
+  it("keeps documents restorable and counted", () => {
+    const document = entry({
+      kind: "document",
+      id: "doc-1",
+      note_id: null,
+      deck_id: null,
+      deck_path: null,
+      note_type_name: null,
+      card_count: 0,
+    });
+    const actions = binActions([document], [entryKey(document)]);
+    expect(actions.documentIds).toEqual(["doc-1"]);
+    expect(actions.restoreDocumentIds).toEqual(["doc-1"]);
+    expect(actions.canRestore).toBe(true);
+    expect(kindLabel(document.kind)).toBe("Document");
+    expect(purgeConfirmation(1, 2, 1).message).toContain(
+      "1 note, 2 cards, and 1 document",
+    );
   });
 });

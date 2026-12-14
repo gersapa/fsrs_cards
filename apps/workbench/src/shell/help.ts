@@ -28,6 +28,7 @@ export type HelpTopic =
   | "revision-simulator"
   | "backups"
   | "recycle-bin"
+  | "documents"
   | "capture-shortcuts"
   | "keyboard-shortcuts";
 

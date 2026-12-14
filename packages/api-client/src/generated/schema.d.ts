@@ -1088,6 +1088,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Documents */
+        get: operations["list_documents_v1_documents_get"];
+        put?: never;
+        /** Create Document */
+        post: operations["create_document_v1_documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Document */
+        get: operations["get_document_v1_documents__document_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Document */
+        delete: operations["delete_document_v1_documents__document_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Document */
+        patch: operations["update_document_v1_documents__document_id__patch"];
+        trace?: never;
+    };
     "/v1/export/cards-table": {
         parameters: {
             query?: never;
@@ -3032,6 +3069,40 @@ export interface paths {
         put?: never;
         /** Restore Cards */
         post: operations["restore_cards_v1_recycle_bin_cards_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recycle-bin/documents/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Purge Documents */
+        post: operations["purge_documents_v1_recycle_bin_documents_purge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recycle-bin/documents/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Documents */
+        post: operations["restore_documents_v1_recycle_bin_documents_restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5566,6 +5637,68 @@ export interface components {
             median: number;
             /** Total */
             total: number;
+        };
+        /** DocumentCreateSchema */
+        DocumentCreateSchema: {
+            /**
+             * Body
+             * @default
+             */
+            body: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+        };
+        /** DocumentOut */
+        DocumentOut: {
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** DocumentSummaryOut */
+        DocumentSummaryOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** DocumentUpdateSchema */
+        DocumentUpdateSchema: {
+            /** Body */
+            body?: string | null;
+            /** Title */
+            title?: string | null;
         };
         /** DuplicateGroupOut */
         DuplicateGroupOut: {
@@ -8658,15 +8791,30 @@ export interface components {
         RecycleBinCountsOut: {
             /** Cards */
             cards: number;
+            /**
+             * Documents
+             * @default 0
+             */
+            documents: number;
             /** Notes */
             notes: number;
             /** Total */
             total: number;
         };
+        /** RecycleBinDocumentIdsSchema */
+        RecycleBinDocumentIdsSchema: {
+            /** Document Ids */
+            document_ids: string[];
+        };
         /** RecycleBinEmptyOut */
         RecycleBinEmptyOut: {
             /** Cards Purged */
             cards_purged: number;
+            /**
+             * Documents Purged
+             * @default 0
+             */
+            documents_purged: number;
             /** Notes Purged */
             notes_purged: number;
             /** Review Logs Deleted */
@@ -8682,13 +8830,10 @@ export interface components {
             card_definition_id: string | null;
             /** Card Id */
             card_id: string | null;
-            /**
-             * Deck Id
-             * Format: uuid
-             */
-            deck_id: string;
+            /** Deck Id */
+            deck_id: string | null;
             /** Deck Path */
-            deck_path: string;
+            deck_path: string | null;
             /**
              * Deleted At
              * Format: date-time
@@ -8703,14 +8848,11 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "note" | "card";
-            /**
-             * Note Id
-             * Format: uuid
-             */
-            note_id: string;
+            kind: "note" | "card" | "document";
+            /** Note Id */
+            note_id: string | null;
             /** Note Type Name */
-            note_type_name: string;
+            note_type_name: string | null;
             /** Template Name */
             template_name: string | null;
             /** Title */
@@ -12865,6 +13007,154 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_documents_v1_documents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentSummaryOut"][];
+                };
+            };
+        };
+    };
+    create_document_v1_documents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentCreateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_document_v1_documents__document_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_document_v1_documents__document_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_document_v1_documents__document_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentUpdateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
                 };
             };
             /** @description Validation Error */
@@ -17039,7 +17329,7 @@ export interface operations {
     list_recycle_bin_v1_recycle_bin_get: {
         parameters: {
             query?: {
-                kind?: "all" | "notes" | "cards";
+                kind?: "all" | "notes" | "cards" | "documents";
                 q?: string | null;
                 limit?: number;
                 offset?: number;
@@ -17113,6 +17403,72 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RecycleBinCardDefinitionIdsSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecycleBinRestoreOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    purge_documents_v1_recycle_bin_documents_purge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecycleBinDocumentIdsSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecycleBinPurgeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_documents_v1_recycle_bin_documents_restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecycleBinDocumentIdsSchema"];
             };
         };
         responses: {

@@ -39,6 +39,13 @@ Consequences of these definitions:
   every one of its cards displays and never touches repetition data.
 - Several cards from one note share content sources but have independent repetition
   data.
+
+**Document** — a standalone, user-scoped Markdown text (title and body) kept in the
+library for the ad hoc Documents panel (ADR 0259). A document is not a note and not a
+card: it has no note type, templates, deck, tags, card generation, or FSRS/review state,
+and it never enters Review, Browse, search, retrieval, or import/export formats. Its
+only lifecycle is create, edit/save, soft delete into the content Recycle Bin, restore,
+or permanent purge. Scheduling, extracts, and reading sessions remain out of scope.
 - A template decides whether a card exists (always, only while a field has text, or once
   per cloze ordinal); a note type's name never decides card generation.
 

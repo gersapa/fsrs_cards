@@ -263,8 +263,11 @@ In scope:
 
 Out of scope, permanently or until an explicit later decision:
 
-- Incremental reading, articles, extracts, and reading schedules. This is a card-only
-  product; the SuperMemo distinction that matters here is that an article is not a note.
+- Incremental reading, article scheduling, extracts, and reading schedules. This is a
+  card-only scheduling product; the SuperMemo distinction that matters here is that an
+  article is not a note. ADR 0259 permits only the standalone ad hoc Documents panel
+  (editable Markdown with no scheduling or review state); article scheduling, extracts,
+  and reading schedules remain out of scope.
 - Knowledge graphs, gap finders, autonomous study agents, AI-generated schedules, and any AI
   feature that bypasses the proposal/approval boundary or modifies the application code.
   The built-in assistant and the scoped external bridge are the only AI interfaces; both are

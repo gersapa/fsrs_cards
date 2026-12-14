@@ -14,6 +14,7 @@ from fsrs_cards_api.modules.recycle_bin.schemas import (
     RecycleBinBlockedOut,
     RecycleBinCardDefinitionIdsSchema,
     RecycleBinCountsOut,
+    RecycleBinDocumentIdsSchema,
     RecycleBinEmptyOut,
     RecycleBinEntryOut,
     RecycleBinNoteIdsSchema,
@@ -62,7 +63,7 @@ def _blocked_out(blocked: BlockedEntry) -> RecycleBinBlockedOut:
 def list_recycle_bin(
     user: UserDep,
     service: ServiceDep,
-    kind: Literal["all", "notes", "cards"] = "all",
+    kind: Literal["all", "notes", "cards", "documents"] = "all",
     q: str | None = Query(default=None, max_length=200),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
@@ -80,7 +81,8 @@ def list_recycle_bin(
         counts=RecycleBinCountsOut(
             notes=page.note_count,
             cards=page.card_count,
-            total=page.note_count + page.card_count,
+            total=page.note_count + page.card_count + page.document_count,
+            documents=page.document_count,
         ),
         limit=limit,
         offset=offset,
@@ -149,6 +151,37 @@ def purge_cards(
     )
 
 
+@router.post("/recycle-bin/documents/restore", response_model=RecycleBinRestoreOut)
+def restore_documents(
+    payload: RecycleBinDocumentIdsSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> RecycleBinRestoreOut:
+    outcome = service.restore_documents(user, payload.document_ids)
+    return RecycleBinRestoreOut(
+        restored=list(outcome.restored),
+        blocked=[_blocked_out(item) for item in outcome.blocked],
+        missing=list(outcome.missing),
+        restored_cards=outcome.restored_cards,
+    )
+
+
+@router.post("/recycle-bin/documents/purge", response_model=RecycleBinPurgeOut)
+def purge_documents(
+    payload: RecycleBinDocumentIdsSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> RecycleBinPurgeOut:
+    outcome = service.purge_documents(user, payload.document_ids)
+    return RecycleBinPurgeOut(
+        purged=list(outcome.purged),
+        blocked=[_blocked_out(item) for item in outcome.blocked],
+        missing=list(outcome.missing),
+        purged_cards=outcome.purged_cards,
+        review_logs_deleted=outcome.review_logs_deleted,
+    )
+
+
 @router.post("/recycle-bin/empty", response_model=RecycleBinEmptyOut)
 def empty_recycle_bin(
     user: UserDep,
@@ -159,4 +192,5 @@ def empty_recycle_bin(
         notes_purged=outcome.notes_purged,
         cards_purged=outcome.cards_purged,
         review_logs_deleted=outcome.review_logs_deleted,
+        documents_purged=outcome.documents_purged,
     )

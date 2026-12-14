@@ -19,7 +19,7 @@ Status legend: **Ready** (specified, can start), **Needs decision** (product or 
 choice first), **Blocked** (depends on missing lower-level capability), **Optional**
 (no functional gap; polish or removal).
 
-Next available migration is `0072`, taking `library_meta.schema_version` from 68 to 69.
+Next available migration is `0073`, taking `library_meta.schema_version` from 69 to 70.
 Each schema-bearing slice below consumes the next migration number in the order it lands.
 
 ## Summary
