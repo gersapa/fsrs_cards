@@ -2,18 +2,19 @@
 title: "Delivered Slice Log"
 summary: "Append-only delivery records for work delivered under the workstream policy."
 status: "Active"
-date: "2026-12-11"
+date: "2026-12-14"
 ---
 
 # Delivered Slice Log
 
-- **Status:** 122 delivery records; newest first.
-- **Date:** 2026-12-11
+- **Status:** 123 delivery records; newest first.
+- **Date:** 2026-12-14
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
 
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
+| 2026-12-14 | [Selection capture for Quick Note](slices/2026-12-14-selection-capture-quick-note.md) | Delivered | 0258 | — |
 | 2026-12-11 | [Review history as a movable floating window](slices/2026-12-11-review-history-floating-window.md) | Delivered | 0255 | — |
 | 2026-12-11 | [Quick Note paste formatting and full-editor handoff](slices/2026-12-11-quick-note-paste-and-editor-handoff.md) | Delivered | 0257 | — |
 | 2026-12-11 | [Global Quick Add with a Review-safe freeze](slices/2026-12-11-global-quick-add.md) | Delivered | 0256 | — |

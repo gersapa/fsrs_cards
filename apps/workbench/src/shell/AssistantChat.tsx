@@ -6,10 +6,13 @@ import {
   type CSSProperties,
   type FormEvent,
   type KeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 
 import { AssistantMarkdown } from "./AssistantMarkdown";
+import { ContextMenu } from "./ContextMenu";
+import { quickNoteSelectionFrom } from "./fastAdd/selectionCapture";
 import { NumberInput } from "./NumberInput";
 import styles from "./AssistantChat.module.css";
 import {
@@ -245,6 +248,12 @@ export function AssistantChat() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showFiles, setShowFiles] = useState(false);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
+  const [selectionMenu, setSelectionMenu] = useState<{
+    x: number;
+    y: number;
+    text: string;
+  } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const [rowMenuId, setRowMenuId] = useState<string | null>(null);
   const [rowConfirmDelete, setRowConfirmDelete] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -1191,6 +1200,36 @@ export function AssistantChat() {
     }
   }
 
+  function onMessageContextMenu(event: ReactMouseEvent<HTMLDivElement>) {
+    const selection = quickNoteSelectionFrom(
+      event.currentTarget.ownerDocument,
+      event.currentTarget,
+    );
+    if (selection === null) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    setSelectionMenu({
+      x: selection.rect.left,
+      y: selection.rect.bottom,
+      text: selection.text,
+    });
+  }
+
+  function copySelection(text: string) {
+    const clipboard =
+      rootRef.current?.ownerDocument.defaultView?.navigator.clipboard ??
+      navigator.clipboard;
+    if (!clipboard) {
+      setError("Could not copy the selection.");
+      return;
+    }
+    void clipboard
+      .writeText(text)
+      .catch(() => setError("Could not copy the selection."));
+  }
+
   function onComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
@@ -1333,6 +1372,7 @@ export function AssistantChat() {
 
   return (
     <div
+      ref={rootRef}
       className={styles.root}
       style={
         { "--assistant-font-scale": String(fontSize / 100) } as CSSProperties
@@ -1613,7 +1653,11 @@ export function AssistantChat() {
                         </ul>
                       </details>
                     ) : null}
-                    <div className={styles.markdown}>
+                    <div
+                      className={styles.markdown}
+                      data-quick-note-selection="true"
+                      onContextMenu={onMessageContextMenu}
+                    >
                       <AssistantMarkdown content={turn.content} />
                     </div>
                     <div className={styles.messageActions}>
@@ -2421,6 +2465,36 @@ export function AssistantChat() {
             </div>
           </form>
         </div>
+      ) : null}
+
+      {selectionMenu !== null ? (
+        <ContextMenu
+          x={selectionMenu.x}
+          y={selectionMenu.y}
+          label="Selection"
+          container={rootRef.current}
+          testId="assistant-selection-menu"
+          onClose={() => setSelectionMenu(null)}
+          items={[
+            {
+              label: "Make quick note",
+              title: "Start a Quick Note with the selected text",
+              testId: "assistant-make-quick-note",
+              onSelect: () =>
+                events.emit("fastAdd.openRequested", {
+                  text: selectionMenu.text,
+                  deckId: null,
+                  panelId: null,
+                }),
+            },
+            {
+              label: "Copy",
+              title: "Copy the selected text",
+              testId: "assistant-copy-selection",
+              onSelect: () => copySelection(selectionMenu.text),
+            },
+          ]}
+        />
       ) : null}
     </div>
   );

@@ -37,6 +37,13 @@ export interface WorkbenchEventMap {
   // Opens the Notes editor on a new note; the deck, when given, is preselected.
   // `draftToken` names a short-lived Quick Note compose seed.
   "note.addRequested": { deckId: string | null; draftToken?: string | null };
+  // A pane asks the shell to open Quick Add with selected study text. The
+  // panel ID is the owner of the window, so a detached pane opens in place.
+  "fastAdd.openRequested": {
+    text: string;
+    deckId: string | null;
+    panelId: string | null;
+  };
   // The Notes editor's Close action asks the shell to remove that pane and
   // return to the pane shown before it.
   "pane.closeRequested": { panelId: string };

@@ -80,6 +80,10 @@ first card; the Overview shows the set's counts, workload, and current session.
   and a table too wide for the column scrolls sideways instead of crushing its cells.
   Renaming the field removes the treatment; Cloze and Image Occlusion cards do not
   add the block.
+- Select text on a card and right-click for the **Selection** menu: **Make quick
+  note** starts Quick Note with that text in the front field, **Copy** copies just
+  the selection, and **Pronounce** appears while pronunciation is enabled. Links
+  and form controls keep their normal menu.
 - Click the card, then press **Alt+C** to copy the whole card as plain text:
   the question, then the answer. When the answer repeats the front (the stock
   Basic back does), the repeat is left out, so the front appears once. A
@@ -336,9 +340,10 @@ read-only and never changes the card.
 
 With **Settings → Study → Pronunciation** enabled, Review can speak card text with an
 installed local voice. **Ctrl/Cmd + double-click** a word to hear it. To hear a phrase,
-select the text and choose **Pronounce** from the right-click menu; the selection must stay
-inside one card side and at most 500 characters. Links, rating buttons, typed-answer
-fields, choices, and media controls keep their normal behavior. While the helper is
+select the text and choose **Pronounce** from the **Selection** right-click menu; the
+selection must stay inside one card side and at most 500 characters. Links, rating
+buttons, typed-answer fields, choices, and media controls keep their normal behavior.
+While the helper is
 enabled, Ctrl/Cmd-clicking a link is held back so the double-click can be recognized; use
 a plain click to open the link.
 

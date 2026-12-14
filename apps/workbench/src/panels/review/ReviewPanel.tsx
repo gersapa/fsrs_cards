@@ -66,6 +66,10 @@ import {
   resolveReviewHistoryOpenShortcut,
   reviewShortcutOwnsTarget,
 } from "../../shell/reviewHistory";
+import {
+  normalizeQuickNoteSelection,
+  type QuickNoteText,
+} from "../../shell/fastAdd/selectionCapture";
 
 import { deckDisplayPath } from "../../shell/deckPath";
 import { RescheduleDialog } from "../../shell/reschedule/RescheduleDialog";
@@ -630,10 +634,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [presentationEpoch, setPresentationEpoch] = useState(0);
   const [presetOptionsEpoch, setPresetOptionsEpoch] = useState(0);
   const [focusEpoch, setFocusEpoch] = useState(0);
-  const [pronounceMenu, setPronounceMenu] = useState<{
+  const [selectionMenu, setSelectionMenu] = useState<{
     x: number;
     y: number;
-    text: string;
+    selection: QuickNoteText;
   } | null>(null);
   const reviewRootRef = useRef<HTMLElement | null>(null);
   const [imageViewer, setImageViewer] = useState<
@@ -2742,9 +2746,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         return;
       }
       const context = {
-        // The Pronounce menu is portaled and may not have taken focus yet when
+        // The selection menu is portaled and may not have taken focus yet when
         // Escape arrives; keep the Review hierarchy from abandoning the card.
-        overlayOpen: pronounceMenu !== null,
+        overlayOpen: selectionMenu !== null,
         paused: pendingAdvanceRef.current !== null,
         revealed: revealedRef.current,
         peeking: peekIndexRef.current !== null,
@@ -2797,7 +2801,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     documentEpoch,
     deckOptionsOpen,
     presentationMode,
-    pronounceMenu,
+    selectionMenu,
     rescheduleCard,
     returnToOverview,
   ]);
@@ -3699,7 +3703,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       const otherOverlayOpen =
         rescheduleCard !== null ||
         deckOptionsOpen ||
-        pronounceMenu !== null ||
+        selectionMenu !== null ||
         noteTypePickerTarget !== null ||
         deckPickerOpen ||
         newDeckOpen ||
@@ -3837,7 +3841,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     pendingDeckChange,
     pendingTypeChange,
     presentationMode,
-    pronounceMenu,
+    selectionMenu,
     propertiesOpen,
     ratingKeys,
     rescheduleCard,
@@ -6455,22 +6459,23 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             pronounce.speak(word);
           }}
           onContextMenu={(event) => {
-            if (
-              !pronounce.enabled ||
-              isIgnoredPronunciationTarget(event.target)
-            ) {
+            if (isIgnoredPronunciationTarget(event.target)) {
               return;
             }
             const selection = cardSelection(event.currentTarget);
             if (selection === null) {
               return;
             }
+            const prepared = normalizeQuickNoteSelection(selection.text);
+            if (prepared.text === "") {
+              return;
+            }
             event.preventDefault();
             event.stopPropagation();
-            setPronounceMenu({
+            setSelectionMenu({
               x: selection.rect.left,
               y: selection.rect.bottom,
-              text: selection.text,
+              selection: prepared,
             });
           }}
           onClickCapture={(event) => {
@@ -6782,26 +6787,69 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         />
       ) : null}
 
-      {pronounceMenu !== null ? (
+      {selectionMenu !== null ? (
         <ContextMenu
-          x={pronounceMenu.x}
-          y={pronounceMenu.y}
-          label="Pronunciation"
+          x={selectionMenu.x}
+          y={selectionMenu.y}
+          label="Selection"
           container={reviewRootRef.current}
           layerZIndex={REVIEW_MENU_Z}
-          testId="review-pronounce-menu"
-          onClose={() => setPronounceMenu(null)}
+          testId="review-selection-menu"
+          onClose={() => setSelectionMenu(null)}
           items={[
             {
-              label: "Pronounce",
-              disabled: !pronounce.available,
-              title:
-                pronounce.status?.hint ??
-                (pronounce.available
-                  ? "Speak the selected text"
-                  : "Pronunciation is unavailable."),
-              testId: "review-pronounce",
-              onSelect: () => pronounce.speak(pronounceMenu.text),
+              label: "Make quick note",
+              title: "Start a Quick Note with the selected text",
+              testId: "review-make-quick-note",
+              onSelect: () => {
+                events.emit("fastAdd.openRequested", {
+                  text: selectionMenu.selection.text,
+                  deckId: note?.deck_id ?? null,
+                  panelId: instance.id,
+                });
+              },
+            },
+            ...(pronounce.enabled
+              ? [
+                  {
+                    label: "Pronounce",
+                    disabled: !pronounce.available,
+                    title:
+                      pronounce.status?.hint ??
+                      (pronounce.available
+                        ? "Speak the selected text"
+                        : "Pronunciation is unavailable."),
+                    testId: "review-pronounce",
+                    onSelect: () =>
+                      pronounce.speak(selectionMenu.selection.text),
+                  },
+                ]
+              : []),
+            {
+              label: "Copy",
+              title: "Copy the selected text",
+              testId: "review-copy-selection",
+              onSelect: () => {
+                const owner =
+                  reviewRootRef.current?.ownerDocument ?? document;
+                const win = owner.defaultView ?? window;
+                const text = selectionMenu.selection.text;
+                const hint = (message: string) =>
+                  events.emit("status.hint", { text: message });
+                if (copyTextToClipboard(owner, text)) {
+                  hint("Selection copied");
+                  return;
+                }
+                const clipboard = win.navigator.clipboard;
+                if (!clipboard) {
+                  hint("Could not copy the selection");
+                  return;
+                }
+                void clipboard
+                  .writeText(text)
+                  .then(() => hint("Selection copied"))
+                  .catch(() => hint("Could not copy the selection"));
+              },
             },
           ]}
         />

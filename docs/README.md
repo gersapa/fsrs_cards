@@ -67,7 +67,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 256 accepted records, numbered 0001–0257.
+- [ADR index](decisions/README.md) — 257 accepted records, numbered 0001–0258.
 
 ## Online help
 
@@ -102,6 +102,7 @@ authority.
 
 ## Slice records
 
+- [Selection capture for Quick Note](tasks/slices/2026-12-14-selection-capture-quick-note.md) — Quick Note starts with the text selected in Review or an assistant reply, from the chord or the right-click Selection menu.
 - [Review history as a movable floating window](tasks/slices/2026-12-11-review-history-floating-window.md) — Makes the shared Review history dialog a non-modal draggable window anchored 20px above the Review pane, with source-aware placement and Escape closing it before Review's card hierarchy.
 - [Quick Note paste formatting and full-editor handoff](tasks/slices/2026-12-11-quick-note-paste-and-editor-handoff.md) — Quick Note keeps basic rich-text formatting on paste and can carry the current draft into the full Notes editor.
 - [Global Quick Add with a Review-safe freeze](tasks/slices/2026-12-11-global-quick-add.md) — Ctrl/Cmd+Alt+N opens Fast Add from any surface; Review freezes its clock, saves defer refresh, and the same card, answer, selection, scroll, and focus return.

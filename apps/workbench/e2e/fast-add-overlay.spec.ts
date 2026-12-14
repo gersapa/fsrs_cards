@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
 import { endAllSessions } from "./support/sessions";
-import type { APIRequestContext, Page } from "./fixtures/test";
+import type { APIRequestContext, Locator, Page } from "./fixtures/test";
 
 interface DeckRow {
   deck_id: string;
@@ -69,6 +69,35 @@ async function addCardThroughQuickAdd(
   await expect(dialog.getByText(/Saved to/)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+}
+
+/** Select one phrase inside a rendered card side. */
+async function selectText(root: Locator, phrase: string): Promise<void> {
+  await root.evaluate((element, needle) => {
+    const walker = element.ownerDocument.createTreeWalker(
+      element,
+      NodeFilter.SHOW_TEXT,
+    );
+    for (
+      let node = walker.nextNode();
+      node !== null;
+      node = walker.nextNode()
+    ) {
+      const content = node.textContent ?? "";
+      const index = content.indexOf(needle);
+      if (index < 0) {
+        continue;
+      }
+      const range = element.ownerDocument.createRange();
+      range.setStart(node, index);
+      range.setEnd(node, index + needle.length);
+      const selection = element.ownerDocument.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      return;
+    }
+    throw new Error(`Text not found: ${needle}`);
+  }, phrase);
 }
 
 test("Quick Add over Review keeps the card, answer side, and focus", async ({
@@ -266,4 +295,132 @@ test("Ctrl+Alt+N in a detached Review pane stays in that window", async ({
 
   await expect(detached.getByText(front)).toBeVisible();
   await expect(detached).toBeFocused();
+});
+
+test("Quick Add prefills the front from the selected answer text", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `Quick Add selection ${suffix}`);
+  const front = `Quick Add selection card ${suffix}`;
+  const answer = "The membrane controls entry";
+  await createCard(request, deckId, front, answer);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(front)).toBeVisible();
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await expect(review.getByText(answer)).toBeVisible();
+
+  await selectText(
+    review.locator('[data-card-side="back"]').first(),
+    "membrane controls",
+  );
+  await page.keyboard.press("Control+Alt+N");
+
+  const dialog = page.getByRole("dialog", { name: "Add note" });
+  await expect(dialog).toBeVisible();
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  await expect(question).toHaveValue("membrane controls");
+  const notice = dialog.getByTestId("selection-notice");
+  await expect(notice).toContainText("From selection");
+
+  await notice.getByRole("button", { name: "Clear" }).click();
+  await expect(question).toHaveValue("");
+  await expect(notice).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
+test("the Review selection menu starts a Quick Note with the text", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `Quick Add menu ${suffix}`);
+  const front = `Quick Add menu card ${suffix}`;
+  const answer = "Mitochondria produce ATP";
+  await createCard(request, deckId, front, answer);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(front)).toBeVisible();
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await expect(review.getByText(answer)).toBeVisible();
+
+  await selectText(
+    review.locator('[data-card-side="back"]').first(),
+    "produce ATP",
+  );
+  await review
+    .locator('[data-card-side="back"]')
+    .first()
+    .dispatchEvent("contextmenu", { button: 2, clientX: 40, clientY: 40 });
+
+  const menu = page.getByTestId("review-selection-menu");
+  await expect(menu).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Make quick note" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Add note" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: "Front" })).toHaveValue(
+    "produce ATP",
+  );
+  await expect(dialog.getByLabel("Deck")).toHaveValue(deckId);
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
+test("a selection never overwrites an existing Quick Add draft", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `Quick Add draft ${suffix}`);
+  const front = `Quick Add draft card ${suffix}`;
+  const answer = "Draft selection source";
+  await createCard(request, deckId, front, answer);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(front)).toBeVisible();
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await expect(review.getByText(answer)).toBeVisible();
+
+  await page.getByTestId("add-note-shortcut").click();
+  const dialog = page.getByRole("dialog", { name: "Add note" });
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  await question.fill("Draft question");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  await selectText(
+    review.locator('[data-card-side="back"]').first(),
+    "selection source",
+  );
+  await page.keyboard.press("Control+Alt+N");
+  await expect(question).toHaveValue("Draft question");
+
+  const notice = dialog.getByTestId("selection-notice");
+  await expect(notice).toContainText("Selection ready");
+  await notice.getByRole("button", { name: "Insert" }).click();
+  const value = await question.inputValue();
+  expect(value).toContain("Draft question");
+  expect(value).toContain("selection source");
+  await expect(notice).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
 });

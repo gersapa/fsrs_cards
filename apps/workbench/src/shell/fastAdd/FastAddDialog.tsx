@@ -54,6 +54,7 @@ import {
   quickAddTypes,
   resolveQuickAddType,
 } from "../../noteTypes/quickAdd";
+import type { QuickNoteText } from "./selectionCapture";
 import {
   answerField,
   buildFastAddFields,
@@ -104,6 +105,10 @@ type CaptureNotice =
       previousAnswer: string;
     };
 
+type SelectionNotice =
+  | { kind: "applied"; selection: QuickNoteText }
+  | { kind: "available"; selection: QuickNoteText };
+
 export interface FastAddHandle {
   /** Return focus to the question field, for a repeated Quick Add chord. */
   focusQuestion(): void;
@@ -115,6 +120,8 @@ export interface FastAddDialogProps {
   events: WorkbenchEventEmitter;
   userId: string;
   initialDeckId: string | null;
+  /** Study text selected when the dialog opened, if any. */
+  selection: QuickNoteText | null;
   /** The body of the document that owns this open dialog (a popout or main). */
   container: Element | null;
   onClose: () => void;
@@ -130,6 +137,7 @@ export const FastAddDialog = forwardRef<FastAddHandle, FastAddDialogProps>(
       events,
       userId,
       initialDeckId,
+      selection,
       container,
       onClose,
       onOpenEditor,
@@ -158,6 +166,8 @@ export const FastAddDialog = forwardRef<FastAddHandle, FastAddDialogProps>(
   const [captureNotice, setCaptureNotice] = useState<CaptureNotice | null>(
     null,
   );
+  const [selectionNotice, setSelectionNotice] =
+    useState<SelectionNotice | null>(null);
 
   const media = useMediaContext();
   const questionRef = useRef<HTMLTextAreaElement>(null);
@@ -297,7 +307,9 @@ export const FastAddDialog = forwardRef<FastAddHandle, FastAddDialogProps>(
     }
   }, [open, loadReferenceData]);
 
-  // Focus the question and remember where focus was before opening.
+  // Focus the question and remember where focus was before opening. A study
+  // selection fills an empty question once; otherwise it waits behind a chip so
+  // it can never overwrite a draft.
   useEffect(() => {
     if (open && !openRef.current) {
       restoreFocusRef.current =
@@ -308,13 +320,25 @@ export const FastAddDialog = forwardRef<FastAddHandle, FastAddDialogProps>(
       setMediaNotice(null);
       setTypeManuallyChosen(false);
       setCaptureNotice(null);
+      setSelectionNotice(null);
+      if (selection !== null) {
+        const current = question.trim();
+        if (current === "") {
+          setQuestion(selection.text);
+          setSelectionNotice({ kind: "applied", selection });
+        } else if (current === selection.text.trim()) {
+          setSelectionNotice({ kind: "applied", selection });
+        } else {
+          setSelectionNotice({ kind: "available", selection });
+        }
+      }
       ownerWin.setTimeout(
         () => questionRef.current?.focus({ preventScroll: true }),
         0,
       );
     }
     openRef.current = open;
-  }, [open, ownerDoc, ownerWin]);
+  }, [open, ownerDoc, ownerWin, question, selection]);
 
   // Auto-grow both textareas with their text; CSS caps the height.
   useLayoutEffect(() => {
@@ -426,6 +450,49 @@ export const FastAddDialog = forwardRef<FastAddHandle, FastAddDialogProps>(
       target.focus({ preventScroll: true });
       target.setSelectionRange(result.selectionStart, result.selectionEnd);
     });
+  }
+
+  function focusQuestionAt(position: number) {
+    ownerWin.requestAnimationFrame(() => {
+      const element = questionRef.current;
+      if (!element) {
+        return;
+      }
+      element.focus({ preventScroll: true });
+      element.setSelectionRange(position, position);
+    });
+  }
+
+  function clearCapturedSelection() {
+    setQuestion("");
+    setSelectionNotice(null);
+    if (error?.field === "question") {
+      setError(null);
+    }
+    focusQuestionAt(0);
+  }
+
+  function insertCapturedSelection() {
+    if (selectionNotice?.kind !== "available") {
+      return;
+    }
+    const element = questionRef.current;
+    const focused = element !== null && ownerDoc.activeElement === element;
+    const start = focused ? element.selectionStart : question.length;
+    const end = focused ? element.selectionEnd : question.length;
+    const before = question.slice(0, start);
+    const after = question.slice(end);
+    const leading = before !== "" && !/\s$/.test(before) ? " " : "";
+    const trailing = after !== "" && !/^\s/.test(after) ? " " : "";
+    const text = `${before}${leading}${selectionNotice.selection.text}${trailing}${after}`;
+    setQuestion(text);
+    setSelectionNotice(null);
+    if (error?.field === "question") {
+      setError(null);
+    }
+    focusQuestionAt(
+      start + leading.length + selectionNotice.selection.text.length,
+    );
   }
 
   function captureTarget(
@@ -949,6 +1016,7 @@ export const FastAddDialog = forwardRef<FastAddHandle, FastAddDialogProps>(
         setRemovedSuggestions(new Set());
         setMediaNotice(null);
         setCaptureNotice(null);
+        setSelectionNotice(null);
         setTypeManuallyChosen(false);
         setSavedMessage(`Saved to ${deckLabel}`);
         if (closeAfter) {
@@ -1050,6 +1118,7 @@ export const FastAddDialog = forwardRef<FastAddHandle, FastAddDialogProps>(
     setRemovedSuggestions(new Set());
     setMediaNotice(null);
     setCaptureNotice(null);
+    setSelectionNotice(null);
     setTypeManuallyChosen(false);
     setError(null);
     onOpenEditor(seed);
@@ -1351,6 +1420,51 @@ export const FastAddDialog = forwardRef<FastAddHandle, FastAddDialogProps>(
                   }}
                 />
               </label>
+            ) : null}
+
+            {selectionNotice !== null &&
+            (selectionNotice.kind === "available" ||
+              question.trim() ===
+                selectionNotice.selection.text.trim()) ? (
+              <p
+                className={styles.selectionNotice}
+                data-testid="selection-notice"
+                role="status"
+              >
+                <span>
+                  {selectionNotice.kind === "available"
+                    ? "Selection ready"
+                    : "From selection"}
+                  {selectionNotice.selection.truncated ? " (shortened)" : ""}
+                </span>
+                {selectionNotice.kind === "available" ? (
+                  <>
+                    <button
+                      className={styles.link}
+                      type="button"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={insertCapturedSelection}
+                    >
+                      Insert
+                    </button>
+                    <button
+                      className={styles.link}
+                      type="button"
+                      onClick={() => setSelectionNotice(null)}
+                    >
+                      Dismiss
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    className={styles.link}
+                    type="button"
+                    onClick={clearCapturedSelection}
+                  >
+                    Clear
+                  </button>
+                )}
+              </p>
             ) : null}
 
             <p

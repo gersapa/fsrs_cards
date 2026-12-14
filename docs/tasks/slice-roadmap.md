@@ -8,6 +8,9 @@ date: "2026-11-28"
 # Slice Roadmap and Handoff
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
+- **2026-12-14 — Quick Note from selected study text (ADR 0258).** The Review and
+  assistant **Selection** menus add **Make quick note**; Ctrl/Cmd+Alt+N prefills an empty
+  front and never replaces a draft. [Record](slices/2026-12-14-selection-capture-quick-note.md).
 - **2026-12-11 — Quick Note paste formatting and full-editor handoff (ADR 0257).** Quick
   Note keeps basic ChatGPT/Obsidian formatting; a footer chip carries the draft into the
   full Notes editor. `$...$` math is normalized on paste only. [Record](slices/2026-12-11-quick-note-paste-and-editor-handoff.md).
@@ -63,10 +66,6 @@ date: "2026-11-28"
   library image opens the viewer at natural size, capped at 90% of the window and floored
   at 320×240; raw occlusion images are excluded.
   [Record](slices/2026-12-08-review-inline-image-zoom.md).
-- **2026-12-08 — Auto Advance reminder polish (DO-9).** Show Reminder displays a reminder
-  and waits instead of revealing or rating; a recognition card never reveals on a timer.
-  [Record](slices/2026-12-08-auto-advance-reminder.md).
-
 - **2026-12-08 — Ctrl/Cmd+L starts or resumes repetitions (ADR 0244).** A global chord
   focuses a card already on screen, resumes an active session without pausing it, and
   otherwise starts the last Overview scope: a query/tag as a Standard ad-hoc review, a

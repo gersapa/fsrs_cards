@@ -27,6 +27,11 @@ import {
 } from "./fastAdd/FastAddDialog";
 import { installFastAddShortcut } from "./fastAdd/installFastAddShortcut";
 import {
+  normalizeQuickNoteSelection,
+  quickNoteSelectionFromDocument,
+  type QuickNoteText,
+} from "./fastAdd/selectionCapture";
+import {
   primeNoteEditorCompose,
   resetNoteEditorComposeSeeds,
 } from "./noteEditorComposeSeed";
@@ -346,6 +351,8 @@ export function Workbench({
   }, [services.events]);
   const [fastAddOpen, setFastAddOpen] = useState(false);
   const [fastAddDeckId, setFastAddDeckId] = useState<string | null>(null);
+  const [fastAddSelection, setFastAddSelection] =
+    useState<QuickNoteText | null>(null);
   const [fastAddContainer, setFastAddContainer] = useState<Element | null>(
     null,
   );
@@ -713,7 +720,10 @@ export function Workbench({
   }, []);
 
   const openFastAdd = useCallback(
-    (pressedWindow?: Window) => {
+    (
+      pressedWindow?: Window,
+      context?: { selectionText?: string; deckId?: string | null },
+    ) => {
       if (fastAddOpenRef.current) {
         // A second chord returns to the open window instead of opening another.
         fastAddHandleRef.current?.focusQuestion();
@@ -724,7 +734,14 @@ export function Workbench({
       const container = doc.body;
       fastAddContainerRef.current = container;
       setFastAddContainer(container);
-      setFastAddDeckId(resolveContextDeck());
+      const captured =
+        context?.selectionText !== undefined
+          ? normalizeQuickNoteSelection(context.selectionText)
+          : quickNoteSelectionFromDocument(doc);
+      setFastAddSelection(
+        captured !== null && captured.text !== "" ? captured : null,
+      );
+      setFastAddDeckId(context?.deckId ?? resolveContextDeck());
       const reviewIds = panelsRef.current
         .filter((panel) => panel.type === "review")
         .map((panel) => panel.id);
@@ -756,6 +773,7 @@ export function Workbench({
     fastAddEvents.release();
     fastAddContainerRef.current = null;
     setFastAddContainer(null);
+    setFastAddSelection(null);
   }, [fastAddEvents, services.events]);
 
   useEffect(() => {
@@ -769,6 +787,22 @@ export function Workbench({
       open: () => openFastAdd(window),
     });
   }, [openFastAdd]);
+
+  // A pane can hand selected study text to Quick Add from its context menu.
+  useEffect(() => {
+    return services.events.on(
+      "fastAdd.openRequested",
+      ({ text, deckId, panelId }) => {
+        const view = panelId
+          ? apiRef.current?.getPanel(panelId)
+          : undefined;
+        openFastAdd(view?.api.getWindow() ?? window, {
+          selectionText: text,
+          deckId,
+        });
+      },
+    );
+  }, [openFastAdd, services.events]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -2842,6 +2876,7 @@ export function Workbench({
         events={fastAddEvents}
         userId={user?.user_id ?? "anonymous"}
         initialDeckId={fastAddDeckId}
+        selection={fastAddSelection}
         container={fastAddContainer}
         onClose={closeFastAdd}
         onOpenEditor={(seed) => {

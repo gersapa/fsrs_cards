@@ -72,14 +72,14 @@ async function selectFrontText(page: Page): Promise<void> {
   });
 }
 
-/** Open the Pronounce menu from the current selection and check its layer. */
+/** Open the selection menu from the current selection and check its layer. */
 async function expectPronounceMenuOnTop(page: Page): Promise<void> {
   await selectFrontText(page);
   await page
     .locator('[data-card-side="front"]')
     .first()
     .dispatchEvent("contextmenu", { button: 2, clientX: 40, clientY: 40 });
-  const menu = page.getByTestId("review-pronounce-menu");
+  const menu = page.getByTestId("review-selection-menu");
   await expect(menu).toBeVisible();
   // `toBeVisible` ignores occlusion: the menu can be rendered behind the
   // Focus/Theater surface. Hit-test its own center instead.
@@ -121,7 +121,7 @@ test.afterEach(async ({ request }) => {
   await endAllSessions(request);
 });
 
-test("the Pronounce menu stays above every Review presentation", async ({
+test("the selection menu stays above every Review presentation", async ({
   page,
   request,
 }) => {

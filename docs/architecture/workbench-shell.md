@@ -605,6 +605,18 @@ not a dockview panel: `Workbench` mounts `FastAddDialog` permanently and toggles
   closes only the topmost overlay, and the dialog underneath stays open. The shortcut
   installer runs in the main window and in every detached window, and the dialog portals
   into the pressed window's body.
+- **Selection capture.** `selectionCapture.ts` reads a selection only inside one Review
+  card side (`[data-card-side]`) or one assistant reply body
+  (`data-quick-note-selection`); inputs, links, buttons, media, dialogs, and menus keep
+  native behavior. `Ctrl/Cmd+Alt+N` carries that text into the front field when the
+  question is empty. An existing draft is never replaced: a **Selection ready** chip
+  offers **Insert** or **Dismiss**, and an applied selection shows **From selection** with
+  **Clear** until the field is edited. Text is normalized to clean prose and capped at
+  2,000 characters at a word boundary. Review and the assistant offer **Make quick note**
+  and **Copy** from their **Selection** right-click menus; Review keeps **Pronounce** when
+  pronunciation is enabled. `fastAdd.openRequested` carries the text, deck id, and owning
+  panel id, so a detached Review pane opens its own dialog. Nothing is written to the
+  system clipboard (ADR 0258).
 - **Freeze and refresh.** While the overlay is open, every Review pane holds its card
   clock and auto-advance through `review.overlayOpened` / `overlayClosed`. The shell wraps
   the event bus for the dialog and buffers `note.saved`, `cards.changed`, and

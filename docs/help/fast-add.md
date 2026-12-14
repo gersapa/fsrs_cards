@@ -2,7 +2,7 @@
 title: "Fast Add"
 summary: "Fast Add is the quick-note window: type the fields, pick a deck, add tags, and save with Ctrl/Cmd+Enter, with capture shortcuts and image paste/drop."
 status: "Active"
-date: "2026-11-20"
+date: "2026-12-14"
 ---
 
 # Fast Add
@@ -29,6 +29,19 @@ During Review, the card timer and auto-advance pause while Fast Add is open.
 Saving one or several cards does not move the card on screen: closing Quick Add
 returns to the same card, side, typed answer, selection, and scroll position.
 The queued card refreshes on the next grade, not underneath the window.
+
+## Starting from selected text
+
+While reading an answer or an explanation, select the text you want to keep and
+open Fast Add. The selection fills the question/front field when it is empty.
+This works with **Ctrl/Cmd+Alt+N** from Review or the assistant, and from the
+**Make quick note** item in their right-click **Selection** menu.
+
+The **From selection** chip means the front came from that text; **Clear**
+empties the field. If the front already has a draft, nothing is overwritten: a
+**Selection ready** chip offers **Insert** or **Dismiss** instead. Long
+selections are shortened at a word boundary and the chip says so. The text is
+kept in memory, not copied to the clipboard.
 
 ## Note type
 

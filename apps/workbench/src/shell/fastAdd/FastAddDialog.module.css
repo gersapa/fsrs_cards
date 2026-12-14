@@ -238,6 +238,25 @@
   color: var(--text-muted);
 }
 
+.selectionNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  margin: 0;
+  padding: 3px 9px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.selectionNotice .link {
+  margin-left: 0;
+}
+
 .captureHint code {
   padding: 0 3px;
   font-family: var(--font-mono);

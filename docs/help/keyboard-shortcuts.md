@@ -2,7 +2,7 @@
 title: "Keyboard shortcuts"
 summary: "Keys that work during review and on the Overview pane, grouped with the card, note, deck, media, and assistant actions that have no binding yet."
 status: "Active"
-date: "2026-11-24"
+date: "2026-12-14"
 ---
 
 # Keyboard shortcuts
@@ -53,6 +53,9 @@ ignores AltGr, so a layout's Ctrl+Alt character is never stolen; Ctrl+A remains 
 While it is open the card clock and auto-advance wait, saves do not move the card or reset
 the answer side, and Escape closes only Quick Add. Closing returns focus, selection, and
 scroll to where the window was opened. A second Ctrl+Alt+N focuses the question field.
+With text selected in a Review card side or an assistant reply, the chord fills an empty
+front field; the **Selection** right-click menu offers **Make quick note** with the same
+text.
 
 ## Card tools
 
