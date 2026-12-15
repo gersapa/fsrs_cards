@@ -19,6 +19,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -442,6 +443,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [theaterPreferences, setTheaterPreferences] = useState(
     getReviewTheaterPreferences,
   );
+  // The floating Review header sits over the card instead of above it. Its
+  // chip opens the full controls on hover, focus, or click; the controls only
+  // exist in the DOM while expanded so keyboard order skips them otherwise.
+  const [headerExpanded, setHeaderExpanded] = useState(false);
+  const headerControlsId = useId();
   const [gradingStyle, setGradingStyle] =
     useState<GradingButtonStyle>(getGradingButtonStyle);
   const previousPresentationModeRef = useRef(presentationMode);
@@ -6326,6 +6332,25 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     </div>
   );
 
+  const headerCountSegments =
+    mode === "stream" && stream ? streamCountSegments(stream.counts) : null;
+  const headerCountsLine = headerCountSegments ? (
+    <p className={styles.muted}>
+      {headerCountSegments.map((segment, index) => (
+        <span key={segment.tone}>
+          {index > 0 ? (
+            <span className={styles.countSeparator}> · </span>
+          ) : null}
+          <span className={STREAM_COUNT_CLASSES[segment.tone]}>
+            {segment.value} {segment.label}
+          </span>
+        </span>
+      ))}
+    </p>
+  ) : (
+    <p className={styles.muted}>{headerCounts}</p>
+  );
+
   return (
     <ReviewPresentationSurface
       mode={surfacePresentation}
@@ -6335,61 +6360,118 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       deckId={note?.deck_id}
       onExit={() => setPresentationMode("normal")}
     >
-      <header className={styles.header}>
-        <div className={styles.headerTop}>
-          <h1>Review</h1>
-          <div className={styles.actions}>
-            {guest ? (
-              guestBanner
-            ) : mode === "session" ? (
-              <>
-                <button className={styles.ghost} type="button" onClick={() => void lifecycle("pause")} disabled={busy || peeking}>
-                  Pause
-                </button>
-                <button className={styles.ghost} type="button" onClick={() => void lifecycle("end")} disabled={busy || peeking}>
-                  End session
-                </button>
-                <button className={styles.ghost} type="button" onClick={skip} disabled={busy || peeking}>
-                  Skip
-                </button>
-              </>
-            ) : adHoc ? (
-              adHocControls
-            ) : (
-              scopeControls
-            )}
-            {peeking ? null : statsButton}
-            {presentationButtons}
-            <HelpButton
-              topic="review"
-              subject="Review"
-              hint="Show answer, rate with 1–4, use O/T for Focus and Theater, F for flags, S for stats, P/M for the card tools, and open the card actions menu."
-            />
-          </div>
-        </div>
-        <div className={styles.headerMeta}>
-          {mode === "stream" && stream ? (
-            <p className={styles.muted}>
-              {streamCountSegments(stream.counts).map((segment, index) => (
-                <span key={segment.tone}>
-                  {index > 0 ? (
-                    <span className={styles.countSeparator}> · </span>
-                  ) : null}
-                  <span className={STREAM_COUNT_CLASSES[segment.tone]}>
+      <header
+        className={`${styles.headerOverlay} ${headerExpanded ? styles.headerOverlayOpen : ""}`}
+        onPointerEnter={(event) => {
+          if (event.pointerType !== "touch") {
+            setHeaderExpanded(true);
+          }
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType === "touch") {
+            return;
+          }
+          const doc = event.currentTarget.ownerDocument;
+          if (!event.currentTarget.contains(doc.activeElement)) {
+            setHeaderExpanded(false);
+          }
+        }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            setHeaderExpanded(false);
+          }
+        }}
+      >
+        <button
+          type="button"
+          className={styles.overlayChip}
+          aria-expanded={headerExpanded}
+          aria-controls={headerControlsId}
+          onPointerEnter={(event) => {
+            if (event.pointerType !== "touch") {
+              setHeaderExpanded(true);
+            }
+          }}
+          aria-label={
+            headerCounts
+              ? `${headerCounts}. ${headerExpanded ? "Hide" : "Show"} review controls`
+              : `${headerExpanded ? "Hide" : "Show"} review controls`
+          }
+          title={headerCounts || "Review controls"}
+          onClick={() => setHeaderExpanded((open) => !open)}
+        >
+          <span className={styles.overlayChipCounts} aria-hidden="true">
+            {headerCountSegments
+              ? headerCountSegments.map((segment) => (
+                  <span
+                    key={segment.tone}
+                    className={STREAM_COUNT_CLASSES[segment.tone]}
+                  >
                     {segment.value} {segment.label}
                   </span>
-                </span>
-              ))}
-            </p>
-          ) : (
-            <p className={styles.muted}>{headerCounts}</p>
-          )}
-          {cramPractice ? (
-            <p className={styles.muted} data-testid="review-cram-practice">
-              Practice only — schedule unchanged.
-            </p>
-          ) : null}
-        </div>
+                ))
+              : headerCounts || "Review"}
+          </span>
+          <span className={styles.overlayChevron} aria-hidden="true">
+            ▾
+          </span>
+        </button>
+        {headerExpanded ? (
+          <div
+            className={styles.overlayBar}
+            id={headerControlsId}
+            role="region"
+            aria-label="Review controls"
+          >
+            <h1>Review</h1>
+            <span className={styles.overlayRule} aria-hidden="true" />
+            <div className={styles.headerMeta}>
+              {headerCountsLine}
+              {cramPractice ? (
+                <p className={styles.muted} data-testid="review-cram-practice">
+                  Practice only — schedule unchanged.
+                </p>
+              ) : null}
+            </div>
+            <div
+              className={styles.actions}
+              onClick={(event) => {
+                // A pointer click collapses the overlay so it stops covering
+                // the card; keyboard activation leaves it open for focus.
+                if (event.detail > 0) {
+                  setHeaderExpanded(false);
+                }
+              }}
+            >
+              {guest ? (
+                guestBanner
+              ) : mode === "session" ? (
+                <>
+                  <button className={styles.ghost} type="button" onClick={() => void lifecycle("pause")} disabled={busy || peeking}>
+                    Pause
+                  </button>
+                  <button className={styles.ghost} type="button" onClick={() => void lifecycle("end")} disabled={busy || peeking}>
+                    End session
+                  </button>
+                  <button className={styles.ghost} type="button" onClick={skip} disabled={busy || peeking}>
+                    Skip
+                  </button>
+                </>
+              ) : adHoc ? (
+                adHocControls
+              ) : (
+                scopeControls
+              )}
+              {peeking ? null : statsButton}
+              {presentationButtons}
+              <HelpButton
+                topic="review"
+                subject="Review"
+                hint="Show answer, rate with 1–4, use O/T for Focus and Theater, F for flags, S for stats, P/M for the card tools, and open the card actions menu."
+              />
+            </div>
+          </div>
+        ) : null}
       </header>
 
       {error ? (
