@@ -243,6 +243,12 @@ is held locally so repeat passes do not depend on server state.
   (new, review, or interday learning) until the next study day. The burial uses the
   manual-burial path with `reason = auto` and the review log as `source_log_id`, so undo
   removes exactly the burials that review created and leaves manual burials alone.
+- **Same-day skip:** a skip row defers a card until `count` further reviews are graded
+  today (1–1000) without grading it or touching its due or FSRS state. The sessionless
+  stream omits cards whose current-day skip threshold is not yet reached; a session keeps
+  the item `planned` and leaves it out of `next_item` until today's review-log count
+  reaches the threshold. The row expires at the next study day, so an unvisited card keeps
+  its original due date.
 - **Reconciliation on open and resume:** every planned item is checked against current
   state whenever an active set's state is read and when a paused set is resumed (browsing
   history does not mutate a paused set). Missing/soft-deleted, suspended, or buried cards

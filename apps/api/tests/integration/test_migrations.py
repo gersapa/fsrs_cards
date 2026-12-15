@@ -51,6 +51,7 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "card_suspensions",
             "card_flags",
             "card_burials",
+            "card_skips",
             "note_search_fields",
             "browser_cards",
             "retention_options",
@@ -70,7 +71,7 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "statistics_review_buckets",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (71, "0.1.0")
+        assert row == (72, "0.1.0")
         deck_columns = {
             column[1]
             for column in connection.execute("pragma table_info(decks)")
@@ -350,7 +351,7 @@ def test_importance_migration_maps_legacy_values(tmp_path: Path) -> None:
     with sqlite3.connect(path) as connection:
         assert connection.execute(
             "select schema_version from library_meta"
-        ).fetchone()[0] == 71
+        ).fetchone()[0] == 72
         weights = dict(
             connection.execute(
                 "select deck_id, branch_importance_tenths from decks"
@@ -526,7 +527,7 @@ def test_remove_deck_default_importance_repairs_browser_sources(
     with sqlite3.connect(path) as connection:
         assert connection.execute(
             "select schema_version from library_meta"
-        ).fetchone()[0] == 71
+        ).fetchone()[0] == 72
         assert "default_importance_tier" not in {
             row[1] for row in connection.execute("pragma table_info(decks)")
         }

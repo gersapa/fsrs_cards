@@ -2745,7 +2745,7 @@ export function Workbench({
     >
       <header className={styles.header}>
         <div className={styles.headerLeft}>
-          <span className={styles.brand}>FSRS Cards</span>
+          <span className={styles.brand}>Kuremo</span>
           <span className={styles.subtitle}>{libraryLabel}</span>
         </div>
         <div className={styles.headerCenter}>

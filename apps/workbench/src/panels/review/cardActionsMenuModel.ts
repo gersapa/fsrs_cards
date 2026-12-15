@@ -46,19 +46,21 @@ export function edgeCardActionsTab(edge: "first" | "last"): CardActionsTab {
  * Single-letter access keys for the Card tab's main view. They only resolve
  * while the menu is open, so a bare letter never reaches the card surface.
  */
-export type CardActionMnemonic = "undo" | "bury" | "reschedule";
+export type CardActionMnemonic = "undo" | "bury" | "skip" | "reschedule";
 
 export const CARD_ACTION_MNEMONICS: Readonly<
   Record<CardActionMnemonic, string>
 > = {
   undo: "u",
   bury: "b",
+  skip: "s",
   reschedule: "r",
 };
 
 const CARD_ACTION_MNEMONIC_ORDER: readonly CardActionMnemonic[] = [
   "undo",
   "bury",
+  "skip",
   "reschedule",
 ];
 
@@ -79,16 +81,19 @@ export type CardActionMnemonicAvailability = Readonly<
 >;
 
 /**
- * Which keys the open menu currently offers. Undo needs a grade to remove and
- * reschedule is disabled for new cards; bury is always available.
+ * Which keys the open menu currently offers. Undo needs a grade to remove,
+ * reschedule is disabled for new cards, and skip can be unavailable in modes
+ * that hold a fixed local queue (Cram); bury is always available.
  */
 export function cardActionMnemonicAvailability(
   undoLabel: string | null,
   cardState: number,
+  skipAvailable = true,
 ): CardActionMnemonicAvailability {
   return {
     undo: undoLabel !== null,
     bury: true,
+    skip: skipAvailable,
     reschedule: cardState !== 0,
   };
 }

@@ -1065,6 +1065,39 @@ Index(
     card_burials.c.source_log_id,
 )
 
+card_skips = Table(
+    "card_skips",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        primary_key=True,
+    ),
+    Column("card_id", Uuid(as_uuid=True), primary_key=True),
+    Column("study_day", String(10), nullable=False),
+    # The card is hidden while the user's review-log count for ``study_day`` is
+    # below this threshold. The row expires when the study day changes.
+    Column("after_grade_count", Integer, nullable=False),
+    Column("created_at", UtcDateTime(), nullable=False),
+    ForeignKeyConstraint(
+        ["user_id", "card_id"],
+        ["cards.user_id", "cards.card_id"],
+        name="fk_card_skips_user_id_card_id_cards",
+        ondelete="CASCADE",
+    ),
+    CheckConstraint(
+        "after_grade_count >= 1",
+        name="ck_card_skips_after_grade_count",
+    ),
+)
+
+Index(
+    "ix_card_skips_user_id_study_day",
+    card_skips.c.user_id,
+    card_skips.c.study_day,
+)
+
 retention_options = Table(
     "retention_options",
     metadata,

@@ -22,6 +22,7 @@ from fsrs_cards_api.infrastructure.content.models import (
     card_flags,
     card_importance,
     card_schedule_changes,
+    card_skips,
     card_suspensions,
     card_templates,
     group_members,
@@ -863,6 +864,7 @@ class SqlRecycleBinRepository:
             card_suspensions,
             card_flags,
             card_burials,
+            card_skips,
         ):
             self._delete_by_ids(
                 table, table.c.card_id, card_ids, user_id=user_id

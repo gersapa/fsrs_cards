@@ -711,6 +711,37 @@ class CardBurialRepository(Protocol):
     def unbury(self, user_id: UserId, card_id: UUID) -> None: ...
 
 
+class CardSkipRepository(Protocol):
+    def grade_count_on_day(self, user_id: UserId, day: StudyDay) -> int:
+        """Reviews graded by the user on one study day."""
+        ...
+
+    def skipped_ids(
+        self,
+        user_id: UserId,
+        card_ids: Collection[UUID],
+        *,
+        on_day: str,
+        grades_today: int,
+    ) -> set[UUID]:
+        """Cards deferred on ``on_day`` whose threshold is not reached yet."""
+        ...
+
+    def skip(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        study_day: str,
+        after_grade_count: int,
+        created_at: datetime,
+    ) -> None:
+        """Create or replace the card's same-day skip row."""
+        ...
+
+    def clear(self, user_id: UserId, card_id: UUID) -> None: ...
+
+
 class BrowserRepository(Protocol):
     def list_for_user(self, user_id: UserId) -> Sequence[BrowserRecord]:
         """Every actionable card of the user's library, with note and card data."""
@@ -915,6 +946,7 @@ class ContentUnitOfWork(Protocol):
     suspensions: CardSuspensionRepository
     flags: CardFlagRepository
     burials: CardBurialRepository
+    skips: CardSkipRepository
     retention_options: RetentionOptionRepository
     rating_keys: ReviewRatingKeyRepository
     suggestion_settings: SuggestionSettingsRepository

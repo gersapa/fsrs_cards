@@ -89,6 +89,10 @@ export interface CardActionsMenuProps {
   undoLabel: string | null;
   onUndo: () => void;
   onBuryCard: () => void;
+  onSkipCard: () => void;
+  /** Cram holds a local queue that cannot be reordered by the server. */
+  skipDisabled?: boolean;
+  skipDisabledReason?: string;
   onResetCard: () => void;
   onDeleteCard: () => void;
   onOpenReschedule: () => void;
@@ -322,7 +326,11 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
         altGraph: event.nativeEvent.getModifierState?.("AltGraph") ?? false,
         defaultPrevented: event.defaultPrevented,
       },
-      cardActionMnemonicAvailability(props.undoLabel, props.cardState),
+      cardActionMnemonicAvailability(
+        props.undoLabel,
+        props.cardState,
+        !props.skipDisabled,
+      ),
     );
     if (mnemonic === null) {
       return;
@@ -333,6 +341,8 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
       run(props.onUndo);
     } else if (mnemonic === "bury") {
       run(props.onBuryCard);
+    } else if (mnemonic === "skip") {
+      run(props.onSkipCard);
     } else {
       run(props.onOpenReschedule);
     }
@@ -446,6 +456,24 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                       props.buried ? "Bury until tomorrow (buried)" : "Bury card"
                     }
                     mnemonic="bury"
+                  />
+                </button>
+                <button
+                  className={styles.item}
+                  type="button"
+                  disabled={props.skipDisabled}
+                  aria-keyshortcuts={props.skipDisabled ? undefined : "S"}
+                  title={
+                    props.skipDisabled
+                      ? (props.skipDisabledReason ??
+                        "Skip is not available in Cram.")
+                      : "Move this card back in today's queue"
+                  }
+                  onClick={() => run(props.onSkipCard)}
+                >
+                  <MnemonicLabel
+                    label="Skip…"
+                    mnemonic={props.skipDisabled ? null : "skip"}
                   />
                 </button>
                 <button

@@ -73,6 +73,7 @@ describe("card actions rows", () => {
 const ALL_AVAILABLE: CardActionMnemonicAvailability = {
   undo: true,
   bury: true,
+  skip: true,
   reschedule: true,
 };
 
@@ -90,8 +91,13 @@ function keyEvent(
 }
 
 describe("card action access keys", () => {
-  it("maps U, B, and R regardless of letter case", () => {
-    expect(CARD_ACTION_MNEMONICS).toEqual({ undo: "u", bury: "b", reschedule: "r" });
+  it("maps U, B, S, and R regardless of letter case", () => {
+    expect(CARD_ACTION_MNEMONICS).toEqual({
+      undo: "u",
+      bury: "b",
+      skip: "s",
+      reschedule: "r",
+    });
     for (const key of ["u", "U"]) {
       expect(resolveCardActionMnemonic(keyEvent({ key }), ALL_AVAILABLE)).toBe(
         "undo",
@@ -100,6 +106,11 @@ describe("card action access keys", () => {
     for (const key of ["b", "B"]) {
       expect(resolveCardActionMnemonic(keyEvent({ key }), ALL_AVAILABLE)).toBe(
         "bury",
+      );
+    }
+    for (const key of ["s", "S"]) {
+      expect(resolveCardActionMnemonic(keyEvent({ key }), ALL_AVAILABLE)).toBe(
+        "skip",
       );
     }
     for (const key of ["r", "R"]) {
@@ -138,11 +149,13 @@ describe("card action access keys", () => {
     const noUndo: CardActionMnemonicAvailability = {
       undo: false,
       bury: true,
+      skip: true,
       reschedule: true,
     };
     const newCard: CardActionMnemonicAvailability = {
       undo: true,
       bury: true,
+      skip: true,
       reschedule: false,
     };
     expect(
@@ -157,7 +170,7 @@ describe("card action access keys", () => {
   });
 
   it("leaves letters without an action alone", () => {
-    for (const key of ["d", "s", "m", "f", "p", "x", "Enter", "ArrowDown"]) {
+    for (const key of ["d", "m", "f", "p", "x", "Enter", "ArrowDown"]) {
       expect(
         resolveCardActionMnemonic(keyEvent({ key }), ALL_AVAILABLE),
       ).toBeNull();
@@ -167,7 +180,18 @@ describe("card action access keys", () => {
   it("derives availability from the grade and card state", () => {
     expect(cardActionMnemonicAvailability("Good", 3)).toEqual(ALL_AVAILABLE);
     const newCard = cardActionMnemonicAvailability(null, 0);
-    expect(newCard).toEqual({ undo: false, bury: true, reschedule: false });
+    expect(newCard).toEqual({
+      undo: false,
+      bury: true,
+      skip: true,
+      reschedule: false,
+    });
+    expect(cardActionMnemonicAvailability("Good", 3, false)).toEqual({
+      undo: true,
+      bury: true,
+      skip: false,
+      reschedule: true,
+    });
   });
 
   it("splits a label around its access key", () => {
@@ -182,6 +206,11 @@ describe("card action access keys", () => {
       after: "ury until tomorrow (buried)",
     });
     expect(splitMnemonicLabel("Reschedule…", "r")?.match).toBe("R");
+    expect(splitMnemonicLabel("Skip…", "s")).toEqual({
+      before: "",
+      match: "S",
+      after: "kip…",
+    });
     expect(splitMnemonicLabel("Undo grade", "z")).toBeNull();
     expect(splitMnemonicLabel("Undo grade", "")).toBeNull();
   });

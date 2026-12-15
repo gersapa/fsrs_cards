@@ -84,7 +84,7 @@ optional password hash. Nothing is shared between profiles at the data level.
   refused by `library_meta.library_id`, and a backup whose library identity cannot be
   proven is not accepted. Copying a profile folder duplicates its library identity and is
   unsupported.
-- **Schema:** profiles add no tables and no migration; the main schema is **71** and the
+- **Schema:** profiles add no tables and no migration; the main schema is **72** and the
   media companion schema is **7**.
 
 ## Companion media store
@@ -525,6 +525,7 @@ Migration `0012_card_actions` adds two app-owned tables. Neither modifies the `f
 |---|---|---|
 | `card_flags` | `user_id`, `card_id`, `flag`, `updated_at` | Primary key `(user_id, card_id)`; `flag` is 1–7; clearing deletes the row. Cascades with the card. |
 | `card_burials` | `user_id`, `card_id`, `buried_at`, `until_day`, `reason`, `source_log_id` | Primary key `(user_id, card_id)`; `until_day` is an ISO study day (`String(10)`). The card is hidden while `until_day` is later than the user's current study day. `reason` is `manual` or `auto`; automatic rows carry the causing review in `source_log_id`, and deleting that review cascades away exactly its automatic burials. Manual burials have no source and are never replaced by an automatic one. Cascades with the card. Migration `0068_burying_options_and_provenance`. |
+| `card_skips` | `user_id`, `card_id`, `study_day`, `after_grade_count`, `created_at` | Primary key `(user_id, card_id)`; `study_day` is an ISO study day (`String(10)`). The card is deferred from today's queues while `study_day` matches the current study day and the user's review-log count for that day is below `after_grade_count`; the row expires at day rollover and never changes card state or due. Cascades with the card. Migration `0075_card_skips`. |
 
 Reset and set-due-date write the FSRS card through the card repository with its version as
 the compare-and-set guard; review logs are never rewritten. The note editor's Retention
@@ -949,10 +950,11 @@ user-scoped `document_tags` table, bumping to **70** (ADR 0260); the downgrade d
 tags table and columns and restores **69**. `0074_document_folders` adds the user-scoped
 `document_folders` tree and nullable `documents.folder_id` (FK `SET NULL`), bumping to
 **71** (ADR 0261); the downgrade drops the column and table and restores **70**.
+`0075_card_skips` adds the user-scoped `card_skips` table, bumping to **72** (ADR 0262); its downgrade drops it and restores **71**.
 Each downgrade reverses its changes and restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 71);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 72);
 that constant must be bumped with each schema version. The desktop fast path additionally
 compares `alembic_version.version_num` with `EXPECTED_ALEMBIC_REVISION`, so that constant
 must be bumped with **every** revision, including data-only ones that do not change the

@@ -119,6 +119,7 @@ from .models import (
     card_flags,
     card_importance,
     card_schedule_changes,
+    card_skips,
     card_suspensions,
     card_templates,
     deck_daily_limits_today,
@@ -3326,6 +3327,73 @@ class SqlCardBurialRepository:
             )
         )
         mark_card_dirty(self._session, user_id, card_id)
+
+
+class SqlCardSkipRepository:
+    """Same-day order deferrals backed by today's review-log count."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def grade_count_on_day(self, user_id: UserId, day: StudyDay) -> int:
+        return int(
+            self._session.execute(
+                select(func.count())
+                .select_from(review_logs)
+                .where(
+                    review_logs.c.user_id == user_id,
+                    review_logs.c.study_day == day.value,
+                )
+            ).scalar_one()
+        )
+
+    def skipped_ids(
+        self,
+        user_id: UserId,
+        card_ids: Collection[UUID],
+        *,
+        on_day: str,
+        grades_today: int,
+    ) -> set[UUID]:
+        if not card_ids:
+            return set()
+        rows = self._session.execute(
+            select(card_skips.c.card_id).where(
+                card_skips.c.user_id == user_id,
+                card_skips.c.card_id.in_(list(card_ids)),
+                card_skips.c.study_day == on_day,
+                card_skips.c.after_grade_count > grades_today,
+            )
+        ).scalars()
+        return {row for row in rows}
+
+    def skip(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        study_day: str,
+        after_grade_count: int,
+        created_at: datetime,
+    ) -> None:
+        self.clear(user_id, card_id)
+        self._session.execute(
+            insert(card_skips).values(
+                user_id=user_id,
+                card_id=card_id,
+                study_day=study_day,
+                after_grade_count=after_grade_count,
+                created_at=created_at,
+            )
+        )
+
+    def clear(self, user_id: UserId, card_id: UUID) -> None:
+        self._session.execute(
+            delete(card_skips).where(
+                card_skips.c.user_id == user_id,
+                card_skips.c.card_id == card_id,
+            )
+        )
 
 
 class SqlScheduleChangeRepository:

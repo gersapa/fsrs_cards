@@ -687,6 +687,10 @@ class CardRescheduleSchema(BaseModel):
     date: str | None = None
 
 
+class SkipCardSchema(BaseModel):
+    count: int = Field(ge=1, le=1000)
+
+
 class CardRescheduleOut(BaseModel):
     due: datetime
     outcome: Literal["postponed", "advanced", "unchanged"]

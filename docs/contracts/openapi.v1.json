@@ -17630,6 +17630,21 @@
         "title": "SimulationRetentionRequest",
         "type": "object"
       },
+      "SkipCardSchema": {
+        "properties": {
+          "count": {
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "SkipCardSchema",
+        "type": "object"
+      },
       "SplitSetOut": {
         "properties": {
           "archive_name": {
@@ -22122,6 +22137,57 @@
           }
         ],
         "summary": "Set Card Retention",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/cards/{card_id}/skip": {
+      "post": {
+        "operationId": "skip_card_v1_cards__card_id__skip_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkipCardSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Skip Card",
         "tags": [
           "content"
         ]

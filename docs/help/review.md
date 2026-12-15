@@ -374,7 +374,7 @@ The **⋯** button beside the card opens **Card actions** with four tabs:
 
 | Tab | Actions |
 |---|---|
-| Card | Undo grade, bury card, reset card to new (review history kept), reschedule, suspend, review history, assistant actions, delete card |
+| Card | Undo grade, bury card, skip, reset card to new (review history kept), reschedule, suspend, review history, assistant actions, delete card |
 | Note | Edit note, mark or unmark, bury note, suspend note, create a copy, delete note |
 | Deck | Open this card's deck options |
 | Media | Audio actions are placeholders until audio playback is available |
@@ -391,11 +391,17 @@ strip has focus. **Home** returns to the tab strip and **End** goes to the last 
 **Space** or **Enter** runs the focused entry, and **Escape** closes the menu.
 closing **Deck options** opened from this menu returns to it on the **Deck** tab.
 
-On the **Card** tab, **U**, **B**, and **R** run **Undo grade**, **Bury card**, and
-**Reschedule** without arrowing to the row. The letter is underlined only while
-the action is available, so a new card offers only **B**, and **Delete card**
-has no key. These letters do nothing while the menu is closed; they are the
-open menu's access keys, not global shortcuts.
+On the **Card** tab, **U**, **B**, **S**, and **R** run **Undo grade**, **Bury card**,
+**Skip…**, and **Reschedule** without arrowing to the row. The letter is underlined
+only while the action is available, so a new card offers **B** and **S** but not
+**R**, and **Delete card** has no key. These letters do nothing while the menu is
+closed; they are the open menu's access keys, not global shortcuts.
+
+**Skip…** asks for a number of other cards to grade first (1–1000, default 10).
+The card is not graded and its due date and scheduling do not change; it simply
+returns to today's queue after that many other reviews are graded today. If you
+do not grade that many today, the card keeps its due date for later. Skip is
+disabled in Cram and while comparing a past card.
 
 **Alt+B** buries the current card without opening the menu; it does the same as
 **Bury card** and advances the queue. It works on the question side, the answer

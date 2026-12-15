@@ -80,6 +80,7 @@ CARD_SECTIONS = (
     "card_flags",
     "card_suspensions",
     "card_burials",
+    "card_skips",
     "card_schedule_changes",
     "card_presentations",
 )

@@ -31,6 +31,7 @@ from fsrs_cards_api.infrastructure.content.models import (
     card_flags,
     card_importance,
     card_schedule_changes,
+    card_skips,
     card_suspensions,
     notes,
 )
@@ -364,6 +365,7 @@ def _side_rows(
         (card_suspensions, "suspension"),
         (card_flags, "flag"),
         (card_burials, "burial"),
+        (card_skips, "skip"),
         (card_importance, "importance"),
         (card_schedule_changes, "schedule_change"),
     )

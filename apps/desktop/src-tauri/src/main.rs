@@ -7,6 +7,52 @@ mod window_state;
 
 use tauri::Manager;
 
+/// Let the workbench handle Alt+letter combos such as Alt+H (Review history)
+/// itself. Without this WebView2/Chromium swallows browser accelerator keys
+/// before the page receives the `keydown` event.
+#[cfg(target_os = "windows")]
+fn disable_webview_browser_accelerators(window: &tauri::WebviewWindow) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+    use windows_core::Interface;
+
+    let result = window.with_webview(|webview| unsafe {
+        let core = match webview.controller().CoreWebView2() {
+            Ok(core) => core,
+            Err(error) => {
+                eprintln!("could not access the WebView2 controller: {error}");
+                return;
+            }
+        };
+        let settings = match core.Settings() {
+            Ok(settings) => settings,
+            Err(error) => {
+                eprintln!("could not read WebView2 settings: {error}");
+                return;
+            }
+        };
+        let settings3 = match settings.cast::<ICoreWebView2Settings3>() {
+            Ok(settings3) => settings3,
+            Err(error) => {
+                eprintln!("WebView2 settings3 are unavailable: {error}");
+                return;
+            }
+        };
+        if let Err(error) = settings3.SetAreBrowserAcceleratorKeysEnabled(false) {
+            eprintln!("could not disable WebView2 browser accelerators: {error}");
+            return;
+        }
+        // WebView2 applies this setting on the next navigation. The window's
+        // initial navigation has already started by the time setup runs, so
+        // reload once now or Alt+letter stays swallowed for this document.
+        if let Err(error) = core.Reload() {
+            eprintln!("could not reload WebView2 after disabling browser accelerators: {error}");
+        }
+    });
+    if let Err(error) = result {
+        eprintln!("could not disable WebView2 browser accelerators: {error}");
+    }
+}
+
 #[tauri::command]
 fn backend_info(state: tauri::State<'_, backend::BackendState>) -> backend::BackendInfo {
     state.snapshot()
@@ -288,6 +334,8 @@ fn main() {
         ])
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
+                #[cfg(target_os = "windows")]
+                disable_webview_browser_accelerators(&window);
                 window_state::restore_for_active_profile(app.handle());
                 let _ = window.show();
                 let _ = window.set_focus();

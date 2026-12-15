@@ -81,6 +81,7 @@ SECTION_NAMES: tuple[str, ...] = (
     "card_flags",
     "card_suspensions",
     "card_burials",
+    "card_skips",
     "card_schedule_changes",
     "groups",
     "weight_profiles",

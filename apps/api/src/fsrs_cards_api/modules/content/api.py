@@ -121,6 +121,7 @@ from fsrs_cards_api.modules.content.schemas import (
     PresetUpdateSchema,
     SettingsOut,
     SettingsUpdateSchema,
+    SkipCardSchema,
     SuggestionSettingsOut,
     TagOut,
     WeightProfileCreateSchema,
@@ -1572,6 +1573,17 @@ def bury_card(card_id: UUID, user: UserDep, service: ServiceDep) -> Response:
 @router.delete("/cards/{card_id}/bury", status_code=status.HTTP_204_NO_CONTENT)
 def unbury_card(card_id: UUID, user: UserDep, service: ServiceDep) -> Response:
     service.unbury_card(user, card_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/cards/{card_id}/skip", status_code=status.HTTP_204_NO_CONTENT)
+def skip_card(
+    card_id: UUID,
+    payload: SkipCardSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> Response:
+    service.skip_card(user, card_id, payload.count)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

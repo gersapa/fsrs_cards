@@ -32,6 +32,7 @@ from fsrs_cards_api.modules.content.ports import (
     CardBurialRepository,
     CardDefinitionRepository,
     CardFlagRepository,
+    CardSkipRepository,
     CardSuspensionRepository,
     DeckRepository,
     GroupRepository,
@@ -56,6 +57,7 @@ from .repositories import (
     SqlCardBurialRepository,
     SqlCardDefinitionRepository,
     SqlCardFlagRepository,
+    SqlCardSkipRepository,
     SqlCardSuspensionRepository,
     SqlDeckRepository,
     SqlGroupRepository,
@@ -105,6 +107,7 @@ class SqlContentUnitOfWork:
         )
         self.flags: CardFlagRepository = SqlCardFlagRepository(self._session)
         self.burials: CardBurialRepository = SqlCardBurialRepository(self._session)
+        self.skips: CardSkipRepository = SqlCardSkipRepository(self._session)
         self.browser: BrowserRepository = SqlBrowserRepository(self._session)
         self.schedule_changes: ScheduleChangeRepository = (
             SqlScheduleChangeRepository(self._session)

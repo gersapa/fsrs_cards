@@ -964,6 +964,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cards/{card_id}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Skip Card */
+        post: operations["skip_card_v1_cards__card_id__skip_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cards/{card_id}/suspend": {
         parameters: {
             query?: never;
@@ -10418,6 +10435,11 @@ export interface components {
              */
             seed: number;
         };
+        /** SkipCardSchema */
+        SkipCardSchema: {
+            /** Count */
+            count: number;
+        };
         /** SplitSetOut */
         SplitSetOut: {
             /** Archive Name */
@@ -12776,6 +12798,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CardRetentionOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    skip_card_v1_cards__card_id__skip_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkipCardSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

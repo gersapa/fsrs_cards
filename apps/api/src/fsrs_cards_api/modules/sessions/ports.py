@@ -207,6 +207,7 @@ class SessionUnitOfWork(Protocol):
     decks: DeckRepository
     card_definitions: CardDefinitionRepository
     card_suspensions: Any
+    skips: Any
 
     def __enter__(self) -> Self: ...
 

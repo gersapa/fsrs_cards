@@ -132,6 +132,7 @@ import { FlagGlyph } from "../../shell/FlagGlyph";
 import { flagLabel, rememberLastFlag } from "../../shell/flags";
 import { answerAutoAdvance, questionAutoAdvance } from "./autoAdvance";
 import { CardActionsMenu } from "./CardActionsMenu";
+import { SkipCardDialog } from "./SkipCardDialog";
 import type { CardActionsTab } from "./cardActionsMenuModel";
 import {
   cardSelection,
@@ -540,6 +541,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [rescheduleCard, setRescheduleCard] = useState<RescheduleCard | null>(
     null,
   );
+  const [skipDialogCardId, setSkipDialogCardId] = useState<string | null>(null);
   const [cardRetention, setCardRetention] = useState<CardRetentionOut | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [propertiesOpen, setPropertiesOpen] = useState(false);
@@ -2697,6 +2699,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         event.defaultPrevented ||
         deckOptionsOpen ||
         rescheduleCard ||
+        skipDialogCardId !== null ||
         propertiesOverlayOpenRef.current
       ) {
         return;
@@ -2810,6 +2813,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     presentationMode,
     selectionMenu,
     rescheduleCard,
+    skipDialogCardId,
     returnToOverview,
   ]);
 
@@ -3197,6 +3201,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       !active ||
       deckOptionsOpen ||
       rescheduleCard ||
+      skipDialogCardId !== null ||
       propertiesOverlayOpenRef.current ||
       busy ||
       actionBusy ||
@@ -3276,6 +3281,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     overlayOpen,
     ratingKeys,
     rescheduleCard,
+    skipDialogCardId,
   ]);
 
   // Space/Enter flips the past card's side; focused buttons and inputs keep
@@ -3286,6 +3292,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       !peeking ||
       deckOptionsOpen ||
       rescheduleCard ||
+      skipDialogCardId !== null ||
       propertiesOverlayOpenRef.current ||
       busy ||
       actionBusy ||
@@ -3347,6 +3354,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     presentationMode,
     overlayOpen,
     rescheduleCard,
+    skipDialogCardId,
   ]);
 
   // Alt+B buries the current card on every face of the repetition: the
@@ -3372,6 +3380,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         actionBusy ||
         deckOptionsOpen ||
         rescheduleCard ||
+        skipDialogCardId !== null ||
         propertiesOverlayOpenRef.current ||
         peekIndexRef.current !== null ||
         !cardId
@@ -3436,6 +3445,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     documentEpoch,
     presentationMode,
     rescheduleCard,
+    skipDialogCardId,
   ]);
 
   // Alt+H opens the repetition history for the card on screen. A peeked past
@@ -3538,6 +3548,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         actionBusy ||
         deckOptionsOpen ||
         rescheduleCard ||
+        skipDialogCardId !== null ||
         propertiesOverlayOpenRef.current ||
         !targetNoteId
       ) {
@@ -3586,6 +3597,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     presentationMode,
     ratingKeys,
     rescheduleCard,
+    skipDialogCardId,
     revealed,
   ]);
 
@@ -3675,6 +3687,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       imageViewerOpen ||
       overlayOpen ||
       rescheduleCard !== null ||
+      skipDialogCardId !== null ||
       selectionMenu !== null
     ) {
       return;
@@ -3751,6 +3764,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     overlayOpen,
     presentationMode,
     rescheduleCard,
+    skipDialogCardId,
     selectionMenu,
   ]);
 
@@ -3804,6 +3818,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               : null;
       const otherOverlayOpen =
         rescheduleCard !== null ||
+        skipDialogCardId !== null ||
         deckOptionsOpen ||
         selectionMenu !== null ||
         noteTypePickerTarget !== null ||
@@ -3947,6 +3962,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     propertiesOpen,
     ratingKeys,
     rescheduleCard,
+    skipDialogCardId,
     revealed,
   ]);
 
@@ -4843,7 +4859,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   async function applyAction(
     action: () => Promise<unknown>,
-    options: { skipCurrent?: boolean; skipNote?: boolean } = {},
+    options: {
+      skipCurrent?: boolean;
+      skipNote?: boolean;
+      reloadCurrent?: boolean;
+    } = {},
   ) {
     if (peekIndexRef.current !== null || guestStartingRef.current) {
       return;
@@ -4932,10 +4952,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         if (pending) {
           // The graded card already left the queue; the pause simply ends.
           await resumeFromPause();
-        } else if (item?.itemId) {
+        } else if (item?.itemId && !options.reloadCurrent) {
           setState(await client.skipSessionItem(item.itemId));
           setRevealed(false);
         } else {
+          // A same-day skip keeps the session item planned; the reloaded
+          // state omits it from next_item until its threshold is reached.
           await load();
           setRevealed(false);
         }
@@ -6202,6 +6224,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             });
           }
         }}
+        onSkipCard={() => {
+          if (cardId) {
+            setSkipDialogCardId(cardId);
+          }
+        }}
+        skipDisabled={adHoc?.mode === "cram"}
         onResetCard={() => {
           if (cardId) {
             void applyAction(() => client.resetCard(cardId), {
@@ -6355,6 +6383,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         undoLabel={null}
         onUndo={() => {}}
         onBuryCard={() => setPeekBuried(!peekBuried)}
+        onSkipCard={() => {}}
+        skipDisabled
+        skipDisabledReason="Skip applies to the live review card."
         onResetCard={resetPeekCard}
         onDeleteCard={deletePeekCard}
         onOpenReschedule={() =>
@@ -6948,6 +6979,20 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             );
           }}
           onClose={() => setRescheduleCard(null)}
+        />
+      ) : null}
+
+      {skipDialogCardId ? (
+        <SkipCardDialog
+          onSkip={(count) => {
+            const targetCardId = skipDialogCardId;
+            setSkipDialogCardId(null);
+            void applyAction(
+              () => client.skipCard(targetCardId, { count }),
+              { skipCurrent: true, reloadCurrent: true },
+            );
+          }}
+          onClose={() => setSkipDialogCardId(null)}
         />
       ) : null}
 

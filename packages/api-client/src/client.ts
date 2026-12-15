@@ -96,6 +96,7 @@ export type CardBulkFlagOut = Schemas["CardBulkFlagOut"];
 export type CardBulkUpdateOut = Schemas["CardBulkUpdateOut"];
 export type CardBurialOut = Schemas["CardBurialOut"];
 export type CardReschedule = Schemas["CardRescheduleSchema"];
+export type CardSkip = Schemas["SkipCardSchema"];
 export type CardRescheduleOut = Schemas["CardRescheduleOut"];
 export type HistoryRescheduleOut = Schemas["HistoryRescheduleOut"];
 export type HistoryRescheduleItemOut = Schemas["HistoryRescheduleItemOut"];
@@ -698,6 +699,7 @@ export interface FsrsCardsClient {
   getCardBurial(cardId: string): Promise<CardBurialOut>;
   buryCard(cardId: string): Promise<void>;
   unburyCard(cardId: string): Promise<void>;
+  skipCard(cardId: string, body: CardSkip): Promise<void>;
   resetCard(cardId: string): Promise<void>;
   rescheduleCard(cardId: string, body: CardReschedule): Promise<CardRescheduleOut>;
   rescheduleCardsFromHistory(
@@ -1618,6 +1620,8 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<void>(`/v1/cards/${cardId}/bury`, { method: "POST" }),
     unburyCard: (cardId) =>
       call<void>(`/v1/cards/${cardId}/bury`, { method: "DELETE" }),
+    skipCard: (cardId, body) =>
+      call<void>(`/v1/cards/${cardId}/skip`, jsonBody("POST", body)),
     resetCard: (cardId) =>
       call<void>(`/v1/cards/${cardId}/reset`, { method: "POST" }),
     rescheduleCard: (cardId, body) =>

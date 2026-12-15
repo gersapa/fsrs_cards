@@ -226,6 +226,7 @@ from .validation import generation_specs, validate_note_fields
 DEFAULT_RETENTION_OPTIONS: tuple[float, ...] = (0.80, 0.85, 0.90, 0.95, 0.97)
 MIN_RETENTION = 0.80
 MAX_RETENTION = 0.97
+MAX_SKIP_COUNT = 1000
 # Anki's convention: 1 = Again, 2 = Hard, 3 = Good, 4 = Easy.
 DEFAULT_RATING_KEYS: dict[int, str] = {1: "1", 2: "2", 3: "3", 4: "4"}
 
@@ -6573,6 +6574,34 @@ class ContentService:
             self._bury(uow, user_id, (CardId(card_id),))
             uow.commit()
 
+    def skip_card(self, user_id: UserId, card_id: UUID, count: int) -> None:
+        """Defer the card until ``count`` more reviews are graded today.
+
+        Only ordering is affected: no card field or review log changes, and the
+        skip expires when the study day changes.
+        """
+        if not 1 <= count <= MAX_SKIP_COUNT:
+            raise InvalidCardAction(
+                f"Skip must be between 1 and {MAX_SKIP_COUNT} cards."
+            )
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            self._require_card(uow, user_id, card_id)
+            settings = uow.settings.get(user_id)
+            if settings is None:
+                raise SettingsNotFound(user_id)
+            calendar = settings.calendar
+            day = calendar.study_day(now)
+            grades_today = uow.skips.grade_count_on_day(user_id, day)
+            uow.skips.skip(
+                user_id,
+                card_id,
+                study_day=day.value.isoformat(),
+                after_grade_count=grades_today + count,
+                created_at=now,
+            )
+            uow.commit()
+
     def bury_review_siblings(
         self,
         user_id: UserId,
@@ -6725,6 +6754,7 @@ class ContentService:
             )
             uow.cards.save(user_id, reset, expected_version=card.version)
             uow.burials.unbury(user_id, card_id)
+            uow.skips.clear(user_id, card_id)
             uow.commit()
 
     def reschedule_card(
@@ -6800,6 +6830,7 @@ class ContentService:
             updated = replace(card, due=new_due, updated_at=now)
             uow.cards.save(user_id, updated, expected_version=card.version)
             uow.burials.unbury(user_id, card_id)
+            uow.skips.clear(user_id, card_id)
             uow.commit()
             return new_due, kind, count
 

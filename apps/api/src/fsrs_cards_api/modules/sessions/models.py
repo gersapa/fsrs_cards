@@ -380,11 +380,16 @@ class SessionState:
     session: ReviewSession
     items: tuple[SessionQueueItem, ...]
     counts: SessionCounts
+    # Cards deferred by a same-day skip; still planned, but not next yet.
+    skipped_card_ids: frozenset[CardId] = field(default_factory=frozenset)
 
     @property
     def next_item(self) -> SessionQueueItem | None:
         for item in self.items:
-            if item.item.status == "planned":
+            if (
+                item.item.status == "planned"
+                and item.item.card_id not in self.skipped_card_ids
+            ):
                 return item
         return None
 

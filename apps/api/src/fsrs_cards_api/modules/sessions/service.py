@@ -8,7 +8,7 @@ import secrets
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from typing import Literal, cast
+from typing import Any, Literal, cast
 from uuid import UUID, uuid4
 
 from fsrs_core.application.effective_config import EffectiveConfigResolver
@@ -971,7 +971,42 @@ class SessionService:
                 day=day,
                 at=now,
             )
+            skipped = self._skipped_ids_in(
+                uow,
+                user_id,
+                [candidate.card.id for candidate in candidates],
+                calendar=calendar,
+                now=now,
+            )
+            if skipped:
+                candidates = [
+                    candidate
+                    for candidate in candidates
+                    if candidate.card.id not in skipped
+                ]
         return candidates, day
+
+    @staticmethod
+    def _skipped_ids_in(
+        uow: SessionUnitOfWork,
+        user_id: UserId,
+        card_ids: Sequence[CardId],
+        *,
+        calendar: Any,
+        now: datetime,
+    ) -> set[CardId]:
+        """Cards deferred by a same-day skip whose threshold is not reached."""
+        if not card_ids:
+            return set()
+        day = calendar.study_day(now)
+        grades_today = uow.skips.grade_count_on_day(user_id, day)
+        found = uow.skips.skipped_ids(
+            user_id,
+            tuple(card_ids),
+            on_day=day.value.isoformat(),
+            grades_today=grades_today,
+        )
+        return {CardId(card_id) for card_id in found}
 
     def _forced_candidates(
         self,
@@ -2329,6 +2364,23 @@ class SessionService:
                 list(cards),
             )
             counts = uow.session_items.counts(user_id, session_id)
+            settings = uow.settings.get(user_id)
+            skipped: frozenset[CardId] = frozenset()
+            if settings is not None:
+                now = self._clock.now_utc()
+                skipped = frozenset(
+                    self._skipped_ids_in(
+                        uow,
+                        user_id,
+                        [
+                            item.card_id
+                            for item in items
+                            if item.status == "planned"
+                        ],
+                        calendar=settings.calendar,
+                        now=now,
+                    )
+                )
         contents = self._content.card_contents(user_id, tuple(cards))
         queue_items: list[SessionQueueItem] = []
         for item in items:
@@ -2352,6 +2404,7 @@ class SessionService:
             session=session,
             items=tuple(queue_items),
             counts=counts,
+            skipped_card_ids=skipped,
         )
         if library_generation() == generation:
             self._state_cache[cache_key] = (generation, state)
@@ -2386,6 +2439,22 @@ class SessionService:
             card = uow.cards.get(user_id, card_key)
             session = uow.sessions.get(user_id, session_id)
             counts = uow.session_items.counts(user_id, session_id)
+            settings = uow.settings.get(user_id)
+            skipped: frozenset[CardId] = frozenset()
+            if settings is not None:
+                skipped = frozenset(
+                    self._skipped_ids_in(
+                        uow,
+                        user_id,
+                        [
+                            entry.item.card_id
+                            for entry in state.items
+                            if entry.item.status == "planned"
+                        ],
+                        calendar=settings.calendar,
+                        now=self._clock.now_utc(),
+                    )
+                )
             resolution = (
                 self._resolve_importances(uow, user_id, (card_key,)).get(
                     card_key
@@ -2419,6 +2488,7 @@ class SessionService:
             session=session,
             items=tuple(items),
             counts=counts,
+            skipped_card_ids=skipped,
         )
         current = library_generation()
         if current != expected_generation + 1:

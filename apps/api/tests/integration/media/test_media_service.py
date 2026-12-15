@@ -233,7 +233,9 @@ def test_list_query_filters_sorts_and_pages(
     assert [item.original_name for item in second.items] == ["c.png"]
     assert (second.total, second.offset, second.limit) == (3, 2, 2)
 
-    searched = service.list_media(user, MediaQuery(q="a"))
+    # UUID search is supported, so use a query that cannot occur in a random
+    # media id and only matches the intended file name.
+    searched = service.list_media(user, MediaQuery(q="a.png"))
     assert [item.original_name for item in searched.items] == ["a.png"]
 
 

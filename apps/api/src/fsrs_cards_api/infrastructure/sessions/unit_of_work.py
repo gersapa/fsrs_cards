@@ -19,6 +19,7 @@ from fsrs_cards_api.infrastructure.content.browser_index import (
 )
 from fsrs_cards_api.infrastructure.content.repositories import (
     SqlCardDefinitionRepository,
+    SqlCardSkipRepository,
     SqlCardSuspensionRepository,
     SqlDeckRepository,
     SqlImportanceRepository,
@@ -39,6 +40,7 @@ from fsrs_cards_api.infrastructure.reviews.undo import ReviewUndoSnapshotWriter
 from fsrs_cards_api.modules.content.daily_limits import DailyLimitClaim
 from fsrs_cards_api.modules.content.ports import (
     CardDefinitionRepository,
+    CardSkipRepository,
     DeckRepository,
     ImportanceRepository,
     NoteRepository,
@@ -99,6 +101,7 @@ class SqlSessionUnitOfWork:
             self._session
         )
         self.card_suspensions = SqlCardSuspensionRepository(self._session)
+        self.skips: CardSkipRepository = SqlCardSkipRepository(self._session)
         self.notes: NoteRepository = SqlNoteRepository(self._session)
         self.undo: ReviewUndoRepository = SqlReviewUndoRepository(self._session)
         self.decks: DeckRepository = SqlDeckRepository(self._session)
