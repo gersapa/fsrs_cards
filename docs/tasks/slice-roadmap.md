@@ -8,6 +8,10 @@ date: "2026-11-28"
 # Slice Roadmap and Handoff
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
+- **2026-12-14 — Document metadata fields (ADR 0260).** Ad hoc documents gain context,
+  collapsible Markdown summary, source, and document-owned tags with note suggestions and
+  picker filtering; an empty title fills once from the body. Schema 70 (`0073_document_details`).
+  [Record](slices/2026-12-14-document-metadata.md).
 - **2026-12-14 — Ad hoc Documents panel (ADR 0259).** Standalone user-scoped Markdown
   documents (`documents`, schema 69) open one per tab with explicit Save, Preview, and
   Recycle Bin soft delete; no scheduling, search, or export. [Record](slices/2026-12-14-ad-hoc-documents-panel.md).
@@ -78,19 +82,10 @@ date: "2026-11-28"
   Frontend-only: no schema or API change. Record:
   [2026-12-08-ctrl-l-start-resume](slices/2026-12-08-ctrl-l-start-resume.md).
 
-- **2026-12-08 — Preset reschedule on change (DO-5, ADR 0243).** The deck-options FSRS
-  section gains Anki's **Reschedule cards on change**, off by default. With it on, saving
-  a changed desired retention or optimizing a preset offers a replay of every active
-  review card whose own preset matches; Optimize All shows one confirmation
-  and runs one job per optimized preset. The run pages cards at 100 per batch through the
-  existing `reschedule_from_history`, so no review log, `card_schedule_changes` row, or
-  session row is written. Suspended and buried review cards are skipped; new and learning
-  cards are left alone. A stored preset version guards each batch, so a mid-run edit or a
-  disabled switch stops the run with completed cards kept; cancel also stops between
-  batches. One run per user, with an in-process progress registry and poll/cancel
-  endpoints. Migration `0071`, schema 67 → 68; OpenAPI snapshot, generated client, and
-  help updated. Record:
-  [2026-12-08-preset-reschedule](slices/2026-12-08-preset-reschedule.md).
+- **2026-12-08 — Preset reschedule on change (DO-5, ADR 0243).** Optional **Reschedule
+  cards on change** replays active review cards matching the preset on save/optimize in
+  guarded 100-card batches with one run per user; migration `0071`, schema 67 → 68.
+  Record: [2026-12-08-preset-reschedule](slices/2026-12-08-preset-reschedule.md).
 
 - **2026-12-08 — LaTeX math in card fields (ADR 0242).** Card text now renders ChatGPT-style
   LaTeX: `\(...\)` inline, `\[...\]` display on its own block, and `$$...$$` through KaTeX

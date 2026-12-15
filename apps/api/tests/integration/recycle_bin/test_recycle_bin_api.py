@@ -14,6 +14,7 @@ from fsrs_cards_api.infrastructure.content.models import (
     card_templates,
     notes,
 )
+from fsrs_cards_api.infrastructure.documents.models import document_tags
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards, review_logs
 from fsrs_cards_api.infrastructure.recycle_bin import (
     repository as recycle_bin_repository,
@@ -468,10 +469,17 @@ def test_batch_purge_rebuilds_projection_once(
     assert repository.list_review_buckets(context.local_profile_id()) == ()
 
 
-def test_deleted_document_is_listed_restored_and_purged(client: TestClient) -> None:
+def test_deleted_document_is_listed_restored_and_purged(
+    client: TestClient,
+    context: AppContext,
+) -> None:
     created = client.post(
         "/v1/documents",
-        json={"title": "Reading list", "body": "body"},
+        json={
+            "title": "Reading list",
+            "body": "body",
+            "tags": ["reading"],
+        },
     )
     assert created.status_code == 201, created.text
     document_id = created.json()["document_id"]
@@ -507,6 +515,7 @@ def test_deleted_document_is_listed_restored_and_purged(client: TestClient) -> N
     fetched = client.get(f"/v1/documents/{document_id}")
     assert fetched.status_code == 200
     assert fetched.json()["title"] == "Reading list"
+    assert fetched.json()["tags"] == ["reading"]
     assert client.get("/v1/recycle-bin").json()["total"] == 0
 
     assert client.delete(f"/v1/documents/{document_id}").status_code == 204
@@ -527,6 +536,7 @@ def test_deleted_document_is_listed_restored_and_purged(client: TestClient) -> N
         "/v1/recycle-bin/documents/purge",
         json={"document_ids": [document_id]},
     ).json()["missing"] == [document_id]
+    assert _count(context, document_tags) == 0
 
 
 def test_empty_recycle_bin_purges_documents(client: TestClient) -> None:

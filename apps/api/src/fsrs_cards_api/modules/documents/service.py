@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 from uuid import UUID, uuid4
 
@@ -18,7 +18,11 @@ from .errors import DocumentNotFound
 from .models import (
     Document,
     DocumentSummary,
+    normalize_tags,
     validate_body,
+    validate_context,
+    validate_source,
+    validate_summary,
     validate_title,
 )
 from .ports import DocumentRepository
@@ -48,15 +52,27 @@ class DocumentsService:
         *,
         title: str = "",
         body: str = "",
+        context: str = "",
+        summary: str = "",
+        source: str = "",
+        tags: Iterable[str] = (),
     ) -> Document:
         validate_title(title)
         validate_body(body)
+        validate_context(context)
+        validate_summary(summary)
+        validate_source(source)
+        canonical_tags = normalize_tags(tags)
         now = self._clock.now_utc()
         document = Document(
             document_id=uuid4(),
             user_id=user_id,
             title=title,
             body=body,
+            context=context,
+            summary=summary,
+            source=source,
+            tags=canonical_tags,
             deleted_at=None,
             created_at=now,
             updated_at=now,
@@ -82,11 +98,22 @@ class DocumentsService:
         *,
         title: str | None = None,
         body: str | None = None,
+        context: str | None = None,
+        summary: str | None = None,
+        source: str | None = None,
+        tags: Iterable[str] | None = None,
     ) -> Document:
         if title is not None:
             validate_title(title)
         if body is not None:
             validate_body(body)
+        if context is not None:
+            validate_context(context)
+        if summary is not None:
+            validate_summary(summary)
+        if source is not None:
+            validate_source(source)
+        canonical_tags = None if tags is None else normalize_tags(tags)
         with self._session_factory() as session:
             repository = self._repository_factory(session)
             document = repository.get(user_id, document_id)
@@ -96,6 +123,10 @@ class DocumentsService:
                 document,
                 title=document.title if title is None else title,
                 body=document.body if body is None else body,
+                context=document.context if context is None else context,
+                summary=document.summary if summary is None else summary,
+                source=document.source if source is None else source,
+                tags=document.tags if canonical_tags is None else canonical_tags,
                 updated_at=self._clock.now_utc(),
             )
             repository.save(updated)

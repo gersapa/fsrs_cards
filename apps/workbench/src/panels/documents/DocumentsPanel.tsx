@@ -1,5 +1,16 @@
-import { FsrsCardsApiError, type DocumentOut } from "@fsrs-cards/api-client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  FsrsCardsApiError,
+  type DocumentOut,
+  type TagOut,
+} from "@fsrs-cards/api-client";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import { pastedHtmlToMarkdown } from "../../media/pastedHtml";
@@ -11,23 +22,115 @@ import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import { isSaveShortcutEvent } from "../../shell/saveShortcut";
 import type { PanelProps } from "../../shell/types";
+import {
+  appendSuggestedTag,
+  filterSuggestedTags,
+} from "../../tagSuggestions/tagSuggestions";
+import {
+  canonicalTagList,
+  formatTagList,
+  parseTagList,
+  sameTagList,
+} from "../../tags/tagList";
+import { deriveTitleFromBody } from "./documentTitle";
 import styles from "./DocumentsPanel.module.css";
+
+function isHttpSource(value: string): boolean {
+  return /^https?:\/\//i.test(value.trim());
+}
+
+function SummaryPreview({ content }: { content: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (expanded) {
+      return;
+    }
+    const node = containerRef.current;
+    if (node === null) {
+      return;
+    }
+    const measure = () => {
+      setOverflowing(node.scrollHeight > node.clientHeight + 1);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [content, expanded]);
+
+  return (
+    <section className={styles.previewSummary}>
+      <h2 className={styles.metaLabel}>Summary</h2>
+      <div
+        ref={containerRef}
+        className={
+          expanded ? styles.summaryExpanded : styles.summaryCollapsed
+        }
+        data-testid="document-summary"
+      >
+        <CardMarkdown content={content} />
+      </div>
+      {overflowing ? (
+        <button
+          type="button"
+          className={styles.linkButton}
+          aria-expanded={expanded}
+          data-testid="document-summary-toggle"
+          onClick={() => setExpanded((current) => !current)}
+        >
+          {expanded ? "Show less" : "Show more"}
+        </button>
+      ) : null}
+    </section>
+  );
+}
 
 export function DocumentsPanel({ instance }: PanelProps) {
   const { client, events } = useServices();
   const documentId =
     instance.type === "documents" ? instance.config.documentId ?? null : null;
   const panelRef = useRef<HTMLElement | null>(null);
+  const detailsId = useId();
 
   const [saved, setSaved] = useState<DocumentOut | null>(null);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [context, setContext] = useState("");
+  const [summary, setSummary] = useState("");
+  const [source, setSource] = useState("");
+  const [tagsText, setTagsText] = useState("");
+  const [noteTags, setNoteTags] = useState<TagOut[]>([]);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [loading, setLoading] = useState(documentId !== null);
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    client
+      .listTags()
+      .then((tags) => {
+        if (mounted) {
+          setNoteTags(tags);
+        }
+      })
+      .catch(() => {
+        // Suggestions are optional; the tags field still works without them.
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [client]);
 
   useEffect(() => {
     if (documentId === null) {
@@ -47,6 +150,10 @@ export function DocumentsPanel({ instance }: PanelProps) {
         setSaved(document);
         setTitle(document.title);
         setBody(document.body);
+        setContext(document.context);
+        setSummary(document.summary);
+        setSource(document.source);
+        setTagsText(formatTagList(document.tags));
       })
       .catch((caught: unknown) => {
         if (!mounted) {
@@ -72,23 +179,51 @@ export function DocumentsPanel({ instance }: PanelProps) {
     };
   }, [client, documentId]);
 
+  const parsedTags = parseTagList(tagsText);
   const dirty =
-    saved !== null && (title !== saved.title || body !== saved.body);
+    saved !== null &&
+    (title !== saved.title ||
+      body !== saved.body ||
+      context !== saved.context ||
+      summary !== saved.summary ||
+      source !== saved.source ||
+      !sameTagList(parsedTags, saved.tags));
+
+  const visibleTagSuggestions = filterSuggestedTags(noteTags, tagsText);
 
   const save = useCallback(async () => {
     if (documentId === null || saved === null || busy) {
       return;
     }
-    if (title === saved.title && body === saved.body) {
+    const tags = parseTagList(tagsText);
+    if (
+      title === saved.title &&
+      body === saved.body &&
+      context === saved.context &&
+      summary === saved.summary &&
+      source === saved.source &&
+      sameTagList(tags, saved.tags)
+    ) {
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const updated = await client.updateDocument(documentId, { title, body });
+      const updated = await client.updateDocument(documentId, {
+        title,
+        body,
+        context,
+        summary,
+        source,
+        tags,
+      });
       setSaved(updated);
       setTitle(updated.title);
       setBody(updated.body);
+      setContext(updated.context);
+      setSummary(updated.summary);
+      setSource(updated.source);
+      setTagsText(formatTagList(updated.tags));
       events.emit("documents.changed", { documentId });
     } catch (caught) {
       setError(
@@ -97,7 +232,19 @@ export function DocumentsPanel({ instance }: PanelProps) {
     } finally {
       setBusy(false);
     }
-  }, [body, busy, client, documentId, events, saved, title]);
+  }, [
+    body,
+    busy,
+    client,
+    context,
+    documentId,
+    events,
+    saved,
+    source,
+    summary,
+    tagsText,
+    title,
+  ]);
 
   const remove = useCallback(async () => {
     if (documentId === null || busy) {
@@ -130,7 +277,14 @@ export function DocumentsPanel({ instance }: PanelProps) {
     void save();
   }
 
-  function handlePasteHtml(
+  function applyBody(nextBody: string) {
+    setBody(nextBody);
+    setTitle((current) =>
+      current.trim() === "" ? deriveTitleFromBody(nextBody) : current,
+    );
+  }
+
+  function handleBodyPasteHtml(
     target: { start: number; end: number; snapshot: string },
     html: string,
   ): boolean {
@@ -138,7 +292,21 @@ export function DocumentsPanel({ instance }: PanelProps) {
     if (markdown === null) {
       return false;
     }
-    setBody(
+    applyBody(
+      `${target.snapshot.slice(0, target.start)}${markdown}${target.snapshot.slice(target.end)}`,
+    );
+    return true;
+  }
+
+  function handleSummaryPasteHtml(
+    target: { start: number; end: number; snapshot: string },
+    html: string,
+  ): boolean {
+    const markdown = pastedHtmlToMarkdown(html);
+    if (markdown === null) {
+      return false;
+    }
+    setSummary(
       `${target.snapshot.slice(0, target.start)}${markdown}${target.snapshot.slice(target.end)}`,
     );
     return true;
@@ -200,6 +368,16 @@ export function DocumentsPanel({ instance }: PanelProps) {
     );
   }
 
+  const previewContext = context.trim();
+  const previewSummary = summary.trim();
+  const previewSource = source.trim();
+  const previewTags = canonicalTagList(parsedTags);
+  const hasPreviewMeta =
+    previewContext !== "" ||
+    previewSource !== "" ||
+    previewTags.length > 0 ||
+    previewSummary !== "";
+
   return (
     <section
       className={styles.panel}
@@ -255,7 +433,7 @@ export function DocumentsPanel({ instance }: PanelProps) {
           <HelpButton
             topic="documents"
             subject="the Documents panel"
-            hint="Write Markdown documents, save them, and move them to the Recycle Bin."
+            hint="Write Markdown documents with context, summary, source, and tags; save them, and move them to the Recycle Bin."
           />
         </div>
       </header>
@@ -270,29 +448,186 @@ export function DocumentsPanel({ instance }: PanelProps) {
             className={styles.preview}
             data-testid="document-preview"
           >
+            {hasPreviewMeta ? (
+              <header
+                className={styles.previewMeta}
+                data-testid="document-preview-meta"
+              >
+                {previewContext !== "" ? (
+                  <p className={styles.previewContext}>{previewContext}</p>
+                ) : null}
+                {previewSource !== "" ? (
+                  <p className={styles.previewSource}>
+                    <span className={styles.metaLabel}>Source</span>
+                    {isHttpSource(previewSource) ? (
+                      <a
+                        className={styles.sourceLink}
+                        href={previewSource}
+                        rel="noreferrer noopener"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          void createPlatformAdapter().openExternal(
+                            previewSource,
+                          );
+                        }}
+                      >
+                        {previewSource}
+                      </a>
+                    ) : (
+                      <span>{previewSource}</span>
+                    )}
+                  </p>
+                ) : null}
+                {previewTags.length > 0 ? (
+                  <div
+                    className={styles.previewTags}
+                    data-testid="document-preview-tags"
+                  >
+                    {previewTags.map((tag) => (
+                      <span key={tag} className={styles.tagChip}>
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+                {previewSummary !== "" ? (
+                  <SummaryPreview content={summary} />
+                ) : null}
+              </header>
+            ) : null}
             <CardMarkdown content={body} />
           </article>
         ) : (
-          <div className={styles.bodyEditor} data-testid="document-editor">
-            <MarkdownFieldEditor
-              fieldName="body"
-              value={body}
-              previewLinks
-              rtl={false}
-              fontName={null}
-              fontSize={null}
-              placeholderText="Write Markdown…"
-              focusRequest={null}
-              onChange={(value) => setBody(value)}
-              onFocus={() => {}}
-              onPasteHtml={handlePasteHtml}
-              onPasteFiles={() => true}
-              onDropFiles={() => true}
-              onOpenMediaLink={() => {}}
-              onOpenExternalLink={(url) => {
-                void createPlatformAdapter().openExternal(url);
-              }}
-            />
+          <div className={styles.editPane} data-testid="document-editor">
+            <section className={styles.details}>
+              <button
+                type="button"
+                className={styles.detailsToggle}
+                aria-expanded={detailsOpen}
+                aria-controls={detailsId}
+                data-testid="document-details-toggle"
+                onClick={() => setDetailsOpen((current) => !current)}
+              >
+                <span aria-hidden="true">{detailsOpen ? "▾" : "▸"}</span>
+                Details
+              </button>
+              {detailsOpen ? (
+                <div
+                  id={detailsId}
+                  className={styles.detailsFields}
+                  data-testid="document-details"
+                >
+                  <label className={styles.field}>
+                    Context
+                    <input
+                      type="text"
+                      value={context}
+                      placeholder="Why is this document here? (optional)"
+                      data-testid="document-context"
+                      onChange={(event) => setContext(event.target.value)}
+                    />
+                  </label>
+                  <label className={styles.field}>
+                    Source
+                    <input
+                      type="text"
+                      value={source}
+                      placeholder="URL, book, or citation (optional)"
+                      data-testid="document-source"
+                      onChange={(event) => setSource(event.target.value)}
+                    />
+                  </label>
+                  <label className={styles.field}>
+                    Tags
+                    <input
+                      type="text"
+                      value={tagsText}
+                      placeholder="Comma-separated tags (optional)"
+                      data-testid="document-tags"
+                      onChange={(event) => setTagsText(event.target.value)}
+                    />
+                  </label>
+                  <div className={styles.summaryField}>
+                    <span className={styles.fieldLabel}>Summary</span>
+                    <div className={styles.summaryEditor}>
+                      <MarkdownFieldEditor
+                        fieldName="summary"
+                        value={summary}
+                        previewLinks
+                        rtl={false}
+                        fontName={null}
+                        fontSize={null}
+                        placeholderText="Write a short summary… (optional)"
+                        focusRequest={null}
+                        onChange={(value) => setSummary(value)}
+                        onFocus={() => {}}
+                        onPasteHtml={handleSummaryPasteHtml}
+                        onPasteFiles={() => true}
+                        onDropFiles={() => true}
+                        onOpenMediaLink={() => {}}
+                        onOpenExternalLink={(url) => {
+                          void createPlatformAdapter().openExternal(url);
+                        }}
+                      />
+                    </div>
+                  </div>
+                  {visibleTagSuggestions.length > 0 ? (
+                    <div
+                      className={styles.tagSuggestions}
+                      role="group"
+                      aria-label="Suggested tags from notes"
+                      data-testid="document-tag-suggestions"
+                    >
+                      <span
+                        className={styles.tagSuggestionsLabel}
+                        aria-hidden="true"
+                      >
+                        Suggested
+                      </span>
+                      {visibleTagSuggestions.map((tag) => (
+                        <button
+                          key={tag.name}
+                          type="button"
+                          className={styles.tagSuggestionChip}
+                          aria-label={`Add tag ${tag.name} to document`}
+                          data-testid="document-tag-suggestion"
+                          onClick={() =>
+                            setTagsText((current) =>
+                              appendSuggestedTag(current, tag.name),
+                            )
+                          }
+                        >
+                          {tag.name}
+                          <span aria-hidden="true">+</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </section>
+            <div className={styles.bodyEditor}>
+              <MarkdownFieldEditor
+                fieldName="body"
+                value={body}
+                previewLinks
+                rtl={false}
+                fontName={null}
+                fontSize={null}
+                placeholderText="Write Markdown…"
+                focusRequest={null}
+                onChange={(value) => applyBody(value)}
+                onFocus={() => {}}
+                onPasteHtml={handleBodyPasteHtml}
+                onPasteFiles={() => true}
+                onDropFiles={() => true}
+                onOpenMediaLink={() => {}}
+                onOpenExternalLink={(url) => {
+                  void createPlatformAdapter().openExternal(url);
+                }}
+              />
+            </div>
           </div>
         )}
       </div>

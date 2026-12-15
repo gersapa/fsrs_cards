@@ -3008,6 +3008,10 @@ describe("progress and cancellation calls", () => {
       document_id: documentId,
       title: "Reading notes",
       body: "# Body",
+      context: "Why it was saved",
+      summary: "- Point one",
+      source: "https://example.test/article",
+      tags: ["reading"],
       created_at: "2026-12-14T10:00:00Z",
       updated_at: "2026-12-14T10:00:00Z",
     };
@@ -3027,6 +3031,8 @@ describe("progress and cancellation calls", () => {
                 {
                   document_id: documentId,
                   title: "Reading notes",
+                  context: document.context,
+                  tags: document.tags,
                   created_at: document.created_at,
                   updated_at: document.updated_at,
                 },
@@ -3068,16 +3074,32 @@ describe("progress and cancellation calls", () => {
     });
 
     await expect(client.listDocuments()).resolves.toMatchObject([
-      { document_id: documentId, title: "Reading notes" },
+      {
+        document_id: documentId,
+        title: "Reading notes",
+        context: "Why it was saved",
+        tags: ["reading"],
+      },
     ]);
     await expect(
-      client.createDocument({ title: "Reading notes", body: "# Body" }),
-    ).resolves.toMatchObject({ document_id: documentId });
+      client.createDocument({
+        title: "Reading notes",
+        body: "# Body",
+        context: "Why it was saved",
+        summary: "- Point one",
+        source: "https://example.test/article",
+        tags: ["reading"],
+      }),
+    ).resolves.toMatchObject({ document_id: documentId, tags: ["reading"] });
     await expect(client.getDocument(documentId)).resolves.toMatchObject({
       body: "# Body",
+      context: "Why it was saved",
+      summary: "- Point one",
+      source: "https://example.test/article",
+      tags: ["reading"],
     });
     await expect(
-      client.updateDocument(documentId, { title: "Renamed" }),
+      client.updateDocument(documentId, { title: "Renamed", tags: ["reading"] }),
     ).resolves.toMatchObject({ document_id: documentId });
     await expect(client.deleteDocument(documentId)).resolves.toBeUndefined();
     expect(fetchMock).toHaveBeenCalledWith(

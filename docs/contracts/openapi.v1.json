@@ -4909,6 +4909,32 @@
             "title": "Body",
             "type": "string"
           },
+          "context": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Context",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Source",
+            "type": "string"
+          },
+          "summary": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Summary",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Tags",
+            "type": "array"
+          },
           "title": {
             "default": "",
             "maxLength": 200,
@@ -4925,6 +4951,10 @@
             "title": "Body",
             "type": "string"
           },
+          "context": {
+            "title": "Context",
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -4934,6 +4964,21 @@
             "format": "uuid",
             "title": "Document Id",
             "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
           },
           "title": {
             "title": "Title",
@@ -4949,6 +4994,10 @@
           "document_id",
           "title",
           "body",
+          "context",
+          "summary",
+          "source",
+          "tags",
           "created_at",
           "updated_at"
         ],
@@ -4957,6 +5006,10 @@
       },
       "DocumentSummaryOut": {
         "properties": {
+          "context": {
+            "title": "Context",
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -4966,6 +5019,13 @@
             "format": "uuid",
             "title": "Document Id",
             "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
           },
           "title": {
             "title": "Title",
@@ -4980,6 +5040,8 @@
         "required": [
           "document_id",
           "title",
+          "context",
+          "tags",
           "created_at",
           "updated_at"
         ],
@@ -4999,6 +5061,57 @@
               }
             ],
             "title": "Body"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
           },
           "title": {
             "anyOf": [

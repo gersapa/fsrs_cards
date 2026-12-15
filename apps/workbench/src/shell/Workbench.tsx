@@ -1795,7 +1795,14 @@ export function Workbench({
 
   const createNewDocument = useCallback(() => {
     void services.client
-      .createDocument({ title: "", body: "" })
+      .createDocument({
+        title: "",
+        body: "",
+        context: "",
+        summary: "",
+        source: "",
+        tags: [],
+      })
       .then((document) => openDocument(document.document_id, document.title))
       .catch((caught: unknown) => {
         services.events.emit("status.hint", {

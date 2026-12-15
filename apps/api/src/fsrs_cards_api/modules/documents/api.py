@@ -33,6 +33,8 @@ def _summary_out(summary: DocumentSummary) -> DocumentSummaryOut:
     return DocumentSummaryOut(
         document_id=summary.document_id,
         title=summary.title,
+        context=summary.context,
+        tags=list(summary.tags),
         created_at=summary.created_at,
         updated_at=summary.updated_at,
     )
@@ -43,6 +45,10 @@ def _document_out(document: Document) -> DocumentOut:
         document_id=document.document_id,
         title=document.title,
         body=document.body,
+        context=document.context,
+        summary=document.summary,
+        source=document.source,
+        tags=list(document.tags),
         created_at=document.created_at,
         updated_at=document.updated_at,
     )
@@ -71,6 +77,10 @@ def create_document(
             user,
             title=payload.title,
             body=payload.body,
+            context=payload.context,
+            summary=payload.summary,
+            source=payload.source,
+            tags=payload.tags,
         )
     )
 
@@ -97,6 +107,10 @@ def update_document(
             document_id,
             title=payload.title,
             body=payload.body,
+            context=payload.context,
+            summary=payload.summary,
+            source=payload.source,
+            tags=payload.tags,
         )
     )
 

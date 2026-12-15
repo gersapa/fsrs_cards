@@ -7,7 +7,7 @@ date: "2026-12-14"
 
 # Delivered Slice Log
 
-- **Status:** 124 delivery records; newest first.
+- **Status:** 125 delivery records; newest first.
 - **Date:** 2026-12-14
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
@@ -15,6 +15,7 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
 | 2026-12-14 | [Selection capture for Quick Note](slices/2026-12-14-selection-capture-quick-note.md) | Delivered | 0258 | — |
+| 2026-12-14 | [Document metadata fields](slices/2026-12-14-document-metadata.md) | Delivered | 0260 | 70 |
 | 2026-12-14 | [Ad hoc Documents panel](slices/2026-12-14-ad-hoc-documents-panel.md) | Delivered | 0259 | 69 |
 | 2026-12-11 | [Review history as a movable floating window](slices/2026-12-11-review-history-floating-window.md) | Delivered | 0255 | — |
 | 2026-12-11 | [Quick Note paste formatting and full-editor handoff](slices/2026-12-11-quick-note-paste-and-editor-handoff.md) | Delivered | 0257 | — |

@@ -5646,6 +5646,23 @@ export interface components {
              */
             body: string;
             /**
+             * Context
+             * @default
+             */
+            context: string;
+            /**
+             * Source
+             * @default
+             */
+            source: string;
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /** Tags */
+            tags?: string[];
+            /**
              * Title
              * @default
              */
@@ -5655,6 +5672,8 @@ export interface components {
         DocumentOut: {
             /** Body */
             body: string;
+            /** Context */
+            context: string;
             /**
              * Created At
              * Format: date-time
@@ -5665,6 +5684,12 @@ export interface components {
              * Format: uuid
              */
             document_id: string;
+            /** Source */
+            source: string;
+            /** Summary */
+            summary: string;
+            /** Tags */
+            tags: string[];
             /** Title */
             title: string;
             /**
@@ -5675,6 +5700,8 @@ export interface components {
         };
         /** DocumentSummaryOut */
         DocumentSummaryOut: {
+            /** Context */
+            context: string;
             /**
              * Created At
              * Format: date-time
@@ -5685,6 +5712,8 @@ export interface components {
              * Format: uuid
              */
             document_id: string;
+            /** Tags */
+            tags: string[];
             /** Title */
             title: string;
             /**
@@ -5697,6 +5726,14 @@ export interface components {
         DocumentUpdateSchema: {
             /** Body */
             body?: string | null;
+            /** Context */
+            context?: string | null;
+            /** Source */
+            source?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /** Tags */
+            tags?: string[] | null;
             /** Title */
             title?: string | null;
         };

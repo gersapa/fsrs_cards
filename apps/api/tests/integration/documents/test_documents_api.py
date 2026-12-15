@@ -58,6 +58,10 @@ def test_document_crud_flow(client: TestClient) -> None:
     document_id = document["document_id"]
     assert document["title"] == "Reading notes"
     assert document["body"] == "# Heading\n\nBody text"
+    assert document["context"] == ""
+    assert document["summary"] == ""
+    assert document["source"] == ""
+    assert document["tags"] == []
     assert document["created_at"]
     assert document["updated_at"]
 
@@ -67,6 +71,8 @@ def test_document_crud_flow(client: TestClient) -> None:
         {
             "document_id": document_id,
             "title": "Reading notes",
+            "context": "",
+            "tags": [],
             "created_at": document["created_at"],
             "updated_at": document["updated_at"],
         }
@@ -105,6 +111,60 @@ def test_document_validation_and_unknown_id(client: TestClient) -> None:
     unknown = client.get(f"/v1/documents/{uuid4()}")
     assert unknown.status_code == 404
     assert unknown.json()["error"]["code"] == "document_not_found"
+
+
+def test_document_metadata_and_tags(client: TestClient) -> None:
+    created = client.post(
+        "/v1/documents",
+        json={
+            "title": "Cardio notes",
+            "body": "body",
+            "context": "Before the rotation",
+            "summary": "**Three** key points",
+            "source": "https://example.com/cardio",
+            "tags": ["Cardio", "uworld::Step1", "  cardio "],
+        },
+    )
+    assert created.status_code == 201, created.text
+    document = created.json()
+    document_id = document["document_id"]
+    assert document["context"] == "Before the rotation"
+    assert document["summary"] == "**Three** key points"
+    assert document["source"] == "https://example.com/cardio"
+    assert document["tags"] == ["cardio", "uworld::step1"]
+
+    summary = client.get("/v1/documents").json()[0]
+    assert summary["context"] == "Before the rotation"
+    assert summary["tags"] == ["cardio", "uworld::step1"]
+
+    patched = client.patch(
+        f"/v1/documents/{document_id}",
+        json={"summary": "", "tags": ["Renal"]},
+    )
+    assert patched.status_code == 200, patched.text
+    updated = patched.json()
+    assert updated["summary"] == ""
+    assert updated["tags"] == ["renal"]
+    assert updated["context"] == "Before the rotation"
+
+    too_long_tag = client.patch(
+        f"/v1/documents/{document_id}",
+        json={"tags": ["x" * 513]},
+    )
+    assert too_long_tag.status_code == 422
+    assert too_long_tag.json()["error"]["code"] == "validation_error"
+
+    too_many_tags = client.patch(
+        f"/v1/documents/{document_id}",
+        json={"tags": [f"tag-{index}" for index in range(101)]},
+    )
+    assert too_many_tags.status_code == 422
+
+    too_long_context = client.patch(
+        f"/v1/documents/{document_id}",
+        json={"context": "x" * 2001},
+    )
+    assert too_long_context.status_code == 422
 
 
 def test_documents_are_scoped_to_the_authenticated_user(

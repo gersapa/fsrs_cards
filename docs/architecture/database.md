@@ -84,7 +84,7 @@ optional password hash. Nothing is shared between profiles at the data level.
   refused by `library_meta.library_id`, and a backup whose library identity cannot be
   proven is not accepted. Copying a profile folder duplicates its library identity and is
   unsupported.
-- **Schema:** profiles add no tables and no migration; the main schema is **69** and the
+- **Schema:** profiles add no tables and no migration; the main schema is **70** and the
   media companion schema is **7**.
 
 ## Companion media store
@@ -346,7 +346,7 @@ custom note types are `note_types` rows owned by one profile (ADR 0030).
 
 | Area | Tables |
 |---|---|
-| Documents | `documents` (`document_id` PK, `user_id` FK, `title` `String(200)`, `body` Markdown `Text`, nullable `deleted_at`, `created_at`, `updated_at`; unique `(user_id, document_id)`, indexes on `(user_id, deleted_at)` and `(user_id, updated_at)`). Standalone ad hoc Markdown; not notes, not cards, no scheduling/search/export rows. Soft delete feeds the content Recycle Bin. Migration `0072_documents` (schema 69). |
+| Documents | `documents` (`document_id` PK, `user_id` FK, `title` `String(200)`, `body` Markdown `Text`, `context` `Text` default `""`, `summary` Markdown `Text` default `""`, `source` `Text` default `""`, nullable `deleted_at`, `created_at`, `updated_at`; unique `(user_id, document_id)`, indexes on `(user_id, deleted_at)` and `(user_id, updated_at)`), `document_tags` (`user_id` FK `users` RESTRICT, `document_id` FK `documents` CASCADE, `tag` `String(512)`, PK `(document_id, tag)`, index `(user_id, tag)`). Document-owned tags are separate from `tags`/`note_tags`. Standalone ad hoc Markdown; not notes, not cards, no scheduling/search/export rows. Soft delete feeds the content Recycle Bin. Migrations `0072_documents` (schema 69) and `0073_document_details` (schema 70). |
 | Fast Add suggestions | `suggestion_settings` (one row per user; `max_tags` 4–10 default 7, `tag_min_similarity` 0.20–1.00 default 0.30, `max_decks` 2–8 default 4, `deck_min_similarity` 0.20–1.00 default 0.30). Missing rows use service defaults; not exported. |
 | Browser panel | `browser_settings` (one row per user; `editor_open` default false). Missing rows use the service default; not exported. Dock and size stay browser-local. |
 | Revision Simulator defaults | `revision_simulator_defaults` (composite PK `(user_id, source)` with `source` in `profile`/`synthetic`; `config` JSON, `config_schema_version` default 1, `updated_at`). One saved scenario per user and data source; a missing row means the shipped/profile-derived defaults (ADR 0226). |
@@ -943,11 +943,14 @@ when the row still holds the old text, and leaves user-owned copies and
 `library_meta.schema_version` at **64**; the downgrade restores the headings.
 `0072_documents` adds the standalone user-scoped `documents` table (title, Markdown
 body, soft-delete timestamp, timestamps) and bumps to **69** (ADR 0259); the downgrade
-drops it and restores **68**.
+drops it and restores **68**. `0073_document_details` adds the `documents.context`,
+`documents.summary`, and `documents.source` columns (not null, default `''`) and the
+user-scoped `document_tags` table, bumping to **70** (ADR 0260); the downgrade drops the
+tags table and columns and restores **69**.
 Each downgrade reverses its changes and restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 69);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 70);
 that constant must be bumped with each schema version. The desktop fast path additionally
 compares `alembic_version.version_num` with `EXPECTED_ALEMBIC_REVISION`, so that constant
 must be bumped with **every** revision, including data-only ones that do not change the

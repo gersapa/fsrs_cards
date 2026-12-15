@@ -1,8 +1,9 @@
 import type { DocumentSummaryOut, FsrsCardsClient } from "@fsrs-cards/api-client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { DialogFrame } from "../../shell/DialogFrame";
 import pickerStyles from "../../shell/Picker.module.css";
+import styles from "./DocumentsPickerDialog.module.css";
 
 function displayTitle(title: string): string {
   return title.trim() === "" ? "Untitled" : title;
@@ -32,6 +33,7 @@ export function DocumentsPickerDialog({
   onClose: () => void;
 }) {
   const [documents, setDocuments] = useState<DocumentSummaryOut[] | null>(null);
+  const [tagFilter, setTagFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -57,6 +59,26 @@ export function DocumentsPickerDialog({
     };
   }, [client]);
 
+  const tags = useMemo(() => {
+    const names = new Set<string>();
+    for (const document of documents ?? []) {
+      for (const tag of document.tags) {
+        names.add(tag);
+      }
+    }
+    return [...names].sort((left, right) => left.localeCompare(right));
+  }, [documents]);
+
+  const visibleDocuments = useMemo(() => {
+    if (documents === null) {
+      return null;
+    }
+    if (tagFilter === "") {
+      return documents;
+    }
+    return documents.filter((document) => document.tags.includes(tagFilter));
+  }, [documents, tagFilter]);
+
   return (
     <DialogFrame
       title="Open document"
@@ -67,6 +89,24 @@ export function DocumentsPickerDialog({
       className={pickerStyles.smallWindow}
       onClose={onClose}
     >
+      {tags.length > 0 ? (
+        <label className={styles.filter}>
+          Tag
+          <select
+            value={tagFilter}
+            aria-label="Filter documents by tag"
+            data-testid="documents-picker-tag-filter"
+            onChange={(event) => setTagFilter(event.target.value)}
+          >
+            <option value="">All tags</option>
+            {tags.map((tag) => (
+              <option key={tag} value={tag}>
+                {tag}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       <ul
         className={pickerStyles.list}
         role="listbox"
@@ -76,14 +116,16 @@ export function DocumentsPickerDialog({
           <li className={pickerStyles.empty} role="alert">
             {error}
           </li>
-        ) : documents === null ? (
+        ) : visibleDocuments === null ? (
           <li className={pickerStyles.empty}>Loading…</li>
-        ) : documents.length === 0 ? (
+        ) : visibleDocuments.length === 0 ? (
           <li className={pickerStyles.empty}>
-            No documents yet. Use New document to create one.
+            {documents !== null && documents.length > 0
+              ? "No documents have this tag."
+              : "No documents yet. Use New document to create one."}
           </li>
         ) : (
-          documents.map((document) => (
+          visibleDocuments.map((document) => (
             <li key={document.document_id}>
               <button
                 type="button"
@@ -95,8 +137,24 @@ export function DocumentsPickerDialog({
                   onChoose(document.document_id, displayTitle(document.title))
                 }
               >
-                <span className={pickerStyles.rowLabel}>
-                  {displayTitle(document.title)}
+                <span className={styles.rowMain}>
+                  <span className={pickerStyles.rowLabel}>
+                    {displayTitle(document.title)}
+                  </span>
+                  {document.context.trim() !== "" ? (
+                    <span className={styles.rowContext}>
+                      {document.context.trim()}
+                    </span>
+                  ) : null}
+                  {document.tags.length > 0 ? (
+                    <span className={styles.rowTags}>
+                      {document.tags.map((tag) => (
+                        <span key={tag} className={styles.tagChip}>
+                          {tag}
+                        </span>
+                      ))}
+                    </span>
+                  ) : null}
                 </span>
                 <span className={pickerStyles.rowMeta}>
                   {updatedLabel(document.updated_at)}

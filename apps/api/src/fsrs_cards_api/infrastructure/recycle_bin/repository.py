@@ -34,7 +34,10 @@ from fsrs_cards_api.infrastructure.content.models import (
     notes,
 )
 from fsrs_cards_api.infrastructure.content.repositories import SqlDeckRepository
-from fsrs_cards_api.infrastructure.documents.models import documents
+from fsrs_cards_api.infrastructure.documents.models import (
+    document_tags,
+    documents,
+)
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards, review_logs
 from fsrs_cards_api.infrastructure.reviews.models import (
     card_presentation_options,
@@ -462,14 +465,22 @@ class SqlRecycleBinRepository:
         return bool(getattr(result, "rowcount", 0))
 
     def purge_document(self, user_id: UserId, document_id: UUID) -> bool:
-        result = self._session.execute(
+        deleted = self._session.execute(
             delete(documents).where(
                 documents.c.user_id == user_id,
                 documents.c.document_id == document_id,
                 documents.c.deleted_at.is_not(None),
             )
         )
-        return bool(getattr(result, "rowcount", 0))
+        if not bool(getattr(deleted, "rowcount", 0)):
+            return False
+        self._session.execute(
+            delete(document_tags).where(
+                document_tags.c.user_id == user_id,
+                document_tags.c.document_id == document_id,
+            )
+        )
+        return True
 
     def list_deleted_card_definition_ids(
         self, user_id: UserId

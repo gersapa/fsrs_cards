@@ -19,11 +19,9 @@ import json
 import unicodedata
 from collections.abc import Mapping, Sequence
 
+from fsrs_cards_api.shared.tags import canonical_tag as canonical_tag
+
 HASH_SCHEMA_VERSION = 1
-
-
-def canonical_tag(name: str) -> str:
-    return unicodedata.normalize("NFC", name.strip().lower())
 
 
 def note_content_hash(

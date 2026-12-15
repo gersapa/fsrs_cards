@@ -504,14 +504,19 @@ date: "2026-12-08"
 - **Documents:** one ad hoc Markdown document per panel tab (`config.documentId`;
   several tabs or splits may show different documents). The command palette offers
   **New document** (creates an empty document and opens its panel) and **Open
-  document…** (a `DialogFrame` picker listing active documents). Opening an already
-  open document focuses its panel. The panel holds a title input, the shared
-  `MarkdownFieldEditor` body with HTML-paste-to-Markdown conversion (files are
-  ignored), a Preview/Edit toggle rendering through `CardMarkdown`, an explicit
-  **Save** with a dirty marker and Ctrl/Cmd+S (`updateDocument`), and **Move to
-  Recycle Bin…** with confirmation (soft delete, closes the tab). It is not a note
-  or card and has no scheduling state (ADR 0259). The Recycle Bin gains a Documents
-  filter, count, and restore/purge actions for that kind.
+  document…** (a `DialogFrame` picker listing active documents with title, one-line
+  context, tag chips, and a local tag filter). Opening an already open document
+  focuses its panel. The panel holds a title input that fills once from the first
+  visible body line while empty, a collapsible **Details** section (Context, Source,
+  Tags with note-tag suggestion chips, and a Markdown Summary editor), and the
+  shared `MarkdownFieldEditor` body with HTML-paste-to-Markdown conversion (files
+  are ignored). Preview renders only non-empty context, source link, tag chips, and
+  a Summary collapsed to three lines with Show more / Show less, then the body via
+  `CardMarkdown`. An explicit **Save** with a dirty marker and Ctrl/Cmd+S
+  (`updateDocument`) covers all fields and canonical tags; **Move to Recycle Bin…**
+  confirms soft delete and closes the tab. It is not a note or card and has no
+  scheduling state (ADR 0259, ADR 0260). The Recycle Bin gains a Documents filter,
+  count, and restore/purge actions for that kind.
 - Panels receive `PanelProps` (`instance`) and use `useServices()` / `usePlatform()`.
 - Each panel's `definition.ts` is its only registry coupling. It imports shared shell
   services, never another panel or the registry.
