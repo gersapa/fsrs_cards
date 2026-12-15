@@ -49,6 +49,8 @@ export interface FloatingWindowProps {
   surfaceRole?: "dialog" | "region";
   /** Let the owner handle Escape itself (default true). */
   closeOnEscape?: boolean;
+  /** Close when the primary pointer goes down outside this window's frame. */
+  closeOnOutsidePointer?: boolean;
   preferredWidth?: number;
   preferredHeight?: number;
   minWidth?: number;
@@ -112,6 +114,7 @@ export function FloatingWindow({
   frame = "window",
   surfaceRole = "dialog",
   closeOnEscape = true,
+  closeOnOutsidePointer = false,
   preferredWidth = 820,
   preferredHeight = 660,
   minWidth = 420,
@@ -229,15 +232,36 @@ export function FloatingWindow({
       handle.entry.close();
     };
     doc.addEventListener("keydown", onKeyDown);
+    // The layer stays pointer-transparent for a non-modal window, so the click
+    // lands on whatever is behind it. Observe the press in capture phase and
+    // close without consuming it; like Escape, only the topmost window closes.
+    const onPointerDown = (event: PointerEvent) => {
+      if (!closeOnOutsidePointer || event.button !== 0 || !handle.isTop()) {
+        return;
+      }
+      const section = sectionRef.current;
+      if (section === null) {
+        return;
+      }
+      const target = event.target as Node | null;
+      if (target !== null && section.contains(target)) {
+        return;
+      }
+      handle.entry.close();
+    };
+    if (closeOnOutsidePointer) {
+      doc.addEventListener("pointerdown", onPointerDown, true);
+    }
     return () => {
       doc.removeEventListener("keydown", onKeyDown);
+      doc.removeEventListener("pointerdown", onPointerDown, true);
       handle.remove();
       if (stackHandleRef.current === handle) {
         stackHandleRef.current = null;
       }
       cleanupRef.current?.();
     };
-  }, [closeOnEscape, container]);
+  }, [closeOnEscape, closeOnOutsidePointer, container]);
 
   useEffect(() => {
     sectionRef.current?.focus({ preventScroll: true });

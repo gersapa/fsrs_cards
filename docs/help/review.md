@@ -71,7 +71,8 @@ first card; the Overview shows the set's counts, workload, and current session.
   magnifier badge on hover; click it (or double-click any inline image) to open the
   floating viewer. The viewer matches the current Review window in Standard, Focus, and
   Theater and re-fits when you switch modes with O/T. Ctrl/Cmd+wheel, Ctrl/Cmd +/−, and the
-  toolbar zoom; drag to pan when zoomed; Escape closes the viewer. Raw image-occlusion
+  toolbar zoom; drag to pan when zoomed; Escape or a click outside the viewer closes it.
+  Raw image-occlusion
   images, raw remote Markdown images, images inside a media link, video, and audio do not
   open.
 - A field named like a **User Note** or **AI Note** renders as a labelled, tinted block

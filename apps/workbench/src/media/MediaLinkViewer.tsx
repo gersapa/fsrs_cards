@@ -121,6 +121,9 @@ export function MediaLinkViewer({
       }
       onClose={onClose}
       container={container}
+      // A picture viewer is a lightbox over the card: a click on the card
+      // around it dismisses it exactly like Escape.
+      closeOnOutsidePointer={imageMode}
       preferredWidth={imageWindow?.width ?? 860}
       preferredHeight={imageWindow?.height ?? 640}
       minWidth={imageMode ? IMAGE_VIEWER_MIN_WIDTH : 320}

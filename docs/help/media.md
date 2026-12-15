@@ -72,8 +72,9 @@ column up to the visible card height, and a back-side image — including a remo
 that a card link rendered — shows a zoom-in cursor and a magnifier badge on hover. Click
 the image, or double-click any inline image, to open the same zoomable viewer; it matches
 the current Review window in Standard, Focus, and Theater and re-fits when you switch
-modes. Raw image-occlusion images, raw remote Markdown images, images inside a media link,
-video, and audio keep their normal behavior.
+modes. Click outside the viewer, or press Escape, to close it. Raw image-occlusion images,
+raw remote Markdown images, images inside a media link, video, and audio keep their normal
+behavior.
 See [Review](review.md#the-card).
 
 ## References

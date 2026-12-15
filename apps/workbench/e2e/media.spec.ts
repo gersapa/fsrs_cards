@@ -1019,6 +1019,13 @@ test("double-clicking a front inline image opens the Review-sized viewer", async
   await page.keyboard.press("0");
   await page.keyboard.up("Control");
   await expect.poll(zoomValue).toBeCloseTo(initialZoom, 2);
+  // A press outside the window frame dismisses it, exactly like Escape.
+  await page.mouse.click(5, 5);
+  await expect(viewer).toHaveCount(0);
+
+  // Reopen so the remaining close path is still covered.
+  await inline.dblclick();
+  await expect(viewer).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(viewer).toHaveCount(0);
 
