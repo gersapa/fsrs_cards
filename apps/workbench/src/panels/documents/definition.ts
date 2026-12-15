@@ -4,6 +4,8 @@ import type { PanelDefinition } from "../../shell/panelTypes";
 export interface DocumentsPanelConfig {
   readonly kind?: "documents";
   readonly documentId?: string | null;
+  /** Open in read (Preview) mode; New document leaves this unset for edit mode. */
+  readonly preview?: boolean;
 }
 
 declare module "../../shell/panelTypes" {

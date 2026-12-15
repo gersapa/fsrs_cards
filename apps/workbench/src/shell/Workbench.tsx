@@ -1778,7 +1778,12 @@ export function Workbench({
   }, [addPanel, discardPanel, focusPanel]);
 
   const openDocument = useCallback(
-    (documentId: string, title: string) => {
+    (
+      documentId: string,
+      title: string,
+      options?: { preview?: boolean },
+    ) => {
+      const preview = options?.preview === true;
       const existing = panelsRef.current.find(
         (panel) =>
           panel.type === "documents" &&
@@ -1786,16 +1791,30 @@ export function Workbench({
       );
       if (existing) {
         focusPanel(existing.id);
+        if (preview) {
+          services.events.emit("documents.previewRequested", {
+            documentId,
+          });
+        }
         return;
       }
       const instance = createPanelInstance("documents", {
         title: title.trim() || "Untitled document",
-        config: { kind: "documents", documentId },
+        config: preview
+          ? { kind: "documents", documentId, preview: true }
+          : { kind: "documents", documentId },
       });
       showPanelInstance(instance);
       recordPane(instance);
     },
-    [focusPanel, recordPane, showPanelInstance],
+    [focusPanel, recordPane, services.events, showPanelInstance],
+  );
+
+  const openDocumentForReading = useCallback(
+    (documentId: string, title: string) => {
+      openDocument(documentId, title, { preview: true });
+    },
+    [openDocument],
   );
 
   const createNewDocument = useCallback(() => {
@@ -2819,7 +2838,7 @@ export function Workbench({
           onOpenPalette={() => setPaletteOpen(true)}
           selectedDocumentFolderId={selectedDocumentFolderId}
           onSelectDocumentFolder={setSelectedDocumentFolderId}
-          onOpenDocument={openDocument}
+          onOpenDocument={openDocumentForReading}
           onCreateDocument={createNewDocument}
           onOpenDocuments={() => setDocumentsPickerOpen(true)}
         />

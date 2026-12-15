@@ -35,7 +35,8 @@ several documents open in separate tabs or split panes.
 
 The sidebar below the actions shows a folders-only tree with **All documents** at
 the top. Selecting a folder lists its direct documents below the tree; selecting
-**All documents** lists every document and marks unfiled ones. Folders are
+**All documents** lists every document and marks unfiled ones. Clicking a
+document in this list opens it in **Preview** (reading) mode. Folders are
 independent of decks: create them yourself with **New folder** in the ⋯ options
 menu (a folder selected in the tree becomes the parent) or **New subfolder** in
 a folder’s right-click menu.
@@ -73,7 +74,10 @@ imported in documents.
 **Preview** switches between the editor and the rendered view; **Edit** switches
 back. Preview shows the context, the source (URLs open with the system browser),
 tag chips, and the summary above the rendered body. The summary is limited to
-three visible lines; **Show more** and **Show less** toggle the rest.
+three visible lines; **Show more** and **Show less** toggle the rest. While
+reading in Preview, **Ctrl/Cmd + +**, **Ctrl/Cmd + -**, and **Ctrl/Cmd + wheel**
+adjust the text size, and **Ctrl/Cmd + 0** resets it; the text size is shared
+with the card text size setting.
 
 ## Delete
 

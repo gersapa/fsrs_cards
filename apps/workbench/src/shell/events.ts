@@ -31,6 +31,8 @@ export interface WorkbenchEventMap {
   };
   // A standalone document was created, saved, deleted, or restored.
   "documents.changed": { documentId: string };
+  // A sidebar click on an already-open document asks its panel to show Preview.
+  "documents.previewRequested": { documentId: string };
   // A document folder was created, renamed, moved, or deleted.
   "documentFolders.changed": Record<string, never>;
   "note.saved": { noteId: string };

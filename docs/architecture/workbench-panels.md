@@ -511,7 +511,10 @@ date: "2026-12-08"
   `documents-browser`). Below the actions is an independent folders-only tree with
   an **All documents** root and a direct-document list for the selected folder;
   full organize supports folder create/rename/move/delete (deleting moves contents
-  to the parent) and dragging documents into folders or to top level. The command
+  to the parent) and dragging documents into folders or to top level. Clicking a
+  document in the sidebar list opens or focuses its panel in read (Preview) mode
+  (`preview: true` in the panel config, or the `documents.previewRequested` event
+  when already open); **New document** still opens in edit mode. The command
   palette mirrors **New document**, **Open document…**, **Read documents**, and
   **Document browser**. Opening an already open document focuses its panel. The
   panel holds a title input that fills once from the first visible body line while
@@ -520,7 +523,9 @@ date: "2026-12-08"
   `MarkdownFieldEditor` body with HTML-paste-to-Markdown conversion (files are
   ignored). Preview renders only non-empty context, source link, tag chips, and a
   Summary collapsed to three lines with Show more / Show less, then the body via
-  `CardMarkdown`. An explicit **Save** with a dirty marker and Ctrl/Cmd+S
+  `CardMarkdown`. Preview text follows `--card-font-scale`, so Ctrl/Cmd + +/-,
+  Ctrl/Cmd + wheel, and Ctrl/Cmd + 0 adjust/reset its size through the shared
+  card text-scale shortcuts. An explicit **Save** with a dirty marker and Ctrl/Cmd+S
   (`updateDocument`) covers all fields, folder, and canonical tags; **Move to
   Recycle Bin…** confirms soft delete and closes the tab. It is not a note or card
   and has no scheduling state (ADR 0259, ADR 0260, ADR 0261). The Recycle Bin gains

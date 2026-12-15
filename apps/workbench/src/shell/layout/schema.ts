@@ -177,6 +177,7 @@ const profilesPanelConfigSchema = z.strictObject({
 const documentsPanelConfigSchema = z.strictObject({
   kind: z.literal("documents").optional(),
   documentId: z.string().uuid().nullable().optional(),
+  preview: z.boolean().optional(),
 });
 
 const documentsReadPanelConfigSchema = z.strictObject({

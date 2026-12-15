@@ -116,8 +116,18 @@ export function DocumentsPanel({ instance }: PanelProps) {
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [preview, setPreview] = useState(false);
+  const [preview, setPreview] = useState(
+    instance.type === "documents" && instance.config.preview === true,
+  );
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    return events.on("documents.previewRequested", ({ documentId: target }) => {
+      if (documentId !== null && target === documentId) {
+        setPreview(true);
+      }
+    });
+  }, [documentId, events]);
 
   useEffect(() => {
     let mounted = true;
