@@ -140,6 +140,64 @@ test("Review keeps the default paragraph rhythm", async ({ page, request }) => {
     .toEqual({ marginBottom: "16.25px", lineHeight: "20.8px" });
 });
 
+test("a basic card sizes front and back alike and note fields at 0.9x", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `Note size deck ${suffix}`);
+  const front = `Note size front ${suffix}`;
+  const back = `Note size back ${suffix}`;
+  const created = await request.post(`/v1/notes`, {
+    data: {
+      note_type: "basic_user_ai_note",
+      deck_id: deckId,
+      fields: {
+        front,
+        back,
+        "User Note": "User note body",
+        "AI Note": "AI note body",
+      },
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(front)).toBeVisible();
+
+  const computedSize = (locator: Locator) =>
+    locator.evaluate((element) =>
+      Number.parseFloat(getComputedStyle(element).fontSize),
+    );
+
+  const frontText = review
+    .locator('[data-card-side="front"] p')
+    .filter({ hasText: front })
+    .first();
+  const baseSize = await computedSize(frontText);
+
+  await review.getByRole("button", { name: "Show answer" }).click();
+  const backText = review
+    .locator('[data-card-side="back"] p')
+    .filter({ hasText: back })
+    .first();
+  await expect(backText).toBeVisible();
+  expect(await computedSize(backText)).toBeCloseTo(baseSize, 1);
+
+  const userBody = review.locator(
+    '[data-note-role="user"] .fsrs-note-body',
+  );
+  const aiBody = review.locator('[data-note-role="ai"] .fsrs-note-body');
+  await expect(userBody).toContainText("User note body");
+  await expect(aiBody).toContainText("AI note body");
+  expect(await computedSize(userBody)).toBeCloseTo(baseSize * 0.9, 1);
+  expect(await computedSize(aiBody)).toBeCloseTo(baseSize * 0.9, 1);
+});
+
 test("a Uworld Qbank card keeps its own CSS over the default", async ({
   page,
   request,

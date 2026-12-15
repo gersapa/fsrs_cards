@@ -9,7 +9,8 @@
 }
 
 .text {
-  font-size: inherit;
+  /* Front and back field text share the card's base size. */
+  font-size: 1em;
   line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: inherit;
@@ -54,7 +55,8 @@
 }
 
 .noteBody {
-  /* Secondary reference text: one step down from the tested front/back. */
+  /* Secondary reference text: 0.9x the front/back size; the app default CSS
+     carries the same rule so the Styling copy can change the ratio. */
   font-size: 0.9em;
   line-height: 1.6;
 }

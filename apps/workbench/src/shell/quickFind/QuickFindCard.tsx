@@ -22,7 +22,7 @@ import {
 } from "../../noteTypes/cardSegments";
 import { OcclusionCard } from "../../noteTypes/OcclusionCard";
 import { occlusionViewFromContent } from "../../noteTypes/occlusion";
-import { scopedCss } from "../../noteTypes/scopedCss";
+import { scopedCardCss } from "../../noteTypes/defaultCardCss";
 import { TemplateSegments } from "../../noteTypes/TemplateSegments";
 
 export interface QuickFindCardProps {
@@ -119,8 +119,8 @@ export function QuickFindCard({
     return formatCorrectAnswers(correctAnswerLetters(choiceRows));
   }, [choiceRows, isMultipleChoice, side]);
   const cardCss = useMemo(
-    () => scopedCss(content.css ?? "", `.${scopeClass}`),
-    [content.css, scopeClass],
+    () => scopedCardCss(content.css ?? "", content.kind, scopeClass),
+    [content.css, content.kind, scopeClass],
   );
   const frontSegments = content.front_segments ?? [];
   const answerSegments = content.answer_segments ?? [];

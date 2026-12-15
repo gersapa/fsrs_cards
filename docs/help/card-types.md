@@ -43,7 +43,9 @@ with the field box and insert (+) button at the right of the tab strip. Select a
 press + to append its token to the active template. The
 **Styling** tab shows the app default stylesheet read-only; every card uses it, and CSS
 saved for this card type is applied after the default, so template rules override
-equal-specificity defaults. **Customize** copies the default into the editable CSS for this
+equal-specificity defaults. The default gives front and back field text the same base size
+and sets **User note**/**AI note** blocks to 0.9× that size; change the ratio by editing the
+default CSS (or its **Customize** copy). **Customize** copies the default into the editable CSS for this
 card type, and **Reset CSS** clears it back to the default. Cards created by the template
 inherit its CSS, other card types keep their own styling, and the preview applies it without
 changing the app itself. Default selectors use stable `fsrs-*` hooks, so you can target

@@ -1,7 +1,9 @@
 .root {
   min-width: 0;
   font-family: inherit;
-  font-size: inherit;
+  /* Follow whichever card text block owns the Markdown (front/back or a note
+     block at 0.9x). */
+  font-size: 1em;
   line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: normal;

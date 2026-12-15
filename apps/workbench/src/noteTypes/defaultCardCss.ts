@@ -27,8 +27,9 @@ export const CONTENT_DEFAULT_CSS = `:where(.fsrs-segments) {
   white-space: normal;
 }
 
+/* Front and back field text share the card's base size: 1em of the surface. */
 :where(.fsrs-text) {
-  font-size: inherit;
+  font-size: 1em;
   line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: inherit;
@@ -71,6 +72,9 @@ export const CONTENT_DEFAULT_CSS = `:where(.fsrs-segments) {
   border-radius: 50%;
 }
 
+/* Added fields (User note / AI note) sit at 0.9x the front/back text.
+   Edit this rule directly or on its Customize copy in Styling to change the
+   ratio for a note type. */
 :where(.fsrs-note-body) {
   font-size: 0.9em;
   line-height: 1.6;
@@ -233,7 +237,7 @@ label:where(.fsrs-choice) {
 :where(.fsrs-md) {
   min-width: 0;
   font-family: inherit;
-  font-size: inherit;
+  font-size: 1em;
   line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: normal;

@@ -77,6 +77,27 @@ describe("defaultCardCss", () => {
     expect(CONTENT_DEFAULT_CSS).toContain("height: 1lh");
   });
 
+  it("sizes basic front/back text alike and added note fields at 0.9x", () => {
+    const css = defaultCssFor("basic");
+    expect(css).toMatch(/:where\(\.fsrs-text\) \{\s*font-size: 1em;/);
+    expect(css).toMatch(
+      /:where\(\.fsrs-md\) \{\s*min-width: 0;\s*font-family: inherit;\s*font-size: 1em;/,
+    );
+    expect(css).toMatch(
+      /:where\(\.fsrs-note-body\) \{\s*font-size: 0\.9em;/,
+    );
+  });
+
+  it("lets template CSS change the note-field ratio after the default", () => {
+    const composed = composeCardCss(
+      ":where(.fsrs-note-body) { font-size: 0.8em; }",
+      "basic",
+    );
+    expect(composed.indexOf("font-size: 0.8em")).toBeGreaterThan(
+      composed.indexOf("font-size: 0.9em"),
+    );
+  });
+
   it("places the default before the template CSS", () => {
     const composed = composeCardCss("p { color: red; }", "basic");
     expect(composed.startsWith(CONTENT_DEFAULT_CSS.trim())).toBe(true);

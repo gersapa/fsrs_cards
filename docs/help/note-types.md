@@ -134,8 +134,9 @@ token into a template to use it.
 Fields named like `User Note`/`User Notes`, `AI Note`/`AI Notes`, or
 `Agent Note`/`Agent Notes` (case, spaces, hyphens, and underscores are ignored) render as
 labelled blocks on every card face and preview: amber **User note** and violet **AI note**.
-Only a non-empty field renders a block, and renaming it removes the treatment. Note text
-is set slightly smaller than the front and back, and a table too wide for the column
+Only a non-empty field renders a block, and renaming it removes the treatment. Front and
+back text share the card's base size; the app default stylesheet sets note text at 0.9×
+of it, so Customize the default CSS to change the ratio. A table too wide for the column
 scrolls sideways instead of crushing its cells. The default types spell them
 `User Note`/`AI Note` and `user_notes`/`agent_notes`.
 
