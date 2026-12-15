@@ -41,15 +41,17 @@ Consequences of these definitions:
   data.
 
 **Document** — a standalone, user-scoped Markdown text kept in the library for the ad hoc
-Documents panel (ADR 0259, ADR 0260). Its fields are `title`, Markdown `body`, optional
-plain-text `context` and `source`, Markdown `summary`, and document-owned `tags` in
-`document_tags` canonicalized with the same rule as note tags but never stored in `tags`
-or `note_tags`. An empty title fills once from the first visible body line and stays
-editable. A document is not a note and not a card: it has no note type, templates, deck,
-card generation, or FSRS/review state, and it never enters Review, Browse, search,
-retrieval, or import/export formats. Its only lifecycle is create, edit/save, soft delete
-into the content Recycle Bin, restore, or permanent purge. Scheduling, extracts, and
-reading sessions remain out of scope.
+Documents panel (ADR 0259, ADR 0260, ADR 0261). Its fields are `title`, Markdown `body`,
+optional plain-text `context` and `source`, Markdown `summary`, an optional independent
+folder `folder_id`, and document-owned `tags` in `document_tags` canonicalized with the
+same rule as note tags but never stored in `tags` or `note_tags`. An empty title fills
+once from the first visible body line and stays editable. A document is not a note and
+not a card: it has no note type, templates, deck, card generation, or FSRS/review state,
+and it never enters Review, Browse, search, retrieval, or import/export formats. Document
+folders (`document_folders`) are a separate, manually built tree owned by the documents
+module; they never share rows with `decks`. Its only lifecycle is create, edit/save,
+move between folders, soft delete into the content Recycle Bin, restore, or permanent
+purge. Scheduling, extracts, and reading sessions remain out of scope.
 - A template decides whether a card exists (always, only while a field has text, or once
   per cloze ordinal); a note type's name never decides card generation.
 

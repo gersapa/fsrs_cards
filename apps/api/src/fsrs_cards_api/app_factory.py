@@ -21,6 +21,9 @@ from fsrs_cards_api.modules.assistant.api import router as assistant_router
 from fsrs_cards_api.modules.assistant.tokens_api import router as tokens_router
 from fsrs_cards_api.modules.bridge.api import router as bridge_router
 from fsrs_cards_api.modules.content.api import router as content_router
+from fsrs_cards_api.modules.documents.api import (
+    folders_router as document_folders_router,
+)
 from fsrs_cards_api.modules.documents.api import router as documents_router
 from fsrs_cards_api.modules.health.api import router as health_router
 from fsrs_cards_api.modules.identity.api import router as identity_router
@@ -101,6 +104,7 @@ def create_app(context: AppContext | None = None) -> FastAPI:
     application.include_router(maintenance_router)
     application.include_router(content_router)
     application.include_router(documents_router)
+    application.include_router(document_folders_router)
     application.include_router(recycle_bin_router)
     application.include_router(media_router)
     application.include_router(assistant_router)

@@ -61,6 +61,7 @@ export const ACTIVITY_IDS = [
   "simulation",
   "exam",
   "noteTypes",
+  "documents",
   "recycleBin",
 ] as const;
 export const activitySchema = z.enum(ACTIVITY_IDS);
@@ -176,6 +177,14 @@ const profilesPanelConfigSchema = z.strictObject({
 const documentsPanelConfigSchema = z.strictObject({
   kind: z.literal("documents").optional(),
   documentId: z.string().uuid().nullable().optional(),
+});
+
+const documentsReadPanelConfigSchema = z.strictObject({
+  kind: z.literal("documents-read").optional(),
+});
+
+const documentsBrowserPanelConfigSchema = z.strictObject({
+  kind: z.literal("documents-browser").optional(),
 });
 
 const panelBase = {
@@ -313,6 +322,16 @@ export const panelInstanceSchema = z.discriminatedUnion("type", [
     ...panelBase,
     type: z.literal("documents"),
     config: documentsPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("documents-read"),
+    config: documentsReadPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("documents-browser"),
+    config: documentsBrowserPanelConfigSchema,
   }),
 ]);
 

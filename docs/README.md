@@ -67,7 +67,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 259 accepted records, numbered 0001–0260.
+- [ADR index](decisions/README.md) — 260 accepted records, numbered 0001–0261.
 
 ## Online help
 

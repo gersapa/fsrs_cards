@@ -502,21 +502,29 @@ date: "2026-12-08"
   non-keepers selected by the single keeper radio to the existing Recycle Bin confirmation
   (ADR 0229).
 - **Documents:** one ad hoc Markdown document per panel tab (`config.documentId`;
-  several tabs or splits may show different documents). The command palette offers
-  **New document** (creates an empty document and opens its panel) and **Open
-  document…** (a `DialogFrame` picker listing active documents with title, one-line
-  context, tag chips, and a local tag filter). Opening an already open document
-  focuses its panel. The panel holds a title input that fills once from the first
-  visible body line while empty, a collapsible **Details** section (Context, Source,
-  Tags with note-tag suggestion chips, and a Markdown Summary editor), and the
-  shared `MarkdownFieldEditor` body with HTML-paste-to-Markdown conversion (files
-  are ignored). Preview renders only non-empty context, source link, tag chips, and
-  a Summary collapsed to three lines with Show more / Show less, then the body via
+  several tabs or splits may show different documents). The fixed ActivityBar has a
+  **Documents** activity whose contextual sidebar carries Help and an options menu
+  (`New folder`, `Organize folders`) plus actions, in order: **Read documents**
+  (shell-only placeholder panel `documents-read`), **New document** (creates in the
+  selected folder or unfiled and opens its panel), **Open documents…** (the
+  `DialogFrame` picker), and **Document browser** (shell-only placeholder panel
+  `documents-browser`). Below the actions is an independent folders-only tree with
+  an **All documents** root and a direct-document list for the selected folder;
+  full organize supports folder create/rename/move/delete (deleting moves contents
+  to the parent) and dragging documents into folders or to top level. The command
+  palette mirrors **New document**, **Open document…**, **Read documents**, and
+  **Document browser**. Opening an already open document focuses its panel. The
+  panel holds a title input that fills once from the first visible body line while
+  empty, a collapsible **Details** section (Context, Source, Folder, Tags with
+  note-tag suggestion chips, and a Markdown Summary editor), and the shared
+  `MarkdownFieldEditor` body with HTML-paste-to-Markdown conversion (files are
+  ignored). Preview renders only non-empty context, source link, tag chips, and a
+  Summary collapsed to three lines with Show more / Show less, then the body via
   `CardMarkdown`. An explicit **Save** with a dirty marker and Ctrl/Cmd+S
-  (`updateDocument`) covers all fields and canonical tags; **Move to Recycle Bin…**
-  confirms soft delete and closes the tab. It is not a note or card and has no
-  scheduling state (ADR 0259, ADR 0260). The Recycle Bin gains a Documents filter,
-  count, and restore/purge actions for that kind.
+  (`updateDocument`) covers all fields, folder, and canonical tags; **Move to
+  Recycle Bin…** confirms soft delete and closes the tab. It is not a note or card
+  and has no scheduling state (ADR 0259, ADR 0260, ADR 0261). The Recycle Bin gains
+  a Documents filter, count, and restore/purge actions for that kind.
 - Panels receive `PanelProps` (`instance`) and use `useServices()` / `usePlatform()`.
 - Each panel's `definition.ts` is its only registry coupling. It imports shared shell
   services, never another panel or the registry.
@@ -780,9 +788,11 @@ date: "2026-12-08"
   player, or an audio player; it resolves `media:` link targets into the floating
   `MediaLinkViewer` and renders an `https:` link that points straight at a picture as the
   picture (ADR 0250). An image in that
-  viewer renders through `ZoomableImage` (`src/media/imageZoom.ts`): fitted on open,
-  fit-relative 1–8×, clamped pan, Ctrl/Cmd+wheel and Ctrl/Cmd +/−/0 zoom, pointer pinch,
-  drag-to-pan when zoomed, and a −/percentage/+/Fit toolbar; video/audio and inline card
+  viewer renders through `ZoomableImage` (`src/media/imageZoom.ts`): fitted on open to
+  contain in the viewport (upscaling small images), zoom shown as true natural-pixel
+  percentage with a 100% floor and an 8×-fit ceiling, clamped pan, Ctrl/Cmd+wheel and
+  Ctrl/Cmd +/−/0 zoom, pointer pinch, drag-to-pan when zoomed, double-click cycling
+  fit → 100% → 150% → 200% around the pointer, and a −/percentage/+/Fit toolbar; video/audio and inline card
   images keep `MediaEmbed` outside Review, and `FloatingWindow` still owns Escape (ADR 0149).
   In Review and its history peek, a library image — or a remote picture that a card link
   rendered (ADR 0250, marked `data-link-image-src`) — on the revealed back block content

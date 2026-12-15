@@ -1,4 +1,4 @@
-"""API schemas for standalone documents."""
+"""API schemas for standalone documents and their folders."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from .models import (
     BODY_MAX_LENGTH,
     CONTEXT_MAX_LENGTH,
+    FOLDER_NAME_MAX_LENGTH,
     MAX_TAGS,
     SOURCE_MAX_LENGTH,
     SUMMARY_MAX_LENGTH,
@@ -24,6 +25,7 @@ class DocumentCreateSchema(BaseModel):
     summary: str = Field(default="", max_length=SUMMARY_MAX_LENGTH)
     source: str = Field(default="", max_length=SOURCE_MAX_LENGTH)
     tags: list[str] = Field(default_factory=list, max_length=MAX_TAGS)
+    folder_id: UUID | None = None
 
 
 class DocumentUpdateSchema(BaseModel):
@@ -33,12 +35,14 @@ class DocumentUpdateSchema(BaseModel):
     summary: str | None = Field(default=None, max_length=SUMMARY_MAX_LENGTH)
     source: str | None = Field(default=None, max_length=SOURCE_MAX_LENGTH)
     tags: list[str] | None = Field(default=None, max_length=MAX_TAGS)
+    folder_id: UUID | None = None
 
 
 class DocumentSummaryOut(BaseModel):
     document_id: UUID
     title: str
     context: str
+    folder_id: UUID | None
     tags: list[str]
     created_at: datetime
     updated_at: datetime
@@ -51,6 +55,27 @@ class DocumentOut(BaseModel):
     context: str
     summary: str
     source: str
+    folder_id: UUID | None
     tags: list[str]
+    created_at: datetime
+    updated_at: datetime
+
+
+class DocumentFolderCreateSchema(BaseModel):
+    name: str = Field(default="", max_length=FOLDER_NAME_MAX_LENGTH)
+    parent_id: UUID | None = None
+
+
+class DocumentFolderUpdateSchema(BaseModel):
+    name: str | None = Field(default=None, max_length=FOLDER_NAME_MAX_LENGTH)
+    parent_id: UUID | None = None
+    position: int | None = Field(default=None, ge=0)
+
+
+class DocumentFolderOut(BaseModel):
+    folder_id: UUID
+    parent_id: UUID | None
+    name: str
+    position: int
     created_at: datetime
     updated_at: datetime

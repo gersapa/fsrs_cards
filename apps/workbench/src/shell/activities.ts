@@ -45,5 +45,6 @@ export const ACTIVITY_TITLE: Record<ActivityId, string> = {
   simulation: "Simulation",
   exam: "Exam",
   noteTypes: "Note types",
+  documents: "Documents",
   recycleBin: "Recycle Bin",
 };

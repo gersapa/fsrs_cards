@@ -31,6 +31,8 @@ export interface WorkbenchEventMap {
   };
   // A standalone document was created, saved, deleted, or restored.
   "documents.changed": { documentId: string };
+  // A document folder was created, renamed, moved, or deleted.
+  "documentFolders.changed": Record<string, never>;
   "note.saved": { noteId: string };
   "note.deleted": { noteId: string };
   // A note-type definition or a note's type assignment changed.

@@ -240,6 +240,8 @@ const dockviewComponents: Record<PanelType, typeof PanelHost> = {
   "recycle-bin": PanelHost,
   profiles: PanelHost,
   documents: PanelHost,
+  "documents-read": PanelHost,
+  "documents-browser": PanelHost,
 };
 
 /**
@@ -326,6 +328,9 @@ export function Workbench({
   });
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [documentsPickerOpen, setDocumentsPickerOpen] = useState(false);
+  const [selectedDocumentFolderId, setSelectedDocumentFolderId] = useState<
+    string | null
+  >(null);
   const [historyTarget, setHistoryTarget] = useState<{
     cardId: string;
     cardLabel?: string | null;
@@ -1802,8 +1807,14 @@ export function Workbench({
         summary: "",
         source: "",
         tags: [],
+        folder_id: selectedDocumentFolderId,
       })
-      .then((document) => openDocument(document.document_id, document.title))
+      .then((document) => {
+        services.events.emit("documents.changed", {
+          documentId: document.document_id,
+        });
+        openDocument(document.document_id, document.title);
+      })
       .catch((caught: unknown) => {
         services.events.emit("status.hint", {
           text:
@@ -1812,7 +1823,12 @@ export function Workbench({
               : "Could not create the document.",
         });
       });
-  }, [openDocument, services.client, services.events]);
+  }, [
+    openDocument,
+    selectedDocumentFolderId,
+    services.client,
+    services.events,
+  ]);
 
   const openMedia = useCallback(() => {
     openPanelOfType("media");
@@ -2421,6 +2437,18 @@ export function Workbench({
         run: () => setDocumentsPickerOpen(true),
       },
       {
+        id: "documents.read",
+        label: "Read documents",
+        group: "Documents",
+        run: () => openPanelOfType("documents-read"),
+      },
+      {
+        id: "documents.browser",
+        label: "Document browser",
+        group: "Documents",
+        run: () => openPanelOfType("documents-browser"),
+      },
+      {
         id: "panel.add.browser",
         label: "Open Start Session panel",
         group: "Panels",
@@ -2789,6 +2817,11 @@ export function Workbench({
           onDeckColumnsChange={setDeckColumns}
           onOpenPanel={openPanelOfType}
           onOpenPalette={() => setPaletteOpen(true)}
+          selectedDocumentFolderId={selectedDocumentFolderId}
+          onSelectDocumentFolder={setSelectedDocumentFolderId}
+          onOpenDocument={openDocument}
+          onCreateDocument={createNewDocument}
+          onOpenDocuments={() => setDocumentsPickerOpen(true)}
         />
         {sidebarOpen ? (
           <div

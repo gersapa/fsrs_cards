@@ -84,7 +84,7 @@ optional password hash. Nothing is shared between profiles at the data level.
   refused by `library_meta.library_id`, and a backup whose library identity cannot be
   proven is not accepted. Copying a profile folder duplicates its library identity and is
   unsupported.
-- **Schema:** profiles add no tables and no migration; the main schema is **70** and the
+- **Schema:** profiles add no tables and no migration; the main schema is **71** and the
   media companion schema is **7**.
 
 ## Companion media store
@@ -346,7 +346,7 @@ custom note types are `note_types` rows owned by one profile (ADR 0030).
 
 | Area | Tables |
 |---|---|
-| Documents | `documents` (`document_id` PK, `user_id` FK, `title` `String(200)`, `body` Markdown `Text`, `context` `Text` default `""`, `summary` Markdown `Text` default `""`, `source` `Text` default `""`, nullable `deleted_at`, `created_at`, `updated_at`; unique `(user_id, document_id)`, indexes on `(user_id, deleted_at)` and `(user_id, updated_at)`), `document_tags` (`user_id` FK `users` RESTRICT, `document_id` FK `documents` CASCADE, `tag` `String(512)`, PK `(document_id, tag)`, index `(user_id, tag)`). Document-owned tags are separate from `tags`/`note_tags`. Standalone ad hoc Markdown; not notes, not cards, no scheduling/search/export rows. Soft delete feeds the content Recycle Bin. Migrations `0072_documents` (schema 69) and `0073_document_details` (schema 70). |
+| Documents | `documents` (`document_id` PK, `user_id` FK, `title` `String(200)`, `body` Markdown `Text`, `context` `Text` default `""`, `summary` Markdown `Text` default `""`, `source` `Text` default `""`, nullable `folder_id` FK `document_folders.folder_id` `SET NULL`, nullable `deleted_at`, `created_at`, `updated_at`; unique `(user_id, document_id)`, indexes on `(user_id, deleted_at)`, `(user_id, updated_at)`, and `(user_id, folder_id)`), `document_tags` (`user_id` FK `users` RESTRICT, `document_id` FK `documents` CASCADE, `tag` `String(512)`, PK `(document_id, tag)`, index `(user_id, tag)`), `document_folders` (`folder_id` PK, `user_id` FK `users` RESTRICT, nullable self-referencing `parent_id` within the same user (`RESTRICT`), `name` `String(200)`, `position` `Integer` >= 0, `created_at`, `updated_at`; unique `(user_id, folder_id)`, indexes on `(user_id, parent_id)` and `(user_id, updated_at)`). Document-owned tags are separate from `tags`/`note_tags`; document folders are separate from `decks` and never share rows. Standalone ad hoc Markdown; not notes, not cards, no scheduling/search/export rows. Soft delete of documents feeds the content Recycle Bin; deleting a folder moves its contents to the parent. Migrations `0072_documents` (schema 69), `0073_document_details` (schema 70), and `0074_document_folders` (schema 71). |
 | Fast Add suggestions | `suggestion_settings` (one row per user; `max_tags` 4–10 default 7, `tag_min_similarity` 0.20–1.00 default 0.30, `max_decks` 2–8 default 4, `deck_min_similarity` 0.20–1.00 default 0.30). Missing rows use service defaults; not exported. |
 | Browser panel | `browser_settings` (one row per user; `editor_open` default false). Missing rows use the service default; not exported. Dock and size stay browser-local. |
 | Revision Simulator defaults | `revision_simulator_defaults` (composite PK `(user_id, source)` with `source` in `profile`/`synthetic`; `config` JSON, `config_schema_version` default 1, `updated_at`). One saved scenario per user and data source; a missing row means the shipped/profile-derived defaults (ADR 0226). |
@@ -946,11 +946,13 @@ body, soft-delete timestamp, timestamps) and bumps to **69** (ADR 0259); the dow
 drops it and restores **68**. `0073_document_details` adds the `documents.context`,
 `documents.summary`, and `documents.source` columns (not null, default `''`) and the
 user-scoped `document_tags` table, bumping to **70** (ADR 0260); the downgrade drops the
-tags table and columns and restores **69**.
+tags table and columns and restores **69**. `0074_document_folders` adds the user-scoped
+`document_folders` tree and nullable `documents.folder_id` (FK `SET NULL`), bumping to
+**71** (ADR 0261); the downgrade drops the column and table and restores **70**.
 Each downgrade reverses its changes and restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 70);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 71);
 that constant must be bumped with each schema version. The desktop fast path additionally
 compares `alembic_version.version_num` with `EXPECTED_ALEMBIC_REVISION`, so that constant
 must be bumped with **every** revision, including data-only ones that do not change the

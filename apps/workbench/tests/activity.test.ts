@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { resolveActivityClick } from "../src/shell/activity";
+import { ACTIVITY_TITLE } from "../src/shell/activities";
+import { ACTIVITY_IDS } from "../src/shell/layout/schema";
 
 describe("resolveActivityClick", () => {
   it("selects the clicked area when the sidebar is closed", () => {
@@ -39,5 +41,12 @@ describe("resolveActivityClick", () => {
       kind: "select",
       activity: "decks",
     });
+  });
+});
+
+describe("Documents activity", () => {
+  it("is listed in the workbench activities with a title", () => {
+    expect(ACTIVITY_IDS).toContain("documents");
+    expect(ACTIVITY_TITLE.documents).toBe("Documents");
   });
 });

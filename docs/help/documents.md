@@ -9,20 +9,44 @@ date: "2026-12-14"
 
 Documents are plain, editable Markdown notes kept in the library. They are not
 notes or cards: they have no card types, decks, review schedule, or stats, and
-they never appear in Review or Browse.
+they never appear in Review or Browse. Documents have their own folders, separate
+from decks.
 
-## Create and open
+## Documents sidebar
 
-Open the command palette (Ctrl/Cmd+K) and choose:
+Click the **Documents** icon on the activity bar to open the Documents sidebar.
+At the top:
 
-- **New document** creates an empty document and opens it in its own panel tab.
-- **Open document…** lists saved documents by title, a one-line context when
+- **Read documents** — placeholder for the planned reading summary and scheduled
+  reading; the document scheduler is not built yet.
+- **New document** — creates an empty document and opens it in its own panel tab.
+  When a folder is selected, the new document is placed in that folder.
+- **Open documents…** — lists saved documents by title, a one-line context when
   present, and tag chips. If any saved document has tags, a **Tag** filter
   narrows the list to one tag. Choosing a document opens it, or focuses its tab
   if it is already open.
+- **Document browser** — placeholder for the planned simpler document browser.
 
-Each tab holds one document, so you can keep several documents open in separate
-tabs or split panes.
+The same **New document** and **Open document…** commands also exist in the
+command palette (Ctrl/Cmd+K). Each tab holds one document, so you can keep
+several documents open in separate tabs or split panes.
+
+## Folders
+
+The sidebar below the actions shows a folders-only tree with **All documents** at
+the top. Selecting a folder lists its direct documents below the tree; selecting
+**All documents** lists every document and marks unfiled ones. Folders are
+independent of decks: create them yourself with **New folder** in the ⋯ options
+menu (a folder selected in the tree becomes the parent) or **New subfolder** in
+a folder’s right-click menu.
+
+Turn on **Organize folders** in the ⋯ menu to drag documents onto folders or onto
+**All documents** (to unfile them), and to drag folders onto other folders or
+**All documents** to move them. A folder’s right-click menu also offers
+**Rename…**, **Move to**, and **Delete folder…**. Deleting a folder is lossless:
+its subfolders and documents move to its parent folder (or the top level). You can
+also change a document’s folder from the **Folder** selector in its Details
+section.
 
 ## Edit and save
 

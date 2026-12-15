@@ -1,5 +1,6 @@
 import {
   FsrsCardsApiError,
+  type DocumentFolderOut,
   type DocumentOut,
   type TagOut,
 } from "@fsrs-cards/api-client";
@@ -21,6 +22,7 @@ import { ConfirmDialog } from "../../shell/ConfirmDialog";
 import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import { isSaveShortcutEvent } from "../../shell/saveShortcut";
+import { documentFolderPath } from "../../shell/documentTree/documentTreeBuilder";
 import type { PanelProps } from "../../shell/types";
 import {
   appendSuggestedTag,
@@ -105,6 +107,8 @@ export function DocumentsPanel({ instance }: PanelProps) {
   const [context, setContext] = useState("");
   const [summary, setSummary] = useState("");
   const [source, setSource] = useState("");
+  const [folderId, setFolderId] = useState("");
+  const [folders, setFolders] = useState<DocumentFolderOut[]>([]);
   const [tagsText, setTagsText] = useState("");
   const [noteTags, setNoteTags] = useState<TagOut[]>([]);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -133,6 +137,28 @@ export function DocumentsPanel({ instance }: PanelProps) {
   }, [client]);
 
   useEffect(() => {
+    let mounted = true;
+    const loadFolders = () => {
+      client
+        .listDocumentFolders()
+        .then((result) => {
+          if (mounted) {
+            setFolders(result);
+          }
+        })
+        .catch(() => {
+          // The folder selector is optional; the document still edits.
+        });
+    };
+    loadFolders();
+    const offFolders = events.on("documentFolders.changed", loadFolders);
+    return () => {
+      mounted = false;
+      offFolders();
+    };
+  }, [client, events]);
+
+  useEffect(() => {
     if (documentId === null) {
       setLoading(false);
       return;
@@ -153,6 +179,7 @@ export function DocumentsPanel({ instance }: PanelProps) {
         setContext(document.context);
         setSummary(document.summary);
         setSource(document.source);
+        setFolderId(document.folder_id ?? "");
         setTagsText(formatTagList(document.tags));
       })
       .catch((caught: unknown) => {
@@ -187,6 +214,7 @@ export function DocumentsPanel({ instance }: PanelProps) {
       context !== saved.context ||
       summary !== saved.summary ||
       source !== saved.source ||
+      folderId !== (saved.folder_id ?? "") ||
       !sameTagList(parsedTags, saved.tags));
 
   const visibleTagSuggestions = filterSuggestedTags(noteTags, tagsText);
@@ -202,6 +230,7 @@ export function DocumentsPanel({ instance }: PanelProps) {
       context === saved.context &&
       summary === saved.summary &&
       source === saved.source &&
+      folderId === (saved.folder_id ?? "") &&
       sameTagList(tags, saved.tags)
     ) {
       return;
@@ -216,6 +245,7 @@ export function DocumentsPanel({ instance }: PanelProps) {
         summary,
         source,
         tags,
+        folder_id: folderId === "" ? null : folderId,
       });
       setSaved(updated);
       setTitle(updated.title);
@@ -223,6 +253,7 @@ export function DocumentsPanel({ instance }: PanelProps) {
       setContext(updated.context);
       setSummary(updated.summary);
       setSource(updated.source);
+      setFolderId(updated.folder_id ?? "");
       setTagsText(formatTagList(updated.tags));
       events.emit("documents.changed", { documentId });
     } catch (caught) {
@@ -239,6 +270,7 @@ export function DocumentsPanel({ instance }: PanelProps) {
     context,
     documentId,
     events,
+    folderId,
     saved,
     source,
     summary,
@@ -537,6 +569,25 @@ export function DocumentsPanel({ instance }: PanelProps) {
                       data-testid="document-source"
                       onChange={(event) => setSource(event.target.value)}
                     />
+                  </label>
+                  <label className={styles.field}>
+                    Folder
+                    <select
+                      value={folderId}
+                      data-testid="document-folder"
+                      onChange={(event) => setFolderId(event.target.value)}
+                    >
+                      <option value="">Unfiled</option>
+                      {folders.map((folder) => (
+                        <option
+                          key={folder.folder_id}
+                          value={folder.folder_id}
+                        >
+                          {documentFolderPath(folders, folder.folder_id) ||
+                            folder.name}
+                        </option>
+                      ))}
+                    </select>
                   </label>
                   <label className={styles.field}>
                     Tags

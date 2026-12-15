@@ -15,9 +15,10 @@ from fsrs_core.kernel.ids import UserId
 
 from fsrs_cards_api.shared.tags import canonical_tag
 
-from .errors import InvalidDocument
+from .errors import InvalidDocument, InvalidDocumentFolder
 
 TITLE_MAX_LENGTH = 200
+FOLDER_NAME_MAX_LENGTH = 200
 BODY_MAX_LENGTH = 200_000
 CONTEXT_MAX_LENGTH = 2_000
 SUMMARY_MAX_LENGTH = 20_000
@@ -67,6 +68,17 @@ def validate_source(value: str) -> str:
     return value
 
 
+def validate_folder_name(value: str) -> str:
+    name = value.strip()
+    if name == "":
+        raise InvalidDocumentFolder("a folder name cannot be empty")
+    if len(name) > FOLDER_NAME_MAX_LENGTH:
+        raise InvalidDocumentFolder(
+            f"a folder name must be at most {FOLDER_NAME_MAX_LENGTH} characters"
+        )
+    return name
+
+
 def normalize_tags(tags: Iterable[str]) -> tuple[str, ...]:
     """Return sorted canonical tags after enforcing document tag limits."""
     canonical = sorted({canonical_tag(tag) for tag in tags if tag.strip()})
@@ -94,6 +106,7 @@ class Document:
     context: str
     summary: str
     source: str
+    folder_id: UUID | None
     tags: tuple[str, ...]
     deleted_at: datetime | None
     created_at: datetime
@@ -105,6 +118,18 @@ class DocumentSummary:
     document_id: UUID
     title: str
     context: str
+    folder_id: UUID | None
     tags: tuple[str, ...]
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentFolder:
+    folder_id: UUID
+    user_id: UserId
+    parent_id: UUID | None
+    name: str
+    position: int
     created_at: datetime
     updated_at: datetime

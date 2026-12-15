@@ -813,42 +813,68 @@ test("the media link viewer zooms, pans, and resets", async ({
   const zoomable = viewer.getByTestId("zoomable-image");
   const level = viewer.getByTestId("zoom-level");
   await expect(zoomable).toBeVisible();
-  await expect(level).toHaveText("100%");
+  const zoomValue = async () =>
+    Number(await zoomable.getAttribute("data-zoom"));
+  const zoomableBox = await zoomable.boundingBox();
+  expect(zoomableBox).not.toBeNull();
+  // Opens fitted to contain: the 1000x800 image fills the limiting axis.
+  const fitStage = await viewer
+    .getByTestId("zoomable-image-stage")
+    .boundingBox();
+  const fillsWidth =
+    Math.abs((fitStage?.width ?? 0) - (zoomableBox?.width ?? 0)) <= 1.5;
+  const fillsHeight =
+    Math.abs((fitStage?.height ?? 0) - (zoomableBox?.height ?? 0)) <= 1.5;
+  expect(fillsWidth || fillsHeight).toBe(true);
+  const initialZoom = await zoomValue();
+  const initialLevel = ((await level.textContent()) ?? "").trim();
+  expect(initialZoom).toBeCloseTo(
+    Math.min(
+      (zoomableBox?.width ?? 0) / 1000,
+      (zoomableBox?.height ?? 0) / 800,
+    ),
+    2,
+  );
 
   // Toolbar zoom and reset.
   await viewer.getByRole("button", { name: "Zoom in" }).click();
-  await expect(level).toHaveText("125%");
+  await expect.poll(zoomValue).toBeCloseTo(initialZoom * 1.25, 2);
+  expect(((await level.textContent()) ?? "").trim()).not.toBe(initialLevel);
   await viewer.getByRole("button", { name: "Zoom out" }).click();
-  await expect(level).toHaveText("100%");
+  await expect.poll(zoomValue).toBeCloseTo(initialZoom, 2);
+  await expect(level).toHaveText(initialLevel);
   await expect(
     viewer.getByRole("button", { name: "Reset zoom" }),
   ).toBeDisabled();
+
+  // Double-click cycles fit → 100% → 150% → 200% → fit.
+  await zoomable.dblclick();
+  await expect.poll(zoomValue).toBeCloseTo(1, 2);
+  await zoomable.dblclick();
+  await expect.poll(zoomValue).toBeCloseTo(1.5, 2);
+  await zoomable.dblclick();
+  await expect.poll(zoomValue).toBeCloseTo(2, 2);
+  await zoomable.dblclick();
+  await expect.poll(zoomValue).toBeCloseTo(initialZoom, 2);
 
   // Ctrl/Cmd+plus/minus/zero keyboard zoom.
   await zoomable.click();
   await page.keyboard.down("Control");
   await page.keyboard.press("=");
   await page.keyboard.up("Control");
-  await expect
-    .poll(async () => Number(await zoomable.getAttribute("data-zoom")))
-    .toBeGreaterThan(1);
+  await expect.poll(zoomValue).toBeGreaterThan(initialZoom);
   await page.keyboard.down("Control");
   await page.keyboard.press("0");
   await page.keyboard.up("Control");
-  await expect
-    .poll(async () => Number(await zoomable.getAttribute("data-zoom")))
-    .toBe(1);
+  await expect.poll(zoomValue).toBeCloseTo(initialZoom, 2);
 
   // Ctrl/Cmd+wheel zooms at the pointer; a plain wheel pans.
-  const box = await zoomable.boundingBox();
-  expect(box).not.toBeNull();
-  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  const box = zoomableBox!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.keyboard.down("Control");
   await page.mouse.wheel(0, -240);
   await page.keyboard.up("Control");
-  await expect
-    .poll(async () => Number(await zoomable.getAttribute("data-zoom")))
-    .toBeGreaterThan(1);
+  await expect.poll(zoomValue).toBeGreaterThan(initialZoom);
 
   const panBefore = Number(await zoomable.getAttribute("data-pan-y"));
   await page.mouse.wheel(0, 120);
@@ -856,20 +882,19 @@ test("the media link viewer zooms, pans, and resets", async ({
     .poll(async () => Number(await zoomable.getAttribute("data-pan-y")))
     .not.toBe(panBefore);
 
-  // Drag-to-pan, then double-click back to fit.
+  // Drag-to-pan, then Ctrl/Cmd+0 fits again.
   const panStart = Number(await zoomable.getAttribute("data-pan-x"));
-  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.mouse.move(box!.x + box!.width / 2 + 80, box!.y + box!.height / 2 + 40);
+  await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 + 40);
   await page.mouse.up();
   await expect
     .poll(async () => Number(await zoomable.getAttribute("data-pan-x")))
     .not.toBe(panStart);
-
-  await zoomable.dblclick();
-  await expect
-    .poll(async () => Number(await zoomable.getAttribute("data-zoom")))
-    .toBe(1);
+  await page.keyboard.down("Control");
+  await page.keyboard.press("0");
+  await page.keyboard.up("Control");
+  await expect.poll(zoomValue).toBeCloseTo(initialZoom, 2);
 
   // Escape is owned by the floating window.
   await page.keyboard.press("Escape");
@@ -903,8 +928,17 @@ test("the media library image preview opens the zoomable viewer", async ({
 
   const viewer = page.getByTestId("media-link-viewer");
   await expect(viewer).toBeVisible();
-  await expect(viewer.getByTestId("zoomable-image")).toBeVisible();
-  await expect(viewer.getByTestId("zoom-level")).toHaveText("100%");
+  const previewZoomable = viewer.getByTestId("zoomable-image");
+  await expect(previewZoomable).toBeVisible();
+  const previewBox = await previewZoomable.boundingBox();
+  const previewStage = await viewer
+    .getByTestId("zoomable-image-stage")
+    .boundingBox();
+  expect(
+    Math.abs((previewStage?.width ?? 0) - (previewBox?.width ?? 0)) <= 1.5 ||
+      Math.abs((previewStage?.height ?? 0) - (previewBox?.height ?? 0)) <= 1.5,
+  ).toBe(true);
+  await expect(viewer.getByTestId("zoom-level")).toHaveText(/^\d+%$/);
   await viewer.getByRole("button", { name: "Close linked media" }).click();
   await expect(viewer).toHaveCount(0);
 });
@@ -951,7 +985,6 @@ test("double-clicking a front inline image opens the Review-sized viewer", async
 
   const viewer = page.getByTestId("media-image-viewer");
   await expect(viewer).toBeVisible();
-  await expect(viewer.getByTestId("zoom-level")).toHaveText("100%");
   const box = await viewer.boundingBox();
   expect(Math.abs((box?.width ?? 0) - (surface?.width ?? 0))).toBeLessThanOrEqual(
     1,
@@ -959,25 +992,33 @@ test("double-clicking a front inline image opens the Review-sized viewer", async
   expect(
     Math.abs((box?.height ?? 0) - (surface?.height ?? 0)),
   ).toBeLessThanOrEqual(1);
+  const zoomable = viewer.getByTestId("zoomable-image");
+  const zoomableBox = await zoomable.boundingBox();
   const stageBox = await viewer
     .getByTestId("zoomable-image-stage")
     .boundingBox();
   expect(stageBox?.width ?? 0).toBeLessThanOrEqual((surface?.width ?? 0) + 1);
+  // Fitted to fill: the 640x480 image fills the limiting axis.
+  expect(
+    Math.abs((stageBox?.width ?? 0) - (zoomableBox?.width ?? 0)) <= 1.5 ||
+      Math.abs((stageBox?.height ?? 0) - (zoomableBox?.height ?? 0)) <= 1.5,
+  ).toBe(true);
+  const zoomValue = async () =>
+    Number(await zoomable.getAttribute("data-zoom"));
+  const initialZoom = await zoomValue();
+  await expect(viewer.getByTestId("zoom-level")).toHaveText(
+    `${Math.round(initialZoom * 100)}%`,
+  );
 
-  const zoomable = viewer.getByTestId("zoomable-image");
   await zoomable.click();
   await page.keyboard.down("Control");
   await page.keyboard.press("=");
   await page.keyboard.up("Control");
-  await expect
-    .poll(async () => Number(await zoomable.getAttribute("data-zoom")))
-    .toBeGreaterThan(1);
+  await expect.poll(zoomValue).toBeGreaterThan(initialZoom);
   await page.keyboard.down("Control");
   await page.keyboard.press("0");
   await page.keyboard.up("Control");
-  await expect
-    .poll(async () => Number(await zoomable.getAttribute("data-zoom")))
-    .toBe(1);
+  await expect.poll(zoomValue).toBeCloseTo(initialZoom, 2);
   await page.keyboard.press("Escape");
   await expect(viewer).toHaveCount(0);
 

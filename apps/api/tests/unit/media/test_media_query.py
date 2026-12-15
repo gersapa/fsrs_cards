@@ -84,6 +84,16 @@ def test_filters_by_kind_usage_and_name() -> None:
     searched = select_media_page(ROWS, COUNTS, MediaQuery(q="  ALP  "))
     assert [item.original_name for item in searched.items] == ["alpha.png"]
 
+    by_code = select_media_page(
+        ROWS, COUNTS, MediaQuery(q=f"  {str(ROWS[1].media_id).upper()}  ")
+    )
+    assert [item.original_name for item in by_code.items] == ["alpha.png"]
+
+    by_code_prefix = matching_media(
+        ROWS, COUNTS, q=str(ROWS[2].media_id)[:8]
+    )
+    assert [item.original_name for item in by_code_prefix] == ["Beta.mp3"]
+
 
 def test_sorts_by_each_key_and_direction() -> None:
     by_name = select_media_page(

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ACTIVITY_PANEL, ACTIVITY_TITLE, ACTIVITY_WINDOWS } from "./activities";
 import { columnHiddenByWidth, effectiveDeckColumns } from "./deckColumns";
 import { PANEL_REGISTRY } from "./panelRegistry";
+import { DocumentSidebar } from "./documentTree/DocumentSidebar";
 import { DecksPane } from "./deckTree/DecksPane";
 import { DeckTreeProvider } from "./deckTree/DeckTreeProvider";
 import { PinnedDecksPane } from "./deckTree/PinnedDecksPane";
@@ -31,6 +32,11 @@ export function ContextualSidebar({
   onDeckColumnsChange,
   onOpenPanel,
   onOpenPalette,
+  selectedDocumentFolderId,
+  onSelectDocumentFolder,
+  onOpenDocument,
+  onCreateDocument,
+  onOpenDocuments,
 }: {
   activity: ActivityId;
   activePanelType: PanelType | null;
@@ -40,6 +46,11 @@ export function ContextualSidebar({
   onDeckColumnsChange: (next: DeckColumns) => void;
   onOpenPanel: (type: PanelType) => void;
   onOpenPalette: () => void;
+  selectedDocumentFolderId: string | null;
+  onSelectDocumentFolder: (folderId: string | null) => void;
+  onOpenDocument: (documentId: string, title: string) => void;
+  onCreateDocument: () => void;
+  onOpenDocuments: () => void;
 }) {
   const panelType = ACTIVITY_PANEL[activity];
   const { client, events, profilesManaged } = useServices();
@@ -311,6 +322,15 @@ export function ContextualSidebar({
             />
           </DeckTreeProvider>
         </section>
+      ) : activity === "documents" ? (
+        <DocumentSidebar
+          selectedFolderId={selectedDocumentFolderId}
+          onSelectFolder={onSelectDocumentFolder}
+          onOpenDocument={onOpenDocument}
+          onCreateDocument={onCreateDocument}
+          onOpenDocuments={onOpenDocuments}
+          onOpenPanel={onOpenPanel}
+        />
       ) : activity === "exam" ? (
         <section className={styles.section}>
           <h2 className={styles.heading}>{ACTIVITY_TITLE[activity]}</h2>

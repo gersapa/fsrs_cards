@@ -56,9 +56,11 @@ The selection becomes `[the diagram](media:<uuid>)`. A double-click often includ
 space after the word; the link replaces only the words and leaves that space in place. In
 the live preview and during review, click the words to open the media in a floating
 window; drag its title bar to move it, drag the corner to resize it, and press Escape or
-click × to close it. An image opens fitted; zoom with the −/+ toolbar, Ctrl/Cmd+wheel, or
+click × to close it. An image opens fitted to fill the window in whichever direction
+reaches an edge first (small images scale up); the percentage is relative to the image's
+natural pixels, so 100% is actual size. Zoom with the −/+ toolbar, Ctrl/Cmd+wheel, or
 Ctrl/Cmd + plus/minus, reset with **Fit** or Ctrl/Cmd+0, drag to pan when zoomed, and
-double-click to toggle fit/2×. Two-finger pinch works on a touch screen. The Media Library
+double-click to cycle fit → 100% → 150% → 200% around the clicked point. Two-finger pinch works on a touch screen. The Media Library
 details preview opens the same viewer when clicked. The media loads only when the link is
 clicked, which keeps long
 explanations compact. The insertion is one undo step (see
@@ -92,7 +94,8 @@ Open the **Media Library** from its icon on the fixed activity bar, the command 
 pane-layout button to detach it into its own window.
 
 - **Type tabs:** All, Images, Audio, and Video filter the library by kind.
-- **Search** filters by file name **and tags** as you type (no Enter required). **Usage**
+- **Search** filters by file name, **tags**, and the media's stable ID/code (the UUID shown
+  in its `media:` reference) as you type (no Enter required). **Usage**
   filters to All, Used, or Unused.
 - **List** shows a thumbnail, name, tags, kind, dimensions (images/video) or duration
   (video/audio), size, created date, and usage state/count. Click a column title to sort;
@@ -183,5 +186,6 @@ the left lists tags with counts. It shows tags in the current results by default
   suggestions lexical without disabling the whole row.
 - The tag pane width can be dragged, and its collapsed state is remembered on this device.
 
-Semantic search over media is not available yet; search currently matches names and tags.
+Semantic search over media is not available yet; search currently matches names, tags,
+and media codes.
 The suggested-tag row is an advisory ranking of existing tags, not a media search.

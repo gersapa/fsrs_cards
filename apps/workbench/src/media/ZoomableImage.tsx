@@ -10,15 +10,16 @@ import {
 
 import {
   FIT_VIEW,
-  MIN_ZOOM,
-  MAX_ZOOM,
   clampView,
+  cycleZoomAtPoint,
+  fitScale,
   fitSize,
+  fitView,
+  zoomBounds,
   normalizeWheelDelta,
   panBy,
   pinchTransform,
   stepZoom,
-  toggleZoomAtPoint,
   wheelZoomFactor,
   zoomAtPoint,
   type ImageView,
@@ -38,7 +39,7 @@ export interface ZoomableImageProps {
   /**
    * Ignore double-clicks for this long after mount. The inline image that
    * opened the viewer can deliver the second click to the new window; without
-   * this it would immediately toggle the viewer to 2x.
+   * this it would immediately step the new viewer's zoom.
    */
   suppressDoubleClickMs?: number;
 }
@@ -54,6 +55,9 @@ interface PinchState {
   pointerIds: [number, number];
 }
 
+const ZOOM_EPSILON = 0.001;
+const FIT_PAN_EPSILON = 0.01;
+
 function midpoint(left: Point, right: Point): Point {
   return { x: (left.x + right.x) / 2, y: (left.y + right.y) / 2 };
 }
@@ -66,6 +70,9 @@ function distanceBetween(left: Point, right: Point): number {
  * A fitted image with Ctrl/Cmd-wheel zoom, pointer pinch, drag-to-pan when
  * zoomed, keyboard zoom, and a small toolbar. It owns no media lookup; the
  * caller renders it once the image blob URL is ready.
+ *
+ * `view === null` means "fitted": the image tracks the viewport size and
+ * re-fits on resize. Any zoom or pan stores an explicit natural-scale view.
  */
 export function ZoomableImage({
   src,
@@ -80,38 +87,77 @@ export function ZoomableImage({
   const imageRef = useRef<HTMLImageElement | null>(null);
   const naturalRef = useRef<Size | null>(null);
   const viewportSizeRef = useRef<Size>({ width: 0, height: 0 });
-  const viewRef = useRef<ImageView>(FIT_VIEW);
+  const viewRef = useRef<ImageView | null>(null);
   const rectRef = useRef<DOMRect | null>(null);
   const pointersRef = useRef<Map<number, Point>>(new Map());
   const dragRef = useRef<DragStart | null>(null);
   const pinchRef = useRef<PinchState | null>(null);
   const frameRef = useRef<number | null>(null);
-  const pendingViewRef = useRef<ImageView | null>(null);
+  const pendingViewRef = useRef<{ view: ImageView | null } | null>(null);
   const suppressDoubleClickUntilRef = useRef(0);
 
   const [natural, setNatural] = useState<Size | null>(null);
   const [viewport, setViewport] = useState<Size>({ width: 0, height: 0 });
-  const [view, setView] = useState<ImageView>(FIT_VIEW);
+  const [view, setView] = useState<ImageView | null>(null);
   const [dragging, setDragging] = useState(false);
   const [failed, setFailed] = useState(false);
   const hintId = useId();
 
-  const commit = useCallback((next: ImageView) => {
+  const currentView = useCallback((): ImageView => {
+    if (viewRef.current) {
+      return viewRef.current;
+    }
+    const image = naturalRef.current;
+    const size = viewportSizeRef.current;
+    return image ? fitView(image, size) : FIT_VIEW;
+  }, []);
+
+  const commit = useCallback((next: ImageView | null) => {
     const current = viewRef.current;
+    if (next === null) {
+      if (current === null) {
+        return;
+      }
+      viewRef.current = null;
+      setView(null);
+      return;
+    }
+    const image = naturalRef.current;
+    const size = viewportSizeRef.current;
+    const clamped = image
+      ? clampView(next, image, size)
+      : { zoom: next.zoom, panX: next.panX, panY: next.panY };
+    const fitted = image ? fitView(image, size) : FIT_VIEW;
+    const normalized =
+      image &&
+      Math.abs(clamped.zoom - fitted.zoom) <= ZOOM_EPSILON &&
+      Math.abs(clamped.panX) <= FIT_PAN_EPSILON &&
+      Math.abs(clamped.panY) <= FIT_PAN_EPSILON
+        ? null
+        : clamped;
+    if (normalized === null) {
+      if (current === null) {
+        return;
+      }
+      viewRef.current = null;
+      setView(null);
+      return;
+    }
     if (
-      current.zoom === next.zoom &&
-      current.panX === next.panX &&
-      current.panY === next.panY
+      current &&
+      current.zoom === normalized.zoom &&
+      current.panX === normalized.panX &&
+      current.panY === normalized.panY
     ) {
       return;
     }
-    viewRef.current = next;
-    setView(next);
+    viewRef.current = normalized;
+    setView(normalized);
   }, []);
 
   const schedule = useCallback(
-    (next: ImageView) => {
-      pendingViewRef.current = next;
+    (next: ImageView | null) => {
+      pendingViewRef.current = { view: next };
       if (frameRef.current !== null) {
         return;
       }
@@ -120,7 +166,7 @@ export function ZoomableImage({
         const pending = pendingViewRef.current;
         pendingViewRef.current = null;
         if (pending) {
-          commit(pending);
+          commit(pending.view);
         }
       });
     },
@@ -156,8 +202,8 @@ export function ZoomableImage({
     naturalRef.current = size;
     setNatural(size);
     setFailed(false);
-    viewRef.current = FIT_VIEW;
-    setView(FIT_VIEW);
+    viewRef.current = null;
+    setView(null);
   }, []);
 
   const attachImage = useCallback(
@@ -175,8 +221,8 @@ export function ZoomableImage({
     naturalRef.current = null;
     setNatural(null);
     setFailed(false);
-    viewRef.current = FIT_VIEW;
-    setView(FIT_VIEW);
+    viewRef.current = null;
+    setView(null);
   }, [src]);
 
   // Focus the image itself so the keyboard shortcuts work as soon as the
@@ -189,7 +235,8 @@ export function ZoomableImage({
     return () => owner.cancelAnimationFrame(handle);
   }, []);
 
-  // Measure the viewport; keep the zoom and re-clamp the pan on resize.
+  // Measure the viewport; a fitted image re-fits automatically (view is null),
+  // an explicit view keeps its natural scale and re-clamps its pan on resize.
   useEffect(() => {
     const element = viewportRef.current;
     if (!element) {
@@ -203,8 +250,9 @@ export function ZoomableImage({
       viewportSizeRef.current = next;
       setViewport(next);
       const image = naturalRef.current;
-      if (image) {
-        commit(clampView(viewRef.current, fitSize(image, next), next));
+      const current = viewRef.current;
+      if (image && current) {
+        commit(clampView(current, image, next));
       }
     };
     update();
@@ -225,7 +273,8 @@ export function ZoomableImage({
       if (!image || size.width <= 0 || size.height <= 0) {
         return;
       }
-      const fit = fitSize(image, size);
+      const current = currentView();
+      const fitZoom = fitScale(image, size);
       const rect = element.getBoundingClientRect();
       const pointer = {
         x: event.clientX - rect.left,
@@ -240,27 +289,25 @@ export function ZoomableImage({
         );
         schedule(
           zoomAtPoint(
-            viewRef.current,
-            viewRef.current.zoom * factor,
+            current,
+            current.zoom * factor,
             pointer,
             size,
-            fit,
+            image,
           ),
         );
         return;
       }
-      if (viewRef.current.zoom > 1) {
+      if (current.zoom > fitZoom + ZOOM_EPSILON) {
         event.preventDefault();
         const dx = normalizeWheelDelta(event.deltaX, event.deltaMode, size.height);
         const dy = normalizeWheelDelta(event.deltaY, event.deltaMode, size.height);
-        schedule(
-          panBy(viewRef.current, -dx, -dy, size, fit),
-        );
+        schedule(panBy(current, -dx, -dy, size, image));
       }
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, [schedule]);
+  }, [currentView, schedule]);
 
   // Ctrl/Cmd + plus/minus/zero. Escape is deliberately untouched: the
   // FloatingWindow stack owns it.
@@ -281,11 +328,10 @@ export function ZoomableImage({
       if (!image || size.width <= 0 || size.height <= 0) {
         return;
       }
-      const fit = fitSize(image, size);
       if (event.key === "+" || event.key === "=" || event.key === "Add") {
         event.preventDefault();
         event.stopPropagation();
-        schedule(stepZoom(viewRef.current, 1, size, fit));
+        schedule(stepZoom(currentView(), 1, size, image));
       } else if (
         event.key === "-" ||
         event.key === "_" ||
@@ -293,16 +339,16 @@ export function ZoomableImage({
       ) {
         event.preventDefault();
         event.stopPropagation();
-        schedule(stepZoom(viewRef.current, -1, size, fit));
+        schedule(stepZoom(currentView(), -1, size, image));
       } else if (event.key === "0") {
         event.preventDefault();
         event.stopPropagation();
-        schedule(FIT_VIEW);
+        schedule(null);
       }
     };
     element.addEventListener("keydown", onKeyDown);
     return () => element.removeEventListener("keydown", onKeyDown);
-  }, [schedule]);
+  }, [currentView, schedule]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.pointerType === "mouse" && event.button !== 0) {
@@ -325,21 +371,27 @@ export function ZoomableImage({
     } catch {
       // Synthetic or already-released pointers may refuse capture.
     }
+    const current = currentView();
+    const image = naturalRef.current;
+    const size = viewportSizeRef.current;
+    const pannable =
+      image !== null &&
+      current.zoom > fitScale(image, size) + ZOOM_EPSILON;
     if (pointersRef.current.size === 1) {
       dragRef.current = {
         pointerId: event.pointerId,
         start: point,
-        view: viewRef.current,
+        view: current,
       };
       pinchRef.current = null;
-      setDragging(viewRef.current.zoom > 1);
+      setDragging(pannable);
     } else if (pointersRef.current.size === 2) {
       const entries = [...pointersRef.current.entries()];
       const left = entries[0]!;
       const right = entries[1]!;
       pinchRef.current = {
         start: {
-          view: viewRef.current,
+          view: current,
           center: midpoint(left[1], right[1]),
           distance: distanceBetween(left[1], right[1]),
         },
@@ -361,7 +413,6 @@ export function ZoomableImage({
     if (!image || size.width <= 0 || size.height <= 0) {
       return;
     }
-    const fit = fitSize(image, size);
     const point = {
       x: event.clientX - rect.left,
       y: event.clientY - rect.top,
@@ -378,7 +429,7 @@ export function ZoomableImage({
             midpoint(left, right),
             distanceBetween(left, right),
             size,
-            fit,
+            image,
           ),
         );
       }
@@ -386,7 +437,9 @@ export function ZoomableImage({
       return;
     }
     const drag = dragRef.current;
-    if (drag && drag.pointerId === event.pointerId && viewRef.current.zoom > 1) {
+    const pannable =
+      currentView().zoom > fitScale(image, size) + ZOOM_EPSILON;
+    if (drag && drag.pointerId === event.pointerId && pannable) {
       schedule(
         clampView(
           {
@@ -394,7 +447,7 @@ export function ZoomableImage({
             panX: drag.view.panX + (point.x - drag.start.x),
             panY: drag.view.panY + (point.y - drag.start.y),
           },
-          fit,
+          image,
           size,
         ),
       );
@@ -416,7 +469,7 @@ export function ZoomableImage({
       dragRef.current = {
         pointerId,
         start: point,
-        view: viewRef.current,
+        view: currentView(),
       };
     }
     if (remaining.length === 0) {
@@ -441,19 +494,23 @@ export function ZoomableImage({
       return;
     }
     event.preventDefault();
-    const fit = fitSize(image, size);
     schedule(
-      toggleZoomAtPoint(
-        viewRef.current,
+      cycleZoomAtPoint(
+        currentView(),
         { x: event.clientX - rect.left, y: event.clientY - rect.top },
         size,
-        fit,
+        image,
       ),
     );
   };
 
   const fit = natural ? fitSize(natural, viewport) : null;
-  const zoomed = view.zoom > 1.001;
+  const fitZoom = natural ? fitScale(natural, viewport) : 0;
+  const shownView: ImageView =
+    view ?? (natural && fitZoom > 0 ? fitView(natural, viewport) : FIT_VIEW);
+  const bounds = natural ? zoomBounds(natural, viewport) : null;
+  const zoomed = fitZoom > 0 && shownView.zoom > fitZoom + ZOOM_EPSILON;
+  const relativeScale = fitZoom > 0 ? shownView.zoom / fitZoom : 1;
   const imageElement = (
     <img
       ref={attachImage}
@@ -494,9 +551,9 @@ export function ZoomableImage({
       className={[styles.root, className].filter(Boolean).join(" ")}
       data-testid="zoomable-image"
       data-image-zoom="true"
-      data-zoom={view.zoom.toFixed(3)}
-      data-pan-x={view.panX.toFixed(1)}
-      data-pan-y={view.panY.toFixed(1)}
+      data-zoom={shownView.zoom.toFixed(3)}
+      data-pan-x={shownView.panX.toFixed(1)}
+      data-pan-y={shownView.panY.toFixed(1)}
       role="group"
       tabIndex={0}
       aria-label={alt ? `Image viewer: ${alt}` : "Image viewer"}
@@ -505,7 +562,8 @@ export function ZoomableImage({
     >
       <span id={hintId} className={styles.srOnly}>
         Use Control or Command plus, minus, and zero to zoom. Drag to pan when
-        zoomed. Two-finger pinch also zooms.
+        zoomed. Double-click to cycle fit, 100%, 150%, and 200%. Two-finger
+        pinch also zooms.
       </span>
       <div
         ref={viewportRef}
@@ -527,7 +585,7 @@ export function ZoomableImage({
               style={{
                 width: `${fit.width}px`,
                 height: `${fit.height}px`,
-                transform: `translate(${view.panX}px, ${view.panY}px) scale(${view.zoom})`,
+                transform: `translate(${shownView.panX}px, ${shownView.panY}px) scale(${relativeScale})`,
               }}
             >
               {imageElement}
@@ -547,9 +605,10 @@ export function ZoomableImage({
           className={styles.tool}
           type="button"
           aria-label="Zoom out"
-          disabled={view.zoom <= MIN_ZOOM + 0.001}
+          disabled={!bounds || shownView.zoom <= bounds.min + ZOOM_EPSILON}
           onClick={() =>
-            fit && commit(stepZoom(viewRef.current, -1, viewport, fit))
+            natural &&
+            commit(stepZoom(currentView(), -1, viewportSizeRef.current, natural))
           }
         >
           −
@@ -560,15 +619,16 @@ export function ZoomableImage({
           aria-live="polite"
           aria-label="Zoom level"
         >
-          {Math.round(view.zoom * 100)}%
+          {Math.round(shownView.zoom * 100)}%
         </output>
         <button
           className={styles.tool}
           type="button"
           aria-label="Zoom in"
-          disabled={view.zoom >= MAX_ZOOM - 0.001}
+          disabled={!bounds || shownView.zoom >= bounds.max - ZOOM_EPSILON}
           onClick={() =>
-            fit && commit(stepZoom(viewRef.current, 1, viewport, fit))
+            natural &&
+            commit(stepZoom(currentView(), 1, viewportSizeRef.current, natural))
           }
         >
           +
@@ -577,8 +637,8 @@ export function ZoomableImage({
           className={styles.fit}
           type="button"
           aria-label="Reset zoom"
-          disabled={!zoomed}
-          onClick={() => commit(FIT_VIEW)}
+          disabled={view === null}
+          onClick={() => commit(null)}
         >
           Fit
         </button>

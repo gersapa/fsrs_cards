@@ -16,3 +16,14 @@ class DocumentNotFound(DocumentError):
 
     def __init__(self, message: str = "The document was not found.") -> None:
         super().__init__(message)
+
+
+class InvalidDocumentFolder(DocumentError):
+    """A document folder field or move failed validation."""
+
+
+class DocumentFolderNotFound(DocumentError):
+    """The document folder does not exist for this user."""
+
+    def __init__(self, message: str = "The document folder was not found.") -> None:
+        super().__init__(message)

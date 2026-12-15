@@ -72,6 +72,7 @@ def test_document_crud_flow(client: TestClient) -> None:
             "document_id": document_id,
             "title": "Reading notes",
             "context": "",
+            "folder_id": None,
             "tags": [],
             "created_at": document["created_at"],
             "updated_at": document["updated_at"],

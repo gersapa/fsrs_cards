@@ -347,6 +347,9 @@ export type DocumentOut = Schemas["DocumentOut"];
 export type DocumentSummaryOut = Schemas["DocumentSummaryOut"];
 export type DocumentCreate = Schemas["DocumentCreateSchema"];
 export type DocumentUpdate = Schemas["DocumentUpdateSchema"];
+export type DocumentFolderOut = Schemas["DocumentFolderOut"];
+export type DocumentFolderCreate = Schemas["DocumentFolderCreateSchema"];
+export type DocumentFolderUpdate = Schemas["DocumentFolderUpdateSchema"];
 
 export interface RecycleBinListOptions {
   kind?: RecycleBinKind;
@@ -613,6 +616,17 @@ export interface FsrsCardsClient {
     body: DocumentUpdate,
   ): Promise<DocumentOut>;
   deleteDocument(documentId: string): Promise<void>;
+  listDocumentFolders(request?: {
+    signal?: AbortSignal;
+  }): Promise<DocumentFolderOut[]>;
+  createDocumentFolder(
+    body: DocumentFolderCreate,
+  ): Promise<DocumentFolderOut>;
+  updateDocumentFolder(
+    folderId: string,
+    body: DocumentFolderUpdate,
+  ): Promise<DocumentFolderOut>;
+  deleteDocumentFolder(folderId: string): Promise<void>;
   deleteUnusedMedia(
     input?: MediaDeleteUnusedOptions,
   ): Promise<MediaBulkDeleteOut>;
@@ -1398,6 +1412,24 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       ),
     deleteDocument: (documentId) =>
       call<void>(`/v1/documents/${documentId}`, { method: "DELETE" }),
+    listDocumentFolders: (request) =>
+      call<DocumentFolderOut[]>("/v1/document-folders", {
+        signal: request?.signal,
+      }),
+    createDocumentFolder: (body) =>
+      call<DocumentFolderOut>(
+        "/v1/document-folders",
+        jsonBody("POST", body),
+      ),
+    updateDocumentFolder: (folderId, body) =>
+      call<DocumentFolderOut>(
+        `/v1/document-folders/${folderId}`,
+        jsonBody("PATCH", body),
+      ),
+    deleteDocumentFolder: (folderId) =>
+      call<void>(`/v1/document-folders/${folderId}`, {
+        method: "DELETE",
+      }),
     deleteUnusedMedia: (input = {}) =>
       call<MediaBulkDeleteOut>(
         "/v1/media/delete-unused",

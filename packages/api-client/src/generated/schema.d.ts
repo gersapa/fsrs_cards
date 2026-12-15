@@ -1088,6 +1088,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/document-folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Document Folders */
+        get: operations["list_document_folders_v1_document_folders_get"];
+        put?: never;
+        /** Create Document Folder */
+        post: operations["create_document_folder_v1_document_folders_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/document-folders/{folder_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Document Folder */
+        delete: operations["delete_document_folder_v1_document_folders__folder_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Document Folder */
+        patch: operations["update_document_folder_v1_document_folders__folder_id__patch"];
+        trace?: never;
+    };
     "/v1/documents": {
         parameters: {
             query?: never;
@@ -5650,6 +5686,8 @@ export interface components {
              * @default
              */
             context: string;
+            /** Folder Id */
+            folder_id?: string | null;
             /**
              * Source
              * @default
@@ -5668,6 +5706,49 @@ export interface components {
              */
             title: string;
         };
+        /** DocumentFolderCreateSchema */
+        DocumentFolderCreateSchema: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Parent Id */
+            parent_id?: string | null;
+        };
+        /** DocumentFolderOut */
+        DocumentFolderOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Position */
+            position: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** DocumentFolderUpdateSchema */
+        DocumentFolderUpdateSchema: {
+            /** Name */
+            name?: string | null;
+            /** Parent Id */
+            parent_id?: string | null;
+            /** Position */
+            position?: number | null;
+        };
         /** DocumentOut */
         DocumentOut: {
             /** Body */
@@ -5684,6 +5765,8 @@ export interface components {
              * Format: uuid
              */
             document_id: string;
+            /** Folder Id */
+            folder_id: string | null;
             /** Source */
             source: string;
             /** Summary */
@@ -5712,6 +5795,8 @@ export interface components {
              * Format: uuid
              */
             document_id: string;
+            /** Folder Id */
+            folder_id: string | null;
             /** Tags */
             tags: string[];
             /** Title */
@@ -5728,6 +5813,8 @@ export interface components {
             body?: string | null;
             /** Context */
             context?: string | null;
+            /** Folder Id */
+            folder_id?: string | null;
             /** Source */
             source?: string | null;
             /** Summary */
@@ -13044,6 +13131,123 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_document_folders_v1_document_folders_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentFolderOut"][];
+                };
+            };
+        };
+    };
+    create_document_folder_v1_document_folders_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentFolderCreateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentFolderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_document_folder_v1_document_folders__folder_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_document_folder_v1_document_folders__folder_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentFolderUpdateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentFolderOut"];
                 };
             };
             /** @description Validation Error */

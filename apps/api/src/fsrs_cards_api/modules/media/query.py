@@ -79,6 +79,8 @@ def _matches_query(item: MediaListItem, q: str) -> bool:
         return True
     if needle in item.original_name.casefold():
         return True
+    if needle in str(item.media_id).casefold():
+        return True
     return any(needle in tag for tag in item.tags)
 
 

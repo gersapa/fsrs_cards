@@ -38,6 +38,11 @@ const ACTIVITIES: Array<{ id: ActivityId; label: string; path: string }> = [
     path: "M4 4h9v6H4V4Zm0 10h9v6H4v-6Zm13-10h3v16h-3V4Z",
   },
   {
+    id: "documents",
+    label: "Documents",
+    path: "M5 4h9l5 5v11H5V4Zm8 1v5h5M8 12h8M8 15h8M8 18h5",
+  },
+  {
     id: "simulation",
     label: "Simulation",
     path: "M4 20V4m0 16h16M7 15l3-4 3 3 4-6m0 0h-3m3 0v3",
