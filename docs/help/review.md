@@ -65,6 +65,10 @@ first card; the Overview shows the set's counts, workload, and current session.
 - **Multiple Choice** cards show the options; choose them and select **Show
   answer**.
 - **Image Occlusion** cards show the masked image with the active masks hidden.
+- **Home** scrolls the card back to its top and **End** scrolls to its bottom;
+  **PageUp** and **PageDown** scroll it one page, including on a past card in
+  the history trail. A focused text field, media player, menu, or dialog keeps
+  the keys.
 - **Inline images:** on the revealed back, a library SVG fills the answer column up to the
   visible card height; raster images keep their normal size. A back-side image — including
   a remote picture that a card link displayed — shows a zoom-in cursor and a small

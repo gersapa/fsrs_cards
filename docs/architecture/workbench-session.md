@@ -164,6 +164,9 @@ date: "2026-12-07"
   pause; it is matched by physical key in the capture phase so a card media player cannot
   swallow it, and revealing an answer restores focus to the review surface after the Show
   answer button unmounts.
+  Home scrolls the card on screen to the top and End to the bottom, and PageUp/PageDown
+  scroll it by a page, on the live card and on a past card in the history trail; typing
+  and media surfaces, dialogs, and menus keep the keys.
   Preview and card
   history live in a right side pane toggled by the
   `Stats` button next to Skip (`aria-pressed`, active styling); the pane defaults closed

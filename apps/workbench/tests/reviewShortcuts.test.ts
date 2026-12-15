@@ -4,6 +4,7 @@ import {
   resolveReviewBuryShortcut,
   resolveReviewCopyShortcut,
   resolveReviewHistoryShortcut,
+  resolveReviewScrollShortcut,
 } from "../src/panels/review/reviewShortcuts";
 
 const base = {
@@ -230,5 +231,86 @@ describe("review copy shortcut", () => {
       true,
     );
     expect(resolveReviewCopyShortcut({ ...copyBase, target: null })).toBe(true);
+  });
+});
+
+const scrollBase = {
+  key: "Home",
+  altKey: false,
+  ctrlKey: false,
+  metaKey: false,
+  shiftKey: false,
+};
+
+describe("review scroll shortcut", () => {
+  it("maps Home and End to the card edges and PageUp/PageDown to a page", () => {
+    expect(resolveReviewScrollShortcut(scrollBase)).toBe("top");
+    expect(
+      resolveReviewScrollShortcut({ ...scrollBase, key: "End" }),
+    ).toBe("bottom");
+    expect(
+      resolveReviewScrollShortcut({ ...scrollBase, key: "PageUp" }),
+    ).toBe("page-up");
+    expect(
+      resolveReviewScrollShortcut({ ...scrollBase, key: "PageDown" }),
+    ).toBe("page-down");
+  });
+
+  it("keeps scrolling while a page key repeats", () => {
+    expect(
+      resolveReviewScrollShortcut({
+        ...scrollBase,
+        key: "PageDown",
+        repeat: true,
+      }),
+    ).toBe("page-down");
+  });
+
+  it("rejects modifiers, IME, AltGraph, prevented events, and other keys", () => {
+    expect(
+      resolveReviewScrollShortcut({ ...scrollBase, altKey: true }),
+    ).toBeNull();
+    expect(
+      resolveReviewScrollShortcut({ ...scrollBase, ctrlKey: true }),
+    ).toBeNull();
+    expect(
+      resolveReviewScrollShortcut({ ...scrollBase, metaKey: true }),
+    ).toBeNull();
+    expect(
+      resolveReviewScrollShortcut({ ...scrollBase, shiftKey: true }),
+    ).toBeNull();
+    expect(
+      resolveReviewScrollShortcut({ ...scrollBase, isComposing: true }),
+    ).toBeNull();
+    expect(
+      resolveReviewScrollShortcut({ ...scrollBase, altGraph: true }),
+    ).toBeNull();
+    expect(
+      resolveReviewScrollShortcut({ ...scrollBase, defaultPrevented: true }),
+    ).toBeNull();
+    expect(
+      resolveReviewScrollShortcut({ ...scrollBase, key: "ArrowUp" }),
+    ).toBeNull();
+  });
+
+  it("lets typing, media, dialog, and menu targets keep the key", () => {
+    const keepsKey = { closest: () => ({}) } as unknown as Element;
+    expect(
+      resolveReviewScrollShortcut({ ...scrollBase, target: keepsKey }),
+    ).toBeNull();
+    expect(
+      resolveReviewScrollShortcut({
+        ...scrollBase,
+        key: "End",
+        target: keepsKey,
+      }),
+    ).toBeNull();
+    const plain = { closest: () => null } as unknown as Element;
+    expect(
+      resolveReviewScrollShortcut({ ...scrollBase, target: plain }),
+    ).toBe("top");
+    expect(resolveReviewScrollShortcut({ ...scrollBase, target: null })).toBe(
+      "top",
+    );
   });
 });

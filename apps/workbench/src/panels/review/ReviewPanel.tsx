@@ -214,6 +214,7 @@ import {
   resolveReviewBuryShortcut,
   resolveReviewCopyShortcut,
   resolveReviewHistoryShortcut,
+  resolveReviewScrollShortcut,
 } from "./reviewShortcuts";
 import { emptyReviewMessage, reviewCompleted } from "./reviewEmptyState";
 import {
@@ -3662,6 +3663,96 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     win.addEventListener("keydown", onKeyDown);
     return () => win.removeEventListener("keydown", onKeyDown);
   }, [active, documentEpoch, paused, presentationMode, ratingKeys, revealed]);
+
+  // Home and End jump the card on screen to its top and bottom and PageUp /
+  // PageDown scroll it a page, on the live card and while comparing a past
+  // one. Typing, media, dialogs, and menus keep the keys, and another floating
+  // surface hides the card body.
+  useEffect(() => {
+    if (
+      !active ||
+      deckOptionsOpen ||
+      imageViewerOpen ||
+      overlayOpen ||
+      rescheduleCard !== null ||
+      selectionMenu !== null
+    ) {
+      return;
+    }
+    const root = reviewRootRef.current;
+    const win = root?.ownerDocument.defaultView ?? window;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) {
+        return;
+      }
+      const targetNode = event.target instanceof Node ? event.target : null;
+      if (!root || !targetNode) {
+        return;
+      }
+      const owner = root.ownerDocument;
+      if (owner.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      const interactionRoot =
+        presentationMode === "theater"
+          ? root.closest('[data-floating-window="true"]') ?? root
+          : root;
+      if (
+        !interactionRoot.contains(targetNode) &&
+        targetNode !== owner.body &&
+        targetNode !== owner.documentElement
+      ) {
+        return;
+      }
+      const target = targetNode instanceof HTMLElement ? targetNode : null;
+      const action = resolveReviewScrollShortcut({
+        key: event.key,
+        altKey: event.altKey,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        shiftKey: event.shiftKey,
+        repeat: event.repeat,
+        isComposing: event.isComposing,
+        altGraph: event.getModifierState?.("AltGraph") ?? false,
+        defaultPrevented: event.defaultPrevented,
+        target,
+      });
+      if (action === null) {
+        return;
+      }
+      const body =
+        peekIndexRef.current !== null
+          ? root.querySelector<HTMLElement>(
+              '[data-testid="review-peek-card-body"]',
+            )
+          : root.querySelector<HTMLElement>('[data-testid="review-card-body"]');
+      if (body === null) {
+        return;
+      }
+      event.preventDefault();
+      if (action === "top") {
+        body.scrollTop = 0;
+      } else if (action === "bottom") {
+        body.scrollTop = body.scrollHeight;
+      } else {
+        // Like a browser page scroll: most of the viewport, leaving a small
+        // overlap so the reader keeps context between pages.
+        const page = Math.max(1, Math.round(body.clientHeight * 0.9));
+        body.scrollTop += action === "page-down" ? page : -page;
+      }
+    };
+    win.addEventListener("keydown", onKeyDown);
+    return () => win.removeEventListener("keydown", onKeyDown);
+  }, [
+    active,
+    deckOptionsOpen,
+    documentEpoch,
+    imageViewerOpen,
+    overlayOpen,
+    presentationMode,
+    rescheduleCard,
+    selectionMenu,
+  ]);
 
   // F, P, and M open the flag palette, Card properties, and Card actions for
   // the card on screen (the past card while comparing). Alt+letter is the

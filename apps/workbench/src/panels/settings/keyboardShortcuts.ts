@@ -52,6 +52,26 @@ export function buildKeyboardShortcuts(
         { action: "Focus mode", keys: "O" },
         { action: "Theater mode", keys: "T" },
         {
+          action: "Scroll card to top",
+          keys: "Home",
+          note: "also on a past card in the history trail",
+        },
+        {
+          action: "Scroll card to bottom",
+          keys: "End",
+          note: "also on a past card in the history trail",
+        },
+        {
+          action: "Scroll card a page up",
+          keys: "PageUp",
+          note: "also on a past card in the history trail",
+        },
+        {
+          action: "Scroll card a page down",
+          keys: "PageDown",
+          note: "also on a past card in the history trail",
+        },
+        {
           action: "Review history",
           keys: "Alt+H",
           note: "also in Browse, Quick Search, and the note editor",

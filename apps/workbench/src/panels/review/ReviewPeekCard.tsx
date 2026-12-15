@@ -139,7 +139,11 @@ export function ReviewPeekCard({
       }, ${side} side, past card`}
     >
       <style>{cardCss}</style>
-      <div className={styles.cardBody} ref={setCardBodyElement}>
+      <div
+        className={styles.cardBody}
+        data-testid="review-peek-card-body"
+        ref={setCardBodyElement}
+      >
         <div className={styles.cardColumn}>
         <div className={styles.cardTop}>
           <p className={styles.kicker}>

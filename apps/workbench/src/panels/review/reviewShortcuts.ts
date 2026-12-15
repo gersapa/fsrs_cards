@@ -163,3 +163,57 @@ export function resolveReviewCopyShortcut(
   }
   return input.target?.closest(COPY_KEEPS_KEY) == null;
 }
+
+export type ReviewScrollTarget = "top" | "bottom" | "page-up" | "page-down";
+
+/** Targets that own the scroll keys: text entry, media, dialogs, menus, and tabs. */
+const SCROLL_KEEPS_KEY =
+  "input, textarea, select, audio, video, [contenteditable]:not([contenteditable='false']), [role='dialog'], [role='menu'], [role='menubar']";
+
+export interface ReviewScrollShortcutInput {
+  key: string;
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  repeat?: boolean;
+  isComposing?: boolean;
+  altGraph?: boolean;
+  defaultPrevented?: boolean;
+  /** The focused element, when the event has one. */
+  target?: Element | null;
+}
+
+/**
+ * Home jumps to the top of the card on screen and End to its bottom; PageUp
+ * and PageDown scroll it by a page, repeated while the key is held. Typing and
+ * media surfaces keep the keys for caret movement and playback, as do open
+ * dialogs and menus that navigate their own items.
+ */
+export function resolveReviewScrollShortcut(
+  input: ReviewScrollShortcutInput,
+): ReviewScrollTarget | null {
+  if (input.isComposing || input.altGraph || input.defaultPrevented) {
+    return null;
+  }
+  if (input.altKey || input.ctrlKey || input.metaKey || input.shiftKey) {
+    return null;
+  }
+  const target: ReviewScrollTarget | null =
+    input.key === "Home"
+      ? "top"
+      : input.key === "End"
+        ? "bottom"
+        : input.key === "PageUp"
+          ? "page-up"
+          : input.key === "PageDown"
+            ? "page-down"
+            : null;
+  if (target === null) {
+    return null;
+  }
+  if (input.target?.closest(SCROLL_KEEPS_KEY) != null) {
+    return null;
+  }
+  return target;
+}

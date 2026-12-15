@@ -28,6 +28,9 @@ can be added to its section without reorganizing the page. Actions listed as
 | Open Card actions | M (Alt+M while typing, or when a rating key set to M wins) |
 | Focus mode | O (also while the inline image viewer is open) |
 | Theater mode | T (also while the inline image viewer is open) |
+| Scroll card to top | Home (also on a past card in the history trail) |
+| Scroll card to bottom | End (also on a past card in the history trail) |
+| Scroll card a page up / down | PageUp / PageDown (also on a past card in the history trail) |
 | Review history for the card on screen | Alt+H (also in Browse, Quick Search, and the note editor) |
 | Quick Find (search, preview, and select cards to review) | Ctrl+F (Cmd+F on macOS) from any pane; a modal dialog or Browse keeps the chord |
 | Quick Add (Fast Add) | Ctrl+Alt+N (Cmd+Alt+N on macOS) from any pane, preview, or dialog |
