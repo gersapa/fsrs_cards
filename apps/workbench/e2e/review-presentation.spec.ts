@@ -151,6 +151,27 @@ test("the card follows the presentation modes", async ({
   expect(await layoutSnapshot(page)).toBe(layoutBefore);
 });
 
+test("clicking outside the Theater window exits Theater", async ({
+  page,
+  request,
+}) => {
+  const { review } = await openReview(page, request);
+  await review.focus();
+  await page.keyboard.press("t");
+  await expect(review).toHaveAttribute("data-review-presentation", "theater");
+  const theater = page.getByTestId("review-theater-window");
+  await expect(theater).toBeVisible();
+
+  // A press inside the frame keeps Theater open.
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await expect(theater).toBeVisible();
+
+  // A primary-button press on the scrim outside the frame exits Theater.
+  await page.mouse.click(5, 5);
+  await expect(theater).toHaveCount(0);
+  await expect(review).toHaveAttribute("data-review-presentation", "normal");
+});
+
 test("Focus fills the window and Theater opens a floating review window", async ({
   page,
   request,

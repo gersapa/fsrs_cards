@@ -119,8 +119,8 @@ a reload. Opening the note editor, Browse, or another pane from Review and
 returning to it keeps the mode; the child pane itself opens normally. Escape
 backs out one step in a mode: the answer side returns to the question side, the
 question side leaves the mode, and the next Escape returns to the Overview.
-Clicking the dark area outside a Theater window does nothing; use **T**,
-the header button, the window's close control, or Escape. A typed answer field,
+Click the dark area outside the Theater window, the window's close control, **T**,
+or the header button to leave it; Escape backs out one step first. A typed answer field,
 an open menu or dialog, or a rating key configured as O/T keeps its letter.
 
 ## Action bar

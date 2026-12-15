@@ -91,6 +91,7 @@ export function ReviewPresentationSurface({
         frame="bare"
         surfaceRole="region"
         closeOnEscape={false}
+        closeOnOutsidePointer
         layerZIndex={REVIEW_SURFACE_Z}
         preferredWidthFraction={theaterMaxWidthFraction(
           preferences.maxWidthPercent,

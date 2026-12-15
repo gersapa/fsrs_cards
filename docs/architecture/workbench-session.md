@@ -351,7 +351,8 @@ date: "2026-12-07"
   answer side, typed text, timer, and session. **O**/**T** toggle them while Review is
   active, the command palette offers enter/exit commands, and Escape backs out one step
   (answer → question → leave the mode → Overview) while overlays and the graded pause keep
-  Escape first. The mode is remembered per Review pane for the session: an inactive pane
+  Escape first. A primary-button press outside the Theater window also exits it, like
+  `FloatingWindow`'s outside-press dismissal for image viewers. The mode is remembered per Review pane for the session: an inactive pane
   renders normally, and the mode reapplies when the pane is active again, including after
   the Notes editor or another child pane replaced it (ADR 0239). It traps Tab inside the
   Review surface (including the Theater window's close control) only while the pane is
