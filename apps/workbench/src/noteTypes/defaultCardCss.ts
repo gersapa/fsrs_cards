@@ -36,10 +36,8 @@ export const CONTENT_DEFAULT_CSS = `:where(.fsrs-segments) {
 
 :where(.fsrs-note) {
   --note-accent: var(--note-user-accent);
-  --note-bg: var(--note-user-bg);
   margin: 12px 0;
   padding: 8px 12px;
-  background: var(--note-bg);
   border-inline-start: 3px solid var(--note-accent);
   border-radius: 4px;
   overflow-wrap: anywhere;
@@ -47,19 +45,17 @@ export const CONTENT_DEFAULT_CSS = `:where(.fsrs-segments) {
 
 :where(.fsrs-note--user) {
   --note-accent: var(--note-user-accent);
-  --note-bg: var(--note-user-bg);
 }
 
 :where(.fsrs-note--ai) {
   --note-accent: var(--note-ai-accent);
-  --note-bg: var(--note-ai-bg);
 }
 
 :where(.fsrs-note-heading) {
   display: flex;
   gap: 6px;
   align-items: center;
-  margin: 0 0 4px;
+  margin: 0 0 10px;
   font-size: 0.78em;
   font-weight: 600;
   letter-spacing: 0.06em;
