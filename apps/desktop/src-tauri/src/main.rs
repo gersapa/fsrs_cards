@@ -39,17 +39,38 @@ fn disable_webview_browser_accelerators(window: &tauri::WebviewWindow) {
         };
         if let Err(error) = settings3.SetAreBrowserAcceleratorKeysEnabled(false) {
             eprintln!("could not disable WebView2 browser accelerators: {error}");
-            return;
-        }
-        // WebView2 applies this setting on the next navigation. The window's
-        // initial navigation has already started by the time setup runs, so
-        // reload once now or Alt+letter stays swallowed for this document.
-        if let Err(error) = core.Reload() {
-            eprintln!("could not reload WebView2 after disabling browser accelerators: {error}");
         }
     });
     if let Err(error) = result {
         eprintln!("could not disable WebView2 browser accelerators: {error}");
+    }
+}
+
+/// WebView2 only applies `AreBrowserAcceleratorKeysEnabled` on the next
+/// navigation. The window's initial navigation has already started by the
+/// time setup runs, so reload the finished first page once. Guarded to one
+/// reload per process, and only after load finishes so the initial navigation
+/// is never cancelled into a blank document.
+#[cfg(target_os = "windows")]
+static ACCELERATOR_RELOAD_DONE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(target_os = "windows")]
+fn reload_for_browser_accelerator_setting(
+    webview: &tauri::Webview,
+    payload: &tauri::webview::PageLoadPayload<'_>,
+) {
+    use std::sync::atomic::Ordering;
+
+    if webview.label() != "main"
+        || payload.event() != tauri::webview::PageLoadEvent::Finished
+        || ACCELERATOR_RELOAD_DONE.swap(true, Ordering::SeqCst)
+    {
+        return;
+    }
+    if let Err(error) = webview.reload() {
+        ACCELERATOR_RELOAD_DONE.store(false, Ordering::SeqCst);
+        eprintln!("could not reload WebView2 after disabling browser accelerators: {error}");
     }
 }
 
@@ -310,6 +331,12 @@ fn main() {
                 }
                 _ => {}
             }
+        })
+        .on_page_load(|webview, payload| {
+            #[cfg(target_os = "windows")]
+            reload_for_browser_accelerator_setting(webview, payload);
+            #[cfg(not(target_os = "windows"))]
+            let _ = (webview, payload);
         })
         .manage(backend::BackendState::new())
         .invoke_handler(tauri::generate_handler![
