@@ -9,6 +9,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -17,8 +18,17 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { pastedHtmlToMarkdown } from "../../media/pastedHtml";
 import { MarkdownFieldEditor } from "../../noteEditor/MarkdownFieldEditor";
 import { CardMarkdown } from "../../noteTypes/CardMarkdown";
+import {
+  applyInlineFormat,
+  type InlineFormat,
+  type InlineFormatState,
+  type SourceRange,
+} from "../../noteTypes/inlineFormat";
+import type { CardMarkdownFormatting } from "../../noteTypes/inlineFormatSelection";
+import { SelectionFormatToolbar } from "../../noteTypes/SelectionFormatMenu";
 import { createPlatformAdapter } from "../../platform";
 import { ConfirmDialog } from "../../shell/ConfirmDialog";
+import { ContextMenu } from "../../shell/ContextMenu";
 import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import { isSaveShortcutEvent } from "../../shell/saveShortcut";
@@ -120,6 +130,17 @@ export function DocumentsPanel({ instance }: PanelProps) {
     instance.type === "documents" && instance.config.preview === true,
   );
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [formatMenu, setFormatMenu] = useState<{
+    x: number;
+    y: number;
+    active: InlineFormatState;
+    busy: boolean;
+    apply: (format: InlineFormat) => Promise<void>;
+  } | null>(null);
+
+  useEffect(() => {
+    setFormatMenu(null);
+  }, [documentId, preview]);
 
   useEffect(() => {
     return events.on("documents.previewRequested", ({ documentId: target }) => {
@@ -287,6 +308,80 @@ export function DocumentsPanel({ instance }: PanelProps) {
     tagsText,
     title,
   ]);
+
+  const bodyRef = useRef(body);
+  useEffect(() => {
+    bodyRef.current = body;
+  }, [body]);
+
+  // Inline formatting on the reading preview saves the body immediately
+  // through the normal document update; other locally edited fields stay
+  // dirty for the regular save button (ADR 0265).
+  const applyDocumentFormat = useCallback(
+    async (
+      range: SourceRange,
+      format: InlineFormat,
+      active: InlineFormatState,
+    ): Promise<void> => {
+      if (documentId === null) {
+        return;
+      }
+      const currentBody = bodyRef.current;
+      const nextBody = applyInlineFormat(
+        currentBody,
+        range,
+        format,
+        active,
+      );
+      if (nextBody === null) {
+        return;
+      }
+      try {
+        const updated = await client.updateDocument(documentId, {
+          body: nextBody,
+        });
+        if (bodyRef.current === currentBody) {
+          bodyRef.current = updated.body;
+          setBody(updated.body);
+        }
+        setSaved(updated);
+        events.emit("documents.changed", { documentId });
+      } catch (caught) {
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "Could not save the document.",
+        );
+      }
+    },
+    [client, documentId, events],
+  );
+
+  const documentFormatting = useMemo<CardMarkdownFormatting>(
+    () => ({
+      resolve: ({ start, end }) =>
+        documentId === null
+          ? null
+          : {
+              apply: (format, active) =>
+                applyDocumentFormat({ start, end }, format, active),
+            },
+      onSelectionContextMenu: (request) => {
+        if (request.text.trim() === "") {
+          return false;
+        }
+        setFormatMenu({
+          x: request.rect.left,
+          y: request.rect.bottom,
+          active: request.active,
+          busy: false,
+          apply: request.apply,
+        });
+        return true;
+      },
+    }),
+    [applyDocumentFormat, documentId],
+  );
 
   const remove = useCallback(async () => {
     if (documentId === null || busy) {
@@ -538,7 +633,7 @@ export function DocumentsPanel({ instance }: PanelProps) {
                 ) : null}
               </header>
             ) : null}
-            <CardMarkdown content={body} />
+            <CardMarkdown content={body} formatting={documentFormatting} />
           </article>
         ) : (
           <div className={styles.editPane} data-testid="document-editor">
@@ -692,6 +787,40 @@ export function DocumentsPanel({ instance }: PanelProps) {
           </div>
         )}
       </div>
+      {formatMenu !== null ? (
+        <ContextMenu
+          x={formatMenu.x}
+          y={formatMenu.y}
+          label="Selection"
+          container={panelRef.current}
+          testId="document-selection-menu"
+          header={
+            <SelectionFormatToolbar
+              testId="selection-format-controls"
+              active={formatMenu.active}
+              busy={formatMenu.busy}
+              onFormat={(format) => {
+                if (formatMenu.busy) {
+                  return;
+                }
+                setFormatMenu((current) =>
+                  current !== null && !current.busy
+                    ? { ...current, busy: true }
+                    : current,
+                );
+                void formatMenu.apply(format).finally(() => {
+                  setFormatMenu((latest) =>
+                    latest !== null && latest.busy === true ? null : latest,
+                  );
+                });
+              }}
+              onDismiss={() => setFormatMenu(null)}
+            />
+          }
+          onClose={() => setFormatMenu(null)}
+          items={[]}
+        />
+      ) : null}
       {confirmDelete ? (
         <ConfirmDialog
           confirmation={{

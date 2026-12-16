@@ -73,7 +73,10 @@ imported in documents.
 
 **Preview** switches between the editor and the rendered view; **Edit** switches
 back. Preview shows the context, the source (URLs open with the system browser),
-tag chips, and the summary above the rendered body. The summary is limited to
+tag chips, and the summary above the rendered body. While reading in Preview, select
+text and right-click to open a format menu (bold, italic, underline, strikethrough,
+and five highlight colors); selecting text alone opens no popup. Applying a style
+updates and saves the document body immediately, without switching to the editor. The summary is limited to
 three visible lines; **Show more** and **Show less** toggle the rest. While
 reading in Preview, **Ctrl/Cmd + +**, **Ctrl/Cmd + -**, and **Ctrl/Cmd + wheel**
 adjust the text size, and **Ctrl/Cmd + 0** resets it; the text size is shared

@@ -16,6 +16,7 @@ export const CARD_HIGHLIGHT_CLASSES = [
   "hl-green",
   "hl-blue",
   "hl-red",
+  "hl-orange",
 ] as const;
 
 export const CARD_ALIGN_CLASSES = [

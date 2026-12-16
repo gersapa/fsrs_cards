@@ -6,7 +6,9 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
+  type ComponentProps,
   type ComponentPropsWithoutRef,
   type MouseEvent,
   type ReactNode,
@@ -20,6 +22,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math-extended";
 
 import { createPlatformAdapter } from "../platform";
+import { ownerDocumentOf } from "../shell/portalTarget";
 import { mediaIdFromUrl } from "../media/mediaSource";
 import { MediaEmbed, MediaEmbedLinkContext, MediaZoomFrame } from "../media/MediaEmbed";
 import { MediaLinkViewer } from "../media/MediaLinkViewer";
@@ -36,7 +39,22 @@ import {
   isSafeImageUrl,
   isSafeLinkUrl,
 } from "./cardMarkdownPolicy";
+import type { InlineFormat, InlineFormatState } from "./inlineFormat";
+import {
+  clipRangeToRoot,
+  resolveInlineSelection,
+  type CardMarkdownFormatTarget,
+  type CardMarkdownFormatting,
+} from "./inlineFormatSelection";
+import {
+  buildNormalizedOffsetMap,
+  rehypeSourceOffsets,
+} from "./sourceOffsets";
 import styles from "./CardMarkdown.module.css";
+
+type RehypePluginList = NonNullable<
+  ComponentProps<typeof ReactMarkdown>["rehypePlugins"]
+>;
 
 export interface CardMarkdownProps {
   content: string;
@@ -50,6 +68,11 @@ export interface CardMarkdownProps {
   className?: string;
   /** Test/embedding hook; defaults to the platform adapter. */
   onOpenLink?: (url: string) => void;
+  /**
+   * Optional inline formatting toolbar for rendered text. Omitted on plain
+   * card rendering, so the default DOM stays unchanged.
+   */
+  formatting?: CardMarkdownFormatting;
 }
 
 type AnchorProps = ComponentPropsWithoutRef<"a"> & { node?: unknown };
@@ -152,11 +175,22 @@ export const CardMarkdown = memo(function CardMarkdown({
   zoomableImages = false,
   className,
   onOpenLink,
+  formatting,
 }: CardMarkdownProps) {
   const [viewer, setViewer] = useState<MediaViewerState | null>(null);
+  const rootRef = useRef<HTMLElement | null>(null);
+  const formattingBusyRef = useRef(false);
   const normalizedContent = useMemo(
     () => collapseDoubleBackslashMath(content),
     [content],
+  );
+  const editable = formatting !== undefined && !inline;
+  const offsetMap = useMemo(
+    () =>
+      editable && normalizedContent !== content
+        ? buildNormalizedOffsetMap(content, normalizedContent)
+        : null,
+    [content, editable, normalizedContent],
   );
   const openMedia = useCallback(
     (mediaId: string, label: string, container: Element | null) => {
@@ -281,10 +315,143 @@ export const CardMarkdown = memo(function CardMarkdown({
     return result;
   }, [inline, onOpenLink, openMedia, zoomableImages]);
 
+  const setRoot = useCallback((node: HTMLElement | null) => {
+    rootRef.current = node;
+  }, []);
+
+  const resolveRange = useCallback(
+    (
+      range: Range,
+    ): {
+      menu: {
+        start: number;
+        end: number;
+        active: InlineFormatState;
+        rect: DOMRect;
+        target: CardMarkdownFormatTarget;
+      };
+      text: string;
+    } | null => {
+      const root = rootRef.current;
+      if (!editable || formatting === undefined || root === null) {
+        return null;
+      }
+      const scoped = clipRangeToRoot(root, range);
+      if (scoped === null) {
+        return null;
+      }
+      const resolved = resolveInlineSelection(root, scoped);
+      if (resolved === null) {
+        return null;
+      }
+      const start = offsetMap
+        ? (offsetMap[resolved.start] ?? content.length)
+        : resolved.start;
+      const end = offsetMap
+        ? (offsetMap[resolved.end] ?? content.length)
+        : resolved.end;
+      if (end <= start) {
+        return null;
+      }
+      const target = formatting.resolve({ content, start, end });
+      if (target === null) {
+        return null;
+      }
+      return {
+        menu: {
+          start,
+          end,
+          active: resolved.active,
+          rect: resolved.rect,
+          target,
+        },
+        text: scoped.toString(),
+      };
+    },
+    [content, editable, formatting, offsetMap],
+  );
+
+  const applyResolvedFormat = useCallback(
+    async (
+      menu: {
+        start: number;
+        end: number;
+        active: InlineFormatState;
+        rect: DOMRect;
+        target: CardMarkdownFormatTarget;
+      },
+      format: InlineFormat,
+    ) => {
+      if (formattingBusyRef.current) {
+        return;
+      }
+      formattingBusyRef.current = true;
+      try {
+        await menu.target.apply(format, menu.active);
+      } catch {
+        // The owning surface reports save failures through its own error UI.
+      } finally {
+        formattingBusyRef.current = false;
+      }
+    },
+    [],
+  );
+
+  const handleContextMenu = useCallback(
+    (event: MouseEvent<HTMLElement>) => {
+      const root = rootRef.current;
+      const host = formatting?.onSelectionContextMenu;
+      if (!editable || root === null || host === undefined) {
+        return;
+      }
+      const doc = ownerDocumentOf(root);
+      const selection = doc.getSelection();
+      if (
+        selection === null ||
+        selection.isCollapsed ||
+        selection.rangeCount === 0
+      ) {
+        return;
+      }
+      const range = selection.getRangeAt(0);
+      const resolved = resolveRange(range);
+      if (resolved === null) {
+        return;
+      }
+      const handled = host({
+        x: event.clientX,
+        y: event.clientY,
+        text: resolved.text,
+        rect: resolved.menu.rect,
+        active: resolved.menu.active,
+        apply: (format) => applyResolvedFormat(resolved.menu, format),
+      });
+      if (handled) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+    [applyResolvedFormat, editable, formatting, resolveRange],
+  );
+
+  const rehypePlugins = useMemo<RehypePluginList>(() => {
+    const list = [
+      rehypeRaw,
+      [rehypeSanitize, cardSanitizeSchema],
+      [rehypeKatex, KATEX_OPTIONS],
+    ] as RehypePluginList;
+    if (editable) {
+      list.push([rehypeSourceOffsets, { source: normalizedContent }]);
+    }
+    return list;
+  }, [editable, normalizedContent]);
+
   const Wrapper = inline ? "span" : "div";
   return (
     <>
       <Wrapper
+        ref={setRoot}
+        onContextMenu={handleContextMenu}
         className={[
           styles.root,
           "fsrs-md",
@@ -304,11 +471,7 @@ export const CardMarkdown = memo(function CardMarkdown({
             remarkGfm,
             remarkBreaks,
           ]}
-          rehypePlugins={[
-            rehypeRaw,
-            [rehypeSanitize, cardSanitizeSchema],
-            [rehypeKatex, KATEX_OPTIONS],
-          ]}
+          rehypePlugins={rehypePlugins}
           urlTransform={cardUrlTransform}
           allowedElements={
             inline ? CARD_INLINE_ELEMENTS_WITH_MATH : undefined

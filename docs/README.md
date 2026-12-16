@@ -67,7 +67,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 263 accepted records, numbered 0001–0264.
+- [ADR index](decisions/README.md) — 264 accepted records, numbered 0001–0265.
 
 ## Online help
 
@@ -103,6 +103,7 @@ authority.
 
 ## Slice records
 
+- [Inline selection formatting during Review and Documents reading](tasks/slices/2026-12-16-inline-text-formatting.md) — Right-click selected text in Review or the Documents preview for a format menu (bold, italic, underline, strike, five highlights) that saves inline Markdown in place; Review state stays untouched.
 - [Same-day Skip card](tasks/slices/2026-12-15-card-skip.md) — Card actions gains Skip… (access key K) with a 1–1000 count that defers a card in today's review queue until that many other reviews are graded today, without changing FSRS state or due dates.
 - [Selection capture for Quick Note](tasks/slices/2026-12-14-selection-capture-quick-note.md) — Quick Note starts with the text selected in Review or an assistant reply, from the chord or the right-click Selection menu.
 - [Document metadata fields](tasks/slices/2026-12-14-document-metadata.md) — Documents gain title derivation, context, collapsible Markdown summary, source, and document-owned tags with note suggestions and picker filtering.

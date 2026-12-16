@@ -90,6 +90,17 @@ first card; the Overview shows the set's counts, workload, and current session.
   note** starts Quick Note with that text in the front field, **Copy** copies just
   the selection, and **Pronounce** appears while pronunciation is enabled. Links
   and form controls keep their normal menu.
+- Select text on any card field (question or answer, including cloze text) and
+  right-click to open the composed **Selection** menu. Its top section has the format
+  controls: **Bold**, *Italic*, <u>Underline</u>, ~~Strikethrough~~, and five highlight
+  swatches (red/pink, orange, yellow, green, blue). Below them are **Make quick note**,
+  **Pronounce**, and **Copy**. Selecting text alone opens no popup. Clicking a format
+  edits that note field and saves it immediately — the card re-renders in place while
+  the reveal state, timer, and session stay as they were. The selection must stay
+  within one paragraph, list item, or table cell and outside links, code, math, and the
+  hidden `[…]` placeholder; clicking an already-applied style removes it where exact,
+  and crossings that would corrupt the Markdown are ignored. Image Occlusion, choice
+  options, and typed answers keep this menu out.
 - Click the card, then press **Alt+C** to copy the whole card as plain text:
   the question, then the answer. When the answer repeats the front (the stock
   Basic back does), the repeat is left out, so the front appears once. A
@@ -144,6 +155,13 @@ buttons** — **Tinted fill**, **Soft wash** (default), or **Tinted outline**. T
 single **Next card** / **Show answer** action follows the same style with the
 theme accent, at the same size. The choice is saved in your profile and is
 independent of the color theme.
+
+After a rating, the chosen grading button is highlighted briefly before the
+next card appears. The review is saved and the next card is prepared during
+that time; only showing the next card waits for the delay. Set the duration in
+**Settings → Study → Grade confirmation** — default 300 ms, 0 turns the
+highlight off and advances immediately, and the maximum is 2000 ms. The choice
+is remembered per profile, and only the four ratings use it.
 
 ## Rating and undo
 

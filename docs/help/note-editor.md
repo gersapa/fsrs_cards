@@ -261,7 +261,10 @@ preview choice rather than saved content.
 Fields are stored as raw Markdown text. Card faces render **bold**, *italic*, ~~strike~~,
 `code`, lists, links and images, plus these safe tags: `<u>`, `<mark>`, `<sub>`, `<sup>`,
 and `<span class="c-red">`-style colours (`c-red`, `c-green`, `c-blue`, `c-amber`,
-`c-muted`, `hl-yellow`, `hl-green`, `hl-blue`, `hl-red`). Wrap a block in
+`c-muted`, `hl-red`, `hl-orange`, `hl-yellow`, `hl-green`, `hl-blue`). The five
+highlight classes are soft tints: red/pink, orange, yellow, light green, and light
+blue. Selecting rendered text in Review or a document preview and right-clicking can also
+apply bold, italic, underline, strikethrough, and these highlights in place (ADR 0265). Wrap a block in
 `<div class="align-center">` (also `align-left`, `align-right`, `align-justify`) with a
 blank line before and after the inner text. On card faces, external links open outside the
 app; a link whose target is `media:<uuid>` opens the media in a floating window instead.

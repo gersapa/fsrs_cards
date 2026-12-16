@@ -13,6 +13,7 @@ import {
   PreviewOutcomeOut,
   ReviewHistoryRowOut,
   ReviewStreamOut,
+  SessionCardContentOut,
   SessionStateOut,
 } from "@fsrs-cards/api-client";
 import {
@@ -47,6 +48,15 @@ import {
   type ChoiceRow,
 } from "../../noteTypes/cardSegments";
 import { scopedCardCss } from "../../noteTypes/defaultCardCss";
+import {
+  applyNoteFieldFormat,
+  locateNoteFieldSelection,
+  type InlineFormat,
+  type InlineFormatState,
+  type SourceRange,
+} from "../../noteTypes/inlineFormat";
+import type { CardMarkdownFormatting } from "../../noteTypes/inlineFormatSelection";
+import { SelectionFormatToolbar } from "../../noteTypes/SelectionFormatMenu";
 import { htmlToText } from "../../noteTypes/templateLanguage";
 import { useServices } from "../../shell/PanelServicesContext";
 import { primeNoteEditor } from "../../shell/noteEditorSeed";
@@ -510,6 +520,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [buriedUntil, setBuriedUntil] = useState<string | null>(null);
   const [cardSuspended, setCardSuspended] = useState(false);
   const [note, setNote] = useState<NoteOut | null>(null);
+  const noteRef = useRef<NoteOut | null>(null);
+  useEffect(() => {
+    noteRef.current = note;
+  }, [note]);
+  const inlineEditChainRef = useRef<Promise<void>>(Promise.resolve());
   // The activity bar's Add action prefills the editor with this card's deck.
   useEffect(() => {
     setReviewCardDeck(note?.deck_id ?? null);
@@ -647,6 +662,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     x: number;
     y: number;
     selection: QuickNoteText;
+    formatting?: {
+      active: InlineFormatState;
+      busy: boolean;
+      apply: (format: InlineFormat) => Promise<void>;
+    };
   } | null>(null);
   const reviewRootRef = useRef<HTMLElement | null>(null);
   const [imageViewer, setImageViewer] = useState<
@@ -2239,6 +2259,140 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   peekIndexRef.current = peekIndex;
   peekSideRef.current = peekSide;
   const paused = pendingAdvance !== null;
+
+  // Inline formatting writes the selected field through the normal note update
+  // and swaps the refreshed card content in place; reveal state, the timer,
+  // and the live session are untouched (ADR 0265).
+  const queueInlineFormat = useCallback(
+    (request: {
+      cardId: string;
+      noteId: string;
+      content: string;
+      range: SourceRange;
+      format: InlineFormat;
+      active: InlineFormatState;
+    }): Promise<void> => {
+      const run = async (): Promise<void> => {
+        const currentNote = noteRef.current;
+        if (currentNote === null || currentNote.note_id !== request.noteId) {
+          return;
+        }
+        const result = applyNoteFieldFormat(
+          currentNote.fields,
+          request.content,
+          request.range,
+          request.format,
+          request.active,
+        );
+        if (result === null) {
+          return;
+        }
+        const updated = await client.updateNote(request.noteId, {
+          fields: { ...currentNote.fields, [result.field]: result.value },
+          change_importance: false,
+        });
+        noteRef.current = updated;
+        setNote(updated);
+        let fresh: SessionCardContentOut;
+        try {
+          fresh = await client.getReviewCardContent(request.cardId);
+        } catch {
+          return;
+        }
+        const shown = itemRef.current;
+        const key = displayKeyRef.current;
+        if (
+          shown === null ||
+          shown.cardId !== request.cardId ||
+          key === null
+        ) {
+          return;
+        }
+        if (guestRef.current !== null) {
+          const batch = guestRef.current;
+          const items = batch.items.map((entry) =>
+            entry.card_id === request.cardId
+              ? { ...entry, content: fresh }
+              : entry,
+          );
+          const updatedBatch = { ...batch, items };
+          guestRef.current = updatedBatch;
+          setGuest(updatedBatch);
+        }
+        setReturnedCard({
+          item: { ...shown, content: fresh },
+          displayKey: key,
+        });
+      };
+      const queued = inlineEditChainRef.current.then(run, run);
+      inlineEditChainRef.current = queued.catch(() => undefined);
+      return queued.catch((caught: unknown) => {
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "Could not save the card text.",
+        );
+      });
+    },
+    [client],
+  );
+
+  const cardFormatting = useMemo<CardMarkdownFormatting | undefined>(() => {
+    if (noteId === null) {
+      return undefined;
+    }
+    const targetNoteId = noteId;
+    return {
+      resolve: ({ content, start, end }) => {
+        const currentNote = noteRef.current;
+        if (
+          currentNote === null ||
+          currentNote.note_id !== targetNoteId ||
+          locateNoteFieldSelection(currentNote.fields, content, {
+            start,
+            end,
+          }) === null
+        ) {
+          return null;
+        }
+        const cardId = itemRef.current?.cardId ?? null;
+        if (cardId === null) {
+          return null;
+        }
+        return {
+          apply: (format, active) =>
+            queueInlineFormat({
+              cardId,
+              noteId: targetNoteId,
+              content,
+              range: { start, end },
+              format,
+              active,
+            }),
+        };
+      },
+      onSelectionContextMenu: (request) => {
+        const prepared = normalizeQuickNoteSelection(request.text);
+        if (prepared.text === "") {
+          return false;
+        }
+        setSelectionMenu({
+          x: request.rect.left,
+          y: request.rect.bottom,
+          selection: prepared,
+          formatting: {
+            active: request.active,
+            busy: false,
+            apply: request.apply,
+          },
+        });
+        return true;
+      },
+    };
+  }, [noteId, queueInlineFormat]);
+
+  const inlineCardFormatting =
+    item === null || isImageOcclusion ? undefined : cardFormatting;
 
   // A live card change or another pane taking focus replaces the past card;
   // leave it without shifting the new card's fresh clock.
@@ -6773,6 +6927,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
                 correctAnswers={correctAnswersText}
                 className={styles.templateBack}
                 zoomableImages
+                formatting={inlineCardFormatting}
               />
             </div>
           ) : (
@@ -6787,6 +6942,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
                 disabled={busy}
                 pending={!mcFreeRecall && presentation === null}
                 className={styles.question}
+                formatting={inlineCardFormatting}
               />
             </div>
           )
@@ -6799,11 +6955,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
                 typedValues={typedInputs}
                 onTypedChange={changeTypedInput}
                 onTypedEnter={() => setRevealed(true)}
+                formatting={inlineCardFormatting}
               />
             </div>
           ) : (
             <div className={styles.question} data-card-side="front">
-              <CardMarkdown content={item.content.question} />
+              <CardMarkdown
+                content={item.content.question}
+                formatting={inlineCardFormatting}
+              />
             </div>
           )
         ) : null}
@@ -6842,11 +7002,16 @@ export function ReviewPanel({ instance, active }: PanelProps) {
                 revealed
                 typedCorrect={inlineTypedCorrect}
                 zoomableImages
+                formatting={inlineCardFormatting}
               />
             </div>
           ) : (
             <div className={styles.answer} data-card-side="back">
-              <CardMarkdown content={item.content.answer} zoomableImages />
+              <CardMarkdown
+                content={item.content.answer}
+                zoomableImages
+                formatting={inlineCardFormatting}
+              />
             </div>
           )
         ) : null}
@@ -7048,6 +7213,39 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           container={reviewRootRef.current}
           layerZIndex={REVIEW_MENU_Z}
           testId="review-selection-menu"
+          header={
+            selectionMenu.formatting !== undefined ? (
+              <SelectionFormatToolbar
+                testId="selection-format-controls"
+                active={selectionMenu.formatting.active}
+                busy={selectionMenu.formatting.busy}
+                onFormat={(format) => {
+                  const formatting = selectionMenu.formatting;
+                  if (formatting === undefined || formatting.busy) {
+                    return;
+                  }
+                  setSelectionMenu((current) =>
+                    current !== null &&
+                    current.formatting !== undefined &&
+                    !current.formatting.busy
+                      ? {
+                          ...current,
+                          formatting: { ...formatting, busy: true },
+                        }
+                      : current,
+                  );
+                  void formatting.apply(format).finally(() => {
+                    setSelectionMenu((latest) =>
+                      latest !== null && latest.formatting?.busy === true
+                        ? null
+                        : latest,
+                    );
+                  });
+                }}
+                onDismiss={() => setSelectionMenu(null)}
+              />
+            ) : undefined
+          }
           onClose={() => setSelectionMenu(null)}
           items={[
             {

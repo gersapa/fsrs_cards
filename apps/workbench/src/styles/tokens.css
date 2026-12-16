@@ -57,11 +57,13 @@
   --state-due-today: #ffa6a6;
   --state-overdue: #ff6a6a;
 
-  /* Card-text highlights; translucent so they sit on card backgrounds. */
-  --mark-yellow: rgb(204 167 0 / 32%);
-  --mark-green: rgb(78 201 176 / 28%);
-  --mark-blue: rgb(0 127 212 / 30%);
-  --mark-red: rgb(241 76 76 / 28%);
+  /* Card-text highlights; translucent so they sit on card backgrounds.
+     Five soft highlighter tints: pink, peach, yellow, light green, sky blue. */
+  --mark-red: rgb(255 128 128 / 32%);
+  --mark-orange: rgb(255 179 102 / 34%);
+  --mark-yellow: rgb(255 230 80 / 32%);
+  --mark-green: rgb(144 238 144 / 28%);
+  --mark-blue: rgb(135 206 250 / 32%);
 
   --flag-1: #e06c75;
   --flag-2: #d19a66;
@@ -1541,10 +1543,11 @@
 [data-theme="material-lighter"],
 [data-theme="blue-topaz"],
 [data-theme="things"] {
-  --mark-yellow: #fff1a8;
-  --mark-green: #c9f0e6;
-  --mark-blue: #cfe6f7;
-  --mark-red: #f8d7d7;
+  --mark-red: #ffd6d6;
+  --mark-orange: #ffe4c2;
+  --mark-yellow: #fff3b0;
+  --mark-green: #d2f5d6;
+  --mark-blue: #d3ecfb;
 
   --flag-6: #8a8a8a;
 

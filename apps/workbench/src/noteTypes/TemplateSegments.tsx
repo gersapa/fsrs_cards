@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from "react";
 
 import { CardMarkdown } from "./CardMarkdown";
+import type { CardMarkdownFormatting } from "./inlineFormatSelection";
 import {
   groupSegments,
   type CardSegment,
@@ -31,6 +32,8 @@ export interface TemplateSegmentsProps {
   typedCorrect?: (key: string) => boolean | null;
   /** Review back side only: block images get the inline zoom affordance. */
   zoomableImages?: boolean;
+  /** Inline formatting toolbar for note-field text parts. */
+  formatting?: CardMarkdownFormatting;
 }
 
 export function typeSegmentKey(modifiers: string[], expected: string): string {
@@ -48,10 +51,12 @@ function NoteGroup({
   role,
   text,
   zoomableImages = false,
+  formatting,
 }: {
   role: NoteFieldRole;
   text: string;
   zoomableImages?: boolean;
+  formatting?: CardMarkdownFormatting;
 }) {
   if (!text.trim()) {
     return null;
@@ -78,7 +83,11 @@ function NoteGroup({
         {NOTE_FIELD_LABELS[role]}
       </div>
       <div className={[styles.noteBody, "fsrs-note-body"].join(" ")}>
-        <CardMarkdown content={text} zoomableImages={zoomableImages} />
+        <CardMarkdown
+          content={text}
+          zoomableImages={zoomableImages}
+          formatting={formatting}
+        />
       </div>
     </section>
   );
@@ -87,9 +96,11 @@ function NoteGroup({
 function HintGroup({
   text,
   zoomableImages = false,
+  formatting,
 }: {
   text: string;
   zoomableImages?: boolean;
+  formatting?: CardMarkdownFormatting;
 }) {
   const [open, setOpen] = useState(false);
   if (!text) {
@@ -110,7 +121,11 @@ function HintGroup({
           className={[styles.hintText, "fsrs-hint-text"].join(" ")}
           data-testid="card-hint"
         >
-          <CardMarkdown content={text} zoomableImages={zoomableImages} />
+          <CardMarkdown
+            content={text}
+            zoomableImages={zoomableImages}
+            formatting={formatting}
+          />
         </div>
       ) : null}
     </div>
@@ -235,6 +250,7 @@ export function TemplateSegments({
   revealed = false,
   typedCorrect,
   zoomableImages = false,
+  formatting,
 }: TemplateSegmentsProps) {
   const groupName = useId();
   const selected = new Set(selectedKeys);
@@ -303,6 +319,7 @@ export function TemplateSegments({
                     content={content}
                     inline={inline}
                     zoomableImages={zoomableImages}
+                    formatting={inline ? undefined : formatting}
                   />
                 );
               })}
@@ -316,6 +333,7 @@ export function TemplateSegments({
               role={group.kind === "user_note" ? "user" : "ai"}
               text={group.text}
               zoomableImages={zoomableImages}
+              formatting={formatting}
             />
           );
         }
@@ -325,6 +343,7 @@ export function TemplateSegments({
               key={index}
               text={group.text}
               zoomableImages={zoomableImages}
+              formatting={formatting}
             />
           );
         }

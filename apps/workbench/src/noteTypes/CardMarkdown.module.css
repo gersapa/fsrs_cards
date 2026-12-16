@@ -194,6 +194,10 @@
   background: var(--mark-red);
 }
 
+.root :global(.hl-orange) {
+  background: var(--mark-orange);
+}
+
 .root :global(.align-left) {
   display: block;
   text-align: left;

@@ -464,6 +464,10 @@ label:where(.fsrs-choice) {
   background: var(--mark-red);
 }
 
+:where(.fsrs-md) .hl-orange {
+  background: var(--mark-orange);
+}
+
 :where(.fsrs-md) .align-left {
   display: block;
   text-align: left;

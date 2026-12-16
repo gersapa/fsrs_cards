@@ -79,6 +79,27 @@ review is blocked. It is ignored in Browse, which keeps Ctrl+F for its own searc
 Panel registration, config, and per-panel contracts are in
 [Workbench panel contracts](workbench-panels.md).
 
+## Inline selection formatting
+
+Selecting and right-clicking rendered text inside an editable `CardMarkdown` — Review
+fields on either side (template segments, cloze answers/hints, note groups and hints,
+and the fallback question/answer) and the Documents preview body — opens a right-click
+`ContextMenu` with a composed header (`noteTypes/SelectionFormatMenu`) holding **B**,
+*I*, <u>U</u>, ~~S~~ toggles and five highlight swatches (red/pink, orange, yellow,
+green, blue); selecting text alone opens no popup. The toolbar is driven by a
+selection-to-Markdown-source mapping (ADR 0265): editable renders annotate
+source-faithful text nodes with offsets, and the selected range is wrapped or unwrapped
+in the sanitized inline HTML subset (`<b>`, `<i>`, `<u>`, `<s>`,
+`<mark class="hl-…">`) plus exact Markdown emphasis delimiters. Cloze text maps back
+into its `{{cN::…}}` slot only for verbatim content runs; the generated `[…]`
+placeholder and selections crossing a cloze marker stay hidden. In Review the composed
+header sits above Make quick note, Pronounce, and Copy; in the Documents preview it is
+the menu's only content. There is no `contentEditable`: selections
+that cross blocks, links, code, math, media, or inputs keep the menu hidden, and
+partial overlaps or duplicate nesting are no-ops. Saving uses the existing note
+(fields only) or document (body only) update and re-renders the surface in place;
+Review reveal state, timer, and session are untouched.
+
 ## Design tokens
 
 `src/styles/tokens.css` is authoritative. Default Dark is the `:root` fallback; 31 further

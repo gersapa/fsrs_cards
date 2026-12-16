@@ -1,0 +1,638 @@
+/**
+ * Inline text formatting for rendered card text and document bodies.
+ *
+ * The source of truth is Markdown. Formatting buttons wrap or unwrap the raw
+ * source range in the small HTML subset the card sanitizer already allows, so
+ * no `contentEditable` surface or rich-text model is involved (ADR 0265).
+ * Everything here is pure so the selection rules are easy to test.
+ */
+
+export const HIGHLIGHT_COLORS = [
+  "red",
+  "orange",
+  "yellow",
+  "green",
+  "blue",
+] as const;
+
+export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
+
+export const HIGHLIGHT_CLASSES: Record<HighlightColor, string> = {
+  red: "hl-red",
+  orange: "hl-orange",
+  yellow: "hl-yellow",
+  green: "hl-green",
+  blue: "hl-blue",
+};
+
+export type InlineFormatStyle = "bold" | "italic" | "underline" | "strike";
+export type InlineFormat = InlineFormatStyle | `highlight:${HighlightColor}`;
+
+export interface InlineFormatState {
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  strike: boolean;
+  highlight: HighlightColor | null;
+}
+
+export const EMPTY_INLINE_FORMAT_STATE: InlineFormatState = {
+  bold: false,
+  italic: false,
+  underline: false,
+  strike: false,
+  highlight: null,
+};
+
+export interface SourceRange {
+  start: number;
+  end: number;
+}
+
+export function highlightFormat(color: HighlightColor): InlineFormat {
+  return `highlight:${color}`;
+}
+
+export function highlightColorOf(
+  format: InlineFormat,
+): HighlightColor | null {
+  if (!format.startsWith("highlight:")) {
+    return null;
+  }
+  const color = format.slice("highlight:".length);
+  return (HIGHLIGHT_COLORS as readonly string[]).includes(color)
+    ? (color as HighlightColor)
+    : null;
+}
+
+export function highlightColorFromClass(
+  className: string | null | undefined,
+): HighlightColor | null {
+  if (!className) {
+    return null;
+  }
+  for (const token of className.split(/\s+/)) {
+    for (const color of HIGHLIGHT_COLORS) {
+      if (token === HIGHLIGHT_CLASSES[color]) {
+        return color;
+      }
+    }
+  }
+  return null;
+}
+
+/** The HTML wrapper written for a format. */
+export function inlineFormatTags(format: InlineFormat): {
+  open: string;
+  close: string;
+} {
+  switch (format) {
+    case "bold":
+      return { open: "<b>", close: "</b>" };
+    case "italic":
+      return { open: "<i>", close: "</i>" };
+    case "underline":
+      return { open: "<u>", close: "</u>" };
+    case "strike":
+      return { open: "<s>", close: "</s>" };
+    default: {
+      const color = highlightColorOf(format);
+      return {
+        open:
+          color === null
+            ? "<mark>"
+            : `<mark class="${HIGHLIGHT_CLASSES[color]}">`,
+        close: "</mark>",
+      };
+    }
+  }
+}
+
+type ManagedKind = InlineFormatStyle | "highlight";
+
+interface ManagedElement {
+  tagName: string;
+  format: ManagedKind;
+  color: HighlightColor | null;
+  openStart: number;
+  openEnd: number;
+  closeStart: number;
+  closeEnd: number;
+}
+
+const STYLE_BY_TAG: Record<string, InlineFormatStyle> = {
+  b: "bold",
+  strong: "bold",
+  i: "italic",
+  em: "italic",
+  u: "underline",
+  s: "strike",
+  del: "strike",
+  strike: "strike",
+};
+
+const HIGHLIGHT_TAGS = new Set(["mark", "span"]);
+
+const TAG_PATTERN = /<(\/?)([a-zA-Z][\w-]*)([^<>]*?)(\/?)>/g;
+
+function classAttribute(tag: string): string {
+  const match = /\bclass\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
+  return match?.[1] ?? match?.[2] ?? "";
+}
+
+function isSelfClosing(tag: string): boolean {
+  return /\/\s*>$/.test(tag) || /^(?:br|hr|img|input|meta|link|source)$/i.test(tag);
+}
+
+/**
+ * Matches formatting elements that the inline toolbar manages. Pairs are kept
+ * by tag name; malformed or unclosed tags are simply ignored.
+ */
+function scanManagedElements(source: string): ManagedElement[] {
+  const elements: ManagedElement[] = [];
+  const openStacks = new Map<
+    string,
+    Array<{
+      managed: Omit<ManagedElement, "closeStart" | "closeEnd"> | null;
+    }>
+  >();
+  TAG_PATTERN.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = TAG_PATTERN.exec(source)) !== null) {
+    const closing = match[1] === "/";
+    const tagName = (match[2] ?? "").toLowerCase();
+    const rawTag = match[0];
+    if (!closing && match[4] === "/") {
+      continue;
+    }
+    if (!closing) {
+      let stack = openStacks.get(tagName);
+      if (!stack) {
+        stack = [];
+        openStacks.set(tagName, stack);
+      }
+      if (isSelfClosing(rawTag)) {
+        continue;
+      }
+      let managed: Omit<ManagedElement, "closeStart" | "closeEnd"> | null =
+        null;
+      const style = STYLE_BY_TAG[tagName];
+      if (style !== undefined) {
+        managed = {
+          tagName,
+          format: style,
+          color: null,
+          openStart: match.index,
+          openEnd: match.index + rawTag.length,
+        };
+      } else if (HIGHLIGHT_TAGS.has(tagName)) {
+        const color = highlightColorFromClass(classAttribute(rawTag));
+        if (color !== null || tagName === "mark") {
+          managed = {
+            tagName,
+            format: "highlight",
+            color,
+            openStart: match.index,
+            openEnd: match.index + rawTag.length,
+          };
+        }
+      }
+      stack.push({ managed });
+      continue;
+    }
+    const stack = openStacks.get(tagName);
+    const entry = stack?.pop();
+    if (!entry?.managed) {
+      continue;
+    }
+    elements.push({
+      ...entry.managed,
+      closeStart: match.index,
+      closeEnd: match.index + rawTag.length,
+    });
+  }
+  return elements;
+}
+
+function matchesFormat(element: ManagedElement, format: InlineFormat): boolean {
+  const color = highlightColorOf(format);
+  if (color !== null) {
+    return element.format === "highlight";
+  }
+  return element.format === (format as InlineFormatStyle);
+}
+
+function removeElementTags(source: string, element: ManagedElement): string {
+  return (
+    source.slice(0, element.openStart) +
+    source.slice(element.openEnd, element.closeStart) +
+    source.slice(element.closeEnd)
+  );
+}
+
+function replaceHighlightTags(
+  source: string,
+  element: ManagedElement,
+  color: HighlightColor,
+): string {
+  const open = `<${element.tagName} class="${HIGHLIGHT_CLASSES[color]}">`;
+  return (
+    source.slice(0, element.openStart) +
+    open +
+    source.slice(element.openEnd)
+  );
+}
+
+const MARKDOWN_DELIMITERS: Record<
+  InlineFormatStyle,
+  readonly string[]
+> = {
+  bold: ["**", "__"],
+  italic: ["*", "_"],
+  underline: [],
+  strike: ["~~"],
+};
+
+/** Remove a matching Markdown delimiter pair that wraps the selection exactly. */
+function unwrapExactMarkdown(
+  source: string,
+  range: SourceRange,
+  format: InlineFormatStyle,
+): string | null {
+  const delimiterChar = (delimiter: string) => delimiter[0] as string;
+  for (const delimiter of MARKDOWN_DELIMITERS[format]) {
+    const length = delimiter.length;
+    const openStart = range.start - length;
+    const closeEnd = range.end + length;
+    if (openStart < 0 || closeEnd > source.length) {
+      continue;
+    }
+    if (
+      source.slice(openStart, range.start) !== delimiter ||
+      source.slice(range.end, closeEnd) !== delimiter
+    ) {
+      continue;
+    }
+    // A run like `***` or `___` mixes emphasis; leave it to the no-op path.
+    const char = delimiterChar(delimiter);
+    if (
+      source[openStart - 1] === char ||
+      source[closeEnd] === char
+    ) {
+      continue;
+    }
+    return (
+      source.slice(0, openStart) +
+      source.slice(range.start, range.end) +
+      source.slice(closeEnd)
+    );
+  }
+  return null;
+}
+
+function isSameFormatActive(
+  format: InlineFormat,
+  active: InlineFormatState,
+): boolean {
+  const color = highlightColorOf(format);
+  if (color !== null) {
+    return active.highlight !== null;
+  }
+  return active[format as InlineFormatStyle];
+}
+
+/**
+ * Apply a format to a raw Markdown source range.
+ *
+ * Returns the new source, or `null` when the selection cannot be formatted or
+ * the click is a no-op (partial overlap, duplicate nesting, unremovable
+ * existing formatting). `active` comes from the rendered DOM; it lets a second
+ * click on text formatted with Markdown emphasis (`**bold**`) stay a no-op
+ * instead of nesting another wrapper.
+ */
+export function applyInlineFormat(
+  source: string,
+  range: SourceRange,
+  format: InlineFormat,
+  active: InlineFormatState = EMPTY_INLINE_FORMAT_STATE,
+): string | null {
+  const { start, end } = range;
+  if (
+    !Number.isInteger(start) ||
+    !Number.isInteger(end) ||
+    start < 0 ||
+    end > source.length ||
+    start >= end
+  ) {
+    return null;
+  }
+  if (source.slice(start, end).trim() === "") {
+    return null;
+  }
+
+  const elements = scanManagedElements(source);
+  const color = highlightColorOf(format);
+
+  // 1. Exact inner match: unwrap, or switch a highlight color in place.
+  const exact = elements
+    .filter(
+      (element) =>
+        element.openEnd === start &&
+        element.closeStart === end &&
+        matchesFormat(element, format),
+    )
+    .sort((left, right) => right.openStart - left.openStart)[0];
+  if (exact) {
+    if (color !== null && exact.color !== color) {
+      return replaceHighlightTags(source, exact, color);
+    }
+    return removeElementTags(source, exact);
+  }
+
+  if (color === null) {
+    const unwrapped = unwrapExactMarkdown(
+      source,
+      range,
+      format as InlineFormatStyle,
+    );
+    if (unwrapped !== null) {
+      return unwrapped;
+    }
+  }
+
+  // 2. Already covered by the same format: do not nest a duplicate.
+  if (isSameFormatActive(format, active)) {
+    return null;
+  }
+
+  // 3. Reject partial overlaps; allow nesting inside other formats and
+  // wrapping ranges that contain complete elements.
+  for (const element of elements) {
+    const disjoint = end <= element.openStart || start >= element.closeEnd;
+    if (disjoint) {
+      continue;
+    }
+    const inside =
+      start >= element.openEnd && end <= element.closeStart;
+    const contains =
+      start <= element.openStart && end >= element.closeEnd;
+    if (inside) {
+      if (matchesFormat(element, format)) {
+        return null;
+      }
+      continue;
+    }
+    if (contains) {
+      continue;
+    }
+    return null;
+  }
+
+  const tags = inlineFormatTags(format);
+  return (
+    source.slice(0, start) +
+    tags.open +
+    source.slice(start, end) +
+    tags.close +
+    source.slice(end)
+  );
+}
+
+export interface NoteFieldMatch {
+  field: string;
+  start: number;
+  end: number;
+}
+
+const CLOZE_TOKEN = /\{\{c\d+::(.+?)(?:::(.+?))?\}\}/gs;
+const CLOZE_MARKER = /\{\{c\d+::/;
+
+interface VisibleRun {
+  visibleStart: number;
+  visibleEnd: number;
+  rawStart: number;
+}
+
+/**
+ * Map a range in rendered cloze text back to the raw cloze field value.
+ *
+ * The backend renders a cloze field by dropping `{{cN::…}}` markers (answers
+ * stay visible, hints appear as `[hint]`, the active cloze as `[…]`). Walk
+ * the raw field and the rendered string together, recording only verbatim
+ * runs that edit safely: literal text outside clozes, an answer's inner text,
+ * and a hint's inner text. Selections that touch brackets or cross a cloze
+ * marker return `null`, so the menu never writes broken cloze syntax.
+ */
+export function mapClozeSelectionRange(
+  fieldValue: string,
+  rendered: string,
+  range: SourceRange,
+): SourceRange | null {
+  const { start, end } = range;
+  if (start < 0 || end > rendered.length || start >= end) {
+    return null;
+  }
+  const runs: VisibleRun[] = [];
+  let cursor = 0;
+  let pos = 0;
+  CLOZE_TOKEN.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = CLOZE_TOKEN.exec(fieldValue)) !== null) {
+    const literal = fieldValue.slice(cursor, match.index);
+    if (literal !== "") {
+      if (!rendered.startsWith(literal, pos)) {
+        return null;
+      }
+      runs.push({
+        visibleStart: pos,
+        visibleEnd: pos + literal.length,
+        rawStart: cursor,
+      });
+      pos += literal.length;
+    }
+    const answer = match[1] ?? "";
+    const hint = match[2];
+    const openLength = match[0].indexOf("::") + 2;
+    const answerStart = match.index + openLength;
+    const hintStart = answerStart + answer.length + 2;
+    if (answer !== "" && rendered.startsWith(answer, pos)) {
+      runs.push({
+        visibleStart: pos,
+        visibleEnd: pos + answer.length,
+        rawStart: answerStart,
+      });
+      pos += answer.length;
+    } else if (
+      hint !== undefined &&
+      rendered.startsWith(`[${hint}]`, pos)
+    ) {
+      if (hint !== "") {
+        runs.push({
+          visibleStart: pos + 1,
+          visibleEnd: pos + 1 + hint.length,
+          rawStart: hintStart,
+        });
+      }
+      pos += hint.length + 2;
+    } else if (rendered.startsWith("[...]", pos)) {
+      pos += 5;
+    } else {
+      return null;
+    }
+    cursor = match.index + match[0].length;
+  }
+  const tail = fieldValue.slice(cursor);
+  if (tail !== "") {
+    if (!rendered.startsWith(tail, pos)) {
+      return null;
+    }
+    runs.push({
+      visibleStart: pos,
+      visibleEnd: pos + tail.length,
+      rawStart: cursor,
+    });
+  }
+  for (const run of runs) {
+    if (start >= run.visibleStart && end <= run.visibleEnd) {
+      return {
+        start: run.rawStart + (start - run.visibleStart),
+        end: run.rawStart + (end - run.visibleStart),
+      };
+    }
+  }
+  return null;
+}
+
+/** Locate a rendered selection in its owning note field, cloze-aware. */
+export function locateNoteFieldSelection(
+  fields: Record<string, string>,
+  rendered: string,
+  range: SourceRange,
+): NoteFieldMatch | null {
+  const direct = locateSelectionInFields(fields, rendered, range);
+  if (direct !== null) {
+    return direct;
+  }
+  const mapped: NoteFieldMatch[] = [];
+  for (const [field, value] of Object.entries(fields)) {
+    if (!CLOZE_MARKER.test(value)) {
+      continue;
+    }
+    const raw = mapClozeSelectionRange(value, rendered, range);
+    if (raw !== null) {
+      mapped.push({ field, start: raw.start, end: raw.end });
+    }
+  }
+  if (mapped.length === 1) {
+    return mapped[0] ?? null;
+  }
+  return null;
+}
+
+/**
+ * Locate a rendered segment selection in exactly one raw note field.
+ *
+ * Review segments are expanded template text, not a single field; the selected
+ * raw slice is matched verbatim against the note's fields. Zero matches
+ * (template text, filtered values) or multiple matches (ambiguous repeated
+ * fields) return `null` and the toolbar stays hidden.
+ */
+export function locateSelectionInFields(
+  fields: Record<string, string>,
+  segmentText: string,
+  range: SourceRange,
+): NoteFieldMatch | null {
+  const { start, end } = range;
+  if (start < 0 || end > segmentText.length || start >= end) {
+    return null;
+  }
+  const selected = segmentText.slice(start, end);
+  if (selected.trim() === "") {
+    return null;
+  }
+
+  // Preferred path: a field's raw Markdown appears verbatim in the expanded
+  // segment text. Translate the segment offsets through that copy, so repeated
+  // words within one field still resolve to the exact occurrence.
+  const copies: NoteFieldMatch[] = [];
+  for (const [field, value] of Object.entries(fields)) {
+    if (value.length === 0) {
+      continue;
+    }
+    let from = 0;
+    while (from <= segmentText.length) {
+      const index = segmentText.indexOf(value, from);
+      if (index === -1) {
+        break;
+      }
+      if (index <= start && end <= index + value.length) {
+        copies.push({
+          field,
+          start: start - index,
+          end: end - index,
+        });
+      }
+      from = index + 1;
+    }
+  }
+  if (copies.length > 0) {
+    const first = copies[0];
+    if (
+      first !== undefined &&
+      copies.every(
+        (copy) =>
+          copy.field === first.field &&
+          copy.start === first.start &&
+          copy.end === first.end,
+      )
+    ) {
+      return first;
+    }
+    return null;
+  }
+
+  // Fallback for transformed output (template filters, typographic rewrites):
+  // accept the selected raw slice only when it occurs exactly once across all
+  // fields.
+  const matches: NoteFieldMatch[] = [];
+  for (const [field, value] of Object.entries(fields)) {
+    let from = 0;
+    while (from <= value.length) {
+      const index = value.indexOf(selected, from);
+      if (index === -1) {
+        break;
+      }
+      matches.push({ field, start: index, end: index + selected.length });
+      if (matches.length > 1) {
+        return null;
+      }
+      from = index + 1;
+    }
+  }
+  return matches.length === 1 ? (matches[0] ?? null) : null;
+}
+
+/** Format a Review segment selection and return the owning field's new value. */
+export function applyNoteFieldFormat(
+  fields: Record<string, string>,
+  segmentText: string,
+  range: SourceRange,
+  format: InlineFormat,
+  active?: InlineFormatState,
+): { field: string; value: string } | null {
+  const located = locateNoteFieldSelection(fields, segmentText, range);
+  if (!located) {
+    return null;
+  }
+  const source = fields[located.field] ?? "";
+  const value = applyInlineFormat(
+    source,
+    { start: located.start, end: located.end },
+    format,
+    active,
+  );
+  if (value === null) {
+    return null;
+  }
+  return { field: located.field, value };
+}

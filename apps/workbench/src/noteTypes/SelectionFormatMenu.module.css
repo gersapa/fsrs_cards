@@ -1,0 +1,112 @@
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--text-primary);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+}
+
+.button:hover:not(:disabled),
+.button:focus-visible {
+  background: var(--surface-3);
+  outline: none;
+}
+
+.button[aria-pressed="true"] {
+  color: var(--accent-text);
+  background: var(--surface-3);
+  border-color: var(--accent-text);
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.boldGlyph {
+  font-weight: 800;
+}
+
+.italicGlyph {
+  font-style: italic;
+  font-weight: 600;
+}
+
+.underlineGlyph {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.strikeGlyph {
+  font-weight: 600;
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+.swatch {
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  cursor: pointer;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+}
+
+.swatch:hover:not(:disabled),
+.swatch:focus-visible {
+  outline: 2px solid var(--border-strong);
+  outline-offset: 1px;
+}
+
+.swatch[aria-pressed="true"] {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 1px;
+}
+
+.swatch:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.swatch_red {
+  background: var(--mark-red);
+}
+
+.swatch_orange {
+  background: var(--mark-orange);
+}
+
+.swatch_yellow {
+  background: var(--mark-yellow);
+}
+
+.swatch_green {
+  background: var(--mark-green);
+}
+
+.swatch_blue {
+  background: var(--mark-blue);
+}

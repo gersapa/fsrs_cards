@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 
 import { ownerDocumentOf, ownerWindowOf, portalTargetOf } from "./portalTarget";
@@ -28,7 +31,10 @@ function focusLayer(layer: HTMLElement | null): void {
   if (layer === null) {
     return;
   }
-  const first = layer.querySelector<HTMLButtonElement>("button:not(:disabled)");
+  const first =
+    layer.querySelector<HTMLButtonElement>(
+      'button[role="menuitem"]:not(:disabled)',
+    ) ?? layer.querySelector<HTMLButtonElement>("button:not(:disabled)");
   if (first) {
     first.focus({ preventScroll: true });
   } else {
@@ -65,6 +71,7 @@ export function ContextMenu({
   container,
   testId,
   layerZIndex,
+  header,
 }: {
   x: number;
   y: number;
@@ -76,6 +83,8 @@ export function ContextMenu({
   testId?: string;
   /** Raise the menu above a floating editor or dialog layer. */
   layerZIndex?: number;
+  /** Optional composed header rendered above the text items. */
+  header?: ReactNode;
 }) {
   const layerRef = useRef<HTMLDivElement | null>(null);
   const submenuRef = useRef<HTMLDivElement | null>(null);
@@ -365,12 +374,21 @@ export function ContextMenu({
           }
         >
           <div
-            className={styles.menu}
+            className={
+              items.length === 0
+                ? `${styles.menu} ${styles.menuHeaderOnly}`
+                : styles.menu
+            }
             role="menu"
             aria-label={label}
             tabIndex={-1}
             onKeyDown={handleMenuKeyDown}
           >
+            {header !== undefined ? (
+              <div className={styles.header} data-testid="context-menu-header">
+                {header}
+              </div>
+            ) : null}
             {items.map((item, index) => (
               <button
                 key={item.label}
