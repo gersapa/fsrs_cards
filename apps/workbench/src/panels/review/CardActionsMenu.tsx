@@ -462,7 +462,7 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                   className={styles.item}
                   type="button"
                   disabled={props.skipDisabled}
-                  aria-keyshortcuts={props.skipDisabled ? undefined : "S"}
+                  aria-keyshortcuts={props.skipDisabled ? undefined : "K"}
                   title={
                     props.skipDisabled
                       ? (props.skipDisabledReason ??

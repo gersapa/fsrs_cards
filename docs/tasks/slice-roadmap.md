@@ -9,7 +9,7 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
 - **2026-12-15 — Same-day Skip card (ADR 0262).** Review Card actions gains **Skip…**
-  (**S**): a 1–1000 count defers the card in today's queue until that many other reviews
+  (**K**): a 1–1000 count defers the card in today's queue until that many other reviews
   are graded today, without grading it or changing its due date; schema 72
   (`0075_card_skips`). [Record](slices/2026-12-15-card-skip.md).
 - **2026-12-14 — Document metadata fields (ADR 0260).** Ad hoc documents gain context,

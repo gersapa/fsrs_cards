@@ -53,7 +53,7 @@ export const CARD_ACTION_MNEMONICS: Readonly<
 > = {
   undo: "u",
   bury: "b",
-  skip: "s",
+  skip: "k",
   reschedule: "r",
 };
 

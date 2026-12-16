@@ -103,7 +103,7 @@ authority.
 
 ## Slice records
 
-- [Same-day Skip card](tasks/slices/2026-12-15-card-skip.md) — Card actions gains Skip… (access key S) with a 1–1000 count that defers a card in today's review queue until that many other reviews are graded today, without changing FSRS state or due dates.
+- [Same-day Skip card](tasks/slices/2026-12-15-card-skip.md) — Card actions gains Skip… (access key K) with a 1–1000 count that defers a card in today's review queue until that many other reviews are graded today, without changing FSRS state or due dates.
 - [Selection capture for Quick Note](tasks/slices/2026-12-14-selection-capture-quick-note.md) — Quick Note starts with the text selected in Review or an assistant reply, from the chord or the right-click Selection menu.
 - [Document metadata fields](tasks/slices/2026-12-14-document-metadata.md) — Documents gain title derivation, context, collapsible Markdown summary, source, and document-owned tags with note suggestions and picker filtering.
 - [Ad hoc Documents panel](tasks/slices/2026-12-14-ad-hoc-documents-panel.md) — A standalone user-scoped Markdown document entity with one-document panel tabs, explicit Save, and Recycle Bin deletion.

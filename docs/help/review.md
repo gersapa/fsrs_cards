@@ -391,9 +391,9 @@ strip has focus. **Home** returns to the tab strip and **End** goes to the last 
 **Space** or **Enter** runs the focused entry, and **Escape** closes the menu.
 closing **Deck options** opened from this menu returns to it on the **Deck** tab.
 
-On the **Card** tab, **U**, **B**, **S**, and **R** run **Undo grade**, **Bury card**,
+On the **Card** tab, **U**, **B**, **K**, and **R** run **Undo grade**, **Bury card**,
 **Skip…**, and **Reschedule** without arrowing to the row. The letter is underlined
-only while the action is available, so a new card offers **B** and **S** but not
+only while the action is available, so a new card offers **B** and **K** but not
 **R**, and **Delete card** has no key. These letters do nothing while the menu is
 closed; they are the open menu's access keys, not global shortcuts.
 

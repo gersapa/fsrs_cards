@@ -119,7 +119,7 @@ Clicking a deck, tag, or All decks row moves focus into the Overview pane.
 ## Card actions
 
 **Review history** is bound to **Alt+H** and is also in the review card menu.
-With that menu open on its **Card** tab, **U**, **B**, **S**, and **R** run **Undo
+With that menu open on its **Card** tab, **U**, **B**, **K**, and **R** run **Undo
 grade**, **Bury card**, **Skip…**, and **Reschedule** — the letter is underlined only
 while the action is available, and these keys do nothing while the menu is closed.
 Reset card to new, Set due date, Suspend card, Forget card, and Delete card have

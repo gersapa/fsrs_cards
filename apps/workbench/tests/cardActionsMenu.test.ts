@@ -91,11 +91,11 @@ function keyEvent(
 }
 
 describe("card action access keys", () => {
-  it("maps U, B, S, and R regardless of letter case", () => {
+  it("maps U, B, K, and R regardless of letter case", () => {
     expect(CARD_ACTION_MNEMONICS).toEqual({
       undo: "u",
       bury: "b",
-      skip: "s",
+      skip: "k",
       reschedule: "r",
     });
     for (const key of ["u", "U"]) {
@@ -108,7 +108,7 @@ describe("card action access keys", () => {
         "bury",
       );
     }
-    for (const key of ["s", "S"]) {
+    for (const key of ["k", "K"]) {
       expect(resolveCardActionMnemonic(keyEvent({ key }), ALL_AVAILABLE)).toBe(
         "skip",
       );
@@ -170,7 +170,7 @@ describe("card action access keys", () => {
   });
 
   it("leaves letters without an action alone", () => {
-    for (const key of ["d", "m", "f", "p", "x", "Enter", "ArrowDown"]) {
+    for (const key of ["s", "d", "m", "f", "p", "x", "Enter", "ArrowDown"]) {
       expect(
         resolveCardActionMnemonic(keyEvent({ key }), ALL_AVAILABLE),
       ).toBeNull();
@@ -206,10 +206,10 @@ describe("card action access keys", () => {
       after: "ury until tomorrow (buried)",
     });
     expect(splitMnemonicLabel("Reschedule…", "r")?.match).toBe("R");
-    expect(splitMnemonicLabel("Skip…", "s")).toEqual({
-      before: "",
-      match: "S",
-      after: "kip…",
+    expect(splitMnemonicLabel("Skip…", "k")).toEqual({
+      before: "S",
+      match: "k",
+      after: "ip…",
     });
     expect(splitMnemonicLabel("Undo grade", "z")).toBeNull();
     expect(splitMnemonicLabel("Undo grade", "")).toBeNull();
