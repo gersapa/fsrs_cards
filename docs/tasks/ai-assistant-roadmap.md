@@ -22,7 +22,7 @@ date: "2026-11-05"
   the deferred items in §15.
 - **Scope:** assistant-assisted authoring, local semantic retrieval, selection-scoped
   operations, and an external-assistant bridge (in scope for this plan).
-- **Related:** `REQ-ASSIST-001`…`011` (ADR 0037, ADR 0042, ADR 0044, ADRs 0059–0062), the
+- **Related:** `REQ-ASSIST-001`…`011` (ADR 0037, ADR 0042, ADR 0044, ADR 0263, ADRs 0059–0062), the
   product brief, and the deferred write notes in the slice roadmap.
 - **Effect on existing docs:** the brief revision and ADRs 0059–0062 are accepted (2026-11-04).
   This plan absorbs and expands the "Deferred: assistant note writes" design notes.
@@ -34,7 +34,7 @@ service, and it has no write path.
 
 | Fact | Evidence |
 |---|---|
-| Three providers (Anthropic, OpenAI, DeepSeek); keys and conversations live only in the browser profile. | `apps/workbench/src/shell/assistant.ts:7-124`, `:503-600`; ADR 0037, ADR 0044 |
+| Three providers (Anthropic, OpenAI, DeepSeek); DeepSeek offers only V4.1 Flash and searches through its web tools; keys and conversations live only in the browser profile. | `apps/workbench/src/shell/assistant.ts:7-124`, `:503-600`; ADR 0037, ADR 0044, ADR 0263 |
 | The tool loop is bounded at 8 provider round trips and runs in the webview. | `apps/workbench/src/shell/assistant.ts:683`, `:1117-1293` |
 | Five read-only tools: `search_cards`, `get_note`, `list_decks`, `list_note_types`, `list_tags`. | `apps/workbench/src/shell/assistant.ts:692-772`, `:1033-1096` |
 | Tool arguments are clamped in code; results are capped at 16 KB (4,000 characters per note field) and treated as untrusted data. | `assistant.ts:843-874`, `:1012-1027`; ADR 0042 |

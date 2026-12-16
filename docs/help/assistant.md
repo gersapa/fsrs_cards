@@ -18,9 +18,9 @@ Related notes panel and the AI Inbox have a **?** that opens this guide.
   assistant** action from a card.
 - Open **Assistant settings** from the avatar button in the chat-history drawer.
 - Choose **Anthropic**, **OpenAI**, or **DeepSeek**, paste one API key for that
-  provider, and choose the default model. Keys stay in this browser profile and
-  are sent only to the selected provider. The app never stores them on the
-  server.
+  provider, and choose the default model (DeepSeek offers V4.1 Flash). Keys stay
+  in this browser profile and are sent only to the selected provider. The app
+  never stores them on the server.
 - Each conversation can override the provider default with the **Model** picker
   above the composer. Conversations and their attached context stay in this
   browser profile.
@@ -213,9 +213,10 @@ available only after Library access is on.
   you approve in the AI Inbox.
 - It cannot approve, reject, or undo a draft for you; those are app actions.
 - It cannot run code, read files, or change settings.
-- Provider web search is model-initiated. OpenAI and DeepSeek use their
-  Responses API; DeepSeek V4.1 Flash does not support search, so choose V4 Pro
-  when you need it.
+- It cannot force a provider web search on a single turn: search is
+  model-initiated. Anthropic, OpenAI, and DeepSeek use their server-side search
+  tools; DeepSeek V4.1 Flash uses its web tools to search the web and read
+  pages, and sources appear only as links the model writes in its answer.
 - Conversation history is local to this browser profile and has no sync or
   server backup.
 

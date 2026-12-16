@@ -75,15 +75,12 @@ export const ASSISTANT_PROVIDERS: readonly AssistantProviderDefinition[] = [
   {
     id: "deepseek",
     label: "DeepSeek",
-    // The Responses API is the only DeepSeek surface with a server-side
-    // web_search tool. deepseek-v4-pro honours it; deepseek-flash silently
-    // ignores it, so Pro is the default and Flash is labelled as searchless.
+    // The Responses API carries DeepSeek's web tools (`deepseek_web_search`
+    // and `deepseek_read_url`), which deepseek-flash supports. The older
+    // `web_search` tool is Pro-only and can't be mixed with the web tools.
     endpoint: "https://api.deepseek.com/responses",
-    defaultModel: "deepseek-v4-pro",
-    models: [
-      { id: "deepseek-v4-pro", label: "V4 Pro" },
-      { id: "deepseek-flash", label: "V4.1 Flash (no search)" },
-    ],
+    defaultModel: "deepseek-flash",
+    models: [{ id: "deepseek-flash", label: "V4.1 Flash" }],
   },
 ];
 
@@ -1488,15 +1485,20 @@ export function buildAnthropicTools(
 }
 
 /**
- * The Responses API shape shared by OpenAI and DeepSeek: server-side
- * `web_search` plus the read-only library functions when consented.
+ * The Responses API shape shared by OpenAI and DeepSeek: the provider's
+ * server-side web tools plus the read-only library functions when consented.
+ * OpenAI uses `web_search`; DeepSeek Flash uses the `deepseek_web_search` and
+ * `deepseek_read_url` web tools, which cannot be declared with `web_search`.
  */
 export function buildResponsesTools(
   includeLibrary: boolean,
   canPropose = false,
+  provider: "openai" | "deepseek" = "openai",
 ): unknown[] {
   return [
-    { type: "web_search" },
+    ...(provider === "deepseek"
+      ? [{ type: "deepseek_web_search" }, { type: "deepseek_read_url" }]
+      : [{ type: "web_search" }]),
     ...(includeLibrary
       ? [...READ_TOOL_SCHEMAS, ...(canPropose ? PROPOSE_TOOL_SCHEMAS : [])].map(
           (schema) => ({
@@ -2806,6 +2808,7 @@ function providerErrorMessage(body: unknown, status: number): string {
 }
 
 interface ResponsesTransportOptions {
+  provider: "openai" | "deepseek";
   endpoint: string;
   apiKey: string;
   turns: ChatTurn[];
@@ -2817,12 +2820,13 @@ interface ResponsesTransportOptions {
 }
 
 /**
- * The Responses API used by OpenAI and DeepSeek. Both declare the server-side
- * `web_search` tool: the provider decides when a search is needed and folds
- * the results into the answer. Client function calls (library reads) run in a
- * bounded loop.
+ * The Responses API used by OpenAI and DeepSeek. Each declares its provider's
+ * server-side web tools: the provider decides when a search is needed and
+ * folds the results into the answer. Client function calls (library reads) run
+ * in a bounded loop.
  */
 async function askResponses({
+  provider,
   endpoint,
   apiKey,
   turns,
@@ -2849,7 +2853,7 @@ async function askResponses({
         model,
         instructions: systemPrompt(library, canPropose, hints),
         input,
-        tools: buildResponsesTools(library !== undefined, canPropose),
+        tools: buildResponsesTools(library !== undefined, canPropose, provider),
         ...(reasoning ? { reasoning } : {}),
         max_output_tokens: 4096,
         stream: false,
@@ -2949,10 +2953,11 @@ export function extractResponsesOutputText(body: unknown): string {
 
 /**
  * DeepSeek's Responses API. Unlike its OpenAI-compatible chat-completions
- * endpoint, this surface offers a server-side `web_search` tool: DeepSeek runs
- * the search itself and folds the results into the answer. Thinking is turned
- * off to match the chat behavior of the previous `deepseek-chat` model and to
- * keep the output budget for the visible reply.
+ * endpoint, this surface offers the `deepseek_web_search` and
+ * `deepseek_read_url` web tools: DeepSeek runs the search itself and folds the
+ * results into the answer. Thinking is turned off to match the chat behavior
+ * of the previous `deepseek-chat` model and to keep the output budget for the
+ * visible reply.
  */
 async function askDeepSeek(
   apiKey: string,
@@ -2963,6 +2968,7 @@ async function askDeepSeek(
   hints?: AssistantContextHints,
 ): Promise<AssistantReply> {
   return askResponses({
+    provider: "deepseek",
     endpoint: providerDefinition("deepseek").endpoint,
     apiKey,
     turns,
@@ -2983,6 +2989,7 @@ async function askOpenAi(
   hints?: AssistantContextHints,
 ): Promise<AssistantReply> {
   return askResponses({
+    provider: "openai",
     endpoint: providerDefinition("openai").endpoint,
     apiKey,
     turns,

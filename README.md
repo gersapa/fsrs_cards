@@ -27,7 +27,8 @@ in-app study assistant chat: you supply your own Anthropic, OpenAI, or DeepSeek 
 key, conversations and its panel-only text size stay in the browser profile, and the
 assistant never modifies the library; it reads notes and cards only after you enable the
 per-provider library-access consent (ADR 0042). It can also search the web through the
-selected provider, on request or when the model judges a search is needed (ADR 0044).
+selected provider, on request or when the model judges a search is needed (ADRs 0044 and
+0263; DeepSeek uses V4.1 Flash with its web tools).
 Statistics has two independent views. The original **Statistics** panel shows retention,
 workload, forecast, interval distribution, and a session-kind breakdown as tables and
 tiles; it is unchanged. The newer **Graphics statistics** activity adds an Anki-style grid

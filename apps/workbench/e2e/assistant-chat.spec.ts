@@ -301,7 +301,7 @@ test("assistant text size scales only the chat and persists", async ({
   expect(parseFloat(persisted)).toBeCloseTo(15.6, 1);
 });
 
-test("the assistant searches the web through DeepSeek V4 Pro", async ({
+test("the assistant searches the web through DeepSeek V4.1 Flash", async ({
   page,
 }) => {
   const bodies: Array<{
@@ -354,13 +354,9 @@ test("the assistant searches the web through DeepSeek V4 Pro", async ({
   await page.getByRole("button", { name: "Toggle secondary sidebar" }).click();
   const secondary = page.getByTestId("secondary-sidebar");
   const model = secondary.getByLabel("Model");
-  await expect(model).toHaveValue("deepseek-v4-pro");
-
-  await model.selectOption("deepseek-flash");
-  await expect(
-    secondary.getByText("V4.1 Flash ignores web search.", { exact: false }),
-  ).toBeVisible();
-  await model.selectOption("deepseek-v4-pro");
+  await expect(model).toHaveValue("deepseek-flash");
+  await expect(model.locator("option")).toHaveCount(1);
+  await expect(secondary.getByText("ignores web search", { exact: false })).toHaveCount(0);
 
   await secondary
     .getByRole("textbox", { name: "Message the assistant" })
@@ -371,8 +367,9 @@ test("the assistant searches the web through DeepSeek V4 Pro", async ({
     secondary.getByLabel("Assistant conversation"),
   ).toContainText("I searched the web and found the FSRS paper.");
   expect(bodies).toHaveLength(1);
-  expect(bodies[0]?.model).toBe("deepseek-v4-pro");
-  expect(bodies[0]?.tools).toContainEqual({ type: "web_search" });
+  expect(bodies[0]?.model).toBe("deepseek-flash");
+  expect(bodies[0]?.tools).toContainEqual({ type: "deepseek_web_search" });
+  expect(bodies[0]?.tools).toContainEqual({ type: "deepseek_read_url" });
 });
 
 test("the assistant reads the library through a tool call", async ({ page }) => {

@@ -627,15 +627,6 @@
   cursor: default;
 }
 
-.modelHint {
-  flex: 0 0 auto;
-  padding: 0 6px;
-  margin: 0;
-  font-size: var(--chat-caption);
-  line-height: 1.4;
-  color: var(--warning);
-}
-
 .composer {
   display: flex;
   flex: 0 0 auto;

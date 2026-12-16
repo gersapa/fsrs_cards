@@ -15,7 +15,8 @@ date: "2026-11-04"
   Implementation evidence stays in [the slice roadmap](../tasks/slice-roadmap.md).
 - **Date:** 2026-11-04
 - **Decisions:** ADR 0037 (chat and local history), ADR 0042 (read tools), ADR 0044 (web
-  search), ADR 0059 (capability broker and approval), ADR 0060 (AI Inbox and proposals),
+  search), ADR 0263 (DeepSeek Flash-only web tools),
+  ADR 0059 (capability broker and approval), ADR 0060 (AI Inbox and proposals),
   ADR 0061 (local retrieval), ADR 0062 (external MCP bridge), ADR 0222 (on-demand current
   card read), ADR 0224 (editor-note read).
 - **Plan:** [AI assistant roadmap](../tasks/ai-assistant-roadmap.md).
@@ -40,6 +41,11 @@ The current assistant is browser-local:
 
 - Three providers: Anthropic, OpenAI, DeepSeek. Keys and conversations live in the browser
   profile; keys never reach the backend (`apps/workbench/src/shell/assistant.ts`).
+- Every provider can search the web on the model's own initiative (ADRs 0044 and 0263):
+  Anthropic declares `web_search_20250305`, OpenAI declares `web_search`, and DeepSeek is
+  Flash-only (`deepseek-flash`) and declares the Responses API web tools
+  `deepseek_web_search` and `deepseek_read_url`. Search runs provider-side; the app keeps
+  no search index or search receipt.
 - A bounded webview tool loop (8 provider round trips) over read-only tools:
   `search_cards`, `get_note`, `get_note_type`, `find_related`, `list_decks`,
   `list_note_types`, `list_tags` (`assistant.ts`). Propose consent adds `propose_notes` and

@@ -226,16 +226,19 @@ describe("filterConversations", () => {
 
 describe("assistant model selection", () => {
   it("uses the provider default when nothing valid was chosen", () => {
-    expect(providerDefaultModel("deepseek")).toBe("deepseek-v4-pro");
-    expect(resolveAssistantModel("deepseek", undefined)).toBe("deepseek-v4-pro");
+    expect(providerDefaultModel("deepseek")).toBe("deepseek-flash");
+    expect(resolveAssistantModel("deepseek", undefined)).toBe("deepseek-flash");
     expect(resolveAssistantModel("deepseek", "claude-opus-5-5")).toBe(
-      "deepseek-v4-pro",
+      "deepseek-flash",
     );
   });
 
   it("keeps a model that belongs to the provider", () => {
+    expect(resolveAssistantModel("deepseek", "deepseek-flash")).toBe(
+      "deepseek-flash",
+    );
     expect(resolveAssistantModel("deepseek", "deepseek-v4-pro")).toBe(
-      "deepseek-v4-pro",
+      "deepseek-flash",
     );
     expect(resolveAssistantModel("anthropic", "claude-sonnet-5-5")).toBe(
       "claude-sonnet-5-5",
@@ -244,7 +247,7 @@ describe("assistant model selection", () => {
 
   it("labels known models and falls back to the id", () => {
     expect(assistantModelLabel("deepseek", "deepseek-flash")).toBe(
-      "V4.1 Flash (no search)",
+      "V4.1 Flash",
     );
     expect(assistantModelLabel("deepseek", "custom-model")).toBe("custom-model");
   });
@@ -344,6 +347,17 @@ describe("assistant read tools", () => {
         .map((tool) => tool.name),
     ).toEqual(proposalNames);
     expect(buildResponsesTools(false)).toEqual([{ type: "web_search" }]);
+    expect(buildResponsesTools(false, false, "deepseek")).toEqual([
+      { type: "deepseek_web_search" },
+      { type: "deepseek_read_url" },
+    ]);
+    expect(
+      (buildResponsesTools(true, false, "deepseek") as Array<{
+        name?: string;
+      }>)
+        .slice(2)
+        .map((tool) => tool.name),
+    ).toEqual(names);
   });
 
   it("validates and clamps tool arguments", () => {
@@ -1309,7 +1323,10 @@ describe("assistant read tools", () => {
     const firstBody = JSON.parse(
       String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body),
     ) as { tools: Array<{ type: string }> };
-    expect(firstBody.tools[0]).toEqual({ type: "web_search" });
+    expect(firstBody.tools.slice(0, 2)).toEqual([
+      { type: "deepseek_web_search" },
+      { type: "deepseek_read_url" },
+    ]);
     expect(
       firstBody.tools.some(
         (tool) =>
@@ -1483,7 +1500,7 @@ describe("DeepSeek Responses API", () => {
     expect(extractResponsesOutputText(null)).toBe("");
   });
 
-  it("calls the Responses API with the web_search tool", async () => {
+  it("calls the Responses API with the DeepSeek web tools", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -1517,15 +1534,18 @@ describe("DeepSeek Responses API", () => {
       input: unknown;
       reasoning: unknown;
     };
-    expect(body.model).toBe("deepseek-v4-pro");
-    expect(body.tools).toEqual([{ type: "web_search" }]);
+    expect(body.model).toBe("deepseek-flash");
+    expect(body.tools).toEqual([
+      { type: "deepseek_web_search" },
+      { type: "deepseek_read_url" },
+    ]);
     expect(body.input).toEqual([
       { role: "user", content: "Find the FSRS paper." },
     ]);
     expect(body.reasoning).toEqual({ effort: "none" });
   });
 
-  it("sends the model chosen for the chat", async () => {
+  it("falls back to Flash when a removed model is requested", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -1551,7 +1571,7 @@ describe("DeepSeek Responses API", () => {
 
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect((JSON.parse(String(init.body)) as { model: string }).model).toBe(
-      "deepseek-v4-pro",
+      "deepseek-flash",
     );
   });
 

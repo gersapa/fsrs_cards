@@ -1928,12 +1928,6 @@ export function AssistantChat() {
               ))}
             </select>
           </div>
-          {provider === "deepseek" && chatModel === "deepseek-flash" ? (
-            <p className={styles.modelHint} role="note">
-              V4.1 Flash ignores web search. Choose V4 Pro to let the assistant
-              search the web.
-            </p>
-          ) : null}
           <div className={styles.composer}>
             <div className={styles.attachWrap} ref={attachWrapRef}>
               <button

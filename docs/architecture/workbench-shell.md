@@ -496,9 +496,8 @@ focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-cli
   `fsrs-cards.assistant.model.<provider>.v1`; only `****` plus the last four characters
   of a key are shown. Each provider declares an ordered model list (ADRs 0041 and 0044;
   Anthropic: Opus 5.5, Sonnet 5.5, Haiku 5.5; OpenAI: GPT-4o mini, GPT-4o; DeepSeek:
-  V4 Pro, V4.1 Flash). DeepSeek defaults to V4 Pro because V4.1 Flash ignores the
-  provider's web-search tool; Flash is labelled “no search” and a hint appears while it
-  is selected.
+  V4.1 Flash only, ADR 0263). DeepSeek is Flash-only and V4 Pro is not offered; a stored
+  `deepseek-v4-pro` model falls back to Flash.
   Assistant settings choose the provider's default model, and a compact **Model** picker
   above the composer overrides it for the active conversation; the choice is stored on
   that conversation and falls back to the provider default when it belongs to a different
@@ -506,13 +505,16 @@ focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-cli
   Assistant settings also step the panel's own text size between 80% and 140% in 10%
   increments, persisted under `fsrs-cards.assistant.font-size.v1` and applied through a
   local CSS variable, so it scales only the assistant panel and not application zoom.
-  Every provider can search the web on the model's own initiative or when asked (ADR 0044).
+  Every provider can search the web on the model's own initiative or when asked (ADRs 0044
+  and 0263).
   Anthropic calls use `@anthropic-ai/sdk` (base URL pinned to `https://api.anthropic.com`,
   `dangerouslyAllowBrowser`) and always declare the server-side `web_search_20250305`
   tool alongside the read-only library functions while that consent is on. OpenAI
   (`https://api.openai.com/v1/responses`) and DeepSeek
   (`https://api.deepseek.com/responses`) share a Responses transport that always declares
-  `{"type": "web_search"}` plus the library functions when consented; DeepSeek adds
+  its web tools plus the library functions when consented: OpenAI declares
+  `{"type": "web_search"}`, while DeepSeek Flash declares `{"type": "deepseek_web_search"}`
+  and `{"type": "deepseek_read_url"}` (ADR 0263). DeepSeek adds
   `reasoning: {effort: "none"}` to keep replies non-thinking. Search runs provider-side
   and results are folded into the answer; only `message`/`output_text` items are rendered,
   `web_search_call` and `reasoning` items are ignored, and sources appear only as links the
