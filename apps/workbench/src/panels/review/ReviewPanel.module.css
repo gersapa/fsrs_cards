@@ -807,6 +807,23 @@
   opacity: 0.55;
 }
 
+/* The grade just submitted stays vivid through the confirmation delay, even
+   while the rating row is locked for the next card. */
+.ratings .rating[data-grade-confirm="true"],
+.ratings .rating[data-grade-confirm="true"]:disabled {
+  color: var(--text-primary);
+  cursor: default;
+  background: color-mix(in srgb, var(--rating) 58%, var(--surface-2));
+  border-color: var(--rating);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--rating) 65%, transparent);
+  opacity: 1;
+}
+
+.ratings .rating[data-grade-confirm="true"] span,
+.ratings .rating[data-grade-confirm="true"] small {
+  color: var(--text-primary);
+}
+
 .sidebar {
   flex: 0 0 var(--review-sidebar-w);
   padding-left: 16px;

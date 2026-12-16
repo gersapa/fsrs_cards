@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * Wait for the Review pane's first card.
@@ -28,6 +28,21 @@ export async function setReviewPause(
     await toggle.uncheck();
     await expect(toggle).not.toBeChecked();
   }
+}
+
+/**
+ * Reveal the floating Review header's controls (scope chip, Stats, Pause,
+ * Help). The header starts as a collapsed count chip and expands on hover.
+ */
+export async function showReviewControls(review: Locator): Promise<void> {
+  // The floating header's container does not take pointer events; its count
+  // chip does, and hovering it expands the controls.
+  const chip = review.locator("header button[aria-expanded]").first();
+  await expect(chip).toBeVisible();
+  await chip.hover();
+  await expect(
+    review.getByRole("region", { name: "Review controls" }),
+  ).toBeVisible();
 }
 
 export async function dismissReviewSummary(page: Page): Promise<void> {

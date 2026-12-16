@@ -6,7 +6,7 @@ import {
   openOverviewFromDecksMenu,
   selectActivity,
 } from "./support/activity";
-import { dismissReviewSummary } from "./support/review";
+import { dismissReviewSummary, showReviewControls } from "./support/review";
 
 
 async function endActiveSession(request: APIRequestContext): Promise<void> {
@@ -103,6 +103,7 @@ test("Review surfaces help in the header and card actions", async ({
   await page.goto("/");
   await openDeckReview(page, deckName);
   const review = page.getByTestId("review-panel");
+  await showReviewControls(review);
   await expect(
     review.getByRole("button", { name: "Help for Review" }),
   ).toBeVisible();
@@ -130,6 +131,7 @@ test("the stream reviews a due card and recalculates on reload", async ({
 
   const review = page.getByTestId("review-panel");
   await expect(review).toBeVisible();
+  await showReviewControls(review);
   await expect(review.getByTestId("review-scope")).toContainText(deckName);
   await expect(review.getByText(front)).toBeVisible();
   await expect(
@@ -234,6 +236,7 @@ test("a paused set is resumed from Session History, not Review", async ({
     await page.goto("/");
     await openActivityPanel(page, "Review", "Review");
     const review = page.getByTestId("review-panel");
+    await showReviewControls(review);
     await expect(review.getByTestId("review-scope")).toBeVisible();
     await expect(review.getByTestId("resume-session")).toHaveCount(0);
 
@@ -245,6 +248,7 @@ test("a paused set is resumed from Session History, not Review", async ({
     await page.getByTestId("history-resume").click();
     await dismissReviewSummary(page);
 
+    await showReviewControls(review);
     await expect(review.getByRole("button", { name: "Pause" })).toBeVisible();
     await expect(review.getByText(question)).toBeVisible();
   } finally {
@@ -354,6 +358,7 @@ test("a set paused by a newer set is restarted from Session History", async ({
     await page.getByTestId("history-resume").click();
     await dismissReviewSummary(page);
 
+    await showReviewControls(review);
     await expect(review.getByRole("button", { name: "Pause" })).toBeVisible();
     await expect(review.getByText(pausedFront)).toBeVisible();
   } finally {

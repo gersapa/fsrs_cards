@@ -93,6 +93,7 @@ import {
   getReviewNextCard,
   subscribeReviewNextCard,
 } from "../../shell/reviewPreferences";
+import { getGradeFeedbackDelay } from "../../shell/gradeFeedbackPreferences";
 import {
   getReviewTheaterPreferences,
   subscribeReviewTheaterPreferences,
@@ -385,6 +386,17 @@ function ReviewTimer({
   return <>Time: {(elapsed / 1000).toFixed(1)}s</>;
 }
 
+/** Resolve once the deadline has passed; already-past deadlines resolve now. */
+function waitUntilDeadline(deadline: number): Promise<void> {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) {
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => {
+    window.setTimeout(resolve, remaining);
+  });
+}
+
 export function ReviewPanel({ instance, active }: PanelProps) {
   const { client, events } = useServices();
   // A Notes-editor round trip remounts this pane. Read (do not consume) the
@@ -495,6 +507,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const frozenMsRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  // The grade just submitted stays highlighted for the profile's confirmation
+  // delay; only the visible card swap waits, never the review or queue work.
+  const [gradeFeedback, setGradeFeedback] = useState<{
+    rating: number;
+  } | null>(null);
+  const gradeFeedbackRef = useRef<{ rating: number } | null>(null);
+  const gradeFeedbackTimerRef = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(readStatsOpen);
   const [statsRefreshKey, setStatsRefreshKey] = useState(0);
@@ -1101,7 +1120,71 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     clearReviewEditorReturn(instance.id);
   }, [instance.id]);
 
-  const load = useCallback(async (): Promise<ReviewStreamOut | null> => {
+  const clearGradeFeedback = useCallback(() => {
+    if (gradeFeedbackTimerRef.current !== null) {
+      window.clearTimeout(gradeFeedbackTimerRef.current);
+      gradeFeedbackTimerRef.current = null;
+    }
+    if (gradeFeedbackRef.current !== null) {
+      gradeFeedbackRef.current = null;
+      setGradeFeedback(null);
+    }
+  }, []);
+
+  const clearGradeFeedbackRef = useRef(clearGradeFeedback);
+  clearGradeFeedbackRef.current = clearGradeFeedback;
+
+  /**
+   * Start the brief grade confirmation. Every process behind the grade keeps
+   * running; the returned deadline is the earliest time the next card may be
+   * shown. A delay of 0 returns the current instant and shows nothing.
+   */
+  const beginGradeFeedback = useCallback((rating: number): number => {
+    const delay = getGradeFeedbackDelay();
+    const startedAt = Date.now();
+    if (gradeFeedbackTimerRef.current !== null) {
+      window.clearTimeout(gradeFeedbackTimerRef.current);
+      gradeFeedbackTimerRef.current = null;
+    }
+    if (delay <= 0) {
+      gradeFeedbackRef.current = null;
+      setGradeFeedback(null);
+      return startedAt;
+    }
+    gradeFeedbackRef.current = { rating };
+    setGradeFeedback({ rating });
+    gradeFeedbackTimerRef.current = window.setTimeout(() => {
+      gradeFeedbackTimerRef.current = null;
+      gradeFeedbackRef.current = null;
+      setGradeFeedback(null);
+    }, delay);
+    return startedAt + delay;
+  }, []);
+
+  /** Wait out the confirmation delay, then clear the highlight. */
+  const settleGradeFeedback = useCallback(
+    async (deadline: number): Promise<void> => {
+      await waitUntilDeadline(deadline);
+      clearGradeFeedback();
+    },
+    [clearGradeFeedback],
+  );
+
+  useEffect(
+    () => () => {
+      if (gradeFeedbackTimerRef.current !== null) {
+        window.clearTimeout(gradeFeedbackTimerRef.current);
+        gradeFeedbackTimerRef.current = null;
+      }
+    },
+    [],
+  );
+
+  const load = useCallback(
+    async (options?: {
+      notBefore?: number;
+      beforeCommit?: () => void;
+    }): Promise<ReviewStreamOut | null> => {
     // A guest batch holds the live queue; reloading it would move the held
     // card, session, and clock out from under the layer. The first load after
     // a Notes-editor round trip still runs: the batch was restored onto a
@@ -1129,6 +1212,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         if (seq !== loadSeqRef.current) {
           return null;
         }
+        if (options?.notBefore !== undefined) {
+          await waitUntilDeadline(options.notBefore);
+          if (seq !== loadSeqRef.current) {
+            return null;
+          }
+          clearGradeFeedbackRef.current();
+        }
+        options?.beforeCommit?.();
         setRevealed(false);
         setState(null);
         setStream(queue);
@@ -1153,6 +1244,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       if (seq !== loadSeqRef.current) {
         return null;
       }
+      if (options?.notBefore !== undefined) {
+        await waitUntilDeadline(options.notBefore);
+        if (seq !== loadSeqRef.current) {
+          return null;
+        }
+        clearGradeFeedbackRef.current();
+      }
+      options?.beforeCommit?.();
       if (active && active.session.status === "active") {
         setRevealed(false);
         setState(active);
@@ -2527,7 +2626,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
    * re-probed against the current mode's queue first, so an auto-buried or
    * deleted sibling is skipped and summarized.
    */
-  async function advanceGuestAfterGrade() {
+  async function advanceGuestAfterGrade(notBefore?: number) {
     const epoch = guestEpochRef.current;
     let current = guestRef.current;
     if (current === null) {
@@ -2567,6 +2666,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     }
     if (epoch !== guestEpochRef.current) {
       return;
+    }
+    if (notBefore !== undefined) {
+      await waitUntilDeadline(notBefore);
+      if (epoch !== guestEpochRef.current) {
+        return;
+      }
+      clearGradeFeedbackRef.current();
     }
     if (next === null) {
       // Move the cursor past the last graded card so the summary does not
@@ -2975,7 +3081,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // Next button — but only if focus was released from the card and not moved
   // to another pane.
   useEffect(() => {
-    if (!paused) {
+    if (!paused || gradeFeedback !== null) {
       return;
     }
     const active = document.activeElement;
@@ -2989,7 +3095,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       return;
     }
     nextCardRef.current?.focus({ preventScroll: true });
-  }, [displayKey, paused]);
+  }, [displayKey, gradeFeedback, paused]);
 
   useEffect(() => {
     if (!cardId) {
@@ -4373,6 +4479,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     if (peekIndexRef.current !== null || guestStartingRef.current) {
       return;
     }
+    if (gradeFeedbackRef.current !== null) {
+      return;
+    }
     if (guestLimitPrompt !== null) {
       // The held rating is waiting on Continue/Stop; do not submit it twice.
       return;
@@ -4393,6 +4502,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     const currentSessionId = sessionId;
     const logId = displayKey !== null ? streamLogId(displayKey) : undefined;
     const adHocRequest = adHocRef.current;
+    const gradeDeadline = beginGradeFeedback(rating);
     setBusy(true);
     setError(null);
     try {
@@ -4424,8 +4534,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         } else {
           setLastGrade(null);
         }
-        setForcedCardId(null);
-        clearReturnedCard();
         cramGradedIdsRef.current.add(item.cardId);
         if (nextCardEnabledRef.current) {
           const pending: PendingAdvance = {
@@ -4441,9 +4549,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           setTimerFrozenMs(frozenMsRef.current);
           setTimerEpoch((value) => value + 1);
           setFocusEpoch((value) => value + 1);
+          await settleGradeFeedback(gradeDeadline);
+          setForcedCardId(null);
+          clearReturnedCard();
           return;
         }
         pushCurrentGrade(cramEntryId, rating, "cram", null, "cram");
+        await settleGradeFeedback(gradeDeadline);
+        setForcedCardId(null);
+        clearReturnedCard();
         setStream((current) =>
           current ? streamWithoutCard(current, item.cardId) : current,
         );
@@ -4477,8 +4591,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         rating,
         sessionId: currentSessionId,
       });
-      setForcedCardId(null);
-      clearReturnedCard();
       events.emit("review.submitted", {
         cardId: item.cardId,
         rating,
@@ -4528,6 +4640,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           .catch(() => {
             // Keep the pre-grade snapshot if the refresh fails.
           });
+        await settleGradeFeedback(gradeDeadline);
+        setForcedCardId(null);
+        clearReturnedCard();
         return;
       }
       pushCurrentGrade(
@@ -4542,24 +4657,43 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           : null,
       );
       if (currentSessionId === null) {
-        const queue = await load();
+        const queue = await load({
+          notBefore: gradeDeadline,
+          beforeCommit: () => {
+            setForcedCardId(null);
+            clearReturnedCard();
+          },
+        });
         if (adHocRef.current) {
           finishAdHocQueue(queue);
         }
+      } else if (nextState && nextState.session.status !== "active") {
+        events.emit("session.ended", {
+          sessionId: nextState.session.session_id,
+          status: nextState.session.status,
+        });
+        await load({
+          notBefore: gradeDeadline,
+          beforeCommit: () => {
+            setForcedCardId(null);
+            clearReturnedCard();
+            setState(nextState);
+            setCompletedSession(nextState);
+          },
+        });
       } else {
+        await settleGradeFeedback(gradeDeadline);
+        setForcedCardId(null);
+        clearReturnedCard();
         setState(nextState);
-        if (nextState && nextState.session.status !== "active") {
-          setCompletedSession(nextState);
-          events.emit("session.ended", {
-            sessionId: nextState.session.session_id,
-            status: nextState.session.status,
-          });
-          await load();
-        }
       }
     } catch (caught) {
+      clearGradeFeedback();
       setError(caught instanceof Error ? caught.message : "Could not submit the review.");
     } finally {
+      if (gradeFeedbackRef.current !== null) {
+        await settleGradeFeedback(gradeDeadline);
+      }
       setBusy(false);
     }
   }
@@ -4570,6 +4704,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
    * cursor, the trail, and the one-step undo move.
    */
   async function submitGuest(rating: number) {
+    if (gradeFeedbackRef.current !== null) {
+      return;
+    }
     const current = guestRef.current;
     if (current === null) {
       return;
@@ -4592,6 +4729,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       isMultipleChoice && presentation !== null
         ? presentation.presentation_id
         : null;
+    const gradeDeadline = beginGradeFeedback(rating);
     setBusy(true);
     setError(null);
     try {
@@ -4667,6 +4805,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         setTimerFrozenMs(frozenMsRef.current);
         setTimerEpoch((value) => value + 1);
         setFocusEpoch((value) => value + 1);
+        await settleGradeFeedback(gradeDeadline);
         return;
       }
       pushCurrentGrade(
@@ -4676,8 +4815,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         null,
         current.mode,
       );
-      await advanceGuestAfterGrade();
+      await advanceGuestAfterGrade(gradeDeadline);
     } catch (caught) {
+      clearGradeFeedback();
       if (current.mode === "standard" && isDailyLimitError(caught)) {
         // Pause with an explicit Continue-as-Forced or Stop; no silent fallback.
         setGuestLimitPrompt(rating);
@@ -4699,6 +4839,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           : "Could not submit the guest review.",
       );
     } finally {
+      if (gradeFeedbackRef.current !== null) {
+        await settleGradeFeedback(gradeDeadline);
+      }
       setBusy(false);
     }
   }
@@ -6197,33 +6340,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // One action slot for every repetition state. The rating row and the single
   // primary button share the same width and height; the card tools sit beside
   // it. The slot is anchored below the scrolling content, so it never moves.
-  const primaryAction = peeking ? (
-    <button
-      className={`${styles.primary} ${styles.actionButton}`}
-      type="button"
-      data-testid="review-peek-return"
-      data-action="true"
-      aria-keyshortcuts="Escape"
-      title="Return to the current card (Escape)"
-      onClick={() => exitPeek()}
-    >
-      <span>Return to current card</span>
-    </button>
-  ) : paused ? (
-    <button
-      ref={nextCardRef}
-      className={`${styles.primary} ${styles.actionButton}`}
-      type="button"
-      data-testid="review-next"
-      data-action="true"
-      aria-keyshortcuts="Space Enter"
-      title="Next card (Space or Enter)"
-      disabled={busy}
-      onClick={() => void resumeFromPause()}
-    >
-      <span>Next card</span>
-    </button>
-  ) : revealed ? (
+  const ratingRow = revealed ? (
     <div
       className={`${styles.ratings} ${gradingStyles.grading} ${GRADING_STYLE_CLASS[gradingStyle]}`}
       data-testid="review-ratings"
@@ -6239,7 +6356,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             className={styles.rating}
             type="button"
             data-rating={rating}
-            disabled={busy}
+            data-grade-confirm={
+              gradeFeedback?.rating === rating ? "true" : undefined
+            }
+            disabled={busy || gradeFeedback !== null}
             aria-keyshortcuts={ratingKeys[rating]}
             title={`${RATING_LABELS[rating]} (${ratingKeys[rating]})`}
             onClick={() => void submit(rating)}
@@ -6252,6 +6372,37 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         );
       })}
     </div>
+  ) : null;
+  const primaryAction = peeking ? (
+    <button
+      className={`${styles.primary} ${styles.actionButton}`}
+      type="button"
+      data-testid="review-peek-return"
+      data-action="true"
+      aria-keyshortcuts="Escape"
+      title="Return to the current card (Escape)"
+      onClick={() => exitPeek()}
+    >
+      <span>Return to current card</span>
+    </button>
+  ) : gradeFeedback !== null && ratingRow !== null ? (
+    ratingRow
+  ) : paused ? (
+    <button
+      ref={nextCardRef}
+      className={`${styles.primary} ${styles.actionButton}`}
+      type="button"
+      data-testid="review-next"
+      data-action="true"
+      aria-keyshortcuts="Space Enter"
+      title="Next card (Space or Enter)"
+      disabled={busy}
+      onClick={() => void resumeFromPause()}
+    >
+      <span>Next card</span>
+    </button>
+  ) : ratingRow !== null ? (
+    ratingRow
   ) : isMultipleChoice && !mcFreeRecall ? (
     <button
       ref={showAnswerRef}

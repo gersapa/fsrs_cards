@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures/test";
 import type { APIRequestContext, Page } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
-import { dismissReviewSummary } from "./support/review";
+import { dismissReviewSummary, showReviewControls } from "./support/review";
 import {
   createCard,
   createDeck,
@@ -105,6 +105,7 @@ test("the setting applies to an open Review pane without hiding its card", async
   await expect(review.getByTestId("review-next")).toHaveCount(0);
 
   // Clicking back into the pane keeps the card on screen; there is no summary.
+  await showReviewControls(review);
   await review.getByRole("heading", { name: "Review", exact: true }).click();
   await dismissReviewSummary(page);
 
@@ -247,6 +248,7 @@ test("the Stats pane keeps describing the card just graded while it waits", asyn
   await page.goto("/");
   await enablePause(page);
   const review = await openReview(page);
+  await showReviewControls(review);
   await review.getByRole("button", { name: "Stats", exact: true }).click();
   // Both cards are new, so the first one has no memory values yet.
   await expect(review.getByTestId("review-stats-sidebar")).toBeVisible();
