@@ -1575,6 +1575,43 @@ describe("DeepSeek Responses API", () => {
     );
   });
 
+  it("enables thinking mode when DeepSeek client tools are declared", async () => {
+    const searchCards = vi.fn().mockResolvedValue({ rows: [] });
+    const library = createLibrary({ searchCards });
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            content: [{ type: "output_text", text: "Done." }],
+          },
+        ],
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await askAssistant(
+      "deepseek",
+      "sk-test",
+      [{ role: "user", content: "Search my cards and the web" }],
+      undefined,
+      library,
+    );
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body)) as {
+      reasoning?: { effort?: string };
+      tools: Array<{ type: string; name?: string }>;
+    };
+    expect(body.reasoning).toEqual({ effort: "low" });
+    expect(body.tools.slice(0, 2)).toEqual([
+      { type: "deepseek_web_search" },
+      { type: "deepseek_read_url" },
+    ]);
+    expect(body.tools.some((tool) => tool.name === "search_cards")).toBe(true);
+  });
+
   it("reports a failed response as a provider error", async () => {
     vi.stubGlobal(
       "fetch",

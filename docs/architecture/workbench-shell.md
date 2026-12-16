@@ -514,8 +514,10 @@ focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-cli
   (`https://api.deepseek.com/responses`) share a Responses transport that always declares
   its web tools plus the library functions when consented: OpenAI declares
   `{"type": "web_search"}`, while DeepSeek Flash declares `{"type": "deepseek_web_search"}`
-  and `{"type": "deepseek_read_url"}` (ADR 0263). DeepSeek adds
-  `reasoning: {effort: "none"}` to keep replies non-thinking. Search runs provider-side
+  and `{"type": "deepseek_read_url"}` (ADR 0263). DeepSeek sends
+  `reasoning: {effort: "none"}` for plain chats and `{effort: "low"}` when library consent
+  adds client function tools, because DeepSeek rejects client tools with
+  `deepseek_web_search` unless thinking mode is on (ADR 0264). Search runs provider-side
   and results are folded into the answer; only `message`/`output_text` items are rendered,
   `web_search_call` and `reasoning` items are ignored, and sources appear only as links the
   model writes. Provider-side searches add no library receipt.

@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0263."
+summary: "Index of every architecture decision record, numbered 0001–0264."
 status: "Active"
 date: "2026-12-16"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 262 accepted records, numbered 0001–0263; this page indexes every ADR.
+- **Status:** 263 accepted records, numbered 0001–0264; this page indexes every ADR.
 - **Date:** 2026-12-16
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -280,6 +280,7 @@ authority for its decision, status, and supersession history.
 | 0261 | [Document folders and Documents activity](0261-document-folders-and-documents-activity.md) |
 | 0262 | [Same-day Skip card](0262-same-day-card-skip.md) |
 | 0263 | [Assistant DeepSeek Flash only with DeepSeek web tools](0263-assistant-deepseek-flash-only.md) |
+| 0264 | [DeepSeek thinking mode when assistant client tools are declared](0264-assistant-deepseek-thinking-with-client-tools.md) |
 
 ## Adding a decision
 

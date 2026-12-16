@@ -2955,9 +2955,11 @@ export function extractResponsesOutputText(body: unknown): string {
  * DeepSeek's Responses API. Unlike its OpenAI-compatible chat-completions
  * endpoint, this surface offers the `deepseek_web_search` and
  * `deepseek_read_url` web tools: DeepSeek runs the search itself and folds the
- * results into the answer. Thinking is turned off to match the chat behavior
- * of the previous `deepseek-chat` model and to keep the output budget for the
- * visible reply.
+ * results into the answer. Thinking is turned off for plain chats to match the
+ * chat behavior of the previous `deepseek-chat` model and to keep the output
+ * budget for the visible reply, but DeepSeek rejects client function tools
+ * (library reads/proposals) together with `deepseek_web_search` unless thinking
+ * mode is on, so consenting to the library enables low-effort thinking.
  */
 async function askDeepSeek(
   apiKey: string,
@@ -2976,7 +2978,7 @@ async function askDeepSeek(
     library,
     canPropose,
     hints,
-    reasoning: { effort: "none" },
+    reasoning: { effort: library !== undefined ? "low" : "none" },
   });
 }
 
