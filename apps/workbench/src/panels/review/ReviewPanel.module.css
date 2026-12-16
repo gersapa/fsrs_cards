@@ -868,6 +868,12 @@
   margin-right: calc(var(--review-sidebar-w) + var(--review-column-gap));
 }
 
+/* Normal panes keep the primary slot and tools as direct flex children; the
+   wrapper only becomes a real box in Theater's slim chrome. */
+.actionCenter {
+  display: contents;
+}
+
 .actionPrimary {
   display: flex;
   flex: 1 1 auto;
@@ -904,6 +910,121 @@
   flex: 0 0 auto;
   gap: 6px;
   align-items: center;
+}
+
+/* Slim chrome — Theater only. The card fills the window edge to edge, the
+   kicker and count chip share one header row, status meta and timer dock at
+   the bottom corners aligned with the button bottoms, and the action buttons
+   center on the window while the tools sit beside them. */
+.panel[data-review-layout="slim"] {
+  gap: 0;
+  padding: 0;
+}
+
+.panel[data-review-layout="slim"] .headerOverlay {
+  top: 14px;
+  padding: 0 24px;
+}
+
+.panel[data-review-layout="slim"] .main {
+  gap: 0;
+}
+
+.panel[data-review-layout="slim"] .card {
+  padding: 14px 24px 10px;
+  border: 0;
+  border-radius: 0;
+}
+
+.panel[data-review-layout="slim"] .cardTop {
+  align-items: center;
+  min-height: 18px;
+  margin-bottom: 20px;
+}
+
+.panel[data-review-layout="slim"] .cardTop .cardMeta {
+  display: none;
+}
+
+.panel[data-review-layout="slim"] .kicker {
+  line-height: 18px;
+}
+
+.panel[data-review-layout="slim"] .cardFooter {
+  margin-top: 4px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.panel[data-review-layout="slim"] .error,
+.panel[data-review-layout="slim"] .reviewNotice,
+.panel[data-review-layout="slim"] .warning {
+  margin: 8px 24px 0;
+}
+
+.panel[data-review-layout="slim"] .actionBar {
+  --review-action-height: 38px;
+
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 24px 10px;
+  border-top: 0;
+}
+
+.panel[data-review-layout="slim"] .actionCenter {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  width: min(480px, max(240px, calc(100% - 440px)));
+  min-width: 0;
+}
+
+.panel[data-review-layout="slim"] .actionPrimary {
+  flex: none;
+  width: 100%;
+  max-width: 480px;
+}
+
+.panel[data-review-layout="slim"] .actionTools {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 16px);
+  transform: translateY(-50%);
+}
+
+.panel[data-review-layout="slim"] .actionDockStart,
+.panel[data-review-layout="slim"] .actionDockEnd {
+  position: absolute;
+  bottom: 10px;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  line-height: 1.2;
+}
+
+.panel[data-review-layout="slim"] .actionDockStart {
+  left: 24px;
+}
+
+.panel[data-review-layout="slim"] .actionDockEnd {
+  right: 24px;
+}
+
+.panel[data-review-layout="slim"] .cardMetaDock {
+  margin: 0;
+  line-height: 1.2;
+}
+
+.cardMetaImportance {
+  color: var(--chart-teal);
+}
+
+.panel[data-review-layout="slim"] .actionDockEnd .footerTimer {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.2;
 }
 
 .statsActive {

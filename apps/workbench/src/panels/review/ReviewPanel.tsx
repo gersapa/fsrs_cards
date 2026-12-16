@@ -6406,15 +6406,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     </Fragment>
   ) : null;
 
-  const actionBar = (
-    <ReviewActionBar
-      primary={primaryAction}
-      tools={peeking ? peekTools : cardTools}
-      withSidebar={statsOpen && !peeking}
-      styleClassName={GRADING_STYLE_CLASS[gradingStyle]}
-      gradingStyle={gradingStyle}
-    />
-  );
+  // Theater's slim chrome fills the window with the card and docks the status
+  // meta and timer along the action row's bottom edge. Peeking a past card and
+  // the statistics sidebar keep the regular theater layout.
+  const theaterSlim =
+    surfacePresentation === "theater" && !peeking && !statsOpen;
 
   const footerTimer = presetOptions?.show_timer ? (
     <p className={styles.footerTimer}>
@@ -6428,6 +6424,34 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         : ""}
     </p>
   ) : null;
+
+  // The color carries the meaning, so the dock drops the word "Importance".
+  const dockMeta = theaterSlim ? (
+    <p className={`${styles.cardMeta} ${styles.cardMetaDock}`}>
+      <span className={STATE_CLASSES[cardState]}>
+        {STATE_LABELS[cardState] ?? `State ${cardState}`}
+      </span>
+      {" · "}
+      <span className={styles.cardMetaImportance}>
+        {importanceLabel}
+        {importanceValue === undefined
+          ? ""
+          : ` (${importanceValue.toFixed(1)})`}
+      </span>
+    </p>
+  ) : null;
+
+  const actionBar = (
+    <ReviewActionBar
+      primary={primaryAction}
+      tools={peeking ? peekTools : cardTools}
+      withSidebar={statsOpen && !peeking}
+      styleClassName={GRADING_STYLE_CLASS[gradingStyle]}
+      gradingStyle={gradingStyle}
+      dockStart={dockMeta}
+      dockEnd={theaterSlim ? footerTimer : null}
+    />
+  );
 
   const historyFooter = (
     <div className={styles.cardColumn}>
@@ -6449,7 +6473,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           clearReviewTrail();
         }}
         ratingLabels={RATING_LABELS}
-        timer={footerTimer}
+        timer={theaterSlim ? null : footerTimer}
       />
     </div>
   );
@@ -6480,6 +6504,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       rootRef={reviewRootRef}
       ariaLabel={instance.title}
       deckId={note?.deck_id}
+      slimChrome={theaterSlim}
       onExit={() => setPresentationMode("normal")}
     >
       <header

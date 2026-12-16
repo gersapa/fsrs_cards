@@ -26,6 +26,12 @@ export interface ReviewPresentationSurfaceProps {
   rootRef: RefObject<HTMLElement | null>;
   ariaLabel: string;
   deckId?: string | null;
+  /**
+   * Theater-only slim chrome: the card runs edge to edge, the status meta and
+   * timer dock at the bottom corners, and the action row centers on the window.
+   * Falls back to the regular theater layout while peeking or showing stats.
+   */
+  slimChrome?: boolean;
   onExit: () => void;
   children: ReactNode;
 }
@@ -43,6 +49,7 @@ export function ReviewPresentationSurface({
   rootRef,
   ariaLabel,
   deckId,
+  slimChrome = false,
   onExit,
   children,
 }: ReviewPresentationSurfaceProps) {
@@ -52,6 +59,7 @@ export function ReviewPresentationSurface({
       className={`${styles.panel} ${mode === "focus" ? styles.focusSurface : ""}`}
       data-testid="review-panel"
       data-review-presentation={mode}
+      data-review-layout={slimChrome ? "slim" : undefined}
       data-card-deck={deckId ?? undefined}
       aria-label={ariaLabel}
       tabIndex={-1}
