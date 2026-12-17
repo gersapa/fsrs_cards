@@ -192,16 +192,24 @@ date: "2026-12-07"
   the next card rather than re-opening a card that was already rated. A card action that
   removes the card, or a note action on its note, ends the pause and advances. The last
   card of a set pauses too; its **Next card** falls back to the completion screen.
-- **Review history peek (ADR 0230, ADR 0231, ADR 0252):** the card footer's `‹`/`›`
-  buttons and ArrowLeft/ArrowRight step through cards graded in this app run. A past card
-  replaces the surface read-only: it opens on its back, shows the rating it received and a
-  small mode chip, and has its own **Front / Back** toggle (Space or Enter flips it while no
-  button or field owns the key). The active side is a solid accent segment beside a
-  **Side** label, so the comparison surface cannot be mistaken for an ordinary unselected
-  control. The trail is two arrow buttons only (ADR 0268): on a card wide enough for the
-  kicker and the count chip they sit centered over the sheet on the kicker row, and on a
-  narrower card they stay in the card footer at the bottom left. The timer stays docked
-  at the action bar's bottom right. The trail is hidden until the first card is graded.
+- **Review history peek (ADR 0230, ADR 0231, ADR 0252, ADR 0269):** the card footer's
+  `‹`/`›` buttons and ArrowLeft/ArrowRight step through cards graded in this app run. A
+  past card replaces the surface read-only: it opens on its back and its top row carries
+  the arrows, a **PAST CARD** chip, and its own **Front / Back** toggle (Space or Enter
+  flips it while no button or field owns the key; the control's hover hint states this).
+  The active side is a solid accent segment, so the comparison surface cannot be mistaken
+  for an ordinary unselected control. There is no separate peek banner and no visible
+  position, rating, or mode chip; a visually hidden `role="status"` region and the card's
+  accessible label still announce the past-card position, rating, and side. The review
+  header's queue-count chip and expanded controls are hidden while a past card shows. The trail is
+  two arrow buttons on the live card (ADR 0268): on a card wide enough for the kicker and
+  the count chip they sit centered over the sheet on the kicker row, and on a narrower card
+  they stay in the card footer at the bottom left. On a past card the controls sit in the
+  top row to the right of the kicker and wrap on narrow cards. The timer stays docked at
+  the action bar's bottom right. The trail is hidden until the first card is graded. The
+  note-type name in both card headers is capped at 32 code points (ellipsis included) and
+  also ellipsizes when the row is narrow; the full name remains in the tooltip and
+  accessible label.
   Ratings, Show answer, card tools, the Stats pane and its header button, and session
   controls are absent or disabled, and the assistant's current-card subject is cleared, so
   no surface describes the past card as live. The trail is one app-session in-memory list
@@ -346,6 +354,11 @@ date: "2026-12-07"
   completed is reopened, but a manually ended session refuses; once any newer session
   exists, the server refuses the older session's grades. Starting a different session
   retires the item, and the menu emits `review.undone` so the other panels refresh.
+  The same action is available in the card menu of a past card in the comparison trail:
+  the entry is removable only when it wrote a review log (not Cram practice or a guest
+  batch) and no later trail grade for the same card supersedes it; undoing leaves the
+  comparison, removes that exact trail entry, and returns to the restored card. The
+  server still owns the latest-review, after-state, and session checks.
 - **Focus and Theater (ADR 0200):** the Review header's **Focus** button makes the mounted
   panel a fixed full-window surface. **Theater** renders the same Review surface inside a
   borderless in-app `FloatingWindow` over a dark scrim: centered at 60% screen width (or the

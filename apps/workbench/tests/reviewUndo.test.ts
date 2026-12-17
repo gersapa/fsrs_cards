@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   forcedItem,
   nextUndo,
+  peekUndoHint,
   undoHint,
   type LastGrade,
+  type PeekUndoEntry,
 } from "../src/panels/review/undoModel";
 
 const GRADE: LastGrade = {
@@ -63,4 +65,43 @@ describe("review undo model", () => {
     expect(forcedItem(items, null)).toBeNull();
     expect(forcedItem(null, "card-1")).toBeNull();
   });
+
+  it("labels a past-card entry with its rating while it is the card's latest grade", () => {
+    const first = trailEntry("log-1", "card-1");
+    const other = trailEntry("log-2", "card-2");
+    expect(peekUndoHint(first, [first, other], LABELS)).toBe("Good");
+    expect(
+      peekUndoHint({ ...first, rating: 1 }, [first, other], LABELS),
+    ).toBe("Again");
+  });
+
+  it("disables past-card undo for Cram, guest batches, and superseded grades", () => {
+    const first = trailEntry("log-1", "card-1");
+    const other = trailEntry("log-2", "card-2");
+    const again = trailEntry("log-3", "card-1");
+    expect(
+      peekUndoHint({ ...first, source: "cram" }, [first, other], LABELS),
+    ).toBeNull();
+    expect(
+      peekUndoHint({ ...first, guest: true }, [first, other], LABELS),
+    ).toBeNull();
+    expect(peekUndoHint(first, [first, other, again], LABELS)).toBeNull();
+    expect(peekUndoHint(null, [first], LABELS)).toBeNull();
+    expect(peekUndoHint(first, [other], LABELS)).toBeNull();
+    expect(peekUndoHint({ ...first, rating: 9 }, [first], LABELS)).toBeNull();
+  });
+
+  it("keeps a past grade undoable when a later Cram practice did not log a review", () => {
+    const first = trailEntry("log-1", "card-1");
+    const cram = trailEntry("cram-1", "card-1", "cram");
+    expect(peekUndoHint(first, [first, cram], LABELS)).toBe("Good");
+  });
 });
+
+function trailEntry(
+  id: string,
+  cardId: string,
+  source = "stream",
+): PeekUndoEntry {
+  return { id, card: { cardId }, rating: 3, source };
+}

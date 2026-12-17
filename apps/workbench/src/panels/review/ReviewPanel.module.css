@@ -13,6 +13,10 @@
   overflow: hidden;
   color: var(--text-primary);
   background: var(--surface-0);
+  /* The section takes programmatic focus as the keyboard-chord host, not as an
+     interactive control; its default focus ring would show as a hairline seam
+     inside the theater window. */
+  outline: none;
 }
 
 /* Presentation modes never change the saved dock layout. Focus lifts the
@@ -210,9 +214,22 @@
 
 .historyGroup {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 4px;
   align-items: center;
   min-width: 0;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .historyArrow {
@@ -255,19 +272,6 @@
   white-space: nowrap;
 }
 
-.peekModeChip {
-  padding: 1px 6px;
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  color: var(--accent-text);
-  text-transform: uppercase;
-  white-space: nowrap;
-  background: var(--accent-soft);
-  border: 1px solid var(--accent);
-  border-radius: 999px;
-}
-
 .readonlyChip {
   padding: 1px 6px;
   font-size: 9px;
@@ -288,26 +292,7 @@
   white-space: nowrap;
 }
 
-/* Read-only earlier-card marker and its independent Front/Back control. */
-.peekBanner {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  align-items: center;
-  padding: 6px 10px;
-  margin-bottom: 8px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
-  border-radius: var(--radius-sm);
-}
-
-.peekLabel {
-  color: var(--text-secondary);
-}
-
+/* The past-card side segmented control. */
 .segmented {
   display: inline-flex;
   overflow: hidden;
@@ -338,19 +323,6 @@
 .segment:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-}
-
-.sideLabel {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
-  text-transform: uppercase;
-}
-
-.peekHint {
-  color: var(--text-muted);
-  font-size: 12px;
 }
 
 .countDue,
@@ -501,6 +473,25 @@
   margin-bottom: 12px;
 }
 
+/* Past-card controls sit on the card-top row to the right of the kicker. */
+.peekCardTop {
+  align-items: center;
+}
+
+.peekCardTop > .cardColumn {
+  width: auto;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.peekCardTop .cardFooter {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin: 0;
+  padding: 0;
+  border-top: 0;
+}
+
 .cardMeta {
   margin-left: auto;
   font-size: 11px;
@@ -527,12 +518,32 @@
 }
 
 .kicker {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
   margin: 0;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
   color: var(--text-muted);
   text-transform: uppercase;
+}
+
+.noteTypeName,
+.kickerRest {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.noteTypeName {
+  flex: 0 1 auto;
+}
+
+.kickerRest {
+  flex: 0 2 auto;
 }
 
 .question {
@@ -992,10 +1003,6 @@
 .panel[data-review-layout="slim"] .reviewNotice,
 .panel[data-review-layout="slim"] .warning {
   margin: 8px 24px 0;
-}
-
-.panel[data-review-layout="slim"] .peekBanner {
-  margin: 44px 24px 8px;
 }
 
 .panel[data-review-layout="slim"] .sidebar {

@@ -546,9 +546,10 @@ test("editing a card keeps the earlier-card trail", async ({
   ).toBeEnabled();
 
   await page.keyboard.press("ArrowLeft");
-  await expect(review.getByTestId("review-peek")).toContainText(
-    "Past card 1 of 1",
-  );
+  await expect(review.getByTestId("review-peek")).toBeVisible();
+  await expect(
+    review.getByTestId("review-peek-announcement"),
+  ).toContainText("Past card 1 of 1");
   await expect(
     review.getByTestId("review-peek-card").getByText(firstFront),
   ).toBeVisible();

@@ -25,6 +25,7 @@ import {
   type ReviewHistoryEntry,
 } from "./reviewPeekHistory";
 import { selectionModeFor } from "./reviewStream";
+import { truncateNoteTypeName } from "./reviewKicker";
 import { useCardBodyHeightVar } from "./useCardBodyHeightVar";
 import styles from "./ReviewPanel.module.css";
 
@@ -139,10 +140,21 @@ export function ReviewPeekCard({
         ref={setCardBodyElement}
       >
         <div className={styles.cardColumn}>
-        <div className={styles.cardTop}>
+        <div className={`${styles.cardTop} ${styles.peekCardTop}`}>
           <p className={styles.kicker}>
-            {content.note_type_name} · {content.template_name}
+            <span
+              className={styles.noteTypeName}
+              title={content.note_type_name}
+              aria-label={content.note_type_name}
+            >
+              {truncateNoteTypeName(content.note_type_name)}
+            </span>
+            <span className={styles.kickerRest}>
+              {" · "}
+              {content.template_name}
+            </span>
           </p>
+          {footer}
         </div>
         <div className={styles.sheet} data-testid="review-peek-card-sheet">
         <div className={styles.sheetInner}>
@@ -286,7 +298,6 @@ export function ReviewPeekCard({
         </div>
         </div>
       </div>
-      {footer}
     </article>
   );
 }

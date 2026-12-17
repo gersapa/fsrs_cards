@@ -144,8 +144,17 @@ test("a past card stays ungradeable, flips sides, and returns to the live card",
   const peek = review.getByTestId("review-peek");
   const peekCard = review.getByTestId("review-peek-card");
   await expect(peek).toBeVisible();
-  await expect(peek).toContainText("Past card 1 of 1");
   await expect(peek).toContainText("past card");
+  await expect(peekCard.getByTestId("review-peek")).toBeVisible();
+  await expect(
+    review.getByRole("button", { name: /Show review controls/ }),
+  ).toHaveCount(0);
+  await expect(
+    review.getByTestId("review-peek-announcement"),
+  ).toContainText("Past card 1 of 1");
+  await expect(
+    review.getByRole("group", { name: "Past card side" }),
+  ).toHaveAttribute("title", "Space and Enter flips the card");
   await expect(review.getByTestId("review-peek-return")).toBeVisible();
   await expect(review.getByRole("button", { name: /Good/ })).toHaveCount(0);
   await expect(review.getByRole("button", { name: "Show answer" })).toHaveCount(0);
@@ -343,8 +352,8 @@ test("a past card offers card properties and actions without touching the live c
   const menu = review.getByRole("dialog", { name: "Card actions" });
   await expect(menu).toBeVisible();
   await expect(
-    menu.getByRole("button", { name: /^Undo/ }),
-  ).toBeDisabled();
+    menu.getByRole("button", { name: /^Undo grade/ }),
+  ).toBeEnabled();
   await menu.getByRole("button", { name: "Bury card", exact: true }).click();
   await expect
     .poll(async () => {
@@ -399,26 +408,27 @@ test("ArrowLeft walks older graded cards and ArrowRight returns to live", async 
   await expect(review.getByText(newest!)).toBeVisible();
 
   const peek = review.getByTestId("review-peek");
+  const announcement = review.getByTestId("review-peek-announcement");
   await settleReviewFrame(page);
   await page.keyboard.press("ArrowLeft");
-  await expect(peek).toContainText("Past card 2 of 2");
+  await expect(announcement).toContainText("Past card 2 of 2");
   await page.keyboard.press("Space");
   await expect(
     review.getByTestId("review-peek-card").getByText(middle!),
   ).toBeVisible();
 
   await page.keyboard.press("ArrowLeft");
-  await expect(peek).toContainText("Past card 1 of 2");
+  await expect(announcement).toContainText("Past card 1 of 2");
   await expect(
     review.getByTestId("review-peek-card").getByText(oldest!),
   ).toBeVisible();
 
   // The oldest entry clamps; the live card is still one step to the right.
   await page.keyboard.press("ArrowLeft");
-  await expect(peek).toContainText("Past card 1 of 2");
+  await expect(announcement).toContainText("Past card 1 of 2");
 
   await page.keyboard.press("ArrowRight");
-  await expect(peek).toContainText("Past card 2 of 2");
+  await expect(announcement).toContainText("Past card 2 of 2");
   await expect(
     review.getByTestId("review-peek-card").getByText(middle!),
   ).toBeVisible();
@@ -496,11 +506,13 @@ test("a Quick Find Cram guest joins the past-card trail and returns to the live 
   await settleReviewFrame(page);
   const peek = review.getByTestId("review-peek");
   await page.keyboard.press("ArrowLeft");
-  await expect(peek).toContainText("Past card 1 of 1");
+  await expect(
+    review.getByTestId("review-peek-announcement"),
+  ).toContainText("Past card 1 of 1");
   await expect(
     review.getByTestId("review-peek-card").getByText(target!),
   ).toBeVisible();
-  await expect(review.getByTestId("review-peek-mode")).toHaveText("Cram");
+  await expect(peek).toContainText("past card");
 
   await page.keyboard.press("ArrowRight");
   await expect(peek).toHaveCount(0);
@@ -566,14 +578,15 @@ test("the trail survives a deck switch and layout reset, and the arrows walk it"
 
   // The arrows walk the trail: the newest past card first, oldest last.
   const peek = review.getByTestId("review-peek");
+  const announcement = review.getByTestId("review-peek-announcement");
   await review.getByRole("button", { name: "Older graded card" }).click();
-  await expect(peek).toContainText("Past card 2 of 2");
+  await expect(announcement).toContainText("Past card 2 of 2");
   await expect(
     review.getByTestId("review-peek-card").getByText(shownB),
   ).toBeVisible();
 
   await review.getByRole("button", { name: "Older graded card" }).click();
-  await expect(peek).toContainText("Past card 1 of 2");
+  await expect(announcement).toContainText("Past card 1 of 2");
   await expect(
     review.getByTestId("review-peek-card").getByText(shownA),
   ).toBeVisible();
@@ -581,7 +594,7 @@ test("the trail survives a deck switch and layout reset, and the arrows walk it"
   await review
     .getByRole("button", { name: /Newer graded card/ })
     .click();
-  await expect(peek).toContainText("Past card 2 of 2");
+  await expect(announcement).toContainText("Past card 2 of 2");
 
   // One more step right returns to the live card.
   await review

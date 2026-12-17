@@ -156,6 +156,11 @@ describe("review history trail", () => {
     expect(snapshot.typedInputs["ci|Answer"]).toBe("answer");
   });
 
+  it("records a guest batch entry distinctly from an ordinary stream grade", () => {
+    expect(entry("log-1").guest).toBeUndefined();
+    expect(entry("log-2", { guest: true }).guest).toBe(true);
+  });
+
   it("removes only the newest entry for an undone card", () => {
     const first = entry("log-1");
     const second = entry("log-2");

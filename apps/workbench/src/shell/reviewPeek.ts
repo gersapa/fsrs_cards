@@ -55,6 +55,8 @@ export interface ReviewHistoryEntry {
   sessionId: string | null;
   source: PeekHistorySource;
   mode: ReviewRegisterMode;
+  /** True when the grade came from a guest batch. */
+  guest?: boolean;
   gradedAt: number;
 }
 
@@ -70,6 +72,7 @@ export interface BuildHistoryEntryInput {
   source: PeekHistorySource;
   /** Defaults to `null`: a plain session grade has no register. */
   mode?: ReviewRegisterMode;
+  guest?: boolean;
   now?: number;
 }
 
@@ -91,6 +94,7 @@ export function buildHistoryEntry(
     sessionId: input.sessionId,
     source: input.source,
     mode: input.mode ?? null,
+    ...(input.guest === true ? { guest: true } : {}),
     gradedAt: input.now ?? Date.now(),
   };
 }

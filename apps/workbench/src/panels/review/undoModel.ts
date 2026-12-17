@@ -54,6 +54,50 @@ export function undoHint(
   return labels[grade.rating] ?? null;
 }
 
+export interface PeekUndoEntry {
+  id: string;
+  card: { cardId: string };
+  rating: number;
+  source: string;
+  guest?: boolean;
+}
+
+export interface PeekUndoTrailEntry {
+  id: string;
+  card: { cardId: string };
+  source: string;
+}
+
+/**
+ * The past-card menu hint. A trail entry is undoable only when it wrote a
+ * review log (not Cram practice), did not come from the guest layer, and no
+ * later trail grade for the same card supersedes it. The server still checks
+ * the card's latest review, the card's after-state, and the session rules.
+ */
+export function peekUndoHint(
+  entry: PeekUndoEntry | null,
+  trail: readonly PeekUndoTrailEntry[],
+  labels: RatingLabels,
+): string | null {
+  if (entry === null || entry.source === "cram" || entry.guest === true) {
+    return null;
+  }
+  const index = trail.findIndex((item) => item.id === entry.id);
+  if (index === -1) {
+    return null;
+  }
+  const superseded = trail
+    .slice(index + 1)
+    .some(
+      (item) =>
+        item.card.cardId === entry.card.cardId && item.source !== "cram",
+    );
+  if (superseded) {
+    return null;
+  }
+  return labels[entry.rating] ?? null;
+}
+
 /** The restored card to show, if the current queue still contains it. */
 export function forcedItem<T extends SessionItemOut | ReviewStreamItemOut>(
   items: readonly T[] | null | undefined,

@@ -417,7 +417,9 @@ test("the trail survives an ad-hoc switch and the arrows return live", async ({
   const peek = review.getByTestId("review-peek");
   await expect(peek).toBeVisible();
   await expect(peek).toContainText("past card");
-  await expect(peek).toContainText("Past card 1 of 1");
+  await expect(
+    review.getByTestId("review-peek-announcement"),
+  ).toContainText("Past card 1 of 1");
   await expect(
     review.getByTestId("review-peek-card").getByText(shown),
   ).toBeVisible();

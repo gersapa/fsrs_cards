@@ -178,11 +178,12 @@ also choose **Good**.
 
 **Undo grade** (in the card actions menu) reverses the latest rating and returns
 to that card. It is available while this Review pane still holds the latest
-grade, including after the next card appears. The rating is removed from
-history, statistics, session counts, and the daily allowance. A session that the
-undone rating completed is reopened; a session you ended by hand refuses the
-undo. There is no separate undo button; the menu keeps it out of the way so a
-rating is a deliberate action.
+grade, including after the next card appears, and on a past card in the
+comparison trail while that grade is still the card's latest review. The rating
+is removed from history, statistics, session counts, and the daily allowance. A
+session that the undone rating completed is reopened; a session you ended by
+hand refuses the undo. There is no separate undo button; the menu keeps it out
+of the way so a rating is a deliberate action.
 
 Escape navigates the Review hierarchy. On the question side it abandons the
 attempt without logging it and returns to the Overview for the scope you were
@@ -197,20 +198,22 @@ first. The Overview remembers the scope it replaced, so **Back** returns to it.
 
 ## Comparing earlier cards
 
-The `‹` and `›` arrow buttons (centered above the sheet when the card is wide,
+The `‹` and `›` arrow buttons (centered above the sheet on a wide live card,
 otherwise at the bottom of the card), or the **Left** and **Right** arrow keys, step
 through cards you have already graded during this app run.
 **Left** opens the most recent answered card and moves older; **Right** moves newer
 and returns to the card you are currently reviewing. The oldest card stops there. The
 trail appears once at least one card has been graded.
 
-A past card opens on its answer side and shows the rating it received, with its
-own **Side** control (**Front** / **Back**); the active side is filled with the
-accent color. **Space** or **Enter** flips the side while a button or text field
-does not have focus. You cannot rate it, so comparing never adds a review,
-changes scheduling, or affects the FSRS evaluation. **Escape** returns to the
-current card. Double-click an inline library image on a past card to inspect it in the
-floating viewer; it stays open when you flip the side.
+A past card opens on its answer side. Its top row carries the arrows, a **PAST CARD**
+marker, and its own **Front** / **Back** control; the active side is filled with the
+accent color, and hovering the control reminds you that **Space** or **Enter** flips
+the card. Position, rating, and grading mode are not shown on the past card, and the
+review header's queue counts are hidden while you compare. You cannot rate it, so
+comparing never adds a review, changes scheduling, or affects the FSRS evaluation. **Escape** returns to the current card. Double-click an inline library
+image on a past card to inspect it in the floating viewer; it stays open when you flip
+the side. A long note-type name in the card header is shortened with `…`; hover it for
+the full name.
 
 The card tools stay available on a past card and target that stored card, not
 the one you are reviewing: the flag, **Card properties** (importance, retention,
@@ -218,9 +221,10 @@ note type, card type, deck), and **Card actions** menu. **F**, **P**, and **M**
 open them for the past card too, and **E** opens the past card's note in the
 Notes editor. They behave
 exactly as they do on the current card, including the confirmation before a note
-type or deck change applies; **Undo grade** is disabled. Changes apply
-immediately, and a note type or deck change returns you to the current card
-because the queue reloads.
+type or deck change applies. **Undo grade** is available for that card's latest grade
+unless it was Cram practice, a guest-batch grade, or the card was graded again later.
+Changes apply immediately, and a note type or deck change returns you to the current
+card because the queue reloads.
 
 Time spent comparing is not counted in the current card's answer time, and the
 question and answer auto-advance timers wait until you return.
@@ -228,10 +232,8 @@ question and answer auto-advance timers wait until you return.
 The trail lasts for the whole app run. The trail holds the newest 100 cards and does not
 clear when you change the review scope or deck, start or end an ad-hoc review, do
 **Cram again**, start or pause a session, close a Review pane, or reset the layout. It
-clears when you reload the app or switch profile (which reloads the app). The mode chip
-names how the card was graded: **standard** for the ordinary stream and ad-hoc Standard,
-**forced** for ad-hoc Forced, **cram** for Cram practice, and no chip for a session grade.
-A card reviewed through a guest batch shows the mode the batch used. Undoing a grade
+clears when you reload the app or switch profile (which reloads the app). A card
+reviewed through a guest batch joins the trail like any other. Undoing a grade
 removes that card from the trail.
 Opening the Notes editor from Review and closing it returns to the same card with the
 trail intact, including a card in a guest batch or ad-hoc queue. If the card was already
@@ -407,7 +409,9 @@ note's GUID to the clipboard and report the result in the status hint. Deleting 
 deletes only that card; deleting the last card also deletes the
 note. Deleting a note moves it to the Recycle Bin. **Reschedule** is disabled for
 new cards because the new-card limit introduces them. While comparing a past
-card, the menu targets that card and **Undo grade** is disabled.
+card, the menu targets that card. **Undo grade** is available for that card's
+grade unless it was Cram practice, a guest-batch grade, or the card was graded
+again later; the server still checks the card's latest review and session rules.
 
 With the menu open, **Up** and **Down** move between enabled entries, skipping
 disabled ones and wrapping through the tab strip; the first **Down** from the tabs

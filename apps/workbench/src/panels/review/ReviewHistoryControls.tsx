@@ -1,8 +1,6 @@
-import {
-  TRAIL_MODE_LABELS,
-  type PeekSide,
-  type ReviewRegisterMode,
-} from "./reviewPeekHistory";
+import { useId } from "react";
+
+import type { PeekSide } from "./reviewPeekHistory";
 import styles from "./ReviewPanel.module.css";
 
 export interface ReviewHistoryFooterProps {
@@ -12,11 +10,15 @@ export interface ReviewHistoryFooterProps {
   canNewer: boolean;
   onOlder: () => void;
   onNewer: () => void;
+  /** Past-card side; present only while comparing a past card. */
+  side?: PeekSide;
+  onSideChange?: (side: PeekSide) => void;
 }
 
 /**
  * Footer of the review card: the back/forward arrows for cards graded in this
- * app session. The trail is hidden until there is something to compare, so an
+ * app session, and on a past card the read-only marker and its own Front/Back
+ * control. The trail is hidden until there is something to compare, so an
  * empty footer never reads like a dead control.
  */
 export function ReviewHistoryFooter({
@@ -26,8 +28,11 @@ export function ReviewHistoryFooter({
   canNewer,
   onOlder,
   onNewer,
+  side,
+  onSideChange,
 }: ReviewHistoryFooterProps) {
   const peeking = peekIndex !== null;
+  const sideHintId = useId();
 
   if (trailLength === 0) {
     return null;
@@ -39,6 +44,7 @@ export function ReviewHistoryFooter({
         className={styles.historyGroup}
         role="group"
         aria-label="Review history"
+        data-testid={peeking ? "review-peek" : undefined}
       >
         <button
           className={styles.historyArrow}
@@ -67,70 +73,44 @@ export function ReviewHistoryFooter({
           ›
         </button>
         {peeking ? <span className={styles.readonlyChip}>past card</span> : null}
+        {peeking && side !== undefined && onSideChange !== undefined ? (
+          <>
+            <div
+              className={styles.segmented}
+              role="group"
+              aria-label="Past card side"
+              aria-describedby={sideHintId}
+              title="Space and Enter flips the card"
+            >
+              <button
+                type="button"
+                className={`${styles.segment} ${
+                  side === "front" ? styles.segmentActive : ""
+                }`}
+                aria-pressed={side === "front"}
+                data-testid="review-peek-side-front"
+                onClick={() => onSideChange("front")}
+              >
+                Front
+              </button>
+              <button
+                type="button"
+                className={`${styles.segment} ${
+                  side === "back" ? styles.segmentActive : ""
+                }`}
+                aria-pressed={side === "back"}
+                data-testid="review-peek-side-back"
+                onClick={() => onSideChange("back")}
+              >
+                Back
+              </button>
+            </div>
+            <span id={sideHintId} className={styles.srOnly}>
+              Space and Enter flips the card
+            </span>
+          </>
+        ) : null}
       </div>
-    </div>
-  );
-}
-
-export interface ReviewPeekBannerProps {
-  position: number;
-  total: number;
-  ratingLabel: string | null;
-  mode?: ReviewRegisterMode;
-  side: PeekSide;
-  onSideChange: (side: PeekSide) => void;
-}
-
-/**
- * Marks the surface as an earlier card and gives it its own Front/Back
- * control, independent of the live card's face.
- */
-export function ReviewPeekBanner({
-  position,
-  total,
-  ratingLabel,
-  mode = null,
-  side,
-  onSideChange,
-}: ReviewPeekBannerProps) {
-  return (
-    <div className={styles.peekBanner} data-testid="review-peek">
-      <span className={styles.peekLabel} role="status" aria-live="polite">
-        Past card {position} of {total}
-        {ratingLabel ? ` · rated ${ratingLabel}` : ""} ·{" "}
-        {side === "front" ? "question side" : "answer side"} · past card
-      </span>
-      {mode ? (
-        <span className={styles.peekModeChip} data-testid="review-peek-mode">
-          {TRAIL_MODE_LABELS[mode]}
-        </span>
-      ) : null}
-      <span className={styles.sideLabel}>Side</span>
-      <div className={styles.segmented} role="group" aria-label="Past card side">
-        <button
-          type="button"
-          className={`${styles.segment} ${
-            side === "front" ? styles.segmentActive : ""
-          }`}
-          aria-pressed={side === "front"}
-          data-testid="review-peek-side-front"
-          onClick={() => onSideChange("front")}
-        >
-          Front
-        </button>
-        <button
-          type="button"
-          className={`${styles.segment} ${
-            side === "back" ? styles.segmentActive : ""
-          }`}
-          aria-pressed={side === "back"}
-          data-testid="review-peek-side-back"
-          onClick={() => onSideChange("back")}
-        >
-          Back
-        </button>
-      </div>
-      <span className={styles.peekHint}>Space or Enter flips the side</span>
     </div>
   );
 }

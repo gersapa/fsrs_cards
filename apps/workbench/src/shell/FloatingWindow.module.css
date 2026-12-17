@@ -23,14 +23,17 @@
   outline: none;
 }
 
-/* Borderless theater surface: no frame, a subtle grip strip, and a close
-   control that floats above the body's top padding. */
+/* Borderless theater surface: no frame, a slim drag strip, and a close
+   control that shares the strip with the centered grip. */
 .bare {
   border: none;
 }
 
 .grip {
-  flex: 0 0 16px;
+  display: flex;
+  flex: 0 0 28px;
+  align-items: center;
+  justify-content: center;
   cursor: move;
   background: transparent;
 }
@@ -40,10 +43,8 @@
 }
 
 .grip::after {
-  display: block;
   width: 40px;
   height: 3px;
-  margin: 6px auto 0;
   content: "";
   background: var(--border-strong);
   border-radius: 2px;
@@ -52,12 +53,17 @@
 
 .bareClose {
   position: absolute;
-  top: 0;
-  right: 4px;
+  top: 2px;
+  right: 6px;
   z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 24px;
   height: 24px;
+  padding: 0;
   font-size: 16px;
+  line-height: 1;
   color: var(--text-secondary);
   cursor: pointer;
   background: transparent;

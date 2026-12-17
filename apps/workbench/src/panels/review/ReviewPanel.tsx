@@ -153,11 +153,9 @@ import {
 import { usePronounce } from "./usePronounce";
 import { useCardBodyHeightVar } from "./useCardBodyHeightVar";
 import { ReviewEndScreen } from "./ReviewEndScreen";
-import {
-  ReviewHistoryFooter,
-  ReviewPeekBanner,
-} from "./ReviewHistoryControls";
+import { ReviewHistoryFooter } from "./ReviewHistoryControls";
 import { ReviewPeekCard } from "./ReviewPeekCard";
+import { truncateNoteTypeName } from "./reviewKicker";
 import { ReviewStatsSidebar } from "./ReviewStatsSidebar";
 import {
   buildHistoryEntry,
@@ -258,6 +256,7 @@ import {
 import {
   forcedItem,
   nextUndo,
+  peekUndoHint,
   undoHint,
   type LastGrade,
 } from "./undoModel";
@@ -1130,6 +1129,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       peekArticleRef.current?.focus({ preventScroll: true });
     }
     wasPeekingRef.current = peeking;
+    if (peeking) {
+      setHeaderExpanded(false);
+    }
   }, [peeking]);
 
   /**
@@ -2086,6 +2088,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     source: PeekHistorySource,
     entrySessionId: string | null,
     registerMode: ReviewRegisterMode = null,
+    guest = false,
   ) {
     if (!item) {
       return;
@@ -2101,6 +2104,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       sessionId: entrySessionId,
       source,
       mode: registerMode,
+      guest,
     });
     commitTrail(pushHistoryEntry(historyTrailRef.current, entry));
   }
@@ -2584,6 +2588,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         guestHistorySource(current.mode),
         null,
         current.mode,
+        true,
       );
       pendingAdvanceRef.current = null;
       setPendingAdvance(null);
@@ -2773,6 +2778,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         guestHistorySource(activeGuest.mode),
         null,
         activeGuest.mode,
+        true,
       );
       pendingAdvanceRef.current = null;
       setPendingAdvance(null);
@@ -4842,6 +4848,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         guestHistorySource(current.mode),
         null,
         current.mode,
+        true,
       );
       await advanceGuestAfterGrade(gradeDeadline);
     } catch (caught) {
@@ -5743,6 +5750,93 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   /** Whether the peek still shows the trail entry an action started from. */
   function isCurrentPeekEntry(entryId: string | null): boolean {
     return entryId !== null && peekEntryIdRef.current === entryId;
+  }
+
+  /**
+   * Undo the grade behind the peeked trail entry. The server restores that
+   * card; the pane leaves the comparison, keeps any held Next-card pause in
+   * the trail, removes the entry, and returns to the restored card.
+   */
+  async function undoPeekGrade() {
+    if (peekActionBusyRef.current || busy) {
+      return;
+    }
+    if (
+      guestRef.current !== null ||
+      guestStartingRef.current ||
+      adHocRef.current?.mode === "cram"
+    ) {
+      return;
+    }
+    const trail = historyTrailRef.current;
+    const entryId = peekEntryIdRef.current;
+    const index =
+      entryId === null ? -1 : trail.findIndex((entry) => entry.id === entryId);
+    const target = index === -1 ? null : trail[index] ?? null;
+    if (target === null || peekUndoHint(target, trail, RATING_LABELS) === null) {
+      return;
+    }
+    peekActionBusyRef.current = true;
+    setPeekActionBusy(true);
+    setError(null);
+    try {
+      const result = await client.undoReview(target.id);
+      const held = pendingAdvanceRef.current;
+      if (held !== null) {
+        const trailSessionId =
+          held.sessionState?.session.session_id ?? sessionId;
+        const source: PeekHistorySource =
+          trailSessionId === null ? "stream" : "session";
+        const registerMode: ReviewRegisterMode =
+          trailSessionId !== null
+            ? null
+            : adHocRef.current?.mode === "forced"
+              ? "forced"
+              : "standard";
+        pushCurrentGrade(
+          held.entryId,
+          held.rating,
+          source,
+          trailSessionId,
+          registerMode,
+        );
+        pendingAdvanceRef.current = null;
+        setPendingAdvance(null);
+        pendingCramCardIdRef.current = null;
+      }
+      setLastGrade((current) =>
+        current?.logId === target.id ? null : current,
+      );
+      streamLogIdRef.current = null;
+      // Leave the peek before removing its entry so the shared-trail
+      // subscriber does not restore a clock the surface reset replaces.
+      exitPeekRef.current({ restoreTimer: false, restoreFocus: false });
+      commitTrail(removeHistoryEntry(historyTrailRef.current, target.id));
+      events.emit("review.undone", {
+        cardId: target.card.cardId,
+        rating: target.rating,
+        sessionId: target.sessionId,
+      });
+      setReviewedInRun((count) => Math.max(0, count - 1));
+      setForcedCardId(result.card.card_id);
+      clearReturnedCard();
+      resetCardSurface();
+      if (result.session) {
+        setState(result.session);
+        if (result.session.session.status !== "active") {
+          await load();
+        }
+      } else {
+        await load();
+      }
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not undo the grade.",
+      );
+    } finally {
+      peekActionBusyRef.current = false;
+      setPeekActionBusy(false);
+    }
   }
 
   function setPeekFlagValue(value: number) {
@@ -6716,6 +6810,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   // The same trio while comparing a past card: ratings stay locked, but every
   // card and note action targets the stored card, not the live one.
+  const peekUndoLabel =
+    guest !== null || guestStarting || adHoc?.mode === "cram"
+      ? null
+      : peekUndoHint(peekEntry, historyTrail, RATING_LABELS);
   const peekTools = peekEntry ? (
     <Fragment key="peek">
       <FlagButton
@@ -6786,8 +6884,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         noteSuspended={peekSuspended}
         marked={peekNote?.tags.includes("marked") ?? false}
         busy={peekActionBusy || peekStateLoading}
-        undoLabel={null}
-        onUndo={() => {}}
+        undoLabel={peekUndoLabel}
+        onUndo={() => void undoPeekGrade()}
         onBuryCard={() => setPeekBuried(!peekBuried)}
         onSkipCard={() => {}}
         skipDisabled
@@ -6880,6 +6978,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         canNewer={canStepHistory(peekIndex, historyTrail.length, "newer")}
         onOlder={() => stepPeek("older")}
         onNewer={() => stepPeek("newer")}
+        side={peeking ? peekSide : undefined}
+        onSideChange={peeking ? commitPeekSide : undefined}
       />
     </div>
   );
@@ -6913,6 +7013,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       slimChrome
       onExit={() => setPresentationMode("normal")}
     >
+      {peeking ? null : (
       <header
         className={`${styles.headerOverlay} ${headerExpanded ? styles.headerOverlayOpen : ""}`}
         onPointerEnter={(event) => {
@@ -7026,6 +7127,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           </div>
         ) : null}
       </header>
+      )}
 
       {error ? (
         <p className={styles.error} role="alert">
@@ -7043,14 +7145,19 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       <div className={styles.content}>
         <>
         {peeking && peekEntry ? (
-          <ReviewPeekBanner
-            position={(peekIndex ?? 0) + 1}
-            total={historyTrail.length}
-            ratingLabel={RATING_LABELS[peekEntry.rating] ?? null}
-            mode={peekEntry.mode}
-            side={peekSide}
-            onSideChange={commitPeekSide}
-          />
+          <span
+            className={styles.srOnly}
+            role="status"
+            aria-live="polite"
+            data-testid="review-peek-announcement"
+          >
+            Past card {(peekIndex ?? 0) + 1} of {historyTrail.length}
+            {RATING_LABELS[peekEntry.rating]
+              ? ` · rated ${RATING_LABELS[peekEntry.rating]}`
+              : ""}{" "}
+            · {peekSide === "front" ? "question side" : "answer side"} · past
+            card
+          </span>
         ) : null}
         <div className={styles.main}>
         {peeking && peekEntry ? (
@@ -7140,9 +7247,19 @@ export function ReviewPanel({ instance, active }: PanelProps) {
                 <FlagGlyph filled size={11} />
               </span>
             ) : null}
-            {item.content.note_type_name} · {item.content.template_name}
-            {buriedUntil ? ` · buried until ${buriedUntil}` : ""}
-            {cardSuspended ? " · suspended" : ""}
+            <span
+              className={styles.noteTypeName}
+              title={item.content.note_type_name}
+              aria-label={item.content.note_type_name}
+            >
+              {truncateNoteTypeName(item.content.note_type_name)}
+            </span>
+            <span className={styles.kickerRest}>
+              {" · "}
+              {item.content.template_name}
+              {buriedUntil ? ` · buried until ${buriedUntil}` : ""}
+              {cardSuspended ? " · suspended" : ""}
+            </span>
           </p>
         </div>
         <div className={styles.sheet} data-testid="review-card-sheet">
