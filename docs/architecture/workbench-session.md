@@ -290,17 +290,22 @@ date: "2026-12-07"
   the stability and difficulty written by that review, and the retrievability evaluated by
   `fsrs_core` just before the answer with the preset weights recorded on that review.
   Nothing is written.
-- **Card actions:** a three-dot button sits in the card's bottom bar and opens a tabbed
-  dialog — **Card**, **Note**, **Deck**, and **Media** — with a fixed tab strip and one
-  scrolling panel (ADR 0104). **Card** carries bury, reset, reschedule, suspend,
-  card info, review history (Alt+H), previous card info, forget (placeholder), assistant,
-  and delete
-  card; **Note** carries edit, mark, bury, suspend, create copy, and delete note.
-  Assistant is a sub-view of Card with a Back item. Importance and Retention live in the
-  Card properties menu (**P**), not in Card actions; **Media** holds the audio
-  placeholders. The Deck tab's first item is
-  **Options**; it opens Deck Options as a floating, resizable in-app window over the
-  reviewer. The reviewer is paused while it is open, and closing it returns focus to the
+- **Card actions:** a three-dot button sits in the card's bottom bar and opens a shared
+  tabbed dialog (shell `CardActionsMenu`) — **Card**, **Note**, **Deck**, and **Media** —
+  with a fixed tab strip and one scrolling panel (ADR 0104). Review and the Notes/Browser
+  editor use the same dialog. **Card** carries undo grade, bury, skip, reset, reschedule,
+  suspend, review history (Alt+H), forget (placeholder), copy card ID, assistant, and
+  delete card; **Note** carries edit, mark, bury, suspend, create copy, copy note GUID, and
+  delete note. Assistant is a sub-view of Card with a Back item. Card info and previous
+  card info stay outside the menu (the editor keeps Card info on **S** / **Alt+S**).
+  Importance and Retention live in the Card properties menu (**P**), not in Card actions;
+  **Media** holds the audio placeholders. In the editor the menu targets the previewed
+  saved card: **Undo grade** and **Skip…** stay visible but disabled with explanatory
+  titles, while the remaining actions are wired to the same backend calls as Review.
+  The Deck tab's first item is **Options**; it opens Deck Options as a floating,
+  resizable in-app window owned by the requesting panel (Review or the editor's owning
+  Notes/Browser panel through `deck.optionsWindowRequested`). In Review the reviewer is
+  paused while it is open, and closing it returns focus to the
   same Review pane and fully restarts the current repetition: question side, cleared
   typed input and multiple-choice selection, and the timer at zero. An answered
   multiple-choice presentation is re-served. Deck-row **Options** still opens the normal

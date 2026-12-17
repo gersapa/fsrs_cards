@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
+import { showReviewControls } from "./support/review";
 import {
   createCard,
   createDeck,
@@ -89,6 +90,7 @@ test("review shortcuts open and toggle the card tools", async ({
     await expect(actions).toHaveCount(0);
 
     // S toggles the card statistics panel.
+    await showReviewControls(review);
     const stats = review.getByRole("button", { name: "Stats", exact: true });
     await page.keyboard.press("s");
     await expect(stats).toHaveAttribute("aria-pressed", "true");
@@ -144,8 +146,9 @@ test("editor shortcuts use Alt while a field has focus", async ({
   await expect(notes.getByTestId("card-properties-trigger")).toBeFocused();
 
   await page.keyboard.press("m");
-  const actions = page.getByTestId("card-actions-menu");
+  const actions = page.getByRole("dialog", { name: "Card actions" });
   await expect(actions).toBeVisible();
+  await expect(actions.getByRole("tab", { name: "Card", exact: true })).toBeFocused();
   await page.keyboard.press("m");
   await expect(actions).toHaveCount(0);
   await expect(notes.getByTestId("card-actions-trigger")).toBeFocused();

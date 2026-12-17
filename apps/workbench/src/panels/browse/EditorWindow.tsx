@@ -43,12 +43,15 @@ function initialBox(win: Window): Box {
  */
 export function EditorWindow({
   noteId,
+  ownerPanelId = null,
   cardId = null,
   onClose,
   container,
   onActiveCardChange,
 }: {
   noteId: string | null;
+  /** The owning Browse panel, used to anchor shell-owned floating windows. */
+  ownerPanelId?: string | null;
   /** The card the embedded editor was on when the window opened. */
   cardId?: string | null;
   /** An element inside the owning window, so a detached pane keeps its window. */
@@ -185,6 +188,7 @@ export function EditorWindow({
         <div className={styles.windowBody}>
           <BrowserEditCard
             noteId={noteId}
+            ownerPanelId={ownerPanelId}
             initialCardId={cardId}
             previewPosition="side"
             onClose={onClose}

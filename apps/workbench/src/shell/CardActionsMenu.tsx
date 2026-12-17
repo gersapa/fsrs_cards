@@ -4,8 +4,9 @@ import type {
   RefObject,
 } from "react";
 
-import { HelpButton } from "../../shell/HelpButton";
-import { ownerDocumentOf } from "../../shell/portalTarget";
+import { AnchoredPopover } from "./AnchoredPopover";
+import { HelpButton } from "./HelpButton";
+import { ownerDocumentOf } from "./portalTarget";
 import {
   CARD_ACTION_MNEMONICS,
   CARD_ACTION_TABS,
@@ -107,6 +108,17 @@ export interface CardActionsMenuProps {
   onExplain: () => void;
   /** Opens the assistant asking for a clarity rewrite of this card. */
   onRewrite: () => void;
+  /** Copies the card's identifier, when one is available. */
+  cardId: string | null;
+  noteGuid: string | null;
+  onCopyCardId: () => void;
+  onCopyNoteGuid: () => void;
+  /** Optional host-specific trigger styling and disabled state. */
+  triggerClassName?: string;
+  triggerDisabled?: boolean;
+  triggerTitle?: string;
+  /** Portal the menu to the document so host overflow cannot clip it. */
+  portal?: boolean;
   onDeleteNote: () => void;
   onDeckOptions: (() => void) | null;
   /** A tab to reopen on, used when a child window returns here. */
@@ -126,6 +138,9 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
   const [confirmDeleteCard, setConfirmDeleteCard] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const ownTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const triggerRef = props.triggerRef ?? ownTriggerRef;
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Partial<Record<CardActionsTab, HTMLButtonElement | null>>>(
     {},
   );
@@ -148,7 +163,11 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
       return;
     }
     const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (
+        !rootRef.current?.contains(target) &&
+        !menuRef.current?.contains(target)
+      ) {
         close();
       }
     };
@@ -156,7 +175,7 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
       if (event.key === "Escape") {
         event.preventDefault();
         close();
-        props.triggerRef?.current?.focus();
+        triggerRef.current?.focus();
       }
     };
     const doc = ownerDocumentOf(rootRef.current);
@@ -351,31 +370,8 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
   const rescheduleDisabled = props.cardState === 0;
   const undoAvailable = props.undoLabel !== null;
 
-  return (
-    <div className={styles.anchor} ref={rootRef}>
-      <button
-        ref={props.triggerRef}
-        className={styles.trigger}
-        type="button"
-        aria-label="Card actions"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-keyshortcuts="M Alt+M"
-        title="Card actions (M)"
-        data-testid="card-actions-trigger"
-        disabled={props.busy}
-        onClick={() => props.onOpenChange(!open)}
-      >
-        ⋮
-      </button>
-
-      {open ? (
-        <div
-          className={styles.menu}
-          role="dialog"
-          aria-label="Card actions"
-          onKeyDown={handleMnemonicKeyDown}
-        >
+  const menuBody = (
+    <>
           <div className={styles.menuHeader}>
           <div
             className={styles.tabs}
@@ -540,6 +536,19 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                   <span>Forget card</span>
                   <span className={styles.itemHint}>soon</span>
                 </button>
+                <button
+                  className={styles.item}
+                  type="button"
+                  disabled={props.busy || props.cardId === null}
+                  title={
+                    props.cardId === null
+                      ? "No saved card to copy yet."
+                      : "Copy this card's ID to the clipboard"
+                  }
+                  onClick={() => run(props.onCopyCardId)}
+                >
+                  <span>Copy card ID</span>
+                </button>
                 <div className={styles.divider} />
                 <button
                   className={styles.item}
@@ -655,6 +664,19 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
               >
                 <span>Create copy</span>
               </button>
+              <button
+                className={styles.item}
+                type="button"
+                disabled={props.busy || props.noteGuid === null}
+                title={
+                  props.noteGuid === null
+                    ? "No saved note to copy yet."
+                    : "Copy this note's GUID to the clipboard"
+                }
+                onClick={() => run(props.onCopyNoteGuid)}
+              >
+                <span>Copy note GUID</span>
+              </button>
               <div className={styles.divider} />
               <button
                 className={`${styles.item} ${styles.itemDanger}`}
@@ -732,7 +754,54 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
               ))}
             </div>
           </div>
-        </div>
+    </>
+  );
+
+  return (
+    <div className={styles.anchor} ref={rootRef}>
+      <button
+        ref={triggerRef}
+        className={props.triggerClassName ?? styles.trigger}
+        type="button"
+        aria-label="Card actions"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-keyshortcuts="M Alt+M"
+        title={props.triggerTitle ?? "Card actions (M)"}
+        data-testid="card-actions-trigger"
+        disabled={props.busy || props.triggerDisabled}
+        onClick={() => props.onOpenChange(!open)}
+      >
+        ⋮
+      </button>
+
+      {open ? (
+        props.portal ? (
+          <AnchoredPopover
+            open={open}
+            anchorRef={triggerRef}
+            contentRef={menuRef}
+            align="right"
+            className={styles.menu}
+            style={{ padding: 0, minWidth: 0 }}
+            role="dialog"
+            ariaLabel="Card actions"
+            testId="card-actions-menu"
+            onKeyDown={handleMnemonicKeyDown}
+          >
+            {menuBody}
+          </AnchoredPopover>
+        ) : (
+          <div
+            className={styles.menu}
+            role="dialog"
+            aria-label="Card actions"
+            data-testid="card-actions-menu"
+            onKeyDown={handleMnemonicKeyDown}
+          >
+            {menuBody}
+          </div>
+        )
       ) : null}
     </div>
   );

@@ -6150,6 +6150,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
           <BrowserEditCard
             key={`${editingNew ? "new" : editorNoteId ?? "none"}:${editorReloadToken}`}
             noteId={editingNew ? null : editorNoteId}
+            ownerPanelId={instance.id}
             initialCardId={editingNew ? null : editorCardId}
             previewPosition={editorPane.dock === "right" ? "bottom" : "side"}
             paneMode={editorPaneMode}
@@ -7519,6 +7520,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       {editorWindowOpen ? (
         <EditorWindow
           noteId={editingNew ? null : editorNoteId}
+          ownerPanelId={instance.id}
           cardId={editingNew ? null : editorWindowCardId}
           onClose={closeEditorWindow}
           container={panelRef.current}

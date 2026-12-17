@@ -12,7 +12,7 @@ import {
   splitMnemonicLabel,
   type CardActionMnemonicAvailability,
   type CardActionMnemonicInput,
-} from "../src/panels/review/cardActionsMenuModel";
+} from "../src/shell/cardActionsMenuModel";
 
 describe("card actions tabs", () => {
   it("orders Card, Note, Deck, Media", () => {

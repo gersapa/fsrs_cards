@@ -93,15 +93,23 @@ The Notes panel is a create/edit window, not a library list.
   the Cards… window; the preview choice applies immediately and is not saved. The menu
   warns when sibling cards override the note (“N of M cards override this note”).
   Retention, importance, note type, and deck are draft changes applied by **Save**.
-  The **⋮** button opens **Card actions** on the card the preview shows, starting with its
-  first entry: **Bury card**/**Unbury card**, **Suspend card**/**Unsuspend card**, **Reset
-  card to new**, **Card info…**, **Review history** (also Alt+H), **Copy note GUID**,
-  **Copy card ID**, and **Delete note…**. Up/Down move through the entries and Escape closes
-  the menu and returns focus to the button. Bury, suspend, and reset apply immediately and
-  report in the notice above the editor; reset and delete ask for a second click on the
-  same entry. Card info is read-only, and copying writes to the clipboard without changing
-  the note. None of these actions marks the note dirty; deleting removes the note and its
-  cards just like the top bar's delete.
+  The **⋮** button opens the same tabbed **Card actions** dialog as Review, with **Card**,
+  **Note**, **Deck**, and **Media** tabs, for the card the preview shows. Opening focuses the
+  Card tab. **Card** holds **Undo grade** (disabled here because there is no live review
+  queue), **Bury card**/**Bury until tomorrow (buried)**, **Skip…** (disabled with a live
+  review hint), **Reset card to new**, **Reschedule…**, **Suspend
+  card**/**Unsuspend card**, **Review history** (also Alt+H), **Copy card ID**, Assistant,
+  and **Delete card**; **Note** holds **Edit note**, **Mark note**/**Unmark note**,
+  **Bury note**, **Suspend note**/**Unsuspend note**, **Create copy**, **Copy note GUID**,
+  and **Delete note**. **Deck** opens the current deck's options window, and **Media**
+  keeps the disabled audio placeholders. Up/Down move between enabled entries, Left/Right
+  switch tabs on the tab strip, and Escape closes the menu and returns focus to the button.
+  Bury, suspend, reschedule, reset, and delete apply immediately and report in the notice
+  above the editor; reset, delete card, and delete note ask for a second click on the
+  same entry. Copying the card ID or note GUID writes to the clipboard without changing the
+  note. None of these actions marks the note dirty; deleting removes the note and its
+  cards just like the top bar's delete. Read-only **Card info** stays on **S** / **Alt+S**
+  rather than in the menu.
   Open… opens a searchable window. Preview sits at the end of the tags row and opens the
   review-style card window.
 - **Editor (right):** the note-type fields (each starts one line tall and grows with its

@@ -136,7 +136,7 @@ export interface WorkbenchEventMap {
   "browse.semanticIndexIntent": Record<string, never>;
   "deck.optionsRequested": { deckId: string };
   // Review asks the shell to float this card's Deck Options over the reviewer.
-  "review.deckOptionsRequested": { deckId: string; panelId: string };
+  "deck.optionsWindowRequested": { deckId: string; panelId: string | null };
   // The shell tells the Review pane that floated Deck Options closed, so a
   // menu that opened it can return to the same place.
   "review.deckOptionsClosed": { panelId: string };

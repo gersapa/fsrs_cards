@@ -14,6 +14,7 @@ import { NoteEditor } from "../../noteEditor/NoteEditor";
  */
 export const BrowserEditCard = memo(function BrowserEditCard({
   noteId,
+  ownerPanelId = null,
   initialCardId = null,
   previewPosition = "side",
   paneMode,
@@ -28,6 +29,8 @@ export const BrowserEditCard = memo(function BrowserEditCard({
   onActiveCardChange,
 }: {
   noteId: string | null;
+  /** The owning Browse panel, used to anchor shell-owned floating windows. */
+  ownerPanelId?: string | null;
   /** The Browser row's saved card; the editor selects its preview card. */
   initialCardId?: string | null;
   /** Docked right stacks fields above the front/back preview. */
@@ -59,6 +62,7 @@ export const BrowserEditCard = memo(function BrowserEditCard({
     <NoteEditor
       key={noteId ?? "new-note"}
       noteId={noteId}
+      ownerPanelId={ownerPanelId}
       initialCardId={initialCardId}
       embedded
       previewPosition={previewPosition}

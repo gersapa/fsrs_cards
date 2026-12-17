@@ -2120,14 +2120,18 @@ export function Workbench({
   }, [requestDeckOptions, services.events]);
 
   const requestReviewDeckOptions = useCallback(
-    (payload: { deckId: string; panelId: string }) => {
-      const panel = apiRef.current?.getPanel(payload.panelId);
-      if (!panel) {
+    (payload: { deckId: string; panelId: string | null }) => {
+      const requestedPanelId =
+        payload.panelId ?? apiRef.current?.activePanel?.id ?? null;
+      const panel = requestedPanelId
+        ? apiRef.current?.getPanel(requestedPanelId)
+        : undefined;
+      if (!panel || !requestedPanelId) {
         return;
       }
       const previous = reviewDeckOptionsRef.current;
       if (
-        previous?.reviewPanelId === payload.panelId &&
+        previous?.reviewPanelId === requestedPanelId &&
         previous.deckId === payload.deckId
       ) {
         return;
@@ -2136,7 +2140,7 @@ export function Workbench({
         // Another reviewer was paused for its own floating window; close that
         // repetition before replacing the window for another pane. Replacing
         // the deck for the same pane keeps it paused.
-        if (previous.reviewPanelId !== payload.panelId) {
+        if (previous.reviewPanelId !== requestedPanelId) {
           services.events.emit("review.repetitionRestartRequested", {
             panelId: previous.reviewPanelId,
           });
@@ -2144,7 +2148,7 @@ export function Workbench({
       }
       setReviewDeckOptions({
         deckId: payload.deckId,
-        reviewPanelId: payload.panelId,
+        reviewPanelId: requestedPanelId,
         instance: createPanelInstance("deck-options", {
           config: { kind: "deck-options", deckId: payload.deckId },
         }),
@@ -2158,7 +2162,7 @@ export function Workbench({
 
   useEffect(() => {
     return services.events.on(
-      "review.deckOptionsRequested",
+      "deck.optionsWindowRequested",
       requestReviewDeckOptions,
     );
   }, [requestReviewDeckOptions, services.events]);

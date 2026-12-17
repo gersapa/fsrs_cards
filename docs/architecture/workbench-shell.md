@@ -135,8 +135,11 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   already-open panel.
 - `deck.optionsRequested` — a deck row's Options menu item asks the shell to focus or open
   its Deck Options panel.
-- `review.deckOptionsRequested` — the Review Deck tab's **Options** item asks the shell to
-  float this card's Deck Options over that Review pane (`{ deckId, panelId }`).
+- `deck.optionsWindowRequested` — the Deck tab's **Options** item in Review or the
+  Notes/Browse editor asks the shell to float this card's Deck Options over the owning
+  pane (`{ deckId, panelId }`, with `panelId` falling back to the active pane when null).
+  Review pauses its repetition and restarts it on close; the editor has no repetition to
+  pause.
 - `review.repetitionRestartRequested` — the shell asks one Review pane to restart its
   current repetition after the floating Deck Options window closed (`{ panelId }`).
 - `review.quickFindOpened` — the shell opened Quick Find over a Review pane

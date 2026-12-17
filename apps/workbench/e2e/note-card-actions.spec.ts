@@ -111,14 +111,22 @@ test("the browser editor footer exposes flag, properties, and card actions", asy
   await expect(page.getByTestId("card-properties-menu")).toHaveCount(0);
   await expect(properties).toBeFocused();
 
-  // Card actions opens on Bury; arrows move through the enabled entries.
+  // Card actions uses the same tabbed dialog as Review; opening lands on the
+  // Card tab and arrows move through its enabled entries.
   await actions.click();
-  const menu = page.getByTestId("card-actions-menu");
+  const menu = page.getByRole("dialog", { name: "Card actions" });
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Bury card" })).toBeFocused();
+  for (const tab of ["Card", "Note", "Deck", "Media"]) {
+    await expect(menu.getByRole("tab", { name: tab, exact: true })).toBeVisible();
+  }
+  await expect(menu.getByRole("tab", { name: "Card", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(
-    menu.getByRole("menuitem", { name: "Suspend card" }),
+    menu.getByRole("button", { name: "Bury card", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    menu.getByRole("button", { name: "Reset card to new" }),
   ).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
@@ -126,25 +134,29 @@ test("the browser editor footer exposes flag, properties, and card actions", asy
 
   // Bury writes the card and the next opening offers Unbury.
   await actions.click();
-  await menu.getByRole("menuitem", { name: "Bury card" }).click();
+  await menu.getByRole("button", { name: "Bury card", exact: true }).click();
   await expect(menu).toHaveCount(0);
   await expect.poll(() => cardBurial(request, reverse!.card_id)).toBe(true);
   await actions.click();
-  await menu.getByRole("menuitem", { name: "Unbury card" }).click();
+  await menu
+    .getByRole("button", { name: "Bury until tomorrow (buried)", exact: true })
+    .click();
   await expect.poll(() => cardBurial(request, reverse!.card_id)).toBe(false);
 
   // Suspend behaves the same way.
   await actions.click();
-  await menu.getByRole("menuitem", { name: "Suspend card" }).click();
+  await menu.getByRole("button", { name: "Suspend card", exact: true }).click();
   await expect.poll(() => cardSuspension(request, reverse!.card_id)).toBe(true);
   await actions.click();
-  await menu.getByRole("menuitem", { name: "Unsuspend card" }).click();
+  await menu
+    .getByRole("button", { name: "Unsuspend card", exact: true })
+    .click();
   await expect.poll(() => cardSuspension(request, reverse!.card_id)).toBe(false);
 
   // Reset asks for a second click on the same entry.
   await actions.click();
-  await menu.getByRole("menuitem", { name: "Reset card to new" }).click();
-  const confirmReset = menu.getByRole("menuitem", {
+  await menu.getByRole("button", { name: "Reset card to new" }).click();
+  const confirmReset = menu.getByRole("button", {
     name: "Confirm reset card",
   });
   await expect(confirmReset).toBeVisible();
@@ -154,9 +166,26 @@ test("the browser editor footer exposes flag, properties, and card actions", asy
     "Card reset to new.",
   );
 
-  // Card info is read-only and carries both identifiers.
+  // The editor menu keeps Undo grade and Skip visible but disabled.
   await actions.click();
-  await menu.getByRole("menuitem", { name: "Card info…" }).click();
+  await expect(
+    menu.getByRole("button", { name: "Undo grade" }),
+  ).toBeDisabled();
+  const skip = menu.getByRole("button", { name: "Skip…" });
+  await expect(skip).toBeDisabled();
+  await expect(skip).toHaveAttribute("title", "Skip applies to a live review card.");
+  await page.keyboard.press("Escape");
+
+  // Copying the card ID lives on the Card tab.
+  await actions.click();
+  await menu.getByRole("button", { name: "Copy card ID", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(reverse!.card_id);
+
+  // Card info stays on S / Alt+S and carries both identifiers.
+  await actions.focus();
+  await page.keyboard.press("s");
   const info = editor.getByTestId("note-card-info");
   await expect(info).toBeVisible();
   await expect(info).toContainText(reverse!.card_id);
@@ -164,19 +193,21 @@ test("the browser editor footer exposes flag, properties, and card actions", asy
   await info.getByRole("button", { name: "Close card info" }).click();
   await expect(info).toHaveCount(0);
 
-  // Copying the note GUID reaches the clipboard.
+  // Copying the note GUID lives on the Note tab.
   const guid = await noteGuid(request, note.note_id);
   await actions.click();
-  await menu.getByRole("menuitem", { name: "Copy note GUID" }).click();
+  await menu.getByRole("tab", { name: "Note", exact: true }).click();
+  await menu.getByRole("button", { name: "Copy note GUID", exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe(guid);
 
-  // Deleting from the menu also asks twice; Escape backs out before then.
+  // Deleting from the Note tab also asks twice; Escape backs out before then.
   await actions.click();
-  await menu.getByRole("menuitem", { name: "Delete note…" }).click();
+  await menu.getByRole("tab", { name: "Note", exact: true }).click();
+  await menu.getByRole("button", { name: "Delete note", exact: true }).click();
   await expect(
-    menu.getByRole("menuitem", { name: "Confirm delete note" }),
+    menu.getByRole("button", { name: "Confirm delete note", exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
@@ -227,12 +258,14 @@ test("the full notes editor uses the same footer trio", async ({
   await expect(page.getByTestId("card-properties-menu")).toHaveCount(0);
 
   await actions.click();
-  const menu = page.getByTestId("card-actions-menu");
+  const menu = page.getByRole("dialog", { name: "Card actions" });
   await expect(menu).toBeVisible();
-  await menu.getByRole("menuitem", { name: "Suspend card" }).click();
+  await menu.getByRole("button", { name: "Suspend card", exact: true }).click();
   await expect.poll(() => cardSuspension(request, forward!.card_id)).toBe(true);
   await actions.click();
-  await menu.getByRole("menuitem", { name: "Unsuspend card" }).click();
+  await menu
+    .getByRole("button", { name: "Unsuspend card", exact: true })
+    .click();
   await expect.poll(() => cardSuspension(request, forward!.card_id)).toBe(false);
 
   // The flag still opens from the footer control.

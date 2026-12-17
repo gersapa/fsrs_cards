@@ -28,6 +28,7 @@ export function AnchoredPopover({
   contentRef,
   align = "left",
   className,
+  style,
   role,
   ariaLabel,
   testId,
@@ -39,6 +40,8 @@ export function AnchoredPopover({
   contentRef?: RefObject<HTMLDivElement | null>;
   align?: "left" | "right";
   className?: string;
+  /** Extra styles for the portaled surface; positioning stays computed. */
+  style?: CSSProperties;
   role: string;
   ariaLabel: string;
   testId?: string;
@@ -127,17 +130,18 @@ export function AnchoredPopover({
       className={`${styles.popover} ${styles.popoverFloating}${
         className ? ` ${className}` : ""
       }`}
-      style={
-        position ?? {
-          position: "fixed",
+      style={{
+        ...style,
+        ...(position ?? {
+          position: "fixed" as const,
           top: 0,
           left: 0,
           // Hidden by opacity, not visibility: a visibility:hidden node cannot
           // take focus, and the menu's own layout effect may focus an entry
           // before this component's positioning state has rendered.
           opacity: 0,
-        }
-      }
+        }),
+      }}
       role={role}
       aria-label={ariaLabel}
       data-testid={testId}

@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
 
+test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
 test("review card-actions menu exposes actions, tabs, and keyboard navigation", async ({
   page,
@@ -21,6 +22,8 @@ test("review card-actions menu exposes actions, tabs, and keyboard navigation", 
   const deckId = ((await created.json()) as { deck_id: string }).deck_id;
 
   const noteIds: string[] = [];
+  const cardIds: string[] = [];
+  const noteGuids: string[] = [];
   for (const front of ["First action card?", "Second action card?"]) {
     const note = await request.post(`/v1/notes`, {
       data: {
@@ -30,7 +33,15 @@ test("review card-actions menu exposes actions, tabs, and keyboard navigation", 
       },
     });
     expect(note.ok()).toBeTruthy();
-    noteIds.push(((await note.json()) as { note_id: string }).note_id);
+    const created = (await note.json()) as {
+      note_id: string;
+      cards: Array<{ card_id: string }>;
+    };
+    noteIds.push(created.note_id);
+    cardIds.push(created.cards[0]!.card_id);
+    const detail = await request.get(`/v1/notes/${created.note_id}`);
+    expect(detail.ok()).toBeTruthy();
+    noteGuids.push(((await detail.json()) as { guid: string }).guid);
   }
 
   const started = await request.post(`/v1/sessions`, {
@@ -59,6 +70,26 @@ test("review card-actions menu exposes actions, tabs, and keyboard navigation", 
     for (const tab of ["Card", "Note", "Deck", "Media"]) {
       await expect(menu.getByRole("tab", { name: tab, exact: true })).toBeVisible();
     }
+
+    // Copy card ID lives on the Card tab; Copy note GUID lives on the Note tab.
+    await menu
+      .getByRole("button", { name: "Copy card ID", exact: true })
+      .click();
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(cardIds[0]);
+    await expect(menu).toHaveCount(0);
+    await review.getByRole("button", { name: "Card actions", exact: true }).click();
+    await menu.getByRole("tab", { name: "Note", exact: true }).click();
+    await menu
+      .getByRole("button", { name: "Copy note GUID", exact: true })
+      .click();
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(noteGuids[0]);
+    await expect(menu).toHaveCount(0);
+    await review.getByRole("button", { name: "Card actions", exact: true }).click();
+    await expect(menu).toBeVisible();
 
     // The Deck tab is reachable without scrolling through the Card actions.
     await menu.getByRole("tab", { name: "Deck", exact: true }).click();
@@ -91,7 +122,7 @@ test("review card-actions menu exposes actions, tabs, and keyboard navigation", 
     ).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await expect(
-      menu.getByRole("button", { name: /^Reset card to new/ }),
+      menu.getByRole("button", { name: "Skip…", exact: true }),
     ).toBeFocused();
     await page.keyboard.press("ArrowUp");
     await expect(
@@ -224,6 +255,7 @@ test("card actions access keys are menu-scoped and follow availability", async (
     `Access second ${stamp}?`,
     `Access third ${stamp}?`,
   ];
+  const cardIds: string[] = [];
   for (const front of fronts) {
     const note = await request.post(`/v1/notes`, {
       data: {
@@ -233,6 +265,10 @@ test("card actions access keys are menu-scoped and follow availability", async (
       },
     });
     expect(note.ok()).toBeTruthy();
+    const createdNote = (await note.json()) as {
+      cards: Array<{ card_id: string }>;
+    };
+    cardIds.push(createdNote.cards[0]!.card_id);
   }
 
   const started = await request.post(`/v1/sessions`, {
@@ -293,6 +329,13 @@ test("card actions access keys are menu-scoped and follow availability", async (
     await page.keyboard.press("Space");
     await expect(review.getByText("Access answer")).toBeVisible();
     await page.keyboard.press("Space");
+    await expect
+      .poll(async () => {
+        const response = await request.get(`/v1/cards/${cardIds[1]}/history`);
+        return ((await response.json()) as unknown[]).length;
+      })
+      .toBe(1);
+    await expect(review.getByTestId("card-actions-trigger")).toBeEnabled();
     await page.keyboard.press("m");
     await expect(menu).toBeVisible();
     await expect(
@@ -300,6 +343,13 @@ test("card actions access keys are menu-scoped and follow availability", async (
     ).toHaveText("U");
     await page.keyboard.press("u");
     await expect(menu).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const response = await request.get(`/v1/cards/${cardIds[1]}/history`);
+        return ((await response.json()) as unknown[]).length;
+      })
+      .toBe(0);
+    await expect(review.getByTestId("card-actions-trigger")).toBeEnabled();
     await page.keyboard.press("m");
     await expect(menu).toBeVisible();
     await expect(menu.getByRole("button", { name: /^Undo grade/ })).toBeDisabled();

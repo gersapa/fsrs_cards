@@ -142,9 +142,9 @@ import { FlagButton, type FlagButtonHandle } from "../../shell/FlagButton";
 import { FlagGlyph } from "../../shell/FlagGlyph";
 import { flagLabel, rememberLastFlag } from "../../shell/flags";
 import { answerAutoAdvance, questionAutoAdvance } from "./autoAdvance";
-import { CardActionsMenu } from "./CardActionsMenu";
+import { CardActionsMenu } from "../../shell/CardActionsMenu";
 import { SkipCardDialog } from "./SkipCardDialog";
-import type { CardActionsTab } from "./cardActionsMenuModel";
+import type { CardActionsTab } from "../../shell/cardActionsMenuModel";
 import {
   cardSelection,
   isIgnoredPronunciationTarget,
@@ -240,10 +240,7 @@ import {
 } from "../../shell/sessionMetrics";
 import { typedAnswerMatches, typedSegmentMatches } from "./typedAnswer";
 
-const EXPLAIN_CARD_PROMPT =
-  "Explain this card. Give a concise explanation of the answer in plain language, one concrete example, and one common misconception. If the card is ambiguous, say what is unclear.";
-const REWRITE_CARD_PROMPT =
-  "Rewrite this card for clarity. Read the note first, then propose a rewrite of only the fields that need it: keep the tested fact the same, make the question unambiguous and the answer concise. Explain the change briefly. Do not change scheduling.";
+import { EXPLAIN_CARD_PROMPT, REWRITE_CARD_PROMPT } from "../../shell/assistantPrompts";
 import {
   currentSessionItem,
   describeSessionCounts,
@@ -5316,7 +5313,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       return;
     }
     setDeckOptionsOpen(true);
-    events.emit("review.deckOptionsRequested", {
+    events.emit("deck.optionsWindowRequested", {
       deckId: note.deck_id,
       panelId: instance.id,
     });
@@ -5329,6 +5326,29 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     }
     deckOptionsFromActionsRef.current = true;
     openDeckOptions();
+  }
+
+  function copyIdentifier(value: string | null, label: string) {
+    if (value === null) {
+      return;
+    }
+    const owner = reviewRootRef.current?.ownerDocument ?? document;
+    const win = owner.defaultView ?? window;
+    const hint = (message: string) =>
+      events.emit("status.hint", { text: message });
+    if (copyTextToClipboard(owner, value)) {
+      hint(`${label} copied`);
+      return;
+    }
+    const clipboard = win.navigator.clipboard;
+    if (!clipboard) {
+      hint(`Could not copy the ${label.toLowerCase()}`);
+      return;
+    }
+    void clipboard
+      .writeText(value)
+      .then(() => hint(`${label} copied`))
+      .catch(() => hint(`Could not copy the ${label.toLowerCase()}`));
   }
 
   async function setCardImportanceValue(tier: "a" | "b" | "c" | null) {
@@ -5876,7 +5896,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     if (!target) {
       return;
     }
-    events.emit("review.deckOptionsRequested", {
+    events.emit("deck.optionsWindowRequested", {
       deckId: target.deck_id,
       panelId: instance.id,
     });
@@ -6603,6 +6623,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             },
           });
         }}
+        cardId={cardId}
+        noteGuid={note?.guid ?? null}
+        onCopyCardId={() => copyIdentifier(cardId, "Card ID")}
+        onCopyNoteGuid={() => copyIdentifier(note?.guid ?? null, "Note GUID")}
         onDeckOptions={note ? openDeckOptionsFromMenu : null}
         onDeleteNote={() => {
           if (noteId) {
@@ -6711,6 +6735,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         onCreateCopy={() => void createCopy(peekNote)}
         onExplain={explainPeekCard}
         onRewrite={rewritePeekCard}
+        cardId={peekEntry.card.cardId}
+        noteGuid={peekNote?.guid ?? null}
+        onCopyCardId={() => copyIdentifier(peekEntry.card.cardId, "Card ID")}
+        onCopyNoteGuid={() =>
+          copyIdentifier(peekNote?.guid ?? null, "Note GUID")
+        }
         onDeckOptions={peekNote ? openPeekDeckOptions : null}
         onDeleteNote={deletePeekNote}
       />

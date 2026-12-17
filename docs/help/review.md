@@ -398,12 +398,14 @@ The **⋯** button beside the card opens **Card actions** with four tabs:
 
 | Tab | Actions |
 |---|---|
-| Card | Undo grade, bury card, skip, reset card to new (review history kept), reschedule, suspend, review history, assistant actions, delete card |
-| Note | Edit note, mark or unmark, bury note, suspend note, create a copy, delete note |
+| Card | Undo grade, bury card, skip, reset card to new (review history kept), reschedule, suspend, review history, copy card ID, assistant actions, delete card |
+| Note | Edit note, mark or unmark, bury note, suspend note, create a copy, copy note GUID, delete note |
 | Deck | Open this card's deck options |
 | Media | Audio actions are placeholders until audio playback is available |
 
-Deleting a card deletes only that card; deleting the last card also deletes the
+**Copy card ID** and **Copy note GUID** copy the current card's identifier and its
+note's GUID to the clipboard and report the result in the status hint. Deleting a card
+deletes only that card; deleting the last card also deletes the
 note. Deleting a note moves it to the Recycle Bin. **Reschedule** is disabled for
 new cards because the new-card limit introduces them. While comparing a past
 card, the menu targets that card and **Undo grade** is disabled.

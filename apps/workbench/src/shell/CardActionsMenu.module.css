@@ -34,6 +34,7 @@
   display: flex;
   flex-direction: column;
   width: 320px;
+  padding: 0;
   /* The menu opens upward from the card's bottom bar, so it must stay inside
      the card on a 720px-tall window. The frame is fixed at the tallest tab
      (Card) so switching to Note, Deck, or Media does not resize the menu; the

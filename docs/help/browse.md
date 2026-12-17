@@ -588,9 +588,9 @@ opens Card properties, and **M** opens Card actions (Alt+P and Alt+M while typin
 **S** opens the previewed card's **Card info** (Alt+S while typing). In the palette,
 Left and Right move, **Space** or **Enter** applies the highlighted choice, and
 **Escape** cancels. A new note or an unsaved card shows the flag disabled. Card actions
-offers
-bury/unbury, suspend/unsuspend, reset to new, card info, review history, the two copy
-actions, and delete note for the previewed card. The formatting tools hide behind the grab bar above the
+opens the same tabbed menu as Review (Card, Note, Deck, and Media) for the previewed card,
+including bury, suspend, reset, reschedule, review history, assistant, copy card ID, the
+note actions, copy note GUID, and delete. The formatting tools hide behind the grab bar above the
 first field until you hover or focus it. To return after hiding, click the always-visible
 **pane toggle icon** in the browser's top search row (next to Columns) — it works even with
 no row selected — or choose a row and use **Edit** in the selection bar.

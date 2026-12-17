@@ -2086,29 +2086,6 @@
   opacity: 0.55;
 }
 
-/* The Card actions menu hugs the right edge so its items stay on screen. */
-.actionsMenu {
-  right: 0;
-  left: auto;
-  min-width: 230px;
-}
-
-.menuItemDanger {
-  color: var(--danger);
-}
-
-.menuItemDanger:hover {
-  background: var(--surface-3);
-}
-
-.menuConfirm {
-  padding: 4px 8px 2px;
-  margin: 0;
-  font-size: 10px;
-  line-height: 1.4;
-  color: var(--danger);
-}
-
 /* Narrower dialog for the read-only card facts. */
 .cardInfoDialog {
   width: min(460px, 100%);

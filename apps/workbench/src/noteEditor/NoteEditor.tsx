@@ -153,7 +153,10 @@ import {
   CardPropertiesMenu,
   type CardPropertiesRow,
 } from "../shell/CardPropertiesMenu";
-import { CardActionsMenu } from "./CardActionsMenu";
+import { CardActionsMenu } from "../shell/CardActionsMenu";
+import { EXPLAIN_CARD_PROMPT, REWRITE_CARD_PROMPT } from "../shell/assistantPrompts";
+import { RescheduleDialog } from "../shell/reschedule/RescheduleDialog";
+import type { RescheduleCard } from "../shell/reschedule/rescheduleMath";
 import { resolveCardToolShortcut } from "../shell/cardToolShortcuts";
 import { CardInfoDialog } from "./CardInfoDialog";
 import { CardTypeDialog } from "./CardTypeDialog";
@@ -251,6 +254,8 @@ function persistPaneMode(mode: PaneMode): void {
 export interface NoteEditorProps {
   /** Set by the Notes panel; the editor renders the panel title and config. */
   instance?: PanelInstance;
+  /** Owning browser panel for an embedded editor, used by shell-owned overlays. */
+  ownerPanelId?: string | null;
   /**
    * True while the Notes pane is Dockview's active pane. The save and close
    * chords still apply when focus sits on the pane body, such as after a mouse
@@ -338,6 +343,7 @@ function PreviewMenuButton() {
 
 export function NoteEditor({
   instance,
+  ownerPanelId = null,
   active = false,
   assistantContext = false,
   noteId,
@@ -388,6 +394,9 @@ export function NoteEditor({
   const [flagBusy, setFlagBusy] = useState(false);
   const [cardActionBusy, setCardActionBusy] = useState(false);
   const [cardInfoOpen, setCardInfoOpen] = useState(false);
+  const [rescheduleCard, setRescheduleCard] = useState<RescheduleCard | null>(
+    null,
+  );
   // The keydown listener is rebound in a passive effect; a ref keeps the
   // dialog state it reads in step with the render that opened it.
   const cardInfoOpenRef = useRef(false);
@@ -518,6 +527,7 @@ export function NoteEditor({
   } | null>(null);
   const [uploadingMedia, setUploadingMedia] = useState(0);
   const media = useMediaContext();
+  const deckOptionsPanelId = ownerPanelId ?? instance?.id ?? null;
   const tagsInputRef = useRef<HTMLInputElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const saveRef = useRef<() => void>(() => {});
@@ -2814,11 +2824,6 @@ export function NoteEditor({
     }
   }
 
-  function closeCardActions() {
-    setOpenMenu(null);
-    actionsTriggerRef.current?.focus();
-  }
-
   async function setActiveCardSuspended(next: boolean) {
     const cardId = activeSavedCardId;
     if (!cardId || cardActionBusy) {
@@ -2903,6 +2908,237 @@ export function NoteEditor({
     } catch {
       setError(`Could not copy the ${label.toLowerCase()}.`);
     }
+  }
+
+  function focusEditorField() {
+    const first = firstFocusableField(visibleFields, {
+      collapsed: collapsedFields,
+      hidden: Boolean(isImageOcclusion && ioMaskEditorVisible),
+    });
+    if (first === null) {
+      return;
+    }
+    visitedFieldsRef.current[first.name] = true;
+    requestFieldFocus(first.name, (fields[first.name] ?? "").length);
+  }
+
+  async function openRescheduleFor(targetCardId: string | null) {
+    if (!targetCardId) {
+      return;
+    }
+    try {
+      const context = await client.getCardRescheduleContext(targetCardId);
+      setRescheduleCard({
+        cardId: targetCardId,
+        state: context.state,
+        dueDay: context.due_day,
+        daysUntilDue: context.days_until_due,
+        importanceTier: context.importance_tier,
+      });
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not open the reschedule dialog.",
+      );
+    }
+  }
+
+  async function applyReschedule(action: () => Promise<unknown>) {
+    const note = selectedNote;
+    if (!note || cardActionBusy) {
+      return;
+    }
+    setCardActionBusy(true);
+    setError(null);
+    try {
+      await action();
+      try {
+        setSelectedNote(await client.getNote(note.note_id));
+      } catch {
+        // The card facts are stale, but the reschedule itself succeeded.
+      }
+      setNotice("Card rescheduled.");
+      events.emit("cards.changed", {});
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not reschedule the card.",
+      );
+    } finally {
+      setCardActionBusy(false);
+    }
+  }
+
+  async function deleteActiveCard() {
+    const cardId = activeSavedCardId;
+    const note = selectedNote;
+    if (!cardId || !note || cardActionBusy) {
+      return;
+    }
+    setCardActionBusy(true);
+    setError(null);
+    try {
+      await client.deleteCard(cardId);
+      try {
+        setSelectedNote(await client.getNote(note.note_id));
+        setNotice("Card deleted.");
+      } catch {
+        // Removing the last card also moves the empty note to the bin.
+        const deletedId = note.note_id;
+        events.emit("note.deleted", { noteId: deletedId });
+        await refreshReferenceData().then(({ types, deckList }) => {
+          beginNew(types, deckList, undefined, deckId);
+        });
+      }
+      events.emit("cards.changed", {});
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not delete the card.");
+    } finally {
+      setCardActionBusy(false);
+    }
+  }
+
+  async function toggleMarkedNote() {
+    const note = selectedNote;
+    if (!note || cardActionBusy) {
+      return;
+    }
+    const wasMarked = note.tags.includes("marked");
+    setCardActionBusy(true);
+    setError(null);
+    try {
+      const result = await client.setNoteMarked(note.note_id, {
+        marked: !wasMarked,
+      });
+      setSelectedNote((current) =>
+        current && current.note_id === note.note_id
+          ? { ...current, tags: result.tags }
+          : current,
+      );
+      if (sameTagList(parseTagList(tagsText), note.tags)) {
+        setTagsText(formatTagList(result.tags));
+      }
+      setNotice(wasMarked ? "Note unmarked." : "Note marked.");
+      events.emit("cards.changed", {});
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not mark the note.");
+    } finally {
+      setCardActionBusy(false);
+    }
+  }
+
+  async function buryActiveNote() {
+    const note = selectedNote;
+    if (!note || cardActionBusy) {
+      return;
+    }
+    setCardActionBusy(true);
+    setError(null);
+    try {
+      await client.buryNote(note.note_id);
+      setCardBurials((current) => {
+        const next = { ...current };
+        for (const card of note.cards) {
+          next[card.card_id] = true;
+        }
+        return next;
+      });
+      setNotice("Note buried.");
+      events.emit("cards.changed", {});
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not bury the note.");
+    } finally {
+      setCardActionBusy(false);
+    }
+  }
+
+  async function toggleSuspendNote() {
+    const note = selectedNote;
+    if (!note || cardActionBusy) {
+      return;
+    }
+    const nextSuspended = !activeSuspended;
+    setCardActionBusy(true);
+    setError(null);
+    try {
+      if (nextSuspended) {
+        await client.suspendNote(note.note_id);
+      } else {
+        await client.unsuspendNote(note.note_id);
+      }
+      setCardSuspensions((current) => {
+        const next = { ...current };
+        for (const card of note.cards) {
+          next[card.card_id] = nextSuspended;
+        }
+        return next;
+      });
+      setNotice(nextSuspended ? "Note suspended." : "Note unsuspended.");
+      events.emit("cards.changed", {});
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not change the note suspension.",
+      );
+    } finally {
+      setCardActionBusy(false);
+    }
+  }
+
+  async function createNoteCopy() {
+    const source = selectedNote;
+    if (!source || cardActionBusy) {
+      return;
+    }
+    setCardActionBusy(true);
+    setError(null);
+    try {
+      const created = await client.createNote({
+        note_type: source.note_type,
+        deck_id: source.deck_id,
+        fields: { ...source.fields },
+        options: source.options.map((option) => ({
+          option_id: option.option_id,
+          text: option.text,
+          is_correct: option.is_correct,
+        })),
+        tags: [...source.tags],
+        importance_tier: source.importance_tier,
+      });
+      events.emit("cards.changed", {});
+      startEdit(created);
+      setNotice("Note copied.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not copy the note.");
+    } finally {
+      setCardActionBusy(false);
+    }
+  }
+
+  function openAssistantForCard(prompt: string) {
+    const note = selectedNote;
+    if (!note || !activeSavedCardId) {
+      return;
+    }
+    events.emit("assistant.openRequested", {
+      prompt,
+      context: {
+        kind: "review_card",
+        noteId: note.note_id,
+        cardId: activeSavedCardId,
+        deckId: note.deck_id,
+        label: `${selectedType?.name ?? note.note_type} · ${cardTypeLabel}`,
+      },
+    });
+  }
+
+  function openDeckOptionsFromMenu() {
+    if (!selectedNote) {
+      return;
+    }
+    events.emit("deck.optionsWindowRequested", {
+      deckId: selectedNote.deck_id,
+      panelId: deckOptionsPanelId,
+    });
   }
 
   /**
@@ -5165,34 +5401,43 @@ export function NoteEditor({
               />
               <CardActionsMenu
                 open={openMenu === "actions"}
+                onOpenChange={(open) => {
+                  if (open) {
+                    setFlagOpen(false);
+                    setOpenMenu("actions");
+                  } else {
+                    setOpenMenu(null);
+                  }
+                }}
                 triggerRef={actionsTriggerRef}
-                busy={busy || cardActionBusy}
-                cardId={activeSavedCardId}
-                noteGuid={selectedNote?.guid ?? null}
-                suspended={activeSuspended}
-                buried={activeBuried}
-                disabledReason={
+                portal
+                triggerClassName={styles.footerIcon}
+                triggerDisabled={!activeSavedCardId}
+                triggerTitle={
                   !activeSavedCardId
                     ? selectedNote
                       ? "Save the note before acting on this card."
                       : "Save the note before acting on its cards."
-                    : undefined
+                    : "Card actions (M)"
                 }
-                onToggle={() => {
-                  if (openMenu === "actions") {
-                    setOpenMenu(null);
-                  } else {
-                    setFlagOpen(false);
-                    setOpenMenu("actions");
-                  }
-                }}
-                onClose={closeCardActions}
-                onBury={() => void setActiveCardBuried(true)}
-                onUnbury={() => void setActiveCardBuried(false)}
-                onSuspend={() => void setActiveCardSuspended(true)}
-                onUnsuspend={() => void setActiveCardSuspended(false)}
-                onReset={() => void resetActiveCard()}
-                onCardInfo={() => setCardInfoOpen(true)}
+                cardState={activeSavedCard?.state ?? 0}
+                buried={activeBuried}
+                suspended={activeSuspended}
+                noteSuspended={activeSuspended}
+                marked={selectedNote?.tags.includes("marked") ?? false}
+                busy={busy || cardActionBusy}
+                undoLabel={null}
+                onUndo={() => {}}
+                onBuryCard={() => void setActiveCardBuried(!activeBuried)}
+                onSkipCard={() => {}}
+                skipDisabled
+                skipDisabledReason="Skip applies to a live review card."
+                onResetCard={() => void resetActiveCard()}
+                onDeleteCard={() => void deleteActiveCard()}
+                onOpenReschedule={() => void openRescheduleFor(activeSavedCardId)}
+                onToggleSuspend={() =>
+                  void setActiveCardSuspended(!activeSuspended)
+                }
                 onReviewHistory={() => {
                   if (!activeSavedCardId) {
                     return;
@@ -5203,16 +5448,26 @@ export function NoteEditor({
                     source: "note-editor",
                   });
                 }}
-                onCopyNoteGuid={() => {
-                  if (selectedNote) {
-                    void copyIdentifier(selectedNote.guid, "Note GUID");
-                  }
-                }}
+                onEdit={focusEditorField}
+                onToggleMarked={() => void toggleMarkedNote()}
+                onBuryNote={() => void buryActiveNote()}
+                onToggleNoteSuspended={() => void toggleSuspendNote()}
+                onCreateCopy={() => void createNoteCopy()}
+                onExplain={() => openAssistantForCard(EXPLAIN_CARD_PROMPT)}
+                onRewrite={() => openAssistantForCard(REWRITE_CARD_PROMPT)}
+                cardId={activeSavedCardId}
+                noteGuid={selectedNote?.guid ?? null}
                 onCopyCardId={() => {
                   if (activeSavedCardId) {
                     void copyIdentifier(activeSavedCardId, "Card ID");
                   }
                 }}
+                onCopyNoteGuid={() => {
+                  if (selectedNote) {
+                    void copyIdentifier(selectedNote.guid, "Note GUID");
+                  }
+                }}
+                onDeckOptions={selectedNote ? openDeckOptionsFromMenu : null}
                 onDeleteNote={() => void deleteNoteConfirmed()}
               />
               </span>
@@ -5742,6 +5997,27 @@ export function NoteEditor({
           onConfirm={confirmDeck}
           onNewDeck={() => openNewDeck(true)}
           onClose={closeDeckPicker}
+        />
+      ) : null}
+
+      {rescheduleCard ? (
+        <RescheduleDialog
+          cards={[rescheduleCard]}
+          onApply={(changes) => {
+            const change = changes[0];
+            if (change === undefined) {
+              return;
+            }
+            void applyReschedule(() =>
+              client.rescheduleCard(rescheduleCard.cardId, change.body),
+            );
+          }}
+          onApplyHistory={() => {
+            void applyReschedule(() =>
+              client.rescheduleCardsFromHistory([rescheduleCard.cardId]),
+            );
+          }}
+          onClose={() => setRescheduleCard(null)}
         />
       ) : null}
 
