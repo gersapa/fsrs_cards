@@ -36,6 +36,8 @@ export interface ReviewPeekCardProps {
   total: number;
   ratingLabel: string | null;
   articleRef: Ref<HTMLElement>;
+  /** Past-card marker and side control for the top row. */
+  controls?: ReactNode;
   footer?: ReactNode;
   /** Double-click delegation for opening an inline library image. */
   onDoubleClick?: (event: ReactMouseEvent<HTMLElement>) => void;
@@ -55,6 +57,7 @@ export function ReviewPeekCard({
   total,
   ratingLabel,
   articleRef,
+  controls,
   footer,
   onDoubleClick,
   onClick,
@@ -154,7 +157,7 @@ export function ReviewPeekCard({
               {content.template_name}
             </span>
           </p>
-          {footer}
+          {controls}
         </div>
         <div className={styles.sheet} data-testid="review-peek-card-sheet">
         <div className={styles.sheetInner}>
@@ -298,6 +301,7 @@ export function ReviewPeekCard({
         </div>
         </div>
       </div>
+      {footer}
     </article>
   );
 }

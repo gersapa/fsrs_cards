@@ -198,17 +198,17 @@ first. The Overview remembers the scope it replaced, so **Back** returns to it.
 
 ## Comparing earlier cards
 
-The `‹` and `›` arrow buttons (centered above the sheet on a wide live card,
-otherwise at the bottom of the card), or the **Left** and **Right** arrow keys, step
-through cards you have already graded during this app run.
+The `‹` and `›` arrow buttons (centered above the sheet on a wide card, otherwise at
+the bottom of the card, on both live and past cards), or the **Left** and **Right**
+arrow keys, step through cards you have already graded during this app run.
 **Left** opens the most recent answered card and moves older; **Right** moves newer
 and returns to the card you are currently reviewing. The oldest card stops there. The
 trail appears once at least one card has been graded.
 
-A past card opens on its answer side. Its top row carries the arrows, a **PAST CARD**
-marker, and its own **Front** / **Back** control; the active side is filled with the
-accent color, and hovering the control reminds you that **Space** or **Enter** flips
-the card. Position, rating, and grading mode are not shown on the past card, and the
+A past card opens on its answer side. Its top row keeps the kicker on the left and a
+**PAST CARD** marker with its own **Front** / **Back** control on the right; the active
+side is filled with the accent color, and hovering the control reminds you that
+**Space** or **Enter** flips the card. Position, rating, and grading mode are not shown on the past card, and the
 review header's queue counts are hidden while you compare. You cannot rate it, so
 comparing never adds a review, changes scheduling, or affects the FSRS evaluation. **Escape** returns to the current card. Double-click an inline library
 image on a past card to inspect it in the floating viewer; it stays open when you flip

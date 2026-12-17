@@ -202,10 +202,11 @@ date: "2026-12-07"
   position, rating, or mode chip; a visually hidden `role="status"` region and the card's
   accessible label still announce the past-card position, rating, and side. The review
   header's queue-count chip and expanded controls are hidden while a past card shows. The trail is
-  two arrow buttons on the live card (ADR 0268): on a card wide enough for the kicker and
-  the count chip they sit centered over the sheet on the kicker row, and on a narrower card
-  they stay in the card footer at the bottom left. On a past card the controls sit in the
-  top row to the right of the kicker and wrap on narrow cards. The timer stays docked at
+  two arrow buttons on both the live and past card (ADR 0268): on a card wide enough for
+  the kicker and the count chip they sit centered over the sheet on the kicker row, and on
+  a narrower card they stay in the card footer at the bottom left. On a past card the
+  `PAST CARD` marker and **Front / Back** control sit in the top row to the right of the
+  kicker and wrap on narrow cards. The timer stays docked at
   the action bar's bottom right. The trail is hidden until the first card is graded. The
   note-type name in both card headers is capped at 32 code points (ellipsis included) and
   also ellipsizes when the row is narrow; the full name remains in the tooltip and

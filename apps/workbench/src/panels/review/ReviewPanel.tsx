@@ -153,7 +153,10 @@ import {
 import { usePronounce } from "./usePronounce";
 import { useCardBodyHeightVar } from "./useCardBodyHeightVar";
 import { ReviewEndScreen } from "./ReviewEndScreen";
-import { ReviewHistoryFooter } from "./ReviewHistoryControls";
+import {
+  ReviewHistoryFooter,
+  ReviewPeekControls,
+} from "./ReviewHistoryControls";
 import { ReviewPeekCard } from "./ReviewPeekCard";
 import { truncateNoteTypeName } from "./reviewKicker";
 import { ReviewStatsSidebar } from "./ReviewStatsSidebar";
@@ -6978,11 +6981,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         canNewer={canStepHistory(peekIndex, historyTrail.length, "newer")}
         onOlder={() => stepPeek("older")}
         onNewer={() => stepPeek("newer")}
-        side={peeking ? peekSide : undefined}
-        onSideChange={peeking ? commitPeekSide : undefined}
       />
     </div>
   );
+  const peekControls = peeking ? (
+    <ReviewPeekControls side={peekSide} onSideChange={commitPeekSide} />
+  ) : null;
 
   const headerCountSegments =
     mode === "stream" && stream ? streamCountSegments(stream.counts) : null;
@@ -7168,6 +7172,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             total={historyTrail.length}
             ratingLabel={RATING_LABELS[peekEntry.rating] ?? null}
             articleRef={peekArticleRef}
+            controls={peekControls}
             footer={historyFooter}
             onDoubleClick={openImageFromDoubleClick}
             onClick={openImageFromClick}

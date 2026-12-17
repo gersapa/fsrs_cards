@@ -28,10 +28,12 @@ beside it.
    (`STANDARD` / `FORCED` / `CRAM`) are removed; the trail still stores the mode register
    internally. The review header's queue-count chip and expanded controls are hidden
    while a past card shows, so counts belong only to the active current card.
-2. **Front / Back moves beside the chip.** The past-card top row carries the history
-   arrows, `PAST CARD` chip, and the **Front** / **Back** segmented control, in that
-   order. The active side stays a solid accent segment. Hovering the control shows
-   `Space and Enter flips the card`; the same hint is exposed to assistive technology.
+2. **Front / Back moves beside the chip.** The history arrows keep the live card's
+   position (centered above the sheet on a wide card, bottom-left footer on a narrow
+   card). The `PAST CARD` chip and the **Front** / **Back** segmented control sit in the
+   top row to the right of the kicker. The active side stays a solid accent segment.
+   Hovering the control shows `Space and Enter flips the card`; the same hint is exposed
+   to assistive technology.
 3. **Accessibility keeps the context.** The past card's accessible label still names its
    trail position, rating, side, and past-card status. A visually hidden polite status
    region updates with the same information when stepping through the trail.

@@ -473,23 +473,19 @@
   margin-bottom: 12px;
 }
 
-/* Past-card controls sit on the card-top row to the right of the kicker. */
+/* Past-card marker and side control sit on the card-top row to the right of
+   the kicker; the history arrows stay centered like the live card. */
 .peekCardTop {
   align-items: center;
 }
 
-.peekCardTop > .cardColumn {
-  width: auto;
+.peekControls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
   min-width: 0;
   margin-left: auto;
-}
-
-.peekCardTop .cardFooter {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  margin: 0;
-  padding: 0;
-  border-top: 0;
 }
 
 .cardMeta {
