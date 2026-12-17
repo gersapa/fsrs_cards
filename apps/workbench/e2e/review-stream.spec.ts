@@ -524,3 +524,43 @@ test("editing the graded stream card keeps it on screen until Next card", async 
   ).toBeVisible();
   await expect(review.getByTestId("review-next")).toBeVisible();
 });
+
+test("changing importance in the stream keeps the current card on screen", async ({
+  page,
+  request,
+}) => {
+  await endActiveSession(request);
+  const suffix = Date.now();
+  const deckName = `Stream importance ${suffix}`;
+  const deckId = await createDeck(request, deckName);
+  for (let index = 0; index < 8; index += 1) {
+    await createCard(
+      request,
+      deckId,
+      `Stream importance ${suffix} ${index}`,
+      "Stream answer",
+    );
+  }
+
+  await page.goto("/");
+  await openDeckReview(page, deckName);
+  const review = page.getByTestId("review-panel");
+  const front = review.locator('[data-card-side="front"]');
+  await expect(front).toBeVisible();
+  const shown = (await front.innerText()).trim();
+
+  // Importance sorts the stream; its refresh must not swap the card the edit
+  // was just made on for another card with the default tier.
+  await page.keyboard.press("p");
+  const properties = page.getByTestId("card-properties-menu");
+  await expect(properties).toBeVisible();
+  await expect(
+    properties.locator('[data-properties-row="importance"]:focus'),
+  ).toHaveCount(1);
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Enter");
+  await expect(properties).toHaveCount(0);
+  await expect(review.getByTestId("review-card-meta")).toContainText("Vital");
+  await expect(review.locator('[data-card-side="front"]')).toHaveText(shown);
+});

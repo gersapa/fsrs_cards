@@ -19,9 +19,15 @@ export type ReviewOverlay = "quick-find" | "fast-add";
 
 export interface WorkbenchEventMap {
   "resource.focused": { panelId: string; resourceId: string | null };
-  // `capture` marks a refresh produced by Quick Add after it closes. Review
-  // ignores it so the card on screen keeps its side, answer, and clock.
-  "cards.changed": { source?: "capture" };
+  // `capture` marks a refresh produced by Quick Add after it closes. A Review
+  // pane ignores it so the card on screen keeps its side, answer, and clock.
+  // `review` with the pane's id marks that pane's own card edit; it too
+  // ignores the refresh so the edited card stays on screen and in place (its
+  // importance change can otherwise reorder the stream and swap the card).
+  "cards.changed": {
+    source?: "capture" | "review";
+    panelId?: string;
+  };
   "media.changed": { mediaIds: string[]; deleted: boolean };
   // A content recycle-bin action restored or permanently deleted entries.
   "recycleBin.changed": {

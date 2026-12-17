@@ -1606,9 +1606,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       }),
       // A card action taken during the graded pause must not pull the queue
       // out from under the card on screen; the pause owns the transition.
-      // Quick Add's refresh is ignored entirely so the card keeps its side.
+      // Quick Add's refresh and this pane's own card edits are ignored: the
+      // action already updated the card locally, and reloading could reorder
+      // the stream (importance sorts it) and swap the card on screen.
       events.on("cards.changed", (payload) => {
-        if (payload.source === "capture" || overlayHoldsRef.current.size > 0) {
+        if (
+          payload.source === "capture" ||
+          (payload.source === "review" && payload.panelId === instance.id) ||
+          overlayHoldsRef.current.size > 0
+        ) {
           return;
         }
         if (pendingAdvanceRef.current === null) {
@@ -5180,7 +5186,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             noteIdsGradedRef.current.add(guestCard.content.note_id);
           }
           guestSkippedRef.current += 1;
-          events.emit("cards.changed", {});
+          events.emit("cards.changed", { source: "review", panelId: instance.id });
           await advanceGuestAfterGrade();
           return;
         }
@@ -5190,7 +5196,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           void refreshCardOptions(guestCard.card_id);
         }
         setStatsRefreshKey((key) => key + 1);
-        events.emit("cards.changed", {});
+        events.emit("cards.changed", { source: "review", panelId: instance.id });
       } catch (caught) {
         setError(
           caught instanceof Error
@@ -5261,7 +5267,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       } else if (cardId) {
         void refreshCardOptions(cardId);
       }
-      events.emit("cards.changed", {});
+      events.emit("cards.changed", { source: "review", panelId: instance.id });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not apply the action.");
     } finally {
