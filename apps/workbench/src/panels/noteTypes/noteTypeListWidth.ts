@@ -1,3 +1,5 @@
+import { profileStorage } from "../../shell/profileStorage";
+
 export const NOTE_TYPE_LIST_WIDTH_KEY = "fsrs-cards.note-types.list-width.v1";
 export const DEFAULT_NOTE_TYPE_LIST_WIDTH = 300;
 export const MIN_NOTE_TYPE_LIST_WIDTH = 200;
@@ -27,11 +29,7 @@ export function clampNoteTypeListWidth(
 }
 
 function browserStorage(): NoteTypeListWidthStorage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
+  return profileStorage();
 }
 
 export function readNoteTypeListWidth(

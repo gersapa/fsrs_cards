@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from typing import Protocol, cast
 from uuid import UUID, uuid4
 
+from fsrs_core.application.elapsed import elapsed_days as core_elapsed_days
 from fsrs_core.application.review_service import ReviewService as CoreReviewService
 from fsrs_core.application.stats_service import StatsService
 from fsrs_core.domain.card import Card
@@ -1356,9 +1357,16 @@ class ReviewSubmissionService:
         # history and only then sliced to the requested page.
         rows: list[ReviewHistoryRow] = []
         lapses = 0
+        episode_reps = 0
         next_change = 0
         for index, log in enumerate(logs):
             previous = logs[index - 1] if index > 0 else None
+            # `sequence` continues past a reset, but reps restart when the card
+            # is reviewed from NEW again, matching the Next row's counter.
+            if log.state_before is State.NEW:
+                episode_reps = 1
+            else:
+                episode_reps += 1
             previous_time = previous.review_time if previous is not None else None
             # The interval that owns this repetition's due date was scheduled
             # by the previous review. A reset returns the card to NEW and
@@ -1384,7 +1392,7 @@ class ReviewSubmissionService:
             rows.append(
                 ReviewHistoryRow(
                     log=log,
-                    reps=log.sequence + 1,
+                    reps=episode_reps,
                     lapses=lapses,
                     postponements=postponements,
                     previous_scheduled_interval_seconds=previous_scheduled_interval_seconds,
@@ -1538,10 +1546,19 @@ class ReviewSubmissionService:
             and card.stability is not None
             and card.last_review is not None
         ):
-            elapsed_days = max(
-                0,
-                int((card.due - card.last_review).total_seconds() // 86_400),
-            )
+            # Evaluate the wait with the same rule a real review uses: raw
+            # wall-clock floor loses a day when due is clamped to day-start.
+            if settings is not None:
+                _, elapsed_days = core_elapsed_days(
+                    card,
+                    card.due,
+                    settings.calendar,
+                )
+            else:
+                elapsed_days = max(
+                    0,
+                    int((card.due - card.last_review).total_seconds() // 86_400),
+                )
             preset = presets.get(card.preset_id)
             decay = (
                 decay_for_preset(preset.scheduler.parameters)

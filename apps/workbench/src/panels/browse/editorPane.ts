@@ -4,6 +4,8 @@
  * content. The open/closed state is a per-user app setting (Settings → Browser
  * editor), so it follows the account and is never stored here.
  */
+import { profileStorage } from "../../shell/profileStorage";
+
 export type EditorDock = "bottom" | "right";
 
 export interface EditorPanePrefs {
@@ -50,11 +52,7 @@ export function normalizeEditorPane(value: unknown): EditorPanePrefs {
 }
 
 function storageOrNull(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
+  return profileStorage();
 }
 
 export function loadEditorPane(storage = storageOrNull()): EditorPanePrefs {

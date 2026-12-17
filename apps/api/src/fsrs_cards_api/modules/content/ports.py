@@ -341,6 +341,15 @@ class NoteOptionRepository(Protocol):
 
     def max_updated_at(self, user_id: UserId, note_id: UUID) -> datetime | None: ...
 
+    def list_texts(
+        self,
+        user_id: UserId,
+        *,
+        include_deleted_notes: bool = False,
+    ) -> Sequence[tuple[UUID, str]]:
+        """The (note_id, text) of non-deleted options for media usage scans."""
+        ...
+
 
 class TagRepository(Protocol):
     def ensure(

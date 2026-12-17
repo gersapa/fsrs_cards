@@ -345,7 +345,7 @@ test("undoing a guest grade removes its log, trail entry, and batch position", a
   await showReviewControls(review);
   await expect(banner).toContainText("Card 2 of 2");
   await expect.poll(() => historyLength(request, guestId)).toBe(1);
-  await expect(review.getByTestId("review-history-open")).toBeVisible();
+  await expect(review.getByTestId("review-history-footer")).toBeVisible();
 
   await review.getByTestId("card-actions-trigger").click();
   const actions = page.getByRole("dialog", { name: "Card actions" });
@@ -355,14 +355,14 @@ test("undoing a guest grade removes its log, trail entry, and batch position", a
   await undo.click();
 
   await expect.poll(() => historyLength(request, guestId)).toBe(0);
-  await expect(review.getByTestId("review-history-open")).toHaveCount(0);
+  await expect(review.getByTestId("review-history-footer")).toHaveCount(0);
   // The reverted card returns to its batch position without duplicating it.
   await showReviewControls(review);
   await expect(banner).toContainText("Card 1 of 2");
   await expect(review.getByText(guestFront, { exact: true })).toBeVisible();
 });
 
-test("the trail survives an ad-hoc switch and the jump list returns live", async ({
+test("the trail survives an ad-hoc switch and the arrows return live", async ({
   page,
   request,
 }) => {
@@ -388,9 +388,10 @@ test("the trail survives an ad-hoc switch and the jump list returns live", async
   const remaining = shown === first ? second : first;
   await gradeGuest(review);
   await expect(review.getByText(remaining, { exact: true })).toBeVisible();
-  await expect(review.getByTestId("review-history-open")).toContainText(
-    "1 earlier",
-  );
+  await expect(review.getByTestId("review-history-footer")).toBeVisible();
+  await expect(
+    review.getByRole("button", { name: "Older graded card" }),
+  ).toBeEnabled();
 
   // Start an ad-hoc review of another card from Browse, in the same app run.
   await openActivityPanel(page, "Browse", "Browse");
@@ -410,26 +411,20 @@ test("the trail survives an ad-hoc switch and the jump list returns live", async
   );
   await expect(review.getByText(adHoc, { exact: true })).toBeVisible();
 
-  // The counter did not reset; the newest row carries the stream mode.
-  await expect(review.getByTestId("review-history-open")).toContainText(
-    "1 earlier",
-  );
-  await review.getByTestId("review-history-open").click();
-  const trail = page.getByTestId("review-trail-menu");
-  await expect(trail).toBeVisible();
-  const rows = trail.getByTestId("review-trail-row");
-  await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText(shown);
-  await expect(rows.first()).toContainText("Standard");
-
-  await rows.first().click();
+  // The trail did not reset with the ad-hoc switch.
+  await expect(review.getByTestId("review-history-footer")).toBeVisible();
+  await review.getByRole("button", { name: "Older graded card" }).click();
   const peek = review.getByTestId("review-peek");
   await expect(peek).toBeVisible();
   await expect(peek).toContainText("past card");
+  await expect(peek).toContainText("Past card 1 of 1");
+  await expect(
+    review.getByTestId("review-peek-card").getByText(shown),
+  ).toBeVisible();
 
-  await review.getByTestId("review-history-open").click();
-  await expect(trail).toBeVisible();
-  await trail.getByTestId("review-trail-current").click();
+  await review
+    .getByRole("button", { name: /Newer graded card/ })
+    .click();
   await expect(peek).toHaveCount(0);
   await expect(review.getByText(adHoc, { exact: true })).toBeVisible();
 });

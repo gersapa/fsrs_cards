@@ -9,10 +9,9 @@ date: "2026-11-28"
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
 - **2026-12-16 — Inline selection formatting (ADR 0265).** Right-clicking selected
-  rendered text in Review or Documents preview opens a format menu; in Review it composes
-  the top of the selection right-click menu. It wraps fields/body (cloze slots included)
-  in safe inline tags and saves in place without review/FSRS changes.
-  [Record](slices/2026-12-16-inline-text-formatting.md).
+  rendered text in Review or Documents preview opens a format menu (top of Review's
+  right-click menu). It wraps fields/body (cloze slots included) in safe inline tags and
+  saves in place without review/FSRS changes. [Record](slices/2026-12-16-inline-text-formatting.md).
 - **2026-12-15 — Same-day Skip card (ADR 0262).** Review Card actions gains **Skip…**
   (**K**): a 1–1000 count defers the card in today's queue until that many other reviews
   are graded today, without grading it or changing its due date; schema 72

@@ -80,6 +80,7 @@ export function App() {
   const [attempt, setAttempt] = useState(0);
   const configRef = useRef<AuthConfig | null>(null);
   const unauthorizedGuard = useRef(false);
+  const authEpochRef = useRef(0);
   const authRef = useRef<AuthState>(EMPTY_AUTH);
   const servicesRef = useRef<PanelServices | null>(null);
 
@@ -96,15 +97,27 @@ export function App() {
       return;
     }
     unauthorizedGuard.current = true;
+    // A fast re-login bumps the epoch; the stale cleanup must not seal or clear
+    // the storage key that belongs to the new session.
+    const epoch = ++authEpochRef.current;
     const user = authRef.current.user;
     const client = servicesRef.current?.client;
     if (user && !user.is_local && client) {
       void (async () => {
+        const stillCurrent = (): boolean => authEpochRef.current === epoch;
         if (!(await sealHostedStorage(user.user_id))) {
+          if (!stillCurrent()) {
+            return;
+          }
           await unlockHostedAccount(client, user.user_id);
+          if (!stillCurrent()) {
+            return;
+          }
           await sealHostedStorage(user.user_id);
         }
-        clearHostedStorageKey();
+        if (stillCurrent()) {
+          clearHostedStorageKey();
+        }
       })().catch(() => undefined);
     }
     platform.setSessionToken(null);
@@ -319,6 +332,7 @@ export function App() {
     if (!backend) {
       return;
     }
+    authEpochRef.current += 1;
     setBusy(true);
     setLoginError(null);
     const client = createFsrsCardsClient({ baseUrl: backend.baseUrl });
@@ -372,6 +386,7 @@ export function App() {
   }
 
   async function signOut(): Promise<void> {
+    authEpochRef.current += 1;
     const client = services?.client;
     const hosted = auth.user !== null && !auth.user.is_local;
     if (hosted && client && auth.user) {

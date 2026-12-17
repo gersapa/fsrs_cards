@@ -197,8 +197,9 @@ first. The Overview remembers the scope it replaced, so **Back** returns to it.
 
 ## Comparing earlier cards
 
-The `‹` and `›` buttons in the card footer, or the **Left** and
-**Right** arrow keys, step through cards you have already graded during this app run.
+The `‹` and `›` arrow buttons (centered above the sheet when the card is wide,
+otherwise at the bottom of the card), or the **Left** and **Right** arrow keys, step
+through cards you have already graded during this app run.
 **Left** opens the most recent answered card and moves older; **Right** moves newer
 and returns to the card you are currently reviewing. The oldest card stops there. The
 trail appears once at least one card has been graded.
@@ -224,16 +225,14 @@ because the queue reloads.
 Time spent comparing is not counted in the current card's answer time, and the
 question and answer auto-advance timers wait until you return.
 
-The trail lasts for the whole app run. The footer counter is a button that opens a
-**jump list**: newest first, each row shows the card label, the rating, a mode chip, and the
-time, with **Current card** returning to the live card and **Clear history** emptying the
-trail. The trail holds the newest 100 cards and does not clear when you change the review
-scope or deck, start or end an ad-hoc review, do **Cram again**, start or pause a session,
-close a Review pane, or reset the layout. It clears when you reload the app, switch profile
-(which reloads the app), or choose **Clear history**. The mode chip names how the card was
-graded: **standard** for the ordinary stream and ad-hoc Standard, **forced** for ad-hoc
-Forced, **cram** for Cram practice, and no chip for a session grade. A card reviewed through
-a guest batch shows the mode the batch used. Undoing a grade removes that card from the trail.
+The trail lasts for the whole app run. The trail holds the newest 100 cards and does not
+clear when you change the review scope or deck, start or end an ad-hoc review, do
+**Cram again**, start or pause a session, close a Review pane, or reset the layout. It
+clears when you reload the app or switch profile (which reloads the app). The mode chip
+names how the card was graded: **standard** for the ordinary stream and ad-hoc Standard,
+**forced** for ad-hoc Forced, **cram** for Cram practice, and no chip for a session grade.
+A card reviewed through a guest batch shows the mode the batch used. Undoing a grade
+removes that card from the trail.
 Opening the Notes editor from Review and closing it returns to the same card with the
 trail intact, including a card in a guest batch or ad-hoc queue. If the card was already
 graded, its **Next card** pause returns too, so the queue moves only when you press Next

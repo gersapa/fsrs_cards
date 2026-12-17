@@ -64,18 +64,27 @@ export function ReviewStatsSidebar({
     }
     labelsRequestedRef.current = true;
     let cancelled = false;
+    let settled = false;
     void Promise.all([client.listPresets(), client.listNoteTypes()])
       .then(([presetList, noteTypeList]) => {
+        settled = true;
         if (!cancelled) {
           setPresets(presetList);
           setNoteTypes(noteTypeList);
         }
       })
       .catch(() => {
-        // The Card rows stay as em dashes; the rest of the sidebar is useful.
+        // The Card rows stay as em dashes until a later open retries.
+        settled = true;
+        if (!cancelled) {
+          labelsRequestedRef.current = false;
+        }
       });
     return () => {
       cancelled = true;
+      if (!settled) {
+        labelsRequestedRef.current = false;
+      }
     };
   }, [cardOpen, client]);
 

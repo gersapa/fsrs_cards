@@ -270,10 +270,7 @@ class MediaService:
             preferred = item.media_id
             if preferred is not None and (
                 preferred in used_preferred
-                or uow.media.get_metadata(
-                    user_id, preferred, include_deleted=True
-                )
-                is not None
+                or uow.media.media_id_taken(preferred)
             ):
                 preferred = None
             if preferred is not None:

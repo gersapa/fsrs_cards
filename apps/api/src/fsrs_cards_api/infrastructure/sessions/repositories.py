@@ -19,6 +19,7 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.errors import (
     mentions_constraint,
     unique_conflict_columns,
 )
+from fsrs_cards_api.infrastructure.fsrs_adapter.models import review_logs
 from fsrs_cards_api.modules.sessions.errors import SessionConflict
 from fsrs_cards_api.modules.sessions.models import (
     ReviewSession,
@@ -382,11 +383,14 @@ class SqlSessionItemRepository:
         to_day: StudyDay,
         source_kinds: Collection[str] | None = None,
     ) -> Mapping[str, int]:
+        # The item's study_day is the session's creation day; the review's
+        # actual study day is stored on its log, so filter by the log.
         conditions = [
             review_session_items.c.user_id == user_id,
             review_session_items.c.status == "reviewed",
-            review_session_items.c.study_day >= from_day.value,
-            review_session_items.c.study_day <= to_day.value,
+            review_logs.c.user_id == user_id,
+            review_logs.c.study_day >= from_day.value,
+            review_logs.c.study_day <= to_day.value,
         ]
         if source_kinds is not None:
             conditions.append(
@@ -396,6 +400,11 @@ class SqlSessionItemRepository:
             select(
                 review_session_items.c.source_kind,
                 func.count(),
+            )
+            .join(
+                review_logs,
+                (review_logs.c.user_id == review_session_items.c.user_id)
+                & (review_logs.c.log_id == review_session_items.c.log_id),
             )
             .where(*conditions)
             .group_by(review_session_items.c.source_kind)

@@ -54,7 +54,7 @@ MENU_TOPICS: dict[str, str] = {
     "panels/browse/BrowseRowMenu.tsx": "browse",
     "panels/browse/BrowseMenuBar.tsx": "browse",
     "panels/browse/BrowseColumnMenu.tsx": "browse",
-    "panels/review/CardActionsMenu.tsx": "review",
+    "shell/CardActionsMenu.tsx": "review",
     "panels/review/ReviewHistoryControls.tsx": "review",
     "panels/review/ReviewPanel.tsx": "review",
     "shell/ContextualSidebar.tsx": "decks",
@@ -69,7 +69,6 @@ MENU_TOPICS: dict[str, str] = {
     "panels/graphicsStatistics/GraphicsStatisticsPanel.tsx": "graphics-statistics",
     "noteEditor/ImageOcclusionEditor.tsx": "note-editor",
     "noteEditor/NoteEditor.tsx": "note-editor",
-    "noteEditor/CardActionsMenu.tsx": "note-editor",
     "shell/FlagButton.tsx": "review",
 }
 
@@ -92,7 +91,6 @@ MENU_COVERED_BY: dict[str, str] = {
     "panels/quickSearch/QuickSearchPanel.tsx": "shell/SearchFields.tsx",
     "noteTypes/FieldsEditor.tsx": "panels/noteTypes/NoteTypesPanel.tsx",
     "noteTypes/TemplatesEditor.tsx": "panels/noteTypes/NoteTypesPanel.tsx",
-    "noteEditor/CardActionsMenu.tsx": "noteEditor/NoteEditor.tsx",
     "panels/review/ReviewHistoryControls.tsx": "panels/review/ReviewPanel.tsx",
     "shell/FlagButton.tsx": "panels/review/ReviewPanel.tsx",
 }

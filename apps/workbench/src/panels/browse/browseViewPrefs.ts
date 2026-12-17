@@ -3,14 +3,12 @@
  * the search or editor geometry: whether the filter sidebar is visible.
  */
 
+import { profileStorage } from "../../shell/profileStorage";
+
 const FILTERS_KEY = "fsrs-cards.browse.filters-visible.v1";
 
 function storageOrNull(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
+  return profileStorage();
 }
 
 export function normalizeFiltersVisible(value: unknown): boolean {

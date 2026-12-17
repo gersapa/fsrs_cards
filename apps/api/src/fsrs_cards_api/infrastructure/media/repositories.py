@@ -145,6 +145,15 @@ class SqlMediaRepository:
         ).first()
         return None if row is None else _metadata(row._mapping)
 
+    def media_id_taken(self, media_id: UUID) -> bool:
+        """Whether any user owns this media id (the primary key is global)."""
+        row = self._session.execute(
+            select(media_files.c.media_id)
+            .where(media_files.c.media_id == media_id)
+            .limit(1)
+        ).first()
+        return row is not None
+
     def get_storage_name(self, user_id: UserId, media_id: UUID) -> str | None:
         row = self._session.execute(
             select(media_files.c.storage_name).where(

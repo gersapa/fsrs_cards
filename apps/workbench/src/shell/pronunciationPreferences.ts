@@ -6,7 +6,7 @@
  * Review Theater preferences.
  */
 
-import { profileStorage } from "./profileStorage";
+import { onProfileScopeChange, profileStorage } from "./profileStorage";
 
 export const PRONUNCIATION_PREFERENCES_STORAGE =
   "fsrs-cards.review.pronunciation.v1";
@@ -159,3 +159,7 @@ export function subscribePronunciationPreferences(
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
+
+onProfileScopeChange(() => {
+  cached = null;
+});

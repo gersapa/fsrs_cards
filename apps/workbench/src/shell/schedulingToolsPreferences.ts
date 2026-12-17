@@ -6,7 +6,7 @@
  * turned off cannot be invoked from a menu.
  */
 
-import { profileStorage } from "./profileStorage";
+import { onProfileScopeChange, profileStorage } from "./profileStorage";
 
 export const SCHEDULING_TOOL_IDS = [
   "reschedule",
@@ -229,3 +229,7 @@ export function subscribeSchedulingTools(listener: () => void): () => void {
     listeners.delete(listener);
   };
 }
+
+onProfileScopeChange(() => {
+  current = null;
+});

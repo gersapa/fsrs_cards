@@ -4,6 +4,8 @@
  * dragged into any order. The order is a browser-profile convenience, like the
  * saved searches and column choice, and holds no card content.
  */
+import { profileStorage } from "../../shell/profileStorage";
+
 export const SIDEBAR_SECTION_IDS = [
   "flags",
   "state",
@@ -19,11 +21,7 @@ export const DEFAULT_SECTION_ORDER: SidebarSectionId[] = [...SIDEBAR_SECTION_IDS
 const ORDER_KEY = "fsrs-cards.browse.section-order.v1";
 
 function storageOrNull(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
+  return profileStorage();
 }
 
 function isSectionId(value: unknown): value is SidebarSectionId {

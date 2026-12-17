@@ -4,6 +4,8 @@
  * takes the rest. It is a profile-local convenience like column widths.
  */
 
+import { profileStorage } from "../../shell/profileStorage";
+
 export const SEARCH_SPLIT_STORAGE = "fsrs-cards.browse.search-split.v1";
 export const MIN_SEARCH_SPLIT = 0.3;
 export const MAX_SEARCH_SPLIT = 0.7;
@@ -21,11 +23,7 @@ export function normalizeSearchSplit(value: unknown): number {
 }
 
 function storageOrNull(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
+  return profileStorage();
 }
 
 export function loadSearchSplit(storage = storageOrNull()): number {

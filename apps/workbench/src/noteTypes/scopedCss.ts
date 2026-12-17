@@ -17,14 +17,20 @@ export function scopedCss(css: string, scope: string): string {
       return "";
     }
     const rules: string[] = [];
+    const scopeSelector = (selectorText: string): string =>
+      splitSelectorList(selectorText)
+        .map((selector) => `${scope} ${selector}`)
+        .join(", ");
     for (const rule of Array.from(sheet.cssRules)) {
       if (rule instanceof CSSStyleRule) {
-        rules.push(`${scope} ${rule.selectorText} { ${rule.style.cssText} }`);
+        rules.push(`${scopeSelector(rule.selectorText)} { ${rule.style.cssText} }`);
       } else if (rule instanceof CSSMediaRule) {
         const inner: string[] = [];
         for (const child of Array.from(rule.cssRules)) {
           if (child instanceof CSSStyleRule) {
-            inner.push(`${scope} ${child.selectorText} { ${child.style.cssText} }`);
+            inner.push(
+              `${scopeSelector(child.selectorText)} { ${child.style.cssText} }`,
+            );
           }
         }
         if (inner.length > 0) {
@@ -36,4 +42,35 @@ export function scopedCss(css: string, scope: string): string {
   } finally {
     style.remove();
   }
+}
+
+/** Split a selector list on top-level commas, leaving :is(a, b) intact. */
+function splitSelectorList(selectorText: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let quote: string | null = null;
+  let start = 0;
+  for (let index = 0; index < selectorText.length; index += 1) {
+    const char = selectorText[index];
+    if (quote) {
+      if (char === "\\") {
+        index += 1;
+      } else if (char === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === "(" || char === "[") {
+      depth += 1;
+    } else if (char === ")" || char === "]") {
+      depth = Math.max(0, depth - 1);
+    } else if (char === "," && depth === 0) {
+      parts.push(selectorText.slice(start, index).trim());
+      start = index + 1;
+    }
+  }
+  parts.push(selectorText.slice(start).trim());
+  return parts.filter((part) => part.length > 0);
 }

@@ -1690,6 +1690,29 @@ class SqlNoteOptionRepository:
         ).scalar_one_or_none()
         return value
 
+    def list_texts(
+        self,
+        user_id: UserId,
+        *,
+        include_deleted_notes: bool = False,
+    ) -> Sequence[tuple[UUID, str]]:
+        conditions = [
+            note_options.c.user_id == user_id,
+            note_options.c.deleted_at.is_(None),
+        ]
+        statement = select(note_options.c.note_id, note_options.c.text)
+        if not include_deleted_notes:
+            statement = statement.join(
+                notes,
+                and_(
+                    notes.c.user_id == note_options.c.user_id,
+                    notes.c.note_id == note_options.c.note_id,
+                ),
+            )
+            conditions.append(notes.c.deleted_at.is_(None))
+        rows = self._session.execute(statement.where(*conditions)).all()
+        return tuple((row[0], row[1]) for row in rows)
+
 
 class SqlTagRepository:
     def __init__(self, session: Session) -> None:

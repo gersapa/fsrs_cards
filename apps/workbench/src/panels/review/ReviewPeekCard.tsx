@@ -144,40 +144,61 @@ export function ReviewPeekCard({
             {content.note_type_name} · {content.template_name}
           </p>
         </div>
+        <div className={styles.sheet} data-testid="review-peek-card-sheet">
+        <div className={styles.sheetInner}>
         {isImageOcclusion && occlusion ? (
-          <div data-card-side={side}>
-            <OcclusionCard
-              content={occlusion}
-              revealed={side === "back"}
-              controls={false}
-              className={styles.question}
-            />
-          </div>
-        ) : isMultipleChoice ? (
-          side === "back" ? (
-            <div data-card-side="back">
-              <TemplateSegments
-                segments={answerSegments}
-                choices={choiceRows}
-                mode="result"
-                selectedKeys={[...entry.selectedOptionIds]}
-                correctAnswers={correctAnswers}
-                className={styles.templateBack}
-                zoomableImages
-              />
+          <section
+            className={styles.fieldRow}
+            data-field-role={side === "back" ? "answer" : "question"}
+          >
+            <div className={styles.fieldLabel}>
+              {side === "back" ? "Answer" : "Question"}
             </div>
-          ) : (
-            <div data-card-side="front">
-              <TemplateSegments
-                segments={frontSegments}
-                choices={choiceRows}
-                mode="select"
-                selection={multiSelect ? "multiple" : "single"}
-                selectedKeys={[...entry.selectedOptionIds]}
-                disabled
+            <div data-card-side={side}>
+              <OcclusionCard
+                content={occlusion}
+                revealed={side === "back"}
+                controls={false}
                 className={styles.question}
               />
             </div>
+          </section>
+        ) : isMultipleChoice ? (
+          side === "back" ? (
+            <section className={styles.fieldRow} data-field-role="answer">
+              <div className={styles.fieldLabel}>Answer</div>
+              <div data-card-side="back">
+                <TemplateSegments
+                  segments={answerSegments}
+                  choices={choiceRows}
+                  mode="result"
+                  selectedKeys={[...entry.selectedOptionIds]}
+                  correctAnswers={correctAnswers}
+                  className={styles.templateBack}
+                  zoomableImages
+                />
+              </div>
+              {mcFreeRecall ? null : (
+                <p className={styles.answer} data-card-side="back">
+                  {entry.presentation?.is_correct ? "Correct" : "Incorrect"}
+                </p>
+              )}
+            </section>
+          ) : (
+            <section className={styles.fieldRow} data-field-role="question">
+              <div className={styles.fieldLabel}>Question</div>
+              <div data-card-side="front">
+                <TemplateSegments
+                  segments={frontSegments}
+                  choices={choiceRows}
+                  mode="select"
+                  selection={multiSelect ? "multiple" : "single"}
+                  selectedKeys={[...entry.selectedOptionIds]}
+                  disabled
+                  className={styles.question}
+                />
+              </div>
+            </section>
           )
         ) : side === "front" ? (
           frontSegments.length > 0 ? (
@@ -190,9 +211,12 @@ export function ReviewPeekCard({
               />
             </div>
           ) : (
-            <div className={styles.question} data-card-side="front">
-              <CardMarkdown content={content.question} />
-            </div>
+            <section className={styles.fieldRow} data-field-role="question">
+              <div className={styles.fieldLabel}>Question</div>
+              <div className={styles.question} data-card-side="front">
+                <CardMarkdown content={content.question} />
+              </div>
+            </section>
           )
         ) : null}
 
@@ -206,14 +230,31 @@ export function ReviewPeekCard({
           />
         ) : null}
 
+        {side === "back" &&
+        !isImageOcclusion &&
+        !isMultipleChoice &&
+        answerSegments.length === 0 ? (
+          frontSegments.length > 0 ? (
+            <div className={styles.question} data-card-side="front">
+              <TemplateSegments
+                segments={frontSegments}
+                mode="static"
+                typedValues={entry.typedInputs}
+                fieldFrame="question"
+              />
+            </div>
+          ) : (
+            <section className={styles.fieldRow} data-field-role="question">
+              <div className={styles.fieldLabel}>Question</div>
+              <div className={styles.question} data-card-side="front">
+                <CardMarkdown content={content.question} />
+              </div>
+            </section>
+          )
+        ) : null}
+
         {side === "back" ? (
-          isImageOcclusion ? null : isMultipleChoice ? (
-            mcFreeRecall ? null : (
-              <p className={styles.answer} data-card-side="back">
-                {entry.presentation?.is_correct ? "Correct" : "Incorrect"}
-              </p>
-            )
-          ) : answerSegments.length > 0 ? (
+          isImageOcclusion || isMultipleChoice ? null : answerSegments.length > 0 ? (
             <div className={styles.answer} data-card-side="back">
               <TemplateSegments
                 segments={answerSegments}
@@ -226,9 +267,12 @@ export function ReviewPeekCard({
               />
             </div>
           ) : (
-            <div className={styles.answer} data-card-side="back">
-              <CardMarkdown content={content.answer} zoomableImages />
-            </div>
+            <section className={styles.fieldRow} data-field-role="answer">
+              <div className={styles.fieldLabel}>Answer</div>
+              <div className={styles.answer} data-card-side="back">
+                <CardMarkdown content={content.answer} zoomableImages />
+              </div>
+            </section>
           )
         ) : null}
 
@@ -238,6 +282,8 @@ export function ReviewPeekCard({
             {typedCorrect ? "Correct" : "Incorrect"}
           </p>
         ) : null}
+        </div>
+        </div>
         </div>
       </div>
       {footer}

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import shutil
 import sqlite3
@@ -20,6 +21,8 @@ from typing import TypeGuard
 
 from fsrs_cards_api.infrastructure.media.blobs import validate_storage_name
 from fsrs_cards_api.modules.maintenance.errors import BackupError
+
+logger = logging.getLogger(__name__)
 
 MANIFEST_VERSION = 1
 _HASH_RE_LEN = 64
@@ -169,7 +172,8 @@ def manifest_from_database(
             "WHERE storage_name IS NOT NULL ORDER BY created_at, media_id"
         ).fetchall()
     except sqlite3.Error as exc:
-        raise BackupError(f"could not read the media metadata: {exc}") from exc
+        logger.exception("could not read media metadata from %s", database)
+        raise BackupError("could not read the media metadata") from exc
     finally:
         if connection is not None:
             connection.close()
@@ -308,7 +312,8 @@ def merge_media_databases(target: Path, sources: list[Path]) -> None:
         )
         connection.commit()
     except sqlite3.Error as exc:
-        raise BackupError(f"could not merge the media metadata: {exc}") from exc
+        logger.exception("could not merge media metadata")
+        raise BackupError("could not merge the media metadata") from exc
     finally:
         if connection is not None:
             connection.close()

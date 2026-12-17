@@ -16,6 +16,7 @@ from fsrs_cards_api.shared.media_references import (
     MediaUsageReference,
     MediaUsageReferencePage,
     media_ids_in_fields,
+    media_ids_in_text,
     media_mentions_in_fields,
 )
 
@@ -70,19 +71,31 @@ class ContentMediaUsageService:
     def counts(self, user_id: UserId) -> Mapping[UUID, int]:
         with self._uow() as uow:
             rows = uow.notes.list_live_fields(user_id)
-        return self._count_fields(rows)
+            option_texts = uow.options.list_texts(user_id)
+        return self._count_fields(rows, option_texts)
 
     def protected_counts(self, user_id: UserId) -> Mapping[UUID, int]:
         """Usage that must block permanent deletion, including the bin."""
         with self._uow() as uow:
             rows = uow.notes.list_all_fields(user_id)
-        return self._count_fields(rows)
+            option_texts = uow.options.list_texts(
+                user_id, include_deleted_notes=True
+            )
+        return self._count_fields(rows, option_texts)
 
     @staticmethod
-    def _count_fields(rows: Sequence[object]) -> Mapping[UUID, int]:
+    def _count_fields(
+        rows: Sequence[object],
+        option_texts: Sequence[tuple[UUID, str]] = (),
+    ) -> Mapping[UUID, int]:
         counts: dict[UUID, int] = {}
         for fields in rows:
             for media_id in media_ids_in_fields(fields):
+                counts[media_id] = counts.get(media_id, 0) + 1
+        # Multiple-choice option text can carry a media reference too; the
+        # media store must not delete an image the options still render.
+        for _note_id, text in option_texts:
+            for media_id in media_ids_in_text(text):
                 counts[media_id] = counts.get(media_id, 0) + 1
         return counts
 
@@ -98,6 +111,11 @@ class ContentMediaUsageService:
     ) -> MediaUsageReferencePage:
         with self._uow() as uow:
             rows = uow.notes.list_live_reference_rows(user_id)
+            option_note_ids = {
+                note_id
+                for note_id, text in uow.options.list_texts(user_id)
+                if media_id in media_ids_in_text(text)
+            }
         references = [
             MediaUsageReference(
                 note_id=row.note_id,
@@ -112,6 +130,7 @@ class ContentMediaUsageService:
             )
             for row in rows
             if media_id in media_ids_in_fields(row.fields)
+            or row.note_id in option_note_ids
         ]
         references.sort(key=lambda reference: str(reference.note_id))
         references.sort(key=lambda reference: reference.updated_at, reverse=True)
@@ -134,10 +153,16 @@ class ContentMediaUsageService:
             return ()
         with self._uow() as uow:
             rows = uow.notes.list_live_reference_rows(user_id)
+            option_texts = uow.options.list_texts(user_id)
+            options_by_note: dict[UUID, list[str]] = {}
+            for note_id, text in option_texts:
+                if media_id in media_ids_in_text(text):
+                    options_by_note.setdefault(note_id, []).append(text)
             matched = [
                 row
                 for row in rows
                 if media_id in media_ids_in_fields(row.fields)
+                or row.note_id in options_by_note
             ]
             matched.sort(key=lambda row: str(row.note_id))
             matched.sort(key=lambda row: row.updated_at, reverse=True)
@@ -150,11 +175,25 @@ class ContentMediaUsageService:
             MediaContextNote(
                 note_id=row.note_id,
                 tags=tag_map.get(row.note_id, ()),
-                media_ids=frozenset(media_ids_in_fields(row.fields)),
-                mentions=media_mentions_in_fields(
-                    row.fields,
-                    media_id,
-                    nearby_chars=nearby_chars,
+                media_ids=frozenset(
+                    media_ids_in_fields(row.fields)
+                    | {
+                        found
+                        for text in options_by_note.get(row.note_id, ())
+                        for found in media_ids_in_text(text)
+                    }
+                ),
+                mentions=(
+                    media_mentions_in_fields(
+                        row.fields,
+                        media_id,
+                        nearby_chars=nearby_chars,
+                    )
+                    + media_mentions_in_fields(
+                        {"values": options_by_note.get(row.note_id, [])},
+                        media_id,
+                        nearby_chars=nearby_chars,
+                    )
                 ),
             )
             for row in selected

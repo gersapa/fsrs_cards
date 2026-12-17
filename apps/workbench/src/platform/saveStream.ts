@@ -184,17 +184,80 @@ export async function pickArchiveSetFiles(
  * Writes the response body in chunks to a Chromium save picker. Falls back to
  * a normal Blob download when the File System Access API is unavailable.
  */
+function abortError(): Error {
+  return typeof DOMException === "function"
+    ? new DOMException("The operation was aborted.", "AbortError")
+    : Object.assign(new Error("The operation was aborted."), {
+        name: "AbortError",
+      });
+}
+
+/** Read the whole body while honouring an abort signal. */
+async function readBlob(
+  response: Response,
+  signal: AbortSignal | undefined,
+): Promise<Blob> {
+  if (signal === undefined) {
+    return response.blob();
+  }
+  if (signal.aborted) {
+    throw abortError();
+  }
+  if (response.body === null) {
+    const blob = await response.blob();
+    if (signal.aborted) {
+      throw abortError();
+    }
+    return blob;
+  }
+  const reader = response.body.getReader();
+  const onAbort = (): void => {
+    void reader.cancel().catch(() => undefined);
+  };
+  signal.addEventListener("abort", onAbort, { once: true });
+  try {
+    const chunks: BlobPart[] = [];
+    for (;;) {
+      if (signal.aborted) {
+        throw abortError();
+      }
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (value !== undefined) {
+        chunks.push(value as BlobPart);
+      }
+    }
+    if (signal.aborted) {
+      throw abortError();
+    }
+    return new Blob(chunks, {
+      type: response.headers.get("content-type") ?? "",
+    });
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
 export async function saveResponseToFile(
   response: Response,
   suggestedName: string,
   options: SaveStreamOptions,
   onProgress?: (bytes: number) => void,
+  signal?: AbortSignal,
 ): Promise<SaveStreamResult> {
+  if (signal?.aborted) {
+    throw abortError();
+  }
   const picker = (
     globalThis as unknown as { showSaveFilePicker?: SaveFilePicker }
   ).showSaveFilePicker;
   if (typeof picker !== "function") {
-    const blob = await response.blob();
+    const blob = await readBlob(response, signal);
+    if (signal?.aborted) {
+      throw abortError();
+    }
     downloadBlob(suggestedName, blob);
     return { saved: true, fileName: suggestedName, usedPicker: false };
   }
@@ -217,19 +280,37 @@ export async function saveResponseToFile(
     throw error;
   }
 
+  if (signal?.aborted) {
+    return { saved: false, fileName: suggestedName, usedPicker: true };
+  }
   const writable = await handle.createWritable();
   let written = 0;
+  let reader: { cancel(): Promise<void> } | null = null;
+  const onAbort = (): void => {
+    void reader?.cancel().catch(() => undefined);
+  };
+  signal?.addEventListener("abort", onAbort, { once: true });
   try {
     const body = response.body;
     if (body === null) {
       const buffer = await response.arrayBuffer();
+      if (signal?.aborted) {
+        throw abortError();
+      }
       await writable.write(buffer);
       written = buffer.byteLength;
       onProgress?.(written);
     } else {
-      const reader = body.getReader();
+      const bodyReader = body.getReader();
+      reader = bodyReader;
       for (;;) {
-        const { done, value } = await reader.read();
+        if (signal?.aborted) {
+          throw abortError();
+        }
+        const { done, value } = await bodyReader.read();
+        if (signal?.aborted) {
+          throw abortError();
+        }
         if (done) {
           break;
         }
@@ -248,6 +329,8 @@ export async function saveResponseToFile(
       // The writable may already be closed or aborted.
     }
     throw error;
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
   }
   return {
     saved: true,

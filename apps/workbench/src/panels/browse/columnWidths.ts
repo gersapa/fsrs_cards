@@ -5,6 +5,8 @@
  * chosen size. The values are normalized on every read and write.
  */
 
+import { profileStorage } from "../../shell/profileStorage";
+
 import {
   BROWSE_COLUMNS,
   isFieldColumnId,
@@ -76,11 +78,7 @@ export function fillSortFieldWidth(
 }
 
 function storageOrNull(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
+  return profileStorage();
 }
 
 export function clampColumnWidth(

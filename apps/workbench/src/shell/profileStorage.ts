@@ -44,17 +44,54 @@ export const LEGACY_PROFILE_KEYS = [
   "fsrs-cards.assistant.active.v1",
   "fsrs-cards.assistant.api-key.v1",
   "fsrs-cards.assistant.bulk-job.v1",
+  "fsrs-cards.drag-confirm.v1",
+  "fsrs-cards.browse.filter-width.v1",
+  "fsrs-cards.browse.search-split.v1",
+  "fsrs-cards.browse.column-widths.v1",
+  "fsrs-cards.browse.filters-visible.v1",
+  "fsrs-cards.browse.section-order.v1",
+  "fsrs-cards.browse.editor-pane.v1",
+  "fsrs-cards.media.column-widths.v1",
+  "fsrs-cards.media.tag-pane-width.v1",
+  "fsrs-cards.media.tag-pane.v1",
+  "fsrs-cards.note-types.list-width.v1",
 ] as const;
 
 let activeUserId: string | null = null;
 let scopeEnabled = false;
+const scopeListeners = new Set<() => void>();
+
+/**
+ * Subscribe to profile scope changes. Preference modules whose values are
+ * cached per profile reset their cache here so an in-place account switch
+ * never reads or writes the previous account's values.
+ */
+export function onProfileScopeChange(listener: () => void): () => void {
+  scopeListeners.add(listener);
+  return () => {
+    scopeListeners.delete(listener);
+  };
+}
 
 export function setProfileStorageScope(
   userId: string | null,
   enabled: boolean,
 ): void {
-  activeUserId = enabled && userId ? userId : null;
-  scopeEnabled = activeUserId !== null;
+  const nextUserId = enabled && userId ? userId : null;
+  const changed =
+    nextUserId !== activeUserId || (nextUserId !== null) !== scopeEnabled;
+  activeUserId = nextUserId;
+  scopeEnabled = nextUserId !== null;
+  if (!changed) {
+    return;
+  }
+  for (const listener of scopeListeners) {
+    try {
+      listener();
+    } catch {
+      // A failing cache reset must not block the scope switch.
+    }
+  }
 }
 
 /** Remove hosted account data that was stored before per-account scoping. */

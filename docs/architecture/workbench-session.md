@@ -198,22 +198,22 @@ date: "2026-12-07"
   small mode chip, and has its own **Front / Back** toggle (Space or Enter flips it while no
   button or field owns the key). The active side is a solid accent segment beside a
   **Side** label, so the comparison surface cannot be mistaken for an ordinary unselected
-  control. The card footer carries the trail on the left; the timer stays docked at the
-  action bar's bottom right. The trail is hidden until the first card is graded.
+  control. The trail is two arrow buttons only (ADR 0268): on a card wide enough for the
+  kicker and the count chip they sit centered over the sheet on the kicker row, and on a
+  narrower card they stay in the card footer at the bottom left. The timer stays docked
+  at the action bar's bottom right. The trail is hidden until the first card is graded.
   Ratings, Show answer, card tools, the Stats pane and its header button, and session
   controls are absent or disabled, and the assistant's current-card subject is cleared, so
   no surface describes the past card as live. The trail is one app-session in-memory list
   shared by every Review pane and Quick Find: it captures a snapshot when a graded card is
   left — **Next card**, Escape from the pause, or an immediate advance — keeps the newest
   100 entries, and does not reset on scope or deck changes, ad-hoc review, session
-  start/pause/end, Cram again, pane removal, or layout reset. It clears on reload, a
-  profile switch (which reloads the workbench), and the manual **Clear history** action;
-  **Undo grade** removes the restored card. The footer counter is a button opening a jump list: newest-first rows show
-  the card label, rating, mode chip, and time, with **Current card** returning to the live
-  card and **Clear history** emptying the trail. The mode register is trail-only: a session
-  grade is `null`, the stream is `standard`, ad-hoc Standard/Forced is that mode, ad-hoc
-  Cram is `cram`, and a guest batch records its resolved mode. ArrowRight returns from the
-  newest past card to the live card; the oldest entry clamps. Escape leaves a past card
+  start/pause/end, Cram again, pane removal, or layout reset. It clears on reload and on a
+  profile switch (which reloads the workbench); **Undo grade** removes the restored card.
+  The mode register is trail-only: a session grade is `null`, the stream is `standard`,
+  ad-hoc Standard/Forced is that mode, ad-hoc Cram is `cram`, and a guest batch records
+  its resolved mode. ArrowRight returns from the newest past card to the live card; the
+  oldest entry clamps. Escape leaves a past card
   before answer → question → Overview and before leaving Focus or Theater. Peek time is
   excluded from `duration_ms` (the live clock freezes and shifts back), and question and
   answer auto-advance timers are suspended until return. Arrows are ignored in typing and

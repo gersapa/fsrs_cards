@@ -401,6 +401,10 @@ export class SemanticIndexController {
   }
 
   stop(): void {
+    // Stop an in-flight run loop after its current batch; otherwise unmounting
+    // or switching accounts would keep calling the index endpoint.
+    this.stopRequested = true;
+    this.stopReason = "user";
     if (this.tickHandle !== null) {
       this.scheduler.clearInterval(this.tickHandle);
       this.tickHandle = null;

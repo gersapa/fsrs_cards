@@ -178,7 +178,6 @@ import {
   TRAIL_MODE_LABELS,
 } from "./reviewPeekHistory";
 import {
-  clearReviewTrail,
   getReviewTrailSnapshot,
   readReviewTrail,
   subscribeReviewTrail,
@@ -832,6 +831,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const historyTrailRef = useRef<ReviewHistoryEntry[]>(historyTrail);
   const [peekIndex, setPeekIndex] = useState<number | null>(null);
   const peekIndexRef = useRef<number | null>(null);
+  // The trail entry id the peek is showing. Indexes shift when another pane
+  // pushes, caps, or removes entries, so the id is the stable identity.
+  const peekEntryIdRef = useRef<string | null>(null);
+  const peekActionBusyRef = useRef(false);
   // A shell overlay (Quick Find or Quick Add) floats over this pane; its clock
   // and shortcuts wait until it closes. The snapshot is separate from peek's
   // so both can nest.
@@ -956,6 +959,20 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     return subscribeReviewTrail(() => {
       const next = [...getReviewTrailSnapshot()];
       historyTrailRef.current = next;
+      const currentId = peekEntryIdRef.current;
+      if (currentId !== null) {
+        const found = next.findIndex((entry) => entry.id === currentId);
+        if (found === -1) {
+          // The peeked review aged out of the trail (cap, undo, delete).
+          setHistoryTrail(next);
+          exitPeekRef.current({ restoreFocus: false });
+          return;
+        }
+        if (found !== peekIndexRef.current) {
+          peekIndexRef.current = found;
+          setPeekIndex(found);
+        }
+      }
       setHistoryTrail(next);
     });
   }, []);
@@ -963,6 +980,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   function commitPeekIndex(next: number | null) {
     peekIndexRef.current = next;
+    peekEntryIdRef.current =
+      next === null ? null : historyTrailRef.current[next]?.id ?? null;
     setPeekIndex(next);
   }
 
@@ -1068,6 +1087,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }
 
   function stepPeek(direction: HistoryDirection) {
+    // A peek mutation is in flight; switching entries now would let its result
+    // land on the wrong card. Pending property loads are cancelled by the
+    // load effect when the peeked entry changes.
+    if (peekActionBusyRef.current) {
+      return;
+    }
     const current = peekIndexRef.current;
     const next = stepHistoryIndex(
       current,
@@ -5697,9 +5722,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }
 
   async function runPeekAction(action: () => Promise<void>) {
-    if (peekActionBusy) {
+    if (peekActionBusyRef.current) {
       return;
     }
+    peekActionBusyRef.current = true;
     setPeekActionBusy(true);
     setError(null);
     try {
@@ -5709,12 +5735,19 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         caught instanceof Error ? caught.message : "Could not update the past card.",
       );
     } finally {
+      peekActionBusyRef.current = false;
       setPeekActionBusy(false);
     }
   }
 
+  /** Whether the peek still shows the trail entry an action started from. */
+  function isCurrentPeekEntry(entryId: string | null): boolean {
+    return entryId !== null && peekEntryIdRef.current === entryId;
+  }
+
   function setPeekFlagValue(value: number) {
     const target = peekCardId;
+    const entryId = peekEntryIdRef.current;
     if (!target) {
       return;
     }
@@ -5722,6 +5755,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       const result = await client.setCardFlag(target, { flag: value });
       if (value > 0) {
         rememberLastFlag(value);
+      }
+      if (!isCurrentPeekEntry(entryId)) {
+        return;
       }
       setPeekState((current) =>
         current ? { ...current, flag: result.flag } : current,
@@ -5731,6 +5767,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   function setPeekBuried(next: boolean) {
     const target = peekCardId;
+    const entryId = peekEntryIdRef.current;
     if (!target) {
       return;
     }
@@ -5740,6 +5777,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       } else {
         await client.unburyCard(target);
       }
+      if (!isCurrentPeekEntry(entryId)) {
+        return;
+      }
       setPeekState((current) =>
         current ? { ...current, buried: next } : current,
       );
@@ -5748,6 +5788,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   function setPeekSuspended(next: boolean) {
     const target = peekCardId;
+    const entryId = peekEntryIdRef.current;
     if (!target) {
       return;
     }
@@ -5757,6 +5798,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       } else {
         await client.unsuspendCard(target);
       }
+      if (!isCurrentPeekEntry(entryId)) {
+        return;
+      }
       setPeekState((current) =>
         current ? { ...current, suspended: next } : current,
       );
@@ -5765,22 +5809,29 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   function resetPeekCard() {
     const target = peekCardId;
+    const entryId = peekEntryIdRef.current;
     if (!target) {
       return;
     }
     void runPeekAction(async () => {
       await client.resetCard(target);
-      setChangeNotice("Card reset to new.");
+      if (isCurrentPeekEntry(entryId)) {
+        setChangeNotice("Card reset to new.");
+      }
     });
   }
 
   function setPeekImportance(tier: "a" | "b" | "c" | null) {
     const target = peekCardId;
+    const entryId = peekEntryIdRef.current;
     if (!target) {
       return;
     }
     void runPeekAction(async () => {
       const updated = await client.setCardImportance(target, { tier });
+      if (!isCurrentPeekEntry(entryId)) {
+        return;
+      }
       setPeekState((current) =>
         current ? { ...current, importance: updated } : current,
       );
@@ -5789,11 +5840,15 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   function setPeekRetention(value: number | null) {
     const target = peekCardId;
+    const entryId = peekEntryIdRef.current;
     if (!target) {
       return;
     }
     void runPeekAction(async () => {
       const updated = await client.setCardRetention(target, { retention: value });
+      if (!isCurrentPeekEntry(entryId)) {
+        return;
+      }
       setPeekState((current) =>
         current ? { ...current, retention: updated } : current,
       );
@@ -5806,15 +5861,19 @@ export function ReviewPanel({ instance, active }: PanelProps) {
 
   function togglePeekMarked() {
     const target = peekState?.note;
+    const entryId = peekEntryIdRef.current;
     if (!target) {
       return;
     }
     const marked = target.tags.includes("marked");
     void runPeekAction(async () => {
       const result = await client.setNoteMarked(target.note_id, { marked: !marked });
+      if (!isCurrentPeekEntry(entryId)) {
+        return;
+      }
       setPeekState((current) =>
-        current
-          ? { ...current, note: { ...target, tags: result.tags } }
+        current && current.note?.note_id === target.note_id
+          ? { ...current, note: { ...current.note, tags: result.tags } }
           : current,
       );
     });
@@ -5824,14 +5883,19 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     if (!peekNoteId) {
       return;
     }
+    const target = peekNoteId;
+    const entryId = peekEntryIdRef.current;
     void runPeekAction(async () => {
-      await client.buryNote(peekNoteId);
-      setChangeNotice("Note buried.");
+      await client.buryNote(target);
+      if (isCurrentPeekEntry(entryId)) {
+        setChangeNotice("Note buried.");
+      }
     });
   }
 
   function togglePeekNoteSuspended() {
     const target = peekNoteId;
+    const entryId = peekEntryIdRef.current;
     if (!target) {
       return;
     }
@@ -5841,6 +5905,9 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         await client.suspendNote(target);
       } else {
         await client.unsuspendNote(target);
+      }
+      if (!isCurrentPeekEntry(entryId)) {
+        return;
       }
       setPeekState((current) =>
         current ? { ...current, suspended: next } : current,
@@ -5857,11 +5924,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       await client.deleteCard(target);
       const nextTrail = removeHistoryCard(historyTrailRef.current, target);
       commitTrail(nextTrail);
-      const index = peekIndexRef.current ?? 0;
-      if (nextTrail.length === 0) {
-        exitPeekRef.current({ restoreTimer: false, restoreFocus: false });
-      } else {
-        commitPeekIndex(Math.min(index, nextTrail.length - 1));
+      if (peekIndexRef.current !== null) {
+        if (nextTrail.length === 0) {
+          exitPeekRef.current({ restoreTimer: false, restoreFocus: false });
+        } else {
+          const index = peekIndexRef.current;
+          commitPeekIndex(Math.min(index, nextTrail.length - 1));
+        }
       }
       setChangeNotice("Card deleted.");
       events.emit("cards.changed", {});
@@ -5882,11 +5951,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       setChangeNotice("Note deleted.");
       events.emit("note.deleted", { noteId: target.note_id });
       events.emit("cards.changed", {});
-      if (nextTrail.length === 0) {
-        exitPeekRef.current({ restoreTimer: false, restoreFocus: false });
-      } else {
-        const index = peekIndexRef.current ?? 0;
-        commitPeekIndex(Math.min(index, nextTrail.length - 1));
+      if (peekIndexRef.current !== null) {
+        if (nextTrail.length === 0) {
+          exitPeekRef.current({ restoreTimer: false, restoreFocus: false });
+        } else {
+          const index = peekIndexRef.current;
+          commitPeekIndex(Math.min(index, nextTrail.length - 1));
+        }
       }
     });
   }
@@ -6803,23 +6874,12 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const historyFooter = (
     <div className={styles.cardColumn}>
       <ReviewHistoryFooter
-        entries={historyTrail}
         trailLength={historyTrail.length}
         peekIndex={peekIndex}
         canOlder={canStepHistory(peekIndex, historyTrail.length, "older")}
         canNewer={canStepHistory(peekIndex, historyTrail.length, "newer")}
         onOlder={() => stepPeek("older")}
         onNewer={() => stepPeek("newer")}
-        onSelectEntry={(index) => startPeek(index)}
-        onCurrent={() => exitPeek()}
-        onClear={() => {
-          // Clearing while a past card is up returns to the live card, so the
-          // clock must resume from its peek freeze. The footer moves focus to
-          // the Review surface itself: the trigger unmounts with the trail.
-          exitPeek({ restoreFocus: false });
-          clearReviewTrail();
-        }}
-        ratingLabels={RATING_LABELS}
       />
     </div>
   );
@@ -7069,7 +7129,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             }
           }}
         >
-        <div className={styles.cardColumn} data-testid="review-card-column">
+        <div className={styles.cardColumn}>
         <div className={styles.cardTop}>
           <p className={styles.kicker}>
             {flag ? (
@@ -7085,43 +7145,64 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             {cardSuspended ? " · suspended" : ""}
           </p>
         </div>
+        <div className={styles.sheet} data-testid="review-card-sheet">
+        <div className={styles.sheetInner} data-testid="review-card-column">
         {isImageOcclusion && occlusion ? (
-          <div data-card-side={revealed ? "back" : "front"}>
-            <OcclusionCard
-              content={occlusion}
-              revealed={revealed}
-              className={styles.question}
-            />
-          </div>
+          <section
+            className={styles.fieldRow}
+            data-field-role={revealed ? "answer" : "question"}
+          >
+            <div className={styles.fieldLabel}>
+              {revealed ? "Answer" : "Question"}
+            </div>
+            <div data-card-side={revealed ? "back" : "front"}>
+              <OcclusionCard
+                content={occlusion}
+                revealed={revealed}
+                className={styles.question}
+              />
+            </div>
+          </section>
         ) : isMultipleChoice ? (
           revealed ? (
-            <div data-card-side="back">
-              <TemplateSegments
-                segments={answerSegments}
-                choices={choiceRows}
-                mode="result"
-                selectedKeys={selectedOptionIds}
-                correctAnswers={correctAnswersText}
-                className={styles.templateBack}
-                zoomableImages
-                formatting={inlineCardFormatting}
-              />
-            </div>
+            <section className={styles.fieldRow} data-field-role="answer">
+              <div className={styles.fieldLabel}>Answer</div>
+              <div data-card-side="back">
+                <TemplateSegments
+                  segments={answerSegments}
+                  choices={choiceRows}
+                  mode="result"
+                  selectedKeys={selectedOptionIds}
+                  correctAnswers={correctAnswersText}
+                  className={styles.templateBack}
+                  zoomableImages
+                  formatting={inlineCardFormatting}
+                />
+              </div>
+              {mcFreeRecall ? null : (
+                <p className={styles.answer} data-card-side="back">
+                  {presentation?.is_correct ? "Correct" : "Incorrect"}
+                </p>
+              )}
+            </section>
           ) : (
-            <div data-card-side="front">
-              <TemplateSegments
-                segments={frontSegments}
-                choices={choiceRows}
-                mode="select"
-                selection={multiSelect ? "multiple" : "single"}
-                selectedKeys={selectedOptionIds}
-                onSelectionChange={setSelectedOptionIds}
-                disabled={busy}
-                pending={!mcFreeRecall && presentation === null}
-                className={styles.question}
-                formatting={inlineCardFormatting}
-              />
-            </div>
+            <section className={styles.fieldRow} data-field-role="question">
+              <div className={styles.fieldLabel}>Question</div>
+              <div data-card-side="front">
+                <TemplateSegments
+                  segments={frontSegments}
+                  choices={choiceRows}
+                  mode="select"
+                  selection={multiSelect ? "multiple" : "single"}
+                  selectedKeys={selectedOptionIds}
+                  onSelectionChange={setSelectedOptionIds}
+                  disabled={busy}
+                  pending={!mcFreeRecall && presentation === null}
+                  className={styles.question}
+                  formatting={inlineCardFormatting}
+                />
+              </div>
+            </section>
           )
         ) : !revealed ? (
           frontSegments.length > 0 ? (
@@ -7137,12 +7218,42 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               />
             </div>
           ) : (
+            <section className={styles.fieldRow} data-field-role="question">
+              <div className={styles.fieldLabel}>Question</div>
+              <div className={styles.question} data-card-side="front">
+                <CardMarkdown
+                  content={item.content.question}
+                  formatting={inlineCardFormatting}
+                />
+              </div>
+            </section>
+          )
+        ) : null}
+
+        {revealed &&
+        !isImageOcclusion &&
+        !isMultipleChoice &&
+        answerSegments.length === 0 ? (
+          frontSegments.length > 0 ? (
             <div className={styles.question} data-card-side="front">
-              <CardMarkdown
-                content={item.content.question}
+              <TemplateSegments
+                segments={frontSegments}
+                mode="static"
+                typedValues={typedInputs}
                 formatting={inlineCardFormatting}
+                fieldFrame="question"
               />
             </div>
+          ) : (
+            <section className={styles.fieldRow} data-field-role="question">
+              <div className={styles.fieldLabel}>Question</div>
+              <div className={styles.question} data-card-side="front">
+                <CardMarkdown
+                  content={item.content.question}
+                  formatting={inlineCardFormatting}
+                />
+              </div>
+            </section>
           )
         ) : null}
 
@@ -7164,13 +7275,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         ) : null}
 
         {revealed ? (
-          isImageOcclusion ? null : isMultipleChoice ? (
-            mcFreeRecall ? null : (
-              <p className={styles.answer} data-card-side="back">
-                {presentation?.is_correct ? "Correct" : "Incorrect"}
-              </p>
-            )
-          ) : answerSegments.length > 0 ? (
+          isImageOcclusion || isMultipleChoice ? null : answerSegments.length > 0 ? (
             <div className={styles.answer} data-card-side="back">
               <TemplateSegments
                 segments={answerSegments}
@@ -7185,13 +7290,16 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               />
             </div>
           ) : (
-            <div className={styles.answer} data-card-side="back">
-              <CardMarkdown
-                content={item.content.answer}
-                zoomableImages
-                formatting={inlineCardFormatting}
-              />
-            </div>
+            <section className={styles.fieldRow} data-field-role="answer">
+              <div className={styles.fieldLabel}>Answer</div>
+              <div className={styles.answer} data-card-side="back">
+                <CardMarkdown
+                  content={item.content.answer}
+                  zoomableImages
+                  formatting={inlineCardFormatting}
+                />
+              </div>
+            </section>
           )
         ) : null}
         {revealed && typedAnswer ? (
@@ -7200,6 +7308,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             {typedCorrect ? "Correct" : "Incorrect"}
           </p>
         ) : null}
+        </div>
+        </div>
         </div>
         </div>
 

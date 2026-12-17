@@ -510,6 +510,7 @@ def _combine_container(parts: Sequence[Path]) -> BinaryIO:
 def _combine_archive(parts: Sequence[Path]) -> BinaryIO:
     base_manifest: dict[str, Any] | None = None
     rows_by_section: dict[str, list[dict[str, Any]]] = {}
+    seen_rows: dict[str, set[str]] = {}
     media_files: dict[str, tuple[bytes, Mapping[str, Any]]] = {}
     for index, path in enumerate(parts, start=1):
         manifest, entries = _part_entries(path)
@@ -534,8 +535,15 @@ def _combine_archive(parts: Sequence[Path]) -> BinaryIO:
             if not isinstance(decoded, list):
                 raise ArchiveFormatError("a section is not a JSON array.")
             bucket = rows_by_section.setdefault(name, [])
+            seen = seen_rows.setdefault(name, set())
             for row in decoded:
-                if isinstance(row, dict) and row not in bucket:
+                if not isinstance(row, dict):
+                    continue
+                # Canonical JSON gives an O(1) identity set instead of a
+                # quadratic `row not in bucket` scan over large sections.
+                token = json.dumps(row, sort_keys=True, separators=(",", ":"))
+                if token not in seen:
+                    seen.add(token)
                     bucket.append(row)
         for item in manifest.get("media_files", []) or []:
             if not isinstance(item, Mapping):
@@ -548,7 +556,14 @@ def _combine_archive(parts: Sequence[Path]) -> BinaryIO:
                 raise ArchiveFormatError(
                     f"media {rel_path!r} is missing from a part."
                 )
-            media_files.setdefault(rel_path, (data, item))
+            existing = media_files.get(rel_path)
+            if existing is not None:
+                if existing[0] != data:
+                    raise ArchiveFormatError(
+                        f"media {rel_path!r} differs between parts."
+                    )
+                continue
+            media_files[rel_path] = (data, item)
 
     if base_manifest is None:
         raise ArchiveFormatError("the set has no parts.")

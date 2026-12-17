@@ -6,6 +6,7 @@ values and run through the same matching, merge, and report rules.
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -42,6 +43,8 @@ from fsrs_cards_api.modules.content.validation import validate_note_fields
 
 from .errors import InvalidImportRequest
 from .identity import ImportCandidateIndex
+
+logger = logging.getLogger(__name__)
 
 # Rows applied per transaction. Each row keeps its own savepoint, so one bad
 # row rolls back alone; the chunk reuses the note-type catalogue and commits
@@ -905,9 +908,13 @@ def _apply_item(
             "invalid_note", str(exc), row=row, note_type=note_type_name,
             deck=deck_label,
         )
-    except Exception as exc:  # noqa: BLE001 - row-level report
+    except Exception:  # noqa: BLE001 - row-level report
+        logger.exception("import row failed for note type %s", note_type_name)
         report.error(
-            "import_error", str(exc), row=row, note_type=note_type_name,
+            "import_error",
+            "the row could not be imported",
+            row=row,
+            note_type=note_type_name,
             deck=deck_label,
         )
     finally:
@@ -1120,11 +1127,13 @@ def _update_note(
         and choice_spec(note_type) is None
         and note_type.supports_options
     ):
-        current = run.content_service.get_note(
+        # Read through the active import UoW; get_note opens its own
+        # transaction and would deadlock against the held write lock.
+        current_options = uow.options.list_for_note(
             run.user_id, candidate.note_id
         )
         legacy_options_changed = [
-            (option.text, option.is_correct) for option in current.options
+            (option.text, option.is_correct) for option in current_options
         ] != [(option.text, option.is_correct) for option in item.options]
 
     if (

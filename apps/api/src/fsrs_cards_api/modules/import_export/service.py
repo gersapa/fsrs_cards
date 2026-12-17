@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import io
-import json
-import zipfile
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, BinaryIO, Literal
@@ -53,6 +50,8 @@ from fsrs_cards_api.modules.media.service import MediaService
 from fsrs_cards_api.shared.generation import bump_retrieval_generation
 from fsrs_cards_api.shared.media_references import media_ids_in_text
 
+from . import archive as fmt
+from . import zip_guard
 from .archive import ARCHIVE_FORMAT
 from .archive_export import ArchiveExportBundle, export_archive
 from .archive_import import (
@@ -710,6 +709,9 @@ class TransferService:
         "fszd": {".fszd"},
         "fszc": {".fszc"},
     }
+    # Inline CSV/JSON inspection parses the whole upload, so bound the read;
+    # archives are read from the upload file through the ZIP guard.
+    _MAX_INSPECT_TEXT_BYTES = 256 * 1024 * 1024
 
     def inspect_file(
         self,
@@ -726,12 +728,18 @@ class TransferService:
         The extension only produces a warning: the ZIP manifest or the text
         shape decides the format.
         """
-        data = fileobj.read()
-        if not data:
+        prefix = fileobj.read(2)
+        if not prefix:
             raise ImportValidationError("the file is empty")
         extension = Path(filename or "").suffix.lower()
-        if data[:2] == b"PK":
-            return self._inspect_zip(user_id, data, extension)
+        if prefix == b"PK":
+            fileobj.seek(0)
+            return self._inspect_zip(user_id, fileobj, extension)
+        data = prefix + fileobj.read(self._MAX_INSPECT_TEXT_BYTES + 1)
+        if len(data) > self._MAX_INSPECT_TEXT_BYTES:
+            raise ImportValidationError(
+                "the file is too large to inspect; import it directly instead"
+            )
         try:
             text = data.decode("utf-8-sig")
         except UnicodeDecodeError as exc:
@@ -760,57 +768,70 @@ class TransferService:
         return out
 
     def _inspect_zip(
-        self, user_id: UserId, data: bytes, extension: str
+        self, user_id: UserId, fileobj: BinaryIO, extension: str
     ) -> FileInspectOut:
+        def fail(message: str) -> Exception:
+            return ImportValidationError(message)
+
+        archive, _size = zip_guard.open_zip(
+            fileobj,
+            size_limit=fmt.MAX_ARCHIVE_BYTES,
+            fail=fail,
+        )
         try:
-            with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                names = archive.namelist()
-                manifest_name = next(
-                    (
-                        name
-                        for name in names
-                        if name.rstrip("/").endswith("manifest.json")
-                    ),
-                    None,
+            infos = zip_guard.collect_entries(
+                archive,
+                max_entries=fmt.MAX_ARCHIVE_ENTRIES,
+                max_uncompressed=fmt.MAX_ARCHIVE_UNCOMPRESSED_BYTES,
+                max_ratio=fmt.MAX_COMPRESSION_RATIO,
+                fail=fail,
+            )
+            root = zip_guard.root_prefix(infos, fail=fail)
+            info = infos.get(f"{root}manifest.json")
+            if info is None:
+                raise ImportValidationError(
+                    "The archive has no manifest.json."
                 )
-                if manifest_name is None:
-                    raise ImportValidationError(
-                        "The archive has no manifest.json."
-                    )
-                payload = json.loads(archive.read(manifest_name))
-        except (zipfile.BadZipFile, json.JSONDecodeError) as exc:
-            raise ImportValidationError(
-                f"The archive could not be read: {exc}"
-            ) from exc
+            try:
+                payload = zip_guard.read_json(
+                    archive, info, fmt.MAX_MANIFEST_BYTES
+                )
+            except ValueError as exc:
+                raise ImportValidationError(
+                    f"The archive could not be read: {exc}"
+                ) from exc
+        finally:
+            archive.close()
         if not isinstance(payload, dict):
             raise ImportValidationError(
                 "The archive manifest must be a JSON object."
             )
-        fmt = payload.get("format")
-        if fmt == FSZC_FORMAT:
-            container_out = self.inspect_fszc(user_id, io.BytesIO(data))
+        fileobj.seek(0)
+        archive_format = payload.get("format")
+        if archive_format == FSZC_FORMAT:
+            container_out = self.inspect_fszc(user_id, fileobj)
             self._warn_extension(container_out, extension, "fszc")
             return container_out
-        if fmt == ARCHIVE_FORMAT:
+        if archive_format == ARCHIVE_FORMAT:
             kind = payload.get("kind", "collection")
             if kind == "collection":
                 collection_out = archive_inspect_out(
                     self.inspect_fsz(
                         user_id,
-                        io.BytesIO(data),
+                        fileobj,
                         expected_kind="collection",
                     )
                 )
                 self._warn_extension(collection_out, extension, "fsz")
                 return collection_out
             deck_out = archive_inspect_out(
-                self.inspect_fszd(user_id, io.BytesIO(data)),
+                self.inspect_fszd(user_id, fileobj),
                 format="fszd",
             )
             self._warn_extension(deck_out, extension, "fszd")
             return deck_out
         raise ImportValidationError(
-            f"unsupported archive format {fmt!r}"
+            f"unsupported archive format {archive_format!r}"
         )
 
     def _warn_extension(

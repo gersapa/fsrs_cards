@@ -131,6 +131,7 @@ export const MarkdownFieldEditor = forwardRef<
     onOpenExternalLink,
   };
   const externalSyncRef = useRef(false);
+  const pendingExternalRef = useRef<string | null>(null);
   const linkCompartmentRef = useRef(new Compartment());
   const placeholderCompartmentRef = useRef(new Compartment());
 
@@ -266,6 +267,32 @@ export const MarkdownFieldEditor = forwardRef<
 
     viewRef.current = view;
     host.appendChild(view.dom);
+    pendingExternalRef.current = null;
+    const onCompositionEnd = (): void => {
+      queueMicrotask(() => {
+        if (viewRef.current !== view) {
+          return;
+        }
+        const pending = pendingExternalRef.current;
+        if (pending === null || view.composing) {
+          return;
+        }
+        pendingExternalRef.current = null;
+        const doc = view.state.doc.toString();
+        if (doc === pending) {
+          return;
+        }
+        externalSyncRef.current = true;
+        try {
+          view.dispatch({
+            changes: { from: 0, to: doc.length, insert: pending },
+          });
+        } finally {
+          externalSyncRef.current = false;
+        }
+      });
+    };
+    view.contentDOM.addEventListener("compositionend", onCompositionEnd);
     view.contentDOM.dataset.fieldValue = valueRef.current;
     (
       view.contentDOM as HTMLElement & { __cmView?: EditorView }
@@ -285,6 +312,7 @@ export const MarkdownFieldEditor = forwardRef<
     }
 
     return () => {
+      view.contentDOM.removeEventListener("compositionend", onCompositionEnd);
       view.destroy();
       if (viewRef.current === view) {
         viewRef.current = null;
@@ -314,9 +342,17 @@ export const MarkdownFieldEditor = forwardRef<
       return;
     }
     const doc = view.state.doc.toString();
-    if (doc === value || view.composing) {
+    if (doc === value) {
+      pendingExternalRef.current = null;
       return;
     }
+    if (view.composing) {
+      // Applying during IME composition would discard the in-flight text;
+      // keep the newest external value and apply it once composition ends.
+      pendingExternalRef.current = value;
+      return;
+    }
+    pendingExternalRef.current = null;
     externalSyncRef.current = true;
     try {
       view.dispatch({

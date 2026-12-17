@@ -7,7 +7,7 @@
  * are normalized on read and write.
  */
 
-import { profileStorage } from "./profileStorage";
+import { onProfileScopeChange, profileStorage } from "./profileStorage";
 
 export const SEARCH_PREFERENCES_STORAGE = "fsrs-cards.search.v1";
 
@@ -116,3 +116,7 @@ export function subscribeSearchPrefs(listener: () => void): () => void {
     listeners.delete(listener);
   };
 }
+
+onProfileScopeChange(() => {
+  current = null;
+});

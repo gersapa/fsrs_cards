@@ -46,6 +46,7 @@ from fsrs_cards_api.modules.import_export.fszc import (
 )
 from fsrs_cards_api.modules.import_export.note_type import note_type_document
 from fsrs_cards_api.modules.import_export.progress import ProgressReporter
+from fsrs_cards_api.modules.media.errors import MediaBlobMissing, MediaNotFound
 from fsrs_cards_api.modules.media.service import MediaService
 from fsrs_cards_api.shared.media_references import MEDIA_REF_PATTERN
 
@@ -223,7 +224,12 @@ def export_fszc(
             for media_id in referenced:
                 if media_id in used_assets:
                     continue
-                media = media_service.get_content(user_id, media_id)
+                try:
+                    media = media_service.get_content(user_id, media_id)
+                except (MediaNotFound, MediaBlobMissing):
+                    # A stale or purged reference must not abort the export;
+                    # leave the media: reference unchanged in the record.
+                    continue
                 extension = _extension(media.mime_type, media.original_name)
                 asset_path = f"media/{media.sha256}{extension}"
                 used_assets[media_id] = asset_path

@@ -8,6 +8,7 @@ restarting always re-checks the library.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import secrets
 from dataclasses import dataclass
@@ -23,6 +24,8 @@ from fsrs_cards_api.infrastructure.local_profile import (
 )
 from fsrs_cards_api.modules.maintenance.errors import BackupError
 from fsrs_cards_api.shared.errors import ApiError
+
+logger = logging.getLogger(__name__)
 
 UNLOCK_POLICY = RateLimitPolicy(max_attempts=10, window_seconds=900)
 DELETE_AUTHORIZATION_SECONDS = 300
@@ -117,10 +120,11 @@ class ProfileService:
         try:
             archive_dir.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
+            logger.exception("could not create the final archive folder")
             raise ApiError(
                 500,
                 "backup_failed",
-                f"Could not create the final archive folder: {exc}",
+                "Could not create the final archive folder.",
             ) from exc
 
         now = context.clock.now_utc()
@@ -143,7 +147,12 @@ class ProfileService:
             # no-reminder export path, not export_for_user().
             entry = service.export(str(destination), overwrite=False)
         except BackupError as exc:
-            raise ApiError(500, "backup_failed", str(exc)) from exc
+            logger.exception("the final profile archive export failed")
+            raise ApiError(
+                500,
+                "backup_failed",
+                "The final profile archive could not be written.",
+            ) from exc
 
         token = secrets.token_hex(32)
         expires_at = int(now.timestamp()) + DELETE_AUTHORIZATION_SECONDS

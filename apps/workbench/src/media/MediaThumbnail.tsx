@@ -95,6 +95,10 @@ export function MediaThumbnail({
   }, [kind, visible]);
 
   useEffect(() => {
+    // A reused thumbnail slot must never show the previous media's object URL
+    // or keep a stale failure flag for the new item.
+    setFailed(false);
+    setUrl(null);
     if ((kind !== "image" && kind !== "video") || media === null) {
       return;
     }

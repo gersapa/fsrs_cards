@@ -5,6 +5,8 @@
  * state are stored here too so this module is the only raw localStorage user.
  */
 
+import { profileStorage } from "../../shell/profileStorage";
+
 export type MediaColumnKey =
   | "name"
   | "tags"
@@ -51,11 +53,7 @@ export const MEDIA_COLUMN_KEYS = Object.keys(
 ) as MediaColumnKey[];
 
 function storageOrNull(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
+  return profileStorage();
 }
 
 export function clampColumnWidth(

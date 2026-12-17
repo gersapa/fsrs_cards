@@ -7,7 +7,7 @@ import random
 import secrets
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, cast
 from uuid import UUID, uuid4
 
@@ -230,9 +230,11 @@ class SessionService:
         self._clock = clock
         self._engine = engine
         # Last built state per (user, session, include_deleted). Any committed
-        # write bumps the library generation and invalidates it.
+        # write bumps the library generation and invalidates it; a study-day
+        # rollover also invalidates it because skipped_card_ids is day-scoped.
         self._state_cache: dict[
-            tuple[UserId, UUID, bool], tuple[int, SessionState]
+            tuple[UserId, UUID, bool],
+            tuple[int, StudyCalendar | None, date | None, SessionState],
         ] = {}
 
     # -- planning ----------------------------------------------------------
@@ -1846,6 +1848,11 @@ class SessionService:
                 "weighted": len(review_candidates),
                 "ahead": len(ahead_candidates),
                 "requested_target": target,
+                # Learning cards are shown outside the target; remember which
+                # items they became so add_ahead does not count them as slots.
+                "learning_card_ids": [
+                    str(candidate.card.id) for candidate in learning_candidates
+                ],
                 "effective_target": allocation.effective_target,
                 "allocated": allocation.allocated,
                 "unallocated": allocation.unallocated,
@@ -2315,12 +2322,68 @@ class SessionService:
             session = uow.sessions.get(user_id, session_id)
             if session is None or session.status not in statuses:
                 return
+            # Re-read membership inside the write transaction so a concurrent
+            # unsuspend, restore, or reschedule drops only items whose card
+            # still fails the check.
+            current_items = {
+                item.id: item
+                for item in uow.session_items.list_for_session(
+                    user_id, session_id
+                )
+                if item.status == "planned"
+            }
+            active_now = set(
+                uow.card_definitions.card_deck_map(user_id, card_ids)
+            )
+            suspended_now = set(
+                uow.card_suspensions.suspended_ids(user_id, card_ids)
+            )
+            fresh_cards = {
+                card.id: card
+                for card in uow.session_cards.get_many(user_id, card_ids)
+            }
+            skipped_any = False
             for resolution in resolutions:
-                uow.session_items.mark_skipped(
+                item = current_items.get(resolution.item_id)
+                if item is None:
+                    continue
+                card = fresh_cards.get(item.card_id)
+                if resolution.reason == "missing":
+                    still_resolved = (
+                        card is None or item.card_id not in active_now
+                    )
+                elif resolution.reason == "suspended":
+                    still_resolved = item.card_id in suspended_now
+                elif resolution.reason == "not_due":
+                    if card is None:
+                        still_resolved = True
+                    else:
+                        deadline = (
+                            review_due_before
+                            if card.state is State.REVIEW
+                            else now
+                        )
+                        still_resolved = card.due > deadline
+                elif resolution.reason == "reviewed_elsewhere":
+                    still_resolved = (
+                        card is not None
+                        and card.last_review is not None
+                        and card.last_review > session.queue_as_of
+                    )
+                else:
+                    # Burials live outside this unit of work; the first pass is
+                    # the only check available for them.
+                    still_resolved = True
+                if not still_resolved:
+                    continue
+                if uow.session_items.mark_skipped(
                     user_id,
                     resolution.item_id,
                     updated_at=now,
-                )
+                ):
+                    skipped_any = True
+            if not skipped_any:
+                return
             counts = uow.session_items.counts(user_id, session_id)
             if counts.planned == 0:
                 self._complete_session(uow, session, now)
@@ -2337,9 +2400,16 @@ class SessionService:
         generation = library_generation()
         cached = self._state_cache.get(cache_key)
         if cached is not None and cached[0] == generation:
-            # No committed write since this state was built, so reconciliation
-            # would be a no-op.
-            return cached[1]
+            cached_calendar, cached_day = cached[1], cached[2]
+            day_unchanged = (
+                cached_calendar is None
+                or cached_day
+                == cached_calendar.study_day(self._clock.now_utc()).value
+            )
+            if day_unchanged:
+                # No committed write or day rollover since this state was
+                # built, so reconciliation would be a no-op.
+                return cached[3]
         # Deleted sessions are frozen: the recycle bin reads their counts, but
         # browsing the bin must not reconcile or otherwise mutate them.
         if not include_deleted:
@@ -2366,8 +2436,12 @@ class SessionService:
             counts = uow.session_items.counts(user_id, session_id)
             settings = uow.settings.get(user_id)
             skipped: frozenset[CardId] = frozenset()
+            calendar: StudyCalendar | None = None
+            day_value: date | None = None
             if settings is not None:
                 now = self._clock.now_utc()
+                calendar = settings.calendar
+                day_value = calendar.study_day(now).value
                 skipped = frozenset(
                     self._skipped_ids_in(
                         uow,
@@ -2377,7 +2451,7 @@ class SessionService:
                             for item in items
                             if item.status == "planned"
                         ],
-                        calendar=settings.calendar,
+                        calendar=calendar,
                         now=now,
                     )
                 )
@@ -2407,7 +2481,7 @@ class SessionService:
             skipped_card_ids=skipped,
         )
         if library_generation() == generation:
-            self._state_cache[cache_key] = (generation, state)
+            self._state_cache[cache_key] = (generation, calendar, day_value, state)
         return state
 
     def state_after_review(
@@ -2428,7 +2502,14 @@ class SessionService:
         cached = self._state_cache.get(cache_key)
         if cached is None or cached[0] != expected_generation:
             return self.get_session_state(user_id, session_id)
-        state = cached[1]
+        cached_calendar, cached_day = cached[1], cached[2]
+        if (
+            cached_calendar is not None
+            and cached_day
+            != cached_calendar.study_day(self._clock.now_utc()).value
+        ):
+            return self.get_session_state(user_id, session_id)
+        state = cached[3]
         card_key = CardId(card_id)
         with self._uow() as uow:
             item = uow.session_items.find_for_card(
@@ -2441,7 +2522,12 @@ class SessionService:
             counts = uow.session_items.counts(user_id, session_id)
             settings = uow.settings.get(user_id)
             skipped: frozenset[CardId] = frozenset()
+            calendar: StudyCalendar | None = None
+            day_value: date | None = None
             if settings is not None:
+                now = self._clock.now_utc()
+                calendar = settings.calendar
+                day_value = calendar.study_day(now).value
                 skipped = frozenset(
                     self._skipped_ids_in(
                         uow,
@@ -2451,8 +2537,8 @@ class SessionService:
                             for entry in state.items
                             if entry.item.status == "planned"
                         ],
-                        calendar=settings.calendar,
-                        now=self._clock.now_utc(),
+                        calendar=calendar,
+                        now=now,
                     )
                 )
             resolution = (
@@ -2493,7 +2579,7 @@ class SessionService:
         current = library_generation()
         if current != expected_generation + 1:
             return self.get_session_state(user_id, session_id)
-        self._state_cache[cache_key] = (current, patched)
+        self._state_cache[cache_key] = (current, calendar, day_value, patched)
         return patched
 
     def add_ahead(
@@ -2624,11 +2710,23 @@ class SessionService:
             if session.mode == "weighted":
                 if deck_scopes is None or not positive:
                     raise InvalidScope("session weights are missing")
+                coverage = (
+                    session.coverage_json
+                    if isinstance(session.coverage_json, dict)
+                    else {}
+                )
+                raw_learning_ids = coverage.get("learning_card_ids", [])
+                learning_ids = (
+                    {str(value) for value in raw_learning_ids}
+                    if isinstance(raw_learning_ids, list)
+                    else set()
+                )
                 consumed = sum(
                     1
                     for item in items
                     if item.source_kind in ("weighted", "ahead")
                     and item.status != "skipped"
+                    and str(item.card_id) not in learning_ids
                 )
                 target = session.target_count
                 if target is None:

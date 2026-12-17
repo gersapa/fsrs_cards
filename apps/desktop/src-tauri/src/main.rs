@@ -164,26 +164,61 @@ async fn save_text_file(
     .map_err(|error| format!("save dialog failed: {error}"))?
 }
 
+/// Paths the user picked through the save dialog. Chunk and end commands only
+/// accept a path recorded here, so renderer script cannot write anywhere else.
+#[derive(Default)]
+struct SaveBinaryState {
+    allowed: std::sync::Mutex<std::collections::HashSet<String>>,
+}
+
+impl SaveBinaryState {
+    fn allow(&self, path: &str) {
+        if let Ok(mut allowed) = self.allowed.lock() {
+            allowed.insert(path.to_string());
+        }
+    }
+
+    fn is_allowed(&self, path: &str) -> bool {
+        self.allowed
+            .lock()
+            .map(|allowed| allowed.contains(path))
+            .unwrap_or(false)
+    }
+
+    fn release(&self, path: &str) {
+        if let Ok(mut allowed) = self.allowed.lock() {
+            allowed.remove(path);
+        }
+    }
+}
+
 #[tauri::command]
 async fn save_binary_begin(
     app: tauri::AppHandle,
+    state: tauri::State<'_, SaveBinaryState>,
     suggested_name: String,
     filter_name: String,
     extension: String,
 ) -> Result<Option<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        use tauri_plugin_dialog::DialogExt;
-        let path = app
-            .dialog()
-            .file()
-            .set_file_name(suggested_name)
-            .add_filter(filter_name, &[extension.as_str()])
-            .blocking_save_file()
-            .and_then(|file| file.into_path().ok());
-        Ok(path.map(|path| path.display().to_string()))
-    })
+    let path = tauri::async_runtime::spawn_blocking(
+        move || -> Result<Option<String>, String> {
+            use tauri_plugin_dialog::DialogExt;
+            let path = app
+                .dialog()
+                .file()
+                .set_file_name(suggested_name)
+                .add_filter(filter_name, &[extension.as_str()])
+                .blocking_save_file()
+                .and_then(|file| file.into_path().ok());
+            Ok(path.map(|path| path.display().to_string()))
+        },
+    )
     .await
-    .map_err(|error| format!("save dialog failed: {error}"))?
+    .map_err(|error| format!("save dialog failed: {error}"))??;
+    if let Some(path) = &path {
+        state.allow(path);
+    }
+    Ok(path)
 }
 
 fn part_path(path: &std::path::Path) -> std::path::PathBuf {
@@ -194,8 +229,24 @@ fn part_path(path: &std::path::Path) -> std::path::PathBuf {
     path.with_file_name(format!("{file_name}.part"))
 }
 
+fn replace_backup_path(path: &std::path::Path) -> std::path::PathBuf {
+    let file_name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_default();
+    path.with_file_name(format!("{file_name}.replacing"))
+}
+
 #[tauri::command]
-async fn save_binary_chunk(path: String, chunk: Vec<u8>, append: bool) -> Result<(), String> {
+async fn save_binary_chunk(
+    state: tauri::State<'_, SaveBinaryState>,
+    path: String,
+    chunk: Vec<u8>,
+    append: bool,
+) -> Result<(), String> {
+    if !state.is_allowed(&path) {
+        return Err("this file was not chosen in the save dialog".to_string());
+    }
     tauri::async_runtime::spawn_blocking(move || {
         use std::io::Write;
         let part = part_path(std::path::Path::new(&path));
@@ -223,26 +274,44 @@ async fn save_binary_chunk(path: String, chunk: Vec<u8>, append: bool) -> Result
 }
 
 #[tauri::command]
-async fn save_binary_end(path: String, commit: bool) -> Result<Option<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+async fn save_binary_end(
+    state: tauri::State<'_, SaveBinaryState>,
+    path: String,
+    commit: bool,
+) -> Result<Option<String>, String> {
+    if !state.is_allowed(&path) {
+        return Err("this file was not chosen in the save dialog".to_string());
+    }
+    let release_path = path.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
         let path = std::path::PathBuf::from(path);
         let part = part_path(&path);
         if !commit {
             let _ = std::fs::remove_file(&part);
             return Ok(None);
         }
-        // Windows rename does not replace an existing target. The save dialog
-        // already confirmed the overwrite, so remove the old file first.
+        // Windows rename does not replace an existing target. Move the old file
+        // aside first and restore it if the final rename fails, so a failed
+        // save never destroys the previous file.
         if path.exists() {
-            std::fs::remove_file(&path)
+            let backup = replace_backup_path(&path);
+            let _ = std::fs::remove_file(&backup);
+            std::fs::rename(&path, &backup)
                 .map_err(|error| format!("could not replace the existing file: {error}"))?;
+            if let Err(error) = std::fs::rename(&part, &path) {
+                let _ = std::fs::rename(&backup, &path);
+                return Err(format!("could not finish the save: {error}"));
+            }
+            let _ = std::fs::remove_file(&backup);
+        } else {
+            std::fs::rename(&part, &path)
+                .map_err(|error| format!("could not finish the save: {error}"))?;
         }
-        std::fs::rename(&part, &path)
-            .map_err(|error| format!("could not finish the save: {error}"))?;
         Ok(Some(path.display().to_string()))
     })
-    .await
-    .map_err(|error| format!("save task failed: {error}"))?
+    .await;
+    state.release(&release_path);
+    result.map_err(|error| format!("save task failed: {error}"))?
 }
 
 #[tauri::command]
@@ -339,6 +408,7 @@ fn main() {
             let _ = (webview, payload);
         })
         .manage(backend::BackendState::new())
+        .manage(SaveBinaryState::default())
         .invoke_handler(tauri::generate_handler![
             backend_info,
             backend_restart,

@@ -348,7 +348,10 @@ test("the command palette drives the modes and typing does not", async ({
 
 test("E opens the editor from Focus", async ({ page, request }) => {
   const { review } = await openReview(page, request);
-  // Enter Focus from the header button, the mouse path a user takes.
+  // Enter Focus from the header button; the controls chip expands the header.
+  await review
+    .getByRole("button", { name: /review controls/ })
+    .hover();
   await review.getByTestId("review-focus-mode").click();
   await expect(review).toHaveAttribute("data-review-presentation", "focus");
 

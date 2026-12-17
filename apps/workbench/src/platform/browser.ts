@@ -161,12 +161,19 @@ export const browserPlatform: PlatformAdapter = {
     downloadText(suggestedName, text, options.mime);
     return { saved: true, fileName: suggestedName };
   },
-  async saveBinaryResponse(response, suggestedName, options, onProgress) {
+  async saveBinaryResponse(
+    response,
+    suggestedName,
+    options,
+    onProgress,
+    signal,
+  ) {
     return saveResponseToFile(
       response,
       suggestedName,
       options,
       onProgress,
+      signal,
     );
   },
   async resolveArchiveSet(parent, expectedNames) {

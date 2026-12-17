@@ -6,6 +6,8 @@
  * panel reads them at drop time, so a Settings change applies immediately.
  */
 
+import { profileStorage } from "./profileStorage";
+
 export interface DragConfirmSettings {
   /** Ask before moving cards to another deck. */
   deck: boolean;
@@ -32,11 +34,7 @@ export const MAX_DRAG_CONFIRM_CARDS = 2000;
 const STORAGE_KEY = "fsrs-cards.drag-confirm.v1";
 
 function storageOrNull(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
+  return profileStorage();
 }
 
 function clampMinCards(value: unknown): number {

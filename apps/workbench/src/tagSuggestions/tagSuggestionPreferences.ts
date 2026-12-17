@@ -6,7 +6,7 @@
  * Saved values are normalized on read and write.
  */
 
-import { profileStorage } from "../shell/profileStorage";
+import { onProfileScopeChange, profileStorage } from "../shell/profileStorage";
 
 export const TAG_SUGGESTION_PREFERENCES_STORAGE =
   "fsrs-cards.tag-suggestions.v1";
@@ -155,3 +155,7 @@ export function subscribeTagSuggestionPrefs(listener: () => void): () => void {
     listeners.delete(listener);
   };
 }
+
+onProfileScopeChange(() => {
+  current = null;
+});

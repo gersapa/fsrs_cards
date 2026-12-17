@@ -255,114 +255,6 @@
   white-space: nowrap;
 }
 
-/* The counter is a button that opens the jump list; it keeps the old label
-   look so an empty footer never reads like a dead control. */
-.historyCounter {
-  max-width: 42vw;
-  padding: 3px 8px;
-  margin: 0 4px;
-  overflow: hidden;
-  font: inherit;
-  font-size: 12px;
-  color: var(--text-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  font-variant-numeric: tabular-nums;
-}
-
-.historyCounter:hover {
-  color: var(--text-primary);
-  background: var(--surface-3);
-  border-color: var(--border-strong);
-}
-
-.historyCounter:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-/* Portaled jump list: newest first, with a live "Current card" and Clear. */
-.trailMenu {
-  position: fixed;
-  z-index: var(--z-popover);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: min(340px, calc(100vw - 16px));
-  min-width: 0;
-  padding: 4px;
-  color: var(--text-primary);
-  background: var(--surface-1);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-overlay);
-}
-
-.trailRow {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  min-width: 0;
-  padding: 7px 8px;
-  font: inherit;
-  font-size: 12px;
-  color: var(--text-primary);
-  text-align: left;
-  cursor: pointer;
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-sm);
-}
-
-.trailRow:hover:not(:disabled) {
-  background: var(--surface-2);
-}
-
-.trailRow:focus-visible {
-  background: var(--surface-2);
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.trailRow:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-
-.trailRowLabel {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.trailMeta {
-  display: inline-flex;
-  flex: 0 0 auto;
-  gap: 6px;
-  align-items: center;
-  font-size: 11px;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.trailRating {
-  color: var(--text-secondary);
-  font-weight: 600;
-}
-
-.trailTime {
-  font-variant-numeric: tabular-nums;
-}
-
-.trailModeChip,
 .peekModeChip {
   padding: 1px 6px;
   font-size: 9px;
@@ -374,24 +266,6 @@
   background: var(--accent-soft);
   border: 1px solid var(--accent);
   border-radius: 999px;
-}
-
-.trailModeChipEmpty {
-  width: 0;
-}
-
-.trailRowCurrent {
-  color: var(--accent-text);
-}
-
-.trailRowClear {
-  color: var(--text-secondary);
-}
-
-.trailSeparator {
-  height: 1px;
-  margin: 3px 4px;
-  background: var(--border);
 }
 
 .readonlyChip {
@@ -586,12 +460,10 @@
   overflow: auto;
 }
 
-/* One centered reading column inside the card body (auto margins center
-   against the scrollport, so a vertical scrollbar is excluded automatically). */
+/* Full-width card content column; the reading measure lives on .sheetInner. */
 .cardColumn {
   width: 100%;
-  max-width: var(--review-measure);
-  margin-inline: auto;
+  min-width: 0;
   font-size: calc(1em * var(--card-font-scale, 1));
 }
 
@@ -674,6 +546,104 @@
   font-size: inherit;
   line-height: 1.6;
   color: var(--text-primary);
+}
+
+/* One unified sheet inside the reading column: a white page on the desk
+   (surface-2) that fills the available width up to --review-measure (80ch).
+   Every field is a row with a small uppercase label, and a hairline divides
+   consecutive rows. The plate takes surface-0, so the same pairing works in
+   every theme. */
+.sheet {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%), 0 8px 20px rgb(0 0 0 / 8%);
+}
+
+/* The reading column inside the sheet keeps the 80ch measure and centers in
+   whatever width the sheet takes. */
+.sheetInner {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--review-measure);
+  min-width: 0;
+  margin-inline: auto;
+}
+
+.fieldRow {
+  min-width: 0;
+  padding: 18px 28px 20px;
+}
+
+.fieldRow + .fieldRow {
+  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+}
+
+.fieldLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 5px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+/* Template segments carry their own field sections; inside the sheet they
+   become the same rows with neutral labels, no answer rail, and dividers. */
+.sheet :global(.fsrs-field) {
+  padding: 18px 28px 20px;
+}
+
+.sheet :global(.fsrs-field--answer) {
+  margin-top: 0;
+  padding: 17px 28px 21px;
+  border-left: 0;
+}
+
+.sheet :global(.fsrs-field) + :global(.fsrs-field--answer) {
+  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+}
+
+.sheet :global(.fsrs-field--question) :global(.fsrs-field-label),
+.sheet :global(.fsrs-field--answer) :global(.fsrs-field-label) {
+  margin: 0 0 5px;
+  color: var(--text-muted);
+}
+
+.sheet :global(.fsrs-segments) > :global(.fsrs-note) {
+  margin: 0 28px 18px;
+}
+
+.sheet .question,
+.sheet .answer,
+.sheet .templateBack {
+  margin: 0;
+}
+
+.sheet p.answer {
+  margin: 8px 0 0;
+}
+
+.sheet .typedInput {
+  width: calc(100% - 56px);
+  margin: 0 28px 16px;
+}
+
+.sheet .typedResult {
+  margin: 0;
+  padding: 12px 28px 16px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
 }
 
 .options {
@@ -937,6 +907,7 @@
 .panel[data-review-layout="slim"] {
   gap: 0;
   padding: 0;
+  background: var(--surface-2);
 }
 
 .panel[data-review-layout="slim"] .headerOverlay {
@@ -944,20 +915,67 @@
   padding: 0 24px;
 }
 
+.panel[data-review-layout="slim"] .overlayChip {
+  background: color-mix(in srgb, var(--surface-0) 92%, transparent);
+}
+
+.panel[data-review-layout="slim"] .overlayBar {
+  background: color-mix(in srgb, var(--surface-0) 94%, transparent);
+}
+
+.panel[data-review-layout="slim"] .cardBody {
+  display: flex;
+  flex-direction: column;
+}
+
+.panel[data-review-layout="slim"] .cardBody > .cardColumn {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .panel[data-review-layout="slim"] .main {
   gap: 0;
 }
 
 .panel[data-review-layout="slim"] .card {
-  padding: 14px 24px 10px;
+  padding: 14px 24px 14px;
+  background: transparent;
   border: 0;
   border-radius: 0;
+  container-type: inline-size;
 }
 
 .panel[data-review-layout="slim"] .cardTop {
   align-items: center;
   min-height: 18px;
-  margin-bottom: 20px;
+  margin: 0 0 10px;
+}
+
+/* When the sheet is wide enough for the kicker and the count chip to keep
+   their corners, the history trail sits centered over the sheet on the
+   kicker row instead of at the bottom of the card. */
+@container (min-width: 900px) {
+  .panel[data-review-layout="slim"] .card > .cardColumn {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    z-index: 3;
+    display: flex;
+    width: max-content;
+    max-width: 60%;
+    justify-content: center;
+    transform: translateX(-50%);
+  }
+
+  .panel[data-review-layout="slim"] .card > .cardColumn > .cardFooter {
+    flex-wrap: nowrap;
+    justify-content: center;
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
 }
 
 .panel[data-review-layout="slim"] .kicker {
@@ -992,7 +1010,8 @@
   align-items: center;
   justify-content: center;
   padding: 8px 24px 10px;
-  border-top: 0;
+  background: var(--surface-0);
+  border-top: 1px solid var(--border);
 }
 
 .panel[data-review-layout="slim"] .actionBarWithSidebar {

@@ -507,7 +507,7 @@ test("a Quick Find Cram guest joins the past-card trail and returns to the live 
   await expect(review.getByText(live!)).toBeVisible();
 });
 
-test("the trail survives a deck switch and layout reset, and the jump list navigates", async ({
+test("the trail survives a deck switch and layout reset, and the arrows walk it", async ({
   page,
   request,
 }) => {
@@ -534,22 +534,22 @@ test("the trail survives a deck switch and layout reset, and the jump list navig
   await gradeLiveCard(review);
   const remainingA = shownA === a1 ? a2 : a1;
   await expect(review.getByText(remainingA, { exact: true })).toBeVisible();
-  await expect(review.getByTestId("review-history-open")).toContainText(
-    "1 earlier",
-  );
+  await expect(review.getByTestId("review-history-footer")).toBeVisible();
+  await expect(
+    review.getByRole("button", { name: "Older graded card" }),
+  ).toBeEnabled();
 
   // A new deck scope must not reset the app-session trail.
   await openDeckStream(page, deckB);
-  await expect(review.getByTestId("review-history-open")).toContainText(
-    "1 earlier",
-  );
+  await expect(review.getByTestId("review-history-footer")).toBeVisible();
+  await expect(
+    review.getByRole("button", { name: "Older graded card" }),
+  ).toBeEnabled();
   const shownB = await visibleCard(review, b1, b2);
   await gradeLiveCard(review);
   const remainingB = shownB === b1 ? b2 : b1;
   await expect(review.getByText(remainingB, { exact: true })).toBeVisible();
-  await expect(review.getByTestId("review-history-open")).toContainText(
-    "2 earlier",
-  );
+  await expect(review.getByTestId("review-history-footer")).toBeVisible();
 
   // A layout reset keeps the same in-memory trail.
   await page
@@ -559,40 +559,36 @@ test("the trail survives a deck switch and layout reset, and the jump list navig
   await expect(page.getByTestId("welcome-panel")).toHaveCount(1);
   await openDeckStream(page, deckB);
   await expect(review.getByText(remainingB, { exact: true })).toBeVisible();
-  await expect(review.getByTestId("review-history-open")).toContainText(
-    "2 earlier",
-  );
+  await expect(review.getByTestId("review-history-footer")).toBeVisible();
+  await expect(
+    review.getByRole("button", { name: "Older graded card" }),
+  ).toBeEnabled();
 
-  // The counter opens a newest-first jump list with the register chip.
-  await review.getByTestId("review-history-open").click();
-  const trail = page.getByTestId("review-trail-menu");
-  await expect(trail).toBeVisible();
-  const rows = trail.getByTestId("review-trail-row");
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText(shownB);
-  await expect(rows.nth(0)).toContainText("Standard");
-  await expect(rows.nth(1)).toContainText(shownA);
-  await expect(rows.nth(1)).toContainText("Standard");
-
-  await rows.nth(0).click();
+  // The arrows walk the trail: the newest past card first, oldest last.
   const peek = review.getByTestId("review-peek");
+  await review.getByRole("button", { name: "Older graded card" }).click();
   await expect(peek).toContainText("Past card 2 of 2");
   await expect(
     review.getByTestId("review-peek-card").getByText(shownB),
   ).toBeVisible();
 
-  // Current card is the live stream card, not the peek snapshot.
-  await review.getByTestId("review-history-open").click();
-  await expect(trail).toBeVisible();
-  await trail.getByTestId("review-trail-current").click();
+  await review.getByRole("button", { name: "Older graded card" }).click();
+  await expect(peek).toContainText("Past card 1 of 2");
+  await expect(
+    review.getByTestId("review-peek-card").getByText(shownA),
+  ).toBeVisible();
+
+  await review
+    .getByRole("button", { name: /Newer graded card/ })
+    .click();
+  await expect(peek).toContainText("Past card 2 of 2");
+
+  // One more step right returns to the live card.
+  await review
+    .getByRole("button", { name: /Newer graded card/ })
+    .click();
   await expect(peek).toHaveCount(0);
   await expect(review.getByText(remainingB, { exact: true })).toBeVisible();
-
-  // Clear history removes every entry and the counter itself.
-  await review.getByTestId("review-history-open").click();
-  await expect(trail).toBeVisible();
-  await trail.getByTestId("review-trail-clear").click();
-  await expect(review.getByTestId("review-history-open")).toHaveCount(0);
 });
 
 test("the review history dialog shows the card frame dates", async ({

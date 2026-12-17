@@ -1,14 +1,14 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0267."
+summary: "Index of every architecture decision record, numbered 0001–0268."
 status: "Active"
-date: "2026-12-16"
+date: "2026-12-17"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 266 accepted records, numbered 0001–0267; this page indexes every ADR.
-- **Date:** 2026-12-16
+- **Status:** 267 accepted records, numbered 0001–0268; this page indexes every ADR.
+- **Date:** 2026-12-17
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -284,6 +284,7 @@ authority for its decision, status, and supersession history.
 | 0265 | [Inline selection formatting over rendered card and document text](0265-inline-selection-formatting.md) |
 | 0266 | [Assistant chat renders remote Markdown images](0266-assistant-chat-remote-images.md) |
 | 0267 | [Remove the workspace dock bar](0267-remove-dock-bar.md) |
+| 0268 | [Review history arrows without the jump list](0268-remove-review-history-jump-list.md) |
 
 ## Adding a decision
 

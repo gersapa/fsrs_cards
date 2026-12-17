@@ -878,6 +878,11 @@ export function saveAssistantApiKey(
 ): void {
   try {
     profileStorage()?.setItem(apiKeyStorageKey(provider), key.trim());
+    if (provider === "anthropic") {
+      // The single-key version predates providers; a stale legacy key would
+      // come back as the fallback once this key is cleared.
+      profileStorage()?.removeItem(LEGACY_API_KEY_STORAGE);
+    }
   } catch {
     // Browser storage can be unavailable; the key then lasts for this session.
   }
@@ -886,6 +891,9 @@ export function saveAssistantApiKey(
 export function clearAssistantApiKey(provider: AssistantProvider): void {
   try {
     profileStorage()?.removeItem(apiKeyStorageKey(provider));
+    if (provider === "anthropic") {
+      profileStorage()?.removeItem(LEGACY_API_KEY_STORAGE);
+    }
   } catch {
     // Nothing to remove when storage is unavailable.
   }

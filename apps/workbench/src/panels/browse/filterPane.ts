@@ -7,6 +7,8 @@
  * a 1px border so the layout is unchanged until the user drags it.
  */
 
+import { profileStorage } from "../../shell/profileStorage";
+
 export const DEFAULT_FILTER_WIDTH = 230;
 export const MIN_FILTER_WIDTH = 150;
 export const MAX_FILTER_WIDTH = 480;
@@ -17,11 +19,7 @@ export const MIN_TABLE_WIDTH = 240;
 const STORAGE_KEY = "fsrs-cards.browse.filter-width.v1";
 
 function storageOrNull(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
+  return profileStorage();
 }
 
 /**
