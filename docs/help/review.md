@@ -120,8 +120,12 @@ borderless floating window: centered, movable by its top grip, resizable from
 the corner, with a dark scrim behind it. It starts at the configured maximum
 width (60% of the screen by default) and 80% of the height. **Settings →
 Appearance → Review theater** sets the backdrop transparency (default 30%) and
-the maximum width (default 60%). Neither mode pauses the session or resets the
-card, answer side, typed answer, timer, queue, or saved layout.
+the maximum width (default 60%). Standard, Focus, and Theater share the same
+card view: the card fills its surface, its note type and template sit at the
+top left with the count chip at the top right, the card's state and importance
+dock at the bottom left, and the timer docks at the bottom right. Past cards and
+the stats sidebar keep the same layout. Neither mode pauses the session or resets
+the card, answer side, typed answer, timer, queue, or saved layout.
 
 Press **O** for Focus and **T** for Theater; press the active key again, the same
 header button, or **Review: Exit focus/theater** in the command palette to
@@ -138,10 +142,12 @@ an open menu or dialog, or a rating key configured as O/T keeps its letter.
 
 The primary action keeps one place and one size: **Next card** after a rating,
 **Show answer** on the front, and the four ratings on the
-answer side. The rating row is centered and capped at four buttons of about
-120px each and 45px tall; **Next card** and **Show answer** match the row's
-width and height, so the action never jumps between the front and the
-back. The rating labels and intervals are centered. Three tools sit beside it:
+answer side. The rating row is centered in the slim action slot and capped at
+four buttons of about 120px each and 38px tall; **Next card** and **Show answer**
+match the row's width and height, so the action never jumps between the front
+and the back. The card's state and importance dock at the bottom left of the
+action slot, and the timer docks at the bottom right. The rating labels and
+intervals are centered. Three tools sit beside it:
 the **flag**, the **Card properties** sliders, and the **⋯** **Card actions**
 menu, in that order. **F** opens the flag palette, **P** the properties menu, **M**
 the card actions menu, and **S** toggles the stats sidebar for the card on screen;
@@ -191,7 +197,7 @@ first. The Overview remembers the scope it replaced, so **Back** returns to it.
 
 ## Comparing earlier cards
 
-The `‹` and `›` buttons in the card footer, beside the timer, or the **Left** and
+The `‹` and `›` buttons in the card footer, or the **Left** and
 **Right** arrow keys, step through cards you have already graded during this app run.
 **Left** opens the most recent answered card and moves older; **Right** moves newer
 and returns to the card you are currently reviewing. The oldest card stops there. The
@@ -432,12 +438,13 @@ returns to Review on the same card, including when the editor was in its own
 detached window. See
 [Keyboard shortcuts](keyboard-shortcuts.md) for the other keys.
 
-The flag button in the card footer opens the flag palette on a left click and
+The flag button beside the action bar opens the flag palette on a left click and
 clears the flag on a right click; **F** opens it too, and while it is open each
 further **F** advances the highlight through the colors and No flag. **Space** or
 **Enter** applies the highlighted choice, and **Escape** cancels. Alt+F works
-while a rating key owns F. The card's meta line shows
-`Importance: <label>`. **Card properties** (**P**) holds **Importance** and
+while a rating key owns F. The docked meta line shows the card state and
+importance label with its value; the color carries the importance meaning, so
+the word "Importance" is omitted. **Card properties** (**P**) holds **Importance** and
 **Retention**: Importance offers **a**, **b**, **c**, and **Use note importance**
 (which clears the card override so the card inherits its note tier, then **c**),
 and the picker shows where the current value comes from. Retention shows

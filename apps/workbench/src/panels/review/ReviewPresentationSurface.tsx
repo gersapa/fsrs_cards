@@ -27,9 +27,9 @@ export interface ReviewPresentationSurfaceProps {
   ariaLabel: string;
   deckId?: string | null;
   /**
-   * Theater-only slim chrome: the card runs edge to edge, the status meta and
-   * timer dock at the bottom corners, and the action row centers on the window.
-   * Falls back to the regular theater layout while peeking or showing stats.
+   * Slim chrome for the Review repetition surface: the card runs edge to edge,
+   * the status meta and timer dock at the bottom corners, and the action row
+   * centers on the surface. Used by every presentation mode.
    */
   slimChrome?: boolean;
   onExit: () => void;

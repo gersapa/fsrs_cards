@@ -6,7 +6,6 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
@@ -36,14 +35,13 @@ export interface ReviewHistoryFooterProps {
   onCurrent: () => void;
   onClear: () => void;
   ratingLabels: Readonly<Record<number, string>>;
-  timer: ReactNode;
 }
 
 /**
  * Footer of the review card: the back/forward trail for cards graded in this
- * app session on the left, the timer on the right. The counter opens a jump
- * list newest-first. The trail is hidden until there is something to compare,
- * so an empty footer never reads like a dead control.
+ * app session. The counter opens a jump list newest-first. The trail is hidden
+ * until there is something to compare, so an empty footer never reads like a
+ * dead control.
  */
 export function ReviewHistoryFooter({
   entries,
@@ -57,7 +55,6 @@ export function ReviewHistoryFooter({
   onCurrent,
   onClear,
   ratingLabels,
-  timer,
 }: ReviewHistoryFooterProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -74,7 +71,7 @@ export function ReviewHistoryFooter({
     }
   }, [trailLength]);
 
-  if (trailLength === 0 && timer == null) {
+  if (trailLength === 0) {
     return null;
   }
 
@@ -134,7 +131,6 @@ export function ReviewHistoryFooter({
           {peeking ? <span className={styles.readonlyChip}>past card</span> : null}
         </div>
       ) : null}
-      {timer}
       <ReviewTrailMenu
         open={menuOpen}
         entries={entries}

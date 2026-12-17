@@ -42,8 +42,11 @@ test("review action bar geometry and shortcuts in the stream", async ({
   await expect(show).toBeVisible();
   const showBox = await show.boundingBox();
   expect(showBox).not.toBeNull();
-  expect(showBox!.width).toBeCloseTo(504, 0);
-  expect(showBox!.height).toBeCloseTo(45, 0);
+  // Slim chrome caps the centered action slot at 480px and may shrink it to
+  // reserve room for the docked meta and timer in a narrower pane.
+  expect(showBox!.width).toBeGreaterThanOrEqual(240);
+  expect(showBox!.width).toBeLessThanOrEqual(480);
+  expect(showBox!.height).toBeCloseTo(38, 0);
 
   await show.click();
   const again = review.getByRole("button", { name: /Again/ });
@@ -52,12 +55,12 @@ test("review action bar geometry and shortcuts in the stream", async ({
   const easyBox = await easy.boundingBox();
   expect(againBox).not.toBeNull();
   expect(easyBox).not.toBeNull();
-  expect(againBox!.width).toBeCloseTo(120, 0);
-  expect(easyBox!.width).toBeCloseTo(120, 0);
-  expect(againBox!.height).toBeCloseTo(45, 0);
+  expect(againBox!.width).toBeCloseTo(easyBox!.width, 0);
+  expect(againBox!.height).toBeCloseTo(38, 0);
   expect(againBox!.height).toBeCloseTo(showBox!.height, 0);
   const rowWidth = easyBox!.x + easyBox!.width - againBox!.x;
   expect(showBox!.width).toBeCloseTo(rowWidth, 0);
+  expect((rowWidth - 3 * 8) / 4).toBeCloseTo(againBox!.width, 0);
 
   // The card tools still work beside the action row.
   await review.getByRole("button", { name: "Card actions" }).click();

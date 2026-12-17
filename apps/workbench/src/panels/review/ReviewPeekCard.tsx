@@ -33,9 +33,6 @@ export interface ReviewPeekCardProps {
   side: PeekSide;
   position: number;
   total: number;
-  stateLabel: string;
-  stateClassName: string | undefined;
-  importanceLabel: string;
   ratingLabel: string | null;
   articleRef: Ref<HTMLElement>;
   footer?: ReactNode;
@@ -55,9 +52,6 @@ export function ReviewPeekCard({
   side,
   position,
   total,
-  stateLabel,
-  stateClassName,
-  importanceLabel,
   ratingLabel,
   articleRef,
   footer,
@@ -148,10 +142,6 @@ export function ReviewPeekCard({
         <div className={styles.cardTop}>
           <p className={styles.kicker}>
             {content.note_type_name} · {content.template_name}
-          </p>
-          <p className={styles.cardMeta}>
-            <span className={stateClassName}>{stateLabel}</span>
-            {" · "}Importance: {importanceLabel}
           </p>
         </div>
         {isImageOcclusion && occlusion ? (

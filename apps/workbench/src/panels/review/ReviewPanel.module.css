@@ -886,7 +886,7 @@
 }
 
 /* Normal panes keep the primary slot and tools as direct flex children; the
-   wrapper only becomes a real box in Theater's slim chrome. */
+   wrapper only becomes a real box in slim chrome. */
 .actionCenter {
   display: contents;
 }
@@ -929,10 +929,11 @@
   align-items: center;
 }
 
-/* Slim chrome — Theater only. The card fills the window edge to edge, the
-   kicker and count chip share one header row, status meta and timer dock at
-   the bottom corners aligned with the button bottoms, and the action buttons
-   center on the window while the tools sit beside them. */
+/* Slim chrome — every Review presentation mode and state. The card fills the
+   surface edge to edge, the kicker and count chip share one header row, status
+   meta and timer dock at the bottom corners aligned with the button bottoms,
+   and the action buttons center on the surface while the tools sit beside
+   them. */
 .panel[data-review-layout="slim"] {
   gap: 0;
   padding: 0;
@@ -959,10 +960,6 @@
   margin-bottom: 20px;
 }
 
-.panel[data-review-layout="slim"] .cardTop .cardMeta {
-  display: none;
-}
-
 .panel[data-review-layout="slim"] .kicker {
   line-height: 18px;
 }
@@ -979,6 +976,14 @@
   margin: 8px 24px 0;
 }
 
+.panel[data-review-layout="slim"] .peekBanner {
+  margin: 44px 24px 8px;
+}
+
+.panel[data-review-layout="slim"] .sidebar {
+  padding: 14px 24px 10px 16px;
+}
+
 .panel[data-review-layout="slim"] .actionBar {
   --review-action-height: 38px;
 
@@ -988,6 +993,10 @@
   justify-content: center;
   padding: 8px 24px 10px;
   border-top: 0;
+}
+
+.panel[data-review-layout="slim"] .actionBarWithSidebar {
+  margin-right: var(--review-sidebar-w);
 }
 
 .panel[data-review-layout="slim"] .actionCenter {

@@ -6711,12 +6711,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     </Fragment>
   ) : null;
 
-  // Theater's slim chrome fills the window with the card and docks the status
-  // meta and timer along the action row's bottom edge. Peeking a past card and
-  // the statistics sidebar keep the regular theater layout.
-  const theaterSlim =
-    surfacePresentation === "theater" && !peeking && !statsOpen;
-
   const footerTimer = presetOptions?.show_timer ? (
     <p className={styles.footerTimer}>
       <ReviewTimer
@@ -6730,21 +6724,33 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     </p>
   ) : null;
 
+  // Every presentation mode uses the same slim chrome: the card fills the
+  // surface and the status meta and timer dock along the action row's bottom
+  // edge, for the live card, a peeked card, and with the stats sidebar open.
+  const displayedState =
+    peeking && peekEntry ? peekEntry.card.state : cardState;
+  const displayedImportanceLabel =
+    peeking && peekEntry ? peekImportanceLabel : importanceLabel;
+  const displayedImportanceValue =
+    peeking && peekEntry ? peekState?.importance?.value : importanceValue;
   // The color carries the meaning, so the dock drops the word "Importance".
-  const dockMeta = theaterSlim ? (
-    <p className={`${styles.cardMeta} ${styles.cardMetaDock}`}>
-      <span className={STATE_CLASSES[cardState]}>
-        {STATE_LABELS[cardState] ?? `State ${cardState}`}
+  const dockMeta = (
+    <p
+      className={`${styles.cardMeta} ${styles.cardMetaDock}`}
+      data-testid="review-card-meta"
+    >
+      <span className={STATE_CLASSES[displayedState]}>
+        {STATE_LABELS[displayedState] ?? `State ${displayedState}`}
       </span>
       {" · "}
       <span className={styles.cardMetaImportance}>
-        {importanceLabel}
-        {importanceValue === undefined
+        {displayedImportanceLabel}
+        {displayedImportanceValue === undefined
           ? ""
-          : ` (${importanceValue.toFixed(1)})`}
+          : ` (${displayedImportanceValue.toFixed(1)})`}
       </span>
     </p>
-  ) : null;
+  );
 
   const actionBar = (
     <ReviewActionBar
@@ -6754,7 +6760,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       styleClassName={GRADING_STYLE_CLASS[gradingStyle]}
       gradingStyle={gradingStyle}
       dockStart={dockMeta}
-      dockEnd={theaterSlim ? footerTimer : null}
+      dockEnd={footerTimer}
     />
   );
 
@@ -6778,7 +6784,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           clearReviewTrail();
         }}
         ratingLabels={RATING_LABELS}
-        timer={theaterSlim ? null : footerTimer}
       />
     </div>
   );
@@ -6809,7 +6814,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       rootRef={reviewRootRef}
       ariaLabel={instance.title}
       deckId={note?.deck_id}
-      slimChrome={theaterSlim}
+      slimChrome
       onExit={() => setPresentationMode("normal")}
     >
       <header
@@ -6958,12 +6963,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             side={peekSide}
             position={(peekIndex ?? 0) + 1}
             total={historyTrail.length}
-            stateLabel={
-              STATE_LABELS[peekEntry.card.state] ??
-              `State ${peekEntry.card.state}`
-            }
-            stateClassName={STATE_CLASSES[peekEntry.card.state]}
-            importanceLabel={peekImportanceLabel}
             ratingLabel={RATING_LABELS[peekEntry.rating] ?? null}
             articleRef={peekArticleRef}
             footer={historyFooter}
@@ -7048,15 +7047,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             {item.content.note_type_name} · {item.content.template_name}
             {buriedUntil ? ` · buried until ${buriedUntil}` : ""}
             {cardSuspended ? " · suspended" : ""}
-          </p>
-          <p className={styles.cardMeta}>
-            <span className={STATE_CLASSES[cardState]}>
-              {STATE_LABELS[cardState] ?? `State ${cardState}`}
-            </span>
-            {" · "}Importance: {importanceLabel}
-            {importanceValue === undefined
-              ? ""
-              : ` (${importanceValue.toFixed(1)})`}
           </p>
         </div>
         {isImageOcclusion && occlusion ? (

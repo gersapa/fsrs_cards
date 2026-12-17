@@ -198,8 +198,8 @@ date: "2026-12-07"
   small mode chip, and has its own **Front / Back** toggle (Space or Enter flips it while no
   button or field owns the key). The active side is a solid accent segment beside a
   **Side** label, so the comparison surface cannot be mistaken for an ordinary unselected
-  control. The footer carries the trail on the left and the timer on the right; the trail
-  is hidden until the first card is graded.
+  control. The card footer carries the trail on the left; the timer stays docked at the
+  action bar's bottom right. The trail is hidden until the first card is graded.
   Ratings, Show answer, card tools, the Stats pane and its header button, and session
   controls are absent or disabled, and the assistant's current-card subject is cleared, so
   no surface describes the past card as live. The trail is one app-session in-memory list
@@ -352,7 +352,11 @@ date: "2026-12-07"
   active, the command palette offers enter/exit commands, and Escape backs out one step
   (answer → question → leave the mode → Overview) while overlays and the graded pause keep
   Escape first. A primary-button press outside the Theater window also exits it, like
-  `FloatingWindow`'s outside-press dismissal for image viewers. The mode is remembered per Review pane for the session: an inactive pane
+  `FloatingWindow`'s outside-press dismissal for image viewers. Every presentation mode
+  uses the same slim chrome: the card fills the surface edge to edge, the kicker and count
+  chip share one header row, and the card state/importance and timer dock along the action
+  bar's bottom edge for the live card, a peeked card, and with the stats sidebar open.
+  The mode is remembered per Review pane for the session: an inactive pane
   renders normally, and the mode reapplies when the pane is active again, including after
   the Notes editor or another child pane replaced it (ADR 0239). It traps Tab inside the
   Review surface (including the Theater window's close control) only while the pane is
@@ -360,14 +364,16 @@ date: "2026-12-07"
 - **Review action bar:** one fixed bottom slot holds the primary action in every state —
   **Next card** after a rating, **Show answer** on the front,
   and the four ratings on the answer side. The rating row is centered and capped at four
-  120px buttons at 45px tall; the single button matches the row's width and height, and
-  the flag and card-actions controls sit beside it. The slot stays put while the card
+  120px buttons at 38px tall in a 480px slot; the single button matches the row's width
+  and height, and the flag, card-properties, and card-actions controls sit beside it. The
+  card state and importance dock at the bottom left of the slot and the timer at the
+  bottom right, on the buttons' baseline. The slot stays put while the card
   content scrolls above it. The four buttons use a profile-local grading style from
   Settings → Appearance → **Grading buttons** — **Tinted fill**, **Soft wash** (default), or
   **Tinted outline**. The fixed Again/Hard/Good/Easy hues mix with the active theme
   surfaces, so the choice is independent of the color theme; labels and intervals are
   centered. The single **Next card** / **Show answer** slot follows the same style with the
-  theme accent and keeps its 504 × 45 geometry.
+  theme accent.
 - **Settings:** study time zone (a grouped select of common IANA zones; a new
   profile adopts the device zone, with UTC as the fallback) and day-start hour,
   default preset, preset retention/daily

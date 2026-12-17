@@ -323,7 +323,7 @@ test("a past card offers card properties and actions without touching the live c
     })
     .toBe("a");
   await expect(
-    review.getByTestId("review-peek-card").getByText(/Importance: Vital/),
+    review.getByTestId("review-card-meta").getByText(/Vital/),
   ).toBeVisible();
 
   // Retention writes the same card and reads back on the next open.
