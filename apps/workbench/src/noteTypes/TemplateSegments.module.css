@@ -61,10 +61,14 @@
   line-height: 1.6;
 }
 
-/* Field framing: the question stays plain; only the answer carries a rail. */
+/* Field framing: question label is tinted; only the answer carries a rail. */
 .field,
 .fieldQuestion {
   min-width: 0;
+}
+
+.field {
+  font-size: 1.1em;
 }
 
 .fieldAnswer {
@@ -89,6 +93,10 @@
 
 .fieldAnswer .fieldLabel {
   color: var(--answer-accent-text);
+}
+
+.fieldQuestion .fieldLabel {
+  color: var(--question-accent-text);
 }
 
 .choices {

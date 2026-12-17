@@ -138,6 +138,12 @@
     var(--chart-blue) 68%,
     var(--text-primary)
   );
+  --question-accent: var(--chart-teal);
+  --question-accent-text: color-mix(
+    in srgb,
+    var(--question-accent) 68%,
+    var(--text-primary)
+  );
 }
 
 [data-theme="light"] {

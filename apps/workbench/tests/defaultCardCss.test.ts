@@ -80,6 +80,19 @@ describe("defaultCardCss", () => {
     expect(CONTENT_DEFAULT_CSS).toContain("height: 1lh");
   });
 
+  it("raises field text size and colours only the question label", () => {
+    expect(CONTENT_DEFAULT_CSS).toMatch(
+      /:where\(\.fsrs-field\) \{\s*min-width: 0;\s*font-size: 1\.1em;/,
+    );
+    expect(CONTENT_DEFAULT_CSS).toContain(
+      ":where(.fsrs-field--question) :where(.fsrs-field-label)",
+    );
+    expect(CONTENT_DEFAULT_CSS).not.toContain(
+      ":where(.fsrs-field--question) :where(.fsrs-text)",
+    );
+    expect(CONTENT_DEFAULT_CSS).toContain("var(--question-accent-text)");
+  });
+
   it("sizes basic front/back text alike and added note fields at 0.9x", () => {
     const css = defaultCssFor("basic");
     expect(css).toMatch(/:where\(\.fsrs-text\) \{\s*font-size: 1em;/);

@@ -82,6 +82,7 @@ export const CONTENT_DEFAULT_CSS = `:where(.fsrs-segments) {
 
 :where(.fsrs-field) {
   min-width: 0;
+  font-size: 1.1em;
 }
 
 :where(.fsrs-field--question) {
@@ -110,6 +111,10 @@ export const CONTENT_DEFAULT_CSS = `:where(.fsrs-segments) {
 
 :where(.fsrs-field--answer) :where(.fsrs-field-label) {
   color: var(--answer-accent-text);
+}
+
+:where(.fsrs-field--question) :where(.fsrs-field-label) {
+  color: var(--question-accent-text);
 }
 
 :where(.fsrs-choices) {
