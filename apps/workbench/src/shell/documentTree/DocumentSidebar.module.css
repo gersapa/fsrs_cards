@@ -56,9 +56,7 @@
 }
 
 .menu {
-  position: absolute;
-  top: 28px;
-  right: 0;
+  position: fixed;
   z-index: 20;
   min-width: 190px;
   padding: 4px;

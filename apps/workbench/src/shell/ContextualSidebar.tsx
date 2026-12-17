@@ -55,6 +55,10 @@ export function ContextualSidebar({
   const panelType = ACTIVITY_PANEL[activity];
   const { client, events, profilesManaged } = useServices();
   const [deckMenuOpen, setDeckMenuOpen] = useState(false);
+  const [deckMenuPos, setDeckMenuPos] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
   const [organizeDecks, setOrganizeDecks] = useState(false);
   const [newDeckOpen, setNewDeckOpen] = useState(false);
   const [newDeckName, setNewDeckName] = useState("");
@@ -63,6 +67,7 @@ export function ContextualSidebar({
   const [creatingDeck, setCreatingDeck] = useState(false);
   const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
   const deckMenuRef = useRef<HTMLDivElement | null>(null);
+  const deckMenuButtonRef = useRef<HTMLButtonElement | null>(null);
   const stackRef = useRef<SidebarStackHandle>(null);
   // Wide-count columns drop as the sidebar narrows; the preferences stay as set.
   const effectiveColumns = effectiveDeckColumns(deckColumns, width);
@@ -188,17 +193,46 @@ export function ContextualSidebar({
                   hint="Deck rows, New/Learn/Due, Today, and the deck actions menu."
                 />
                 <button
+                  ref={deckMenuButtonRef}
                   type="button"
                   className={styles.menuButton}
                   aria-label="Deck options"
                   aria-haspopup="menu"
                   aria-expanded={deckMenuOpen}
-                  onClick={() => setDeckMenuOpen((open) => !open)}
+                  onClick={() => {
+                    if (deckMenuOpen) {
+                      setDeckMenuOpen(false);
+                      return;
+                    }
+                    const rect =
+                      deckMenuButtonRef.current?.getBoundingClientRect();
+                    if (rect) {
+                      // Fixed so the narrow sidebar cannot clip the menu;
+                      // anchor its left edge to the button so it opens right.
+                      const menuWidth = 190;
+                      const margin = 8;
+                      setDeckMenuPos({
+                        top: rect.bottom + 4,
+                        left: Math.max(
+                          margin,
+                          Math.min(
+                            rect.left,
+                            window.innerWidth - menuWidth - margin,
+                          ),
+                        ),
+                      });
+                    }
+                    setDeckMenuOpen(true);
+                  }}
                 >
                   ⋯
                 </button>
                 {deckMenuOpen ? (
-                  <div className={styles.menu} role="menu">
+                  <div
+                    className={styles.menu}
+                    role="menu"
+                    style={deckMenuPos ?? undefined}
+                  >
                     <button
                       type="button"
                       role="menuitem"

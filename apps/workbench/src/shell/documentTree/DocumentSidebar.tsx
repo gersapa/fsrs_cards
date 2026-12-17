@@ -108,10 +108,15 @@ export function DocumentSidebar({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [optionsPos, setOptionsPos] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
   const [organize, setOrganize] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const initializedExpand = useRef(false);
   const optionsRef = useRef<HTMLDivElement | null>(null);
+  const optionsButtonRef = useRef<HTMLButtonElement | null>(null);
   const [dialog, setDialog] = useState<FolderDialogState | null>(null);
   const [dialogName, setDialogName] = useState("");
   const [dialogError, setDialogError] = useState<string | null>(null);
@@ -598,18 +603,46 @@ export function DocumentSidebar({
           />
           <div className={styles.menuWrap} ref={optionsRef}>
             <button
+              ref={optionsButtonRef}
               type="button"
               className={styles.menuButton}
               aria-label="Documents options"
               aria-haspopup="menu"
               aria-expanded={optionsOpen}
               data-testid="documents-options-menu"
-              onClick={() => setOptionsOpen((open) => !open)}
+              onClick={() => {
+                if (optionsOpen) {
+                  setOptionsOpen(false);
+                  return;
+                }
+                const rect = optionsButtonRef.current?.getBoundingClientRect();
+                if (rect) {
+                  // Fixed so the narrow sidebar cannot clip the menu;
+                  // anchor its left edge to the button so it opens right.
+                  const menuWidth = 190;
+                  const margin = 8;
+                  setOptionsPos({
+                    top: rect.bottom + 4,
+                    left: Math.max(
+                      margin,
+                      Math.min(
+                        rect.left,
+                        window.innerWidth - menuWidth - margin,
+                      ),
+                    ),
+                  });
+                }
+                setOptionsOpen(true);
+              }}
             >
               ⋯
             </button>
             {optionsOpen ? (
-              <div className={styles.menu} role="menu">
+              <div
+                className={styles.menu}
+                role="menu"
+                style={optionsPos ?? undefined}
+              >
                 <button
                   type="button"
                   role="menuitem"
