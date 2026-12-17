@@ -408,9 +408,13 @@
   min-height: 0;
 }
 
-/* Scoping root for the card type's own CSS (ADR 0040). */
+/* Scoping root for the card type's own CSS (ADR 0040). The past-card article
+   takes programmatic focus as a keyboard-chord host, like the Review section;
+   its default focus ring would show as a hairline seam inside the theater
+   window. */
 .cardScope {
   isolation: isolate;
+  outline: none;
 }
 
 .card {
@@ -954,10 +958,19 @@
   container-type: inline-size;
 }
 
+/* A fixed row height keeps the kicker, the centered history arrows, and the
+   sheet top identical on the active card and the past-card view, even though
+   the past-card side control is taller than the live count chip. */
 .panel[data-review-layout="slim"] .cardTop {
   align-items: center;
-  min-height: 18px;
+  flex-wrap: nowrap;
+  height: 18px;
   margin: 0 0 10px;
+}
+
+.panel[data-review-layout="slim"] .peekControls {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
 }
 
 /* When the sheet is wide enough for the kicker and the count chip to keep
