@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures/test";
 import type { APIRequestContext, Page } from "./fixtures/test";
 
 import { openActivityPanel, openOverviewFromDecksMenu } from "./support/activity";
-import { setReviewPause } from "./support/review";
+import { setReviewPause, showReviewControls } from "./support/review";
 import { pressStartReview } from "./support/shortcuts";
 import {
   createCard,
@@ -478,6 +478,7 @@ test("a Quick Find Cram guest joins the past-card trail and returns to the live 
   await window.getByTestId("quick-find-review-eligible").click();
 
   await expect(window).toHaveCount(0);
+  await showReviewControls(review);
   await expect(review.getByTestId("review-guest-banner")).toContainText(
     "Cram",
   );
@@ -486,6 +487,7 @@ test("a Quick Find Cram guest joins the past-card trail and returns to the live 
   await review.getByRole("button", { name: /Good/ }).click();
   await expect.poll(() => historyLength(request, targetId)).toBe(1);
 
+  await showReviewControls(review);
   await review.getByTestId("review-guest-end").click();
   await expect(review.getByTestId("review-guest-banner")).toHaveCount(0);
   await expect(review.getByText(live!)).toBeVisible();

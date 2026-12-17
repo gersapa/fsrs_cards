@@ -6,6 +6,7 @@ import {
   openPanelFromSidebar,
   selectActivity,
 } from "./support/activity";
+import { runCommand } from "./support/commands";
 import { expectFieldValue } from "./support/fields";
 import { raiseDailyLimits } from "./support/sessions";
 import { setBrowserEditorOpen } from "./support/settings";
@@ -64,17 +65,17 @@ test("panes replace each other, split, and reset without tabs", async ({
   await expect(page.getByTestId("notes-panel")).toHaveCount(1);
   await expect(page.locator(".dv-tab:visible")).toHaveCount(0);
 
-  // The dock controls split the area and each group keeps one pane.
-  await page.getByRole("button", { name: "Split vertically" }).click();
+  // Palette pane commands split the area and each group keeps one pane.
+  await runCommand(page, "Split pane vertically");
   await expect(page.getByTestId("notes-panel")).toHaveCount(2);
-  await page.getByRole("button", { name: "Split horizontally" }).click();
+  await runCommand(page, "Split pane horizontally");
   await expect(page.getByTestId("notes-panel")).toHaveCount(3);
 
   await openActivityPanel(page, "Statistics", "Statistics");
   await expect(page.getByTestId("statistics-panel")).toHaveCount(1);
   await expect(page.getByTestId("notes-panel")).toHaveCount(2);
 
-  await page.getByRole("button", { name: "Close pane" }).click();
+  await runCommand(page, "Close pane");
   await expect(page.getByTestId("statistics-panel")).toHaveCount(0);
 
   await page.keyboard.press("Control+k");
@@ -83,7 +84,7 @@ test("panes replace each other, split, and reset without tabs", async ({
   await expect(page.getByTestId("notes-panel")).toHaveCount(0);
 
   // Reset layout is also an icon pinned to the bottom of the fixed activity bar.
-  await page.getByRole("button", { name: "Split vertically" }).click();
+  await runCommand(page, "Split pane vertically");
   await expect(page.getByTestId("welcome-panel")).toHaveCount(2);
   await page
     .getByTestId("activity-bar")
@@ -223,7 +224,7 @@ test("a pane detaches into its own window", async ({ page }) => {
   await expect(page.getByTestId("statistics-panel")).toBeVisible();
 
   const popupPromise = page.waitForEvent("popup");
-  await page.getByRole("button", { name: "Detach pane to a window" }).click();
+  await runCommand(page, "Detach pane to a window");
   const popup = await popupPromise;
   await expect(popup).toHaveURL(/popout\.html/);
   await expect(popup.locator("body")).toContainText("Statistics", {

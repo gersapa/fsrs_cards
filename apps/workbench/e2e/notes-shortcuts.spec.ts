@@ -6,6 +6,7 @@ import {
   openPanelFromSidebar,
   selectActivity,
 } from "./support/activity";
+import { runCommand } from "./support/commands";
 import { expectFieldValue } from "./support/fields";
 import { raiseDailyLimits } from "./support/sessions";
 import { setBrowserEditorOpen } from "./support/settings";
@@ -48,7 +49,7 @@ test("the Notes shortcut raises a detached editor", async ({ page }) => {
   await expect(page.getByTestId("notes-panel")).toBeVisible();
 
   const popupPromise = page.waitForEvent("popup");
-  await page.getByRole("button", { name: "Detach pane to a window" }).click();
+  await runCommand(page, "Detach pane to a window");
   const popup = await popupPromise;
   await expect(popup.getByTestId("notes-panel")).toBeVisible();
   await expect(page.getByTestId("notes-panel")).toHaveCount(0);
@@ -73,7 +74,7 @@ test("the detached Notes pane opens the Preview in its own window", async ({
   await page.goto("/");
   await page.getByTestId("notes-shortcut").click();
   const popupPromise = page.waitForEvent("popup");
-  await page.getByRole("button", { name: "Detach pane to a window" }).click();
+  await runCommand(page, "Detach pane to a window");
   const popup = await popupPromise;
   const notes = popup.getByTestId("notes-panel");
   await expect(notes).toBeVisible();
@@ -100,7 +101,7 @@ test("the Notes shortcut reopens an editor after its detached window closes", as
   await page.goto("/");
   await page.getByTestId("notes-shortcut").click();
   const popupPromise = page.waitForEvent("popup");
-  await page.getByRole("button", { name: "Detach pane to a window" }).click();
+  await runCommand(page, "Detach pane to a window");
   const popup = await popupPromise;
   await expect(popup.getByTestId("notes-panel")).toBeVisible();
 
@@ -115,12 +116,12 @@ test("the Overview Add targets a detached editor", async ({ page }) => {
   await expect(page.getByTestId("overview-panel")).toBeVisible();
 
   // Split so the Overview stays in the grid while Notes lives in the new pane.
-  await page.getByRole("button", { name: "Split vertically" }).click();
+  await runCommand(page, "Split pane vertically");
   await page.getByTestId("notes-shortcut").click();
   await expect(page.getByTestId("notes-panel")).toBeVisible();
 
   const popupPromise = page.waitForEvent("popup");
-  await page.getByRole("button", { name: "Detach pane to a window" }).click();
+  await runCommand(page, "Detach pane to a window");
   const popup = await popupPromise;
   await expect(page.getByTestId("notes-panel")).toHaveCount(0);
   await expect(popup.getByTestId("notes-panel")).toBeVisible();

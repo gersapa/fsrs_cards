@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
+import { runCommand } from "./support/commands";
 import type { APIRequestContext, Page } from "./fixtures/test";
 
 
@@ -635,9 +636,7 @@ test("a detached Review window keeps its review keys", async ({
   await review.focus();
 
   const popupPromise = page.waitForEvent("popup");
-  await page
-    .getByRole("button", { name: "Detach pane to a window" })
-    .click();
+  await runCommand(page, "Detach pane to a window");
   const popup = await popupPromise;
   const detached = popup.getByTestId("review-panel");
   await expect(detached.getByText(front)).toBeVisible();
@@ -667,7 +666,7 @@ test("closing a detached editor window returns to the review card", async ({
   await expect(page.getByTestId("notes-panel")).toBeVisible();
 
   const popupPromise = page.waitForEvent("popup");
-  await page.getByRole("button", { name: "Detach pane to a window" }).click();
+  await runCommand(page, "Detach pane to a window");
   const popup = await popupPromise;
   await expect(popup.getByTestId("notes-panel")).toBeVisible();
 

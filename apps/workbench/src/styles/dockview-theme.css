@@ -22,7 +22,7 @@
 
 /*
  * The central work area has no tabs: each group shows exactly one panel and
- * opening another replaces it. Splits are created from the dock controls.
+ * opening another replaces it. Splits are created from the palette's pane commands.
  * The tab container is hidden so no tab strip appears for any group.
  */
 .dockview-theme-dark .dv-tabs-and-actions-container {

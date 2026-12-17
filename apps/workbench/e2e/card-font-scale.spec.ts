@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "./fixtures/test";
 
+import { runCommand } from "./support/commands";
+
 function cardScale(page: Page) {
   return page.evaluate(() =>
     getComputedStyle(document.documentElement)
@@ -23,7 +25,7 @@ test("the Appearance card text size scales the preview and persists", async ({
     Number.parseFloat(getComputedStyle(element).fontSize),
   );
 
-  await page.getByRole("button", { name: "Split horizontally" }).click();
+  await runCommand(page, "Split pane horizontally");
   await page
     .getByTestId("contextual-sidebar")
     .getByRole("button", { name: "Settings", exact: true })

@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures/test";
 import type { APIRequestContext, Page } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
+import { runCommand } from "./support/commands";
 import { dismissReviewSummary, showReviewControls } from "./support/review";
 import {
   createCard,
@@ -89,7 +90,7 @@ test("the setting applies to an open Review pane without hiding its card", async
   await expect(review.getByTestId("review-next")).toHaveCount(0);
 
   // Keep Review mounted in one pane and change the preference in another.
-  await page.getByRole("button", { name: "Split horizontally" }).click();
+  await runCommand(page, "Split pane horizontally");
   await page
     .getByTestId("contextual-sidebar")
     .getByRole("button", { name: "Settings", exact: true })

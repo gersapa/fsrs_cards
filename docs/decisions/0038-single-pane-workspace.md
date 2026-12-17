@@ -9,7 +9,8 @@ date: "2026-11-01"
 
 - **Status:** Accepted
 - **Date:** 2026-11-01
-- **Amended by:** ADR 0071 (the activity-icon re-open clause only).
+- **Amended by:** ADR 0071 (the activity-icon re-open clause only), ADR 0267 (the
+  workspace dock bar is removed; the pane commands stay in the Commands palette).
 
 ## Context
 
@@ -39,6 +40,9 @@ Starting a session (`session.started`) focuses or opens Review, so the queue rep
 launcher.
 
 ### Split controls
+
+**Amended by ADR 0267:** the slim workspace bar and its icon buttons are removed; the
+commands below live only in the Commands palette under Workspace.
 
 A slim workspace bar at the top right of the central area carries:
 

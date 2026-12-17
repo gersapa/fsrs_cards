@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0266."
+summary: "Index of every architecture decision record, numbered 0001–0267."
 status: "Active"
 date: "2026-12-16"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 265 accepted records, numbered 0001–0266; this page indexes every ADR.
+- **Status:** 266 accepted records, numbered 0001–0267; this page indexes every ADR.
 - **Date:** 2026-12-16
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -283,6 +283,7 @@ authority for its decision, status, and supersession history.
 | 0264 | [DeepSeek thinking mode when assistant client tools are declared](0264-assistant-deepseek-thinking-with-client-tools.md) |
 | 0265 | [Inline selection formatting over rendered card and document text](0265-inline-selection-formatting.md) |
 | 0266 | [Assistant chat renders remote Markdown images](0266-assistant-chat-remote-images.md) |
+| 0267 | [Remove the workspace dock bar](0267-remove-dock-bar.md) |
 
 ## Adding a decision
 

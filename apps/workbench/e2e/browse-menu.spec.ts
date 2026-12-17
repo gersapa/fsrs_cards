@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
+import { runCommand } from "./support/commands";
 
 
 interface SeededNote {
@@ -304,7 +305,7 @@ test("a detached Browse window keeps its own menu and row menu", async ({
   await openBrowse(page, deckName);
 
   const popupPromise = page.waitForEvent("popup");
-  await page.getByRole("button", { name: "Detach pane to a window" }).click();
+  await runCommand(page, "Detach pane to a window");
   const popup = await popupPromise;
   await expect(popup).toHaveURL(/popout\.html/);
 

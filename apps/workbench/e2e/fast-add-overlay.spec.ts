@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
+import { runCommand } from "./support/commands";
 import { endAllSessions } from "./support/sessions";
 import type { APIRequestContext, Locator, Page } from "./fixtures/test";
 
@@ -274,7 +275,7 @@ test("Ctrl+Alt+N in a detached Review pane stays in that window", async ({
   await review.focus();
 
   const popupPromise = page.waitForEvent("popup");
-  await page.getByRole("button", { name: "Detach pane to a window" }).click();
+  await runCommand(page, "Detach pane to a window");
   const popup = await popupPromise;
   const detached = popup.getByTestId("review-panel");
   await expect(detached.getByText(front)).toBeVisible();

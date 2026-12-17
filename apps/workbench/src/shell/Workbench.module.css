@@ -237,25 +237,6 @@
   min-height: 0;
 }
 
-.dockBar {
-  display: flex;
-  flex: 0 0 28px;
-  gap: 8px;
-  align-items: center;
-  padding: 0 8px;
-  background: var(--surface-1);
-  border-bottom: 1px solid var(--border);
-}
-
-.dockControls {
-  display: flex;
-  gap: 2px;
-}
-
-.spacer {
-  flex: 1;
-}
-
 .dockHost {
   position: relative;
   flex: 1;

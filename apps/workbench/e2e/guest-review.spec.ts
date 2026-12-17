@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures/test";
 import type { APIRequestContext, Locator, Page } from "./fixtures/test";
 
 import { openActivityPanel, openOverviewFromDecksMenu } from "./support/activity";
-import { setReviewPause } from "./support/review";
+import { setReviewPause, showReviewControls } from "./support/review";
 import { pressStartReview } from "./support/shortcuts";
 import {
   cardHistory,
@@ -201,6 +201,7 @@ test("a guest batch returns to the exact live card with its clock frozen", async
 
     await expect(window).toHaveCount(0);
     const banner = review.getByTestId("review-guest-banner");
+    await showReviewControls(review);
     await expect(banner).toContainText("Guest review");
     await expect(banner).toContainText("Cram");
     await expect(banner).toContainText("Card 1 of 2");
@@ -211,6 +212,7 @@ test("a guest batch returns to the exact live card with its clock frozen", async
     ).toBeVisible();
 
     await gradeGuest(review);
+    await showReviewControls(review);
     await expect(banner).toContainText("Card 2 of 2");
 
     // Time spent in the guest layer must not advance the held live clock.
@@ -264,6 +266,7 @@ test("editing a guest card keeps the batch position and the guest card", async (
   await window.getByTestId("quick-find-review-eligible").click();
 
   const banner = review.getByTestId("review-guest-banner");
+  await showReviewControls(review);
   await expect(banner).toContainText("Card 1 of 2");
   const shown = (await review.getByText(first, { exact: true }).isVisible())
     ? first
@@ -284,6 +287,7 @@ test("editing a guest card keeps the batch position and the guest card", async (
   await expect(page.getByTestId("notes-panel")).toHaveCount(0);
 
   // The round trip must not drop the guest layer or move the batch cursor.
+  await showReviewControls(review);
   await expect(review.getByTestId("review-guest-banner")).toContainText(
     "Card 1 of 2",
   );
@@ -330,6 +334,7 @@ test("undoing a guest grade removes its log, trail entry, and batch position", a
   await window.getByTestId("quick-find-review-eligible").click();
 
   const banner = review.getByTestId("review-guest-banner");
+  await showReviewControls(review);
   await expect(banner).toContainText("Card 1 of 2");
   const guestFront = (await review.getByText(first, { exact: true }).isVisible())
     ? first
@@ -337,6 +342,7 @@ test("undoing a guest grade removes its log, trail entry, and batch position", a
   const guestId = idByFront.get(guestFront)!;
 
   await gradeGuest(review);
+  await showReviewControls(review);
   await expect(banner).toContainText("Card 2 of 2");
   await expect.poll(() => historyLength(request, guestId)).toBe(1);
   await expect(review.getByTestId("review-history-open")).toBeVisible();
@@ -351,6 +357,7 @@ test("undoing a guest grade removes its log, trail entry, and batch position", a
   await expect.poll(() => historyLength(request, guestId)).toBe(0);
   await expect(review.getByTestId("review-history-open")).toHaveCount(0);
   // The reverted card returns to its batch position without duplicating it.
+  await showReviewControls(review);
   await expect(banner).toContainText("Card 1 of 2");
   await expect(review.getByText(guestFront, { exact: true })).toBeVisible();
 });
@@ -397,6 +404,7 @@ test("the trail survives an ad-hoc switch and the jump list returns live", async
   const menu = page.getByRole("menu", { name: "Card actions" });
   await menu.getByRole("menuitem", { name: "Review" }).click();
   await menu.getByRole("menuitem", { name: "Standard" }).click();
+  await showReviewControls(review);
   await expect(review.getByTestId("review-adhoc-mode")).toContainText(
     "Ad-hoc review",
   );
@@ -454,6 +462,7 @@ test("a Standard daily-limit refusal offers Continue as Forced", async ({
   ).toHaveText("2 eligible");
   await window.getByTestId("quick-find-review-eligible").click();
   await expect(window).toHaveCount(0);
+  await showReviewControls(review);
   await expect(review.getByTestId("review-guest-banner")).toContainText(
     "Card 1 of 2",
   );
@@ -485,6 +494,7 @@ test("a Standard daily-limit refusal offers Continue as Forced", async ({
     await expect(limit).toContainText("Continue as Forced");
     await review.getByTestId("review-guest-limit-continue").click();
     await expect(limit).toHaveCount(0);
+    await showReviewControls(review);
     await expect(review.getByTestId("review-guest-banner")).toContainText(
       "Card 2 of 2",
     );

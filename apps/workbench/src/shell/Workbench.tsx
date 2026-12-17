@@ -979,7 +979,7 @@ export function Workbench({
   /**
    * Opens a panel in the active group and removes what was there. The central
    * area has no tabs: one panel per group, and opening another replaces it.
-   * Splitting is explicit through the dock controls.
+   * Splitting is explicit through the palette's pane commands.
    */
   const addPanel = useCallback(
     (type: PanelType, config?: PanelInstance["config"]) => {
@@ -1023,12 +1023,19 @@ export function Workbench({
       const instance = createPanelInstance(source.type, {
         config: source.config,
       });
-      api.addPanel({
+      const created = api.addPanel({
         id: instance.id,
         component: instance.type,
         title: instance.title,
         params: { instance },
         position: { referencePanel: active.id, direction },
+      });
+      created.api.setActive();
+      // A palette command closes after running; its focus trap restores focus
+      // to the element that opened the palette, so reactivate the new pane
+      // once that focus restore has run.
+      requestAnimationFrame(() => {
+        api.getPanel(instance.id)?.api.setActive();
       });
       setPanels([...panelsRef.current, instance]);
       setActivePanel(instance.id);
@@ -2861,39 +2868,6 @@ export function Workbench({
           />
         ) : null}
         <div className={styles.dock}>
-          <div className={styles.dockBar}>
-            <span className={styles.spacer} />
-            <div
-              className={styles.dockControls}
-              role="group"
-              aria-label="Pane layout"
-            >
-              <HeaderIcon
-                label="Split vertically"
-                path="M4 5h16v14H4V5Zm8 0v14"
-                disabled={activePanelId === null}
-                onClick={() => splitPanel("right")}
-              />
-              <HeaderIcon
-                label="Split horizontally"
-                path="M4 5h16v14H4V5Zm0 7h16"
-                disabled={activePanelId === null}
-                onClick={() => splitPanel("below")}
-              />
-              <HeaderIcon
-                label="Detach pane to a window"
-                path="M14 4h6v6m0-6-9 9M5 6h6v13H5z"
-                disabled={activePanelId === null}
-                onClick={detachActivePane}
-              />
-              <HeaderIcon
-                label="Close pane"
-                path="M6 6l12 12M18 6 6 18"
-                disabled={panels.length <= 1}
-                onClick={closeActivePane}
-              />
-            </div>
-          </div>
           <div className={styles.dockHost}>
             <DockviewReact
               components={dockviewComponents}

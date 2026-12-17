@@ -38,7 +38,9 @@ Panel, session, shell, and platform details live in
 
 The optional secondary sidebar sits to the right of the Dockview area. The header's
 right-side icon group contains two disabled placeholders (notifications/help) followed by
-the primary-sidebar and secondary-sidebar toggles; Commands sits on the left.
+the primary-sidebar and secondary-sidebar toggles; Commands sits on the left. The
+Dockview area sits directly under the header; splitting, detaching, and closing panes are
+Commands palette actions under Workspace (ADR 0267).
 
 Users may move panels anywhere Dockview supports; the regions are defaults only.
 

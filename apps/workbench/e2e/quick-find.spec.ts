@@ -2,7 +2,8 @@ import { expect, test } from "./fixtures/test";
 import type { APIRequestContext, Locator, Page } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
-import { setReviewPause } from "./support/review";
+import { runCommand } from "./support/commands";
+import { setReviewPause, showReviewControls } from "./support/review";
 import {
   cardHistory,
   createCard,
@@ -227,6 +228,7 @@ test("a single card auto-resolves and hands off to a guest batch", async ({
     await window.getByTestId("quick-find-review-eligible").click();
 
     await expect(window).toHaveCount(0);
+    await showReviewControls(review);
     await expect(review.getByTestId("review-guest-banner")).toContainText(
       "Guest review",
     );
@@ -317,6 +319,7 @@ test("a multi-card selection explains skips, offers Forced, and can be cancelled
     await window.getByTestId("quick-find-review-eligible").click();
 
     const review = page.getByTestId("review-panel");
+    await showReviewControls(review);
     await expect(review.getByTestId("review-guest-banner")).toContainText(
       "Forced",
     );
@@ -378,6 +381,7 @@ test("a suspended or buried card shows its reason and can be unblocked", async (
   );
   await window.getByTestId("quick-find-review-eligible").click();
 
+  await showReviewControls(review);
   await expect(review.getByTestId("review-guest-banner")).toContainText(
     "Guest review",
   );
@@ -458,7 +462,7 @@ test("Ctrl+F in a detached Review pane stays in that window", async ({
   await review.focus();
 
   const popupPromise = page.waitForEvent("popup");
-  await page.getByRole("button", { name: "Detach pane to a window" }).click();
+  await runCommand(page, "Detach pane to a window");
   const popup = await popupPromise;
   const detached = popup.getByTestId("review-panel");
   await expect(detached.getByText(front)).toBeVisible();
