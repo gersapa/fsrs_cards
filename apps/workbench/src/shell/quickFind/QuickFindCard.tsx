@@ -163,7 +163,11 @@ export function QuickFindCard({
   } else if (!revealed) {
     body =
       frontSegments.length > 0 ? (
-        <TemplateSegments segments={frontSegments} mode="static" />
+        <TemplateSegments
+          segments={frontSegments}
+          mode="static"
+          fieldFrame="question"
+        />
       ) : (
         <CardMarkdown content={content.question} />
       );
@@ -176,6 +180,7 @@ export function QuickFindCard({
           segments={answerSegments}
           mode="static"
           revealed
+          fieldFrame="answer"
         />
       ) : (
         <CardMarkdown content={content.answer} />

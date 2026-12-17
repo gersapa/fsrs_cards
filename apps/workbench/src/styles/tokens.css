@@ -132,6 +132,12 @@
   --note-ai-accent: var(--chart-purple);
   --note-user-bg: color-mix(in srgb, var(--note-user-accent) 14%, transparent);
   --note-ai-bg: color-mix(in srgb, var(--note-ai-accent) 14%, transparent);
+  --answer-accent: var(--chart-blue);
+  --answer-accent-text: color-mix(
+    in srgb,
+    var(--chart-blue) 68%,
+    var(--text-primary)
+  );
 }
 
 [data-theme="light"] {

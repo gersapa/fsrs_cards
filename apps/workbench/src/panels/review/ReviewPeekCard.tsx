@@ -186,6 +186,7 @@ export function ReviewPeekCard({
                 segments={frontSegments}
                 mode="static"
                 typedValues={entry.typedInputs}
+                fieldFrame="question"
               />
             </div>
           ) : (
@@ -221,6 +222,7 @@ export function ReviewPeekCard({
                 revealed
                 typedCorrect={inlineTypedCorrect}
                 zoomableImages
+                fieldFrame="answer"
               />
             </div>
           ) : (

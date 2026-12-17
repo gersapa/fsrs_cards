@@ -7133,6 +7133,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
                 onTypedChange={changeTypedInput}
                 onTypedEnter={() => setRevealed(true)}
                 formatting={inlineCardFormatting}
+                fieldFrame="question"
               />
             </div>
           ) : (
@@ -7180,6 +7181,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
                 typedCorrect={inlineTypedCorrect}
                 zoomableImages
                 formatting={inlineCardFormatting}
+                fieldFrame="answer"
               />
             </div>
           ) : (

@@ -5,6 +5,8 @@ import type { CardMarkdownFormatting } from "./inlineFormatSelection";
 import {
   groupSegments,
   type CardSegment,
+  type CardSegmentGroup,
+  type CardTextPart,
   type ChoiceRow,
 } from "./cardSegments";
 import { NOTE_FIELD_LABELS, type NoteFieldRole } from "./noteFields";
@@ -34,6 +36,129 @@ export interface TemplateSegmentsProps {
   zoomableImages?: boolean;
   /** Inline formatting toolbar for note-field text parts. */
   formatting?: CardMarkdownFormatting;
+  /**
+   * Field framing for template cards. `"question"` labels the prompt field;
+   * `"answer"` splits an answer side at `<hr id=answer>` into a plain question
+   * field and an answer-only rail, leaving note fields outside the rail.
+   */
+  fieldFrame?: "question" | "answer";
+}
+
+const ANSWER_SEPARATOR = /<hr\b[^>]*\bid\s*=\s*["']?answer["']?[^>]*>/i;
+
+interface FramedGroups {
+  question: CardSegmentGroup[];
+  answer: CardSegmentGroup[];
+  rest: CardSegmentGroup[];
+}
+
+function hasContent(parts: CardTextPart[]): boolean {
+  return parts.some(
+    (part) => part.kind !== "text" || part.text.trim() !== "",
+  );
+}
+
+/** Split one markdown group at the template's answer separator. */
+function splitMarkdownAtAnswer(
+  group: CardSegmentGroup,
+): FramedGroups | null {
+  if (group.kind !== "markdown") {
+    return null;
+  }
+  const questionParts: CardTextPart[] = [];
+  const answerParts: CardTextPart[] = [];
+  let found = false;
+  for (const part of group.parts) {
+    if (found) {
+      answerParts.push(part);
+      continue;
+    }
+    if (part.kind !== "text") {
+      questionParts.push(part);
+      continue;
+    }
+    const match = ANSWER_SEPARATOR.exec(part.text);
+    if (!match) {
+      questionParts.push(part);
+      continue;
+    }
+    found = true;
+    const before = part.text.slice(0, match.index).replace(/\s+$/, "");
+    const after = part.text
+      .slice(match.index + match[0].length)
+      .replace(/^\s+/, "");
+    if (before) {
+      questionParts.push({ kind: "text", text: before });
+    }
+    if (after) {
+      answerParts.push({ kind: "text", text: after });
+    }
+  }
+  if (!found) {
+    return null;
+  }
+  return {
+    question: hasContent(questionParts)
+      ? [{ kind: "markdown", parts: questionParts }]
+      : [],
+    answer: hasContent(answerParts)
+      ? [{ kind: "markdown", parts: answerParts }]
+      : [],
+    rest: [],
+  };
+}
+
+/**
+ * Separate an answer-side group list into the repeated question, the answer
+ * content, and the trailing notes. Without an explicit separator, non-note
+ * content is framed as the answer so the rail still marks the back text.
+ */
+function splitAnswerGroups(groups: CardSegmentGroup[]): FramedGroups {
+  const question: CardSegmentGroup[] = [];
+  const answer: CardSegmentGroup[] = [];
+  const rest: CardSegmentGroup[] = [];
+  let separated = false;
+  let inAnswer = false;
+  let inRest = false;
+
+  for (const group of groups) {
+    if (group.kind === "user_note" || group.kind === "ai_note") {
+      inRest = true;
+      rest.push(group);
+      continue;
+    }
+    if (!separated && !inAnswer && !inRest && group.kind === "markdown") {
+      const split = splitMarkdownAtAnswer(group);
+      if (split) {
+        separated = true;
+        inAnswer = true;
+        question.push(...split.question);
+        answer.push(...split.answer);
+        continue;
+      }
+    }
+    if (inRest) {
+      rest.push(group);
+    } else if (inAnswer) {
+      answer.push(group);
+    } else {
+      question.push(group);
+    }
+  }
+
+  if (separated) {
+    return { question, answer, rest };
+  }
+  const back: CardSegmentGroup[] = [];
+  const notes: CardSegmentGroup[] = [];
+  let seenNote = false;
+  for (const group of groups) {
+    if (group.kind === "user_note" || group.kind === "ai_note") {
+      seenNote = true;
+    }
+    (seenNote ? notes : back).push(group);
+  }
+  return { question: [], answer: back, rest: notes };
 }
 
 export function typeSegmentKey(modifiers: string[], expected: string): string {
@@ -251,12 +376,17 @@ export function TemplateSegments({
   typedCorrect,
   zoomableImages = false,
   formatting,
+  fieldFrame,
 }: TemplateSegmentsProps) {
   const groupName = useId();
   const selected = new Set(selectedKeys);
   const groups = useMemo(
     () => groupSegments(segments, correctAnswers),
     [correctAnswers, segments],
+  );
+  const framed = useMemo(
+    () => (fieldFrame === "answer" ? splitAnswerGroups(groups) : null),
+    [fieldFrame, groups],
   );
 
   function choose(key: string) {
@@ -276,13 +406,8 @@ export function TemplateSegments({
     onSelectionChange([key]);
   }
 
-  return (
-    <div
-      className={[styles.segments, "fsrs-segments", className]
-        .filter(Boolean)
-        .join(" ")}
-    >
-      {groups.map((group, index) => {
+  const renderGroups = (list: CardSegmentGroup[]) =>
+    list.map((group, index) => {
         if (group.kind === "markdown") {
           return (
             <div
@@ -483,7 +608,64 @@ export function TemplateSegments({
             })}
           </ul>
         );
-      })}
+      });
+
+  const label = (text: string) => (
+    <div className={[styles.fieldLabel, "fsrs-field-label"].join(" ")}>
+      {text}
+    </div>
+  );
+
+  const questionField = (list: CardSegmentGroup[]) => (
+    <section
+      className={[
+        styles.field,
+        styles.fieldQuestion,
+        "fsrs-field fsrs-field--question",
+      ].join(" ")}
+      data-field-role="question"
+    >
+      {label("Question")}
+      {renderGroups(list)}
+    </section>
+  );
+
+  const answerField = (list: CardSegmentGroup[]) => (
+    <section
+      className={[
+        styles.field,
+        styles.fieldAnswer,
+        "fsrs-field fsrs-field--answer",
+      ].join(" ")}
+      data-field-role="answer"
+    >
+      {label("Answer")}
+      {renderGroups(list)}
+    </section>
+  );
+
+  let body;
+  if (fieldFrame === "answer" && framed) {
+    body = (
+      <>
+        {framed.question.length > 0 ? questionField(framed.question) : null}
+        {framed.answer.length > 0 ? answerField(framed.answer) : null}
+        {renderGroups(framed.rest)}
+      </>
+    );
+  } else if (fieldFrame === "question") {
+    body = questionField(groups);
+  } else {
+    body = renderGroups(groups);
+  }
+
+  return (
+    <div
+      className={[styles.segments, "fsrs-segments", className]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      {body}
     </div>
   );
 }

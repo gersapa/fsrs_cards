@@ -80,6 +80,38 @@ export const CONTENT_DEFAULT_CSS = `:where(.fsrs-segments) {
   line-height: 1.6;
 }
 
+:where(.fsrs-field) {
+  min-width: 0;
+}
+
+:where(.fsrs-field--question) {
+  min-width: 0;
+}
+
+:where(.fsrs-field--answer) {
+  min-width: 0;
+  margin-top: 14px;
+  padding: 2px 0 2px 14px;
+  border-left: 4px solid var(--answer-accent);
+}
+
+:where(.fsrs-field-label) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 3px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  line-height: 1.4;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+:where(.fsrs-field--answer) :where(.fsrs-field-label) {
+  color: var(--answer-accent-text);
+}
+
 :where(.fsrs-choices) {
   display: flex;
   flex-direction: column;

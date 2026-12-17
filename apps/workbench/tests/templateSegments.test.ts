@@ -125,6 +125,73 @@ describe("TemplateSegments with Markdown", () => {
     expect(html).toContain("fsrs-typed-expected");
   });
 
+  it("labels a question field with plain text framing", () => {
+    const html = renderToStaticMarkup(
+      createElement(TemplateSegments, {
+        segments: [{ kind: "text", text: "What is it?" }],
+        mode: "static",
+        fieldFrame: "question",
+      }),
+    );
+
+    expect(html).toContain('data-field-role="question"');
+    expect(html).toContain("fsrs-field--question");
+    expect(html).toContain(">Question</div>");
+    expect(html).not.toContain("fsrs-field--answer");
+  });
+
+  it("splits an answer side into a plain question and an answer-only rail", () => {
+    const html = renderToStaticMarkup(
+      createElement(TemplateSegments, {
+        segments: [
+          {
+            kind: "text",
+            text: "What is it?\n\n<hr id=answer>\n\nIt works.\n",
+          },
+          { kind: "ai_note", text: "drafted" },
+          { kind: "user_note", text: "mine" },
+        ],
+        mode: "static",
+        fieldFrame: "answer",
+      }),
+    );
+    const answer = html.match(
+      /<section[^>]*data-field-role="answer"[^>]*>([\s\S]*?)<\/section>/,
+    );
+
+    expect(answer).not.toBeNull();
+    expect(html).toContain('data-field-role="question"');
+    expect(html).not.toContain("<hr");
+    expect(html).toContain(">Question</div>");
+    expect(html).toContain(">Answer</div>");
+    expect(answer?.[1]).toContain("It works.");
+    expect(answer?.[1]).not.toContain("What is it?");
+    expect(answer?.[1]).not.toContain("drafted");
+    expect(answer?.[1]).not.toContain("mine");
+    expect(html).toContain('data-note-role="ai"');
+    expect(html).toContain('data-note-role="user"');
+  });
+
+  it("frames back text as the answer when no separator is present", () => {
+    const html = renderToStaticMarkup(
+      createElement(TemplateSegments, {
+        segments: [
+          { kind: "text", text: "Back text" },
+          { kind: "user_note", text: "mine" },
+        ],
+        mode: "static",
+        fieldFrame: "answer",
+      }),
+    );
+    const answer = html.match(
+      /<section[^>]*data-field-role="answer"[^>]*>([\s\S]*?)<\/section>/,
+    );
+
+    expect(answer?.[1]).toContain("Back text");
+    expect(answer?.[1]).not.toContain("mine");
+    expect(html).not.toContain('data-field-role="question"');
+  });
+
   it("omits a blank note block", () => {
     const html = renderToStaticMarkup(
       createElement(TemplateSegments, {
