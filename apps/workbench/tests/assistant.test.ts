@@ -1530,11 +1530,13 @@ describe("DeepSeek Responses API", () => {
     );
     const body = JSON.parse(String(init.body)) as {
       model: string;
+      instructions?: string;
       tools: unknown;
       input: unknown;
       reasoning: unknown;
     };
     expect(body.model).toBe("deepseek-flash");
+    expect(body.instructions).toContain("search the web");
     expect(body.tools).toEqual([
       { type: "deepseek_web_search" },
       { type: "deepseek_read_url" },

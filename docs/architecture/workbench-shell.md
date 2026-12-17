@@ -482,9 +482,12 @@ focuses Deck Options. Rename uses an in-app dialog. Pinned rows have a right-cli
   menu offers Share, Pin, Add to project, Lock chat, Uploaded files, Find in chat,
   Archive, and Delete; Pin, Uploaded files, Archive, and two-step Delete work, the rest are
   disabled placeholders. User turns are right-aligned accent bubbles; assistant replies are
-  unbubbled GFM Markdown (headings, lists, tables, code, links) through
+  unbubbled GFM Markdown (headings, lists, tables, code, links, images) through
   `AssistantMarkdown`/`react-markdown`, with a Copy action (thumbs-down, read-aloud, and
-  share are placeholders); raw HTML is not injected. The pill composer has a `+` menu
+  share are placeholders); raw HTML is not injected. Markdown images render inline only
+  for absolute `https:` URLs as lazy, no-referrer pictures wrapped in a link to the full
+  image; a non-https or failed image falls back to its alt text link (ADR 0266). The pill
+  composer has a `+` menu
   (Camera, Photos, Files, Plugins; Files reads text files into the prompt, the others are
   placeholders), a textarea, and a send button or the disabled mic/voice placeholders.
   Conversations persist in this browser profile under

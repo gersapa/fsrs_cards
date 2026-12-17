@@ -24,6 +24,10 @@ Related notes panel and the AI Inbox have a **?** that opens this guide.
 - Each conversation can override the provider default with the **Model** picker
   above the composer. Conversations and their attached context stay in this
   browser profile.
+- Replies render GFM Markdown, including pictures from direct `https://` image
+  links. When the assistant has a verified direct image URL, it shows the image
+  inline (click it to open the full picture); otherwise it gives clickable page
+  links, because web search usually returns pages rather than image files.
 
 ## Library access
 
@@ -216,7 +220,9 @@ available only after Library access is on.
 - It cannot force a provider web search on a single turn: search is
   model-initiated. Anthropic, OpenAI, and DeepSeek use their server-side search
   tools; DeepSeek V4.1 Flash uses its web tools to search the web and read
-  pages, and sources appear only as links the model writes in its answer.
+  pages. Answers render Markdown links and https images, but an image shows
+  inline only when the assistant has a direct `https` image URL; it does not
+  upload or attach local images to a reply.
 - Conversation history is local to this browser profile and has no sync or
   server backup.
 

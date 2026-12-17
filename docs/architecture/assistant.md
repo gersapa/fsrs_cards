@@ -46,6 +46,9 @@ The current assistant is browser-local:
   Flash-only (`deepseek-flash`) and declares the Responses API web tools
   `deepseek_web_search` and `deepseek_read_url`. Search runs provider-side; the app keeps
   no search index or search receipt.
+- Replies render GFM Markdown, including remote `https` images (ADR 0266). The base
+  prompt tells the model it can embed a verified direct image URL inline with
+  `![alt](https://...)`, must not invent image URLs, and otherwise gives source links.
 - A bounded webview tool loop (8 provider round trips) over read-only tools:
   `search_cards`, `get_note`, `get_note_type`, `find_related`, `list_decks`,
   `list_note_types`, `list_tags` (`assistant.ts`). Propose consent adds `propose_notes` and

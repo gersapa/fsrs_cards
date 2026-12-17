@@ -20,6 +20,34 @@ describe("AssistantMarkdown", () => {
     expect(html).toContain("<td>1</td>");
   });
 
+  it("renders https markdown images inline with a link to the full image", () => {
+    const html = renderToStaticMarkup(
+      createElement(AssistantMarkdown, {
+        content: "![Bite cell](https://example.com/bite-cell.png)",
+      }),
+    );
+
+    expect(html).toContain(
+      '<a href="https://example.com/bite-cell.png" target="_blank" rel="noreferrer noopener">',
+    );
+    expect(html).toContain('<img src="https://example.com/bite-cell.png"');
+    expect(html).toContain('alt="Bite cell"');
+    expect(html).toContain('loading="lazy"');
+    expect(html).toContain('referrerPolicy="no-referrer"');
+  });
+
+  it("falls back to the alt text for non-https images", () => {
+    const html = renderToStaticMarkup(
+      createElement(AssistantMarkdown, {
+        content: "![Local](http://example.com/a.png) ![Data](data:image/png;base64,AAAA)",
+      }),
+    );
+
+    expect(html).not.toContain("<img");
+    expect(html).toContain("[Local]");
+    expect(html).toContain("[Data]");
+  });
+
   it("does not inject raw HTML", () => {
     const html = renderToStaticMarkup(
       createElement(AssistantMarkdown, {
