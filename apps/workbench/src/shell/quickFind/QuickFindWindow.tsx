@@ -1137,7 +1137,9 @@ export const QuickFindWindow = forwardRef<
       // would close the whole window before the menu sees the key.
       closeOnEscape={rowMenu === null}
       modal
-      preferredWidth={960}
+      // Match the floating Preview window's initial width: 80% of the
+      // owning app window instead of a fixed wider/narrower pixel size.
+      preferredWidthFraction={0.8}
       preferredHeight={640}
       minWidth={560}
       minHeight={380}

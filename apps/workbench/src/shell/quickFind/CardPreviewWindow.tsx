@@ -32,14 +32,32 @@ import {
 } from "../../noteTypes/TemplateSegments";
 import type { ChoiceRow } from "../../noteTypes/cardSegments";
 import { correctAnswerLetters, formatCorrectAnswers } from "../../noteTypes/cardSegments";
+import {
+  getGradingButtonStyle,
+  subscribeGradingButtonStyle,
+  type GradingButtonStyle,
+} from "../../theme/gradingButtons";
+import gradingStyles from "../../theme/gradingButtons.module.css";
 import { FloatingWindow } from "../FloatingWindow";
-import { HelpButton } from "../HelpButton";
 import { typedAnswerMatches, typedSegmentMatches } from "../typedAnswer";
 import { quickFindChoiceRows } from "./QuickFindCard";
 import styles from "./CardPreviewWindow.module.css";
 
 /** Above Quick Find (160) and its row menu (170). */
 const PREVIEW_WINDOW_Z_INDEX = 175;
+
+const RATING_LABELS: Record<number, string> = {
+  1: "Again",
+  2: "Hard",
+  3: "Good",
+  4: "Easy",
+};
+
+const GRADING_STYLE_CLASS: Record<GradingButtonStyle, string> = {
+  "tinted-fill": gradingStyles.tint ?? "",
+  "soft-wash": gradingStyles.wash ?? "",
+  "tinted-outline": gradingStyles.outline ?? "",
+};
 
 export type CardPreviewWindowState =
   | { status: "loading"; cardId: string }
@@ -71,6 +89,8 @@ export function CardPreviewWindow({
       onClose={onClose}
       container={container}
       modal={false}
+      frame="bare"
+      surfaceRole="region"
       preferredWidthFraction={0.8}
       preferredHeightFraction={0.8}
       maxWidthFraction={0.8}
@@ -80,28 +100,21 @@ export function CardPreviewWindow({
       testId="preview-window"
       rememberBox={previewWindowBoxPreference}
       layerZIndex={PREVIEW_WINDOW_Z_INDEX}
-      headerActions={
-        <HelpButton
-          topic="note-editor"
-          hint="Preview shows the card as it will be reviewed."
-          subject="preview"
-        />
-      }
     >
       {state.status === "loading" ? (
-        <p className={styles.loading} role="status">
-          Loading card…
-        </p>
+        <div className={styles.surface}>
+          <p className={styles.loading} role="status">
+            Loading card…
+          </p>
+        </div>
       ) : state.status === "error" ? (
-        <p className={styles.error} role="alert">
-          {state.message}
-        </p>
+        <div className={styles.surface}>
+          <p className={styles.error} role="alert">
+            {state.message}
+          </p>
+        </div>
       ) : (
-        <CardPreviewBody
-          content={state.content}
-          note={state.note}
-          onClose={onClose}
-        />
+        <CardPreviewBody content={state.content} note={state.note} />
       )}
     </FloatingWindow>
   );
@@ -110,10 +123,9 @@ export function CardPreviewWindow({
 interface CardPreviewBodyProps {
   content: SessionCardContentOut;
   note: NoteOut | null;
-  onClose: () => void;
 }
 
-function CardPreviewBody({ content, note, onClose }: CardPreviewBodyProps) {
+function CardPreviewBody({ content, note }: CardPreviewBodyProps) {
   const rawId = useId().replace(/:/g, "");
   const scopeClass = `card-preview-${rawId}`;
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -129,6 +141,17 @@ function CardPreviewBody({ content, note, onClose }: CardPreviewBodyProps) {
   const [selectedOptionIds, setSelectedOptionIds] = useState<string[]>([]);
   const [typedInputs, setTypedInputs] = useState<Record<string, string>>({});
   const [typedInput, setTypedInput] = useState("");
+  const [gradingStyle, setGradingStyle] =
+    useState<GradingButtonStyle>(getGradingButtonStyle);
+
+  useEffect(
+    () =>
+      subscribeGradingButtonStyle(() =>
+        setGradingStyle(getGradingButtonStyle()),
+      ),
+    [],
+  );
+  const gradingStyleClass = GRADING_STYLE_CLASS[gradingStyle];
 
   // Publish the visible body height so card media can fit inside the window.
   useEffect(() => {
@@ -424,14 +447,14 @@ function CardPreviewBody({ content, note, onClose }: CardPreviewBodyProps) {
   }
 
   return (
-    <div className={styles.layout}>
+    <div className={styles.surface}>
       <article
-        className={`${styles.reviewCard} card ${scopeClass} ${styles.cardScope}`}
+        className={`${styles.card} card ${scopeClass} ${styles.cardScope}`}
         data-card-side={revealed ? "back" : "front"}
       >
         <style>{cardCss}</style>
         <div
-          className={styles.scroll}
+          className={styles.cardBody}
           data-testid="preview-card-body"
           ref={setScrollNode}
         >
@@ -455,68 +478,47 @@ function CardPreviewBody({ content, note, onClose }: CardPreviewBodyProps) {
             </div>
           </div>
         </div>
-        <div
-          className={styles.footer}
-          data-testid="preview-review-footer"
-        >
-          {revealed ? (
-            <>
-              <div className={styles.ratings}>
-                {(["Again", "Hard", "Good", "Easy"] as const).map((label) => (
+      </article>
+      <div
+        className={styles.actionBar}
+        data-testid="preview-review-footer"
+      >
+        <div className={styles.actionCenter}>
+          <div
+            className={`${styles.actionPrimary} ${gradingStyleClass}`}
+          >
+            {revealed ? (
+              <div
+                className={`${styles.ratings} ${gradingStyles.grading} ${gradingStyleClass}`}
+                data-testid="preview-ratings"
+                data-grading-style={gradingStyle}
+              >
+                {[1, 2, 3, 4].map((rating) => (
                   <button
-                    key={label}
+                    key={rating}
                     className={styles.rating}
                     type="button"
+                    data-rating={rating}
                     title="Preview only — nothing is recorded"
                     onClick={resetPreview}
                   >
-                    <span>{label}</span>
+                    <span>{RATING_LABELS[rating]}</span>
                   </button>
                 ))}
               </div>
+            ) : (
               <button
-                className={styles.menuButton}
+                className={`${styles.primary} ${styles.actionButton}`}
                 type="button"
-                aria-label="Card actions"
-                title="Card actions are not available in the preview"
-                disabled
-              >
-                ⋮
-              </button>
-            </>
-          ) : (
-            <>
-              <span className={styles.footerSpacer} aria-hidden="true" />
-              <button
-                className={styles.primaryAction}
-                type="button"
+                data-action="true"
                 onClick={revealAnswer}
               >
-                Show answer
+                <span>Show answer</span>
               </button>
-              <button
-                className={styles.menuButton}
-                type="button"
-                aria-label="Card actions"
-                title="Card actions are not available in the preview"
-                disabled
-              >
-                ⋮
-              </button>
-            </>
-          )}
+            )}
+          </div>
         </div>
-      </article>
-      <footer className={styles.closeRow} data-testid="preview-close-row">
-        <span className={styles.footerSpacer} aria-hidden="true" />
-        <button
-          className={styles.closeButton}
-          type="button"
-          onClick={onClose}
-        >
-          Close
-        </button>
-      </footer>
+      </div>
     </div>
   );
 }

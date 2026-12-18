@@ -221,6 +221,9 @@ test("the row menu opens the Preview window and Edit card opens the editor", asy
 
   const preview = page.getByTestId("preview-window");
   await expect(preview).toBeVisible();
+  await expect(
+    preview.getByRole("button", { name: "Card actions" }),
+  ).toHaveCount(0);
   const sheet = preview.getByTestId("preview-card-sheet");
   await expect(sheet).toContainText(front);
   await preview.getByRole("button", { name: "Show answer" }).click();
@@ -230,7 +233,7 @@ test("the row menu opens the Preview window and Edit card opens the editor", asy
   await expect(
     preview.getByRole("button", { name: "Show answer" }),
   ).toBeVisible();
-  await preview.getByRole("button", { name: "Close", exact: true }).click();
+  await preview.getByRole("button", { name: "Close preview" }).click();
   await expect(preview).toHaveCount(0);
   await expect(window).toBeVisible();
 

@@ -241,11 +241,14 @@ date: "2026-12-07"
   deleted card is missing. It is now a search-and-select surface, not a grader: the reviewer
   selects one or many cards (checkbox/Ctrl/Shift-click, Space, Select all card results, Clear
   selection) or uses the row context menu, then reviews the selection in the target Review
-  pane. The row menu's Preview opens a non-modal floating Preview replica of the Review card
-  (Show answer, ratings reset only the preview); Edit card, or double-clicking a card
-  result, closes Quick Find and opens that result's note in the notes editor. Closing that
-  editor reopens Quick Find on the restored pane with its query, selection, active row,
-  and preview face; the shell holds the return trip and replays `review.overlayOpened`.
+  pane. The row menu's Preview opens a non-modal bare floating Preview replica of Review's
+  slim surface: kicker, one white framed sheet, and a centered Show answer / four-rating
+  slot in the profile's grading-button style. It omits queue counts, state/importance,
+  the timer, and card-tool icons; ratings reset only the preview, and `×` or Escape closes
+  it. Edit card, or double-clicking a card result, closes Quick Find and opens that
+  result's note in the notes editor. Closing that editor reopens Quick Find on the
+  restored pane with its query, selection, active row, and preview face; the shell holds
+  the return trip and replays `review.overlayOpened`.
   A single card resolves Standard → Forced → Cram automatically; a batch requires the
   reviewer to pick a mode. Before closing, a preflight loads the chosen mode's queue and
   shows eligible versus skipped counts with reasons (not due, over limit, reviewed today,

@@ -252,9 +252,11 @@ double-click the divider to reset it. Quick Find remembers the divider position 
 window size for the active profile. Quick Find selects cards; it does not grade them.
 Select one or many results with the checkbox, Ctrl/Cmd-click, Shift-click, **Space**,
 **Select all card results**, or the row context menu, then review
-the selection in the Review pane. The row context menu's **Preview** opens the
-floating Preview window — the Review card replica with **Show answer** and ratings
-that only reset the preview — while **Edit card** (or double-clicking a card result)
+the selection in the Review pane. The row context menu's **Preview** opens a bare floating
+Preview window that matches Review's slim surface — the kicker, one white framed sheet,
+and a centered **Show answer** or four-rating bar in the profile's grading-button style.
+It omits Review's queue counts, card state/importance, timer, and card-tool icons; a
+rating only resets the preview. **Edit card** (or double-clicking a card result)
 opens its note in the editor. Closing that editor returns to Quick Find with the same
 search, selection, and preview face.
 
