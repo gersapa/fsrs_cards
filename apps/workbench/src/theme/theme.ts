@@ -12,10 +12,16 @@ export const THEME_STORAGE_KEY = "fsrs-cards.theme.v1";
 
 export type ThemeGroup =
   | "Essentials"
+  | "Colorful dark"
+  | "Colorful light"
   | "Popular dark"
   | "More dark"
   | "Popular light"
   | "More light";
+
+export type ThemeTone = "system" | "dark" | "light";
+
+export type ThemeToneFilter = "all" | "dark" | "light";
 
 export type ThemeChoice =
   | "system"
@@ -50,7 +56,17 @@ export type ThemeChoice =
   | "quiet-light"
   | "material-lighter"
   | "blue-topaz"
-  | "things";
+  | "things"
+  | "midnight-ocean"
+  | "emerald-grove"
+  | "royal-violet"
+  | "sunset-ember"
+  | "sakura-night"
+  | "sky-breeze"
+  | "mint-meadow"
+  | "lavender-mist"
+  | "peach-sunrise"
+  | "cherry-blossom";
 
 export type ResolvedTheme = Exclude<ThemeChoice, "system">;
 
@@ -63,6 +79,8 @@ export interface ThemeOption {
 
 export const THEME_GROUPS: readonly ThemeGroup[] = [
   "Essentials",
+  "Colorful dark",
+  "Colorful light",
   "Popular dark",
   "More dark",
   "Popular light",
@@ -87,6 +105,66 @@ export const THEME_OPTIONS: readonly ThemeOption[] = [
     label: "Default Light",
     description: "A clean, high-contrast light theme.",
     group: "Essentials",
+  },
+  {
+    id: "midnight-ocean",
+    label: "Midnight Ocean",
+    description: "Tinted navy surfaces with an electric cyan accent.",
+    group: "Colorful dark",
+  },
+  {
+    id: "emerald-grove",
+    label: "Emerald Grove",
+    description: "Deep forest greens with a fresh mint accent.",
+    group: "Colorful dark",
+  },
+  {
+    id: "royal-violet",
+    label: "Royal Violet",
+    description: "Rich violet surfaces with a bright orchid accent.",
+    group: "Colorful dark",
+  },
+  {
+    id: "sunset-ember",
+    label: "Sunset Ember",
+    description: "Warm crimson shadows with a glowing amber accent.",
+    group: "Colorful dark",
+  },
+  {
+    id: "sakura-night",
+    label: "Sakura Night",
+    description: "Plum shadows with a vivid pink blossom accent.",
+    group: "Colorful dark",
+  },
+  {
+    id: "sky-breeze",
+    label: "Sky Breeze",
+    description: "Airy sky-blue surfaces with a crisp ocean accent.",
+    group: "Colorful light",
+  },
+  {
+    id: "mint-meadow",
+    label: "Mint Meadow",
+    description: "Soft mint surfaces with a deep emerald accent.",
+    group: "Colorful light",
+  },
+  {
+    id: "lavender-mist",
+    label: "Lavender Mist",
+    description: "Pale lavender surfaces with a rich violet accent.",
+    group: "Colorful light",
+  },
+  {
+    id: "peach-sunrise",
+    label: "Peach Sunrise",
+    description: "Warm peach surfaces with a burnt-orange accent.",
+    group: "Colorful light",
+  },
+  {
+    id: "cherry-blossom",
+    label: "Cherry Blossom",
+    description: "Petal-pink surfaces with a deep rose accent.",
+    group: "Colorful light",
   },
   {
     id: "one-dark",
@@ -272,6 +350,55 @@ export const THEME_OPTIONS: readonly ThemeOption[] = [
 
 const THEME_IDS = new Set<string>(THEME_OPTIONS.map((option) => option.id));
 
+/** System follows the OS; every other theme is dark or light by its group. */
+export function themeTone(option: ThemeOption): ThemeTone {
+  if (option.id === "system") {
+    return "system";
+  }
+  if (option.id === "dark") {
+    return "dark";
+  }
+  if (option.id === "light") {
+    return "light";
+  }
+  return option.group.toLowerCase().includes("dark") ? "dark" : "light";
+}
+
+/** The light/dark appearance of a concrete (non-system) theme id. */
+export function themeAppearance(theme: ResolvedTheme): "dark" | "light" {
+  const option = THEME_OPTIONS.find((entry) => entry.id === theme);
+  if (!option) {
+    return theme === "light" ? "light" : "dark";
+  }
+  return themeTone(option) === "light" ? "light" : "dark";
+}
+
+export function themeToneCount(tone: ThemeToneFilter): number {
+  if (tone === "all") {
+    return THEME_OPTIONS.length;
+  }
+  return THEME_OPTIONS.filter((option) => themeTone(option) === tone).length;
+}
+
+/** Narrows the picker by tone and by a case-insensitive text search. */
+export function filterThemeOptions(
+  tone: ThemeToneFilter,
+  query: string,
+): readonly ThemeOption[] {
+  const needle = query.trim().toLowerCase();
+  return THEME_OPTIONS.filter((option) => {
+    if (tone !== "all" && themeTone(option) !== tone) {
+      return false;
+    }
+    if (!needle) {
+      return true;
+    }
+    return [option.label, option.description, option.group].some((value) =>
+      value.toLowerCase().includes(needle),
+    );
+  });
+}
+
 export const DEFAULT_THEME: ThemeChoice = "dark";
 
 export function isThemeChoice(value: unknown): value is ThemeChoice {
@@ -344,6 +471,7 @@ export interface ThemeRoot {
   dataset: {
     theme?: string;
     themeChoice?: string;
+    themeTone?: string;
   };
 }
 
@@ -357,6 +485,7 @@ function syncRoot(
 ): void {
   root.dataset.theme = resolved;
   root.dataset.themeChoice = choice;
+  root.dataset.themeTone = themeAppearance(resolved);
 }
 
 /**

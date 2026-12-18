@@ -116,14 +116,24 @@ The Documents panel applies every toolbar, paste, and media-insert edit through
 
 ## Design tokens
 
-`src/styles/tokens.css` is authoritative. Default Dark is the `:root` fallback; 31 further
-palettes override the same token names under `[data-theme="…"]`, including Default Light
-and the editor/Obsidian-inspired palettes listed in Settings → Theme. Components use CSS
+`src/styles/tokens.css` is authoritative. Default Dark is the `:root` fallback; 41 further
+palettes override the same token names under `[data-theme="…"]`, including Default Light,
+the vivid colored dark and light palettes, and the editor/Obsidian-inspired palettes listed
+in Settings → Theme. The theme picker groups palettes and offers All/Dark/Light tone tabs
+plus search. Components use CSS
 Modules and only `var(--token)`. Production UI must not hard-code hex colors. Dockview is
 themed by mapping its variables to the tokens in `src/styles/dockview-theme.css`.
 `scripts/gen_themes.py` is the authoring helper used to derive a new palette's text,
 status, and accent shades to AA from the theme's surfaces and brand hues; it is not part
 of the build.
+
+Editable Markdown fields (`MarkdownFieldEditor`) and the Documents preview
+sheet ignore palette hues and render on neutral paper via the
+`--document-paper-*` tokens, selected by the root's `data-theme-tone`
+attribute (light: white sheet/black text; dark: black sheet/white text).
+Elements marked `data-paper` remap their local surface, text, border, accent,
+focus, and danger tokens to that neutral set; surrounding editor and panel
+chrome (toolbars, buttons, tags, details) keeps the active color theme.
 
 The card-state legend is a semantic token family: `--state-new` (blue),
 `--state-learning` (yellow), `--state-review` (green), `--state-relearning` (orange), and

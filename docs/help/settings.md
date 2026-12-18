@@ -15,9 +15,11 @@ guide.
 
 ## Appearance
 
-- **Theme** — the color theme. Thirty-two palettes are grouped as Essentials,
-  Popular dark, More dark, Popular light, and More light, adapted from popular
-  editor and Obsidian themes; each is previewed with its real colors.
+- **Theme** — the color theme. Forty-two options are grouped as Essentials,
+  Colorful dark, Colorful light, Popular dark, More dark, Popular light, and
+  More light. Tone tabs (All, Dark, Light) and a search box narrow the
+  gallery; palettes include popular editor and Obsidian themes plus vivid
+  colored dark and light palettes. Each is previewed with its real colors.
 - **Card text size** — the starting size for card text on the front and back,
   from 25% to 400% (100% is normal). A note type's own CSS still overrides it.
   The same scale changes with **Ctrl/Cmd + +**, **Ctrl/Cmd + -**, and

@@ -535,6 +535,7 @@ export const MarkdownFieldEditor = forwardRef<
     <div
       ref={hostRef}
       className={styles.fieldEditor}
+      data-paper=""
       data-field-name={fieldName}
       style={style}
     />

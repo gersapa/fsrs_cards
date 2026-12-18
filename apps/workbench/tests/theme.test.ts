@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   applyTheme,
   DEFAULT_THEME,
+  filterThemeOptions,
   isThemeChoice,
   loadThemeChoice,
   normalizeThemeChoice,
@@ -12,6 +13,9 @@ import {
   systemTheme,
   THEME_OPTIONS,
   THEME_STORAGE_KEY,
+  themeAppearance,
+  themeTone,
+  themeToneCount,
   type ThemeRoot,
 } from "../src/theme/theme";
 
@@ -73,10 +77,16 @@ describe("theme choice", () => {
     ).toBe(DEFAULT_THEME);
   });
 
-  it("offers unique ids grouped into the five picker sections", () => {
+  it("offers unique ids grouped into the seven picker sections", () => {
     const ids = THEME_OPTIONS.map((option) => option.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(THEME_OPTIONS.filter((option) => option.group === "Essentials")).toHaveLength(3);
+    expect(
+      THEME_OPTIONS.filter((option) => option.group === "Colorful dark"),
+    ).toHaveLength(5);
+    expect(
+      THEME_OPTIONS.filter((option) => option.group === "Colorful light"),
+    ).toHaveLength(5);
     expect(
       THEME_OPTIONS.filter((option) => option.group === "Popular dark").length,
     ).toBeGreaterThanOrEqual(5);
@@ -89,6 +99,33 @@ describe("theme choice", () => {
     expect(
       THEME_OPTIONS.filter((option) => option.group === "More light").length,
     ).toBeGreaterThanOrEqual(10);
+  });
+
+  it("filters the picker by tone and search text", () => {
+    expect(themeToneCount("all")).toBe(THEME_OPTIONS.length);
+    expect(themeToneCount("dark") + themeToneCount("light")).toBe(
+      THEME_OPTIONS.length - 1,
+    );
+    const dark = filterThemeOptions("dark", "");
+    expect(dark.length).toBe(themeToneCount("dark"));
+    expect(dark.every((option) => themeTone(option) === "dark")).toBe(true);
+    const light = filterThemeOptions("light", "");
+    expect(light.length).toBe(themeToneCount("light"));
+    expect(light.every((option) => themeTone(option) === "light")).toBe(true);
+    expect(themeTone(THEME_OPTIONS.find((option) => option.id === "system")!)).toBe("system");
+    expect(themeTone(THEME_OPTIONS.find((option) => option.id === "dark")!)).toBe("dark");
+    expect(themeTone(THEME_OPTIONS.find((option) => option.id === "light")!)).toBe("light");
+    expect(filterThemeOptions("dark", "").some((option) => option.id === "dark")).toBe(true);
+    expect(filterThemeOptions("light", "").some((option) => option.id === "dark")).toBe(false);
+    expect(themeAppearance("emerald-grove")).toBe("dark");
+    expect(themeAppearance("mint-meadow")).toBe("light");
+    expect(themeAppearance("light")).toBe("light");
+    expect(
+      filterThemeOptions("all", "  midnight ").map((option) => option.id),
+    ).toEqual(["midnight-ocean"]);
+    expect(filterThemeOptions("light", "midnight")).toEqual([]);
+    expect(filterThemeOptions("all", "")).toHaveLength(THEME_OPTIONS.length);
+    expect(filterThemeOptions("dark", "zzz-no-match")).toEqual([]);
   });
 });
 
@@ -118,11 +155,13 @@ describe("theme resolution", () => {
     expect(applyTheme("dracula", root)).toBe("dracula");
     expect(root.dataset.theme).toBe("dracula");
     expect(root.dataset.themeChoice).toBe("dracula");
+    expect(root.dataset.themeTone).toBe("dark");
 
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
     expect(applyTheme("system", root)).toBe("dark");
     expect(root.dataset.theme).toBe("dark");
     expect(root.dataset.themeChoice).toBe("system");
+    expect(root.dataset.themeTone).toBe("dark");
   });
 
   it("keeps registered detached windows in step until unregistered", () => {

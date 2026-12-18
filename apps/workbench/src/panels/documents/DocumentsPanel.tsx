@@ -1339,6 +1339,7 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
         {preview ? (
           <article
             className={styles.preview}
+            data-paper=""
             data-testid="document-preview"
           >
             {hasPreviewMeta ? (

@@ -124,7 +124,7 @@
   padding: 0.65rem 0.85rem;
   font-size: calc(1em * var(--card-font-scale, 1));
   line-height: 1.6;
-  background: var(--surface-2);
+  background: var(--document-paper-bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }

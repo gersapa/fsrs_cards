@@ -65,6 +65,11 @@ Below the title, **Details** expands the optional metadata:
 - **Summary** — a short Markdown summary, with pasted web content converted to
   Markdown.
 
+The document sheet and its editable Markdown fields (Body and Summary) always
+use neutral paper: white with black text in light themes and black with white
+text in dark themes. The surrounding Documents panel chrome follows the color
+theme.
+
 The body is a Markdown editor below the metadata, and **Summary** uses the same
 editor. Standard editing works in both: **Ctrl/Cmd+A** selects all text in the
 focused field, **Ctrl/Cmd+Z** undoes, and **Ctrl/Cmd+Shift+Z** or **Ctrl/Cmd+Y**
