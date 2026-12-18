@@ -8,7 +8,7 @@ date: "2026-11-28"
 # Slice Roadmap and Handoff
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
-- **2026-12-17 — Document editor parity (ADR 0270).** Documents gain CodeMirror undo/redo/select-all, the note editor's clipboard/SVG diagram/media pipeline, formatting toolbar for body and summary via undoable transactions, and plain **E** from Preview to the focused editor; note-type-only tools stay excluded. Frontend-only. [Record](slices/2026-12-17-document-editor-parity.md).
+- **2026-12-17 — Document editor parity (ADR 0270).** Documents gain CodeMirror undo/redo/select-all, the note editor's clipboard/SVG diagram/media pipeline, formatting toolbar for body and summary via undoable transactions, plain **E** from Preview to the focused editor, and Ctrl/Cmd+W/Esc back to Preview keeping drafts; note-type-only tools stay excluded. Frontend-only. [Record](slices/2026-12-17-document-editor-parity.md).
 - **2026-12-16 — Inline selection formatting (ADR 0265).** Right-clicking selected
   rendered text in Review or Documents preview opens a format menu (top of Review's
   right-click menu). It wraps fields/body (cloze slots included) in safe inline tags and

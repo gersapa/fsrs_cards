@@ -174,6 +174,59 @@ test("pressing E in a document preview opens the editor focused on the body", as
   await expect(page.getByTestId("document-preview")).toBeVisible();
 });
 
+test("Ctrl+W and Escape in the document editor return to Preview", async ({
+  page,
+  request,
+}) => {
+  const created = await request.post(`/v1/documents`, {
+    data: {
+      title: `Editor close shortcut ${Date.now()}`,
+      body: "Read first",
+      context: "",
+      summary: "",
+      source: "",
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  const document = (await created.json()) as { document_id: string };
+  const editor = await openDocumentEditor(page, document.document_id);
+  const body = editor.getByRole("textbox", { name: "body", exact: true });
+
+  // Draft edits stay in the panel when the editor returns to Preview.
+  await body.click();
+  await body.press("Control+End");
+  await page.keyboard.type("!");
+  await expectFieldValue(body, "Read first!");
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("document-editor")).toHaveCount(0);
+  const preview = page.getByTestId("document-preview");
+  await expect(preview).toBeVisible();
+  await expect(preview).toContainText("Read first!");
+  await expect(page.getByTestId("document-dirty")).toBeVisible();
+
+  // E reopens the editor with the body focused; Ctrl+W returns to Preview.
+  await page.keyboard.press("e");
+  await expect(page.getByTestId("document-editor")).toBeVisible();
+  await expect(body).toBeFocused();
+  await page.keyboard.press("Control+w");
+  await expect(page.getByTestId("document-editor")).toHaveCount(0);
+  await expect(page.getByTestId("document-preview")).toBeVisible();
+
+  // An open dialog consumes Escape first; the next Escape returns to Preview.
+  await page.getByTestId("document-preview-toggle").click();
+  await expect(page.getByTestId("document-editor")).toBeVisible();
+  await page.getByTestId("document-delete").click();
+  const deleteDialog = page.getByTestId("document-delete-dialog");
+  await expect(deleteDialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(deleteDialog).toHaveCount(0);
+  await expect(page.getByTestId("document-editor")).toBeVisible();
+  await body.click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("document-preview")).toBeVisible();
+});
+
 test("the document editor inserts and links library media", async ({
   page,
   request,

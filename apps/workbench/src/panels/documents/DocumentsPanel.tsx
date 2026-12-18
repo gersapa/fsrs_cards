@@ -55,8 +55,11 @@ import { ConfirmDialog } from "../../shell/ConfirmDialog";
 import { ContextMenu } from "../../shell/ContextMenu";
 import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
-import { ownerWindowOf } from "../../shell/portalTarget";
-import { isSaveShortcutEvent } from "../../shell/saveShortcut";
+import { ownerDocumentOf, ownerWindowOf } from "../../shell/portalTarget";
+import {
+  isCloseShortcutEvent,
+  isSaveShortcutEvent,
+} from "../../shell/saveShortcut";
 import { documentFolderPath } from "../../shell/documentTree/documentTreeBuilder";
 import type { PanelProps } from "../../shell/types";
 import {
@@ -318,6 +321,68 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
       win.removeEventListener("keydown", onKeyDown);
     };
   }, [active, body.length, events, instance.id, preview, saved]);
+
+  // In edit mode, Ctrl/Cmd+W or Escape returns to the rendered Preview and
+  // keeps draft edits. Overlay dialogs and menus keep the key so they close
+  // themselves first.
+  useEffect(() => {
+    if (preview || saved === null) {
+      return;
+    }
+    let doc = ownerDocumentOf(panelRef.current);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.repeat) {
+        return;
+      }
+      const escape =
+        event.key === "Escape" &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !event.shiftKey;
+      if (!escape && !isCloseShortcutEvent(event)) {
+        return;
+      }
+      const root = panelRef.current;
+      if (root === null) {
+        return;
+      }
+      const target = event.target instanceof Node ? event.target : null;
+      const activeElement = doc.activeElement;
+      const focusInsideEditor =
+        (target !== null && root.contains(target)) ||
+        (activeElement !== null && root.contains(activeElement));
+      if (!focusInsideEditor) {
+        return;
+      }
+      if (
+        doc.querySelector(
+          '[role="dialog"], [aria-modal="true"], [data-floating-window], [data-context-menu]',
+        ) !== null
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      setPreview(true);
+    };
+    const install = () => {
+      doc = ownerDocumentOf(panelRef.current);
+      doc.addEventListener("keydown", onKeyDown, true);
+    };
+    install();
+    const offMoved = events.on("pane.moved", ({ panelId }) => {
+      if (panelId !== instance.id) {
+        return;
+      }
+      doc.removeEventListener("keydown", onKeyDown, true);
+      install();
+    });
+    return () => {
+      offMoved();
+      doc.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [events, instance.id, preview, saved]);
 
   useEffect(() => {
     return events.on("documents.previewRequested", ({ documentId: target }) => {

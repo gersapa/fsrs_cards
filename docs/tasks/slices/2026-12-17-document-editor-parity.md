@@ -42,7 +42,9 @@ Markdown source toggle — without note-type-only tools.
 - `panels/documents/documentEditing.ts` also resolves the preview shortcut: plain
   **E** in the active Documents preview switches to edit mode and focuses the body at
   the end; modified chords, key repeat, IME composition, text-entry targets, and open
-  overlays keep the key. In edit mode E is ordinary text.
+  overlays keep the key. In edit mode E is ordinary text. With focus inside the
+  Documents panel in edit mode, Ctrl/Cmd+W or Escape returns to Preview and keeps
+  unsaved draft edits; open dialogs/menus/floating windows consume the key first.
 - No backend, OpenAPI, schema, migration, FSRS, or generated-client changes.
 
 ## Verification

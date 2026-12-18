@@ -103,7 +103,9 @@ all text in the focused field, **Ctrl/Cmd+Z** undoes, and **Ctrl/Cmd+Shift+Z**
 or **Ctrl/Cmd+Y** redoes. In the Documents editor the toolbar's Undo and Redo
 buttons share that history too. In an active Documents preview, plain **E**
 switches to the editor with the caret in the body; in edit mode **E** is
-ordinary text.
+ordinary text. In the Documents editor, **Ctrl/Cmd+W** or **Esc** with focus in
+the panel returns to Preview instead of closing the panel and keeps draft edits;
+an open menu or dialog consumes the key first.
 
 ## Overview
 

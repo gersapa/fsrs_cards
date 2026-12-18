@@ -530,7 +530,9 @@ date: "2026-12-08"
   lists, indent/outdent, ™, Markdown source toggle); note-type-only tools are
   excluded. Edit commands apply through the field editor's `replaceRange` so
   undo/redo covers typing, paste, formatting, and media insertion. In an active
-  preview pane plain **E** switches to edit mode and focuses the body (ADR 0270).
+  preview pane plain **E** switches to edit mode and focuses the body; in edit
+  mode Ctrl/Cmd+W or Escape with focus in the panel returns to Preview keeping
+  draft edits, after any open overlay handles the key (ADR 0270).
   Preview renders only non-empty context, source link, tag chips, and a
   Summary collapsed to three lines with Show more / Show less, then the body via
   `CardMarkdown`. Preview text follows `--card-font-scale`, so Ctrl/Cmd + +/-,

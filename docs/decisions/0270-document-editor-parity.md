@@ -60,7 +60,10 @@ editor. Learners editing a document reasonably expected the same editing behavio
    **E** (no Ctrl/Cmd/Alt/Shift, no repeat or IME composition, not in a text-entry
    target, and with no overlay open) switches it to edit mode and focuses the
    body at the end through the shared field focus request. In edit mode E is
-   ordinary text; modified chords keep their browser meanings.
+   ordinary text; modified chords keep their browser meanings. Conversely, with
+   focus inside the Documents panel in edit mode, **Ctrl/Cmd+W** or **Escape**
+   returns to Preview rather than closing the panel, keeping unsaved draft edits
+   and marker; an open dialog, menu, or floating window consumes the key first.
 6. **Persistence is unchanged.** Documents still save explicitly with Save or
    Ctrl/Cmd+S. Uploads use the existing `POST /v1/media` endpoint and `media.changed`
    event; no API, OpenAPI, schema, migration, or FSRS change is introduced. Media
