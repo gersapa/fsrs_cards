@@ -139,6 +139,17 @@ export function removeHistoryEntry(
   return trail.filter((entry) => entry.id !== entryId);
 }
 
+/**
+ * Swap a snapshot's rendered card content after its note was edited. Grading
+ * history, inputs, and the entry id stay as they were.
+ */
+export function refreshHistoryEntryContent(
+  entry: ReviewHistoryEntry,
+  content: ReviewCardView["content"],
+): ReviewHistoryEntry {
+  return { ...entry, card: { ...entry.card, content } };
+}
+
 /** Longest question line the jump list shows before ellipsizing. */
 const TRAIL_ROW_LABEL_LIMIT = 80;
 

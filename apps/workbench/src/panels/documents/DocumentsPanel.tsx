@@ -2,6 +2,7 @@ import {
   FsrsCardsApiError,
   type DocumentFolderOut,
   type DocumentOut,
+  type MediaListItemOut,
   type TagOut,
 } from "@fsrs-cards/api-client";
 import {
@@ -13,11 +14,34 @@ import {
   useRef,
   useState,
 } from "react";
-import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import type {
+  ChangeEvent,
+  KeyboardEvent as ReactKeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+} from "react";
 
+import { useMediaContext } from "../../media/MediaContext";
+import { MediaLinkViewer } from "../../media/MediaLinkViewer";
+import {
+  MEDIA_ACCEPT,
+  joinMediaMarkdown,
+  mediaAltFromName,
+  mediaLinkMarkdown,
+  mediaMarkdown,
+  mediaRejectionHint,
+  pickMediaFiles,
+  trimSelectionWhitespace,
+} from "../../media/editorMedia";
+import { extractPastedDiagrams } from "../../media/pastedDiagram";
 import { pastedHtmlToMarkdown } from "../../media/pastedHtml";
-import { MarkdownFieldEditor } from "../../noteEditor/MarkdownFieldEditor";
+import { normalizePastedDollarMath } from "../../media/pastedMath";
+import {
+  MarkdownFieldEditor,
+  type FieldEditorHandle,
+} from "../../noteEditor/MarkdownFieldEditor";
+import { MediaPickerDialog } from "../../noteEditor/MediaPickerDialog";
 import { CardMarkdown } from "../../noteTypes/CardMarkdown";
+import { normalizeExternalUrl } from "../../noteTypes/cardMarkdownPolicy";
 import {
   applyInlineFormat,
   type InlineFormat,
@@ -31,6 +55,7 @@ import { ConfirmDialog } from "../../shell/ConfirmDialog";
 import { ContextMenu } from "../../shell/ContextMenu";
 import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
+import { ownerWindowOf } from "../../shell/portalTarget";
 import { isSaveShortcutEvent } from "../../shell/saveShortcut";
 import { documentFolderPath } from "../../shell/documentTree/documentTreeBuilder";
 import type { PanelProps } from "../../shell/types";
@@ -44,8 +69,32 @@ import {
   parseTagList,
   sameTagList,
 } from "../../tags/tagList";
+import { DocumentEditorToolbar } from "./DocumentEditorToolbar";
+import {
+  indentLinesEdit,
+  isDocumentEditShortcut,
+  prefixLinesEdit,
+  wrapLinesBlockEdit,
+  wrapSelectionEdit,
+  type DocumentMarkdownField,
+  type DocumentTextEdit,
+} from "./documentEditing";
 import { deriveTitleFromBody } from "./documentTitle";
 import styles from "./DocumentsPanel.module.css";
+
+interface DocumentInsertTarget {
+  field: DocumentMarkdownField;
+  start: number;
+  end: number;
+  snapshot: string;
+}
+
+interface UndoRedoState {
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
+const NO_HISTORY: UndoRedoState = { canUndo: false, canRedo: false };
 
 function isHttpSource(value: string): boolean {
   return /^https?:\/\//i.test(value.trim());
@@ -104,11 +153,19 @@ function SummaryPreview({ content }: { content: string }) {
   );
 }
 
-export function DocumentsPanel({ instance }: PanelProps) {
+export function DocumentsPanel({ instance, active = false }: PanelProps) {
   const { client, events } = useServices();
+  const media = useMediaContext();
   const documentId =
     instance.type === "documents" ? instance.config.documentId ?? null : null;
+  const documentIdRef = useRef(documentId);
+  documentIdRef.current = documentId;
   const panelRef = useRef<HTMLElement | null>(null);
+  const bodyHandleRef = useRef<FieldEditorHandle | null>(null);
+  const summaryHandleRef = useRef<FieldEditorHandle | null>(null);
+  const mediaInputRef = useRef<HTMLInputElement | null>(null);
+  const mediaTargetRef = useRef<DocumentInsertTarget | null>(null);
+  const focusTokenRef = useRef(0);
   const detailsId = useId();
 
   const [saved, setSaved] = useState<DocumentOut | null>(null);
@@ -137,10 +194,130 @@ export function DocumentsPanel({ instance }: PanelProps) {
     busy: boolean;
     apply: (format: InlineFormat) => Promise<void>;
   } | null>(null);
+  const [focusedField, setFocusedField] =
+    useState<DocumentMarkdownField | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{
+    field: DocumentMarkdownField;
+    token: number;
+    start: number;
+    end: number;
+  } | null>(null);
+  const [historyStates, setHistoryStates] = useState<
+    Record<DocumentMarkdownField, UndoRedoState>
+  >({ body: NO_HISTORY, summary: NO_HISTORY });
+  const [sourceFields, setSourceFields] = useState<
+    Record<DocumentMarkdownField, boolean>
+  >({ body: false, summary: false });
+  const [uploadingMedia, setUploadingMedia] = useState(0);
+  const [mediaMenu, setMediaMenu] = useState<{
+    x: number;
+    y: number;
+    target: DocumentInsertTarget;
+  } | null>(null);
+  const [mediaInsertTarget, setMediaInsertTarget] =
+    useState<DocumentInsertTarget | null>(null);
+  const [mediaLinkTarget, setMediaLinkTarget] = useState<
+    (DocumentInsertTarget & { text: string }) | null
+  >(null);
+  const [mediaLinkViewer, setMediaLinkViewer] = useState<{
+    mediaId: string;
+    label: string;
+  } | null>(null);
 
   useEffect(() => {
     setFormatMenu(null);
+    setHistoryStates({ body: NO_HISTORY, summary: NO_HISTORY });
+    setMediaMenu(null);
+    setMediaInsertTarget(null);
+    setMediaLinkTarget(null);
+    setMediaLinkViewer(null);
   }, [documentId, preview]);
+
+  useEffect(() => {
+    setFocusRequest(null);
+  }, [documentId]);
+
+  useEffect(() => {
+    if (preview) {
+      setFocusedField(null);
+      setFocusRequest(null);
+    }
+  }, [preview]);
+
+  useEffect(() => {
+    setFocusedField(null);
+  }, [documentId]);
+
+  // Plain E in the active preview pane opens edit mode, including when focus
+  // still sits on the sidebar row that opened the document.
+  useEffect(() => {
+    if (!preview || saved === null) {
+      return;
+    }
+    let win = ownerWindowOf(panelRef.current);
+    const onKeyDown = (event: KeyboardEvent) => {
+      const panel = panelRef.current;
+      const panelIsActive =
+        active ||
+        (panel !== null &&
+          (panel.contains(win.document.activeElement) ||
+            panel.closest(".dv-groupview.dv-active-group") !== null));
+      if (!panelIsActive) {
+        return;
+      }
+      const target = event.target instanceof Element ? event.target : null;
+      const editableTarget =
+        target !== null &&
+        target.closest(
+          'input, textarea, select, [contenteditable="true"], [contenteditable=""], [role="textbox"]',
+        ) !== null;
+      const overlayOpen =
+        win.document.querySelector(
+          '[role="dialog"], [aria-modal="true"], [data-context-menu]',
+        ) !== null;
+      if (
+        !isDocumentEditShortcut({
+          key: event.key,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          altKey: event.altKey,
+          shiftKey: event.shiftKey,
+          repeat: event.repeat,
+          isComposing: event.isComposing,
+          defaultPrevented: event.defaultPrevented,
+          editableTarget,
+          overlayOpen,
+        })
+      ) {
+        return;
+      }
+      event.preventDefault();
+      focusTokenRef.current += 1;
+      setFocusRequest({
+        field: "body",
+        token: focusTokenRef.current,
+        start: body.length,
+        end: body.length,
+      });
+      setPreview(false);
+    };
+    const install = () => {
+      win = ownerWindowOf(panelRef.current);
+      win.addEventListener("keydown", onKeyDown);
+    };
+    install();
+    const offMoved = events.on("pane.moved", ({ panelId }) => {
+      if (panelId !== instance.id) {
+        return;
+      }
+      win.removeEventListener("keydown", onKeyDown);
+      install();
+    });
+    return () => {
+      offMoved();
+      win.removeEventListener("keydown", onKeyDown);
+    };
+  }, [active, body.length, events, instance.id, preview, saved]);
 
   useEffect(() => {
     return events.on("documents.previewRequested", ({ documentId: target }) => {
@@ -313,6 +490,10 @@ export function DocumentsPanel({ instance }: PanelProps) {
   useEffect(() => {
     bodyRef.current = body;
   }, [body]);
+  const summaryRef = useRef(summary);
+  useEffect(() => {
+    summaryRef.current = summary;
+  }, [summary]);
 
   // Inline formatting on the reading preview saves the body immediately
   // through the normal document update; other locally edited fields stay
@@ -421,32 +602,527 @@ export function DocumentsPanel({ instance }: PanelProps) {
     );
   }
 
-  function handleBodyPasteHtml(
-    target: { start: number; end: number; snapshot: string },
-    html: string,
+  function fieldHandle(field: DocumentMarkdownField): FieldEditorHandle | null {
+    return field === "body" ? bodyHandleRef.current : summaryHandleRef.current;
+  }
+
+  function fieldValue(field: DocumentMarkdownField): string {
+    const handle = fieldHandle(field);
+    if (handle !== null) {
+      return handle.getValue();
+    }
+    return field === "body" ? bodyRef.current : summaryRef.current;
+  }
+
+  function setFieldValue(field: DocumentMarkdownField, value: string) {
+    if (field === "body") {
+      applyBody(value);
+    } else {
+      setSummary(value);
+    }
+  }
+
+  function captureTarget(field: DocumentMarkdownField): DocumentInsertTarget {
+    const value = fieldValue(field);
+    const handle = fieldHandle(field);
+    return {
+      field,
+      snapshot: value,
+      start: handle?.selectionStart ?? value.length,
+      end: handle?.selectionEnd ?? value.length,
+    };
+  }
+
+  function insertAtTarget(
+    target: DocumentInsertTarget,
+    text: string,
+    userEvent = "input",
+  ) {
+    const handle = fieldHandle(target.field);
+    const current = fieldValue(target.field);
+    const bounds = trimSelectionWhitespace(
+      target.snapshot,
+      target.start,
+      target.end,
+    );
+    let from = bounds.start;
+    let to = bounds.end;
+    let insert = text;
+    if (current !== target.snapshot) {
+      // The field changed while an upload was in flight; append instead of
+      // overwriting the newer text.
+      const separator = current && !current.endsWith("\n") ? "\n\n" : "";
+      from = current.length;
+      to = current.length;
+      insert = `${separator}${text}`;
+    }
+    const caret = from + insert.length;
+    if (handle !== null) {
+      handle.replaceRange(from, to, insert, { anchor: caret }, userEvent);
+      handle.focus();
+      return;
+    }
+    setFieldValue(
+      target.field,
+      `${current.slice(0, from)}${insert}${current.slice(to)}`,
+    );
+  }
+
+  function focusedSelection(): {
+    value: string;
+    start: number;
+    end: number;
+  } | null {
+    const field = focusedField;
+    if (field === null) {
+      return null;
+    }
+    const handle = fieldHandle(field);
+    if (handle === null) {
+      return null;
+    }
+    return {
+      value: handle.getValue(),
+      start: handle.selectionStart,
+      end: handle.selectionEnd,
+    };
+  }
+
+  function applyEditToFocused(edit: DocumentTextEdit) {
+    const field = focusedField;
+    if (field === null) {
+      return;
+    }
+    const handle = fieldHandle(field);
+    if (handle === null) {
+      const value = fieldValue(field);
+      setFieldValue(
+        field,
+        `${value.slice(0, edit.from)}${edit.insert}${value.slice(edit.to)}`,
+      );
+      return;
+    }
+    handle.replaceRange(edit.from, edit.to, edit.insert, {
+      anchor: edit.selectionStart,
+      head: edit.selectionEnd,
+    });
+    handle.focus();
+  }
+
+  function wrapFocused(prefix: string, suffix: string, placeholder: string) {
+    const selection = focusedSelection();
+    if (selection === null) {
+      return;
+    }
+    applyEditToFocused(
+      wrapSelectionEdit(
+        selection.value,
+        selection.start,
+        selection.end,
+        prefix,
+        suffix,
+        placeholder,
+      ),
+    );
+  }
+
+  function wrapLinesFocused(className: string) {
+    const field = focusedField;
+    if (field === null) {
+      return;
+    }
+    const selection = focusedSelection();
+    if (selection === null) {
+      return;
+    }
+    applyEditToFocused(
+      wrapLinesBlockEdit(
+        selection.value,
+        selection.start,
+        selection.end,
+        `<div class="${className}">`,
+        "</div>",
+      ),
+    );
+  }
+
+  function prefixLinesFocused(makePrefix: (index: number) => string) {
+    const selection = focusedSelection();
+    if (selection === null) {
+      return;
+    }
+    applyEditToFocused(
+      prefixLinesEdit(
+        selection.value,
+        selection.start,
+        selection.end,
+        makePrefix,
+      ),
+    );
+  }
+
+  function indentLinesFocused(spaces: number) {
+    const selection = focusedSelection();
+    if (selection === null) {
+      return;
+    }
+    applyEditToFocused(
+      indentLinesEdit(
+        selection.value,
+        selection.start,
+        selection.end,
+        spaces,
+      ),
+    );
+  }
+
+  function insertIntoFocused(text: string) {
+    const field = focusedField;
+    if (field === null) {
+      return;
+    }
+    insertAtTarget(captureTarget(field), text);
+  }
+
+  function insertLink() {
+    const answer = window.prompt(
+      "Link URL (https://, http://, or mailto:)",
+      "https://",
+    );
+    if (answer === null) {
+      return;
+    }
+    const url = normalizeExternalUrl(answer, "link");
+    if (!url) {
+      events.emit("status.hint", {
+        text: "Enter an http://, https://, or mailto: link.",
+      });
+      return;
+    }
+    wrapFocused("[", `](${url})`, "text");
+  }
+
+  function insertImageUrl() {
+    const answer = window.prompt("Image URL (https://)", "https://");
+    if (answer === null) {
+      return;
+    }
+    const url = normalizeExternalUrl(answer, "image");
+    if (!url) {
+      events.emit("status.hint", {
+        text: "Enter an https:// image URL.",
+      });
+      return;
+    }
+    wrapFocused("![", `](${url})`, "alt");
+  }
+
+  function insertMediaFromFiles(
+    target: DocumentInsertTarget,
+    files: readonly File[],
   ): boolean {
-    const markdown = pastedHtmlToMarkdown(html);
-    if (markdown === null) {
+    if (files.length === 0) {
       return false;
     }
-    applyBody(
-      `${target.snapshot.slice(0, target.start)}${markdown}${target.snapshot.slice(target.end)}`,
-    );
+    const { accepted, rejected } = pickMediaFiles(files);
+    const hint = mediaRejectionHint(rejected);
+    if (hint !== null) {
+      events.emit("status.hint", { text: hint });
+    }
+    if (accepted.length > 0) {
+      void uploadMediaFiles(target, accepted);
+    }
     return true;
   }
 
-  function handleSummaryPasteHtml(
+  async function uploadMediaFiles(
+    target: DocumentInsertTarget,
+    files: readonly File[],
+  ) {
+    const targetDocumentId = documentIdRef.current;
+    setUploadingMedia((count) => count + files.length);
+    try {
+      type Uploaded = { alt: string; mediaId: string };
+      const results: PromiseSettledResult<Uploaded>[] = new Array(
+        files.length,
+      );
+      let next = 0;
+      // Two in flight at most: a 250 MB video and its browser blob are heavy.
+      const worker = async () => {
+        while (next < files.length) {
+          const index = next;
+          next += 1;
+          const file = files[index];
+          if (file === undefined) {
+            return;
+          }
+          try {
+            const uploaded = await client.uploadMedia(file);
+            media?.putLocal(uploaded.media_id, file, uploaded.mime_type);
+            results[index] = {
+              status: "fulfilled",
+              value: {
+                alt: mediaAltFromName(file.name),
+                mediaId: uploaded.media_id,
+              },
+            };
+          } catch (error) {
+            results[index] = { status: "rejected", reason: error };
+          }
+        }
+      };
+      await Promise.all(
+        Array.from({ length: Math.min(2, files.length) }, worker),
+      );
+      const successes: { alt: string; mediaId: string }[] = [];
+      let failures = 0;
+      let firstFailure: unknown = null;
+      for (const result of results) {
+        if (result.status === "fulfilled") {
+          successes.push(result.value);
+        } else {
+          failures += 1;
+          if (firstFailure === null) {
+            firstFailure = result.reason;
+          }
+        }
+      }
+      if (successes.length > 0) {
+        if (documentIdRef.current === targetDocumentId) {
+          insertAtTarget(target, joinMediaMarkdown(successes), "input.paste");
+        }
+        events.emit("media.changed", {
+          mediaIds: successes.map((entry) => entry.mediaId),
+          deleted: false,
+        });
+      }
+      if (failures > 0) {
+        events.emit("status.hint", {
+          text:
+            failures === 1 && firstFailure instanceof Error
+              ? firstFailure.message
+              : failures === 1
+                ? "One media upload failed."
+                : `${failures} media uploads failed.`,
+        });
+      }
+    } finally {
+      setUploadingMedia((count) => Math.max(0, count - files.length));
+    }
+  }
+
+  function handlePasteHtml(
+    field: DocumentMarkdownField,
     target: { start: number; end: number; snapshot: string },
     html: string,
   ): boolean {
-    const markdown = pastedHtmlToMarkdown(html);
-    if (markdown === null) {
+    const result = extractPastedDiagrams(html);
+    if (result.status === "none") {
+      const markdown = pastedHtmlToMarkdown(html);
+      if (markdown === null) {
+        return false;
+      }
+      insertAtTarget(
+        { field, ...target },
+        normalizePastedDollarMath(markdown),
+        "input.paste",
+      );
+      return true;
+    }
+    if (result.files.length > 0) {
+      insertMediaFromFiles({ field, ...target }, result.files);
+    } else {
+      events.emit("status.hint", {
+        text:
+          "That diagram could not be captured. Copy it as an image or save " +
+          "it and paste the file.",
+      });
+    }
+    return true;
+  }
+
+  function handlePasteText(
+    field: DocumentMarkdownField,
+    target: { start: number; end: number; snapshot: string },
+    text: string,
+  ): boolean {
+    const normalized = normalizePastedDollarMath(text);
+    if (normalized === text) {
       return false;
     }
-    setSummary(
-      `${target.snapshot.slice(0, target.start)}${markdown}${target.snapshot.slice(target.end)}`,
-    );
+    insertAtTarget({ field, ...target }, normalized, "input.paste");
     return true;
+  }
+
+  function handleMediaFilesPicked(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    const target = mediaTargetRef.current;
+    mediaTargetRef.current = null;
+    if (target === null || files.length === 0) {
+      return;
+    }
+    insertMediaFromFiles(target, files);
+  }
+
+  function openMediaMenu(event: ReactMouseEvent<HTMLButtonElement>) {
+    if (focusedField === null) {
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    setMediaMenu({
+      x: rect.left,
+      y: rect.bottom + 4,
+      target: captureTarget(focusedField),
+    });
+  }
+
+  function chooseMediaFromLibrary() {
+    const pending = mediaMenu;
+    setMediaMenu(null);
+    if (pending !== null) {
+      setMediaInsertTarget(pending.target);
+    }
+  }
+
+  function chooseMediaUpload() {
+    const pending = mediaMenu;
+    setMediaMenu(null);
+    if (pending === null) {
+      return;
+    }
+    mediaTargetRef.current = pending.target;
+    mediaInputRef.current?.click();
+  }
+
+  function insertPickedMedia(item: MediaListItemOut) {
+    const pending = mediaInsertTarget;
+    if (pending === null) {
+      return;
+    }
+    setMediaInsertTarget(null);
+    insertAtTarget(
+      pending,
+      mediaMarkdown(mediaAltFromName(item.original_name), item.media_id),
+    );
+  }
+
+  function closeMediaInsertPicker() {
+    const pending = mediaInsertTarget;
+    setMediaInsertTarget(null);
+    if (pending !== null) {
+      const handle = fieldHandle(pending.field);
+      handle?.setSelection(pending.start, pending.end);
+      handle?.focus();
+    }
+  }
+
+  function openMediaLinkPicker() {
+    const field = focusedField;
+    if (field === null) {
+      return;
+    }
+    const handle = fieldHandle(field);
+    if (handle === null) {
+      return;
+    }
+    const value = handle.getValue();
+    const { start, end } = trimSelectionWhitespace(
+      value,
+      handle.selectionStart,
+      handle.selectionEnd,
+    );
+    const selected = value.slice(start, end);
+    if (!selected) {
+      events.emit("status.hint", {
+        text: "Select the text to link, then choose an image.",
+      });
+      handle.focus();
+      return;
+    }
+    setMediaLinkTarget({
+      field,
+      start,
+      end,
+      snapshot: value,
+      text: selected,
+    });
+  }
+
+  function linkMedia(item: MediaListItemOut) {
+    const pending = mediaLinkTarget;
+    if (pending === null) {
+      return;
+    }
+    setMediaLinkTarget(null);
+    insertAtTarget(
+      pending,
+      mediaLinkMarkdown(pending.text, item.media_id),
+    );
+  }
+
+  function closeMediaLinkPicker() {
+    const pending = mediaLinkTarget;
+    setMediaLinkTarget(null);
+    if (pending !== null) {
+      const handle = fieldHandle(pending.field);
+      handle?.setSelection(pending.start, pending.end);
+      handle?.focus();
+    }
+  }
+
+  function updateHistory(
+    field: DocumentMarkdownField,
+    state: UndoRedoState,
+  ) {
+    setHistoryStates((current) => {
+      const previous = current[field];
+      if (
+        previous.canUndo === state.canUndo &&
+        previous.canRedo === state.canRedo
+      ) {
+        return current;
+      }
+      return { ...current, [field]: state };
+    });
+  }
+
+  function undoFocused() {
+    const field = focusedField;
+    if (field === null || busy) {
+      return;
+    }
+    const handle = fieldHandle(field);
+    if (handle === null) {
+      return;
+    }
+    handle.undo();
+    handle.focus();
+  }
+
+  function redoFocused() {
+    const field = focusedField;
+    if (field === null || busy) {
+      return;
+    }
+    const handle = fieldHandle(field);
+    if (handle === null) {
+      return;
+    }
+    handle.redo();
+    handle.focus();
+  }
+
+  function toggleSourceForFocused() {
+    const field = focusedField;
+    if (field === null) {
+      return;
+    }
+    setSourceFields((current) => ({
+      ...current,
+      [field]: !current[field],
+    }));
+    fieldHandle(field)?.focus();
   }
 
   if (documentId === null) {
@@ -514,6 +1190,20 @@ export function DocumentsPanel({ instance }: PanelProps) {
     previewSource !== "" ||
     previewTags.length > 0 ||
     previewSummary !== "";
+  const focusedHistory =
+    focusedField !== null ? historyStates[focusedField] : NO_HISTORY;
+  const focusedLength =
+    focusedField === "body"
+      ? body.length
+      : focusedField === "summary"
+        ? summary.length
+        : 0;
+  const toolbarHint =
+    uploadingMedia > 0
+      ? `Uploading ${uploadingMedia} file${uploadingMedia === 1 ? "" : "s"}…`
+      : focusedField !== null
+        ? `${focusedField === "body" ? "Body" : "Summary"} · ${focusedLength} chars`
+        : "Markdown + safe HTML · media: library, upload, paste, drop, or https URL";
 
   return (
     <section
@@ -533,6 +1223,7 @@ export function DocumentsPanel({ instance }: PanelProps) {
           aria-label="Document title"
           data-testid="document-title"
           onChange={(event) => setTitle(event.target.value)}
+          onFocus={() => setFocusedField(null)}
         />
         {dirty ? (
           <span className={styles.dirty} data-testid="document-dirty">
@@ -637,6 +1328,49 @@ export function DocumentsPanel({ instance }: PanelProps) {
           </article>
         ) : (
           <div className={styles.editPane} data-testid="document-editor">
+            <DocumentEditorToolbar
+              disabled={focusedField === null}
+              busy={busy}
+              canUndo={focusedHistory.canUndo}
+              canRedo={focusedHistory.canRedo}
+              uploading={uploadingMedia}
+              sourceShown={
+                focusedField !== null && sourceFields[focusedField]
+              }
+              hint={toolbarHint}
+              onUndo={undoFocused}
+              onRedo={redoFocused}
+              onFormat={wrapFocused}
+              onColour={(colour) =>
+                wrapFocused(`<span class="${colour}">`, "</span>", "text")
+              }
+              onAlign={wrapLinesFocused}
+              onOpenMediaMenu={openMediaMenu}
+              onImageUrl={insertImageUrl}
+              onOpenMediaLibrary={() =>
+                events.emit("pane.openRequested", { type: "media" })
+              }
+              onInsertLink={insertLink}
+              onLinkSelectionToMedia={openMediaLinkPicker}
+              onHorizontalRule={() => insertIntoFocused("\n\n---\n\n")}
+              onBullets={() => prefixLinesFocused(() => "- ")}
+              onNumbered={() =>
+                prefixLinesFocused((index) => `${index + 1}. `)
+              }
+              onIndent={indentLinesFocused}
+              onTrademark={() => insertIntoFocused("™")}
+              onToggleSource={toggleSourceForFocused}
+            />
+            <input
+              ref={mediaInputRef}
+              type="file"
+              accept={MEDIA_ACCEPT}
+              multiple
+              className={styles.mediaFileInput}
+              data-testid="document-media-input"
+              tabIndex={-1}
+              onChange={handleMediaFilesPicked}
+            />
             <section className={styles.details}>
               <button
                 type="button"
@@ -644,7 +1378,12 @@ export function DocumentsPanel({ instance }: PanelProps) {
                 aria-expanded={detailsOpen}
                 aria-controls={detailsId}
                 data-testid="document-details-toggle"
-                onClick={() => setDetailsOpen((current) => !current)}
+                onClick={() => {
+                  setDetailsOpen((current) => !current);
+                  if (focusedField === "summary") {
+                    setFocusedField(null);
+                  }
+                }}
               >
                 <span aria-hidden="true">{detailsOpen ? "▾" : "▸"}</span>
                 Details
@@ -663,6 +1402,7 @@ export function DocumentsPanel({ instance }: PanelProps) {
                       placeholder="Why is this document here? (optional)"
                       data-testid="document-context"
                       onChange={(event) => setContext(event.target.value)}
+                      onFocus={() => setFocusedField(null)}
                     />
                   </label>
                   <label className={styles.field}>
@@ -673,6 +1413,7 @@ export function DocumentsPanel({ instance }: PanelProps) {
                       placeholder="URL, book, or citation (optional)"
                       data-testid="document-source"
                       onChange={(event) => setSource(event.target.value)}
+                      onFocus={() => setFocusedField(null)}
                     />
                   </label>
                   <label className={styles.field}>
@@ -681,6 +1422,7 @@ export function DocumentsPanel({ instance }: PanelProps) {
                       value={folderId}
                       data-testid="document-folder"
                       onChange={(event) => setFolderId(event.target.value)}
+                      onFocus={() => setFocusedField(null)}
                     >
                       <option value="">Unfiled</option>
                       {folders.map((folder) => (
@@ -702,26 +1444,49 @@ export function DocumentsPanel({ instance }: PanelProps) {
                       placeholder="Comma-separated tags (optional)"
                       data-testid="document-tags"
                       onChange={(event) => setTagsText(event.target.value)}
+                      onFocus={() => setFocusedField(null)}
                     />
                   </label>
                   <div className={styles.summaryField}>
                     <span className={styles.fieldLabel}>Summary</span>
                     <div className={styles.summaryEditor}>
                       <MarkdownFieldEditor
+                        key={`summary-${documentId}`}
+                        ref={summaryHandleRef}
                         fieldName="summary"
                         value={summary}
-                        previewLinks
+                        previewLinks={!sourceFields.summary}
                         rtl={false}
                         fontName={null}
                         fontSize={null}
                         placeholderText="Write a short summary… (optional)"
                         focusRequest={null}
                         onChange={(value) => setSummary(value)}
-                        onFocus={() => {}}
-                        onPasteHtml={handleSummaryPasteHtml}
-                        onPasteFiles={() => true}
-                        onDropFiles={() => true}
-                        onOpenMediaLink={() => {}}
+                        onFocus={() => setFocusedField("summary")}
+                        onHistoryChange={(state) =>
+                          updateHistory("summary", state)
+                        }
+                        onPasteHtml={(target, html) =>
+                          handlePasteHtml("summary", target, html)
+                        }
+                        onPasteText={(target, text) =>
+                          handlePasteText("summary", target, text)
+                        }
+                        onPasteFiles={(target, files) =>
+                          insertMediaFromFiles(
+                            { field: "summary", ...target },
+                            files,
+                          )
+                        }
+                        onDropFiles={(target, files) =>
+                          insertMediaFromFiles(
+                            { field: "summary", ...target },
+                            files,
+                          )
+                        }
+                        onOpenMediaLink={(mediaId, label) =>
+                          setMediaLinkViewer({ mediaId, label })
+                        }
                         onOpenExternalLink={(url) => {
                           void createPlatformAdapter().openExternal(url);
                         }}
@@ -765,20 +1530,36 @@ export function DocumentsPanel({ instance }: PanelProps) {
             </section>
             <div className={styles.bodyEditor}>
               <MarkdownFieldEditor
+                key={`body-${documentId}`}
+                ref={bodyHandleRef}
                 fieldName="body"
                 value={body}
-                previewLinks
+                previewLinks={!sourceFields.body}
                 rtl={false}
                 fontName={null}
                 fontSize={null}
                 placeholderText="Write Markdown…"
-                focusRequest={null}
+                focusRequest={
+                  focusRequest?.field === "body" ? focusRequest : null
+                }
                 onChange={(value) => applyBody(value)}
-                onFocus={() => {}}
-                onPasteHtml={handleBodyPasteHtml}
-                onPasteFiles={() => true}
-                onDropFiles={() => true}
-                onOpenMediaLink={() => {}}
+                onFocus={() => setFocusedField("body")}
+                onHistoryChange={(state) => updateHistory("body", state)}
+                onPasteHtml={(target, html) =>
+                  handlePasteHtml("body", target, html)
+                }
+                onPasteText={(target, text) =>
+                  handlePasteText("body", target, text)
+                }
+                onPasteFiles={(target, files) =>
+                  insertMediaFromFiles({ field: "body", ...target }, files)
+                }
+                onDropFiles={(target, files) =>
+                  insertMediaFromFiles({ field: "body", ...target }, files)
+                }
+                onOpenMediaLink={(mediaId, label) =>
+                  setMediaLinkViewer({ mediaId, label })
+                }
                 onOpenExternalLink={(url) => {
                   void createPlatformAdapter().openExternal(url);
                 }}
@@ -787,6 +1568,53 @@ export function DocumentsPanel({ instance }: PanelProps) {
           </div>
         )}
       </div>
+      {mediaMenu !== null ? (
+        <ContextMenu
+          x={mediaMenu.x}
+          y={mediaMenu.y}
+          label="Insert media"
+          container={panelRef.current}
+          testId="document-media-menu"
+          onClose={() => setMediaMenu(null)}
+          items={[
+            {
+              label: "Choose from media library…",
+              testId: "document-insert-from-library",
+              onSelect: chooseMediaFromLibrary,
+            },
+            {
+              label: "Upload from this device…",
+              testId: "document-upload-media",
+              onSelect: chooseMediaUpload,
+            },
+          ]}
+        />
+      ) : null}
+      {mediaInsertTarget !== null ? (
+        <MediaPickerDialog
+          client={client}
+          container={panelRef.current}
+          mode="insert"
+          onPick={insertPickedMedia}
+          onClose={closeMediaInsertPicker}
+        />
+      ) : null}
+      {mediaLinkTarget !== null ? (
+        <MediaPickerDialog
+          client={client}
+          container={panelRef.current}
+          onPick={linkMedia}
+          onClose={closeMediaLinkPicker}
+        />
+      ) : null}
+      {mediaLinkViewer !== null ? (
+        <MediaLinkViewer
+          mediaId={mediaLinkViewer.mediaId}
+          label={mediaLinkViewer.label}
+          container={panelRef.current}
+          onClose={() => setMediaLinkViewer(null)}
+        />
+      ) : null}
       {formatMenu !== null ? (
         <ContextMenu
           x={formatMenu.x}

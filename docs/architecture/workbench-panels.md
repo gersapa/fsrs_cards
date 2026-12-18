@@ -520,8 +520,18 @@ date: "2026-12-08"
   panel holds a title input that fills once from the first visible body line while
   empty, a collapsible **Details** section (Context, Source, Folder, Tags with
   note-tag suggestion chips, and a Markdown Summary editor), and the shared
-  `MarkdownFieldEditor` body with HTML-paste-to-Markdown conversion (files are
-  ignored). Preview renders only non-empty context, source link, tag chips, and a
+  `MarkdownFieldEditor` body. Both Markdown editors use CodeMirror history and
+  keymaps (Ctrl/Cmd+A select all, Ctrl/Cmd+Z undo, Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z
+  redo) plus the note editor's clipboard/media pipeline: rich HTML to Markdown,
+  dollar-math normalization, inline SVG/data-image diagram uploads, file paste or
+  drop, media-library insert/link, and `MediaLinkViewer` for media links. The
+  `DocumentEditorToolbar` mirrors the note editor's generic formatting/insert
+  controls (Undo/Redo, inline styles, colour, alignment, media, links, rule,
+  lists, indent/outdent, ™, Markdown source toggle); note-type-only tools are
+  excluded. Edit commands apply through the field editor's `replaceRange` so
+  undo/redo covers typing, paste, formatting, and media insertion. In an active
+  preview pane plain **E** switches to edit mode and focuses the body (ADR 0270).
+  Preview renders only non-empty context, source link, tag chips, and a
   Summary collapsed to three lines with Show more / Show less, then the body via
   `CardMarkdown`. Preview text follows `--card-font-scale`, so Ctrl/Cmd + +/-,
   Ctrl/Cmd + wheel, and Ctrl/Cmd + 0 adjust/reset its size through the shared

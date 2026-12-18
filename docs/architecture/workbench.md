@@ -102,6 +102,18 @@ partial overlaps or duplicate nesting are no-ops. Saving uses the existing note
 (fields only) or document (body only) update and re-renders the surface in place;
 Review reveal state, timer, and session are untouched.
 
+## Shared Markdown field editor
+
+`noteEditor/MarkdownFieldEditor` is the raw-Markdown CodeMirror field used by both the
+Notes editor and the Documents editor. It installs CodeMirror `history()` and keymaps
+(including explicit Ctrl/Cmd+Shift+Z redo) and exposes transaction helpers
+(`replaceRange`, `undo`, `redo`, `getValue`, `onHistoryChange`). External value syncs
+are excluded from history, so only user edits and command transactions are undoable.
+The Documents panel applies every toolbar, paste, and media-insert edit through
+`replaceRange`; the Notes editor keeps its separate multi-field `FieldHistory` stack
+(ADR 0270). Both editors share paste conversion (`pastedHtmlToMarkdown`,
+`extractPastedDiagrams`, `normalizePastedDollarMath`) and the media library pickers.
+
 ## Design tokens
 
 `src/styles/tokens.css` is authoritative. Default Dark is the `:root` fallback; 31 further

@@ -262,6 +262,27 @@ test("E edits the note of the past card on screen, not the live card", async ({
       ),
     )
     .toContain(shown!);
+
+  // Edit the past card's front, save, and close. Review returns to the same
+  // past-card comparison and shows the saved content, not the old snapshot.
+  const edited = `Edited past front ${suffix}`;
+  await field.fill(edited);
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PATCH" &&
+      /\/v1\/notes\/[^/]+$/.test(new URL(response.url()).pathname) &&
+      response.ok(),
+  );
+  await page.keyboard.press("Control+s");
+  await saved;
+  await expect(notes.getByRole("button", { name: "Delete note" })).toBeVisible();
+  await page.keyboard.press("Control+w");
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+  const returned = page.getByTestId("review-panel");
+  await expect(returned.getByTestId("review-peek")).toBeVisible();
+  await returned.getByTestId("review-peek-side-front").click();
+  await expect(returned.getByText(edited, { exact: true })).toBeVisible();
+  await expect(returned.getByText(shown!, { exact: true })).toHaveCount(0);
 });
 
 test("a past card offers card properties and actions without touching the live card", async ({

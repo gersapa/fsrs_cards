@@ -189,6 +189,122 @@ test("previews a card, freezes the timer, and returns to the same card", async (
   }
 });
 
+test("the row menu opens the Preview window and Edit card opens the editor", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `Quick Find menu ${suffix}`);
+  const front = `QF menu card ${suffix}`;
+  await makeCard(request, deckId, front);
+
+  const review = await openReview(page);
+  await expect(review.getByText(front)).toBeVisible();
+  const window = await openQuickFind(page);
+  await searchFor(window, front);
+  await window.getByLabel(`Select ${front}`).check();
+  await window.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(
+    window.getByRole("button", { name: "Back", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  const row = window
+    .getByTestId("quick-find-result")
+    .filter({ hasText: front });
+  await row.click({ button: "right" });
+  const menu = page.getByTestId("quick-find-row-menu");
+  await expect(
+    menu.getByRole("menuitem", { name: "Edit card" }),
+  ).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Preview" }).click();
+
+  const preview = page.getByTestId("preview-window");
+  await expect(preview).toBeVisible();
+  const sheet = preview.getByTestId("preview-card-sheet");
+  await expect(sheet).toContainText(front);
+  await preview.getByRole("button", { name: "Show answer" }).click();
+  await expect(sheet).toContainText("History answer");
+  // A rating only resets the preview; Quick Find is still open underneath.
+  await preview.getByRole("button", { name: "Good" }).click();
+  await expect(
+    preview.getByRole("button", { name: "Show answer" }),
+  ).toBeVisible();
+  await preview.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(preview).toHaveCount(0);
+  await expect(window).toBeVisible();
+
+  await row.click({ button: "right" });
+  await page
+    .getByTestId("quick-find-row-menu")
+    .getByRole("menuitem", { name: "Edit card" })
+    .click();
+  await expect(window).toHaveCount(0);
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  await expect(notes.getByRole("textbox", { name: /front/i })).toContainText(
+    front,
+  );
+
+  // Closing the editor returns to Quick Find with its search, selection, and
+  // preview face intact.
+  await notes.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(notes).toHaveCount(0);
+  const restored = page.getByTestId("quick-find-window");
+  await expect(restored).toBeVisible();
+  await expect(restored.getByLabel("Find cards", { exact: true })).toHaveValue(
+    front,
+  );
+  await expect(restored.getByTestId("quick-find-selection-count")).toHaveText(
+    "1 selected",
+  );
+  await expect(restored.getByTestId("quick-find-preview")).toContainText(
+    front,
+  );
+  await expect(
+    restored.getByRole("button", { name: "Back", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
+
+test("double-clicking a card result opens it in the editor", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `Quick Find dblclick ${suffix}`);
+  const front = `QF dblclick card ${suffix}`;
+  await makeCard(request, deckId, front);
+
+  const review = await openReview(page);
+  await expect(review.getByText(front)).toBeVisible();
+  const window = await openQuickFind(page);
+  await searchFor(window, front);
+
+  await window
+    .getByTestId("quick-find-result")
+    .filter({ hasText: front })
+    .getByText(front)
+    .dblclick();
+  await expect(window).toHaveCount(0);
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  await expect(notes.getByRole("textbox", { name: /front/i })).toContainText(
+    front,
+  );
+
+  await notes.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(notes).toHaveCount(0);
+  const restored = page.getByTestId("quick-find-window");
+  await expect(restored).toBeVisible();
+  await expect(restored.getByLabel("Find cards", { exact: true })).toHaveValue(
+    front,
+  );
+  await expect(restored.getByTestId("quick-find-preview")).toContainText(
+    front,
+  );
+});
+
 test("a single card auto-resolves and hands off to a guest batch", async ({
   page,
   request,

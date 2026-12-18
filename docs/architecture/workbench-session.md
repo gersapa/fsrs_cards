@@ -164,9 +164,11 @@ date: "2026-12-07"
   pause; it is matched by physical key in the capture phase so a card media player cannot
   swallow it, and revealing an answer restores focus to the review surface after the Show
   answer button unmounts.
-  Home scrolls the card on screen to the top and End to the bottom, and PageUp/PageDown
-  scroll it by a page, on the live card and on a past card in the history trail; typing
-  and media surfaces, dialogs, and menus keep the keys.
+  Home scrolls the card on screen to the top and End to the bottom, PageUp/PageDown
+  scroll it by a page, and ArrowUp/ArrowDown scroll it a few lines at a time, on the live
+  card and on a past card in the history trail; a rating key set to an arrow keeps its
+  rating on the live answer side, and typing and media surfaces, dialogs, and menus keep
+  the keys.
   Preview and card
   history live in a right side pane toggled by the
   `Stats` button next to Skip (`aria-pressed`, active styling); the pane defaults closed
@@ -219,6 +221,10 @@ date: "2026-12-07"
   100 entries, and does not reset on scope or deck changes, ad-hoc review, session
   start/pause/end, Cram again, pane removal, or layout reset. It clears on reload and on a
   profile switch (which reloads the workbench); **Undo grade** removes the restored card.
+  A saved note edit refreshes the rendered card content of every trail entry for that note,
+  so a past card shows the saved fields rather than the graded snapshot. Editing a past
+  card's note and closing the Notes editor returns to that past card in the trail with the
+  side and held clock it had, and the live card underneath is restored as usual.
   The mode register is trail-only: a session grade is `null`, the stream is `standard`,
   ad-hoc Standard/Forced is that mode, ad-hoc Cram is `cram`, and a guest batch records
   its resolved mode. ArrowRight returns from the newest past card to the live card; the
@@ -235,7 +241,12 @@ date: "2026-12-07"
   deleted card is missing. It is now a search-and-select surface, not a grader: the reviewer
   selects one or many cards (checkbox/Ctrl/Shift-click, Space, Select all card results, Clear
   selection) or uses the row context menu, then reviews the selection in the target Review
-  pane. A single card resolves Standard → Forced → Cram automatically; a batch requires the
+  pane. The row menu's Preview opens a non-modal floating Preview replica of the Review card
+  (Show answer, ratings reset only the preview); Edit card, or double-clicking a card
+  result, closes Quick Find and opens that result's note in the notes editor. Closing that
+  editor reopens Quick Find on the restored pane with its query, selection, active row,
+  and preview face; the shell holds the return trip and replays `review.overlayOpened`.
+  A single card resolves Standard → Forced → Cram automatically; a batch requires the
   reviewer to pick a mode. Before closing, a preflight loads the chosen mode's queue and
   shows eligible versus skipped counts with reasons (not due, over limit, reviewed today,
   suspended, buried, live card, missing), offers the next mode (Standard → Forced, Forced →

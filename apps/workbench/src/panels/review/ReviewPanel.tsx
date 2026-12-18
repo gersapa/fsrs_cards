@@ -192,7 +192,9 @@ import {
   takeReviewEditorReturn,
   type GuestSurfaceSnapshot,
   type PendingAdvance,
+  type ReviewEditorPeek,
 } from "../../shell/reviewEditorReturn";
+import { replaceReviewTrailCardContent } from "../../shell/reviewTrailRefresh";
 import type { ReviewOverlay } from "../../shell/events";
 import { setReviewLiveCard } from "../../shell/reviewLiveCard";
 import {
@@ -993,6 +995,30 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   }
 
   /**
+   * Put a past-card comparison back after a Notes-editor round trip. The live
+   * card and its surface are restored by the caller; this layer only reopens
+   * the same trail entry with its side and held clock snapshot.
+   */
+  function restorePeekFromEditorReturn(
+    peek: ReviewEditorPeek | null,
+    displayKey: string,
+  ): void {
+    if (peek === null) {
+      return;
+    }
+    const index = historyTrailRef.current.findIndex(
+      (entry) => entry.id === peek.entryId,
+    );
+    if (index === -1) {
+      return;
+    }
+    peekClockRef.current = peek.clock ? { ...peek.clock } : null;
+    peekCardKeyRef.current = displayKey;
+    commitPeekSide(peek.side);
+    commitPeekIndex(index);
+  }
+
+  /**
    * Return from a past card. Peek time is removed from the live clock, unless
    * the surface is being reset anyway (summary, scope change, card change).
    */
@@ -1789,6 +1815,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         presentation: editorReturn.presentation,
         frozenMs: editorReturn.frozenMs,
       };
+      restorePeekFromEditorReturn(
+        editorReturn.peek,
+        editorReturn.displayKey,
+      );
       // The batch snapshot predates the edit, so refresh the edited card's
       // content in both the surface and the batch cursor.
       const cardId = guestCard.cardId;
@@ -1847,6 +1877,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       presentation: editorReturn.presentation,
       frozenMs: editorReturn.frozenMs,
     };
+    restorePeekFromEditorReturn(editorReturn.peek, plan.displayKey);
     if (!plan.needsContent) {
       return;
     }
@@ -2433,6 +2464,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         } catch {
           return;
         }
+        replaceReviewTrailCardContent(request.cardId, fresh);
         const shown = itemRef.current;
         const key = displayKeyRef.current;
         if (
@@ -3973,10 +4005,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     return () => win.removeEventListener("keydown", onKeyDown);
   }, [active, documentEpoch, paused, presentationMode, ratingKeys, revealed]);
 
-  // Home and End jump the card on screen to its top and bottom and PageUp /
-  // PageDown scroll it a page, on the live card and while comparing a past
-  // one. Typing, media, dialogs, and menus keep the keys, and another floating
-  // surface hides the card body.
+  // Home and End jump the card on screen to its top and bottom, PageUp /
+  // PageDown scroll it a page, and ArrowUp / ArrowDown scroll it a line at a
+  // time, on the live card and while comparing a past one. Typing, media,
+  // dialogs, and menus keep the keys, another floating surface hides the card
+  // body, and a configured arrow rating key wins on the live answer side.
   useEffect(() => {
     if (
       !active ||
@@ -4026,6 +4059,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         altGraph: event.getModifierState?.("AltGraph") ?? false,
         defaultPrevented: event.defaultPrevented,
         target,
+        peeking: peekIndexRef.current !== null,
+        revealed: revealedRef.current,
+        paused: pendingAdvanceRef.current !== null,
+        ratingKeys,
       });
       if (action === null) {
         return;
@@ -4044,6 +4081,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         body.scrollTop = 0;
       } else if (action === "bottom") {
         body.scrollTop = body.scrollHeight;
+      } else if (action === "line-up" || action === "line-down") {
+        // Arrow keys nudge the card a few lines at a time; holding the key
+        // repeats the nudge.
+        const step = 48;
+        body.scrollTop += action === "line-down" ? step : -step;
       } else {
         // Like a browser page scroll: most of the viewport, leaving a small
         // overlap so the reader keeps context between pages.
@@ -4060,6 +4102,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     imageViewerOpen,
     overlayOpen,
     presentationMode,
+    ratingKeys,
     rescheduleCard,
     skipDialogCardId,
     selectionMenu,
@@ -5677,12 +5720,13 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       primeNoteEditor(candidate);
     }
     // The Notes editor replaces this pane, so the round trip must carry the
-    // live card (and any graded pause) across the remount. A peeked card that
-    // shares the live note still returns to the live card.
+    // live card (and any graded pause) across the remount. Editing a past card
+    // also carries that comparison layer so the same card comes back on screen.
     if (
       item !== null &&
       displayKey !== null &&
-      targetNoteId === item.content.note_id
+      (targetNoteId === item.content.note_id ||
+        peekEntryIdRef.current !== null)
     ) {
       const guestBatch = guestRef.current;
       rememberReviewEditorReturn(instance.id, {
@@ -5717,6 +5761,14 @@ export function ReviewPanel({ instance, active }: PanelProps) {
               gradedNoteIds: [...noteIdsGradedRef.current],
             }
           : null,
+        peek:
+          peekEntryIdRef.current !== null
+            ? {
+                entryId: peekEntryIdRef.current,
+                side: peekSideRef.current,
+                clock: peekClockRef.current,
+              }
+            : null,
       });
     }
     events.emit("note.editRequested", { noteId: targetNoteId });

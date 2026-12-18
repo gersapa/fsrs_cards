@@ -2,18 +2,19 @@
 title: "Delivered Slice Log"
 summary: "Append-only delivery records for work delivered under the workstream policy."
 status: "Active"
-date: "2026-12-16"
+date: "2026-12-17"
 ---
 
 # Delivered Slice Log
 
-- **Status:** 127 delivery records; newest first.
-- **Date:** 2026-12-16
+- **Status:** 128 delivery records; newest first.
+- **Date:** 2026-12-17
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
 
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
+| 2026-12-17 | [Document editor parity with the note field editor](slices/2026-12-17-document-editor-parity.md) | Delivered | 0270 | — |
 | 2026-12-16 | [Inline selection formatting during Review and Documents reading](slices/2026-12-16-inline-text-formatting.md) | Delivered | 0265 | — |
 | 2026-12-15 | [Same-day Skip card](slices/2026-12-15-card-skip.md) | Delivered | 0262 | 72 |
 | 2026-12-14 | [Selection capture for Quick Note](slices/2026-12-14-selection-capture-quick-note.md) | Delivered | 0258 | — |

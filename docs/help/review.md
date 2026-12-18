@@ -66,9 +66,11 @@ first card; the Overview shows the set's counts, workload, and current session.
   answer**.
 - **Image Occlusion** cards show the masked image with the active masks hidden.
 - **Home** scrolls the card back to its top and **End** scrolls to its bottom;
-  **PageUp** and **PageDown** scroll it one page, including on a past card in
-  the history trail. A focused text field, media player, menu, or dialog keeps
-  the keys.
+  **PageUp** and **PageDown** scroll it one page, and **ArrowUp** and
+  **ArrowDown** scroll it a few lines, including on a past card in the history
+  trail. Left/Right arrows stay on the history trail. A rating key set to an
+  arrow keeps its rating on the live card's answer side. A focused text field,
+  media player, menu, or dialog keeps the keys.
 - **Inline images:** on the revealed back, a library SVG fills the answer column up to the
   visible card height; raster images keep their normal size. A back-side image — including
   a remote picture that a card link displayed — shows a zoom-in cursor and a small
@@ -236,9 +238,10 @@ clears when you reload the app or switch profile (which reloads the app). A card
 reviewed through a guest batch joins the trail like any other. Undoing a grade
 removes that card from the trail.
 Opening the Notes editor from Review and closing it returns to the same card with the
-trail intact, including a card in a guest batch or ad-hoc queue. If the card was already
-graded, its **Next card** pause returns too, so the queue moves only when you press Next
-card.
+trail intact, including a card in a guest batch or ad-hoc queue and a past card you were
+comparing. If the card was already graded, its **Next card** pause returns too, so the
+queue moves only when you press Next card. Saving a note refreshes the past cards of that
+note, so their front and back show the saved fields.
 
 ## Quick Find
 
@@ -249,7 +252,11 @@ double-click the divider to reset it. Quick Find remembers the divider position 
 window size for the active profile. Quick Find selects cards; it does not grade them.
 Select one or many results with the checkbox, Ctrl/Cmd-click, Shift-click, **Space**,
 **Select all card results**, or the row context menu, then review
-the selection in the Review pane.
+the selection in the Review pane. The row context menu's **Preview** opens the
+floating Preview window — the Review card replica with **Show answer** and ratings
+that only reset the preview — while **Edit card** (or double-clicking a card result)
+opens its note in the editor. Closing that editor returns to Quick Find with the same
+search, selection, and preview face.
 
 Before anything is handed over, a preflight loads the chosen mode's queue and shows how many
 selected cards can be reviewed and how many are skipped, with the reason (not due, over the

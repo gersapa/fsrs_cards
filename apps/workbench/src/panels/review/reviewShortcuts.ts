@@ -164,7 +164,13 @@ export function resolveReviewCopyShortcut(
   return input.target?.closest(COPY_KEEPS_KEY) == null;
 }
 
-export type ReviewScrollTarget = "top" | "bottom" | "page-up" | "page-down";
+export type ReviewScrollTarget =
+  | "top"
+  | "bottom"
+  | "page-up"
+  | "page-down"
+  | "line-up"
+  | "line-down";
 
 /** Targets that own the scroll keys: text entry, media, dialogs, menus, and tabs. */
 const SCROLL_KEEPS_KEY =
@@ -182,13 +188,22 @@ export interface ReviewScrollShortcutInput {
   defaultPrevented?: boolean;
   /** The focused element, when the event has one. */
   target?: Element | null;
+  /** An earlier graded card is on screen. */
+  peeking?: boolean;
+  /** The live card's answer side is showing. */
+  revealed?: boolean;
+  /** A grade is waiting on the Next card pause. */
+  paused?: boolean;
+  ratingKeys?: Record<number, string>;
 }
 
 /**
  * Home jumps to the top of the card on screen and End to its bottom; PageUp
- * and PageDown scroll it by a page, repeated while the key is held. Typing and
- * media surfaces keep the keys for caret movement and playback, as do open
- * dialogs and menus that navigate their own items.
+ * and PageDown scroll it by a page, and ArrowUp/ArrowDown scroll it a line at
+ * a time, repeated while the key is held. Typing and media surfaces keep the
+ * keys for caret movement and playback, as do open dialogs and menus that
+ * navigate their own items. An arrow configured as a rating key keeps its
+ * rating meaning on the live answer side, mirroring the history arrows.
  */
 export function resolveReviewScrollShortcut(
   input: ReviewScrollShortcutInput,
@@ -208,12 +223,30 @@ export function resolveReviewScrollShortcut(
           ? "page-up"
           : input.key === "PageDown"
             ? "page-down"
-            : null;
+            : input.key === "ArrowUp"
+              ? "line-up"
+              : input.key === "ArrowDown"
+                ? "line-down"
+                : null;
   if (target === null) {
     return null;
   }
   if (input.target?.closest(SCROLL_KEEPS_KEY) != null) {
     return null;
+  }
+  if (
+    (target === "line-up" || target === "line-down") &&
+    !input.peeking &&
+    input.revealed &&
+    !input.paused
+  ) {
+    const key = input.key.toLowerCase();
+    const taken = [1, 2, 3, 4].some(
+      (rating) => (input.ratingKeys?.[rating] ?? "").toLowerCase() === key,
+    );
+    if (taken) {
+      return null;
+    }
   }
   return target;
 }

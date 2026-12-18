@@ -31,6 +31,7 @@ can be added to its section without reorganizing the page. Actions listed as
 | Scroll card to top | Home (also on a past card in the history trail) |
 | Scroll card to bottom | End (also on a past card in the history trail) |
 | Scroll card a page up / down | PageUp / PageDown (also on a past card in the history trail) |
+| Scroll card up / down | ArrowUp / ArrowDown (also on a past card in the history trail; a rating key set to an arrow wins on the live card's answer side) |
 | Review history for the card on screen | Alt+H (also in Browse, Quick Search, and the note editor) |
 | Quick Find (search, preview, and select cards to review) | Ctrl+F (Cmd+F on macOS) from any pane; a modal dialog or Browse keeps the chord |
 | Quick Add (Fast Add) | Ctrl+Alt+N (Cmd+Alt+N on macOS) from any pane, preview, or dialog |
@@ -96,6 +97,13 @@ Ctrl+S saves the editor that has focus and never opens the browser's Save Page
 dialog. Ctrl+W runs the same close path as the window's close button; an editor
 with unsaved changes asks before discarding them. When no editor owns focus,
 both chords do nothing instead of closing the browser tab or window.
+
+In the note editor's fields and in the Documents editor, **Ctrl/Cmd+A** selects
+all text in the focused field, **Ctrl/Cmd+Z** undoes, and **Ctrl/Cmd+Shift+Z**
+or **Ctrl/Cmd+Y** redoes. In the Documents editor the toolbar's Undo and Redo
+buttons share that history too. In an active Documents preview, plain **E**
+switches to the editor with the caret in the body; in edit mode **E** is
+ordinary text.
 
 ## Overview
 

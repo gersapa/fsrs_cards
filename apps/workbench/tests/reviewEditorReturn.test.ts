@@ -59,6 +59,7 @@ function stored(cardId: string, pending: PendingAdvance | null = null): ReviewEd
     adHoc: null,
     cram: null,
     guest: null,
+    peek: null,
   };
 }
 
@@ -190,6 +191,23 @@ describe("review editor return store", () => {
     expect(Object.isFrozen(remembered?.guest)).toBe(true);
     expect(Object.isFrozen(remembered?.guest?.items)).toBe(true);
     expect(Object.isFrozen(remembered?.guest?.gradedNoteIds)).toBe(true);
+  });
+
+  it("carries an open past-card comparison and its held clock", () => {
+    rememberReviewEditorReturn("pane-a", {
+      ...stored("card-a"),
+      peek: {
+        entryId: "log-7",
+        side: "front",
+        clock: { shownAt: 1, frozenMs: null, startedAt: 2, wasRunning: true },
+      },
+    });
+    const remembered = peekReviewEditorReturn("pane-a");
+    expect(remembered?.peek?.entryId).toBe("log-7");
+    expect(remembered?.peek?.side).toBe("front");
+    expect(remembered?.peek?.clock?.startedAt).toBe(2);
+    expect(Object.isFrozen(remembered?.peek)).toBe(true);
+    expect(Object.isFrozen(remembered?.peek?.clock)).toBe(true);
   });
 });
 

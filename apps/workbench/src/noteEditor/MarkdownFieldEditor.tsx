@@ -1,5 +1,13 @@
-import { defaultKeymap } from "@codemirror/commands";
-import { Compartment, EditorState } from "@codemirror/state";
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  redo as redoCommand,
+  redoDepth,
+  undo as undoCommand,
+  undoDepth,
+} from "@codemirror/commands";
+import { Compartment, EditorState, Transaction } from "@codemirror/state";
 import {
   EditorView,
   drawSelection,
@@ -25,6 +33,21 @@ export interface FieldEditorHandle {
   focus(): void;
   setSelection(anchor: number, head?: number): void;
   requestMeasure(): void;
+  getValue(): string;
+  /**
+   * Replace a document range as one command transaction. This is the preferred
+   * way for toolbar, paste, and media insertion edits so they share the
+   * editor's undo history with typing.
+   */
+  replaceRange(
+    from: number,
+    to: number,
+    text: string,
+    selection?: { anchor: number; head?: number },
+    userEvent?: string,
+  ): void;
+  undo(): void;
+  redo(): void;
 }
 
 export interface FieldFocusRequest {
@@ -64,6 +87,7 @@ export interface MarkdownFieldEditorProps {
   ): boolean;
   onOpenMediaLink(mediaId: string, label: string): void;
   onOpenExternalLink(url: string): void;
+  onHistoryChange?(state: { canUndo: boolean; canRedo: boolean }): void;
 }
 
 function filesFrom(data: DataTransfer | null): File[] {
@@ -102,6 +126,7 @@ export const MarkdownFieldEditor = forwardRef<
     onDropFiles,
     onOpenMediaLink,
     onOpenExternalLink,
+    onHistoryChange,
   },
   ref,
 ) {
@@ -119,6 +144,7 @@ export const MarkdownFieldEditor = forwardRef<
     onDropFiles,
     onOpenMediaLink,
     onOpenExternalLink,
+    onHistoryChange,
   });
   callbacksRef.current = {
     onChange,
@@ -129,7 +155,9 @@ export const MarkdownFieldEditor = forwardRef<
     onDropFiles,
     onOpenMediaLink,
     onOpenExternalLink,
+    onHistoryChange,
   };
+  const lastHistoryRef = useRef({ canUndo: false, canRedo: false });
   const externalSyncRef = useRef(false);
   const pendingExternalRef = useRef<string | null>(null);
   const linkCompartmentRef = useRef(new Compartment());
@@ -168,6 +196,17 @@ export const MarkdownFieldEditor = forwardRef<
             "data-field-name": fieldName,
           }),
           EditorView.updateListener.of((update) => {
+            const historyState = {
+              canUndo: undoDepth(update.state) > 0,
+              canRedo: redoDepth(update.state) > 0,
+            };
+            if (
+              historyState.canUndo !== lastHistoryRef.current.canUndo ||
+              historyState.canRedo !== lastHistoryRef.current.canRedo
+            ) {
+              lastHistoryRef.current = historyState;
+              callbacksRef.current.onHistoryChange?.(historyState);
+            }
             if (!update.docChanged) {
               return;
             }
@@ -254,7 +293,12 @@ export const MarkdownFieldEditor = forwardRef<
               return false;
             },
           }),
-          keymap.of(defaultKeymap),
+          history(),
+          keymap.of([
+            ...historyKeymap,
+            { key: "Mod-Shift-z", run: redoCommand, preventDefault: true },
+            ...defaultKeymap,
+          ]),
           placeholderCompartmentRef.current.of(
             placeholderText ? placeholder(placeholderText) : [],
           ),
@@ -268,6 +312,11 @@ export const MarkdownFieldEditor = forwardRef<
     viewRef.current = view;
     host.appendChild(view.dom);
     pendingExternalRef.current = null;
+    lastHistoryRef.current = { canUndo: false, canRedo: false };
+    callbacksRef.current.onHistoryChange?.({
+      canUndo: false,
+      canRedo: false,
+    });
     const onCompositionEnd = (): void => {
       queueMicrotask(() => {
         if (viewRef.current !== view) {
@@ -286,6 +335,7 @@ export const MarkdownFieldEditor = forwardRef<
         try {
           view.dispatch({
             changes: { from: 0, to: doc.length, insert: pending },
+            annotations: Transaction.addToHistory.of(false),
           });
         } finally {
           externalSyncRef.current = false;
@@ -305,6 +355,7 @@ export const MarkdownFieldEditor = forwardRef<
           anchor: Math.min(oldSelection.anchor, max),
           head: Math.min(oldSelection.head, max),
         },
+        annotations: Transaction.addToHistory.of(false),
       });
     }
     if (hadFocus) {
@@ -357,6 +408,7 @@ export const MarkdownFieldEditor = forwardRef<
     try {
       view.dispatch({
         changes: { from: 0, to: doc.length, insert: value },
+        annotations: Transaction.addToHistory.of(false),
       });
     } finally {
       externalSyncRef.current = false;
@@ -418,6 +470,56 @@ export const MarkdownFieldEditor = forwardRef<
       },
       requestMeasure() {
         viewRef.current?.requestMeasure();
+      },
+      getValue() {
+        return viewRef.current?.state.doc.toString() ?? "";
+      },
+      replaceRange(from, to, text, selection, userEvent = "input") {
+        const view = viewRef.current;
+        if (view === null) {
+          return;
+        }
+        const length = view.state.doc.length;
+        const boundedFrom = Math.max(0, Math.min(from, length));
+        const boundedTo = Math.max(boundedFrom, Math.min(to, length));
+        const nextLength =
+          length - (boundedTo - boundedFrom) + text.length;
+        const clamp = (value: number) =>
+          Math.max(0, Math.min(value, nextLength));
+        const nextSelection =
+          selection === undefined
+            ? undefined
+            : {
+                anchor: clamp(selection.anchor),
+                head: clamp(selection.head ?? selection.anchor),
+              };
+        view.dispatch({
+          changes: { from: boundedFrom, to: boundedTo, insert: text },
+          ...(nextSelection === undefined
+            ? {}
+            : { selection: nextSelection }),
+          userEvent,
+        });
+      },
+      undo() {
+        const view = viewRef.current;
+        if (view === null) {
+          return;
+        }
+        undoCommand({
+          state: view.state,
+          dispatch: (transaction) => view.dispatch(transaction),
+        });
+      },
+      redo() {
+        const view = viewRef.current;
+        if (view === null) {
+          return;
+        }
+        redoCommand({
+          state: view.state,
+          dispatch: (transaction) => view.dispatch(transaction),
+        });
       },
     }),
     [],

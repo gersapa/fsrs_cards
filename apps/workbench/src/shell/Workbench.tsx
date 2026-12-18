@@ -91,10 +91,13 @@ import {
 } from "./adHocReview";
 import { getReviewCardDeck } from "./reviewCardScope";
 import { clearReviewEditorReturn } from "./reviewEditorReturn";
+import { refreshReviewTrailForNote } from "./reviewTrailRefresh";
 import { hasPendingGuestBatch } from "./guestBatch";
 import {
   QuickFindWindow,
+  type QuickFindEditRequest,
   type QuickFindHandle,
+  type QuickFindSnapshot,
 } from "./quickFind/QuickFindWindow";
 import { installQuickFindShortcut } from "./quickFind/installQuickFindShortcut";
 import { switchToProfile } from "./profile/profileSwitch";
@@ -266,6 +269,15 @@ interface QuickFindState {
   overlayPanelIds: string[];
   opener: HTMLElement | null;
   openerDocument: Document;
+  /** Session state restored when returning from an editor Quick Find opened. */
+  restore: QuickFindSnapshot | null;
+}
+
+/** Quick Find suspended while the note editor it opened is on screen. */
+interface QuickFindReturn {
+  context: QuickFindState;
+  snapshot: QuickFindSnapshot;
+  notesPanelId: string | null;
 }
 
 const DeckOptionsPanelComponent = PANEL_REGISTRY["deck-options"].component;
@@ -388,6 +400,8 @@ export function Workbench({
   const quickFindRef = useRef<QuickFindState | null>(null);
   const [quickFind, setQuickFindState] = useState<QuickFindState | null>(null);
   const quickFindHandleRef = useRef<QuickFindHandle | null>(null);
+  /** Pending return trip when an editor opened from Quick Find closes. */
+  const quickFindReturnRef = useRef<QuickFindReturn | null>(null);
   /** The Review pane Ctrl+F will grade into, even after focus moves away. */
   const lastReviewPanelIdRef = useRef<string | null>(null);
 
@@ -436,10 +450,13 @@ export function Workbench({
    * the active one when Review has focus, otherwise the last Review pane shown.
    */
   const openQuickFind = useCallback(
-    (pressedWindow: Window) => {
+    (pressedWindow: Window, restore: QuickFindSnapshot | null = null) => {
       if (quickFindRef.current) {
         quickFindHandleRef.current?.focusSearch();
         return;
+      }
+      if (restore === null) {
+        quickFindReturnRef.current = null;
       }
       const api = apiRef.current;
       const activeId = activePanelRef.current;
@@ -482,6 +499,7 @@ export function Workbench({
         overlayPanelIds,
         opener,
         openerDocument: ownerDocument,
+        restore,
       };
       quickFindRef.current = next;
       setQuickFindState(next);
@@ -539,6 +557,88 @@ export function Workbench({
       }, 0);
     },
     [services.events],
+  );
+
+  /**
+   * Edit a note from Quick Find: remember the overlay's search and selection,
+   * close it, and open the Notes editor. Closing that editor removes its pane
+   * and reopens Quick Find in the same state.
+   */
+  const requestQuickFindEdit = useCallback(
+    (request: QuickFindEditRequest) => {
+      const context = quickFindRef.current;
+      if (!context) {
+        return;
+      }
+      quickFindReturnRef.current = {
+        context: { ...context },
+        snapshot: request.snapshot,
+        notesPanelId: null,
+      };
+      closeQuickFind({ keepFocus: true });
+      services.events.emit("note.editRequested", { noteId: request.noteId });
+      const notesPanel = panelsRef.current.find(
+        (panel) => panel.type === "notes",
+      );
+      if (notesPanel && quickFindReturnRef.current) {
+        quickFindReturnRef.current.notesPanelId = notesPanel.id;
+      } else {
+        quickFindReturnRef.current = null;
+      }
+    },
+    [closeQuickFind, services.events],
+  );
+
+  const restoreQuickFindAfterEditor = useCallback(
+    (notesPanelId: string) => {
+      const pending = quickFindReturnRef.current;
+      if (!pending || pending.notesPanelId !== notesPanelId) {
+        return;
+      }
+      quickFindReturnRef.current = null;
+      if (quickFindRef.current) {
+        return;
+      }
+      let targetWindow: Window =
+        pending.context.openerDocument.defaultView ?? window;
+      const activeId = activePanelRef.current;
+      const instance = activeId
+        ? panelsRef.current.find((panel) => panel.id === activeId)
+        : undefined;
+      const api = apiRef.current;
+      if (instance && api) {
+        const view = api.getPanel(instance.id);
+        if (view) {
+          try {
+            targetWindow = view.api.getWindow();
+          } catch {
+            // The pane's window is gone; fall back to the opener document.
+          }
+        }
+      }
+      openQuickFind(targetWindow, pending.snapshot);
+    },
+    [openQuickFind],
+  );
+
+  /**
+   * Wait for the restored pane to commit and its listeners to attach before
+   * reopening Quick Find over it.
+   */
+  const scheduleQuickFindRestore = useCallback(
+    (notesPanelId: string) => {
+      const pending = quickFindReturnRef.current;
+      if (!pending || pending.notesPanelId !== notesPanelId) {
+        return;
+      }
+      window.requestAnimationFrame(() => {
+        window.setTimeout(
+          () => restoreQuickFindAfterEditor(notesPanelId),
+          0,
+        );
+      });
+    },
+    [restoreQuickFindAfterEditor],
   );
 
   // Remember the last Review pane so Quick Find can grade into it even after
@@ -692,6 +792,14 @@ export function Workbench({
       services.events.on("decks.changed", refresh),
       services.events.on("settings.changed", refresh),
       services.events.on("note.saved", refresh),
+      // The Notes editor replaces the Review pane, so the graded-card trail
+      // refreshes here while Review is unmounted. Its subscribers repaint the
+      // past card with the saved fields.
+      services.events.on("note.saved", ({ noteId }) => {
+        void refreshReviewTrailForNote(services.client, noteId).catch(
+          () => undefined,
+        );
+      }),
     ];
     return () => {
       unsubscribes.forEach((unsubscribe) => unsubscribe());
@@ -2376,6 +2484,7 @@ export function Workbench({
         setPanels(panelsRef.current.filter((candidate) => candidate.id !== panel.id));
         scheduleSave();
         refreshPaneHistoryState();
+        scheduleQuickFindRestore(panel.id);
       });
       // Closing a detached editor window re-homes its pane into the grid.
       // When that editor came from Review, treat the close as closing the
@@ -2421,6 +2530,7 @@ export function Workbench({
       recordPane,
       refreshPaneHistoryState,
       returnToEditorOrigin,
+      scheduleQuickFindRestore,
       scheduleSave,
       setActivity,
       setDeckColumns,
@@ -2963,6 +3073,8 @@ export function Workbench({
           services={services}
           container={quickFind.container}
           targetReviewPanelId={quickFind.targetReviewPanelId}
+          restore={quickFind.restore}
+          onEditRequest={requestQuickFindEdit}
           onClose={closeQuickFind}
         />
       ) : null}

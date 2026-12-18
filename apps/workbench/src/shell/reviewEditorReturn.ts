@@ -27,7 +27,7 @@ import {
   fromStreamItem,
   type ReviewCardView,
 } from "./reviewCard";
-import type { PeekClockSnapshot } from "./reviewPeek";
+import type { PeekClockSnapshot, PeekSide } from "./reviewPeek";
 
 /**
  * The grade that leaves its card on screen until the learner presses Next
@@ -88,6 +88,18 @@ export interface ReviewEditorGuest {
   readonly gradedNoteIds: readonly string[];
 }
 
+/**
+ * A past card that was on screen when the editor opened. The live card stays
+ * underneath, so the return mount restores both layers and leaves the peek
+ * with the same side and clock snapshot it had.
+ */
+export interface ReviewEditorPeek {
+  /** Trail entry id; indexes shift when other panes write the trail. */
+  readonly entryId: string;
+  readonly side: PeekSide;
+  readonly clock: PeekClockSnapshot | null;
+}
+
 export interface ReviewEditorReturn {
   /** The live card at the moment the editor opened. */
   readonly cardId: string;
@@ -107,6 +119,8 @@ export interface ReviewEditorReturn {
   readonly cram: ReviewEditorCramState | null;
   /** A guest batch that owns the surface when the editor opened. */
   readonly guest: ReviewEditorGuest | null;
+  /** A past card that was being compared when the editor opened. */
+  readonly peek: ReviewEditorPeek | null;
 }
 
 export interface ReviewEditorReturnPlan {
@@ -129,6 +143,12 @@ function freezeReturn(value: ReviewEditorReturn): ReviewEditorReturn {
       ? Object.freeze({
           ...value.cram,
           graded: Object.freeze([...value.cram.graded]),
+        })
+      : null,
+    peek: value.peek
+      ? Object.freeze({
+          ...value.peek,
+          clock: value.peek.clock ? Object.freeze({ ...value.peek.clock }) : null,
         })
       : null,
     guest: value.guest

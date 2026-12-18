@@ -67,7 +67,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 268 accepted records, numbered 0001–0269.
+- [ADR index](decisions/README.md) — 269 accepted records, numbered 0001–0270.
 
 ## Online help
 
@@ -103,6 +103,7 @@ authority.
 
 ## Slice records
 
+- [Document editor parity with the note field editor](tasks/slices/2026-12-17-document-editor-parity.md) — Documents gain standard CodeMirror undo/redo/select-all, note-editor clipboard and media features including SVG diagram paste, and a formatting toolbar mirroring the note editor's generic controls.
 - [Inline selection formatting during Review and Documents reading](tasks/slices/2026-12-16-inline-text-formatting.md) — Right-click selected text in Review or the Documents preview for a format menu (bold, italic, underline, strike, five highlights) that saves inline Markdown in place; Review state stays untouched.
 - [Same-day Skip card](tasks/slices/2026-12-15-card-skip.md) — Card actions gains Skip… (access key K) with a 1–1000 count that defers a card in today's review queue until that many other reviews are graded today, without changing FSRS state or due dates.
 - [Selection capture for Quick Note](tasks/slices/2026-12-14-selection-capture-quick-note.md) — Quick Note starts with the text selected in Review or an assistant reply, from the chord or the right-click Selection menu.

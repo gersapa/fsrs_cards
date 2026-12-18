@@ -2,7 +2,7 @@
 title: "Documents"
 summary: "Ad hoc Markdown documents live in standalone panel tabs, carry metadata and tags, save explicitly, and delete into the Recycle Bin."
 status: "Active"
-date: "2026-12-14"
+date: "2026-12-17"
 ---
 
 # Documents
@@ -65,14 +65,31 @@ Below the title, **Details** expands the optional metadata:
 - **Summary** — a short Markdown summary, with pasted web content converted to
   Markdown.
 
-The body is a Markdown editor below the metadata. An **Unsaved changes** marker
-appears after you edit any field or tag. Choose **Save** or press Ctrl/Cmd+S to
-save; the Save button stays disabled while the document is clean. Pasted web
-content is converted to Markdown on paste. Images and other files are not
-imported in documents.
+The body is a Markdown editor below the metadata, and **Summary** uses the same
+editor. Standard editing works in both: **Ctrl/Cmd+A** selects all text in the
+focused field, **Ctrl/Cmd+Z** undoes, and **Ctrl/Cmd+Shift+Z** or **Ctrl/Cmd+Y**
+redoes; the editing toolbar's Undo and Redo buttons share the same history. With
+Body or Summary focused, the toolbar adds bold, italic, underline,
+strikethrough, highlight, text colour, alignment, **Insert media** (choose from
+the media library or upload from this device), image from URL, open media
+library, insert link, link selection to media, horizontal rule, bulleted and
+numbered lists, indent/outdent, ™, and the `<>` Markdown source toggle.
+
+Pasted web content is converted to Markdown on paste, and Obsidian-style
+`$...$` math is normalized. A diagram copied as inline SVG or a `data:` image
+uploads as media and inserts a normal `![diagram](media:<uuid>)` reference; PNG,
+JPEG, WebP, SVG, MP4, and audio files can also be pasted or dropped onto either
+editor, chosen from the media library, or uploaded from the toolbar. Clicking a
+`media:` link while editing opens the floating media viewer.
+
+An **Unsaved changes** marker appears after you edit any field or tag. Choose
+**Save** or press Ctrl/Cmd+S to save; the Save button stays disabled while the
+document is clean.
 
 **Preview** switches between the editor and the rendered view; **Edit** switches
-back. Preview shows the context, the source (URLs open with the system browser),
+back. While reading a document in Preview, press **E** to switch to the editor
+with the caret at the end of the body; modified chords such as Ctrl/Cmd+E or
+Shift+E are left alone, and in edit mode **E** is ordinary text. Preview shows the context, the source (URLs open with the system browser),
 tag chips, and the summary above the rendered body. While reading in Preview, select
 text and right-click to open a format menu (bold, italic, underline, strikethrough,
 and five highlight colors); selecting text alone opens no popup. Applying a style

@@ -51,6 +51,7 @@ import {
 } from "../searchPreferences";
 import { SearchFields } from "../SearchFields";
 import type { QuickResult } from "../quickSearch/quickSearchResults";
+import { CardPreviewWindow, type CardPreviewWindowState } from "./CardPreviewWindow";
 import { QuickFindCard } from "./QuickFindCard";
 import {
   buildQuickFindPreflight,
@@ -76,11 +77,37 @@ export interface QuickFindHandle {
   focusSearch(): void;
 }
 
+/**
+ * The search, selection, and preview state to restore when Quick Find returns
+ * from an editor it opened. Results re-run from the saved query.
+ */
+export interface QuickFindSnapshot {
+  keyword: string;
+  meaning: string;
+  matchCase: boolean;
+  selectedCardIds: string[];
+  activeResultId: string | null;
+  side: "front" | "back";
+  previewCardId: string | null;
+}
+
+export interface QuickFindEditRequest {
+  noteId: string;
+  snapshot: QuickFindSnapshot;
+}
+
 export interface QuickFindWindowProps {
   services: PanelServices;
   /** An element in the owning document; the overlay portals into its body. */
   container: Element | null;
   targetReviewPanelId: string | null;
+  /** Restores a session closed to open its note in the editor. */
+  restore?: QuickFindSnapshot | null;
+  /**
+   * Opens the note in the Notes editor and remembers this window so closing
+   * the editor reopens Quick Find where it left off.
+   */
+  onEditRequest?: (request: QuickFindEditRequest) => void;
   /**
    * `keepFocus` tells the shell not to restore the pre-Quick-Find opener: a
    * confirmed handoff already moved focus to the Review pane that owns the
@@ -182,7 +209,7 @@ export const QuickFindWindow = forwardRef<
   QuickFindHandle,
   QuickFindWindowProps
 >(function QuickFindWindow(
-  { services, container, targetReviewPanelId, onClose },
+  { services, container, targetReviewPanelId, restore = null, onEditRequest, onClose },
   ref,
 ) {
   const { client, events } = services;
@@ -192,24 +219,34 @@ export const QuickFindWindow = forwardRef<
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const resultsPaneRef = useRef<HTMLDivElement | null>(null);
   const splitDragRef = useRef<SplitDragState | null>(null);
+  const pendingRestoreRef = useRef<QuickFindSnapshot | null>(restore);
 
-  const [keyword, setKeyword] = useState("");
-  const [meaning, setMeaning] = useState("");
-  const [matchCase, setMatchCaseState] = useState(() => getMatchCase());
+  const [keyword, setKeyword] = useState(() => restore?.keyword ?? "");
+  const [meaning, setMeaning] = useState(() => restore?.meaning ?? "");
+  const [matchCase, setMatchCaseState] = useState(
+    () => restore?.matchCase ?? getMatchCase(),
+  );
   const [searchPrefs, setSearchPrefs] = useState<SearchPrefs>(() =>
     getSearchPrefs(),
   );
   const [activeIndex, setActiveIndex] = useState(-1);
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
-  const [side, setSide] = useState<"front" | "back">("front");
+  const [side, setSide] = useState<"front" | "back">(
+    () => restore?.side ?? "front",
+  );
   const [split, setSplit] = useState(() => loadQuickFindSplit());
   const splitRef = useRef(split);
   splitRef.current = split;
 
-  const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
+  const [selectedCardIds, setSelectedCardIds] = useState<string[]>(
+    () => restore?.selectedCardIds ?? [],
+  );
   const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null);
   const [selectionNotice, setSelectionNotice] = useState<string | null>(null);
   const [rowMenu, setRowMenu] = useState<RowMenuState | null>(null);
+  const [cardPreview, setCardPreview] =
+    useState<CardPreviewWindowState | null>(null);
+  const cardPreviewTokenRef = useRef(0);
   const [preflight, setPreflight] = useState<PreflightState>({
     status: "closed",
   });
@@ -245,9 +282,10 @@ export const QuickFindWindow = forwardRef<
       cardId: string,
       content: SessionCardContentOut,
       note: NoteOut | null,
+      initialSide: "front" | "back" = "front",
     ) => {
       setPreview({ status: "card", resultId, cardId, content, note });
-      setSide("front");
+      setSide(initialSide);
     },
     [],
   );
@@ -257,6 +295,7 @@ export const QuickFindWindow = forwardRef<
       resultId: string,
       cardId: string,
       note: NoteOut | null,
+      initialSide: "front" | "back" = "front",
     ): Promise<void> => {
       const token = ++resultIdRef.current;
       setPreview({ status: "loading", resultId });
@@ -268,7 +307,7 @@ export const QuickFindWindow = forwardRef<
         if (token !== resultIdRef.current) {
           return;
         }
-        setPreviewCard(resultId, cardId, content, note);
+        setPreviewCard(resultId, cardId, content, note, initialSide);
       } catch (caught) {
         if (token !== resultIdRef.current) {
           return;
@@ -290,10 +329,14 @@ export const QuickFindWindow = forwardRef<
   );
 
   const openResult = useCallback(
-    async (result: QuickResult): Promise<void> => {
+    async (
+      result: QuickResult,
+      options?: { side?: "front" | "back"; cardId?: string | null },
+    ): Promise<void> => {
+      const initialSide = options?.side ?? "front";
       if (result.kind === "card") {
         const note = await client.getNote(result.noteId).catch(() => null);
-        await loadCard(result.id, result.cardId, note);
+        await loadCard(result.id, result.cardId, note, initialSide);
         return;
       }
       const token = ++resultIdRef.current;
@@ -311,6 +354,14 @@ export const QuickFindWindow = forwardRef<
         return;
       }
       if (note.cards.length > 1) {
+        const preferred =
+          options?.cardId != null
+            ? note.cards.find((card) => card.card_id === options.cardId)
+            : undefined;
+        if (preferred) {
+          await loadCard(result.id, preferred.card_id, note, initialSide);
+          return;
+        }
         setPreview({
           status: "chooser",
           resultId: result.id,
@@ -319,7 +370,7 @@ export const QuickFindWindow = forwardRef<
         });
         return;
       }
-      await loadCard(result.id, note.cards[0]!.card_id, note);
+      await loadCard(result.id, note.cards[0]!.card_id, note, initialSide);
     },
     [client, loadCard],
   );
@@ -336,19 +387,140 @@ export const QuickFindWindow = forwardRef<
     [openResult, search.results],
   );
 
-  // The first result is a useful preview without requiring a click.
+  const snapshotForEdit = useCallback(
+    (resultId?: string): QuickFindSnapshot => {
+      const activeResult = search.results[activeIndex] ?? null;
+      const useCurrent =
+        activeResult !== null &&
+        (resultId === undefined || activeResult.id === resultId);
+      const previewIsCurrent =
+        preview.status === "card" &&
+        activeResult !== null &&
+        preview.resultId === activeResult.id;
+      return {
+        keyword,
+        meaning,
+        matchCase,
+        selectedCardIds: [...selectedCardIds],
+        activeResultId: useCurrent
+          ? activeResult.id
+          : resultId ?? activeResult?.id ?? null,
+        side: useCurrent && previewIsCurrent ? side : "front",
+        previewCardId:
+          useCurrent && previewIsCurrent ? preview.cardId : null,
+      };
+    },
+    [
+      activeIndex,
+      keyword,
+      matchCase,
+      meaning,
+      preview,
+      search.results,
+      selectedCardIds,
+      side,
+    ],
+  );
+
+  /** Open the note editor and remember Quick Find for the return trip. */
+  const editCard = useCallback(
+    (noteId: string, resultId?: string) => {
+      if (onEditRequest) {
+        onEditRequest({ noteId, snapshot: snapshotForEdit(resultId) });
+        return;
+      }
+      onClose({ keepFocus: true });
+      events.emit("note.editRequested", { noteId });
+    },
+    [events, onClose, onEditRequest, snapshotForEdit],
+  );
+
+  const openCardPreview = useCallback(
+    async (cardId: string, noteId: string) => {
+      const token = ++cardPreviewTokenRef.current;
+      if (preview.status === "card" && preview.cardId === cardId) {
+        setCardPreview({
+          status: "ready",
+          cardId,
+          content: preview.content,
+          note: preview.note,
+        });
+        return;
+      }
+      setCardPreview({ status: "loading", cardId });
+      try {
+        const [content, note] = await Promise.all([
+          client.getReviewCardContent(cardId),
+          client.getNote(noteId).catch(() => null),
+        ]);
+        if (token !== cardPreviewTokenRef.current) {
+          return;
+        }
+        setCardPreview({ status: "ready", cardId, content, note });
+      } catch (caught) {
+        if (token !== cardPreviewTokenRef.current) {
+          return;
+        }
+        setCardPreview({
+          status: "error",
+          cardId,
+          message:
+            caught instanceof Error
+              ? caught.message
+              : "Could not load this card.",
+        });
+      }
+    },
+    [client, preview],
+  );
+
+  const closeCardPreview = useCallback(() => {
+    cardPreviewTokenRef.current += 1;
+    setCardPreview(null);
+  }, []);
+
+  const handleResultDoubleClick = useCallback(
+    (event: ReactMouseEvent<HTMLDivElement>, result: QuickResult) => {
+      if (result.kind !== "card") {
+        return;
+      }
+      if ((event.target as HTMLElement).closest("input, button") !== null) {
+        return;
+      }
+      event.preventDefault();
+      editCard(result.noteId, result.id);
+    },
+    [editCard],
+  );
+
+  // The first result is a useful preview without requiring a click. A session
+  // restored after editing reopens the row and face the reviewer left.
   const resultsKey = search.results.map((result) => result.id).join("\n");
   useEffect(() => {
-    setActiveIndex(search.results.length > 0 ? 0 : -1);
     setSelectionAnchor(null);
     setRowMenu(null);
     if (search.results.length > 0) {
-      void openResult(search.results[0]!);
+      const pending = pendingRestoreRef.current;
+      pendingRestoreRef.current = null;
+      const restoredIndex = pending?.activeResultId
+        ? search.results.findIndex(
+            (result) => result.id === pending.activeResultId,
+          )
+        : -1;
+      const index = restoredIndex >= 0 ? restoredIndex : 0;
+      setActiveIndex(index);
+      void openResult(
+        search.results[index]!,
+        pending && restoredIndex >= 0
+          ? { side: pending.side, cardId: pending.previewCardId }
+          : undefined,
+      );
     } else {
+      setActiveIndex(-1);
       resultIdRef.current += 1;
       setPreview({ status: "idle" });
     }
-    // A changed result set reopens its first row; the id key avoids repeating
+    // A changed result set reopens its active row; the id key avoids repeating
     // when the same rows are re-rendered.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resultsKey]);
@@ -788,7 +960,28 @@ export const QuickFindWindow = forwardRef<
       {
         label: "Preview",
         testId: "quick-find-menu-preview",
-        onSelect: () => selectResult(index),
+        onSelect: () => {
+          if (result.kind === "card") {
+            if (search.results[activeIndex]?.id !== result.id) {
+              selectResult(index);
+            }
+            void openCardPreview(result.cardId, result.noteId);
+            return;
+          }
+          if (preview.status === "card" && preview.resultId === result.id) {
+            void openCardPreview(preview.cardId, result.noteId);
+            return;
+          }
+          selectResult(index);
+        },
+      },
+      {
+        label: result.kind === "card" ? "Edit card" : "Edit note",
+        testId:
+          result.kind === "card"
+            ? "quick-find-menu-edit-card"
+            : "quick-find-menu-edit-note",
+        onSelect: () => editCard(result.noteId, result.id),
       },
     ];
     if (menuCardId !== null) {
@@ -823,9 +1016,13 @@ export const QuickFindWindow = forwardRef<
     }
     return items;
   }, [
+    activeIndex,
+    editCard,
+    openCardPreview,
     openPreflight,
     preview,
     rowMenu,
+    search.results,
     selectResult,
     selectedCardIds,
     toggleSelection,
@@ -1048,6 +1245,9 @@ export const QuickFindWindow = forwardRef<
                       data-testid="quick-find-result"
                       onClick={(event) =>
                         handleResultClick(event, index, result)
+                      }
+                      onDoubleClick={(event) =>
+                        handleResultDoubleClick(event, result)
                       }
                       onContextMenu={(event) =>
                         handleResultContextMenu(event, index, result)
@@ -1346,6 +1546,14 @@ export const QuickFindWindow = forwardRef<
           container={container}
           testId="quick-find-row-menu"
           layerZIndex={ROW_MENU_Z_INDEX}
+        />
+      ) : null}
+      {cardPreview !== null ? (
+        <CardPreviewWindow
+          key={cardPreview.cardId}
+          state={cardPreview}
+          container={container}
+          onClose={closeCardPreview}
         />
       ) : null}
     </FloatingWindow>

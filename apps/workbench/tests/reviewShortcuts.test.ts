@@ -243,7 +243,7 @@ const scrollBase = {
 };
 
 describe("review scroll shortcut", () => {
-  it("maps Home and End to the card edges and PageUp/PageDown to a page", () => {
+  it("maps Home and End to the card edges, PageUp/PageDown to a page, and arrows to a line", () => {
     expect(resolveReviewScrollShortcut(scrollBase)).toBe("top");
     expect(
       resolveReviewScrollShortcut({ ...scrollBase, key: "End" }),
@@ -254,9 +254,15 @@ describe("review scroll shortcut", () => {
     expect(
       resolveReviewScrollShortcut({ ...scrollBase, key: "PageDown" }),
     ).toBe("page-down");
+    expect(
+      resolveReviewScrollShortcut({ ...scrollBase, key: "ArrowUp" }),
+    ).toBe("line-up");
+    expect(
+      resolveReviewScrollShortcut({ ...scrollBase, key: "ArrowDown" }),
+    ).toBe("line-down");
   });
 
-  it("keeps scrolling while a page key repeats", () => {
+  it("keeps scrolling while a page or line key repeats", () => {
     expect(
       resolveReviewScrollShortcut({
         ...scrollBase,
@@ -264,6 +270,60 @@ describe("review scroll shortcut", () => {
         repeat: true,
       }),
     ).toBe("page-down");
+    expect(
+      resolveReviewScrollShortcut({
+        ...scrollBase,
+        key: "ArrowDown",
+        repeat: true,
+      }),
+    ).toBe("line-down");
+  });
+
+  it("lets a configured arrow rating key win on the live answer side", () => {
+    const ratingKeys = { 1: "ArrowUp", 2: "2", 3: "3", 4: "4" };
+    expect(
+      resolveReviewScrollShortcut({
+        ...scrollBase,
+        key: "ArrowUp",
+        ratingKeys,
+        revealed: true,
+      }),
+    ).toBeNull();
+    expect(
+      resolveReviewScrollShortcut({
+        ...scrollBase,
+        key: "ArrowUp",
+        ratingKeys,
+        revealed: false,
+      }),
+    ).toBe("line-up");
+    expect(
+      resolveReviewScrollShortcut({
+        ...scrollBase,
+        key: "ArrowUp",
+        ratingKeys,
+        revealed: true,
+        paused: true,
+      }),
+    ).toBe("line-up");
+    expect(
+      resolveReviewScrollShortcut({
+        ...scrollBase,
+        key: "ArrowUp",
+        ratingKeys,
+        revealed: true,
+        peeking: true,
+      }),
+    ).toBe("line-up");
+    // An unconfigured arrow still scrolls on the answer side.
+    expect(
+      resolveReviewScrollShortcut({
+        ...scrollBase,
+        key: "ArrowDown",
+        ratingKeys,
+        revealed: true,
+      }),
+    ).toBe("line-down");
   });
 
   it("rejects modifiers, IME, AltGraph, prevented events, and other keys", () => {
@@ -289,7 +349,7 @@ describe("review scroll shortcut", () => {
       resolveReviewScrollShortcut({ ...scrollBase, defaultPrevented: true }),
     ).toBeNull();
     expect(
-      resolveReviewScrollShortcut({ ...scrollBase, key: "ArrowUp" }),
+      resolveReviewScrollShortcut({ ...scrollBase, key: "x" }),
     ).toBeNull();
   });
 
