@@ -252,7 +252,8 @@ payloads carry IDs; panels fetch through their services.
   handler only prevents the browser's Save Page dialog and its tab/window close
   when no editor claims the chord; it never saves or closes on its own.
 - Start/resume chord: Ctrl/Cmd+L from any pane focuses Review when a card is
-  already on screen, resumes an active session, and otherwise starts the last
+  already on screen (returning from a past card in the trail to the live card),
+  resumes an active session, and otherwise starts the last
   Overview scope (a query as a Standard ad-hoc review, a deck/All decks as the
   sessionless stream). It never pauses a set and never resumes a paused one. The
   command palette offers **Start or resume review** because a browser reserves

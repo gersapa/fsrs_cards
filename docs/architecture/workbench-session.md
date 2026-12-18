@@ -222,7 +222,10 @@ date: "2026-12-07"
   start/pause/end, Cram again, pane removal, or layout reset. It clears on reload and on a
   profile switch (which reloads the workbench); **Undo grade** removes the restored card.
   A saved note edit refreshes the rendered card content of every trail entry for that note,
-  so a past card shows the saved fields rather than the graded snapshot. Editing a past
+  so a past card shows the saved fields rather than the graded snapshot. A past card also
+  carries the same inline selection formatting as the live card (ADR 0265): a format saves
+  the stored note field and refreshes the trail entry in place, keeping the comparison,
+  side, and held clock. Editing a past
   card's note and closing the Notes editor returns to that past card in the trail with the
   side and held clock it had, and the live card underneath is restored as usual.
   The mode register is trail-only: a session grade is `null`, the stream is `standard`,
@@ -385,7 +388,8 @@ date: "2026-12-07"
   active, the command palette offers enter/exit commands, and Escape backs out one step
   (answer → question → leave the mode → Overview) while overlays and the graded pause keep
   Escape first. A primary-button press outside the Theater window also exits it, like
-  `FloatingWindow`'s outside-press dismissal for image viewers. Every presentation mode
+  `FloatingWindow`'s outside-press dismissal for image viewers; presses inside a context
+  menu opened from that window (such as the selection menu) do not count as outside. Every presentation mode
   uses the same slim chrome: the card fills the surface edge to edge, the kicker and count
   chip share one header row, and the card state/importance and timer dock along the action
   bar's bottom edge for the live card, a peeked card, and with the stats sidebar open.
@@ -531,7 +535,9 @@ date: "2026-12-07"
   included; it creates no session and leaves a running set untouched. **Ctrl/Cmd+L** is
   the global form of the same action: it resumes the running set when one is active,
   otherwise starts the last Overview scope (a query as ad-hoc, a deck/All decks as the
-  stream), and leaves a card already on screen untouched. It never pauses a set and never
+  stream), leaves a live card already on screen untouched, and returns from a past card
+  in the comparison trail to the live card (the same target as Right at the trail's end,
+  restoring the held clock). It never pauses a set and never
   resumes a paused one; paused sets remain a Session History action. A deck, tag, or All
   decks click moves focus into the Overview once its scoped report is ready; while it is
   the active pane and focus is on its content (or the page body), Space or Enter runs the

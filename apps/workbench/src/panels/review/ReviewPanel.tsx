@@ -55,7 +55,10 @@ import {
   type InlineFormatState,
   type SourceRange,
 } from "../../noteTypes/inlineFormat";
-import type { CardMarkdownFormatting } from "../../noteTypes/inlineFormatSelection";
+import type {
+  CardMarkdownFormatting,
+  CardMarkdownSelectionMenuRequest,
+} from "../../noteTypes/inlineFormatSelection";
 import { SelectionFormatToolbar } from "../../noteTypes/SelectionFormatMenu";
 import { htmlToText } from "../../noteTypes/templateLanguage";
 import { useServices } from "../../shell/PanelServicesContext";
@@ -638,6 +641,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     retention: CardRetentionOut | null;
   } | null>(null);
   const [peekStateLoading, setPeekStateLoading] = useState(false);
+  const peekNoteRef = useRef<NoteOut | null>(null);
+  useEffect(() => {
+    peekNoteRef.current = peekState?.note ?? null;
+  }, [peekState?.note]);
   const [peekActionBusy, setPeekActionBusy] = useState(false);
   const [peekPropertiesOpen, setPeekPropertiesOpen] = useState(false);
   const peekPropertiesTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -911,6 +918,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   // load its stored flag, suspension, burial, importance, retention, and note.
   useEffect(() => {
     if (!peekCardId) {
+      peekNoteRef.current = null;
       setPeekState(null);
       return;
     }
@@ -931,6 +939,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         if (cancelled) {
           return;
         }
+        peekNoteRef.current = noteResult;
         setPeekState({
           note: noteResult,
           flag: flagResult.flag,
@@ -1704,6 +1713,11 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           }
         },
       ),
+      events.on("review.returnToLiveRequested", ({ panelId }) => {
+        if (panelId === instance.id) {
+          exitPeekRef.current();
+        }
+      }),
       // A detached pane's keys must bind to the popout window; re-run the
       // key effects on the window it now lives in.
       events.on("pane.moved", ({ panelId }) => {
@@ -2425,6 +2439,30 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   peekSideRef.current = peekSide;
   const paused = pendingAdvance !== null;
 
+  const applyFreshShownCard = useCallback(
+    (cardId: string, fresh: SessionCardContentOut): void => {
+      const shown = itemRef.current;
+      const key = displayKeyRef.current;
+      if (shown === null || shown.cardId !== cardId || key === null) {
+        return;
+      }
+      if (guestRef.current !== null) {
+        const batch = guestRef.current;
+        const items = batch.items.map((entry) =>
+          entry.card_id === cardId ? { ...entry, content: fresh } : entry,
+        );
+        const updatedBatch = { ...batch, items };
+        guestRef.current = updatedBatch;
+        setGuest(updatedBatch);
+      }
+      setReturnedCard({
+        item: { ...shown, content: fresh },
+        displayKey: key,
+      });
+    },
+    [],
+  );
+
   // Inline formatting writes the selected field through the normal note update
   // and swaps the refreshed card content in place; reveal state, the timer,
   // and the live session are untouched (ADR 0265).
@@ -2465,30 +2503,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           return;
         }
         replaceReviewTrailCardContent(request.cardId, fresh);
-        const shown = itemRef.current;
-        const key = displayKeyRef.current;
-        if (
-          shown === null ||
-          shown.cardId !== request.cardId ||
-          key === null
-        ) {
-          return;
-        }
-        if (guestRef.current !== null) {
-          const batch = guestRef.current;
-          const items = batch.items.map((entry) =>
-            entry.card_id === request.cardId
-              ? { ...entry, content: fresh }
-              : entry,
-          );
-          const updatedBatch = { ...batch, items };
-          guestRef.current = updatedBatch;
-          setGuest(updatedBatch);
-        }
-        setReturnedCard({
-          item: { ...shown, content: fresh },
-          displayKey: key,
-        });
+        applyFreshShownCard(request.cardId, fresh);
       };
       const queued = inlineEditChainRef.current.then(run, run);
       inlineEditChainRef.current = queued.catch(() => undefined);
@@ -2500,7 +2515,130 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         );
       });
     },
-    [client],
+    [applyFreshShownCard, client],
+  );
+
+  // A past card in the trail formats through the same note update and swaps
+  // its refreshed content into the trail; the live card stays where it was.
+  const queuePeekInlineFormat = useCallback(
+    (request: {
+      cardId: string;
+      noteId: string;
+      content: string;
+      range: SourceRange;
+      format: InlineFormat;
+      active: InlineFormatState;
+    }): Promise<void> => {
+      const run = async (): Promise<void> => {
+        const currentNote = peekNoteRef.current;
+        if (currentNote === null || currentNote.note_id !== request.noteId) {
+          return;
+        }
+        const result = applyNoteFieldFormat(
+          currentNote.fields,
+          request.content,
+          request.range,
+          request.format,
+          request.active,
+        );
+        if (result === null) {
+          return;
+        }
+        const updated = await client.updateNote(request.noteId, {
+          fields: { ...currentNote.fields, [result.field]: result.value },
+          change_importance: false,
+        });
+        if (peekNoteRef.current?.note_id === request.noteId) {
+          peekNoteRef.current = updated;
+          setPeekState((current) =>
+            current !== null && current.note?.note_id === request.noteId
+              ? { ...current, note: updated }
+              : current,
+          );
+        }
+        if (noteRef.current?.note_id === request.noteId) {
+          noteRef.current = updated;
+          setNote(updated);
+        }
+        let fresh: SessionCardContentOut;
+        try {
+          fresh = await client.getReviewCardContent(request.cardId);
+        } catch {
+          return;
+        }
+        replaceReviewTrailCardContent(request.cardId, fresh);
+        const shown = itemRef.current;
+        if (shown !== null && shown.content.note_id === request.noteId) {
+          if (shown.cardId === request.cardId) {
+            applyFreshShownCard(request.cardId, fresh);
+          } else {
+            try {
+              const liveFresh = await client.getReviewCardContent(
+                shown.cardId,
+              );
+              applyFreshShownCard(shown.cardId, liveFresh);
+            } catch {
+              // The trail already shows the edit; the live card can wait.
+            }
+          }
+        }
+      };
+      const queued = inlineEditChainRef.current.then(run, run);
+      inlineEditChainRef.current = queued.catch(() => undefined);
+      return queued.catch((caught: unknown) => {
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "Could not save the card text.",
+        );
+      });
+    },
+    [applyFreshShownCard, client],
+  );
+
+  const openSelectionMenu = useCallback(
+    (request: CardMarkdownSelectionMenuRequest): boolean => {
+      const prepared = normalizeQuickNoteSelection(request.text);
+      if (prepared.text === "") {
+        return false;
+      }
+      setSelectionMenu({
+        x: request.rect.left,
+        y: request.rect.bottom,
+        selection: prepared,
+        formatting: {
+          active: request.active,
+          busy: false,
+          apply: request.apply,
+        },
+      });
+      return true;
+    },
+    [],
+  );
+
+  const openSelectionContextMenu = useCallback(
+    (event: ReactMouseEvent<HTMLElement>) => {
+      if (isIgnoredPronunciationTarget(event.target)) {
+        return;
+      }
+      const selection = cardSelection(event.currentTarget);
+      if (selection === null) {
+        return;
+      }
+      const prepared = normalizeQuickNoteSelection(selection.text);
+      if (prepared.text === "") {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      setSelectionMenu({
+        x: selection.rect.left,
+        y: selection.rect.bottom,
+        selection: prepared,
+      });
+    },
+    [],
   );
 
   const cardFormatting = useMemo<CardMarkdownFormatting | undefined>(() => {
@@ -2537,28 +2675,52 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             }),
         };
       },
-      onSelectionContextMenu: (request) => {
-        const prepared = normalizeQuickNoteSelection(request.text);
-        if (prepared.text === "") {
-          return false;
-        }
-        setSelectionMenu({
-          x: request.rect.left,
-          y: request.rect.bottom,
-          selection: prepared,
-          formatting: {
-            active: request.active,
-            busy: false,
-            apply: request.apply,
-          },
-        });
-        return true;
-      },
+      onSelectionContextMenu: openSelectionMenu,
     };
-  }, [noteId, queueInlineFormat]);
+  }, [noteId, openSelectionMenu, queueInlineFormat]);
+
+  const peekCardFormatting = useMemo<CardMarkdownFormatting | undefined>(() => {
+    if (peekNoteId === null || peekCardId === null) {
+      return undefined;
+    }
+    const targetNoteId = peekNoteId;
+    const targetCardId = peekCardId;
+    return {
+      resolve: ({ content, start, end }) => {
+        const currentNote = peekNoteRef.current;
+        if (
+          currentNote === null ||
+          currentNote.note_id !== targetNoteId ||
+          locateNoteFieldSelection(currentNote.fields, content, {
+            start,
+            end,
+          }) === null
+        ) {
+          return null;
+        }
+        return {
+          apply: (format, active) =>
+            queuePeekInlineFormat({
+              cardId: targetCardId,
+              noteId: targetNoteId,
+              content,
+              range: { start, end },
+              format,
+              active,
+            }),
+        };
+      },
+      onSelectionContextMenu: openSelectionMenu,
+    };
+  }, [openSelectionMenu, peekCardId, peekNoteId, queuePeekInlineFormat]);
 
   const inlineCardFormatting =
     item === null || isImageOcclusion ? undefined : cardFormatting;
+  const peekInlineFormatting =
+    peekEntry === null ||
+    occlusionViewFromContent(peekEntry.card.content.occlusion) !== null
+      ? undefined
+      : peekCardFormatting;
 
   // A live card change or another pane taking focus replaces the past card;
   // leave it without shifting the new card's fresh clock.
@@ -3235,6 +3397,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           setCardRetention(contextResult.retention);
         }
         if (noteId) {
+          noteRef.current = noteResult;
           setNote(noteResult);
         }
       })
@@ -7223,6 +7386,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             articleRef={peekArticleRef}
             controls={peekControls}
             footer={historyFooter}
+            formatting={peekInlineFormatting}
+            onContextMenu={openSelectionContextMenu}
             onDoubleClick={openImageFromDoubleClick}
             onClick={openImageFromClick}
           />
@@ -7256,26 +7421,7 @@ export function ReviewPanel({ instance, active }: PanelProps) {
             event.preventDefault();
             pronounce.speak(word);
           }}
-          onContextMenu={(event) => {
-            if (isIgnoredPronunciationTarget(event.target)) {
-              return;
-            }
-            const selection = cardSelection(event.currentTarget);
-            if (selection === null) {
-              return;
-            }
-            const prepared = normalizeQuickNoteSelection(selection.text);
-            if (prepared.text === "") {
-              return;
-            }
-            event.preventDefault();
-            event.stopPropagation();
-            setSelectionMenu({
-              x: selection.rect.left,
-              y: selection.rect.bottom,
-              selection: prepared,
-            });
-          }}
+          onContextMenu={openSelectionContextMenu}
           onClickCapture={(event) => {
             if (
               !pronounce.enabled ||

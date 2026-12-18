@@ -92,13 +92,15 @@ first card; the Overview shows the set's counts, workload, and current session.
   note** starts Quick Note with that text in the front field, **Copy** copies just
   the selection, and **Pronounce** appears while pronunciation is enabled. Links
   and form controls keep their normal menu.
-- Select text on any card field (question or answer, including cloze text) and
+- Select text on any card field (question or answer, including cloze text, and on a
+  past card in the comparison trail) and
   right-click to open the composed **Selection** menu. Its top section has the format
   controls: **Bold**, *Italic*, <u>Underline</u>, ~~Strikethrough~~, and five highlight
   swatches (red/pink, orange, yellow, green, blue). Below them are **Make quick note**,
   **Pronounce**, and **Copy**. Selecting text alone opens no popup. Clicking a format
   edits that note field and saves it immediately — the card re-renders in place while
-  the reveal state, timer, and session stay as they were. The selection must stay
+  the reveal state, timer, and session stay as they were. On a past card the edit saves
+  the same stored note and refreshes the trail entry without leaving the comparison. The selection must stay
   within one paragraph, list item, or table cell and outside links, code, math, and the
   hidden `[…]` placeholder; clicking an already-applied style removes it where exact,
   and crossings that would corrupt the Markdown are ignored. Image Occlusion, choice
@@ -212,7 +214,7 @@ A past card opens on its answer side. Its top row keeps the kicker on the left a
 side is filled with the accent color, and hovering the control reminds you that
 **Space** or **Enter** flips the card. Position, rating, and grading mode are not shown on the past card, and the
 review header's queue counts are hidden while you compare. You cannot rate it, so
-comparing never adds a review, changes scheduling, or affects the FSRS evaluation. **Escape** returns to the current card. Double-click an inline library
+comparing never adds a review, changes scheduling, or affects the FSRS evaluation. **Escape** returns to the current card, and **Ctrl/Cmd+L** from any pane does the same — it focuses Review and jumps straight to the live card, like pressing **Right** until the trail ends. Double-click an inline library
 image on a past card to inspect it in the floating viewer; it stays open when you flip
 the side. A long note-type name in the card header is shortened with `…`; hover it for
 the full name.

@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import { CardMarkdown } from "../../noteTypes/CardMarkdown";
+import type { CardMarkdownFormatting } from "../../noteTypes/inlineFormatSelection";
 import { OcclusionCard } from "../../noteTypes/OcclusionCard";
 import { occlusionViewFromContent } from "../../noteTypes/occlusion";
 import {
@@ -39,6 +40,10 @@ export interface ReviewPeekCardProps {
   /** Past-card marker and side control for the top row. */
   controls?: ReactNode;
   footer?: ReactNode;
+  /** Inline formatting for the past card's rendered note fields. */
+  formatting?: CardMarkdownFormatting;
+  /** Selection menu fallback for text outside the formattable fields. */
+  onContextMenu?: (event: ReactMouseEvent<HTMLElement>) => void;
   /** Double-click delegation for opening an inline library image. */
   onDoubleClick?: (event: ReactMouseEvent<HTMLElement>) => void;
   /** Single-click delegation for a back-side zoomable image. */
@@ -46,9 +51,9 @@ export interface ReviewPeekCardProps {
 }
 
 /**
- * Read-only rendering of a graded card. It mirrors the live card branches but
- * never wires a selection, an input handler, or a grade; every action on this
- * surface is navigation.
+ * Read-only rendering of a graded card. It mirrors the live card branches with
+ * no grade or input handler; the only write it can request is the same inline
+ * field formatting as the live card.
  */
 export function ReviewPeekCard({
   entry,
@@ -59,6 +64,8 @@ export function ReviewPeekCard({
   articleRef,
   controls,
   footer,
+  formatting,
+  onContextMenu,
   onDoubleClick,
   onClick,
 }: ReviewPeekCardProps) {
@@ -130,6 +137,7 @@ export function ReviewPeekCard({
       data-testid="review-peek-card"
       data-card-side={side}
       tabIndex={-1}
+      onContextMenu={onContextMenu}
       onDoubleClick={onDoubleClick}
       onClick={onClick}
       aria-label={`Past card ${position} of ${total}${
@@ -191,6 +199,7 @@ export function ReviewPeekCard({
                   correctAnswers={correctAnswers}
                   className={styles.templateBack}
                   zoomableImages
+                  formatting={formatting}
                 />
               </div>
               {mcFreeRecall ? null : (
@@ -211,6 +220,7 @@ export function ReviewPeekCard({
                   selectedKeys={[...entry.selectedOptionIds]}
                   disabled
                   className={styles.question}
+                  formatting={formatting}
                 />
               </div>
             </section>
@@ -223,13 +233,17 @@ export function ReviewPeekCard({
                 mode="static"
                 typedValues={entry.typedInputs}
                 fieldFrame="question"
+                formatting={formatting}
               />
             </div>
           ) : (
             <section className={styles.fieldRow} data-field-role="question">
               <div className={styles.fieldLabel}>Question</div>
               <div className={styles.question} data-card-side="front">
-                <CardMarkdown content={content.question} />
+                <CardMarkdown
+                  content={content.question}
+                  formatting={formatting}
+                />
               </div>
             </section>
           )
@@ -256,13 +270,17 @@ export function ReviewPeekCard({
                 mode="static"
                 typedValues={entry.typedInputs}
                 fieldFrame="question"
+                formatting={formatting}
               />
             </div>
           ) : (
             <section className={styles.fieldRow} data-field-role="question">
               <div className={styles.fieldLabel}>Question</div>
               <div className={styles.question} data-card-side="front">
-                <CardMarkdown content={content.question} />
+                <CardMarkdown
+                  content={content.question}
+                  formatting={formatting}
+                />
               </div>
             </section>
           )
@@ -279,13 +297,18 @@ export function ReviewPeekCard({
                 typedCorrect={inlineTypedCorrect}
                 zoomableImages
                 fieldFrame="answer"
+                formatting={formatting}
               />
             </div>
           ) : (
             <section className={styles.fieldRow} data-field-role="answer">
               <div className={styles.fieldLabel}>Answer</div>
               <div className={styles.answer} data-card-side="back">
-                <CardMarkdown content={content.answer} zoomableImages />
+                <CardMarkdown
+                  content={content.answer}
+                  zoomableImages
+                  formatting={formatting}
+                />
               </div>
             </section>
           )

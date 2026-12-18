@@ -114,8 +114,9 @@ an open menu or dialog consumes the key first.
 | Start or resume repetitions | Ctrl+L (Cmd+L on macOS) from any pane |
 | Study Now | Space or Enter while the Overview pane is active; a focused button or field keeps its own key |
 
-**Start or resume repetitions** first focuses Review when a card is already on screen,
-then resumes a running set without pausing it. Otherwise it starts the last Overview
+**Start or resume repetitions** first focuses Review when a card is already on screen —
+and returns from a past card in the comparison trail to the live card — then resumes a
+running set without pausing it. Otherwise it starts the last Overview
 scope: a tag or other query opens a Standard ad-hoc review, and a deck or All decks opens
 the ordinary stream. A paused set is not resumed; use **Session History** for that. An
 empty scope opens Review's **Nothing is due** state rather than a forced review.

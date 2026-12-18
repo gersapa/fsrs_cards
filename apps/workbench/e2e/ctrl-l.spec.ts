@@ -1,7 +1,8 @@
 import { expect, test } from "./fixtures/test";
 import type { APIRequestContext, Page } from "./fixtures/test";
 
-import { openOverviewFromDecksMenu } from "./support/activity";
+import { openOverviewFromDecksMenu, selectActivity } from "./support/activity";
+import { setReviewPause } from "./support/review";
 import { pressStartReview } from "./support/shortcuts";
 import {
   createCard,
@@ -77,6 +78,69 @@ test("a second Ctrl+L only focuses the card already on screen", async ({
   expect(queueRequests).toBe(0);
   await expect(review.getByText(front)).toBeVisible();
   await expect(review.getByTestId("review-scope")).toContainText(deckName);
+});
+
+test("Ctrl+L on a past card returns to the active card", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckName = `Shortcut trail ${suffix}`;
+  const deckId = await createDeck(request, deckName);
+  const firstFront = `Shortcut trail A ${suffix}`;
+  const secondFront = `Shortcut trail B ${suffix}`;
+  const thirdFront = `Shortcut trail C ${suffix}`;
+  await createCard(request, deckId, firstFront, "Answer A");
+  await createCard(request, deckId, secondFront, "Answer B");
+  await createCard(request, deckId, thirdFront, "Answer C");
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await setReviewPause(page, true);
+  await openDeckScope(page, deckName);
+  await pressStartReview(page);
+  const review = page.getByTestId("review-panel");
+  const front = review.locator('[data-card-side="front"]');
+  await expect(front).toContainText(/Shortcut trail [ABC]/);
+
+  // Grade two cards and advance to the third, leaving two past entries.
+  for (let graded = 0; graded < 2; graded += 1) {
+    await review.getByRole("button", { name: "Show answer" }).click();
+    await review.getByRole("button", { name: /Good/ }).click();
+    await expect(review.getByTestId("review-next")).toBeVisible();
+    await review.getByTestId("review-next").click();
+    await expect(
+      review.getByRole("button", { name: "Show answer" }),
+    ).toBeVisible();
+  }
+  const activeFront = ((await front.textContent()) ?? "").trim();
+  expect(activeFront).toMatch(/Shortcut trail [ABC]/);
+
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  const peek = review.getByTestId("review-peek");
+  await expect(peek).toBeVisible();
+  await expect(review.getByTestId("review-peek-announcement")).toContainText(
+    "Past card 1 of 2",
+  );
+
+  // Ctrl+L leaves the oldest past card and shows the live card the trail's
+  // right arrow ends on, skipping the newer past entry.
+  await pressStartReview(page);
+  await expect(peek).toHaveCount(0);
+  await expect(review.getByTestId("review-peek-card")).toHaveCount(0);
+  await expect(front).toContainText(activeFront);
+  await expect(review).toBeVisible();
+  // Restore the account-level pause default from the Review sidebar.
+  await selectActivity(page, "Review");
+  await setReviewPause(page, false);
 });
 
 test("Ctrl+L resumes a running set without pausing it", async ({

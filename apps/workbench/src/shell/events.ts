@@ -163,6 +163,8 @@ export interface WorkbenchEventMap {
     panelId: string;
     mode: "normal" | "focus" | "theater";
   };
+  // Ctrl/Cmd+L focused Review; a past-card comparison returns to the live card.
+  "review.returnToLiveRequested": { panelId: string };
   "deck.summaryRequested": { deckId: string };
   // Focus or open the Transfer panel at Import, optionally preselecting a deck.
   "transfer.importRequested": { deckId?: string | null };

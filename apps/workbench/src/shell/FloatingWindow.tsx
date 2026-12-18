@@ -247,6 +247,16 @@ export function FloatingWindow({
       if (target !== null && section.contains(target)) {
         return;
       }
+      // A context menu opened from inside the window portals to the body, so
+      // it is outside the section even though it belongs to this window.
+      const targetElement = target as Element | null;
+      if (
+        targetElement !== null &&
+        typeof targetElement.closest === "function" &&
+        targetElement.closest("[data-context-menu]") !== null
+      ) {
+        return;
+      }
       handle.entry.close();
     };
     if (closeOnOutsidePointer) {

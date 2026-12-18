@@ -1707,6 +1707,20 @@ export function Workbench({
     [requestReview],
   );
 
+  // Focus the mounted Review pane and, when it is comparing a past card,
+  // return to the live card that the trail's right end leads back to.
+  const focusLiveReview = useCallback(() => {
+    const existing = panelsRef.current.find(
+      (panel) => panel.type === "review",
+    );
+    requestReview();
+    if (existing) {
+      services.events.emit("review.returnToLiveRequested", {
+        panelId: existing.id,
+      });
+    }
+  }, [requestReview, services.events]);
+
   // Ctrl/Cmd+L: resume the repetition already on screen, then a running set,
   // and only then start the last Overview scope. Paused sets stay in Session
   // History; this path never pauses a set.
@@ -1715,7 +1729,7 @@ export function Workbench({
       panelsRef.current.some((panel) => panel.type === "review") &&
       isReviewLive()
     ) {
-      requestReview();
+      focusLiveReview();
       return;
     }
     let active: SessionStateOut | null = null;
@@ -1728,19 +1742,19 @@ export function Workbench({
       // load() prefers the active set; reload a mounted empty/finished pane.
       clearPendingAdHocReview();
       services.events.emit("review.queueChanged", {});
-      requestReview();
+      focusLiveReview();
       return;
     }
     // A queue can appear while the active-session read is in flight.
     if (isReviewLive()) {
-      requestReview();
+      focusLiveReview();
       return;
     }
     const overview = getOverviewScope();
     const deckLabel = await overviewDeckLabel(services.client, overview.deckId);
     // Resolving the label can await a deck read; a queue may have appeared.
     if (isReviewLive()) {
-      requestReview();
+      focusLiveReview();
       return;
     }
     const target = reviewStartTarget(overview, deckLabel);
@@ -1753,7 +1767,7 @@ export function Workbench({
       // tells a mounted panel to clear the completion/ad-hoc state and reload.
       services.events.emit("review.scopeRequested", target.scope);
     }
-  }, [requestReview, services.client, services.events]);
+  }, [focusLiveReview, services.client, services.events]);
 
   useEffect(() => {
     startReviewRef.current = () => {

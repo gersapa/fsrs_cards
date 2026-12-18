@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "./fixtures/test";
 
 import { openActivityPanel, selectActivity } from "./support/activity";
+import { setReviewPause } from "./support/review";
 import {
   createDeck,
   endAllSessions,
@@ -282,6 +283,146 @@ test("selecting cloze answer text formats inside the cloze marker", async ({
   expect(after.fields.text).toBe(
     `The {{c1::<b>mitochondria</b>}} makes ATP ${stamp}`,
   );
+});
+
+test("formatting a selection in Focus or Theater keeps the presentation mode", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  await raiseDailyLimits(request);
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Presentation format ${stamp}`);
+  const note = await createNote(
+    request,
+    deckId,
+    `Focus format text and theater format text ${stamp}.`,
+    "Answer text",
+  );
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  const noteLoaded = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/v1/notes/${note.note_id}`) && response.ok(),
+  );
+  await openActivityPanel(page, "Review", "Review");
+  await noteLoaded;
+  const review = page.getByTestId("review-panel");
+  const front = review.locator('[data-card-side="front"]');
+  await expect(front).toContainText("Focus format");
+
+  // Focus keeps the pane over the shell; formatting must not leave the mode.
+  await review.focus();
+  await page.keyboard.press("o");
+  await expect(review).toHaveAttribute("data-review-presentation", "focus");
+  await rightClickSelection(page, '[data-card-side="front"]', "Focus format");
+  const focusMenu = page.getByTestId("review-selection-menu");
+  await expect(focusMenu).toBeVisible();
+  const focusControls = focusMenu.getByTestId("selection-format-controls");
+  await focusControls.getByRole("button", { name: "Bold", exact: true }).click();
+  await expect(focusMenu).toHaveCount(0);
+  await expect(review).toHaveAttribute("data-review-presentation", "focus");
+  await expect(front.locator("b")).toHaveText("Focus format");
+
+  // Theater's outside-pointer dismissal must ignore the selection menu that
+  // belongs to its own review surface.
+  await review.focus();
+  await page.keyboard.press("t");
+  await expect(review).toHaveAttribute("data-review-presentation", "theater");
+  await expect(page.getByTestId("review-theater-window")).toBeVisible();
+  await rightClickSelection(page, '[data-card-side="front"]', "theater format");
+  const theaterMenu = page.getByTestId("review-selection-menu");
+  await expect(theaterMenu).toBeVisible();
+  const theaterControls = theaterMenu.getByTestId("selection-format-controls");
+  await theaterControls
+    .getByRole("button", { name: "Highlight yellow" })
+    .click();
+  await expect(theaterMenu).toHaveCount(0);
+  await expect(review).toHaveAttribute("data-review-presentation", "theater");
+  await expect(page.getByTestId("review-theater-window")).toBeVisible();
+  await expect(front.locator("mark.hl-yellow")).toHaveText("theater format");
+});
+
+test("selecting text on a past card in the trail formats the note in place", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  await raiseDailyLimits(request);
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Peek inline format ${stamp}`);
+  const firstFront = `Peek alpha ${stamp}`;
+  const secondFront = `Peek beta ${stamp}`;
+  const firstAnswer = `First answer ${stamp}`;
+  const secondAnswer = `Second answer ${stamp}`;
+  const firstNote = await createNote(request, deckId, firstFront, firstAnswer);
+  const secondNote = await createNote(
+    request,
+    deckId,
+    secondFront,
+    secondAnswer,
+  );
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await setReviewPause(page, true);
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  const front = review.locator('[data-card-side="front"]');
+  // The stream order is server-chosen; identify which note is on screen.
+  await expect(front).toContainText(/Peek (alpha|beta)/);
+  const shownText = (await front.textContent()) ?? "";
+  const shownFirst = shownText.includes(firstFront);
+  const shownFront = shownFirst ? firstFront : secondFront;
+  const nextFront = shownFirst ? secondFront : firstFront;
+  const shownNote = shownFirst ? firstNote : secondNote;
+  const shownAnswer = shownFirst ? firstAnswer : secondAnswer;
+
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("button", { name: /Good/ }).click();
+  await expect(review.getByTestId("review-next")).toBeVisible();
+  await review.getByTestId("review-next").click();
+  await expect(review.locator('[data-card-side="front"]')).toContainText(
+    nextFront,
+  );
+  // Let the peek shortcut listener rebind after the card advances.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+  await page.keyboard.press("ArrowLeft");
+  const peek = review.getByTestId("review-peek");
+  await expect(peek).toBeVisible();
+  const peekCard = review.getByTestId("review-peek-card");
+  const answerSide = peekCard.locator('[data-card-side="back"]');
+  await expect(answerSide).toContainText(shownAnswer);
+  await expect(peekCard).toContainText(shownFront);
+  // Wait for the past card's note read before asking it for formatting.
+  await expect(review.getByTestId("flag-button")).toBeEnabled();
+
+  await rightClickSelection(
+    page,
+    '[data-testid="review-peek-card"] [data-card-side="back"]',
+    shownAnswer,
+  );
+  const composed = page.getByTestId("review-selection-menu");
+  await expect(composed).toBeVisible();
+  const controls = composed.getByTestId("selection-format-controls");
+  await expect(controls).toBeVisible();
+  await controls.getByRole("button", { name: "Bold", exact: true }).click();
+  await expect(composed).toHaveCount(0);
+  await expect(peek).toBeVisible();
+  await expect(answerSide.locator("b")).toHaveText(shownAnswer);
+
+  const saved = (await (
+    await request.get(`/v1/notes/${shownNote.note_id}`)
+  ).json()) as { fields: Record<string, string> };
+  expect(saved.fields.back).toBe(`<b>${shownAnswer}</b>`);
+  expect(saved.fields.front).toBe(shownFront);
+  await setReviewPause(page, false);
 });
 
 test("selecting document preview text saves the body immediately", async ({
