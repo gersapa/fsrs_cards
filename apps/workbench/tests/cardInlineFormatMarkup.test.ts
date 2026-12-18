@@ -74,6 +74,7 @@ describe("CardMarkdown source offsets", () => {
   it("renders all inline wrappers and the five highlight classes", () => {
     const html = render(
       '<b>bold</b> <i>it</i> <u>u</u> <s>s</s> ' +
+        '<sup>2</sup> <sub>2</sub> ' +
         '<mark class="hl-red">r</mark> <mark class="hl-orange">o</mark> ' +
         '<mark class="hl-yellow">y</mark> <mark class="hl-green">g</mark> ' +
         '<mark class="hl-blue">b</mark>',
@@ -83,6 +84,8 @@ describe("CardMarkdown source offsets", () => {
     expect(html).toContain("<i>it</i>");
     expect(html).toContain("<u>u</u>");
     expect(html).toContain("<s>s</s>");
+    expect(html).toContain("<sup>2</sup>");
+    expect(html).toContain("<sub>2</sub>");
     expect(html).toContain('<mark class="hl-red">r</mark>');
     expect(html).toContain('<mark class="hl-orange">o</mark>');
     expect(html).toContain('<mark class="hl-yellow">y</mark>');

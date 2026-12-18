@@ -1,14 +1,14 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0270."
+summary: "Index of every architecture decision record, numbered 0001–0272."
 status: "Active"
-date: "2026-12-17"
+date: "2026-12-18"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 269 accepted records, numbered 0001–0270; this page indexes every ADR.
-- **Date:** 2026-12-17
+- **Status:** 271 accepted records, numbered 0001–0272; this page indexes every ADR.
+- **Date:** 2026-12-18
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -287,6 +287,8 @@ authority for its decision, status, and supersession history.
 | 0268 | [Review history arrows without the jump list](0268-remove-review-history-jump-list.md) |
 | 0269 | [Past-card header without the peek banner](0269-review-card-header-and-note-type-cap.md) |
 | 0270 | [Document editor parity with the note field editor](0270-document-editor-parity.md) |
+| 0271 | [Selection toolbar superscript, subscript, and study symbols](0271-inline-symbols-and-superscript.md) |
+| 0272 | [Click caret and symbol insertion in rendered text](0272-click-caret-symbol-insertion.md) |
 
 ## Adding a decision
 

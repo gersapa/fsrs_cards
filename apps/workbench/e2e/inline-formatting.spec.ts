@@ -89,6 +89,50 @@ async function rightClickSelection(
   await contextMenuSelection(page);
 }
 
+/** Click just before a character inside the first text node containing `text`. */
+async function clickTextChar(
+  page: Page,
+  rootSelector: string,
+  text: string,
+  charOffset: number,
+): Promise<void> {
+  const point = await page.evaluate(
+    ({ rootSelector, text, charOffset }) => {
+      const root = document.querySelector(rootSelector);
+      if (root === null) {
+        throw new Error(`missing root ${rootSelector}`);
+      }
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let node: Text | null = null;
+      let offset = -1;
+      while (walker.nextNode()) {
+        const candidate = walker.currentNode;
+        if (candidate instanceof Text) {
+          const index = candidate.data.indexOf(text);
+          if (index !== -1) {
+            node = candidate;
+            offset = index;
+            break;
+          }
+        }
+      }
+      if (node === null || offset < 0) {
+        throw new Error(`text not found: ${text}`);
+      }
+      const range = document.createRange();
+      range.setStart(node, offset + charOffset);
+      range.setEnd(node, offset + charOffset + 1);
+      const rect = range.getBoundingClientRect();
+      return {
+        x: rect.left + Math.min(1, rect.width / 4),
+        y: rect.top + rect.height / 2,
+      };
+    },
+    { rootSelector, text, charOffset },
+  );
+  await page.mouse.click(point.x, point.y);
+}
+
 async function createNote(
   request: APIRequestContext,
   deckId: string,
@@ -186,6 +230,132 @@ test("selecting Review text formats the field in place without losing the card s
     await request.get(`/v1/sessions/active`)
   ).json()) as { session?: { status: string } };
   expect(active.session?.status).toBe("active");
+});
+
+test("superscript, subscript, and study symbols save through the Review menu", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  await raiseDailyLimits(request);
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Inline science ${stamp}`);
+  const frontText = "H2O rises";
+  const backText = "velocity v7 falls";
+  const note = await createNote(request, deckId, frontText, backText);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  const noteLoaded = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/v1/notes/${note.note_id}`) && response.ok(),
+  );
+  await openActivityPanel(page, "Review", "Review");
+  await noteLoaded;
+  const review = page.getByTestId("review-panel");
+  const front = review.locator('[data-card-side="front"]');
+  await expect(front).toContainText(frontText);
+
+  // Superscript the digit.
+  await rightClickSelection(page, '[data-card-side="front"]', "2");
+  const composed = page.getByTestId("review-selection-menu");
+  await expect(composed).toBeVisible();
+  const controls = composed.getByTestId("selection-format-controls");
+  await controls
+    .getByRole("button", { name: "Superscript", exact: true })
+    .click();
+  await expect(composed).toHaveCount(0);
+  await expect(front.locator("sup")).toHaveText("2");
+  let saved = (await (
+    await request.get(`/v1/notes/${note.note_id}`)
+  ).json()) as { fields: Record<string, string> };
+  expect(saved.fields.front).toBe("H<sup>2</sup>O rises");
+
+  // Replace selected text with a study symbol from the grid below highlights.
+  await rightClickSelection(page, '[data-card-side="front"]', "rises");
+  await expect(composed).toBeVisible();
+  const symbolControls = composed.getByTestId("selection-symbol-controls");
+  await expect(symbolControls).toBeVisible();
+  await symbolControls
+    .getByRole("button", { name: "Up arrow (increase)" })
+    .click();
+  await expect(composed).toHaveCount(0);
+  await expect(front).toContainText("H2O ↑");
+  saved = (await (
+    await request.get(`/v1/notes/${note.note_id}`)
+  ).json()) as { fields: Record<string, string> };
+  expect(saved.fields.front).toBe("H<sup>2</sup>O ↑");
+  // Still on the question side, not revealed by the edits.
+  await expect(
+    review.getByRole("button", { name: "Show answer" }),
+  ).toBeVisible();
+
+  // Subscript the digit on the answer side.
+  await review.getByRole("button", { name: "Show answer" }).click();
+  const back = review.locator('[data-card-side="back"]');
+  await expect(back).toContainText(backText);
+  await rightClickSelection(page, '[data-card-side="back"]', "7");
+  await expect(composed).toBeVisible();
+  const backControls = composed.getByTestId("selection-format-controls");
+  await backControls
+    .getByRole("button", { name: "Subscript", exact: true })
+    .click();
+  await expect(composed).toHaveCount(0);
+  await expect(back.locator("sub")).toHaveText("7");
+  saved = (await (
+    await request.get(`/v1/notes/${note.note_id}`)
+  ).json()) as { fields: Record<string, string> };
+  expect(saved.fields.back).toBe("velocity v<sub>7</sub> falls");
+  await expect(review.getByRole("button", { name: /Good/ })).toBeVisible();
+});
+
+test("clicking rendered Review text places a caret and inserts a study symbol", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  await raiseDailyLimits(request);
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Caret symbol ${stamp}`);
+  const note = await createNote(
+    request,
+    deckId,
+    "glucose rises",
+    "pressure falls",
+  );
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  const noteLoaded = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/v1/notes/${note.note_id}`) && response.ok(),
+  );
+  await openActivityPanel(page, "Review", "Review");
+  await noteLoaded;
+  const review = page.getByTestId("review-panel");
+  const front = review.locator('[data-card-side="front"]');
+  await expect(front).toContainText("glucose rises");
+
+  // Click before "rises" to place the caret and open the symbol palette.
+  await clickTextChar(page, '[data-card-side="front"]', "glucose rises", 8);
+  await expect(page.getByTestId("review-caret-marker")).toBeVisible();
+  const caretMenu = page.getByTestId("review-caret-symbol-menu");
+  await expect(caretMenu).toBeVisible();
+  const symbols = caretMenu.getByTestId("caret-symbol-controls");
+  await expect(symbols).toBeVisible();
+  await symbols
+    .getByRole("button", { name: "Up arrow (increase)" })
+    .click();
+  await expect(caretMenu).toHaveCount(0);
+  await expect(page.getByTestId("review-caret-marker")).toHaveCount(0);
+  await expect(front).toContainText("glucose ↑rises");
+
+  const saved = (await (
+    await request.get(`/v1/notes/${note.note_id}`)
+  ).json()) as { fields: Record<string, string> };
+  expect(saved.fields.front).toBe("glucose ↑rises");
+  expect(saved.fields.back).toBe("pressure falls");
+  await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
 });
 
 test("triple-clicking a full line in Review opens the composed menu", async ({
@@ -464,4 +634,67 @@ test("selecting document preview text saves the body immediately", async ({
   expect(saved.body).toBe(
     'Alpha <mark class="hl-yellow">beta gamma</mark>',
   );
+
+  // A symbol click replaces the selected text and saves the body too.
+  await selectText(page, '[data-testid="document-preview"]', "Alpha");
+  await contextMenuSelection(page);
+  const symbolMenu = page.getByTestId("document-selection-menu");
+  await expect(symbolMenu).toBeVisible();
+  const symbolControls = symbolMenu.getByTestId("selection-symbol-controls");
+  await expect(symbolControls).toBeVisible();
+  await symbolControls.getByRole("button", { name: "Right arrow" }).click();
+  await expect(symbolMenu).toHaveCount(0);
+  await expect(preview).toContainText("→");
+  const savedSymbol = (await (
+    await request.get(`/v1/documents/${document.document_id}`)
+  ).json()) as { body: string };
+  expect(savedSymbol.body).toBe(
+    '→ <mark class="hl-yellow">beta gamma</mark>',
+  );
+});
+
+test("clicking document preview text places a caret and inserts a study symbol", async ({
+  page,
+  request,
+}) => {
+  const created = await request.post(`/v1/documents`, {
+    data: {
+      title: `Caret document ${Date.now()}`,
+      body: "Alpha beta gamma",
+      context: "",
+      summary: "",
+      source: "",
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  const document = (await created.json()) as { document_id: string };
+
+  await page.goto("/");
+  await selectActivity(page, "Documents");
+  await page.getByTestId(`document-item-${document.document_id}`).click();
+  const preview = page.getByTestId("document-preview");
+  await expect(preview).toContainText("Alpha beta gamma");
+
+  // Click before "gamma" to place the caret and insert a multiply sign.
+  await clickTextChar(
+    page,
+    '[data-testid="document-preview"] .fsrs-md',
+    "Alpha beta gamma",
+    11,
+  );
+  await expect(page.getByTestId("document-caret-marker")).toBeVisible();
+  const caretMenu = page.getByTestId("document-caret-symbol-menu");
+  await expect(caretMenu).toBeVisible();
+  await caretMenu
+    .getByTestId("caret-symbol-controls")
+    .getByRole("button", { name: "Multiply" })
+    .click();
+  await expect(caretMenu).toHaveCount(0);
+  await expect(preview).toContainText("Alpha beta ×gamma");
+
+  const saved = (await (
+    await request.get(`/v1/documents/${document.document_id}`)
+  ).json()) as { body: string };
+  expect(saved.body).toBe("Alpha beta ×gamma");
+  await expect(page.getByTestId("document-save")).toBeDisabled();
 });

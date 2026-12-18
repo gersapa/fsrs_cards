@@ -6,12 +6,20 @@ import {
   EMPTY_INLINE_FORMAT_STATE,
   HIGHLIGHT_CLASSES,
   HIGHLIGHT_COLORS,
+  INLINE_SYMBOLS,
   highlightColorFromClass,
   highlightFormat,
   inlineFormatTags,
+  insertInlineText,
+  insertNoteFieldText,
+  isInlineInsertOffset,
+  locateNoteFieldCaret,
   locateNoteFieldSelection,
   locateSelectionInFields,
+  mapClozeCaretOffset,
   mapClozeSelectionRange,
+  replaceInlineSelection,
+  replaceNoteFieldSelection,
   type InlineFormat,
   type InlineFormatState,
 } from "../src/noteTypes/inlineFormat";
@@ -43,6 +51,8 @@ describe("inlineFormat", () => {
       ["italic", "i"],
       ["underline", "u"],
       ["strike", "s"],
+      ["superscript", "sup"],
+      ["subscript", "sub"],
     ];
     for (const [format, tag] of cases) {
       const open = `<${tag}>`;
@@ -209,6 +219,14 @@ describe("inlineFormat", () => {
       open: '<mark class="hl-orange">',
       close: "</mark>",
     });
+    expect(inlineFormatTags("superscript")).toEqual({
+      open: "<sup>",
+      close: "</sup>",
+    });
+    expect(inlineFormatTags("subscript")).toEqual({
+      open: "<sub>",
+      close: "</sub>",
+    });
     expect(HIGHLIGHT_COLORS).toEqual([
       "red",
       "orange",
@@ -216,6 +234,30 @@ describe("inlineFormat", () => {
       "green",
       "blue",
     ]);
+  });
+
+  it("offers the extended study symbol set", () => {
+    expect(INLINE_SYMBOLS.map((entry) => entry.symbol)).toEqual([
+      "↑",
+      "↓",
+      "→",
+      "←",
+      "±",
+      "×",
+      "÷",
+      "≈",
+      "≠",
+      "≤",
+      "≥",
+      "°",
+      "µ",
+      "Δ",
+      "α",
+      "β",
+      "✓",
+      "✗",
+    ]);
+    expect(new Set(INLINE_SYMBOLS.map((entry) => entry.label)).size).toBe(18);
   });
 });
 
@@ -314,6 +356,152 @@ describe("applyNoteFieldFormat", () => {
         { start: 0, end: 4 },
         "bold",
       ),
+    ).toBeNull();
+  });
+});
+
+describe("replaceNoteFieldSelection", () => {
+  it("replaces the selected rendered text with the symbol", () => {
+    expect(
+      replaceInlineSelection("blood pressure rises", { start: 15, end: 20 }, "↑"),
+    ).toBe("blood pressure ↑");
+    expect(
+      replaceInlineSelection("<b>hello</b>", { start: 3, end: 8 }, "→"),
+    ).toBe("<b>→</b>");
+    expect(
+      replaceInlineSelection("<b>hello</b> rest", { start: 0, end: 17 }, "✓"),
+    ).toBe("✓");
+  });
+
+  it("rejects invalid, whitespace, and tag-crossing ranges", () => {
+    expect(replaceInlineSelection("hello", { start: 0, end: 0 }, "↑")).toBeNull();
+    expect(replaceInlineSelection("hello", { start: -1, end: 2 }, "↑")).toBeNull();
+    expect(replaceInlineSelection("hello", { start: 0, end: 2 }, "")).toBeNull();
+    expect(replaceInlineSelection("a   b", { start: 1, end: 4 }, "↑")).toBeNull();
+    expect(
+      replaceInlineSelection("<b>hello</b> rest", { start: 1, end: 4 }, "↑"),
+    ).toBeNull();
+    expect(
+      replaceInlineSelection("<b>hello</b> rest", { start: 6, end: 10 }, "↑"),
+    ).toBeNull();
+  });
+
+  it("maps rendered selection through fields, cloze answers, and hints", () => {
+    expect(
+      replaceNoteFieldSelection(
+        { Front: "rises and rises" },
+        "rises and rises",
+        { start: 10, end: 15 },
+        "↑",
+      ),
+    ).toEqual({ field: "Front", value: "rises and ↑" });
+    expect(
+      replaceNoteFieldSelection(
+        { Text: "{{c1::cancer}} and cancer" },
+        "cancer and cancer",
+        { start: 0, end: 6 },
+        "✓",
+      ),
+    ).toEqual({ field: "Text", value: "{{c1::✓}} and cancer" });
+    expect(
+      replaceNoteFieldSelection(
+        { Text: "A {{c1::kidney::organ}} filters blood" },
+        "A [organ] filters blood",
+        { start: 3, end: 8 },
+        "→",
+      ),
+    ).toEqual({ field: "Text", value: "A {{c1::kidney::→}} filters blood" });
+    expect(
+      replaceNoteFieldSelection(
+        { Front: "alpha" },
+        "Hint: alpha",
+        { start: 0, end: 4 },
+        "↑",
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("insertInlineText and caret mapping", () => {
+  it("inserts literal text at a valid offset and keeps wrappers", () => {
+    expect(insertInlineText("glucose", 7, "↑")).toBe("glucose↑");
+    expect(insertInlineText("glucose", 0, "↑")).toBe("↑glucose");
+    expect(insertInlineText("<b>hello</b>", 3, "→")).toBe("<b>→hello</b>");
+    expect(insertInlineText("<b>hello</b>", 8, "→")).toBe("<b>hello→</b>");
+    expect(insertInlineText("<b>hello</b>", 4, "→")).toBe("<b>h→ello</b>");
+    expect(insertInlineText("<b>hello</b>", 0, "→")).toBe("→<b>hello</b>");
+    expect(insertInlineText("<b>hello</b>", 12, "→")).toBe("<b>hello</b>→");
+    expect(insertInlineText("hello", 5, "")).toBeNull();
+    expect(insertInlineText("hello", 6, "↑")).toBeNull();
+    expect(insertInlineText("hello", 1.5, "↑")).toBeNull();
+    expect(insertInlineText("<b>hello</b>", 1, "↑")).toBeNull();
+    expect(insertInlineText("<b>hello</b>", 9, "↑")).toBeNull();
+    expect(isInlineInsertOffset("<b>hello</b>", 4)).toBe(true);
+    expect(isInlineInsertOffset("<b>hello</b>", 1)).toBe(false);
+  });
+
+  it("locates a caret in field copies and rejects literals or ambiguity", () => {
+    expect(
+      locateNoteFieldCaret({ Front: "rises and rises" }, "rises and rises", 5),
+    ).toEqual({ field: "Front", offset: 5 });
+    expect(
+      locateNoteFieldCaret({ Front: "cat", Back: "dog" }, "Pet: cat", 2),
+    ).toBeNull();
+    expect(
+      locateNoteFieldCaret({ Front: "cat", Back: "dog" }, "Pet: cat", 5),
+    ).toEqual({ field: "Front", offset: 0 });
+    expect(
+      locateNoteFieldCaret({ Front: "cat", Back: "dog" }, "Pet: cat", 8),
+    ).toEqual({ field: "Front", offset: 3 });
+    expect(
+      locateNoteFieldCaret({ Front: "same", Back: "same" }, "same", 2),
+    ).toBeNull();
+  });
+
+  it("maps a caret through cloze answers, hints, and placeholder rejection", () => {
+    const field = "The {{c1::mitochondria}} makes ATP";
+    const rendered = "The mitochondria makes ATP";
+    expect(mapClozeCaretOffset(field, rendered, 6)).toBe(12);
+    expect(
+      locateNoteFieldCaret({ Text: field }, rendered, 6),
+    ).toEqual({ field: "Text", offset: 12 });
+    expect(
+      insertNoteFieldText({ Text: field }, rendered, 6, "↑"),
+    ).toEqual({
+      field: "Text",
+      value: "The {{c1::mi↑tochondria}} makes ATP",
+    });
+    expect(
+      mapClozeCaretOffset(field, rendered, 12),
+    ).toBe(18);
+    expect(
+      mapClozeCaretOffset(field, "The [...] makes ATP", 6),
+    ).toBeNull();
+    expect(
+      locateNoteFieldCaret({ Text: field }, "The [...] makes ATP", 6),
+    ).toBeNull();
+
+    const hinted = "A {{c1::kidney::organ}} filters blood";
+    expect(
+      insertNoteFieldText(
+        { Text: hinted },
+        "A [organ] filters blood",
+        5,
+        "↑",
+      ),
+    ).toEqual({
+      field: "Text",
+      value: "A {{c1::kidney::or↑gan}} filters blood",
+    });
+    expect(mapClozeCaretOffset("{{c1::a}}b", "ab", 1)).toBeNull();
+  });
+
+  it("rejects equidistant or out-of-range caret offsets", () => {
+    expect(locateNoteFieldCaret({ Front: "cat" }, "cat", -1)).toBeNull();
+    expect(locateNoteFieldCaret({ Front: "cat" }, "cat", 4)).toBeNull();
+    expect(locateNoteFieldCaret({ Front: "cat" }, "cat", 1.5)).toBeNull();
+    expect(
+      insertNoteFieldText({ Front: "alpha" }, "Hint: alpha", 0, "↑"),
     ).toBeNull();
   });
 });

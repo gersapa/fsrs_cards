@@ -44,11 +44,20 @@ import { CardMarkdown } from "../../noteTypes/CardMarkdown";
 import { normalizeExternalUrl } from "../../noteTypes/cardMarkdownPolicy";
 import {
   applyInlineFormat,
+  insertInlineText,
+  isInlineInsertOffset,
+  replaceInlineSelection,
   type InlineFormat,
   type InlineFormatState,
   type SourceRange,
 } from "../../noteTypes/inlineFormat";
-import type { CardMarkdownFormatting } from "../../noteTypes/inlineFormatSelection";
+import type {
+  CardMarkdownCaretRequest,
+  CardMarkdownCaretTarget,
+  CardMarkdownFormatting,
+  CaretRect,
+} from "../../noteTypes/inlineFormatSelection";
+import { CaretSymbolMenu } from "../../noteTypes/CaretSymbolMenu";
 import { SelectionFormatToolbar } from "../../noteTypes/SelectionFormatMenu";
 import { createPlatformAdapter } from "../../platform";
 import { ConfirmDialog } from "../../shell/ConfirmDialog";
@@ -196,6 +205,14 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
     active: InlineFormatState;
     busy: boolean;
     apply: (format: InlineFormat) => Promise<void>;
+    replace: (text: string) => Promise<void>;
+  } | null>(null);
+  const [caretMenu, setCaretMenu] = useState<{
+    x: number;
+    y: number;
+    rect: CaretRect;
+    busy: boolean;
+    target: CardMarkdownCaretTarget;
   } | null>(null);
   const [focusedField, setFocusedField] =
     useState<DocumentMarkdownField | null>(null);
@@ -603,6 +620,83 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
     [client, documentId, events],
   );
 
+  const applyDocumentReplace = useCallback(
+    async (range: SourceRange, text: string): Promise<void> => {
+      if (documentId === null) {
+        return;
+      }
+      const currentBody = bodyRef.current;
+      const nextBody = replaceInlineSelection(currentBody, range, text);
+      if (nextBody === null) {
+        return;
+      }
+      try {
+        const updated = await client.updateDocument(documentId, {
+          body: nextBody,
+        });
+        if (bodyRef.current === currentBody) {
+          bodyRef.current = updated.body;
+          setBody(updated.body);
+        }
+        setSaved(updated);
+        events.emit("documents.changed", { documentId });
+      } catch (caught) {
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "Could not save the document.",
+        );
+      }
+    },
+    [client, documentId, events],
+  );
+
+  const applyDocumentInsert = useCallback(
+    async (offset: number, text: string): Promise<void> => {
+      if (documentId === null) {
+        return;
+      }
+      const currentBody = bodyRef.current;
+      const nextBody = insertInlineText(currentBody, offset, text);
+      if (nextBody === null) {
+        return;
+      }
+      try {
+        const updated = await client.updateDocument(documentId, {
+          body: nextBody,
+        });
+        if (bodyRef.current === currentBody) {
+          bodyRef.current = updated.body;
+          setBody(updated.body);
+        }
+        setSaved(updated);
+        events.emit("documents.changed", { documentId });
+      } catch (caught) {
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "Could not save the document.",
+        );
+      }
+    },
+    [client, documentId, events],
+  );
+
+  const openCaretMenu = useCallback(
+    (request: CardMarkdownCaretRequest): boolean => {
+      setFormatMenu(null);
+      setCaretMenu({
+        x: request.x,
+        y: request.y,
+        rect: request.rect,
+        busy: false,
+        target: request.target,
+      });
+      return true;
+    },
+    [],
+  );
+
   const documentFormatting = useMemo<CardMarkdownFormatting>(
     () => ({
       resolve: ({ start, end }) =>
@@ -611,22 +705,39 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
           : {
               apply: (format, active) =>
                 applyDocumentFormat({ start, end }, format, active),
+              replace: (text) =>
+                applyDocumentReplace({ start, end }, text),
+            },
+      resolveCaret: ({ content, offset }) =>
+        documentId === null || !isInlineInsertOffset(content, offset)
+          ? null
+          : {
+              insert: (text) => applyDocumentInsert(offset, text),
             },
       onSelectionContextMenu: (request) => {
         if (request.text.trim() === "") {
           return false;
         }
+        setCaretMenu(null);
         setFormatMenu({
           x: request.rect.left,
           y: request.rect.bottom,
           active: request.active,
           busy: false,
           apply: request.apply,
+          replace: request.replace,
         });
         return true;
       },
+      onCaretRequest: openCaretMenu,
     }),
-    [applyDocumentFormat, documentId],
+    [
+      applyDocumentFormat,
+      applyDocumentInsert,
+      applyDocumentReplace,
+      documentId,
+      openCaretMenu,
+    ],
   );
 
   const remove = useCallback(async () => {
@@ -1681,6 +1792,34 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
           onClose={() => setMediaLinkViewer(null)}
         />
       ) : null}
+      {caretMenu !== null ? (
+        <CaretSymbolMenu
+          x={caretMenu.x}
+          y={caretMenu.y}
+          caret={caretMenu.rect}
+          container={panelRef.current}
+          busy={caretMenu.busy}
+          testId="document-caret-symbol-menu"
+          markerTestId="document-caret-marker"
+          onInsert={(symbol) => {
+            const target = caretMenu.target;
+            if (caretMenu.busy) {
+              return;
+            }
+            setCaretMenu((current) =>
+              current !== null && !current.busy
+                ? { ...current, busy: true }
+                : current,
+            );
+            void Promise.resolve(target.insert(symbol)).finally(() => {
+              setCaretMenu((latest) =>
+                latest !== null && latest.busy === true ? null : latest,
+              );
+            });
+          }}
+          onClose={() => setCaretMenu(null)}
+        />
+      ) : null}
       {formatMenu !== null ? (
         <ContextMenu
           x={formatMenu.x}
@@ -1688,6 +1827,7 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
           label="Selection"
           container={panelRef.current}
           testId="document-selection-menu"
+          width={240}
           header={
             <SelectionFormatToolbar
               testId="selection-format-controls"
@@ -1703,6 +1843,21 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
                     : current,
                 );
                 void formatMenu.apply(format).finally(() => {
+                  setFormatMenu((latest) =>
+                    latest !== null && latest.busy === true ? null : latest,
+                  );
+                });
+              }}
+              onInsertSymbol={(symbol) => {
+                if (formatMenu.busy) {
+                  return;
+                }
+                setFormatMenu((current) =>
+                  current !== null && !current.busy
+                    ? { ...current, busy: true }
+                    : current,
+                );
+                void formatMenu.replace(symbol).finally(() => {
                   setFormatMenu((latest) =>
                     latest !== null && latest.busy === true ? null : latest,
                   );

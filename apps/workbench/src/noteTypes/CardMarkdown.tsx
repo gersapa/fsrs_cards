@@ -42,6 +42,8 @@ import {
 import type { InlineFormat, InlineFormatState } from "./inlineFormat";
 import {
   clipRangeToRoot,
+  isInlineIgnoredTarget,
+  resolveInlineCaret,
   resolveInlineSelection,
   type CardMarkdownFormatTarget,
   type CardMarkdownFormatting,
@@ -397,6 +399,32 @@ export const CardMarkdown = memo(function CardMarkdown({
     [],
   );
 
+  const applyResolvedReplacement = useCallback(
+    async (
+      menu: {
+        start: number;
+        end: number;
+        active: InlineFormatState;
+        rect: DOMRect;
+        target: CardMarkdownFormatTarget;
+      },
+      text: string,
+    ) => {
+      if (formattingBusyRef.current) {
+        return;
+      }
+      formattingBusyRef.current = true;
+      try {
+        await menu.target.replace(text);
+      } catch {
+        // The owning surface reports save failures through its own error UI.
+      } finally {
+        formattingBusyRef.current = false;
+      }
+    },
+    [],
+  );
+
   const handleContextMenu = useCallback(
     (event: MouseEvent<HTMLElement>) => {
       const root = rootRef.current;
@@ -425,13 +453,63 @@ export const CardMarkdown = memo(function CardMarkdown({
         rect: resolved.menu.rect,
         active: resolved.menu.active,
         apply: (format) => applyResolvedFormat(resolved.menu, format),
+        replace: (text) => applyResolvedReplacement(resolved.menu, text),
       });
       if (handled) {
         event.preventDefault();
         event.stopPropagation();
       }
     },
-    [applyResolvedFormat, editable, formatting, resolveRange],
+    [applyResolvedFormat, applyResolvedReplacement, editable, formatting, resolveRange],
+  );
+
+  const handleClick = useCallback(
+    (event: MouseEvent<HTMLElement>) => {
+      const root = rootRef.current;
+      const resolveCaret = formatting?.resolveCaret;
+      const host = formatting?.onCaretRequest;
+      if (
+        !editable ||
+        root === null ||
+        resolveCaret === undefined ||
+        host === undefined ||
+        event.button !== 0 ||
+        event.detail > 1 ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.shiftKey ||
+        isInlineIgnoredTarget(event.target, root)
+      ) {
+        return;
+      }
+      const doc = ownerDocumentOf(root);
+      const selection = doc.getSelection();
+      if (selection !== null && !selection.isCollapsed) {
+        return;
+      }
+      const resolved = resolveInlineCaret(root, event.clientX, event.clientY);
+      if (resolved === null) {
+        return;
+      }
+      const offset = offsetMap
+        ? (offsetMap[resolved.offset] ?? content.length)
+        : resolved.offset;
+      const target = resolveCaret({ content, offset });
+      if (target === null) {
+        return;
+      }
+      const handled = host({
+        x: resolved.rect.left,
+        y: resolved.rect.top + resolved.rect.height + 4,
+        rect: resolved.rect,
+        target,
+      });
+      if (handled) {
+        event.preventDefault();
+      }
+    },
+    [content, editable, formatting, offsetMap],
   );
 
   const rehypePlugins = useMemo<RehypePluginList>(() => {
@@ -451,6 +529,7 @@ export const CardMarkdown = memo(function CardMarkdown({
     <>
       <Wrapper
         ref={setRoot}
+        onClick={handleClick}
         onContextMenu={handleContextMenu}
         className={[
           styles.root,

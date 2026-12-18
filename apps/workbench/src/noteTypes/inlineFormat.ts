@@ -25,7 +25,13 @@ export const HIGHLIGHT_CLASSES: Record<HighlightColor, string> = {
   blue: "hl-blue",
 };
 
-export type InlineFormatStyle = "bold" | "italic" | "underline" | "strike";
+export type InlineFormatStyle =
+  | "bold"
+  | "italic"
+  | "underline"
+  | "strike"
+  | "superscript"
+  | "subscript";
 export type InlineFormat = InlineFormatStyle | `highlight:${HighlightColor}`;
 
 export interface InlineFormatState {
@@ -33,6 +39,8 @@ export interface InlineFormatState {
   italic: boolean;
   underline: boolean;
   strike: boolean;
+  superscript: boolean;
+  subscript: boolean;
   highlight: HighlightColor | null;
 }
 
@@ -41,8 +49,32 @@ export const EMPTY_INLINE_FORMAT_STATE: InlineFormatState = {
   italic: false,
   underline: false,
   strike: false,
+  superscript: false,
+  subscript: false,
   highlight: null,
 };
+
+/** Common study symbols offered below the highlight swatches. */
+export const INLINE_SYMBOLS = [
+  { symbol: "↑", label: "Up arrow (increase)" },
+  { symbol: "↓", label: "Down arrow (decrease)" },
+  { symbol: "→", label: "Right arrow" },
+  { symbol: "←", label: "Left arrow" },
+  { symbol: "±", label: "Plus-minus" },
+  { symbol: "×", label: "Multiply" },
+  { symbol: "÷", label: "Divide" },
+  { symbol: "≈", label: "Approximately equal" },
+  { symbol: "≠", label: "Not equal" },
+  { symbol: "≤", label: "Less than or equal" },
+  { symbol: "≥", label: "Greater than or equal" },
+  { symbol: "°", label: "Degree" },
+  { symbol: "µ", label: "Micro" },
+  { symbol: "Δ", label: "Delta" },
+  { symbol: "α", label: "Alpha" },
+  { symbol: "β", label: "Beta" },
+  { symbol: "✓", label: "Check mark" },
+  { symbol: "✗", label: "Cross mark" },
+] as const;
 
 export interface SourceRange {
   start: number;
@@ -95,6 +127,10 @@ export function inlineFormatTags(format: InlineFormat): {
       return { open: "<u>", close: "</u>" };
     case "strike":
       return { open: "<s>", close: "</s>" };
+    case "superscript":
+      return { open: "<sup>", close: "</sup>" };
+    case "subscript":
+      return { open: "<sub>", close: "</sub>" };
     default: {
       const color = highlightColorOf(format);
       return {
@@ -129,6 +165,8 @@ const STYLE_BY_TAG: Record<string, InlineFormatStyle> = {
   s: "strike",
   del: "strike",
   strike: "strike",
+  sup: "superscript",
+  sub: "subscript",
 };
 
 const HIGHLIGHT_TAGS = new Set(["mark", "span"]);
@@ -251,6 +289,8 @@ const MARKDOWN_DELIMITERS: Record<
   italic: ["*", "_"],
   underline: [],
   strike: ["~~"],
+  superscript: [],
+  subscript: [],
 };
 
 /** Remove a matching Markdown delimiter pair that wraps the selection exactly. */
@@ -398,12 +438,82 @@ export function applyInlineFormat(
   );
 }
 
+/**
+ * Replace a selected source range with literal text (a study symbol).
+ *
+ * Ranges that cut through a managed HTML tag boundary are rejected; text
+ * inside a wrapper keeps the wrapper, and a range that contains a whole
+ * element replaces it entirely.
+ */
+export function replaceInlineSelection(
+  source: string,
+  range: SourceRange,
+  text: string,
+): string | null {
+  const { start, end } = range;
+  if (
+    !Number.isInteger(start) ||
+    !Number.isInteger(end) ||
+    start < 0 ||
+    end > source.length ||
+    start >= end
+  ) {
+    return null;
+  }
+  if (text === "" || source.slice(start, end).trim() === "") {
+    return null;
+  }
+  for (const element of scanManagedElements(source)) {
+    const disjoint = end <= element.openStart || start >= element.closeEnd;
+    const inside = start >= element.openEnd && end <= element.closeStart;
+    const contains = start <= element.openStart && end >= element.closeEnd;
+    if (disjoint || inside || contains) {
+      continue;
+    }
+    return null;
+  }
+  return source.slice(0, start) + text + source.slice(end);
+}
+
+/**
+ * Whether a raw source offset can receive inserted literal text without
+ * landing inside a managed HTML tag.
+ */
+export function isInlineInsertOffset(
+  source: string,
+  offset: number,
+): boolean {
+  if (!Number.isInteger(offset) || offset < 0 || offset > source.length) {
+    return false;
+  }
+  for (const element of scanManagedElements(source)) {
+    if (
+      (offset > element.openStart && offset < element.openEnd) ||
+      (offset > element.closeStart && offset < element.closeEnd)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Insert literal text at a raw source offset (a caret placement). */
+export function insertInlineText(
+  source: string,
+  offset: number,
+  text: string,
+): string | null {
+  if (text === "" || !isInlineInsertOffset(source, offset)) {
+    return null;
+  }
+  return source.slice(0, offset) + text + source.slice(offset);
+}
+
 export interface NoteFieldMatch {
   field: string;
   start: number;
   end: number;
 }
-
 const CLOZE_TOKEN = /\{\{c\d+::(.+?)(?:::(.+?))?\}\}/gs;
 const CLOZE_MARKER = /\{\{c\d+::/;
 
@@ -432,6 +542,56 @@ export function mapClozeSelectionRange(
   if (start < 0 || end > rendered.length || start >= end) {
     return null;
   }
+  const runs = collectClozeVisibleRuns(fieldValue, rendered);
+  if (runs === null) {
+    return null;
+  }
+  for (const run of runs) {
+    if (start >= run.visibleStart && end <= run.visibleEnd) {
+      return {
+        start: run.rawStart + (start - run.visibleStart),
+        end: run.rawStart + (end - run.visibleStart),
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * Map a collapsed caret in rendered cloze text back to a raw source offset.
+ * A position covered by two different raw spots (for example the boundary
+ * between a hidden marker and an adjacent run) is rejected.
+ */
+export function mapClozeCaretOffset(
+  fieldValue: string,
+  rendered: string,
+  offset: number,
+): number | null {
+  if (offset < 0 || offset > rendered.length || !Number.isInteger(offset)) {
+    return null;
+  }
+  const runs = collectClozeVisibleRuns(fieldValue, rendered);
+  if (runs === null) {
+    return null;
+  }
+  let mapped: number | null = null;
+  for (const run of runs) {
+    if (offset >= run.visibleStart && offset <= run.visibleEnd) {
+      const raw = run.rawStart + (offset - run.visibleStart);
+      if (mapped === null) {
+        mapped = raw;
+      } else if (mapped !== raw) {
+        return null;
+      }
+    }
+  }
+  return mapped;
+}
+
+function collectClozeVisibleRuns(
+  fieldValue: string,
+  rendered: string,
+): VisibleRun[] | null {
   const runs: VisibleRun[] = [];
   let cursor = 0;
   let pos = 0;
@@ -492,15 +652,7 @@ export function mapClozeSelectionRange(
       rawStart: cursor,
     });
   }
-  for (const run of runs) {
-    if (start >= run.visibleStart && end <= run.visibleEnd) {
-      return {
-        start: run.rawStart + (start - run.visibleStart),
-        end: run.rawStart + (end - run.visibleStart),
-      };
-    }
-  }
-  return null;
+  return runs;
 }
 
 /** Locate a rendered selection in its owning note field, cloze-aware. */
@@ -612,6 +764,94 @@ export function locateSelectionInFields(
   return matches.length === 1 ? (matches[0] ?? null) : null;
 }
 
+export interface NoteFieldCaret {
+  field: string;
+  offset: number;
+}
+
+/**
+ * Locate a collapsed caret in a rendered note segment in its owning raw field.
+ *
+ * Verbatim field copies map straight through. Cloze field text (whose raw
+ * field value carries `{{cN::…}}` markers) maps through the cloze visible-run
+ * walk. Ambiguous or unannotated positions return `null`.
+ */
+export function locateNoteFieldCaret(
+  fields: Record<string, string>,
+  rendered: string,
+  offset: number,
+): NoteFieldCaret | null {
+  if (!Number.isInteger(offset) || offset < 0 || offset > rendered.length) {
+    return null;
+  }
+
+  const copies: NoteFieldCaret[] = [];
+  for (const [field, value] of Object.entries(fields)) {
+    if (value.length === 0) {
+      continue;
+    }
+    let from = 0;
+    while (from <= rendered.length) {
+      const index = rendered.indexOf(value, from);
+      if (index === -1) {
+        break;
+      }
+      if (offset >= index && offset <= index + value.length) {
+        copies.push({ field, offset: offset - index });
+      }
+      from = index + 1;
+    }
+  }
+  if (copies.length > 0) {
+    const first = copies[0];
+    if (
+      first !== undefined &&
+      copies.every(
+        (copy) =>
+          copy.field === first.field && copy.offset === first.offset,
+      ) &&
+      isInlineInsertOffset(fields[first.field] ?? "", first.offset)
+    ) {
+      return first;
+    }
+    return null;
+  }
+
+  const mapped: NoteFieldCaret[] = [];
+  for (const [field, value] of Object.entries(fields)) {
+    if (!CLOZE_MARKER.test(value)) {
+      continue;
+    }
+    const raw = mapClozeCaretOffset(value, rendered, offset);
+    if (raw !== null && isInlineInsertOffset(value, raw)) {
+      mapped.push({ field, offset: raw });
+    }
+  }
+  if (mapped.length === 1) {
+    return mapped[0] ?? null;
+  }
+  return null;
+}
+
+/** Insert literal text at a rendered segment caret and return its field value. */
+export function insertNoteFieldText(
+  fields: Record<string, string>,
+  segmentText: string,
+  offset: number,
+  text: string,
+): { field: string; value: string } | null {
+  const located = locateNoteFieldCaret(fields, segmentText, offset);
+  if (!located) {
+    return null;
+  }
+  const source = fields[located.field] ?? "";
+  const value = insertInlineText(source, located.offset, text);
+  if (value === null) {
+    return null;
+  }
+  return { field: located.field, value };
+}
+
 /** Format a Review segment selection and return the owning field's new value. */
 export function applyNoteFieldFormat(
   fields: Record<string, string>,
@@ -630,6 +870,29 @@ export function applyNoteFieldFormat(
     { start: located.start, end: located.end },
     format,
     active,
+  );
+  if (value === null) {
+    return null;
+  }
+  return { field: located.field, value };
+}
+
+/** Replace a Review segment selection with a symbol and return its field value. */
+export function replaceNoteFieldSelection(
+  fields: Record<string, string>,
+  segmentText: string,
+  range: SourceRange,
+  text: string,
+): { field: string; value: string } | null {
+  const located = locateNoteFieldSelection(fields, segmentText, range);
+  if (!located) {
+    return null;
+  }
+  const source = fields[located.field] ?? "";
+  const value = replaceInlineSelection(
+    source,
+    { start: located.start, end: located.end },
+    text,
   );
   if (value === null) {
     return null;

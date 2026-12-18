@@ -8,11 +8,10 @@ date: "2026-11-28"
 # Slice Roadmap and Handoff
 
 ## Current work — Assistant context, Revision Simulator, Pronunciation, and optimizer follow-ups
+- **2026-12-18 — Click caret and symbol insertion (ADR 0272).** A plain click in visible rendered Review (live card or trail peek) or Documents preview text places a caret and opens the study-symbol palette; choosing a symbol inserts it at the mapped raw source offset and saves in place. Frontend-only; typing/deleting deferred. [Record](slices/2026-12-18-caret-symbol-insertion.md).
+- **2026-12-18 — Selection menu superscript, subscript, and study symbols (ADR 0271).** The right-click selection toolbar adds Superscript (`x²`)/Subscript (`x₂`) toggles and a grid of 18 study symbols (`↑ ↓ → ← ± × ÷ ≈ ≠ ≤ ≥ ° µ Δ α β ✓ ✗`) below the highlight swatches in Review and Documents preview; symbol clicks replace the selection and save in place. Notes and Document editor toolbars also gain Superscript/Subscript. Frontend-only. [Record](slices/2026-12-18-selection-symbols-and-sup-sub.md).
 - **2026-12-17 — Document editor parity (ADR 0270).** Documents gain CodeMirror undo/redo/select-all, the note editor's clipboard/SVG diagram/media pipeline, formatting toolbar for body and summary via undoable transactions, plain **E** from Preview to the focused editor, and Ctrl/Cmd+W/Esc back to Preview keeping drafts; note-type-only tools stay excluded. Frontend-only. [Record](slices/2026-12-17-document-editor-parity.md).
-- **2026-12-16 — Inline selection formatting (ADR 0265).** Right-clicking selected
-  rendered text in Review or Documents preview opens a format menu (top of Review's
-  right-click menu). It wraps fields/body (cloze slots included) in safe inline tags and
-  saves in place without review/FSRS changes. [Record](slices/2026-12-16-inline-text-formatting.md).
+- **2026-12-16 — Inline selection formatting (ADR 0265).** Right-clicking selected rendered text in Review or Documents preview opens a format menu (top of Review's right-click menu); it wraps fields/body (cloze slots included) in safe inline tags and saves in place without review/FSRS changes. [Record](slices/2026-12-16-inline-text-formatting.md).
 - **2026-12-15 — Same-day Skip card (ADR 0262).** Review Card actions gains **Skip…**
   (**K**): a 1–1000 count defers the card in today's queue until that many other reviews
   are graded today, without grading it or changing its due date; schema 72
@@ -950,6 +949,7 @@ gate.
   [Deck Options Pending Slice Map](deck-options-slice-map.md). Future queue: **DO-6 audio
   foundation → DO-7 audio toggles → DO-8 Easy Days**; blockers and appendix items live there.
 - Other product-driven items remain in Open decisions.
+- **Caret inline editing follow-ups (proposed, unscheduled; ADR 0272).** Level 1 (click caret + insert symbol) is delivered; deferred are Level 2 — basic in-place edits from the caret (Backspace/Delete, replacing a selected word, with Markdown safety validation, draft/Save-Cancel, and undo) — and Level 3 — full inline typing on source-faithful plain text (caret movement, selection, IME/composition, paste, undo, and review shortcut isolation).
 
 ## Open decisions
 

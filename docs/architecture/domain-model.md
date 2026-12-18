@@ -111,7 +111,8 @@ RTL, collapse, and exclude from search. Field values are raw Markdown text rende
 sanitized safe-HTML subset (ADR 0058); the safe subset includes the closed five-highlight
 vocabulary (`hl-red`, `hl-orange`, `hl-yellow`, `hl-green`, `hl-blue`), and right-clicking
 selected rendered text in Review or a document preview can wrap or unwrap inline formatting
-in place (ADR 0265). The HTML-editor flag is retained for compatibility
+in place (ADR 0265), including `<sup>`/`<sub>` (ADR 0271) and replacing the selection with
+a study symbol. The HTML-editor flag is retained for compatibility
 and does not change rendering. One field per note type is the browser sort field
 (`note_types.sort_field_ordinal`). Fields are edited through the Fields window; renaming
 or deleting one migrates note field values and template render strings (ADR 0032).

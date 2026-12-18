@@ -65,6 +65,62 @@
   text-decoration-thickness: 1.5px;
 }
 
+.superscriptGlyph,
+.subscriptGlyph {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.symbolRow {
+  display: grid;
+  grid-template-columns: repeat(6, 28px);
+  gap: 4px;
+  justify-content: center;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.symbolRowStandalone {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.symbolButton {
+  font-size: 16px;
+}
+
+.caretMarker {
+  position: fixed;
+  width: 2px;
+  background: var(--accent-text);
+  border-radius: 1px;
+  pointer-events: none;
+  transform: translateX(-1px);
+  animation: caretBlink 1.1s steps(2, start) infinite;
+}
+
+@keyframes caretBlink {
+  0%,
+  45% {
+    opacity: 1;
+  }
+
+  50%,
+  95% {
+    opacity: 0.15;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caretMarker {
+    animation: none;
+  }
+}
+
 .swatch {
   box-sizing: border-box;
   width: 24px;

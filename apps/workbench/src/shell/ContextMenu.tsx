@@ -72,6 +72,7 @@ export function ContextMenu({
   testId,
   layerZIndex,
   header,
+  width,
 }: {
   x: number;
   y: number;
@@ -85,6 +86,8 @@ export function ContextMenu({
   layerZIndex?: number;
   /** Optional composed header rendered above the text items. */
   header?: ReactNode;
+  /** Menu width in pixels; defaults to 180. */
+  width?: number;
 }) {
   const layerRef = useRef<HTMLDivElement | null>(null);
   const submenuRef = useRef<HTMLDivElement | null>(null);
@@ -106,8 +109,8 @@ export function ContextMenu({
 
   useLayoutEffect(() => {
     const win = ownerWindowOf(container);
+    const menuWidth = width ?? 180;
     const place = () => {
-      const width = 180;
       const margin = 8;
       const height = layerRef.current?.offsetHeight ?? 40 * items.length + 8;
       setPosition({
@@ -117,14 +120,14 @@ export function ContextMenu({
         ),
         left: Math.min(
           Math.max(margin, x),
-          Math.max(margin, win.innerWidth - width - margin),
+          Math.max(margin, win.innerWidth - menuWidth - margin),
         ),
       });
     };
     place();
     win.addEventListener("resize", place);
     return () => win.removeEventListener("resize", place);
-  }, [items.length, x, y, container]);
+  }, [container, items.length, width, x, y]);
 
   // Position is applied in a layout effect, so a focus attempt made before the
   // layer is visible is ignored by the browser. Wait for the positioned render.
@@ -369,8 +372,17 @@ export function ContextMenu({
           data-testid={testId}
           style={
             position
-              ? { top: position.top, left: position.left, zIndex: layerZIndex }
-              : { visibility: "hidden", zIndex: layerZIndex }
+              ? {
+                  top: position.top,
+                  left: position.left,
+                  zIndex: layerZIndex,
+                  width: width ?? 180,
+                }
+              : {
+                  visibility: "hidden",
+                  zIndex: layerZIndex,
+                  width: width ?? 180,
+                }
           }
         >
           <div

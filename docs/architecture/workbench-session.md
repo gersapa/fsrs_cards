@@ -225,7 +225,9 @@ date: "2026-12-07"
   so a past card shows the saved fields rather than the graded snapshot. A past card also
   carries the same inline selection formatting as the live card (ADR 0265): a format saves
   the stored note field and refreshes the trail entry in place, keeping the comparison,
-  side, and held clock. Editing a past
+  side, and held clock. A past card's selection menu also offers superscript/subscript
+  and symbol replacement (ADR 0271), which save through the same path, and a plain click
+  on its rendered text places a caret with the symbol palette (ADR 0272). Editing a past
   card's note and closing the Notes editor returns to that past card in the trail with the
   side and held clock it had, and the live card underneath is restored as usual.
   The mode register is trail-only: a session grade is `null`, the stream is `standard`,

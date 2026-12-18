@@ -83,6 +83,12 @@ test("the document editor selects all, undoes, redoes, and formats", async ({
   await body.press("Control+a");
   await editor.getByRole("button", { name: "Bold", exact: true }).click();
   await expectFieldValue(body, "**alpha beta**");
+  await expect(
+    editor.getByRole("button", { name: "Superscript", exact: true }),
+  ).toBeEnabled();
+  await expect(
+    editor.getByRole("button", { name: "Subscript", exact: true }),
+  ).toBeEnabled();
 
   // Toolbar edits share the keyboard undo stack and return focus to the field.
   await page.keyboard.press("Control+z");

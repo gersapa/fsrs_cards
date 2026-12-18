@@ -18,6 +18,28 @@ import {
 
 export interface CardMarkdownFormatTarget {
   apply(format: InlineFormat, active: InlineFormatState): Promise<void> | void;
+  /** Replace the selected source range with a literal symbol. */
+  replace(text: string): Promise<void> | void;
+}
+
+/** A collapsed caret resolved inside rendered editable text. */
+export interface CaretRect {
+  left: number;
+  top: number;
+  height: number;
+}
+
+export interface CardMarkdownCaretTarget {
+  /** Insert literal text at the source offset and save. */
+  insert(text: string): Promise<void> | void;
+}
+
+export interface CardMarkdownCaretRequest {
+  /** Anchor for the symbol palette, just below the caret. */
+  x: number;
+  y: number;
+  rect: CaretRect;
+  target: CardMarkdownCaretTarget;
 }
 
 export interface CardMarkdownSelectionMenuRequest {
@@ -28,6 +50,8 @@ export interface CardMarkdownSelectionMenuRequest {
   active: InlineFormatState;
   /** Apply and save one format to the current selection. */
   apply: (format: InlineFormat) => Promise<void>;
+  /** Replace the current selection with a literal symbol and save. */
+  replace: (text: string) => Promise<void>;
 }
 
 export interface CardMarkdownFormatting {
@@ -48,6 +72,16 @@ export interface CardMarkdownFormatting {
   onSelectionContextMenu?(
     request: CardMarkdownSelectionMenuRequest,
   ): boolean;
+  /**
+   * Resolve a collapsed click position to an editable source offset.
+   * Returns `null` when the click is outside source-faithful text.
+   */
+  resolveCaret?(request: {
+    content: string;
+    offset: number;
+  }): CardMarkdownCaretTarget | null;
+  /** Called when a click places a caret in formattable text. */
+  onCaretRequest?(request: CardMarkdownCaretRequest): boolean;
 }
 
 export interface ResolvedInlineSelection {
@@ -56,6 +90,12 @@ export interface ResolvedInlineSelection {
   end: number;
   active: InlineFormatState;
   rect: DOMRect;
+}
+
+export interface ResolvedInlineCaret {
+  /** Offset in the annotated render source. */
+  offset: number;
+  rect: CaretRect;
 }
 
 const IGNORED_SELECTOR = [
@@ -164,6 +204,8 @@ function activeFormatsForNodes(
   let italic = true;
   let underline = true;
   let strike = true;
+  let superscript = true;
+  let subscript = true;
   let highlight: HighlightColor | null = null;
   let highlightSeen = false;
   for (const node of nodes) {
@@ -173,6 +215,8 @@ function activeFormatsForNodes(
       italic = false;
       underline = false;
       strike = false;
+      superscript = false;
+      subscript = false;
       continue;
     }
     if (closestWithin(parent, "b, strong", root) === null) {
@@ -187,6 +231,12 @@ function activeFormatsForNodes(
     if (closestWithin(parent, "s, del, strike", root) === null) {
       strike = false;
     }
+    if (closestWithin(parent, "sup", root) === null) {
+      superscript = false;
+    }
+    if (closestWithin(parent, "sub", root) === null) {
+      subscript = false;
+    }
     let color: HighlightColor | null = null;
     const mark = closestWithin(parent, HIGHLIGHT_SELECTOR, root);
     if (mark !== null) {
@@ -199,7 +249,15 @@ function activeFormatsForNodes(
       highlight = null;
     }
   }
-  return { bold, italic, underline, strike, highlight };
+  return {
+    bold,
+    italic,
+    underline,
+    strike,
+    superscript,
+    subscript,
+    highlight,
+  };
 }
 
 /**
@@ -324,4 +382,150 @@ export function resolveInlineSelection(
       ? rectCandidate
       : (range.getClientRects()[0] ?? rectCandidate);
   return { start, end, active, rect };
+}
+
+/**
+ * Whether a click landed on an interactive or non-text element that keeps its
+ * own behavior (links, media, code, math, inputs).
+ */
+export function isInlineIgnoredTarget(
+  target: EventTarget | null,
+  root: HTMLElement,
+): boolean {
+  if (target === null || typeof target !== "object") {
+    return false;
+  }
+  const element = target as Element;
+  if (typeof element.closest !== "function" || !root.contains(element)) {
+    return false;
+  }
+  return closestWithin(element, IGNORED_SELECTOR, root) !== null;
+}
+
+interface TextCaretPoint {
+  node: Text;
+  offset: number;
+}
+
+function textCaretAtPoint(
+  doc: Document,
+  x: number,
+  y: number,
+): TextCaretPoint | null {
+  const probe = doc as Document & {
+    caretPositionFromPoint?: (
+      px: number,
+      py: number,
+    ) => { offsetNode: Node; offset: number } | null;
+    caretRangeFromPoint?: (px: number, py: number) => Range | null;
+  };
+  let node: Node | null = null;
+  let offset = -1;
+  if (typeof probe.caretPositionFromPoint === "function") {
+    const position = probe.caretPositionFromPoint(x, y);
+    if (position !== null) {
+      node = position.offsetNode;
+      offset = position.offset;
+    }
+  }
+  if (
+    (node === null || offset < 0) &&
+    typeof probe.caretRangeFromPoint === "function"
+  ) {
+    const range = probe.caretRangeFromPoint(x, y);
+    if (range !== null) {
+      node = range.startContainer;
+      offset = range.startOffset;
+    }
+  }
+  if (node === null || node.nodeType !== 3 || offset < 0) {
+    return null;
+  }
+  return { node: node as Text, offset };
+}
+
+function caretRectFor(
+  doc: Document,
+  node: Text,
+  offset: number,
+  fallbackX: number,
+  fallbackY: number,
+): CaretRect {
+  let left = fallbackX;
+  let top = fallbackY;
+  let height = 18;
+  const length = node.data.length;
+  if (length > 0) {
+    const range = doc.createRange();
+    try {
+      if (offset < length) {
+        range.setStart(node, offset);
+        range.setEnd(node, offset + 1);
+      } else {
+        range.setStart(node, offset - 1);
+        range.setEnd(node, offset);
+      }
+      const rect = range.getBoundingClientRect();
+      if (rect.height > 0) {
+        height = rect.height;
+        top = rect.top;
+        left = offset < length ? rect.left : rect.right;
+      }
+    } catch {
+      // Fall back to the click point and a default line height.
+    }
+  }
+  return { left, top, height };
+}
+
+/**
+ * Resolve a collapsed click point inside an editable `CardMarkdown` to a
+ * source offset in the annotated render source, plus a caret rectangle.
+ */
+export function resolveInlineCaret(
+  root: HTMLElement,
+  x: number,
+  y: number,
+): ResolvedInlineCaret | null {
+  const doc = root.ownerDocument;
+  const point = textCaretAtPoint(doc, x, y);
+  if (point === null || !root.contains(point.node)) {
+    return null;
+  }
+  const parent = point.node.parentElement;
+  if (parent === null) {
+    return null;
+  }
+  if (closestWithin(parent, IGNORED_SELECTOR, root) !== null) {
+    return null;
+  }
+  if (closestWithin(parent, BLOCK_SELECTOR, root) === null) {
+    return null;
+  }
+  const host = closestWithin(parent, "[data-md-start][data-md-end]", root);
+  if (host === null) {
+    return null;
+  }
+  const startAttr = host.getAttribute("data-md-start");
+  const endAttr = host.getAttribute("data-md-end");
+  if (startAttr === null || endAttr === null) {
+    return null;
+  }
+  const sourceStart = Number(startAttr);
+  const sourceEnd = Number(endAttr);
+  if (
+    !Number.isInteger(sourceStart) ||
+    !Number.isInteger(sourceEnd) ||
+    sourceEnd - sourceStart !== point.node.data.length
+  ) {
+    return null;
+  }
+  const offset = Math.max(
+    0,
+    Math.min(point.node.data.length, Math.trunc(point.offset)),
+  );
+  return {
+    offset: sourceStart + offset,
+    rect: caretRectFor(doc, point.node, offset, x, y),
+  };
 }

@@ -272,7 +272,14 @@ and `<span class="c-red">`-style colours (`c-red`, `c-green`, `c-blue`, `c-amber
 `c-muted`, `hl-red`, `hl-orange`, `hl-yellow`, `hl-green`, `hl-blue`). The five
 highlight classes are soft tints: red/pink, orange, yellow, light green, and light
 blue. Selecting rendered text in Review or a document preview and right-clicking can also
-apply bold, italic, underline, strikethrough, and these highlights in place (ADR 0265). Wrap a block in
+apply bold, italic, underline, strikethrough, superscript, subscript, and these highlights
+in place (ADR 0265, ADR 0271). The same selection menu shows a grid of common study
+symbols below the highlights (`↑ ↓ → ← ± × ÷ ≈ ≠ ≤ ≥ ° µ Δ α β ✓ ✗`); clicking one replaces
+the selected text with that symbol. A plain click on rendered card or document preview
+text also places a caret and opens the same symbol palette, so a symbol can be inserted
+at that point without replacing text (clicks on links, media, math, code, or ambiguous
+text do not open it). The Notes and Document editor toolbars also have
+Superscript (`x²`) and Subscript (`x₂`) buttons beside Bold/Underline. Wrap a block in
 `<div class="align-center">` (also `align-left`, `align-right`, `align-justify`) with a
 blank line before and after the inner text. On card faces, external links open outside the
 app; a link whose target is `media:<uuid>` opens the media in a floating window instead.

@@ -4668,6 +4668,8 @@ export function NoteEditor({
                   ["I", "Italic", "*", "*", "italic"],
                   ["U", "Underline", "<u>", "</u>", "text"],
                   ["S", "Strikethrough", "~~", "~~", "text"],
+                  ["x²", "Superscript", "<sup>", "</sup>", "text"],
+                  ["x₂", "Subscript", "<sub>", "</sub>", "text"],
                   ["▮", "Highlight", "<mark>", "</mark>", "text"],
                 ] as const
               ).map(([glyph, label, prefix, suffix, placeholder]) => (
@@ -4685,7 +4687,11 @@ export function NoteEditor({
                           ? "Underline (<u>text</u>)"
                           : label === "Strikethrough"
                             ? "Strikethrough (~~text~~)"
-                            : "Highlight (<mark>text</mark>)"
+                            : label === "Superscript"
+                              ? "Superscript (<sup>text</sup>)"
+                              : label === "Subscript"
+                                ? "Subscript (<sub>text</sub>)"
+                                : "Highlight (<mark>text</mark>)"
                   }
                   disabled={!focusedField}
                   onClick={() =>

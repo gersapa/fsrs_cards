@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 import {
   HIGHLIGHT_CLASSES,
   HIGHLIGHT_COLORS,
+  INLINE_SYMBOLS,
   highlightColorOf,
   highlightFormat,
   type InlineFormat,
@@ -32,6 +33,18 @@ const STYLE_BUTTONS: readonly StyleButton[] = [
     glyph: "S",
     className: styles.strikeGlyph,
   },
+  {
+    format: "superscript",
+    label: "Superscript",
+    glyph: "x²",
+    className: styles.superscriptGlyph,
+  },
+  {
+    format: "subscript",
+    label: "Subscript",
+    glyph: "x₂",
+    className: styles.subscriptGlyph,
+  },
 ];
 
 export function isFormatPressed(
@@ -47,9 +60,57 @@ export function isFormatPressed(
       return active.underline;
     case "strike":
       return active.strike;
+    case "superscript":
+      return active.superscript;
+    case "subscript":
+      return active.subscript;
     default:
       return active.highlight === highlightColorOf(format);
   }
+}
+
+export interface InlineSymbolGridProps {
+  busy?: boolean;
+  onSelect: (symbol: string) => void;
+  testId?: string;
+  standalone?: boolean;
+}
+
+/** The study-symbol grid shared by the selection toolbar and caret menu. */
+export function InlineSymbolGrid({
+  busy = false,
+  onSelect,
+  testId = "selection-symbol-controls",
+  standalone = false,
+}: InlineSymbolGridProps) {
+  return (
+    <div
+      className={[
+        styles.symbolRow,
+        standalone ? styles.symbolRowStandalone : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      role="group"
+      aria-label="Insert symbol"
+      data-testid={testId}
+    >
+      {INLINE_SYMBOLS.map((symbol) => (
+        <button
+          key={symbol.symbol}
+          type="button"
+          className={`${styles.button} ${styles.symbolButton}`}
+          aria-label={symbol.label}
+          title={symbol.label}
+          data-symbol={symbol.symbol}
+          disabled={busy}
+          onClick={() => onSelect(symbol.symbol)}
+        >
+          {symbol.symbol}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export interface SelectionFormatToolbarProps {
@@ -57,20 +118,24 @@ export interface SelectionFormatToolbarProps {
   busy?: boolean;
   onFormat: (format: InlineFormat) => void;
   onDismiss: () => void;
+  /** When provided, render the study-symbol grid below the highlight swatches. */
+  onInsertSymbol?: (symbol: string) => void;
   style?: CSSProperties;
   className?: string;
   testId?: string;
 }
 
 /**
- * The visible two-row toolbar: style toggles above five highlight swatches.
- * Rendered as the header of the right-click selection menu.
+ * The visible toolbar: style toggles, five highlight swatches, and (when
+ * symbol insertion is enabled) a study-symbol grid. Rendered as the header
+ * of the right-click selection menu.
  */
 export function SelectionFormatToolbar({
   active,
   busy = false,
   onFormat,
   onDismiss,
+  onInsertSymbol,
   style,
   className,
   testId = "selection-format-controls",
@@ -133,6 +198,13 @@ export function SelectionFormatToolbar({
           );
         })}
       </div>
+      {onInsertSymbol !== undefined ? (
+        <InlineSymbolGrid
+          busy={busy}
+          onSelect={onInsertSymbol}
+          testId="selection-symbol-controls"
+        />
+      ) : null}
     </div>
   );
 }
