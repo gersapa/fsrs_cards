@@ -94,7 +94,7 @@ test("Deck Options floats over Review and restarts the repetition on close", asy
     await openActivityPanel(page, "Review", "Review");
     const review = page.getByTestId("review-panel");
     await expect(review.getByText(front)).toBeVisible();
-    await expect(review.getByText(/Time: \d/)).toBeVisible();
+    await expect(review.getByText(/^\d+\.\d+s$/)).toBeVisible();
 
     // Start on the answer side so the close has to return to the question.
     await review.getByRole("button", { name: "Show answer" }).click();
@@ -163,7 +163,7 @@ test("Deck Options floats over Review and restarts the repetition on close", asy
       review.getByRole("button", { name: "Show answer" }),
     ).toBeVisible();
     await expect(review.getByRole("button", { name: /Good/ })).toHaveCount(0);
-    await expect(review.getByText(/Time: [0-1]\.\d/)).toBeVisible();
+    await expect(review.getByText(/^[0-1]\.\d+s$/)).toBeVisible();
 
     // Escape closes the same window and restarts again.
     await review.getByRole("button", { name: "Show answer" }).click();
@@ -180,7 +180,7 @@ test("Deck Options floats over Review and restarts the repetition on close", asy
     await expect(
       returned.getByRole("button", { name: "Options", exact: true }),
     ).toBeFocused();
-    await expect(review.getByText(/Time: [0-1]\.\d/)).toBeVisible();
+    await expect(review.getByText(/^[0-1]\.\d+s$/)).toBeVisible();
   } finally {
     await request.post(`/v1/sessions/${sessionId}/end`, {
       data: { reason: "manual" },

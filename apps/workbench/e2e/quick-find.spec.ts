@@ -132,7 +132,7 @@ async function liveCardText(
 
 function timerValue(review: Locator): Promise<number> {
   return review
-    .getByText(/Time: [\d.]+s/)
+    .getByText(/^\d+\.\d+s$/)
     .first()
     .textContent()
     .then((text) => Number((text ?? "").replace(/[^\d.]/g, "")));

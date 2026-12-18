@@ -381,7 +381,7 @@ function ReviewTimer({
     }, 250);
     return () => window.clearInterval(handle);
   }, [frozenMs, shownAt]);
-  return <>Time: {(elapsed / 1000).toFixed(1)}s</>;
+  return <>{(elapsed / 1000).toFixed(1)}s</>;
 }
 
 /** Resolve once the deadline has passed; already-past deadlines resolve now. */
@@ -6926,9 +6926,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         shownAt={shownAtRef.current}
         frozenMs={timerFrozenMs}
       />
-      {presetOptions.max_answer_seconds > 0
-        ? ` / ${presetOptions.max_answer_seconds}s`
-        : ""}
     </p>
   ) : null;
 
