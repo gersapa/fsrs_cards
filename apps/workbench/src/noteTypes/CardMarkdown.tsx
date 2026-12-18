@@ -29,7 +29,7 @@ import { MediaLinkViewer } from "../media/MediaLinkViewer";
 import {
   CARD_INLINE_ELEMENTS_WITH_MATH,
   KATEX_OPTIONS,
-  collapseDoubleBackslashMath,
+  normalizeCardMath,
 } from "./cardMath";
 import {
   cardSanitizeSchema,
@@ -183,7 +183,7 @@ export const CardMarkdown = memo(function CardMarkdown({
   const rootRef = useRef<HTMLElement | null>(null);
   const formattingBusyRef = useRef(false);
   const normalizedContent = useMemo(
-    () => collapseDoubleBackslashMath(content),
+    () => normalizeCardMath(content),
     [content],
   );
   const editable = formatting !== undefined && !inline;

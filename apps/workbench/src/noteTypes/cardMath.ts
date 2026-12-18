@@ -125,6 +125,26 @@ function collapsePairs(source: string, open: string, close: string): string {
   return text;
 }
 
+function restore(text: string, saved: string[]): string {
+  for (let index = 0; index < saved.length; index += 1) {
+    text = text.replace(
+      `${PROTECTED}${index}\u0000`,
+      () => saved[index] ?? "",
+    );
+  }
+  return text;
+}
+
+function protectBlocks(source: string, saved: string[]): string {
+  let text = protect(
+    source,
+    /^ {0,3}(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}(?:`{3,}|~{3,})[ \t]*$/gm,
+    saved,
+  );
+  text = protect(text, /(`+)([\s\S]*?)\1/g, saved);
+  return text;
+}
+
 /**
  * ChatGPT sometimes copies math with a doubled backslash
  * (`\\[ ... \\]`, `\\( ... \\)`). CommonMark reads the first pair as an
@@ -136,14 +156,7 @@ function collapsePairs(source: string, open: string, close: string): string {
  */
 export function collapseDoubleBackslashMath(source: string): string {
   const saved: string[] = [];
-  let text = source;
-
-  text = protect(
-    text,
-    /^ {0,3}(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}(?:`{3,}|~{3,})[ \t]*$/gm,
-    saved,
-  );
-  text = protect(text, /(`+)([\s\S]*?)\1/g, saved);
+  let text = protectBlocks(source, saved);
   text = protect(text, /(?<!\\)\\\[[\s\S]*?(?<!\\)\\\]/g, saved);
   text = protect(text, /(?<!\\)\\\([\s\S]*?(?<!\\)\\\)/g, saved);
   text = protect(text, /\$\$[\s\S]*?\$\$/g, saved);
@@ -151,11 +164,54 @@ export function collapseDoubleBackslashMath(source: string): string {
   text = collapsePairs(text, "\\\\[", "\\\\]");
   text = collapsePairs(text, "\\\\(", "\\\\)");
 
-  for (let index = 0; index < saved.length; index += 1) {
-    text = text.replace(
-      `${PROTECTED}${index}\u0000`,
-      () => saved[index] ?? "",
-    );
+  return restore(text, saved);
+}
+
+/**
+ * `remark-math-extended` only treats `\[...\]` as display math when the
+ * delimiter starts a line and `\]` ends one. Content such as
+ * `Winter's formula\[ ... \]` puts the opener mid-sentence, where CommonMark
+ * consumes both delimiters as escapes and the formula shows as raw text.
+ *
+ * Lift matched display math onto its own lines. Code spans, fenced code,
+ * existing inline math and dollar math stay untouched.
+ */
+function liftDisplayMath(source: string): string {
+  const saved: string[] = [];
+  let text = protectBlocks(source, saved);
+  text = protect(text, /(?<!\\)\\\([\s\S]*?(?<!\\)\\\)/g, saved);
+  text = protect(text, /\$\$[\s\S]*?\$\$/g, saved);
+
+  const pattern =
+    /(?<!\\)\\\[(?:(?!\r?\n[ \t]*\r?\n)[\s\S])*?(?<!\\)\\\]/g;
+  let result = "";
+  let last = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text)) !== null) {
+    const start = match.index;
+    const end = start + match[0].length;
+    result += text.slice(last, start);
+    if (result.length > 0 && !/[\r\n]$/.test(result)) {
+      result += "\n";
+    }
+    result += match[0];
+    if (
+      end < text.length &&
+      !/^[ \t]*(?:\r?\n)/.test(text.slice(end))
+    ) {
+      result += "\n";
+    }
+    last = end;
   }
-  return text;
+  result += text.slice(last);
+
+  return restore(result, saved);
+}
+
+/**
+ * Pre-parse normalization for card math: collapse ChatGPT's doubled
+ * delimiters and lift mid-line display math onto its own lines.
+ */
+export function normalizeCardMath(source: string): string {
+  return liftDisplayMath(collapseDoubleBackslashMath(source));
 }

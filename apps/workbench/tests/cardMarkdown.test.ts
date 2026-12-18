@@ -304,11 +304,33 @@ ARR is calculated as:
     expect(html).toContain(String.raw`\[x`);
   });
 
-  it("does not turn a mid-line display delimiter into math", () => {
+  it("lifts a mid-line display delimiter onto its own lines", () => {
     const html = render(String.raw`value \[x\] follows`);
 
+    expect(html).toContain("katex-display");
+    expect(html).toContain("value");
+    expect(html).toContain("follows");
+    expect(html).not.toContain(String.raw`\[`);
+  });
+
+  it("renders a multiline display formula that starts mid-line", () => {
+    const html = render(
+      String.raw`Winter's formula\[
+\boxed{PaCO_2=1.5\times[HCO_3^-]+8\pm2}
+\]`,
+    );
+
+    expect(html).toContain("katex-display");
+    expect(html).toContain("menclose");
+    expect(html).toContain("Winter&#x27;s formula");
+    expect(html).not.toContain(String.raw`\[`);
+  });
+
+  it("does not lift display delimiters inside code", () => {
+    const html = render("`value \\[x\\] follows`");
+
     expect(html).not.toContain("katex");
-    expect(html).toContain("[x]");
+    expect(html).toContain(String.raw`\[x\]`);
   });
 
   it("renders malformed TeX as an in-place error without throwing", () => {

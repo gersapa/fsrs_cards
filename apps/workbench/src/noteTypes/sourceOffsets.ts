@@ -73,8 +73,9 @@ export function rehypeSourceOffsets(options: {
 
 /**
  * Map an offset in the normalized render source back to the original field
- * source. `collapseDoubleBackslashMath` only deletes backslashes, so a
- * two-pointer walk over both strings is enough.
+ * source. `normalizeCardMath` deletes doubled delimiter backslashes and
+ * inserts line breaks around mid-line display math, so walk both strings and
+ * treat an unmatched newline in the normalized source as an insertion.
  */
 export function buildNormalizedOffsetMap(
   original: string,
@@ -82,18 +83,33 @@ export function buildNormalizedOffsetMap(
 ): number[] {
   const map = new Array<number>(normalized.length + 1);
   let originalIndex = 0;
-  let normalizedIndex = 0;
-  while (normalizedIndex < normalized.length) {
+  for (
+    let normalizedIndex = 0;
+    normalizedIndex < normalized.length;
+    normalizedIndex += 1
+  ) {
+    const target = normalized[normalizedIndex];
     if (originalIndex >= original.length) {
       map[normalizedIndex] = original.length;
-      normalizedIndex += 1;
       continue;
     }
-    if (original[originalIndex] === normalized[normalizedIndex]) {
+    if (original[originalIndex] === target) {
       map[normalizedIndex] = originalIndex;
       originalIndex += 1;
-      normalizedIndex += 1;
-    } else {
+      continue;
+    }
+    if (target === "\n") {
+      map[normalizedIndex] = originalIndex;
+      continue;
+    }
+    while (
+      originalIndex < original.length &&
+      original[originalIndex] !== target
+    ) {
+      originalIndex += 1;
+    }
+    map[normalizedIndex] = originalIndex;
+    if (originalIndex < original.length) {
       originalIndex += 1;
     }
   }

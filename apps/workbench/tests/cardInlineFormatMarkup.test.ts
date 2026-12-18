@@ -2,7 +2,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { collapseDoubleBackslashMath } from "../src/noteTypes/cardMath";
+import {
+  collapseDoubleBackslashMath,
+  normalizeCardMath,
+} from "../src/noteTypes/cardMath";
 import { CardMarkdown } from "../src/noteTypes/CardMarkdown";
 import type { CardMarkdownFormatting } from "../src/noteTypes/inlineFormatSelection";
 import { buildNormalizedOffsetMap } from "../src/noteTypes/sourceOffsets";
@@ -112,6 +115,18 @@ describe("normalized offset map", () => {
     expect(normalized).toBe(String.raw`pre \[a\] post`);
     const map = buildNormalizedOffsetMap(original, normalized);
     expect(map[normalized.indexOf("post")]).toBe(original.indexOf("post"));
+    expect(map[normalized.length]).toBe(original.length);
+  });
+
+  it("maps offsets after a lifted mid-line display formula", () => {
+    const original = String.raw`Winter's formula\[x^2\] follows`;
+    const normalized = normalizeCardMath(original);
+    expect(normalized).toBe("Winter's formula\n\\[x^2\\]\n follows");
+    const map = buildNormalizedOffsetMap(original, normalized);
+    expect(map[normalized.indexOf("Winter")]).toBe(original.indexOf("Winter"));
+    expect(map[normalized.indexOf("follows")]).toBe(
+      original.indexOf("follows"),
+    );
     expect(map[normalized.length]).toBe(original.length);
   });
 
