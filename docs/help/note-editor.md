@@ -276,9 +276,16 @@ apply bold, italic, underline, strikethrough, superscript, subscript, and these 
 in place (ADR 0265, ADR 0271). The same selection menu shows a grid of common study
 symbols below the highlights (`↑ ↓ → ← ± × ÷ ≈ ≠ ≤ ≥ ° µ Δ α β ✓ ✗`); clicking one replaces
 the selected text with that symbol. A plain click on rendered card or document preview
-text also places a caret and opens the same symbol palette, so a symbol can be inserted
-at that point without replacing text (clicks on links, media, math, code, or ambiguous
-text do not open it). The Notes and Document editor toolbars also have
+text places only a bare caret; right-clicking that caret opens a symbols-only palette so
+a symbol can be inserted at that point without replacing text. While the caret is
+active, typing (including Space) inserts text at the caret, Backspace and Delete
+remove the adjacent rendered character, Ctrl+Backspace and Ctrl+Delete remove the
+adjacent word, and Escape deactivates the caret (clicks on links, media, math,
+code, or ambiguous text place no caret; formatting appears only for a selection).
+Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes inline edits — typing, deletion,
+symbol insertion, and selection formatting/replacement — for the current
+card/document session while the caret is active; history is not kept across
+reloads. The Notes and Document editor toolbars also have
 Superscript (`x²`) and Subscript (`x₂`) buttons beside Bold/Underline. Wrap a block in
 `<div class="align-center">` (also `align-left`, `align-right`, `align-justify`) with a
 blank line before and after the inner text. On card faces, external links open outside the

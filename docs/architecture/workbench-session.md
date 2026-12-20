@@ -226,8 +226,11 @@ date: "2026-12-07"
   carries the same inline selection formatting as the live card (ADR 0265): a format saves
   the stored note field and refreshes the trail entry in place, keeping the comparison,
   side, and held clock. A past card's selection menu also offers superscript/subscript
-  and symbol replacement (ADR 0271), which save through the same path, and a plain click
-  on its rendered text places a caret with the symbol palette (ADR 0272). Editing a past
+  and symbol replacement (ADR 0271), which save through the same path; a plain click
+  on its rendered text places a bare caret, right-clicking that caret opens the
+  symbols-only palette, and typing, Backspace/Delete (word chords included),
+  Escape, and Ctrl/Cmd+Z undo with Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y redo edit or
+  dismiss it through the same optimistic controller (ADRs 0272–0274). Editing a past
   card's note and closing the Notes editor returns to that past card in the trail with the
   side and held clock it had, and the live card underneath is restored as usual.
   The mode register is trail-only: a session grade is `null`, the stream is `standard`,

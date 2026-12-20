@@ -95,7 +95,7 @@ async function clickTextChar(
   rootSelector: string,
   text: string,
   charOffset: number,
-): Promise<void> {
+): Promise<{ x: number; y: number }> {
   const point = await page.evaluate(
     ({ rootSelector, text, charOffset }) => {
       const root = document.querySelector(rootSelector);
@@ -131,6 +131,7 @@ async function clickTextChar(
     { rootSelector, text, charOffset },
   );
   await page.mouse.click(point.x, point.y);
+  return point;
 }
 
 async function createNote(
@@ -336,18 +337,31 @@ test("clicking rendered Review text places a caret and inserts a study symbol", 
   const front = review.locator('[data-card-side="front"]');
   await expect(front).toContainText("glucose rises");
 
-  // Click before "rises" to place the caret and open the symbol palette.
-  await clickTextChar(page, '[data-card-side="front"]', "glucose rises", 8);
-  await expect(page.getByTestId("review-caret-marker")).toBeVisible();
+  // Click before "rises" to place a bare caret; no menu opens on click.
+  const point = await clickTextChar(
+    page,
+    '[data-card-side="front"]',
+    "glucose rises",
+    8,
+  );
+  await expect(page.getByTestId("caret-marker")).toBeVisible();
   const caretMenu = page.getByTestId("review-caret-symbol-menu");
+  await expect(caretMenu).toHaveCount(0);
+
+  // Right-clicking the bare caret opens the symbols-only palette.
+  await page.mouse.click(point.x, point.y, { button: "right" });
   await expect(caretMenu).toBeVisible();
   const symbols = caretMenu.getByTestId("caret-symbol-controls");
   await expect(symbols).toBeVisible();
+  await expect(caretMenu.getByRole("button", { name: "Bold" })).toHaveCount(0);
+  await expect(
+    caretMenu.getByRole("button", { name: "Highlight" }),
+  ).toHaveCount(0);
   await symbols
     .getByRole("button", { name: "Up arrow (increase)" })
     .click();
   await expect(caretMenu).toHaveCount(0);
-  await expect(page.getByTestId("review-caret-marker")).toHaveCount(0);
+  await expect(page.getByTestId("caret-marker")).toHaveCount(0);
   await expect(front).toContainText("glucose ↑rises");
 
   const saved = (await (
@@ -356,6 +370,216 @@ test("clicking rendered Review text places a caret and inserts a study symbol", 
   expect(saved.fields.front).toBe("glucose ↑rises");
   expect(saved.fields.back).toBe("pressure falls");
   await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
+});
+
+test("Backspace, Delete, and Escape act on the Review caret", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  await raiseDailyLimits(request);
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Caret delete ${stamp}`);
+  const note = await createNote(
+    request,
+    deckId,
+    "abcd efgh",
+    "pressure falls",
+  );
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  const noteLoaded = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/v1/notes/${note.note_id}`) && response.ok(),
+  );
+  await openActivityPanel(page, "Review", "Review");
+  await noteLoaded;
+  const review = page.getByTestId("review-panel");
+  const front = review.locator('[data-card-side="front"]');
+  await expect(front).toContainText("abcd efgh");
+
+  // Click before "efgh" (after the space) and delete the preceding space.
+  await clickTextChar(page, '[data-card-side="front"]', "abcd efgh", 5);
+  const marker = page.getByTestId("caret-marker");
+  await expect(marker).toBeVisible();
+  await page.keyboard.press("Backspace");
+  await expect(front).toContainText("abcdefgh");
+  await expect
+    .poll(async () => {
+      const saved = (await (
+        await request.get(`/v1/notes/${note.note_id}`)
+      ).json()) as { fields: Record<string, string> };
+      return saved.fields.front;
+    })
+    .toBe("abcdefgh");
+  await expect(marker).toBeVisible();
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(null)));
+      }),
+  );
+  // Delete the following "e" without re-clicking.
+  await page.keyboard.press("Delete");
+  await expect(front).toContainText("abcdfgh");
+  await expect
+    .poll(async () => {
+      const saved = (await (
+        await request.get(`/v1/notes/${note.note_id}`)
+      ).json()) as { fields: Record<string, string> };
+      return saved.fields.front;
+    })
+    .toBe("abcdfgh");
+  await expect(marker).toBeVisible();
+  // Escape deactivates the caret without leaving the card.
+  await page.keyboard.press("Escape");
+  await expect(marker).toHaveCount(0);
+  await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
+});
+
+test("typing, word deletion, and undo/redo edit the Review caret", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  await raiseDailyLimits(request);
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Caret typing ${stamp}`);
+  const note = await createNote(
+    request,
+    deckId,
+    "alpha beta gamma",
+    "pressure falls",
+  );
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  const noteLoaded = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/v1/notes/${note.note_id}`) && response.ok(),
+  );
+  await openActivityPanel(page, "Review", "Review");
+  await noteLoaded;
+  const review = page.getByTestId("review-panel");
+  const front = review.locator('[data-card-side="front"]');
+  await expect(front).toContainText("alpha beta gamma");
+
+  const savedFront = async (): Promise<string> => {
+    const saved = (await (
+      await request.get(`/v1/notes/${note.note_id}`)
+    ).json()) as { fields: Record<string, string | undefined> };
+    return saved.fields.front ?? "";
+  };
+
+  // Click before "gamma" and type letters, a digit, and a space. Typing must
+  // not trigger Review shortcuts (edit note on "e", ratings on digits, reveal
+  // on Space).
+  await clickTextChar(page, '[data-card-side="front"]', "alpha beta gamma", 11);
+  const marker = page.getByTestId("caret-marker");
+  await expect(marker).toBeVisible();
+  await page.keyboard.type("delta2 ");
+  await expect(front).toContainText("alpha beta delta2 gamma");
+  await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
+  await expect.poll(savedFront).toBe("alpha beta delta2 gamma");
+
+  // Separate undo steps: a word deletion, then the typing group.
+  await page.waitForTimeout(600);
+  await page.keyboard.press("Control+Backspace");
+  await expect(front).toContainText("alpha beta gamma");
+  await expect.poll(savedFront).toBe("alpha beta gamma");
+  await page.keyboard.press("Control+z");
+  await expect(front).toContainText("alpha beta delta2 gamma");
+  await expect.poll(savedFront).toBe("alpha beta delta2 gamma");
+  await page.keyboard.press("Control+z");
+  await expect(front).toContainText("alpha beta gamma");
+  await expect.poll(savedFront).toBe("alpha beta gamma");
+  await page.keyboard.press("Control+Shift+z");
+  await expect(front).toContainText("alpha beta delta2 gamma");
+  await page.keyboard.press("Control+y");
+  await expect(front).toContainText("alpha beta gamma");
+  await expect.poll(savedFront).toBe("alpha beta gamma");
+
+  // Forward word deletion with Ctrl+Delete and undo.
+  await clickTextChar(page, '[data-card-side="front"]', "alpha beta gamma", 5);
+  await expect(marker).toBeVisible();
+  await page.keyboard.press("Control+Delete");
+  await expect(front).toContainText("alpha gamma");
+  await expect.poll(savedFront).toBe("alpha gamma");
+  await page.keyboard.press("Control+z");
+  await expect(front).toContainText("alpha beta gamma");
+  await expect.poll(savedFront).toBe("alpha beta gamma");
+  await page.keyboard.press("Escape");
+  await expect(marker).toHaveCount(0);
+});
+
+test("Ctrl+Z undoes selection formatting and redo restores it", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  await raiseDailyLimits(request);
+  const stamp = Date.now();
+  const deckId = await createDeck(request, `Caret undo format ${stamp}`);
+  const note = await createNote(request, deckId, "alpha beta", "pressure falls");
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  const noteLoaded = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/v1/notes/${note.note_id}`) && response.ok(),
+  );
+  await openActivityPanel(page, "Review", "Review");
+  await noteLoaded;
+  const review = page.getByTestId("review-panel");
+  const front = review.locator('[data-card-side="front"]');
+  await expect(front).toContainText("alpha beta");
+
+  await rightClickSelection(
+    page,
+    '[data-card-side="front"]',
+    "beta",
+  );
+  const composed = page.getByTestId("review-selection-menu");
+  await expect(composed).toBeVisible();
+  await composed
+    .getByTestId("selection-format-controls")
+    .getByRole("button", { name: "Bold", exact: true })
+    .click();
+  await expect(front.locator("b")).toHaveText("beta");
+  await expect
+    .poll(async () => {
+      const saved = (await (
+        await request.get(`/v1/notes/${note.note_id}`)
+      ).json()) as { fields: Record<string, string> };
+      return saved.fields.front;
+    })
+    .toBe("alpha <b>beta</b>");
+
+  await clickTextChar(page, '[data-card-side="front"]', "alpha ", 0);
+  const marker = page.getByTestId("caret-marker");
+  await expect(marker).toBeVisible();
+  await page.keyboard.press("Control+z");
+  await expect(front).toContainText("alpha beta");
+  await expect(front.locator("b")).toHaveCount(0);
+  await expect
+    .poll(async () => {
+      const saved = (await (
+        await request.get(`/v1/notes/${note.note_id}`)
+      ).json()) as { fields: Record<string, string> };
+      return saved.fields.front;
+    })
+    .toBe("alpha beta");
+  await page.keyboard.press("Control+y");
+  await expect(front.locator("b")).toHaveText("beta");
+  await expect
+    .poll(async () => {
+      const saved = (await (
+        await request.get(`/v1/notes/${note.note_id}`)
+      ).json()) as { fields: Record<string, string> };
+      return saved.fields.front;
+    })
+    .toBe("alpha <b>beta</b>");
 });
 
 test("triple-clicking a full line in Review opens the composed menu", async ({
@@ -592,6 +816,38 @@ test("selecting text on a past card in the trail formats the note in place", asy
   ).json()) as { fields: Record<string, string> };
   expect(saved.fields.back).toBe(`<b>${shownAnswer}</b>`);
   expect(saved.fields.front).toBe(shownFront);
+
+  // The trail peek caret types inside the bold wrapper and Ctrl+Z restores it.
+  await clickTextChar(
+    page,
+    '[data-testid="review-peek-card"] [data-card-side="back"]',
+    shownAnswer,
+    0,
+  );
+  const marker = page.getByTestId("caret-marker");
+  await expect(marker).toBeVisible();
+  await page.keyboard.press("x");
+  await expect(answerSide.locator("b")).toHaveText(`x${shownAnswer}`);
+  await expect
+    .poll(async () => {
+      const latest = (await (
+        await request.get(`/v1/notes/${shownNote.note_id}`)
+      ).json()) as { fields: Record<string, string> };
+      return latest.fields.back;
+    })
+    .toBe(`<b>x${shownAnswer}</b>`);
+  await page.keyboard.press("Control+z");
+  await expect(answerSide.locator("b")).toHaveText(shownAnswer);
+  await expect
+    .poll(async () => {
+      const latest = (await (
+        await request.get(`/v1/notes/${shownNote.note_id}`)
+      ).json()) as { fields: Record<string, string> };
+      return latest.fields.back;
+    })
+    .toBe(`<b>${shownAnswer}</b>`);
+  await page.keyboard.press("Escape");
+  await expect(marker).toHaveCount(0);
   await setReviewPause(page, false);
 });
 
@@ -675,21 +931,25 @@ test("clicking document preview text places a caret and inserts a study symbol",
   const preview = page.getByTestId("document-preview");
   await expect(preview).toContainText("Alpha beta gamma");
 
-  // Click before "gamma" to place the caret and insert a multiply sign.
-  await clickTextChar(
+  // Click before "gamma" to place a bare caret, then right-click to open symbols.
+  const point = await clickTextChar(
     page,
     '[data-testid="document-preview"] .fsrs-md',
     "Alpha beta gamma",
     11,
   );
-  await expect(page.getByTestId("document-caret-marker")).toBeVisible();
+  await expect(page.getByTestId("caret-marker")).toBeVisible();
   const caretMenu = page.getByTestId("document-caret-symbol-menu");
+  await expect(caretMenu).toHaveCount(0);
+  await page.mouse.click(point.x, point.y, { button: "right" });
   await expect(caretMenu).toBeVisible();
+  await expect(caretMenu.getByRole("button", { name: "Bold" })).toHaveCount(0);
   await caretMenu
     .getByTestId("caret-symbol-controls")
     .getByRole("button", { name: "Multiply" })
     .click();
   await expect(caretMenu).toHaveCount(0);
+  await expect(page.getByTestId("caret-marker")).toHaveCount(0);
   await expect(preview).toContainText("Alpha beta ×gamma");
 
   const saved = (await (
@@ -697,4 +957,110 @@ test("clicking document preview text places a caret and inserts a study symbol",
   ).json()) as { body: string };
   expect(saved.body).toBe("Alpha beta ×gamma");
   await expect(page.getByTestId("document-save")).toBeDisabled();
+});
+
+test("Backspace and Delete edit the document preview caret", async ({
+  page,
+  request,
+}) => {
+  const created = await request.post(`/v1/documents`, {
+    data: {
+      title: `Caret delete document ${Date.now()}`,
+      body: "Alpha beta gamma",
+      context: "",
+      summary: "",
+      source: "",
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  const document = (await created.json()) as { document_id: string };
+
+  await page.goto("/");
+  await selectActivity(page, "Documents");
+  await page.getByTestId(`document-item-${document.document_id}`).click();
+  const preview = page.getByTestId("document-preview");
+  await expect(preview).toContainText("Alpha beta gamma");
+
+  await clickTextChar(
+    page,
+    '[data-testid="document-preview"] .fsrs-md',
+    "Alpha beta gamma",
+    11,
+  );
+  const marker = page.getByTestId("caret-marker");
+  await expect(marker).toBeVisible();
+  await page.keyboard.press("Backspace");
+  await expect(preview).toContainText("Alpha betagamma");
+  await expect(marker).toBeVisible();
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(null)));
+      }),
+  );
+  await page.keyboard.press("Delete");
+  await expect(preview).toContainText("Alpha betaamma");
+  const saved = (await (
+    await request.get(`/v1/documents/${document.document_id}`)
+  ).json()) as { body: string };
+  expect(saved.body).toBe("Alpha betaamma");
+  await expect(page.getByTestId("document-save")).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(marker).toHaveCount(0);
+});
+
+test("typing, word deletion, and undo/redo edit the document preview caret", async ({
+  page,
+  request,
+}) => {
+  const created = await request.post(`/v1/documents`, {
+    data: {
+      title: `Caret typing document ${Date.now()}`,
+      body: "Alpha beta gamma",
+      context: "",
+      summary: "",
+      source: "",
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  const document = (await created.json()) as { document_id: string };
+
+  await page.goto("/");
+  await selectActivity(page, "Documents");
+  await page.getByTestId(`document-item-${document.document_id}`).click();
+  const preview = page.getByTestId("document-preview");
+  await expect(preview).toContainText("Alpha beta gamma");
+
+  const savedBody = async (): Promise<string> => {
+    const saved = (await (
+      await request.get(`/v1/documents/${document.document_id}`)
+    ).json()) as { body: string };
+    return saved.body;
+  };
+
+  await clickTextChar(
+    page,
+    '[data-testid="document-preview"] .fsrs-md',
+    "Alpha beta gamma",
+    11,
+  );
+  const marker = page.getByTestId("caret-marker");
+  await expect(marker).toBeVisible();
+  await page.keyboard.type("new ");
+  await expect(preview).toContainText("Alpha beta new gamma");
+  await expect.poll(savedBody).toBe("Alpha beta new gamma");
+  await page.waitForTimeout(600);
+  await page.keyboard.press("Control+Backspace");
+  await expect(preview).toContainText("Alpha beta gamma");
+  await expect.poll(savedBody).toBe("Alpha beta gamma");
+  await page.keyboard.press("Control+z");
+  await expect(preview).toContainText("Alpha beta new gamma");
+  await page.keyboard.press("Control+z");
+  await expect(preview).toContainText("Alpha beta gamma");
+  await page.keyboard.press("Control+y");
+  await expect(preview).toContainText("Alpha beta new gamma");
+  await expect.poll(savedBody).toBe("Alpha beta new gamma");
+  await expect(page.getByTestId("document-save")).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(marker).toHaveCount(0);
 });

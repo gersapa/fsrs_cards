@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   applyInlineFormat,
   applyNoteFieldFormat,
+  deleteInlineRange,
+  deleteNoteFieldRange,
   EMPTY_INLINE_FORMAT_STATE,
   HIGHLIGHT_CLASSES,
   HIGHLIGHT_COLORS,
@@ -14,12 +16,14 @@ import {
   insertNoteFieldText,
   isInlineInsertOffset,
   locateNoteFieldCaret,
+  locateNoteFieldRange,
   locateNoteFieldSelection,
   locateSelectionInFields,
   mapClozeCaretOffset,
   mapClozeSelectionRange,
   replaceInlineSelection,
   replaceNoteFieldSelection,
+  wordRangeInText,
   type InlineFormat,
   type InlineFormatState,
 } from "../src/noteTypes/inlineFormat";
@@ -502,6 +506,116 @@ describe("insertInlineText and caret mapping", () => {
     expect(locateNoteFieldCaret({ Front: "cat" }, "cat", 1.5)).toBeNull();
     expect(
       insertNoteFieldText({ Front: "alpha" }, "Hint: alpha", 0, "↑"),
+    ).toBeNull();
+  });
+});
+
+describe("simple typing and word ranges", () => {
+  it("inserts letters, punctuation, and spaces at the caret", () => {
+    expect(insertInlineText("glucose rises", 7, " ")).toBe("glucose  rises");
+    expect(insertInlineText("glucose rises", 8, "!")).toBe("glucose !rises");
+    expect(insertInlineText("<b>glucose</b>", 10, " ")).toBe(
+      "<b>glucose </b>",
+    );
+    expect(insertInlineText("<b>glucose</b>", 1, "x")).toBeNull();
+  });
+
+  it("finds adjacent word ranges including skipped whitespace", () => {
+    expect(wordRangeInText("alpha beta gamma", 16, "backspace")).toEqual({
+      start: 11,
+      end: 16,
+    });
+    expect(wordRangeInText("alpha beta gamma", 10, "backspace")).toEqual({
+      start: 6,
+      end: 10,
+    });
+    expect(wordRangeInText("alpha |beta", 6, "backspace")).toEqual({
+      start: 0,
+      end: 6,
+    });
+    expect(wordRangeInText("alpha beta gamma", 11, "delete")).toEqual({
+      start: 11,
+      end: 16,
+    });
+    expect(wordRangeInText("alpha  gamma", 6, "delete")).toEqual({
+      start: 6,
+      end: 12,
+    });
+    expect(wordRangeInText("alpha", 0, "backspace")).toBeNull();
+    expect(wordRangeInText("alpha", 5, "delete")).toBeNull();
+    expect(wordRangeInText("alpha", 6, "delete")).toBeNull();
+  });
+});
+
+describe("deleteInlineRange and deleteNoteFieldRange", () => {
+  it("deletes one raw character inside text and rejects tag boundaries", () => {
+    expect(deleteInlineRange("glucose rises", { start: 7, end: 8 })).toBe(
+      "glucoserises",
+    );
+    expect(deleteInlineRange("glucose rises", { start: 8, end: 9 })).toBe(
+      "glucose ises",
+    );
+    expect(deleteInlineRange("<b>hello</b>", { start: 3, end: 4 })).toBe(
+      "<b>ello</b>",
+    );
+    expect(deleteInlineRange("<b>hello</b>", { start: 7, end: 8 })).toBe(
+      "<b>hell</b>",
+    );
+    expect(deleteInlineRange("<b>hello</b>", { start: 2, end: 3 })).toBeNull();
+    expect(deleteInlineRange("<b>hello</b>", { start: 8, end: 9 })).toBeNull();
+    expect(deleteInlineRange("<b>hello</b>", { start: 1, end: 2 })).toBeNull();
+    expect(deleteInlineRange("hello", { start: 2, end: 2 })).toBeNull();
+    expect(deleteInlineRange("hello", { start: -1, end: 1 })).toBeNull();
+  });
+
+  it("maps rendered character ranges to fields, whitespace and cloze included", () => {
+    expect(
+      locateNoteFieldRange({ Front: "glucose rises" }, "glucose rises", {
+        start: 7,
+        end: 8,
+      }),
+    ).toEqual({ field: "Front", start: 7, end: 8 });
+    expect(
+      deleteNoteFieldRange({ Front: "glucose rises" }, "glucose rises", {
+        start: 7,
+        end: 8,
+      }),
+    ).toEqual({ field: "Front", value: "glucoserises" });
+    expect(
+      deleteNoteFieldRange(
+        { Front: "same", Back: "same" },
+        "same",
+        { start: 1, end: 2 },
+      ),
+    ).toBeNull();
+
+    const field = "The {{c1::mitochondria}} makes ATP";
+    const rendered = "The mitochondria makes ATP";
+    expect(
+      deleteNoteFieldRange({ Text: field }, rendered, { start: 6, end: 7 }),
+    ).toEqual({
+      field: "Text",
+      value: "The {{c1::miochondria}} makes ATP",
+    });
+    expect(
+      deleteNoteFieldRange({ Text: field }, rendered, { start: 3, end: 4 }),
+    ).toEqual({
+      field: "Text",
+      value: "The{{c1::mitochondria}} makes ATP",
+    });
+    expect(
+      deleteNoteFieldRange(
+        { Text: "A {{c1::kidney::organ}} filters blood" },
+        "A [organ] filters blood",
+        { start: 2, end: 3 },
+      ),
+    ).toBeNull();
+    expect(
+      deleteNoteFieldRange(
+        { Front: "alpha", Back: "beta" },
+        "Hint: alpha",
+        { start: 0, end: 1 },
+      ),
     ).toBeNull();
   });
 });

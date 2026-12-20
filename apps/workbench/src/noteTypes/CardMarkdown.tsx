@@ -5,6 +5,8 @@ import {
   memo,
   useCallback,
   useContext,
+  useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -13,6 +15,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import rehypeRaw from "rehype-raw";
@@ -39,24 +42,70 @@ import {
   isSafeImageUrl,
   isSafeLinkUrl,
 } from "./cardMarkdownPolicy";
-import type { InlineFormat, InlineFormatState } from "./inlineFormat";
+import {
+  deleteInlineRange,
+  insertInlineText,
+  type InlineFormat,
+  type InlineFormatState,
+  type SourceRange,
+} from "./inlineFormat";
+import { caretOffsetAfterDelete } from "./inlineEditHistory";
 import {
   clipRangeToRoot,
   isInlineIgnoredTarget,
   resolveInlineCaret,
+  resolveInlineCaretAtOffset,
+  resolveInlineCaretDeletion,
+  resolveInlineCaretWordDeletion,
   resolveInlineSelection,
   type CardMarkdownFormatTarget,
   type CardMarkdownFormatting,
+  type CaretHistoryRestore,
+  type InlineCaretPoint,
 } from "./inlineFormatSelection";
+import { CaretMarker } from "./CaretMarker";
 import {
   buildNormalizedOffsetMap,
   rehypeSourceOffsets,
 } from "./sourceOffsets";
 import styles from "./CardMarkdown.module.css";
 
+interface ActiveCaret {
+  rect: {
+    left: number;
+    top: number;
+    height: number;
+  };
+  /** Caret offset in the original `content` string. */
+  contentOffset: number;
+  point: InlineCaretPoint;
+}
+
+interface DraftContent {
+  /** The `content` prop this optimistic draft was derived from. */
+  source: string;
+  value: string;
+}
+
+function normalizedOffsetsForOriginal(
+  offsetMap: readonly number[],
+  offset: number,
+): number[] {
+  const result: number[] = [];
+  for (let index = 0; index < offsetMap.length; index += 1) {
+    if (offsetMap[index] === offset) {
+      result.push(index);
+    }
+  }
+  return result;
+}
+
 type RehypePluginList = NonNullable<
   ComponentProps<typeof ReactMarkdown>["rehypePlugins"]
 >;
+
+const useIsomorphicLayoutEffect =
+  typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 export interface CardMarkdownProps {
   content: string;
@@ -180,20 +229,36 @@ export const CardMarkdown = memo(function CardMarkdown({
   formatting,
 }: CardMarkdownProps) {
   const [viewer, setViewer] = useState<MediaViewerState | null>(null);
+  const [caret, setCaret] = useState<ActiveCaret | null>(null);
+  const [draft, setDraft] = useState<DraftContent | null>(null);
+  const pendingCaretRef = useRef<{ nextOffset: number } | null>(null);
   const rootRef = useRef<HTMLElement | null>(null);
   const formattingBusyRef = useRef(false);
+  const clearCaret = useCallback(() => {
+    pendingCaretRef.current = null;
+    setCaret(null);
+  }, []);
+  const displayContent =
+    draft !== null && draft.source === content ? draft.value : content;
   const normalizedContent = useMemo(
-    () => normalizeCardMath(content),
-    [content],
+    () => normalizeCardMath(displayContent),
+    [displayContent],
   );
   const editable = formatting !== undefined && !inline;
   const offsetMap = useMemo(
     () =>
-      editable && normalizedContent !== content
-        ? buildNormalizedOffsetMap(content, normalizedContent)
+      editable && normalizedContent !== displayContent
+        ? buildNormalizedOffsetMap(displayContent, normalizedContent)
         : null,
-    [content, editable, normalizedContent],
+    [displayContent, editable, normalizedContent],
   );
+  const editViewRef = useRef<{
+    content: string;
+    displayContent: string;
+    offsetMap: number[] | null;
+    caret: ActiveCaret | null;
+  }>({ content, displayContent, offsetMap, caret });
+  editViewRef.current = { content, displayContent, offsetMap, caret };
   const openMedia = useCallback(
     (mediaId: string, label: string, container: Element | null) => {
       setViewer({ mediaId, label, container });
@@ -347,15 +412,19 @@ export const CardMarkdown = memo(function CardMarkdown({
         return null;
       }
       const start = offsetMap
-        ? (offsetMap[resolved.start] ?? content.length)
+        ? (offsetMap[resolved.start] ?? displayContent.length)
         : resolved.start;
       const end = offsetMap
-        ? (offsetMap[resolved.end] ?? content.length)
+        ? (offsetMap[resolved.end] ?? displayContent.length)
         : resolved.end;
       if (end <= start) {
         return null;
       }
-      const target = formatting.resolve({ content, start, end });
+      const target = formatting.resolve({
+        content: displayContent,
+        start,
+        end,
+      });
       if (target === null) {
         return null;
       }
@@ -370,7 +439,7 @@ export const CardMarkdown = memo(function CardMarkdown({
         text: scoped.toString(),
       };
     },
-    [content, editable, formatting, offsetMap],
+    [displayContent, editable, formatting, offsetMap],
   );
 
   const applyResolvedFormat = useCallback(
@@ -428,64 +497,48 @@ export const CardMarkdown = memo(function CardMarkdown({
   const handleContextMenu = useCallback(
     (event: MouseEvent<HTMLElement>) => {
       const root = rootRef.current;
-      const host = formatting?.onSelectionContextMenu;
-      if (!editable || root === null || host === undefined) {
+      if (!editable || root === null || formatting === undefined) {
+        return;
+      }
+      if (isInlineIgnoredTarget(event.target, root)) {
         return;
       }
       const doc = ownerDocumentOf(root);
       const selection = doc.getSelection();
       if (
-        selection === null ||
-        selection.isCollapsed ||
-        selection.rangeCount === 0
+        selection !== null &&
+        !selection.isCollapsed &&
+        selection.rangeCount > 0
       ) {
+        const host = formatting.onSelectionContextMenu;
+        if (host === undefined) {
+          return;
+        }
+        const range = selection.getRangeAt(0);
+        const resolved = resolveRange(range);
+        if (resolved === null) {
+          return;
+        }
+        clearCaret();
+        const handled = host({
+          x: event.clientX,
+          y: event.clientY,
+          text: resolved.text,
+          rect: resolved.menu.rect,
+          active: resolved.menu.active,
+          apply: (format) => applyResolvedFormat(resolved.menu, format),
+          replace: (text) => applyResolvedReplacement(resolved.menu, text),
+        });
+        if (handled) {
+          pendingCaretRef.current = null;
+          event.preventDefault();
+          event.stopPropagation();
+        }
         return;
       }
-      const range = selection.getRangeAt(0);
-      const resolved = resolveRange(range);
-      if (resolved === null) {
-        return;
-      }
-      const handled = host({
-        x: event.clientX,
-        y: event.clientY,
-        text: resolved.text,
-        rect: resolved.menu.rect,
-        active: resolved.menu.active,
-        apply: (format) => applyResolvedFormat(resolved.menu, format),
-        replace: (text) => applyResolvedReplacement(resolved.menu, text),
-      });
-      if (handled) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    },
-    [applyResolvedFormat, applyResolvedReplacement, editable, formatting, resolveRange],
-  );
-
-  const handleClick = useCallback(
-    (event: MouseEvent<HTMLElement>) => {
-      const root = rootRef.current;
-      const resolveCaret = formatting?.resolveCaret;
-      const host = formatting?.onCaretRequest;
-      if (
-        !editable ||
-        root === null ||
-        resolveCaret === undefined ||
-        host === undefined ||
-        event.button !== 0 ||
-        event.detail > 1 ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey ||
-        event.shiftKey ||
-        isInlineIgnoredTarget(event.target, root)
-      ) {
-        return;
-      }
-      const doc = ownerDocumentOf(root);
-      const selection = doc.getSelection();
-      if (selection !== null && !selection.isCollapsed) {
+      const resolveCaret = formatting.resolveCaret;
+      const host = formatting.onCaretRequest;
+      if (resolveCaret === undefined || host === undefined) {
         return;
       }
       const resolved = resolveInlineCaret(root, event.clientX, event.clientY);
@@ -493,24 +546,453 @@ export const CardMarkdown = memo(function CardMarkdown({
         return;
       }
       const offset = offsetMap
-        ? (offsetMap[resolved.offset] ?? content.length)
+        ? (offsetMap[resolved.offset] ?? displayContent.length)
         : resolved.offset;
-      const target = resolveCaret({ content, offset });
+      const target = resolveCaret({ content: displayContent, offset });
       if (target === null) {
         return;
       }
       const handled = host({
         x: resolved.rect.left,
         y: resolved.rect.top + resolved.rect.height + 4,
-        rect: resolved.rect,
         target,
       });
       if (handled) {
+        pendingCaretRef.current = null;
+        setCaret({
+          rect: resolved.rect,
+          contentOffset: offset,
+          point: resolved.point,
+        });
         event.preventDefault();
+        event.stopPropagation();
       }
     },
-    [content, editable, formatting, offsetMap],
+    [
+      applyResolvedFormat,
+      applyResolvedReplacement,
+      clearCaret,
+      displayContent,
+      editable,
+      formatting,
+      offsetMap,
+      resolveRange,
+    ],
   );
+
+  const handleClick = useCallback(
+    (event: MouseEvent<HTMLElement>) => {
+      const root = rootRef.current;
+      const resolveCaret = formatting?.resolveCaret;
+      if (!editable || root === null || resolveCaret === undefined) {
+        return;
+      }
+      if (isInlineIgnoredTarget(event.target, root)) {
+        clearCaret();
+        return;
+      }
+      const doc = ownerDocumentOf(root);
+      const selection = doc.getSelection();
+      if (selection !== null && !selection.isCollapsed) {
+        clearCaret();
+        return;
+      }
+      if (
+        event.button !== 0 ||
+        event.detail > 1 ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.shiftKey
+      ) {
+        return;
+      }
+      const resolved = resolveInlineCaret(root, event.clientX, event.clientY);
+      if (resolved === null) {
+        clearCaret();
+        return;
+      }
+      const offset = offsetMap
+        ? (offsetMap[resolved.offset] ?? displayContent.length)
+        : resolved.offset;
+      if (resolveCaret({ content: displayContent, offset }) === null) {
+        clearCaret();
+        return;
+      }
+      pendingCaretRef.current = null;
+      setCaret({
+        rect: resolved.rect,
+        contentOffset: offset,
+        point: resolved.point,
+      });
+      event.preventDefault();
+    },
+    [clearCaret, displayContent, editable, formatting, offsetMap],
+  );
+
+  // Reconcile the optimistic draft once the owning surface refreshes the prop.
+  useEffect(() => {
+    if (draft !== null && draft.source !== content) {
+      setDraft(null);
+    }
+  }, [content, draft]);
+
+  useIsomorphicLayoutEffect(() => {
+    const pending = pendingCaretRef.current;
+    pendingCaretRef.current = null;
+    if (pending === null) {
+      setCaret(null);
+      return;
+    }
+    const root = rootRef.current;
+    if (root === null) {
+      setCaret(null);
+      return;
+    }
+    const candidates = offsetMap
+      ? normalizedOffsetsForOriginal(offsetMap, pending.nextOffset)
+      : [pending.nextOffset];
+    for (const candidate of candidates) {
+      const restored = resolveInlineCaretAtOffset(root, candidate);
+      if (restored === null) {
+        continue;
+      }
+      const contentOffset = offsetMap
+        ? (offsetMap[restored.offset] ?? pending.nextOffset)
+        : restored.offset;
+      setCaret({
+        rect: restored.rect,
+        contentOffset,
+        point: restored.point,
+      });
+      return;
+    }
+    setCaret(null);
+  }, [displayContent, offsetMap]);
+
+  useEffect(() => {
+    if (caret === null || !editable || formatting === undefined) {
+      return;
+    }
+    const root = rootRef.current;
+    if (root === null) {
+      return;
+    }
+    const doc = ownerDocumentOf(root);
+    const applyDraft = (nextContent: string, nextOffset: number) => {
+      const view = editViewRef.current;
+      pendingCaretRef.current = { nextOffset };
+      const nextNormalized = normalizeCardMath(nextContent);
+      const nextMap =
+        editable && nextNormalized !== nextContent
+          ? buildNormalizedOffsetMap(nextContent, nextNormalized)
+          : null;
+      flushSync(() => {
+        setDraft({ source: view.content, value: nextContent });
+      });
+      const after = editViewRef.current;
+      if (after.caret !== null) {
+        editViewRef.current = {
+          ...after,
+          displayContent: nextContent,
+          offsetMap: nextMap,
+          caret: { ...after.caret, contentOffset: nextOffset },
+        };
+      }
+    };
+    const currentTarget = (active: ActiveCaret) => {
+      const resolveCaret = formatting.resolveCaret;
+      if (resolveCaret === undefined) {
+        return null;
+      }
+      if (!root.contains(active.point.node)) {
+        clearCaret();
+        return null;
+      }
+      const view = editViewRef.current;
+      const target = resolveCaret({
+        content: view.displayContent,
+        offset: active.contentOffset,
+      });
+      if (target === null) {
+        clearCaret();
+        return null;
+      }
+      return target;
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) {
+        return;
+      }
+      const key = event.key;
+      const isEscape = key === "Escape";
+      if (doc.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      const eventElement =
+        event.target instanceof Element ? event.target : null;
+      if (
+        !isEscape &&
+        eventElement?.closest(
+          'input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"]',
+        )
+      ) {
+        return;
+      }
+      if (isEscape) {
+        const menuOpen = doc.querySelector("[data-context-menu]") !== null;
+        clearCaret();
+        if (!menuOpen) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+        return;
+      }
+      if (doc.querySelector("[data-context-menu]") !== null) {
+        return;
+      }
+      const mod = event.ctrlKey || event.metaKey;
+      const lower = key.toLowerCase();
+      const historyKey =
+        mod && !event.altKey && (lower === "z" || lower === "y");
+      if (historyKey) {
+        const isUndo = !event.shiftKey && lower === "z";
+        const isRedo =
+          (event.shiftKey && lower === "z") ||
+          (!event.shiftKey && lower === "y");
+        if (!isUndo && !isRedo) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.repeat) {
+          return;
+        }
+        const active = editViewRef.current.caret;
+        if (active === null) {
+          return;
+        }
+        const target = currentTarget(active);
+        if (target === null) {
+          return;
+        }
+        const restore: CaretHistoryRestore | null = isUndo
+          ? (target.undo?.() ?? null)
+          : (target.redo?.() ?? null);
+        if (restore === null) {
+          return;
+        }
+        if (restore.content !== null) {
+          const view = editViewRef.current;
+          const nextOffset = Math.max(
+            0,
+            Math.min(
+              restore.content.length,
+              restore.offset ??
+                Math.min(active.contentOffset, restore.content.length),
+            ),
+          );
+          pendingCaretRef.current = { nextOffset };
+          const restored = restore.content;
+          const nextNormalized = normalizeCardMath(restored);
+          const nextMap =
+            editable && nextNormalized !== restored
+              ? buildNormalizedOffsetMap(restored, nextNormalized)
+              : null;
+          flushSync(() => {
+            setDraft({ source: view.content, value: restored });
+          });
+          const after = editViewRef.current;
+          if (after.caret !== null) {
+            editViewRef.current = {
+              ...after,
+              displayContent: restored,
+              offsetMap: nextMap,
+              caret: { ...after.caret, contentOffset: nextOffset },
+            };
+          }
+        } else {
+          setDraft(null);
+          pendingCaretRef.current =
+            restore.offset === null ? null : { nextOffset: restore.offset };
+          if (restore.offset === null) {
+            setCaret(null);
+          }
+        }
+        return;
+      }
+      if (event.altKey) {
+        return;
+      }
+      const isBackspace = key === "Backspace";
+      const isDelete = key === "Delete";
+      if (mod) {
+        if ((!isBackspace && !isDelete) || event.shiftKey) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        const view = editViewRef.current;
+        const active = view.caret;
+        if (active === null) {
+          return;
+        }
+        const target = currentTarget(active);
+        if (target === null) {
+          return;
+        }
+        const normalizedRange = resolveInlineCaretWordDeletion(
+          root,
+          active.point,
+          isBackspace ? "backspace" : "delete",
+        );
+        if (normalizedRange === null) {
+          return;
+        }
+        const map = view.offsetMap;
+        const start = map
+          ? (map[normalizedRange.start] ?? view.displayContent.length)
+          : normalizedRange.start;
+        const end = map
+          ? (map[normalizedRange.end] ?? view.displayContent.length)
+          : normalizedRange.end;
+        if (end <= start) {
+          return;
+        }
+        const nextContent = deleteInlineRange(view.displayContent, {
+          start,
+          end,
+        });
+        if (nextContent === null || target.deleteWord === undefined) {
+          return;
+        }
+        if (!target.deleteWord({ start, end })) {
+          return;
+        }
+        applyDraft(
+          nextContent,
+          caretOffsetAfterDelete(active.contentOffset, start, end),
+        );
+        return;
+      }
+      if (isBackspace || isDelete) {
+        if (event.shiftKey) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        const view = editViewRef.current;
+        const active = view.caret;
+        if (active === null) {
+          return;
+        }
+        const target = currentTarget(active);
+        if (target === null) {
+          return;
+        }
+        const normalizedRange = resolveInlineCaretDeletion(
+          root,
+          active.point,
+          isBackspace ? "backspace" : "delete",
+        );
+        if (normalizedRange === null) {
+          return;
+        }
+        const map = view.offsetMap;
+        const start = map
+          ? (map[normalizedRange.start] ?? view.displayContent.length)
+          : normalizedRange.start;
+        const end = map
+          ? (map[normalizedRange.end] ?? view.displayContent.length)
+          : normalizedRange.end;
+        if (end <= start) {
+          return;
+        }
+        const nextContent = deleteInlineRange(view.displayContent, {
+          start,
+          end,
+        });
+        if (nextContent === null) {
+          return;
+        }
+        if (!target.delete({ start, end }, isBackspace ? "backspace" : "delete")) {
+          return;
+        }
+        applyDraft(
+          nextContent,
+          caretOffsetAfterDelete(active.contentOffset, start, end),
+        );
+        return;
+      }
+      if (key.length !== 1) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      const view = editViewRef.current;
+      const active = view.caret;
+      if (active === null) {
+        return;
+      }
+      const target = currentTarget(active);
+      if (target === null) {
+        return;
+      }
+      const nextContent = insertInlineText(
+        view.displayContent,
+        active.contentOffset,
+        key,
+      );
+      if (nextContent === null) {
+        return;
+      }
+      const accepted = target.type ? target.type(key) : target.insert(key);
+      if (!accepted) {
+        return;
+      }
+      applyDraft(nextContent, active.contentOffset + key.length);
+    };
+    doc.addEventListener("keydown", onKeyDown, true);
+    return () => doc.removeEventListener("keydown", onKeyDown, true);
+  }, [
+    caret,
+    clearCaret,
+    content,
+    displayContent,
+    editable,
+    formatting,
+    offsetMap,
+  ]);
+
+  useEffect(() => {
+    if (caret === null) {
+      return;
+    }
+    const root = rootRef.current;
+    if (root === null) {
+      return;
+    }
+    const doc = ownerDocumentOf(root);
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (target !== null && typeof target === "object") {
+        const node = target as Node;
+        if (typeof node.nodeType === "number" && root.contains(node)) {
+          return;
+        }
+        const element = target as Element;
+        if (
+          typeof element.closest === "function" &&
+          element.closest("[data-context-menu]") !== null
+        ) {
+          return;
+        }
+      }
+      clearCaret();
+    };
+    doc.addEventListener("pointerdown", onPointerDown, true);
+    return () => doc.removeEventListener("pointerdown", onPointerDown, true);
+  }, [caret, clearCaret]);
 
   const rehypePlugins = useMemo<RehypePluginList>(() => {
     const list = [
@@ -561,6 +1043,13 @@ export const CardMarkdown = memo(function CardMarkdown({
           {normalizedContent}
         </ReactMarkdown>
       </Wrapper>
+      {caret !== null && rootRef.current !== null ? (
+        <CaretMarker
+          rect={caret.rect}
+          container={rootRef.current}
+          layerZIndex={formatting?.caretLayerZIndex}
+        />
+      ) : null}
       {viewer !== null ? (
         <MediaLinkViewer
           mediaId={viewer.mediaId}

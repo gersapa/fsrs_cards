@@ -49,21 +49,31 @@ import {
 } from "../../noteTypes/cardSegments";
 import { scopedCardCss } from "../../noteTypes/defaultCardCss";
 import {
+  applyInlineFormat,
   applyNoteFieldFormat,
+  deleteInlineRange,
+  deleteNoteFieldRange,
+  insertInlineText,
   insertNoteFieldText,
   locateNoteFieldCaret,
   locateNoteFieldSelection,
+  replaceInlineSelection,
   replaceNoteFieldSelection,
   type InlineFormat,
   type InlineFormatState,
   type SourceRange,
 } from "../../noteTypes/inlineFormat";
+import {
+  caretOffsetAfterDelete,
+  InlineEditHistory,
+  type InlineEditKind,
+} from "../../noteTypes/inlineEditHistory";
 import type {
   CardMarkdownCaretTarget,
   CardMarkdownCaretRequest,
   CardMarkdownFormatting,
   CardMarkdownSelectionMenuRequest,
-  CaretRect,
+  CaretHistoryRestore,
 } from "../../noteTypes/inlineFormatSelection";
 import { CaretSymbolMenu } from "../../noteTypes/CaretSymbolMenu";
 import { SelectionFormatToolbar } from "../../noteTypes/SelectionFormatMenu";
@@ -553,7 +563,20 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   useEffect(() => {
     noteRef.current = note;
   }, [note]);
-  const inlineEditChainRef = useRef<Promise<void>>(Promise.resolve());
+  const inlineHistoryRef = useRef(new Map<string, InlineEditHistory>());
+  const inlinePersistRef = useRef(
+    new Map<
+      string,
+      {
+        scope: "live" | "peek";
+        cardId: string;
+        noteId: string;
+        pendingFields: Record<string, string> | null;
+        confirmedFields: Record<string, string>;
+        saving: boolean;
+      }
+    >(),
+  );
   // The activity bar's Add action prefills the editor with this card's deck.
   useEffect(() => {
     setReviewCardDeck(note?.deck_id ?? null);
@@ -705,7 +728,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
   const [caretMenu, setCaretMenu] = useState<{
     x: number;
     y: number;
-    rect: CaretRect;
     busy: boolean;
     target: CardMarkdownCaretTarget;
   } | null>(null);
@@ -2478,175 +2500,233 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     [],
   );
 
-  // Inline formatting writes the selected field through the normal note update
-  // and swaps the refreshed card content in place; reveal state, the timer,
-  // and the live session are untouched (ADR 0265).
-  const queueInlineFormat = useCallback(
+  const inlineEditKey = (
+    scope: "live" | "peek",
+    cardId: string,
+    noteId: string,
+  ): string => `${scope}|${cardId}|${noteId}`;
+
+  const applyNoteFieldsLocally = useCallback(
     (
-      request: {
-        cardId: string;
-        noteId: string;
-        content: string;
-        range: SourceRange;
-      } & (
-        | { format: InlineFormat; active: InlineFormatState }
-        | { replacement: string }
-        | { caretOffset: number; insertion: string }
-      ),
-    ): Promise<void> => {
-      const run = async (): Promise<void> => {
-        const currentNote = noteRef.current;
-        if (currentNote === null || currentNote.note_id !== request.noteId) {
-          return;
+      scope: "live" | "peek",
+      noteId: string,
+      fields: Record<string, string>,
+    ): void => {
+      if (scope === "live" || noteRef.current?.note_id === noteId) {
+        const current = noteRef.current;
+        if (current !== null && current.note_id === noteId) {
+          const next = { ...current, fields };
+          noteRef.current = next;
+          setNote(next);
         }
-        const result =
-          "replacement" in request
-            ? replaceNoteFieldSelection(
-                currentNote.fields,
-                request.content,
-                request.range,
-                request.replacement,
-              )
-            : "insertion" in request
-              ? insertNoteFieldText(
-                  currentNote.fields,
-                  request.content,
-                  request.caretOffset,
-                  request.insertion,
-                )
-              : applyNoteFieldFormat(
-                  currentNote.fields,
-                  request.content,
-                  request.range,
-                  request.format,
-                  request.active,
-                );
-        if (result === null) {
-          return;
-        }
-        const updated = await client.updateNote(request.noteId, {
-          fields: { ...currentNote.fields, [result.field]: result.value },
-          change_importance: false,
-        });
-        noteRef.current = updated;
-        setNote(updated);
-        let fresh: SessionCardContentOut;
-        try {
-          fresh = await client.getReviewCardContent(request.cardId);
-        } catch {
-          return;
-        }
-        replaceReviewTrailCardContent(request.cardId, fresh);
-        applyFreshShownCard(request.cardId, fresh);
-      };
-      const queued = inlineEditChainRef.current.then(run, run);
-      inlineEditChainRef.current = queued.catch(() => undefined);
-      return queued.catch((caught: unknown) => {
-        setError(
-          caught instanceof Error
-            ? caught.message
-            : "Could not save the card text.",
+      }
+      if (scope === "peek" && peekNoteRef.current?.note_id === noteId) {
+        const current = peekNoteRef.current;
+        const next = { ...current, fields };
+        peekNoteRef.current = next;
+        setPeekState((state) =>
+          state !== null && state.note?.note_id === noteId
+            ? { ...state, note: next }
+            : state,
         );
-      });
+      }
     },
-    [applyFreshShownCard, client],
+    [],
   );
 
-  // A past card in the trail formats through the same note update and swaps
-  // its refreshed content into the trail; the live card stays where it was.
-  const queuePeekInlineFormat = useCallback(
-    (
-      request: {
-        cardId: string;
-        noteId: string;
-        content: string;
-        range: SourceRange;
-      } & (
-        | { format: InlineFormat; active: InlineFormatState }
-        | { replacement: string }
-        | { caretOffset: number; insertion: string }
-      ),
-    ): Promise<void> => {
-      const run = async (): Promise<void> => {
-        const currentNote = peekNoteRef.current;
-        if (currentNote === null || currentNote.note_id !== request.noteId) {
-          return;
-        }
-        const result =
-          "replacement" in request
-            ? replaceNoteFieldSelection(
-                currentNote.fields,
-                request.content,
-                request.range,
-                request.replacement,
-              )
-            : "insertion" in request
-              ? insertNoteFieldText(
-                  currentNote.fields,
-                  request.content,
-                  request.caretOffset,
-                  request.insertion,
-                )
-              : applyNoteFieldFormat(
-                  currentNote.fields,
-                  request.content,
-                  request.range,
-                  request.format,
-                  request.active,
-                );
-        if (result === null) {
-          return;
-        }
-        const updated = await client.updateNote(request.noteId, {
-          fields: { ...currentNote.fields, [result.field]: result.value },
-          change_importance: false,
-        });
-        if (peekNoteRef.current?.note_id === request.noteId) {
-          peekNoteRef.current = updated;
-          setPeekState((current) =>
-            current !== null && current.note?.note_id === request.noteId
-              ? { ...current, note: updated }
-              : current,
-          );
-        }
-        if (noteRef.current?.note_id === request.noteId) {
-          noteRef.current = updated;
-          setNote(updated);
-        }
-        let fresh: SessionCardContentOut;
-        try {
-          fresh = await client.getReviewCardContent(request.cardId);
-        } catch {
-          return;
-        }
-        replaceReviewTrailCardContent(request.cardId, fresh);
-        const shown = itemRef.current;
-        if (shown !== null && shown.content.note_id === request.noteId) {
-          if (shown.cardId === request.cardId) {
-            applyFreshShownCard(request.cardId, fresh);
-          } else {
-            try {
-              const liveFresh = await client.getReviewCardContent(
-                shown.cardId,
-              );
-              applyFreshShownCard(shown.cardId, liveFresh);
-            } catch {
-              // The trail already shows the edit; the live card can wait.
+  const flushReviewInlineEdit = useCallback(
+    async (key: string): Promise<void> => {
+      const state = inlinePersistRef.current.get(key);
+      if (!state || state.saving || state.pendingFields === null) {
+        return;
+      }
+      state.saving = true;
+      try {
+        while (state.pendingFields !== null) {
+          const pendingFields = state.pendingFields;
+          state.pendingFields = null;
+          try {
+            const updated = await client.updateNote(state.noteId, {
+              fields: pendingFields,
+              change_importance: false,
+            });
+            state.confirmedFields = updated.fields;
+            if (state.pendingFields !== null) {
+              continue;
             }
+            applyNoteFieldsLocally(state.scope, state.noteId, updated.fields);
+            let fresh: SessionCardContentOut | null = null;
+            try {
+              fresh = await client.getReviewCardContent(state.cardId);
+            } catch {
+              fresh = null;
+            }
+            if (fresh === null || state.pendingFields !== null) {
+              continue;
+            }
+            replaceReviewTrailCardContent(state.cardId, fresh);
+            if (state.scope === "live") {
+              applyFreshShownCard(state.cardId, fresh);
+            } else {
+              const shown = itemRef.current;
+              if (shown !== null && shown.content.note_id === state.noteId) {
+                if (shown.cardId === state.cardId) {
+                  applyFreshShownCard(state.cardId, fresh);
+                } else {
+                  try {
+                    const liveFresh = await client.getReviewCardContent(
+                      shown.cardId,
+                    );
+                    if (state.pendingFields === null) {
+                      applyFreshShownCard(shown.cardId, liveFresh);
+                    }
+                  } catch {
+                    // The trail already shows the edit; the live card can wait.
+                  }
+                }
+              }
+            }
+          } catch (caught) {
+            state.pendingFields = null;
+            inlineHistoryRef.current.get(key)?.clear();
+            applyNoteFieldsLocally(
+              state.scope,
+              state.noteId,
+              state.confirmedFields,
+            );
+            try {
+              const rollback = await client.getReviewCardContent(state.cardId);
+              replaceReviewTrailCardContent(state.cardId, rollback);
+              applyFreshShownCard(state.cardId, rollback);
+            } catch {
+              // Keep the error visible; the next load reconciles content.
+            }
+            setError(
+              caught instanceof Error
+                ? caught.message
+                : "Could not save the card text.",
+            );
+            break;
           }
         }
-      };
-      const queued = inlineEditChainRef.current.then(run, run);
-      inlineEditChainRef.current = queued.catch(() => undefined);
-      return queued.catch((caught: unknown) => {
-        setError(
-          caught instanceof Error
-            ? caught.message
-            : "Could not save the card text.",
-        );
-      });
+      } finally {
+        state.saving = false;
+      }
     },
-    [applyFreshShownCard, client],
+    [applyFreshShownCard, applyNoteFieldsLocally, client],
+  );
+
+  const applyReviewInlineEdit = useCallback(
+    (args: {
+      scope: "live" | "peek";
+      cardId: string;
+      noteId: string;
+      field: string;
+      value: string;
+      kind: InlineEditKind;
+      renderedBefore?: string;
+      renderedAfter?: string;
+      caretBefore?: number;
+      caretAfter?: number;
+    }): boolean => {
+      const currentNote =
+        args.scope === "live" ? noteRef.current : peekNoteRef.current;
+      if (currentNote === null || currentNote.note_id !== args.noteId) {
+        return false;
+      }
+      const beforeValue = currentNote.fields[args.field] ?? "";
+      if (beforeValue === args.value) {
+        return false;
+      }
+      const key = inlineEditKey(args.scope, args.cardId, args.noteId);
+      let history = inlineHistoryRef.current.get(key);
+      if (history === undefined) {
+        history = new InlineEditHistory();
+        inlineHistoryRef.current.set(key, history);
+      }
+      history.push({
+        kind: args.kind,
+        field: args.field,
+        before: beforeValue,
+        after: args.value,
+        renderedBefore: args.renderedBefore,
+        renderedAfter: args.renderedAfter,
+        caretBefore: args.caretBefore,
+        caretAfter: args.caretAfter,
+      });
+      let state = inlinePersistRef.current.get(key);
+      if (state === undefined) {
+        state = {
+          scope: args.scope,
+          cardId: args.cardId,
+          noteId: args.noteId,
+          pendingFields: null,
+          confirmedFields: currentNote.fields,
+          saving: false,
+        };
+        inlinePersistRef.current.set(key, state);
+      }
+      const nextFields = { ...currentNote.fields, [args.field]: args.value };
+      state.pendingFields = nextFields;
+      applyNoteFieldsLocally(args.scope, args.noteId, nextFields);
+      void flushReviewInlineEdit(key);
+      return true;
+    },
+    [applyNoteFieldsLocally, flushReviewInlineEdit],
+  );
+
+  const undoReviewInlineEdit = useCallback(
+    (
+      scope: "live" | "peek",
+      cardId: string,
+      noteId: string,
+      content: string,
+      redo: boolean,
+    ): CaretHistoryRestore | null => {
+      const currentNote = scope === "live" ? noteRef.current : peekNoteRef.current;
+      if (currentNote === null || currentNote.note_id !== noteId) {
+        return null;
+      }
+      const key = inlineEditKey(scope, cardId, noteId);
+      const history = inlineHistoryRef.current.get(key);
+      if (history === undefined) {
+        return null;
+      }
+      const entry = redo ? history.redo() : history.undo();
+      if (entry === null || entry.field === undefined) {
+        return null;
+      }
+      const nextValue = redo ? entry.after : entry.before;
+      let state = inlinePersistRef.current.get(key);
+      if (state === undefined) {
+        state = {
+          scope,
+          cardId,
+          noteId,
+          pendingFields: null,
+          confirmedFields: currentNote.fields,
+          saving: false,
+        };
+        inlinePersistRef.current.set(key, state);
+      }
+      const nextFields = {
+        ...currentNote.fields,
+        [entry.field]: nextValue,
+      };
+      state.pendingFields = nextFields;
+      applyNoteFieldsLocally(scope, noteId, nextFields);
+      void flushReviewInlineEdit(key);
+      const expectedCurrent = redo ? entry.renderedBefore : entry.renderedAfter;
+      const nextRendered = redo ? entry.renderedAfter : entry.renderedBefore;
+      return {
+        content:
+          nextRendered !== undefined && expectedCurrent === content
+            ? nextRendered
+            : null,
+        offset: redo ? (entry.caretAfter ?? null) : (entry.caretBefore ?? null),
+      };
+    },
+    [applyNoteFieldsLocally, flushReviewInlineEdit],
   );
 
   const openSelectionMenu = useCallback(
@@ -2678,7 +2758,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
       setCaretMenu({
         x: request.x,
         y: request.y,
-        rect: request.rect,
         busy: false,
         target: request.target,
       });
@@ -2735,23 +2814,63 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           return null;
         }
         return {
-          apply: (format, active) =>
-            queueInlineFormat({
-              cardId,
-              noteId: targetNoteId,
+          apply: (format, active) => {
+            const current = noteRef.current;
+            if (current === null || current.note_id !== targetNoteId) {
+              return Promise.resolve();
+            }
+            const result = applyNoteFieldFormat(
+              current.fields,
               content,
-              range: { start, end },
+              { start, end },
               format,
               active,
-            }),
-          replace: (text) =>
-            queueInlineFormat({
+            );
+            if (result === null) {
+              return Promise.resolve();
+            }
+            applyReviewInlineEdit({
+              scope: "live",
               cardId,
               noteId: targetNoteId,
+              field: result.field,
+              value: result.value,
+              kind: "format",
+              renderedBefore: content,
+              renderedAfter:
+                applyInlineFormat(content, { start, end }, format, active) ??
+                undefined,
+            });
+            return Promise.resolve();
+          },
+          replace: (text) => {
+            const current = noteRef.current;
+            if (current === null || current.note_id !== targetNoteId) {
+              return Promise.resolve();
+            }
+            const result = replaceNoteFieldSelection(
+              current.fields,
               content,
-              range: { start, end },
-              replacement: text,
-            }),
+              { start, end },
+              text,
+            );
+            if (result === null) {
+              return Promise.resolve();
+            }
+            applyReviewInlineEdit({
+              scope: "live",
+              cardId,
+              noteId: targetNoteId,
+              field: result.field,
+              value: result.value,
+              kind: "replace",
+              renderedBefore: content,
+              renderedAfter:
+                replaceInlineSelection(content, { start, end }, text) ??
+                undefined,
+            });
+            return Promise.resolve();
+          },
         };
       },
       resolveCaret: ({ content, offset }) => {
@@ -2767,21 +2886,105 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         if (cardId === null) {
           return null;
         }
+        const insert = (kind: InlineEditKind, text: string): boolean => {
+          const nextContent = insertInlineText(content, offset, text);
+          if (nextContent === null) {
+            return false;
+          }
+          const current = noteRef.current;
+          if (current === null || current.note_id !== targetNoteId) {
+            return false;
+          }
+          const result = insertNoteFieldText(
+            current.fields,
+            content,
+            offset,
+            text,
+          );
+          if (result === null) {
+            return false;
+          }
+          return applyReviewInlineEdit({
+            scope: "live",
+            cardId,
+            noteId: targetNoteId,
+            field: result.field,
+            value: result.value,
+            kind,
+            renderedBefore: content,
+            renderedAfter: nextContent,
+            caretBefore: offset,
+            caretAfter: offset + text.length,
+          });
+        };
+        const remove = (
+          kind: InlineEditKind,
+          range: SourceRange,
+        ): boolean => {
+          const nextContent = deleteInlineRange(content, range);
+          if (nextContent === null) {
+            return false;
+          }
+          const current = noteRef.current;
+          if (current === null || current.note_id !== targetNoteId) {
+            return false;
+          }
+          const result = deleteNoteFieldRange(current.fields, content, range);
+          if (result === null) {
+            return false;
+          }
+          return applyReviewInlineEdit({
+            scope: "live",
+            cardId,
+            noteId: targetNoteId,
+            field: result.field,
+            value: result.value,
+            kind,
+            renderedBefore: content,
+            renderedAfter: nextContent,
+            caretBefore: offset,
+            caretAfter: caretOffsetAfterDelete(
+              offset,
+              range.start,
+              range.end,
+            ),
+          });
+        };
         return {
-          insert: (text) =>
-            queueInlineFormat({
+          insert: (text) => insert("insert", text),
+          type: (text) => insert("type", text),
+          delete: (range, direction = "backspace") =>
+            remove(direction, range),
+          deleteWord: (range) => remove("word", range),
+          undo: () =>
+            undoReviewInlineEdit(
+              "live",
               cardId,
-              noteId: targetNoteId,
+              targetNoteId,
               content,
-              caretOffset: offset,
-              insertion: text,
-            }),
+              false,
+            ),
+          redo: () =>
+            undoReviewInlineEdit(
+              "live",
+              cardId,
+              targetNoteId,
+              content,
+              true,
+            ),
         };
       },
       onSelectionContextMenu: openSelectionMenu,
       onCaretRequest: openCaretMenu,
+      caretLayerZIndex: REVIEW_MENU_Z,
     };
-  }, [noteId, openCaretMenu, openSelectionMenu, queueInlineFormat]);
+  }, [
+    applyReviewInlineEdit,
+    noteId,
+    openCaretMenu,
+    openSelectionMenu,
+    undoReviewInlineEdit,
+  ]);
 
   const peekCardFormatting = useMemo<CardMarkdownFormatting | undefined>(() => {
     if (peekNoteId === null || peekCardId === null) {
@@ -2803,23 +3006,63 @@ export function ReviewPanel({ instance, active }: PanelProps) {
           return null;
         }
         return {
-          apply: (format, active) =>
-            queuePeekInlineFormat({
-              cardId: targetCardId,
-              noteId: targetNoteId,
+          apply: (format, active) => {
+            const current = peekNoteRef.current;
+            if (current === null || current.note_id !== targetNoteId) {
+              return Promise.resolve();
+            }
+            const result = applyNoteFieldFormat(
+              current.fields,
               content,
-              range: { start, end },
+              { start, end },
               format,
               active,
-            }),
-          replace: (text) =>
-            queuePeekInlineFormat({
+            );
+            if (result === null) {
+              return Promise.resolve();
+            }
+            applyReviewInlineEdit({
+              scope: "peek",
               cardId: targetCardId,
               noteId: targetNoteId,
+              field: result.field,
+              value: result.value,
+              kind: "format",
+              renderedBefore: content,
+              renderedAfter:
+                applyInlineFormat(content, { start, end }, format, active) ??
+                undefined,
+            });
+            return Promise.resolve();
+          },
+          replace: (text) => {
+            const current = peekNoteRef.current;
+            if (current === null || current.note_id !== targetNoteId) {
+              return Promise.resolve();
+            }
+            const result = replaceNoteFieldSelection(
+              current.fields,
               content,
-              range: { start, end },
-              replacement: text,
-            }),
+              { start, end },
+              text,
+            );
+            if (result === null) {
+              return Promise.resolve();
+            }
+            applyReviewInlineEdit({
+              scope: "peek",
+              cardId: targetCardId,
+              noteId: targetNoteId,
+              field: result.field,
+              value: result.value,
+              kind: "replace",
+              renderedBefore: content,
+              renderedAfter:
+                replaceInlineSelection(content, { start, end }, text) ??
+                undefined,
+            });
+            return Promise.resolve();
+          },
         };
       },
       resolveCaret: ({ content, offset }) => {
@@ -2831,26 +3074,105 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         ) {
           return null;
         }
+        const insert = (kind: InlineEditKind, text: string): boolean => {
+          const nextContent = insertInlineText(content, offset, text);
+          if (nextContent === null) {
+            return false;
+          }
+          const current = peekNoteRef.current;
+          if (current === null || current.note_id !== targetNoteId) {
+            return false;
+          }
+          const result = insertNoteFieldText(
+            current.fields,
+            content,
+            offset,
+            text,
+          );
+          if (result === null) {
+            return false;
+          }
+          return applyReviewInlineEdit({
+            scope: "peek",
+            cardId: targetCardId,
+            noteId: targetNoteId,
+            field: result.field,
+            value: result.value,
+            kind,
+            renderedBefore: content,
+            renderedAfter: nextContent,
+            caretBefore: offset,
+            caretAfter: offset + text.length,
+          });
+        };
+        const remove = (
+          kind: InlineEditKind,
+          range: SourceRange,
+        ): boolean => {
+          const nextContent = deleteInlineRange(content, range);
+          if (nextContent === null) {
+            return false;
+          }
+          const current = peekNoteRef.current;
+          if (current === null || current.note_id !== targetNoteId) {
+            return false;
+          }
+          const result = deleteNoteFieldRange(current.fields, content, range);
+          if (result === null) {
+            return false;
+          }
+          return applyReviewInlineEdit({
+            scope: "peek",
+            cardId: targetCardId,
+            noteId: targetNoteId,
+            field: result.field,
+            value: result.value,
+            kind,
+            renderedBefore: content,
+            renderedAfter: nextContent,
+            caretBefore: offset,
+            caretAfter: caretOffsetAfterDelete(
+              offset,
+              range.start,
+              range.end,
+            ),
+          });
+        };
         return {
-          insert: (text) =>
-            queuePeekInlineFormat({
-              cardId: targetCardId,
-              noteId: targetNoteId,
+          insert: (text) => insert("insert", text),
+          type: (text) => insert("type", text),
+          delete: (range, direction = "backspace") =>
+            remove(direction, range),
+          deleteWord: (range) => remove("word", range),
+          undo: () =>
+            undoReviewInlineEdit(
+              "peek",
+              targetCardId,
+              targetNoteId,
               content,
-              caretOffset: offset,
-              insertion: text,
-            }),
+              false,
+            ),
+          redo: () =>
+            undoReviewInlineEdit(
+              "peek",
+              targetCardId,
+              targetNoteId,
+              content,
+              true,
+            ),
         };
       },
       onSelectionContextMenu: openSelectionMenu,
       onCaretRequest: openCaretMenu,
+      caretLayerZIndex: REVIEW_MENU_Z,
     };
   }, [
+    applyReviewInlineEdit,
     openCaretMenu,
     openSelectionMenu,
     peekCardId,
     peekNoteId,
-    queuePeekInlineFormat,
+    undoReviewInlineEdit,
   ]);
 
   const inlineCardFormatting =
@@ -7954,12 +8276,10 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         <CaretSymbolMenu
           x={caretMenu.x}
           y={caretMenu.y}
-          caret={caretMenu.rect}
           container={reviewRootRef.current}
           layerZIndex={REVIEW_MENU_Z}
           busy={caretMenu.busy}
           testId="review-caret-symbol-menu"
-          markerTestId="review-caret-marker"
           onInsert={(symbol) => {
             const target = caretMenu.target;
             if (caretMenu.busy) {

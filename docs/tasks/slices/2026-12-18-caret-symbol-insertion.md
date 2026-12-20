@@ -1,6 +1,6 @@
 ---
 title: "Click caret and symbol insertion in rendered text"
-summary: "A plain click in rendered Review or Documents preview text places a caret and opens the study-symbol palette; choosing a symbol inserts it at the mapped source offset and saves in place."
+summary: "A plain click in rendered Review or Documents preview text places only a caret; right-clicking the bare caret opens a symbols-only palette that inserts and saves in place."
 status: "Delivered"
 date: "2026-12-18"
 adrs: "0272"
@@ -12,8 +12,8 @@ schema: ""
 ## Objective
 
 Let a learner click inside rendered text in Review (live card and trail peek) or the
-Documents preview to place a caret and insert a study symbol at that point, without
-selecting or replacing surrounding text.
+Documents preview to place a bare caret, then right-click that caret to insert a study
+symbol at that point, without selecting or replacing surrounding text.
 
 ## Decisions
 
@@ -24,12 +24,12 @@ selecting or replacing surrounding text.
 - `noteTypes/inlineFormat.ts`: add `isInlineInsertOffset` / `insertInlineText` (reject
   offsets inside managed HTML tags), `mapClozeCaretOffset`, `locateNoteFieldCaret`, and
   `insertNoteFieldText` for Review field mapping including cloze answers/hints.
-- `noteTypes/CardMarkdown.tsx`: handle plain primary clicks, map the annotated offset
-  through the normalized offset map, and call the surface's caret request; right-click
-  selection and text selection behavior unchanged.
-- `noteTypes/SelectionFormatMenu.tsx` + new `noteTypes/CaretSymbolMenu.tsx`: shared
-  `InlineSymbolGrid` powers both the selection toolbar and the new visible caret marker
-  overlay + compact symbol palette.
+- `noteTypes/CardMarkdown.tsx`: handle plain primary clicks to place only a local caret
+  marker, map the annotated offset through the normalized offset map; right-clicking the
+  bare caret calls the surface's caret request to open a symbols-only palette; selection
+  right-click and text selection behavior unchanged.
+- `noteTypes/CaretMarker.tsx` + new `noteTypes/CaretSymbolMenu.tsx`: caret marker overlay
+  plus symbols-only palette (shared `InlineSymbolGrid`, no formatting buttons).
 - `panels/review/ReviewPanel.tsx`: caret state for live card and trail peek; insert
   routes through the inline edit chain and existing note update + card/trail refresh.
   `panels/documents/DocumentsPanel.tsx`: caret insertion saves only the document body.

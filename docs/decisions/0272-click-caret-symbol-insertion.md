@@ -1,6 +1,6 @@
 ---
 title: "0272 — Click caret and symbol insertion in rendered text"
-summary: "A plain click in editable rendered card or document text places a visible caret and opens the study-symbol palette; symbols insert at the mapped source offset and save in place."
+summary: "A plain click in editable rendered card or document text places only a caret; right-clicking the bare caret opens a symbols-only palette that inserts at the mapped source offset."
 status: "Accepted"
 date: "2026-12-18"
 ---
@@ -10,7 +10,9 @@ date: "2026-12-18"
 - **Status:** Accepted
 - **Date:** 2026-12-18
 - **Related:** ADR 0271 (selection toolbar superscript, subscript, and symbols),
-  ADR 0265 (inline selection formatting), ADR 0058 (safe HTML subset).
+  ADR 0265 (inline selection formatting), ADR 0058 (safe HTML subset), ADR 0273
+  (caret Backspace/Delete and Escape), ADR 0274 (simple typing, word deletion,
+  and inline undo/redo extends this decision).
 
 ## Context
 
@@ -29,10 +31,13 @@ text — for example placing `↑` before a word.
    (entities/escapes), template literals, ambiguous field copies, or cloze placeholders
    and markers place no caret; deck breadcrumbs and other navigation labels have no
    editable source and are out of scope.
-2. **Visible caret and symbol palette.** The click shows a caret marker overlay and a
-   compact symbol palette (the shared study-symbol grid) anchored below it. Escape,
-   an outside click, scroll, or resize dismisses it; inserting one symbol saves and
-   closes it. The right-click selection menu and text selection behaviors are unchanged.
+2. **Click places a bare caret only.** The click shows a caret marker overlay and no
+   menu; it stays until an outside pointerdown, content refresh, selection, or an
+   applied insertion. Right-clicking with the bare caret opens a symbols-only palette
+   (the shared study-symbol grid, no formatting buttons) anchored below it; text
+   selection and the full right-click selection menu are unchanged. Escape or an
+   outside click dismisses the palette; inserting one symbol saves, closes it, and
+   clears the caret.
 3. **Insert-only source edit.** `insertInlineText` inserts literal text at a raw offset
    and rejects offsets inside managed HTML tags. Review maps the rendered caret to its
    owning field through verbatim field copies or the cloze visible-run walk
@@ -40,15 +45,16 @@ text — for example placing `↑` before a word.
    Documents edits the body offset directly. Saves reuse the existing note-field
    (`fields` only, `change_importance: false`) or document-body update and in-place
    refresh path; Review reveal state, timer, session, and trail position are untouched.
-4. **No typing or deleting yet.** This slice is insert-only. Two follow-up levels are
-   registered in the deferred roadmap list: Level 2 basic in-place edits (Backspace/
-   Delete, replacing a selected word, with Markdown safety validation, draft/Save-Cancel,
-   and undo) and Level 3 full inline typing on source-faithful plain text (caret
-   movement, selection, IME/composition, paste, undo, and review shortcut isolation).
+4. **No typing yet.** This slice is insert-only; Backspace/Delete and Escape
+   were added by ADR 0273. Two follow-up levels are registered in the deferred
+   roadmap list: Level 2 basic in-place edits (remaining: replacing a selected
+   word, with Markdown safety validation, draft/Save-Cancel, and undo) and
+   Level 3 full inline typing on source-faithful plain text (caret movement,
+   selection, IME/composition, paste, undo, and review shortcut isolation).
 
 ## Consequences
 
 - No backend, OpenAPI, schema, migration, FSRS, or generated-client changes.
-- Clicking to read text in editable Review/Documents surfaces now also shows the
-  symbol palette; it can be dismissed with Escape or an outside click.
+- Clicking to read text in editable Review/Documents surfaces shows only a caret;
+  the symbol palette opens on right-click and has no formatting buttons.
 - Full in-place text editing remains intentionally deferred.

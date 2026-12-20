@@ -44,6 +44,7 @@ import { CardMarkdown } from "../../noteTypes/CardMarkdown";
 import { normalizeExternalUrl } from "../../noteTypes/cardMarkdownPolicy";
 import {
   applyInlineFormat,
+  deleteInlineRange,
   insertInlineText,
   isInlineInsertOffset,
   replaceInlineSelection,
@@ -51,11 +52,16 @@ import {
   type InlineFormatState,
   type SourceRange,
 } from "../../noteTypes/inlineFormat";
+import {
+  caretOffsetAfterDelete,
+  InlineEditHistory,
+  type InlineEditKind,
+} from "../../noteTypes/inlineEditHistory";
 import type {
   CardMarkdownCaretRequest,
   CardMarkdownCaretTarget,
   CardMarkdownFormatting,
-  CaretRect,
+  CaretHistoryRestore,
 } from "../../noteTypes/inlineFormatSelection";
 import { CaretSymbolMenu } from "../../noteTypes/CaretSymbolMenu";
 import { SelectionFormatToolbar } from "../../noteTypes/SelectionFormatMenu";
@@ -210,7 +216,6 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
   const [caretMenu, setCaretMenu] = useState<{
     x: number;
     y: number;
-    rect: CaretRect;
     busy: boolean;
     target: CardMarkdownCaretTarget;
   } | null>(null);
@@ -464,6 +469,7 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
           return;
         }
         setSaved(document);
+        confirmedBodyRef.current = document.body;
         setTitle(document.title);
         setBody(document.body);
         setContext(document.context);
@@ -538,6 +544,7 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
         folder_id: folderId === "" ? null : folderId,
       });
       setSaved(updated);
+      confirmedBodyRef.current = updated.body;
       setTitle(updated.title);
       setBody(updated.body);
       setContext(updated.context);
@@ -576,10 +583,118 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
   useEffect(() => {
     summaryRef.current = summary;
   }, [summary]);
+  const historyRef = useRef(new InlineEditHistory());
+  const pendingBodySaveRef = useRef<string | null>(null);
+  const savingBodyRef = useRef(false);
+  const confirmedBodyRef = useRef<string | null>(null);
+  const bodySavePromiseRef = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    historyRef.current.clear();
+    pendingBodySaveRef.current = null;
+    confirmedBodyRef.current = saved?.body ?? null;
+  }, [documentId]);
+
+  const flushDocumentBody = useCallback(async (): Promise<void> => {
+    if (documentId === null || savingBodyRef.current) {
+      return;
+    }
+    savingBodyRef.current = true;
+    try {
+      while (pendingBodySaveRef.current !== null) {
+        const target = pendingBodySaveRef.current;
+        pendingBodySaveRef.current = null;
+        try {
+          const updated = await client.updateDocument(documentId, {
+            body: target,
+          });
+          confirmedBodyRef.current = updated.body;
+          if (pendingBodySaveRef.current === null) {
+            if (bodyRef.current === target) {
+              bodyRef.current = updated.body;
+              setBody(updated.body);
+            }
+            setSaved(updated);
+          }
+          events.emit("documents.changed", { documentId });
+        } catch (caught) {
+          pendingBodySaveRef.current = null;
+          const rollback = confirmedBodyRef.current;
+          if (rollback !== null) {
+            bodyRef.current = rollback;
+            setBody(rollback);
+          }
+          historyRef.current.clear();
+          setError(
+            caught instanceof Error
+              ? caught.message
+              : "Could not save the document.",
+          );
+          break;
+        }
+      }
+    } finally {
+      savingBodyRef.current = false;
+    }
+  }, [client, documentId, events]);
+
+  const mutateDocumentBody = useCallback(
+    (
+      kind: InlineEditKind,
+      current: string,
+      next: string,
+      carets?: { before?: number; after?: number },
+    ): boolean => {
+      if (documentId === null || next === current) {
+        return false;
+      }
+      historyRef.current.push({
+        kind,
+        before: current,
+        after: next,
+        renderedBefore: current,
+        renderedAfter: next,
+        caretBefore: carets?.before,
+        caretAfter: carets?.after,
+      });
+      bodyRef.current = next;
+      setBody(next);
+      pendingBodySaveRef.current = next;
+      const save = flushDocumentBody();
+      bodySavePromiseRef.current = save;
+      return true;
+    },
+    [documentId, flushDocumentBody],
+  );
+
+  const undoDocumentEdit = useCallback(
+    (redo: boolean, content: string): CaretHistoryRestore | null => {
+      const entry = redo ? historyRef.current.redo() : historyRef.current.undo();
+      if (entry === null) {
+        return null;
+      }
+      const nextValue = redo ? entry.after : entry.before;
+      const current = bodyRef.current;
+      bodyRef.current = nextValue;
+      setBody(nextValue);
+      pendingBodySaveRef.current = nextValue;
+      void flushDocumentBody();
+      const rendered = redo ? entry.renderedAfter : entry.renderedBefore;
+      const offset = redo ? entry.caretAfter : entry.caretBefore;
+      return {
+        content:
+          rendered !== undefined && entry.renderedAfter === content
+            ? rendered
+            : null,
+        offset: offset ?? null,
+      };
+    },
+    [flushDocumentBody],
+  );
 
   // Inline formatting on the reading preview saves the body immediately
   // through the normal document update; other locally edited fields stay
-  // dirty for the regular save button (ADR 0265).
+  // dirty for the regular save button (ADR 0265, ADR 0274).
   const applyDocumentFormat = useCallback(
     async (
       range: SourceRange,
@@ -599,25 +714,10 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
       if (nextBody === null) {
         return;
       }
-      try {
-        const updated = await client.updateDocument(documentId, {
-          body: nextBody,
-        });
-        if (bodyRef.current === currentBody) {
-          bodyRef.current = updated.body;
-          setBody(updated.body);
-        }
-        setSaved(updated);
-        events.emit("documents.changed", { documentId });
-      } catch (caught) {
-        setError(
-          caught instanceof Error
-            ? caught.message
-            : "Could not save the document.",
-        );
-      }
+      mutateDocumentBody("format", currentBody, nextBody);
+      await bodySavePromiseRef.current;
     },
-    [client, documentId, events],
+    [documentId, mutateDocumentBody],
   );
 
   const applyDocumentReplace = useCallback(
@@ -630,56 +730,57 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
       if (nextBody === null) {
         return;
       }
-      try {
-        const updated = await client.updateDocument(documentId, {
-          body: nextBody,
-        });
-        if (bodyRef.current === currentBody) {
-          bodyRef.current = updated.body;
-          setBody(updated.body);
-        }
-        setSaved(updated);
-        events.emit("documents.changed", { documentId });
-      } catch (caught) {
-        setError(
-          caught instanceof Error
-            ? caught.message
-            : "Could not save the document.",
-        );
-      }
+      mutateDocumentBody("replace", currentBody, nextBody);
+      await bodySavePromiseRef.current;
     },
-    [client, documentId, events],
+    [documentId, mutateDocumentBody],
   );
 
   const applyDocumentInsert = useCallback(
-    async (offset: number, text: string): Promise<void> => {
+    (
+      offset: number,
+      text: string,
+      kind: InlineEditKind = "insert",
+    ): boolean => {
       if (documentId === null) {
-        return;
+        return false;
       }
       const currentBody = bodyRef.current;
       const nextBody = insertInlineText(currentBody, offset, text);
       if (nextBody === null) {
-        return;
+        return false;
       }
-      try {
-        const updated = await client.updateDocument(documentId, {
-          body: nextBody,
-        });
-        if (bodyRef.current === currentBody) {
-          bodyRef.current = updated.body;
-          setBody(updated.body);
-        }
-        setSaved(updated);
-        events.emit("documents.changed", { documentId });
-      } catch (caught) {
-        setError(
-          caught instanceof Error
-            ? caught.message
-            : "Could not save the document.",
-        );
-      }
+      return mutateDocumentBody(kind, currentBody, nextBody, {
+        before: offset,
+        after: offset + text.length,
+      });
     },
-    [client, documentId, events],
+    [documentId, mutateDocumentBody],
+  );
+
+  const applyDocumentDelete = useCallback(
+    (
+      range: SourceRange,
+      kind: InlineEditKind = "backspace",
+      caretOffset?: number,
+    ): boolean => {
+      if (documentId === null) {
+        return false;
+      }
+      const currentBody = bodyRef.current;
+      const nextBody = deleteInlineRange(currentBody, range);
+      if (nextBody === null) {
+        return false;
+      }
+      return mutateDocumentBody(kind, currentBody, nextBody, {
+        before: caretOffset,
+        after:
+          caretOffset === undefined
+            ? undefined
+            : caretOffsetAfterDelete(caretOffset, range.start, range.end),
+      });
+    },
+    [documentId, mutateDocumentBody],
   );
 
   const openCaretMenu = useCallback(
@@ -688,7 +789,6 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
       setCaretMenu({
         x: request.x,
         y: request.y,
-        rect: request.rect,
         busy: false,
         target: request.target,
       });
@@ -712,7 +812,14 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
         documentId === null || !isInlineInsertOffset(content, offset)
           ? null
           : {
-              insert: (text) => applyDocumentInsert(offset, text),
+              insert: (text) => applyDocumentInsert(offset, text, "insert"),
+              type: (text) => applyDocumentInsert(offset, text, "type"),
+              delete: (range, direction = "backspace") =>
+                applyDocumentDelete(range, direction, offset),
+              deleteWord: (range) =>
+                applyDocumentDelete(range, "word", offset),
+              undo: () => undoDocumentEdit(false, content),
+              redo: () => undoDocumentEdit(true, content),
             },
       onSelectionContextMenu: (request) => {
         if (request.text.trim() === "") {
@@ -732,11 +839,13 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
       onCaretRequest: openCaretMenu,
     }),
     [
+      applyDocumentDelete,
       applyDocumentFormat,
       applyDocumentInsert,
       applyDocumentReplace,
       documentId,
       openCaretMenu,
+      undoDocumentEdit,
     ],
   );
 
@@ -1796,11 +1905,9 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
         <CaretSymbolMenu
           x={caretMenu.x}
           y={caretMenu.y}
-          caret={caretMenu.rect}
           container={panelRef.current}
           busy={caretMenu.busy}
           testId="document-caret-symbol-menu"
-          markerTestId="document-caret-marker"
           onInsert={(symbol) => {
             const target = caretMenu.target;
             if (caretMenu.busy) {

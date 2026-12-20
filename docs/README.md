@@ -67,7 +67,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 272 accepted records, numbered 0001–0273.
+- [ADR index](decisions/README.md) — 274 accepted records, numbered 0001–0274.
 
 ## Online help
 
@@ -103,8 +103,10 @@ authority.
 
 ## Slice records
 
+- [Caret simple text edits, word deletion, and inline undo/redo](tasks/slices/2026-12-19-caret-text-edits-and-undo.md) — Typing printable characters and spaces, deleting adjacent words, and in-memory multi-step undo/redo for all inline edits in Review and Documents preview.
+- [Caret Backspace/Delete and Escape in rendered text](tasks/slices/2026-12-19-caret-delete-and-escape.md) — Backspace and Delete remove the adjacent rendered character and save in place while the caret is active; Escape deactivates the caret.
 - [Selection menu superscript, subscript, and study symbols](tasks/slices/2026-12-18-selection-symbols-and-sup-sub.md) — The right-click selection toolbar gains superscript/subscript toggles and a study-symbol grid in Review and Documents preview; clicking a symbol replaces the selected text and saves in place.
-- [Click caret and symbol insertion in rendered text](tasks/slices/2026-12-18-caret-symbol-insertion.md) — A plain click in rendered Review or Documents preview text places a caret and opens the study-symbol palette; choosing a symbol inserts it at the mapped source offset and saves in place.
+- [Click caret and symbol insertion in rendered text](tasks/slices/2026-12-18-caret-symbol-insertion.md) — A plain click in rendered Review or Documents preview text places only a caret; right-clicking the bare caret opens a symbols-only palette that inserts and saves in place.
 - [Document editor parity with the note field editor](tasks/slices/2026-12-17-document-editor-parity.md) — Documents gain standard CodeMirror undo/redo/select-all, note-editor clipboard and media features including SVG diagram paste, and a formatting toolbar mirroring the note editor's generic controls.
 - [Inline selection formatting during Review and Documents reading](tasks/slices/2026-12-16-inline-text-formatting.md) — Right-click selected text in Review or the Documents preview for a format menu (bold, italic, underline, strike, five highlights) that saves inline Markdown in place; Review state stays untouched.
 - [Same-day Skip card](tasks/slices/2026-12-15-card-skip.md) — Card actions gains Skip… (access key K) with a 1–1000 count that defers a card in today's review queue until that many other reviews are graded today, without changing FSRS state or due dates.

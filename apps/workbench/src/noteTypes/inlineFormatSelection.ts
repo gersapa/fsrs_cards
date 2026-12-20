@@ -11,9 +11,11 @@
 
 import {
   highlightColorFromClass,
+  wordRangeInText,
   type HighlightColor,
   type InlineFormat,
   type InlineFormatState,
+  type SourceRange,
 } from "./inlineFormat";
 
 export interface CardMarkdownFormatTarget {
@@ -29,16 +31,32 @@ export interface CaretRect {
   height: number;
 }
 
+export interface CaretHistoryRestore {
+  /** Restored rendered source content when the edit came from this view. */
+  content: string | null;
+  /** Restored caret offset in the rendered source, when known. */
+  offset: number | null;
+}
+
 export interface CardMarkdownCaretTarget {
   /** Insert literal text at the source offset and save. */
-  insert(text: string): Promise<void> | void;
+  insert(text: string): boolean;
+  /** Type printable text at the caret and save. */
+  type?(text: string): boolean;
+  /** Delete a rendered character range from the raw source and save. */
+  delete(range: SourceRange, direction?: "backspace" | "delete"): boolean;
+  /** Delete an adjacent rendered word range from the raw source and save. */
+  deleteWord?(range: SourceRange): boolean;
+  /** Undo the latest inline edit for this card/document, if any. */
+  undo?(): CaretHistoryRestore | null;
+  /** Redo the next inline edit for this card/document, if any. */
+  redo?(): CaretHistoryRestore | null;
 }
 
 export interface CardMarkdownCaretRequest {
   /** Anchor for the symbol palette, just below the caret. */
   x: number;
   y: number;
-  rect: CaretRect;
   target: CardMarkdownCaretTarget;
 }
 
@@ -80,7 +98,15 @@ export interface CardMarkdownFormatting {
     content: string;
     offset: number;
   }): CardMarkdownCaretTarget | null;
-  /** Called when a click places a caret in formattable text. */
+  /**
+   * CSS z-index for the caret marker portal; defaults to the context-menu
+   * layer when omitted.
+   */
+  caretLayerZIndex?: number;
+  /**
+   * Called when a right-click with a collapsed caret asks for its symbol
+   * palette. Return `true` when the host opened the palette.
+   */
   onCaretRequest?(request: CardMarkdownCaretRequest): boolean;
 }
 
@@ -92,11 +118,20 @@ export interface ResolvedInlineSelection {
   rect: DOMRect;
 }
 
+/** DOM text point behind a placed caret, kept for Backspace/Delete. */
+export interface InlineCaretPoint {
+  node: Text;
+  offset: number;
+}
+
 export interface ResolvedInlineCaret {
   /** Offset in the annotated render source. */
   offset: number;
   rect: CaretRect;
+  point: InlineCaretPoint;
 }
+
+export type InlineCaretDeletionDirection = "backspace" | "delete";
 
 const IGNORED_SELECTOR = [
   "a",
@@ -527,5 +562,245 @@ export function resolveInlineCaret(
   return {
     offset: sourceStart + offset,
     rect: caretRectFor(doc, point.node, offset, x, y),
+    point: { node: point.node, offset },
   };
+}
+
+/** Resolve a rendered source offset back to a live DOM caret point. */
+export function resolveInlineCaretAtOffset(
+  root: HTMLElement,
+  sourceOffset: number,
+): ResolvedInlineCaret | null {
+  if (!Number.isInteger(sourceOffset) || sourceOffset < 0) {
+    return null;
+  }
+  const doc = root.ownerDocument;
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let current = walker.nextNode();
+  while (current !== null) {
+    const node = current as Text;
+    current = walker.nextNode();
+    const parent = node.parentElement;
+    if (parent === null) {
+      continue;
+    }
+    if (closestWithin(parent, IGNORED_SELECTOR, root) !== null) {
+      continue;
+    }
+    if (closestWithin(parent, BLOCK_SELECTOR, root) === null) {
+      continue;
+    }
+    const host = closestWithin(parent, "[data-md-start][data-md-end]", root);
+    if (host === null) {
+      continue;
+    }
+    const startAttr = host.getAttribute("data-md-start");
+    const endAttr = host.getAttribute("data-md-end");
+    if (startAttr === null || endAttr === null) {
+      continue;
+    }
+    const sourceStart = Number(startAttr);
+    const sourceEnd = Number(endAttr);
+    if (
+      !Number.isInteger(sourceStart) ||
+      !Number.isInteger(sourceEnd) ||
+      sourceEnd - sourceStart !== node.data.length
+    ) {
+      continue;
+    }
+    if (sourceOffset < sourceStart || sourceOffset > sourceEnd) {
+      continue;
+    }
+    const offset = sourceOffset - sourceStart;
+    return {
+      offset: sourceOffset,
+      rect: caretRectFor(doc, node, offset, 0, 0),
+      point: { node, offset },
+    };
+  }
+  return null;
+}
+
+function annotatedRangeForSlice(
+  root: HTMLElement,
+  node: Text,
+  startChar: number,
+  endChar: number,
+): SourceRange | null {
+  const parent = node.parentElement;
+  if (parent === null) {
+    return null;
+  }
+  if (closestWithin(parent, IGNORED_SELECTOR, root) !== null) {
+    return null;
+  }
+  const host = closestWithin(parent, "[data-md-start][data-md-end]", root);
+  if (host === null) {
+    return null;
+  }
+  const startAttr = host.getAttribute("data-md-start");
+  const endAttr = host.getAttribute("data-md-end");
+  if (startAttr === null || endAttr === null) {
+    return null;
+  }
+  const sourceStart = Number(startAttr);
+  const sourceEnd = Number(endAttr);
+  if (
+    !Number.isInteger(sourceStart) ||
+    !Number.isInteger(sourceEnd) ||
+    sourceEnd - sourceStart !== node.data.length ||
+    startChar < 0 ||
+    endChar > node.data.length ||
+    startChar >= endChar
+  ) {
+    return null;
+  }
+  return { start: sourceStart + startChar, end: sourceStart + endChar };
+}
+
+function previousCodePointStart(data: string, offset: number): number {
+  if (offset >= 2) {
+    const unit = data.charCodeAt(offset - 1);
+    const leading = data.charCodeAt(offset - 2);
+    if (
+      unit >= 0xdc00 &&
+      unit <= 0xdfff &&
+      leading >= 0xd800 &&
+      leading <= 0xdbff
+    ) {
+      return offset - 2;
+    }
+  }
+  return offset - 1;
+}
+
+function nextCodePointEnd(data: string, offset: number): number {
+  const unit = data.charCodeAt(offset);
+  if (unit >= 0xd800 && unit <= 0xdbff && offset + 1 < data.length) {
+    const trailing = data.charCodeAt(offset + 1);
+    if (trailing >= 0xdc00 && trailing <= 0xdfff) {
+      return offset + 2;
+    }
+  }
+  return offset + 1;
+}
+
+function adjacentTextNode(
+  block: Element,
+  node: Text,
+  direction: InlineCaretDeletionDirection,
+): Text | null {
+  const doc = node.ownerDocument;
+  const walker = doc.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+  walker.currentNode = node;
+  let candidate =
+    direction === "backspace" ? walker.previousNode() : walker.nextNode();
+  while (candidate !== null) {
+    const text = candidate as Text;
+    if (text.data.length > 0) {
+      return text;
+    }
+    candidate =
+      direction === "backspace" ? walker.previousNode() : walker.nextNode();
+  }
+  return null;
+}
+
+/**
+ * The source range of the rendered character adjacent to a caret in the
+ * requested direction. Returns `null` at block edges or when the neighbor is
+ * unannotated/ignored markup, so deletion never corrupts syntax.
+ */
+export function resolveInlineCaretDeletion(
+  root: HTMLElement,
+  point: InlineCaretPoint,
+  direction: InlineCaretDeletionDirection,
+): SourceRange | null {
+  const node = point.node;
+  if (!root.contains(node)) {
+    return null;
+  }
+  const parent = node.parentElement;
+  if (parent === null) {
+    return null;
+  }
+  if (closestWithin(parent, IGNORED_SELECTOR, root) !== null) {
+    return null;
+  }
+  const block = closestWithin(parent, BLOCK_SELECTOR, root);
+  if (block === null) {
+    return null;
+  }
+  const length = node.data.length;
+  const offset = Math.max(0, Math.min(length, Math.trunc(point.offset)));
+  if (direction === "backspace") {
+    if (offset > 0) {
+      return annotatedRangeForSlice(
+        root,
+        node,
+        previousCodePointStart(node.data, offset),
+        offset,
+      );
+    }
+    const previous = adjacentTextNode(block, node, direction);
+    if (previous === null) {
+      return null;
+    }
+    return annotatedRangeForSlice(
+      root,
+      previous,
+      previousCodePointStart(previous.data, previous.data.length),
+      previous.data.length,
+    );
+  }
+  if (offset < length) {
+    return annotatedRangeForSlice(
+      root,
+      node,
+      offset,
+      nextCodePointEnd(node.data, offset),
+    );
+  }
+  const next = adjacentTextNode(block, node, direction);
+  if (next === null) {
+    return null;
+  }
+  return annotatedRangeForSlice(
+    root,
+    next,
+    0,
+    nextCodePointEnd(next.data, 0),
+  );
+}
+
+/**
+ * The rendered source range of the adjacent word (with surrounding
+ * whitespace) inside one annotated text node. Crossing a wrapper or an
+ * unannotated boundary returns `null`, keeping markup untouched.
+ */
+export function resolveInlineCaretWordDeletion(
+  root: HTMLElement,
+  point: InlineCaretPoint,
+  direction: InlineCaretDeletionDirection,
+): SourceRange | null {
+  const node = point.node;
+  if (!root.contains(node)) {
+    return null;
+  }
+  const parent = node.parentElement;
+  if (parent === null) {
+    return null;
+  }
+  if (closestWithin(parent, IGNORED_SELECTOR, root) !== null) {
+    return null;
+  }
+  const offset = Math.max(
+    0,
+    Math.min(node.data.length, Math.trunc(point.offset)),
+  );
+  const word = wordRangeInText(node.data, offset, direction);
+  if (word === null) {
+    return null;
+  }
+  return annotatedRangeForSlice(root, node, word.start, word.end);
 }

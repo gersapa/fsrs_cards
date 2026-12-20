@@ -509,6 +509,76 @@ export function insertInlineText(
   return source.slice(0, offset) + text + source.slice(offset);
 }
 
+/**
+ * The character range of the adjacent word (including skipped whitespace) in
+ * one rendered text run. Pure so word deletion rules are unit-testable.
+ */
+export function wordRangeInText(
+  data: string,
+  offset: number,
+  direction: "backspace" | "delete",
+): SourceRange | null {
+  const length = data.length;
+  if (!Number.isInteger(offset) || offset < 0 || offset > length) {
+    return null;
+  }
+  const isSpace = (char: string) => /\s/u.test(char);
+  if (direction === "backspace") {
+    if (offset <= 0) {
+      return null;
+    }
+    let start = offset;
+    while (start > 0 && isSpace(data[start - 1] ?? "")) {
+      start -= 1;
+    }
+    while (start > 0 && !isSpace(data[start - 1] ?? "")) {
+      start -= 1;
+    }
+    return start < offset ? { start, end: offset } : null;
+  }
+  if (offset >= length) {
+    return null;
+  }
+  let end = offset;
+  while (end < length && isSpace(data[end] ?? "")) {
+    end += 1;
+  }
+  while (end < length && !isSpace(data[end] ?? "")) {
+    end += 1;
+  }
+  return end > offset ? { start: offset, end } : null;
+}
+
+/**
+ * Delete a raw source range (one rendered character) from Markdown.
+ * Ranges touching a managed HTML tag boundary are rejected so markup stays
+ * whole; deleting a character inside a wrapper keeps the wrapper.
+ */
+export function deleteInlineRange(
+  source: string,
+  range: SourceRange,
+): string | null {
+  const { start, end } = range;
+  if (
+    !Number.isInteger(start) ||
+    !Number.isInteger(end) ||
+    start < 0 ||
+    end > source.length ||
+    start >= end
+  ) {
+    return null;
+  }
+  for (const element of scanManagedElements(source)) {
+    if (
+      (start < element.openEnd && end > element.openStart) ||
+      (start < element.closeEnd && end > element.closeStart)
+    ) {
+      return null;
+    }
+  }
+  return source.slice(0, start) + source.slice(end);
+}
+
 export interface NoteFieldMatch {
   field: string;
   start: number;
@@ -655,16 +725,64 @@ function collectClozeVisibleRuns(
   return runs;
 }
 
-/** Locate a rendered selection in its owning note field, cloze-aware. */
-export function locateNoteFieldSelection(
+/**
+ * Locate a rendered range in exactly one raw field copy (verbatim copies
+ * only, without the transformed-output fallback). Whitespace ranges are
+ * allowed so caret deletion can remove a space.
+ */
+function locateVerbatimRange(
+  fields: Record<string, string>,
+  segmentText: string,
+  range: SourceRange,
+): NoteFieldMatch | null {
+  const { start, end } = range;
+  if (start < 0 || end > segmentText.length || start >= end) {
+    return null;
+  }
+  const copies: NoteFieldMatch[] = [];
+  for (const [field, value] of Object.entries(fields)) {
+    if (value.length === 0) {
+      continue;
+    }
+    let from = 0;
+    while (from <= segmentText.length) {
+      const index = segmentText.indexOf(value, from);
+      if (index === -1) {
+        break;
+      }
+      if (index <= start && end <= index + value.length) {
+        copies.push({
+          field,
+          start: start - index,
+          end: end - index,
+        });
+      }
+      from = index + 1;
+    }
+  }
+  if (copies.length === 0) {
+    return null;
+  }
+  const first = copies[0];
+  if (
+    first !== undefined &&
+    copies.every(
+      (copy) =>
+        copy.field === first.field &&
+        copy.start === first.start &&
+        copy.end === first.end,
+    )
+  ) {
+    return first;
+  }
+  return null;
+}
+
+function locateClozeFieldRange(
   fields: Record<string, string>,
   rendered: string,
   range: SourceRange,
 ): NoteFieldMatch | null {
-  const direct = locateSelectionInFields(fields, rendered, range);
-  if (direct !== null) {
-    return direct;
-  }
   const mapped: NoteFieldMatch[] = [];
   for (const [field, value] of Object.entries(fields)) {
     if (!CLOZE_MARKER.test(value)) {
@@ -675,10 +793,33 @@ export function locateNoteFieldSelection(
       mapped.push({ field, start: raw.start, end: raw.end });
     }
   }
-  if (mapped.length === 1) {
-    return mapped[0] ?? null;
+  return mapped.length === 1 ? (mapped[0] ?? null) : null;
+}
+
+/** Locate a rendered range in its owning note field, cloze-aware and whitespace-safe. */
+export function locateNoteFieldRange(
+  fields: Record<string, string>,
+  rendered: string,
+  range: SourceRange,
+): NoteFieldMatch | null {
+  const direct = locateVerbatimRange(fields, rendered, range);
+  if (direct !== null) {
+    return direct;
   }
-  return null;
+  return locateClozeFieldRange(fields, rendered, range);
+}
+
+/** Locate a rendered selection in its owning note field, cloze-aware. */
+export function locateNoteFieldSelection(
+  fields: Record<string, string>,
+  rendered: string,
+  range: SourceRange,
+): NoteFieldMatch | null {
+  const direct = locateSelectionInFields(fields, rendered, range);
+  if (direct !== null) {
+    return direct;
+  }
+  return locateClozeFieldRange(fields, rendered, range);
 }
 
 /**
@@ -871,6 +1012,27 @@ export function applyNoteFieldFormat(
     format,
     active,
   );
+  if (value === null) {
+    return null;
+  }
+  return { field: located.field, value };
+}
+
+/** Delete a rendered character range from a Review segment's note field. */
+export function deleteNoteFieldRange(
+  fields: Record<string, string>,
+  segmentText: string,
+  range: SourceRange,
+): { field: string; value: string } | null {
+  const located = locateNoteFieldRange(fields, segmentText, range);
+  if (!located) {
+    return null;
+  }
+  const source = fields[located.field] ?? "";
+  const value = deleteInlineRange(source, {
+    start: located.start,
+    end: located.end,
+  });
   if (value === null) {
     return null;
   }

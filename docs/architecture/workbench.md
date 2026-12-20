@@ -108,11 +108,25 @@ the existing note (fields only) or document (body only) update and re-renders th
 surface in place; Review reveal state, timer, and session are untouched. The Notes and
 Document editor toolbars also offer Superscript/Subscript toggles next to B/I/U/S.
 A plain primary click on rendered text in Review, a trail peek, or the Documents preview
-places a visible caret marker and opens a compact symbol palette anchored below it
-(ADR 0272); choosing a symbol inserts it at the mapped raw source offset and saves
-through the same note/document update. Clicks on links, media, code, math, inputs,
-entity/escape output, template literals, ambiguous field copies, or cloze placeholders
-place no caret. Typing and deleting are not part of this mode.
+places a visible caret marker only (ADR 0272). Right-clicking that bare caret opens a
+symbols-only palette anchored below it; choosing a symbol inserts it at the mapped raw
+source offset, saves through the same note/document update, and clears the caret.
+While the caret is active, printable keys (including Space, with modifiers aside)
+type at the caret; `Backspace`/`Delete` remove one adjacent rendered character
+through annotated text nodes (crossing inline wrappers; unannotated, ignored, or
+tag boundaries are no-ops); `Ctrl/Cmd+Backspace`/`Delete` remove the adjacent word;
+and `Escape` deactivates the caret (closing an open palette too). All inline edits
+— caret typing/deletion/word deletion, symbol insertion, and right-click
+formatting/replacement — update an optimistic draft immediately, coalesce saves
+through the same note/document update path (latest value, rollback with existing
+error UI on failure), and share in-memory per-card/document undo/redo:
+`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`, `Ctrl/Cmd+Y` while the caret is active (ADRs
+0273, 0274). Keys are consumed before Review shortcuts so typing letters or Space
+never edits, reveals, grades, or opens another tool; history is not persisted
+across reloads. Clicks on links, media, code, math, inputs, entity/escape output,
+template literals, ambiguous field copies, or cloze placeholders place no caret,
+and formatting buttons appear only for a text selection. Editing over a selection,
+IME/paste, Enter/multiline, and draft/Save-Cancel remain deferred.
 
 ## Shared Markdown field editor
 
