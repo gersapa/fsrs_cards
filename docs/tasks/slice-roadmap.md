@@ -948,7 +948,7 @@ gate.
   or partially implemented control on the deck Options page is the
   [Deck Options Pending Slice Map](deck-options-slice-map.md). Future queue: **DO-6 audio
   foundation → DO-7 audio toggles → DO-8 Easy Days**; blockers and appendix items live there.
-- Other product-driven items remain in Open decisions.
+- Other product-driven items remain in Open decisions, including the study-only, unscheduled [Image Occlusion Automation Study](image-occlusion-automation-study.md) (automatic OCR and AI-assisted masks; proposed architecture, default-off gating plan, and open decisions).
 - **Caret inline editing follow-ups (proposed, unscheduled; ADRs 0272–0274).** Caret insertion, character/word deletion, typing (including Space), Escape, and in-memory undo/redo for inline edits are delivered; remaining follow-ups are editing over a text selection/replacing a word, draft/Save-Cancel, and Level 3 IME composition, paste, and extended multiline source-faithful inline typing with review shortcut isolation.
 
 ## Open decisions

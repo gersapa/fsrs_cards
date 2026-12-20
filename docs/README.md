@@ -48,6 +48,7 @@ authority.
 - [Post-Audit Performance Plan](tasks/2026-11-26-post-audit-performance-plan.md) — Plan for the two remaining decisions: a next-card delta after grading and exact precomputed statistics projections with a reversible migration.
 - [Whole-Repository Audit Ledger](tasks/2026-11-26-whole-repo-audit-ledger.md) — Documentation, code review, and performance audit of fsrs_cards: verified drift fixed, findings with suggested fixes, sibling handouts, and a done/pending/future-attention ledger.
 - [Deck Options Pending Slice Map](tasks/deck-options-slice-map.md) — Ordered slice map for every behavior on the deck Options page that is still disabled, placeholder, or only partially implemented.
+- [Image Occlusion Automation Study](tasks/image-occlusion-automation-study.md) — Future guide for automatic OCR and AI-assisted image occlusion: verified repo findings, proposed architecture, default-off gating plan, and open decisions.
 
 ## Architecture
 
