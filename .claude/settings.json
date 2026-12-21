@@ -1,5 +1,22 @@
 {
   "enabledPlugins": {
     "pyright-lsp@claude-plugins-official": true
+  },
+  "bashOutputMaxChars": 12000,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-bash-output.mjs\"",
+            "shell": "bash",
+            "timeout": 10,
+            "statusMessage": "Checking command output size"
+          }
+        ]
+      }
+    ]
   }
 }

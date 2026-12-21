@@ -179,6 +179,8 @@ over broad repository searches.
   `docs/` file over ~20 KB end to end. Delivered history is in the
   [archive](docs/archive/slice-roadmap-archive.md).
 - Run one combined gate; cap output with `head`/`tail`, keep the exit code visible.
+- `bashOutputMaxChars` caps inline Bash/PowerShell output; `.claude/hooks/guard-bash-output.mjs`
+  denies unpiped bulk commands (`cat`, bare `git log`/`git diff`, `pytest`/`pnpm` gates, `ls -R`, broad `rg`); use the piped form it suggests.
 - Batch independent tool calls, and send broad searches and log triage to a subagent.
 - Start a fresh session or `/clear` per slice; don't resume a session above ~200k tokens.
   Every turn re-reads the conversation; write the handoff before clearing.
