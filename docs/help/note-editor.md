@@ -308,6 +308,17 @@ stored, so
 `\(...\)` on the way in. A formula KaTeX cannot parse shows in red in place. The field keeps the raw
 source (use `<>` to edit it), while the preview and Review show the rendered formula.
 
+## Diagrams
+
+Write a fenced code block whose language is `mermaid` — three backticks, then
+`mermaid`, the diagram source, and a closing fence. The live preview, the Preview
+window, Review/repetitions, and the document Preview render it as an SVG diagram,
+using the light or dark Mermaid theme that matches the app theme. The field keeps
+the fence and source verbatim; edit them with `<>` or in the field. If Mermaid
+cannot parse the source, the card shows the original code block plus a short
+error line instead of the diagram. Diagram links open outside the app like other
+card links.
+
 **Fields…** edits the note type's field list and each field's description, font, size,
 and options. **Cards…** edits the templates that create the note type's card types.
 

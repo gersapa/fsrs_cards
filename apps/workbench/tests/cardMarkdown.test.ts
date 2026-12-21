@@ -382,4 +382,28 @@ ARR is calculated as:
     expect(html).not.toContain("<math");
     expect(html).not.toContain("<svg");
   });
+
+  it("hands a mermaid fence to the diagram renderer with a code fallback", () => {
+    const html = render("```mermaid\nflowchart TD\n  A --> B\n```");
+
+    expect(html).toContain("data-mermaid-diagram");
+    expect(html).toContain('data-mermaid-state="pending"');
+    expect(html).toContain('class="language-mermaid"');
+    expect(html).toContain("flowchart TD");
+  });
+
+  it("leaves other fenced code blocks as plain code", () => {
+    const html = render("```js\nconst x = 1;\n```");
+
+    expect(html).not.toContain("data-mermaid-diagram");
+    expect(html).toContain('class="language-js"');
+    expect(html).toContain("<pre>");
+  });
+
+  it("does not create a diagram block in inline mode", () => {
+    const html = render("```mermaid\nflowchart TD\n  A --> B\n```", true);
+
+    expect(html).not.toContain("data-mermaid-diagram");
+    expect(html).toContain("flowchart TD");
+  });
 });

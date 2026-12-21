@@ -64,6 +64,8 @@ import {
   type InlineCaretPoint,
 } from "./inlineFormatSelection";
 import { CaretMarker } from "./CaretMarker";
+import { MermaidDiagram } from "./MermaidDiagram";
+import { mermaidSourceFromPre } from "./mermaidCode";
 import {
   buildNormalizedOffsetMap,
   rehypeSourceOffsets,
@@ -128,6 +130,7 @@ export interface CardMarkdownProps {
 
 type AnchorProps = ComponentPropsWithoutRef<"a"> & { node?: unknown };
 type ImageProps = ComponentPropsWithoutRef<"img"> & { node?: unknown };
+type PreProps = ComponentPropsWithoutRef<"pre"> & { node?: unknown };
 type TableProps = ComponentPropsWithoutRef<"table"> & { node?: unknown };
 
 function openExternal(url: string): void {
@@ -265,6 +268,16 @@ export const CardMarkdown = memo(function CardMarkdown({
     },
     [],
   );
+  const openRenderedLink = useCallback(
+    (href: string) => {
+      if (onOpenLink) {
+        onOpenLink(href);
+      } else {
+        openExternal(href);
+      }
+    },
+    [onOpenLink],
+  );
 
   const components = useMemo<Components>(() => {
     const result: Components = {
@@ -299,11 +312,7 @@ export const CardMarkdown = memo(function CardMarkdown({
         const open = (event: MouseEvent<HTMLAnchorElement>) => {
           event.preventDefault();
           event.stopPropagation();
-          if (onOpenLink) {
-            onOpenLink(href);
-          } else {
-            openExternal(href);
-          }
+          openRenderedLink(href);
         };
         if (isLikelyImageLink(href)) {
           return (
@@ -330,6 +339,20 @@ export const CardMarkdown = memo(function CardMarkdown({
             </MediaEmbedLinkContext.Provider>
           </a>
         );
+      },
+      pre: ({ node, children, ...props }: PreProps) => {
+        if (!inline) {
+          const source = mermaidSourceFromPre(node);
+          if (source !== null) {
+            return (
+              <MermaidDiagram
+                source={source}
+                onOpenLink={openRenderedLink}
+              />
+            );
+          }
+        }
+        return <pre {...props}>{children}</pre>;
       },
       table: ({ node: _node, children, ...props }: TableProps) => (
         <div
@@ -380,7 +403,7 @@ export const CardMarkdown = memo(function CardMarkdown({
       result.p = "span";
     }
     return result;
-  }, [inline, onOpenLink, openMedia, zoomableImages]);
+  }, [inline, openMedia, openRenderedLink, zoomableImages]);
 
   const setRoot = useCallback((node: HTMLElement | null) => {
     rootRef.current = node;

@@ -97,7 +97,10 @@ with the caret at the end of the body; modified chords such as Ctrl/Cmd+E or
 Shift+E are left alone, and in edit mode **E** is ordinary text. While focus is
 in the editor, **Esc** or **Ctrl/Cmd+W** returns to Preview and keeps unsaved
 draft edits in the panel; an open menu or dialog closes first. Preview shows the context, the source (URLs open with the system browser),
-tag chips, and the summary above the rendered body. While reading in Preview, select
+tag chips, and the summary above the rendered body. A fenced `mermaid` code block
+in the body or in the visible Summary renders as a diagram in Preview; the editor
+keeps the fence as raw Markdown, and invalid diagram source stays visible as the
+original code block with a short error line. While reading in Preview, select
 text and right-click to open a format menu (bold, italic, underline, strikethrough,
 and five highlight colors); selecting text alone opens no popup. Applying a style
 updates and saves the document body immediately, without switching to the editor. The summary is limited to

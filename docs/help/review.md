@@ -85,7 +85,10 @@ first card; the Overview shows the set's counts, workload, and current session.
   on the card face: amber **User note**, violet **AI note**. The block appears only when
   the field has content. Front and back text share the same size, and note text is set at
   0.9× that size by the app default stylesheet (Customize it to change the ratio). A table
-  too wide for the column scrolls sideways instead of crushing its cells.
+  too wide for the column scrolls sideways instead of crushing its cells. A fenced
+  `mermaid` code block renders as an SVG diagram in the light or dark Mermaid theme
+  matching the app; invalid diagram source stays visible as the original code block with a
+  short error line, and diagram links open outside the app.
   Renaming the field removes the treatment; Cloze and Image Occlusion cards do not
   add the block.
 - Select text on a card and right-click for the **Selection** menu: **Make quick

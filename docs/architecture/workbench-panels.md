@@ -535,7 +535,8 @@ date: "2026-12-08"
   draft edits, after any open overlay handles the key (ADR 0270).
   Preview renders only non-empty context, source link, tag chips, and a
   Summary collapsed to three lines with Show more / Show less, then the body via
-  `CardMarkdown`. Preview text follows `--card-font-scale`, so Ctrl/Cmd + +/-,
+  `CardMarkdown`; fenced `mermaid` code blocks render as diagrams through the shared
+  Mermaid renderer (ADR 0276). Preview text follows `--card-font-scale`, so Ctrl/Cmd + +/-,
   Ctrl/Cmd + wheel, and Ctrl/Cmd + 0 adjust/reset its size through the shared
   card text-scale shortcuts. An explicit **Save** with a dirty marker and Ctrl/Cmd+S
   (`updateDocument`) covers all fields, folder, and canonical tags; **Move to
@@ -732,8 +733,11 @@ date: "2026-12-08"
   note-type fields or templates; ADR 0004 defers that. Fields are raw Markdown text rendered
   through `CardMarkdown` (GFM plus a sanitized `u`/`mark`/colour/alignment subset, ADR
   0058, KaTeX math from `\(...\)`, `\[...\]` and `$$...$$` after sanitization, with
-  doubled ChatGPT copies normalized, ADR 0242, and HTTPS links that point straight at a
-  picture rendered as the picture with the link as the load-error fallback, ADR 0250);
+  doubled ChatGPT copies normalized, ADR 0242, HTTPS links that point straight at a
+  picture rendered as the picture with the link as the load-error fallback, ADR 0250,
+  and fenced `mermaid` code blocks rendered as SVG by a lazy-loaded Mermaid v13 renderer
+  with `securityLevel: "strict"`, the containing theme's light/dark theme, and the raw
+  code block as the loading/error fallback, ADR 0276);
   the stored value, delimited text and Library JSON keep the markup verbatim. The browser's list columns
   show that raw source, while every card face renders it. Retention and importance apply to all
   cards of the note; retention is a card-level override (`retention_override`) and
