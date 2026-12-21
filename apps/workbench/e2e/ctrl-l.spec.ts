@@ -123,8 +123,8 @@ test("Ctrl+L on a past card returns to the active card", async ({
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
       }),
   );
-  await page.keyboard.press("ArrowLeft");
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Control+ArrowLeft");
+  await page.keyboard.press("Control+ArrowLeft");
   const peek = review.getByTestId("review-peek");
   await expect(peek).toBeVisible();
   await expect(review.getByTestId("review-peek-announcement")).toContainText(

@@ -55,18 +55,20 @@ describe("review bury shortcut", () => {
 const historyBase = {
   key: "ArrowLeft",
   altKey: false,
-  ctrlKey: false,
+  ctrlKey: true,
   metaKey: false,
   shiftKey: false,
   peeking: false,
   revealed: false,
   paused: false,
-  ratingKeys: { 1: "1", 2: "2", 3: "3", 4: "4" },
 };
 
 describe("review history shortcut", () => {
-  it("walks older on the question side, answer side, pause, and peek", () => {
+  it("walks older with Ctrl/Cmd+ArrowLeft on question, answer, pause, and peek", () => {
     expect(resolveReviewHistoryShortcut(historyBase)).toBe("older");
+    expect(
+      resolveReviewHistoryShortcut({ ...historyBase, metaKey: true, ctrlKey: false }),
+    ).toBe("older");
     expect(
       resolveReviewHistoryShortcut({ ...historyBase, revealed: true }),
     ).toBe("older");
@@ -82,7 +84,7 @@ describe("review history shortcut", () => {
     ).toBe("older");
   });
 
-  it("walks newer only while peeking", () => {
+  it("walks newer with Ctrl/Cmd+ArrowRight only while peeking", () => {
     expect(
       resolveReviewHistoryShortcut({ ...historyBase, key: "ArrowRight" }),
     ).toBeNull();
@@ -93,17 +95,36 @@ describe("review history shortcut", () => {
         peeking: true,
       }),
     ).toBe("newer");
+    expect(
+      resolveReviewHistoryShortcut({
+        ...historyBase,
+        key: "ArrowRight",
+        metaKey: true,
+        ctrlKey: false,
+        peeking: true,
+      }),
+    ).toBe("newer");
   });
 
-  it("rejects modifiers, repeats, IME, AltGraph, and kept targets", () => {
+  it("rejects plain arrows, extra modifiers, repeats, IME, AltGraph, and kept targets", () => {
+    expect(
+      resolveReviewHistoryShortcut({
+        ...historyBase,
+        ctrlKey: false,
+        metaKey: false,
+      }),
+    ).toBeNull();
+    expect(
+      resolveReviewHistoryShortcut({
+        ...historyBase,
+        key: "ArrowRight",
+        ctrlKey: false,
+        metaKey: false,
+        peeking: true,
+      }),
+    ).toBeNull();
     expect(
       resolveReviewHistoryShortcut({ ...historyBase, altKey: true }),
-    ).toBeNull();
-    expect(
-      resolveReviewHistoryShortcut({ ...historyBase, ctrlKey: true }),
-    ).toBeNull();
-    expect(
-      resolveReviewHistoryShortcut({ ...historyBase, metaKey: true }),
     ).toBeNull();
     expect(
       resolveReviewHistoryShortcut({ ...historyBase, shiftKey: true }),
@@ -124,40 +145,6 @@ describe("review history shortcut", () => {
     expect(
       resolveReviewHistoryShortcut({ ...historyBase, target: keepsKey }),
     ).toBeNull();
-  });
-
-  it("lets a configured arrow rating key win on the live answer side", () => {
-    const ratingKeys = { 1: "ArrowLeft", 2: "2", 3: "3", 4: "4" };
-    expect(
-      resolveReviewHistoryShortcut({
-        ...historyBase,
-        ratingKeys,
-        revealed: true,
-      }),
-    ).toBeNull();
-    expect(
-      resolveReviewHistoryShortcut({
-        ...historyBase,
-        ratingKeys,
-        revealed: false,
-      }),
-    ).toBe("older");
-    expect(
-      resolveReviewHistoryShortcut({
-        ...historyBase,
-        ratingKeys,
-        revealed: true,
-        paused: true,
-      }),
-    ).toBe("older");
-    expect(
-      resolveReviewHistoryShortcut({
-        ...historyBase,
-        ratingKeys,
-        revealed: true,
-        peeking: true,
-      }),
-    ).toBe("older");
   });
 });
 

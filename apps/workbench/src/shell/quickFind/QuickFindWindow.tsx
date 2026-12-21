@@ -42,6 +42,7 @@ import type {
   GuestSkipReason,
 } from "../guestReview";
 import { getMatchCase, subscribeMatchCase } from "../matchCase";
+import { ownerWindowOf } from "../portalTarget";
 import { getReviewLiveCard } from "../reviewLiveCard";
 import type { PanelServices } from "../types";
 import {
@@ -243,6 +244,8 @@ export const QuickFindWindow = forwardRef<
   );
   const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null);
   const [selectionNotice, setSelectionNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [searchRefreshToken, setSearchRefreshToken] = useState(0);
   const [rowMenu, setRowMenu] = useState<RowMenuState | null>(null);
   const [cardPreview, setCardPreview] =
     useState<CardPreviewWindowState | null>(null);
@@ -258,6 +261,7 @@ export const QuickFindWindow = forwardRef<
     matchCase,
     minSimilarity: searchPrefs.minSimilarity / 100,
     limit: QUICK_FIND_SELECTION_CAP,
+    refreshToken: searchRefreshToken,
   });
 
   useEffect(() => subscribeMatchCase(setMatchCaseState), []);
@@ -478,6 +482,61 @@ export const QuickFindWindow = forwardRef<
     cardPreviewTokenRef.current += 1;
     setCardPreview(null);
   }, []);
+
+  const deleteCard = useCallback(
+    async (cardId: string, noteId: string, result: QuickResult) => {
+      const confirmed = ownerWindowOf(container).confirm(
+        "Delete this card? If it is the note's last card, the note is also deleted.",
+      );
+      if (!confirmed) {
+        return;
+      }
+      setActionError(null);
+      try {
+        await client.deleteCard(cardId);
+      } catch (caught) {
+        setActionError(
+          caught instanceof Error
+            ? caught.message
+            : "Could not delete the card.",
+        );
+        return;
+      }
+      let noteStillExists = true;
+      try {
+        await client.getNote(noteId);
+      } catch {
+        noteStillExists = false;
+        events.emit("note.deleted", { noteId });
+      }
+      setSelectedCardIds((current) =>
+        current.filter((id) => id !== cardId),
+      );
+      if (preview.status === "card" && preview.cardId === cardId) {
+        if (result.kind === "note" && noteStillExists) {
+          void openResult(result);
+        } else {
+          resultIdRef.current += 1;
+          setPreview({ status: "idle" });
+        }
+      }
+      if (cardPreview !== null && cardPreview.cardId === cardId) {
+        closeCardPreview();
+      }
+      setSelectionNotice("Card deleted.");
+      events.emit("cards.changed", {});
+      setSearchRefreshToken((current) => current + 1);
+    },
+    [
+      cardPreview,
+      client,
+      closeCardPreview,
+      container,
+      events,
+      openResult,
+      preview,
+    ],
+  );
 
   const handleResultDoubleClick = useCallback(
     (event: ReactMouseEvent<HTMLDivElement>, result: QuickResult) => {
@@ -1014,9 +1073,18 @@ export const QuickFindWindow = forwardRef<
         onSelect: () => openPreflight(menuSelection, mode),
       });
     }
+    if (menuCardId !== null) {
+      items.push({
+        label: "Delete card",
+        testId: "quick-find-menu-delete-card",
+        danger: true,
+        onSelect: () => void deleteCard(menuCardId, result.noteId, result),
+      });
+    }
     return items;
   }, [
     activeIndex,
+    deleteCard,
     editCard,
     openCardPreview,
     openPreflight,
@@ -1211,6 +1279,11 @@ export const QuickFindWindow = forwardRef<
             {search.status === "error" ? (
               <p className={styles.error} role="alert">
                 {search.error}
+              </p>
+            ) : null}
+            {actionError ? (
+              <p className={styles.error} role="alert">
+                {actionError}
               </p>
             ) : null}
             {search.status === "idle" ? (

@@ -35,8 +35,8 @@ can be added to its section without reorganizing the page. Actions listed as
 | Review history for the card on screen | Alt+H (also in Browse, Quick Search, and the note editor) |
 | Quick Find (search, preview, and select cards to review) | Ctrl+F (Cmd+F on macOS) from any pane; a modal dialog or Browse keeps the chord |
 | Quick Add (Fast Add) | Ctrl+Alt+N (Cmd+Alt+N on macOS) from any pane, preview, or dialog |
-| Older graded card (read-only comparison) | Left arrow, or ‹ in the review card footer |
-| Newer graded card / return to current | Right arrow, or › in the review card footer |
+| Older graded card (read-only comparison) | Ctrl+Left (Cmd+Left on macOS), or ‹ in the review card footer |
+| Newer graded card / return to current | Ctrl+Right (Cmd+Right on macOS), or › in the review card footer |
 | Flip a past card | Space or Enter while a past card is showing |
 | Review navigation | Escape: past card → current; answer → question; question side or the graded pause → Overview, keeping Focus or Theater; on the presented Overview summary, leave the mode |
 
@@ -89,7 +89,7 @@ another, and a click outside closes it.
 | Note editor (including a card opened from Review or Browse) | Ctrl+S (Cmd+S on macOS) |
 | Note type fields, templates, or options | Ctrl+S |
 | Profile dialogs | Ctrl+S |
-| Fast Add | Ctrl+S, or Ctrl+Enter to save and stay open |
+| Fast Add | Ctrl+S (Cmd+S on macOS), saves and stays open |
 | Deck options and Settings sections | Their own **Save** buttons |
 | Close the focused editor or window | Ctrl+W (Cmd+W on macOS) |
 

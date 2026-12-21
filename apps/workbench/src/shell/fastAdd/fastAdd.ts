@@ -195,7 +195,7 @@ export function buildFastAddPayload(
   };
 }
 
-export type FastAddKeyAction = "save" | "save-close" | "close" | "ignore";
+export type FastAddKeyAction = "save" | "close" | "ignore";
 
 export interface FastAddKeyEvent {
   key: string;
@@ -210,8 +210,8 @@ export interface FastAddKeyEvent {
 }
 
 /**
- * Map a keydown to the dialog action. Ctrl/Cmd+Enter saves and stays open,
- * Shift adds close, Escape closes, and composing/repeated strokes are ignored.
+ * Map a keydown to the dialog action. Ctrl/Cmd+S saves and stays open,
+ * Escape closes, and composing/repeated strokes are ignored.
  */
 export function fastAddKeyAction(event: FastAddKeyEvent): FastAddKeyAction {
   if (event.repeat || event.isComposing || event.keyCode === 229 || event.altGraph) {
@@ -220,8 +220,13 @@ export function fastAddKeyAction(event: FastAddKeyEvent): FastAddKeyAction {
   if (event.key === "Escape") {
     return "close";
   }
-  if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-    return event.shiftKey ? "save-close" : "save";
+  if (
+    (event.ctrlKey || event.metaKey) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === "s"
+  ) {
+    return "save";
   }
   return "ignore";
 }

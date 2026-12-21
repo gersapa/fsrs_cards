@@ -196,8 +196,9 @@ date: "2026-12-07"
   the next card rather than re-opening a card that was already rated. A card action that
   removes the card, or a note action on its note, ends the pause and advances. The last
   card of a set pauses too; its **Next card** falls back to the completion screen.
-- **Review history peek (ADR 0230, ADR 0231, ADR 0252, ADR 0269):** the card footer's
-  `‹`/`›` buttons and ArrowLeft/ArrowRight step through cards graded in this app run. A
+- **Review history peek (ADR 0230, ADR 0231, ADR 0252, ADR 0269, ADR 0278):** the card
+  footer's `‹`/`›` buttons and Ctrl/Cmd+ArrowLeft and Ctrl/Cmd+ArrowRight step through
+  cards graded in this app run; plain arrows stay with the card. A
   past card replaces the surface read-only: it opens on its back and its top row carries
   the arrows, a **PAST CARD** chip, and its own **Front / Back** toggle (Space or Enter
   flips it while no button or field owns the key; the control's hover hint states this).
@@ -237,8 +238,8 @@ date: "2026-12-07"
   side and held clock it had, and the live card underneath is restored as usual.
   The mode register is trail-only: a session grade is `null`, the stream is `standard`,
   ad-hoc Standard/Forced is that mode, ad-hoc Cram is `cram`, and a guest batch records
-  its resolved mode. ArrowRight returns from the newest past card to the live card; the
-  oldest entry clamps. Escape leaves a past card
+  its resolved mode. Ctrl/Cmd+ArrowRight returns from the newest past card to the live
+  card; the oldest entry clamps. Escape leaves a past card
   before answer → question → Overview and before leaving Focus or Theater. Peek time is
   excluded from `duration_ms` (the live clock freezes and shifts back), and question and
   answer auto-advance timers are suspended until return. Arrows are ignored in typing and
@@ -256,7 +257,9 @@ date: "2026-12-07"
   slot in the profile's grading-button style. It omits queue counts, state/importance,
   the timer, and card-tool icons; ratings reset only the preview, and `×` or Escape closes
   it. Edit card, or double-clicking a card result, closes Quick Find and opens that
-  result's note in the notes editor. Closing that editor reopens Quick Find on the
+  result's note in the notes editor. Delete card confirms first, soft-deletes the card
+  (the note too when it was the last card), drops it from the selection, and re-runs the
+  search. Closing that editor reopens Quick Find on the
   restored pane with its query, selection, active row, and preview face; the shell holds
   the return trip and replays `review.overlayOpened`.
   A single card resolves Standard → Forced → Cram automatically; a batch requires the

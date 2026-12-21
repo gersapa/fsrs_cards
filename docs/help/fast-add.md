@@ -1,6 +1,6 @@
 ---
 title: "Fast Add"
-summary: "Fast Add is the quick-note window: type the fields, pick a deck, add tags, and save with Ctrl/Cmd+Enter, with capture shortcuts and image paste/drop."
+summary: "Fast Add is the quick-note window: type the fields, pick a deck, add tags, and save with Ctrl/Cmd+S, with capture shortcuts and image paste/drop."
 status: "Active"
 date: "2026-12-14"
 ---
@@ -113,7 +113,7 @@ and the two Settings toggles.
 Paste or drop PNG, JPEG, WebP, or SVG images into either field, up to 10 MB each. A
 diagram copied from a rendered explanation keeps its SVG. Each file uploads and inserts
 `![name](media:<uuid>)` at the cursor. A muted upload
-line appears while files are in flight; Save and Ctrl/Cmd+Enter wait until the
+line appears while files are in flight; Save and Ctrl/Cmd+S wait until the
 upload finishes. Unsupported or oversized files are reported inline.
 
 ## Keys and saving
@@ -122,10 +122,9 @@ upload finishes. Unsupported or oversized files are reported inline.
   click-only and skipped by Tab.
 - **Enter** inserts a newline in a field, saves on the Save button, and saves in
   the Tags input.
-- **Ctrl/Cmd+S** saves and stays open, like **Ctrl/Cmd+Enter**. **Ctrl/Cmd+W**
-  closes the window like its close button. **Ctrl/Cmd+Shift+Enter** saves and
-  closes. **Escape** closes and returns focus to where it was before the dialog
-  opened.
+- **Ctrl/Cmd+S** saves and stays open. Ctrl/Cmd+Enter does not save. **Ctrl/Cmd+W**
+  closes the window like its close button. **Escape** closes and returns focus
+  to where it was before the dialog opened.
 - Save requires a question (and a cloze deletion for a Cloze note). The answer
   may be empty; a Basic question-only note is valid.
 - On success the fields and tags clear, the deck and type stay, and the question

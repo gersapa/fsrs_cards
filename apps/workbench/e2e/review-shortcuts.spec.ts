@@ -545,7 +545,7 @@ test("editing a card keeps the earlier-card trail", async ({
     review.getByRole("button", { name: "Older graded card" }),
   ).toBeEnabled();
 
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Control+ArrowLeft");
   await expect(review.getByTestId("review-peek")).toBeVisible();
   await expect(
     review.getByTestId("review-peek-announcement"),

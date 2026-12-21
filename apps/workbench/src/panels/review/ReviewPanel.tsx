@@ -4115,8 +4115,8 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     return () => win.removeEventListener("keydown", onKeyDown);
   }, [busy, deckOptionsOpen, documentEpoch, paused, peeking, overlayOpen]);
 
-  // ArrowLeft/ArrowRight step through cards graded in this run. The resolver
-  // keeps typing/media/dialog targets and a configured arrow rating key.
+  // Ctrl/Cmd+ArrowLeft and Ctrl/Cmd+ArrowRight step through cards graded in this
+  // run. The resolver keeps typing/media/dialog targets and plain arrows.
   useEffect(() => {
     if (
       !active ||
@@ -4154,7 +4154,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
         peeking: peekIndexRef.current !== null,
         revealed: revealedRef.current,
         paused: pendingAdvanceRef.current !== null,
-        ratingKeys,
       });
       if (direction === null) {
         return;
@@ -4200,7 +4199,6 @@ export function ReviewPanel({ instance, active }: PanelProps) {
     documentEpoch,
     presentationMode,
     overlayOpen,
-    ratingKeys,
     rescheduleCard,
     skipDialogCardId,
   ]);

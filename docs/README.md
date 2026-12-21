@@ -68,7 +68,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 276 accepted records, numbered 0001–0276.
+- [ADR index](decisions/README.md) — 278 accepted records, numbered 0001–0278.
 
 ## Online help
 
@@ -79,7 +79,7 @@ authority.
 - [Templates and card types](help/card-types.md) — A note type presents a note's content through one or more templates. Each template creates one card type — the presentation shape you review, such as Forward,…
 - [Decks](help/decks.md) — The Decks sidebar is the study home: All decks, Browser, Search, Study Mode, New/Learn/Due counts, pinned decks, Today buckets, and the deck actions menu.
 - [Documents](help/documents.md) — Ad hoc Markdown documents live in standalone panel tabs, carry metadata and tags, save explicitly, and delete into the Recycle Bin.
-- [Fast Add](help/fast-add.md) — Fast Add is the quick-note window: type the fields, pick a deck, add tags, and save with Ctrl/Cmd+Enter, with capture shortcuts and image paste/drop.
+- [Fast Add](help/fast-add.md) — Fast Add is the quick-note window: type the fields, pick a deck, add tags, and save with Ctrl/Cmd+S, with capture shortcuts and image paste/drop.
 - [FSRS Stats](help/fsrs-stats.md) — FSRS Stats reports short-term Today and true-retention tables, the FSRS summary, and the Steps Stats recommendation for one preset or the whole collection.
 - [Graphics Statistics](help/graphics-statistics.md) — The Graphics Statistics window shows the same review history as Anki's graphs. Select Graphics statistics on the fixed activity bar, then choose Open Graphics…
 - [Session history](help/history.md) — Session history lists past and paused review sets, with Resume, Pause, End, Delete, and a Recycle Bin for deleted sets.

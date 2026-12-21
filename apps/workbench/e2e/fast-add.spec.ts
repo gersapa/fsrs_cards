@@ -136,7 +136,7 @@ test("Fast Add saves a question without an answer", async ({ page, request }) =>
   const token = `Question only ${Date.now()}`;
 
   await question.fill(token);
-  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Control+s");
   await expect(question).toHaveValue("");
 
   const response = await request.get(`/v1/browser/cards`, {
@@ -150,19 +150,21 @@ test("Fast Add saves a question without an answer", async ({ page, request }) =>
   expect(body.items[0]!.fields.back).toBe("");
 });
 
-test("Ctrl+Shift+Enter saves and closes", async ({ page, request }) => {
+test("Ctrl+Enter leaves the Fast Add draft unsaved", async ({ page, request }) => {
   const dialog = await openFastAdd(page);
   const question = dialog.getByRole("textbox", { name: "Front" });
-  const token = `Save and close ${Date.now()}`;
+  const token = `Enter does not save ${Date.now()}`;
   await question.fill(token);
 
+  await page.keyboard.press("Control+Enter");
   await page.keyboard.press("Control+Shift+Enter");
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(question).toHaveValue(token);
   const response = await request.get(`/v1/browser/cards`, {
     params: { query: token },
   });
   expect((await response.json()) as { total: number }).toMatchObject({
-    total: 1,
+    total: 0,
   });
 });
 
@@ -215,13 +217,13 @@ test("Fast Add grows with the text and rejects an empty question", async ({
   expect(threeLines).toBeGreaterThan(oneLine + 20);
 
   await question.fill("");
-  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Control+s");
   await expect(dialog.getByRole("alert")).toContainText("Front is required.");
   await expect(question).toBeFocused();
   await expect(dialog).toBeVisible();
 });
 
-test("Fast Add saves once when Ctrl+Enter is pressed twice", async ({
+test("Fast Add saves once when Ctrl+S is pressed twice", async ({
   page,
   request,
 }) => {
@@ -238,8 +240,8 @@ test("Fast Add saves once when Ctrl+Enter is pressed twice", async ({
   const question = dialog.getByRole("textbox", { name: "Front" });
   const token = `Double submit ${Date.now()}`;
   await question.fill(token);
-  await page.keyboard.press("Control+Enter");
-  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Control+s");
+  await page.keyboard.press("Control+s");
   await expect(question).toHaveValue("");
 
   const response = await request.get(`/v1/browser/cards`, {
@@ -291,7 +293,7 @@ test("Fast Add includes suggested tags while the Tags field is untouched", async
     dialog.getByRole("button", { name: /suggested tag fastsuggest/i }),
   ).toBeVisible();
 
-  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Control+s");
   await expect(question).toHaveValue("");
 
   const response = await request.get(`/v1/browser/cards`, {
@@ -343,7 +345,7 @@ test("typing tags turns suggestions into opt-in chips", async ({ page, request }
   await expect(dialog.getByText("Suggested tags (included)")).toBeVisible();
   await tags.fill("mytag");
 
-  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Control+s");
   await expect(question).toHaveValue("");
 
   const response = await request.get(`/v1/browser/cards`, {
@@ -433,7 +435,7 @@ test("Fast Add wraps a selection with the cloze icon", async ({
     `${token}: the {{c1::powerhouse}} of the cell`,
   );
 
-  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Control+s");
   await expect(text).toHaveValue("");
 
   const response = await request.get(`/v1/browser/cards`, {
@@ -483,7 +485,7 @@ test("Fast Add turns ==answer|hint== into a Cloze note and can undo", async ({
   await expect(dialog.getByRole("textbox", { name: "Text" })).toHaveValue(
     `${token} is {{c1::red::basic color}}`,
   );
-  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Control+s");
   await expect(dialog.getByRole("textbox", { name: "Text" })).toHaveValue("");
 
   const response = await request.get(`/v1/browser/cards`, {
@@ -513,7 +515,7 @@ test("Fast Add splits a pasted question::answer", async ({
   await expect(question).toHaveValue(token);
   await expect(answer).toHaveValue("Pasted answer");
 
-  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Control+s");
   await expect(question).toHaveValue("");
 
   const response = await request.get(`/v1/browser/cards`, {
@@ -541,7 +543,7 @@ test("Fast Add splits a pasted multiline note at a :: line", async ({
   await expect(question).toHaveValue(`${token}\nsecond line`);
   await expect(answer).toHaveValue("Four");
 
-  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Control+s");
   await expect(question).toHaveValue("");
 
   const response = await request.get(`/v1/browser/cards`, {
@@ -561,7 +563,7 @@ test("Fast Add rejects a cloze note without a deletion", async ({ page }) => {
   await dialog.getByLabel("Note type").selectOption({ label: "Cloze" });
   const text = dialog.getByRole("textbox", { name: "Text" });
   await text.fill("No deletion here");
-  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Control+s");
   await expect(dialog.getByRole("alert")).toContainText("deletion");
   await expect(dialog).toBeVisible();
   await expect(text).toBeFocused();
@@ -583,7 +585,7 @@ test("Fast Add uploads a pasted image and saves the reference", async ({
     /!\[paste\]\(media:[0-9a-f-]{36}\)/,
   );
 
-  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Control+s");
   await expect(question).toHaveValue("");
 
   const response = await request.get(`/v1/browser/cards`, {
@@ -614,7 +616,7 @@ test("Fast Add uploads a dropped image into the answer", async ({
   ]);
   await expect(answer).toHaveValue(/media:[0-9a-f-]{36}/);
 
-  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Control+s");
   await expect(question).toHaveValue("");
 
   const response = await request.get(`/v1/browser/cards`, {
@@ -691,14 +693,14 @@ test("Fast Add waits for an image upload before saving", async ({
   await expect(dialog.getByText(/Uploading 1 media file/)).toBeVisible();
   await expect(save).toBeDisabled();
 
-  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Control+s");
   await expect(question).toHaveValue(`${token} `);
 
   releaseUpload();
   await expect(question).toHaveValue(/media:[0-9a-f-]{36}/);
   await expect(save).toBeEnabled();
 
-  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Control+s");
   await expect(question).toHaveValue("");
 
   const response = await request.get(`/v1/browser/cards`, {

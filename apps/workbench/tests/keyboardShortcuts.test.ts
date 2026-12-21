@@ -47,6 +47,14 @@ describe("keyboard shortcuts model", () => {
     expect(
       review.entries.find((entry) => entry.action === "Review navigation")?.keys,
     ).toBe("Escape");
+    expect(
+      review.entries.find((entry) => entry.action === "Older graded card")?.keys,
+    ).toBe("Ctrl+← / Cmd+←");
+    expect(
+      review.entries.find(
+        (entry) => entry.action === "Newer graded card or return to current",
+      )?.keys,
+    ).toBe("Ctrl+→ / Cmd+→");
     expect(review.entries.find((entry) => entry.action === "Rate Again")?.keys).toBe(
       "a",
     );

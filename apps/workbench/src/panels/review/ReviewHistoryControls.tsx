@@ -42,8 +42,8 @@ export function ReviewHistoryFooter({
           className={styles.historyArrow}
           type="button"
           aria-label="Older graded card"
-          aria-keyshortcuts="ArrowLeft"
-          title="Older graded card (Left arrow)"
+          aria-keyshortcuts="Control+ArrowLeft Meta+ArrowLeft"
+          title="Older graded card (Ctrl+Left arrow)"
           disabled={!canOlder}
           onClick={onOlder}
         >
@@ -57,8 +57,8 @@ export function ReviewHistoryFooter({
               ? "Newer graded card, or return to the current card"
               : "Newer graded card"
           }
-          aria-keyshortcuts="ArrowRight"
-          title="Newer graded card / return to current (Right arrow)"
+          aria-keyshortcuts="Control+ArrowRight Meta+ArrowRight"
+          title="Newer graded card / return to current (Ctrl+Right arrow)"
           disabled={!canNewer}
           onClick={onNewer}
         >

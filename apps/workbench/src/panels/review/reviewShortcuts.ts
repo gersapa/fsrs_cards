@@ -68,13 +68,12 @@ export interface ReviewHistoryShortcutInput {
   revealed: boolean;
   /** A grade is waiting on the Next card pause. */
   paused: boolean;
-  ratingKeys: Record<number, string>;
 }
 
 /**
- * ArrowLeft walks older and ArrowRight walks newer; right from the newest past
- * card returns to the live card. An arrow configured as a rating key keeps its
- * rating meaning on the live answer side, mirroring the E/O/T precedence.
+ * Ctrl/Cmd+ArrowLeft walks older and Ctrl/Cmd+ArrowRight walks newer; right from
+ * the newest past card returns to the live card. Plain arrows stay with the
+ * card, fields, and rating keys.
  */
 export function resolveReviewHistoryShortcut(
   input: ReviewHistoryShortcutInput,
@@ -84,9 +83,8 @@ export function resolveReviewHistoryShortcut(
   }
   if (
     input.altKey ||
-    input.ctrlKey ||
-    input.metaKey ||
-    input.shiftKey
+    input.shiftKey ||
+    (!input.ctrlKey && !input.metaKey)
   ) {
     return null;
   }
@@ -104,15 +102,6 @@ export function resolveReviewHistoryShortcut(
   }
   if (direction === "newer" && !input.peeking) {
     return null;
-  }
-  if (!input.peeking && input.revealed && !input.paused) {
-    const key = input.key.toLowerCase();
-    const taken = [1, 2, 3, 4].some(
-      (rating) => (input.ratingKeys[rating] ?? "").toLowerCase() === key,
-    );
-    if (taken) {
-      return null;
-    }
   }
   return direction;
 }

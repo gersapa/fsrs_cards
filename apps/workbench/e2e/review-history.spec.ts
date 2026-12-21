@@ -140,7 +140,7 @@ test("a past card stays ungradeable, flips sides, and returns to the live card",
   await expect(review.getByTestId("review-peek")).toHaveCount(0);
 
   await settleReviewFrame(page);
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Control+ArrowLeft");
   const peek = review.getByTestId("review-peek");
   const peekCard = review.getByTestId("review-peek-card");
   await expect(peek).toBeVisible();
@@ -206,13 +206,13 @@ test("a past card stays ungradeable, flips sides, and returns to the live card",
   expect(((await burial.json()) as { buried: boolean }).buried).toBe(false);
   await expect(peek).toBeVisible();
 
-  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Control+ArrowRight");
   await expect(peek).toHaveCount(0);
   await expect(review.getByText(live!)).toBeVisible();
   await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
 
   // Escape is the innermost layer: it also returns to the live card.
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Control+ArrowLeft");
   await expect(peek).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(peek).toHaveCount(0);
@@ -247,7 +247,7 @@ test("E edits the note of the past card on screen, not the live card", async ({
   await expect(review.getByText(live!)).toBeVisible();
 
   await settleReviewFrame(page);
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Control+ArrowLeft");
   await expect(review.getByTestId("review-peek")).toBeVisible();
   await page.keyboard.press("e");
 
@@ -315,7 +315,7 @@ test("a past card offers card properties and actions without touching the live c
   await expect(review.getByText(live!)).toBeVisible();
 
   await settleReviewFrame(page);
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Control+ArrowLeft");
   await expect(review.getByTestId("review-peek")).toBeVisible();
 
   // The shortcuts act on the past card's tools; S has no past-card surface.
@@ -393,7 +393,7 @@ test("a past card offers card properties and actions without touching the live c
   await expect(review.getByText(live!)).toBeVisible();
 });
 
-test("ArrowLeft walks older graded cards and ArrowRight returns to live", async ({
+test("Ctrl+ArrowLeft walks older graded cards and Ctrl+ArrowRight returns to live", async ({
   page,
   request,
 }) => {
@@ -432,29 +432,31 @@ test("ArrowLeft walks older graded cards and ArrowRight returns to live", async 
   const announcement = review.getByTestId("review-peek-announcement");
   await settleReviewFrame(page);
   await page.keyboard.press("ArrowLeft");
+  await expect(peek).toHaveCount(0);
+  await page.keyboard.press("Control+ArrowLeft");
   await expect(announcement).toContainText("Past card 2 of 2");
   await page.keyboard.press("Space");
   await expect(
     review.getByTestId("review-peek-card").getByText(middle!),
   ).toBeVisible();
 
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Control+ArrowLeft");
   await expect(announcement).toContainText("Past card 1 of 2");
   await expect(
     review.getByTestId("review-peek-card").getByText(oldest!),
   ).toBeVisible();
 
   // The oldest entry clamps; the live card is still one step to the right.
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Control+ArrowLeft");
   await expect(announcement).toContainText("Past card 1 of 2");
 
-  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Control+ArrowRight");
   await expect(announcement).toContainText("Past card 2 of 2");
   await expect(
     review.getByTestId("review-peek-card").getByText(middle!),
   ).toBeVisible();
 
-  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Control+ArrowRight");
   await expect(peek).toHaveCount(0);
   await expect(review.getByText(newest!)).toBeVisible();
   await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
@@ -526,7 +528,7 @@ test("a Quick Find Cram guest joins the past-card trail and returns to the live 
   // The guest grade is one step left of the live card, like any other.
   await settleReviewFrame(page);
   const peek = review.getByTestId("review-peek");
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Control+ArrowLeft");
   await expect(
     review.getByTestId("review-peek-announcement"),
   ).toContainText("Past card 1 of 1");
@@ -535,7 +537,7 @@ test("a Quick Find Cram guest joins the past-card trail and returns to the live 
   ).toBeVisible();
   await expect(peek).toContainText("past card");
 
-  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Control+ArrowRight");
   await expect(peek).toHaveCount(0);
   await expect(review.getByText(live!)).toBeVisible();
 });
@@ -789,10 +791,10 @@ test("an open history window follows the graded and displayed card", async ({
   await page.evaluate(() =>
     (document.activeElement as HTMLElement | null)?.blur(),
   );
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Control+ArrowLeft");
   await expect(reviewPanel.getByTestId("review-peek")).toBeVisible();
   await expect(dialog).toContainText(shown!);
-  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Control+ArrowRight");
   await expect(reviewPanel.getByTestId("review-peek")).toHaveCount(0);
   await expect(dialog).toContainText(live!);
 });

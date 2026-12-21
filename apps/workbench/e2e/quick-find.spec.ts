@@ -269,6 +269,39 @@ test("the row menu opens the Preview window and Edit card opens the editor", asy
   ).toHaveAttribute("aria-pressed", "true");
 });
 
+test("the row menu deletes a card and refreshes Quick Find", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `Quick Find delete ${suffix}`);
+  const front = `QF delete card ${suffix}`;
+  const cardId = await makeCard(request, deckId, front);
+
+  const review = await openReview(page);
+  await expect(review.getByText(front)).toBeVisible();
+  const window = await openQuickFind(page);
+  await searchFor(window, front);
+
+  const row = window
+    .getByTestId("quick-find-result")
+    .filter({ hasText: front });
+  await row.click({ button: "right" });
+  const menu = page.getByTestId("quick-find-row-menu");
+  page.once("dialog", (dialog) => {
+    expect(dialog.message()).toContain("Delete this card?");
+    void dialog.accept();
+  });
+  await menu.getByRole("menuitem", { name: "Delete card" }).click();
+
+  await expect(window.getByTestId("quick-find-result")).toHaveCount(0);
+  await expect(window.getByText("Card deleted.")).toBeVisible();
+  expect(
+    (await request.get(`/v1/review/cards/${cardId}/content`)).status(),
+  ).toBe(404);
+});
+
 test("double-clicking a card result opens it in the editor", async ({
   page,
   request,

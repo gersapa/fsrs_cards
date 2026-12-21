@@ -66,7 +66,7 @@ async function addCardThroughQuickAdd(
   await expect(dialog).toBeVisible();
   await dialog.getByRole("textbox", { name: "Front" }).fill(front);
   await dialog.getByRole("textbox", { name: "Back" }).fill("Captured answer");
-  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Control+s");
   await expect(dialog.getByText(/Saved to/)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
@@ -289,7 +289,7 @@ test("Ctrl+Alt+N in a detached Review pane stays in that window", async ({
   await popupDialog.getByRole("textbox", { name: "Front" }).fill(
     `Popout capture ${suffix}`,
   );
-  await popup.keyboard.press("Control+Enter");
+  await popup.keyboard.press("Control+s");
   await expect(popupDialog.getByText(/Saved to/)).toBeVisible();
   await popup.keyboard.press("Escape");
   await expect(popupDialog).toHaveCount(0);

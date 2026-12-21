@@ -29,10 +29,7 @@ import {
   portalTargetOf,
 } from "../portalTarget";
 import { HelpButton } from "../HelpButton";
-import {
-  isCloseShortcutEvent,
-  isSaveShortcutEvent,
-} from "../saveShortcut";
+import { isCloseShortcutEvent } from "../saveShortcut";
 import {
   applyTextInsertion,
   captureTextInsertion,
@@ -1160,14 +1157,6 @@ export const FastAddDialog = forwardRef<FastAddHandle, FastAddDialogProps>(
       close();
       return;
     }
-    if (isSaveShortcutEvent(event)) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (!busy) {
-        void save(false);
-      }
-      return;
-    }
     const native = event.nativeEvent;
     const action = fastAddKeyAction({
       key: event.key,
@@ -1188,9 +1177,12 @@ export const FastAddDialog = forwardRef<FastAddHandle, FastAddDialogProps>(
       close();
       return;
     }
-    if (action === "save" || action === "save-close") {
+    if (action === "save") {
       event.preventDefault();
-      void save(action === "save-close");
+      event.stopPropagation();
+      if (!busy) {
+        void save(false);
+      }
       return;
     }
     if (
@@ -1709,7 +1701,7 @@ export const FastAddDialog = forwardRef<FastAddHandle, FastAddDialogProps>(
               </span>
               <span className={styles.spacer} />
               <span className={styles.hint}>
-                <kbd>Ctrl</kbd>+<kbd>Enter</kbd> save · <kbd>Esc</kbd> close
+                <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>Esc</kbd> close
               </span>
               <button
                 className={styles.save}
@@ -1721,7 +1713,7 @@ export const FastAddDialog = forwardRef<FastAddHandle, FastAddDialogProps>(
                   !deckId ||
                   deckOptions.length === 0
                 }
-                aria-keyshortcuts="Control+Enter Meta+Enter"
+                aria-keyshortcuts="Control+S Meta+S"
                 title={
                   uploadingMedia > 0
                     ? "Wait for the media upload to finish."

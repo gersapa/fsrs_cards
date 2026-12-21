@@ -78,12 +78,12 @@ export function buildKeyboardShortcuts(
         },
         {
           action: "Older graded card",
-          keys: "←",
+          keys: "Ctrl+← / Cmd+←",
           note: "read-only comparison on both sides of the card",
         },
         {
           action: "Newer graded card or return to current",
-          keys: "→",
+          keys: "Ctrl+→ / Cmd+→",
         },
         {
           action: "Flip past card side",

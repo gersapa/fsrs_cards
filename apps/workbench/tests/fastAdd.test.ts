@@ -267,25 +267,30 @@ describe("Fast Add key mapping", () => {
     altKey: false,
   };
 
-  it("maps Ctrl/Cmd+Enter, shift, and Escape", () => {
-    expect(fastAddKeyAction({ ...base, key: "Enter", ctrlKey: true })).toBe("save");
-    expect(fastAddKeyAction({ ...base, key: "Enter", metaKey: true })).toBe("save");
+  it("maps Ctrl/Cmd+S and Escape", () => {
+    expect(fastAddKeyAction({ ...base, key: "s", ctrlKey: true })).toBe("save");
+    expect(fastAddKeyAction({ ...base, key: "S", metaKey: true })).toBe("save");
     expect(
-      fastAddKeyAction({ ...base, key: "Enter", ctrlKey: true, shiftKey: true }),
-    ).toBe("save-close");
+      fastAddKeyAction({ ...base, key: "s", ctrlKey: true, shiftKey: true }),
+    ).toBe("ignore");
+    expect(
+      fastAddKeyAction({ ...base, key: "s", ctrlKey: true, altKey: true }),
+    ).toBe("ignore");
+    expect(fastAddKeyAction({ ...base, key: "Enter", ctrlKey: true })).toBe("ignore");
+    expect(fastAddKeyAction({ ...base, key: "Enter", metaKey: true })).toBe("ignore");
     expect(fastAddKeyAction({ ...base, key: "Escape" })).toBe("close");
     expect(fastAddKeyAction({ ...base, key: "Enter" })).toBe("ignore");
   });
 
   it("ignores composition, repeat, and AltGr", () => {
     expect(
-      fastAddKeyAction({ ...base, key: "Enter", ctrlKey: true, isComposing: true }),
+      fastAddKeyAction({ ...base, key: "s", ctrlKey: true, isComposing: true }),
     ).toBe("ignore");
     expect(
-      fastAddKeyAction({ ...base, key: "Enter", ctrlKey: true, repeat: true }),
+      fastAddKeyAction({ ...base, key: "s", ctrlKey: true, repeat: true }),
     ).toBe("ignore");
     expect(
-      fastAddKeyAction({ ...base, key: "Enter", ctrlKey: true, altGraph: true }),
+      fastAddKeyAction({ ...base, key: "s", ctrlKey: true, altGraph: true }),
     ).toBe("ignore");
   });
 });

@@ -68,9 +68,9 @@ first card; the Overview shows the set's counts, workload, and current session.
 - **Home** scrolls the card back to its top and **End** scrolls to its bottom;
   **PageUp** and **PageDown** scroll it one page, and **ArrowUp** and
   **ArrowDown** scroll it a few lines, including on a past card in the history
-  trail. Left/Right arrows stay on the history trail. A rating key set to an
-  arrow keeps its rating on the live card's answer side. A focused text field,
-  media player, menu, or dialog keeps the keys.
+  trail. **Ctrl/Cmd+Left** and **Ctrl/Cmd+Right** move along the history trail.
+  A rating key set to an arrow keeps its rating on the live card's answer side.
+  A focused text field, media player, menu, or dialog keeps the keys.
 - **Inline images:** on the revealed back, a library SVG fills the answer column up to the
   visible card height; raster images keep their normal size. A back-side image — including
   a remote picture that a card link displayed — shows a zoom-in cursor and a small
@@ -209,18 +209,18 @@ first. The Overview remembers the scope it replaced, so **Back** returns to it.
 ## Comparing earlier cards
 
 The `‹` and `›` arrow buttons (centered above the sheet on a wide card, otherwise at
-the bottom of the card, on both live and past cards), or the **Left** and **Right**
-arrow keys, step through cards you have already graded during this app run.
-**Left** opens the most recent answered card and moves older; **Right** moves newer
-and returns to the card you are currently reviewing. The oldest card stops there. The
-trail appears once at least one card has been graded.
+the bottom of the card, on both live and past cards), or the **Ctrl/Cmd+Left** and
+**Ctrl/Cmd+Right** keys, step through cards you have already graded during this app run.
+**Ctrl/Cmd+Left** opens the most recent answered card and moves older; **Ctrl/Cmd+Right**
+moves newer and returns to the card you are currently reviewing. The oldest card stops
+there. The trail appears once at least one card has been graded.
 
 A past card opens on its answer side. Its top row keeps the kicker on the left and a
 **PAST CARD** marker with its own **Front** / **Back** control on the right; the active
 side is filled with the accent color, and hovering the control reminds you that
 **Space** or **Enter** flips the card. Position, rating, and grading mode are not shown on the past card, and the
 review header's queue counts are hidden while you compare. You cannot rate it, so
-comparing never adds a review, changes scheduling, or affects the FSRS evaluation. **Escape** returns to the current card, and **Ctrl/Cmd+L** from any pane does the same — it focuses Review and jumps straight to the live card, like pressing **Right** until the trail ends. Double-click an inline library
+comparing never adds a review, changes scheduling, or affects the FSRS evaluation. **Escape** returns to the current card, and **Ctrl/Cmd+L** from any pane does the same — it focuses Review and jumps straight to the live card, like pressing **Ctrl/Cmd+Right** until the trail ends. Double-click an inline library
 image on a past card to inspect it in the floating viewer; it stays open when you flip
 the side. A long note-type name in the card header is shortened with `…`; hover it for
 the full name.
@@ -265,8 +265,9 @@ Preview window that matches Review's slim surface — the kicker, one white fram
 and a centered **Show answer** or four-rating bar in the profile's grading-button style.
 It omits Review's queue counts, card state/importance, timer, and card-tool icons; a
 rating only resets the preview. **Edit card** (or double-clicking a card result)
-opens its note in the editor. Closing that editor returns to Quick Find with the same
-search, selection, and preview face.
+opens its note in the editor. **Delete card** asks for confirmation, soft-deletes the
+card (a note's last card takes its note with it), and refreshes the results. Closing
+that editor returns to Quick Find with the same search, selection, and preview face.
 
 Before anything is handed over, a preflight loads the chosen mode's queue and shows how many
 selected cards can be reviewed and how many are skipped, with the reason (not due, over the

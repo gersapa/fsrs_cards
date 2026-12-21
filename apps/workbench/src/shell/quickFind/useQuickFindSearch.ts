@@ -19,6 +19,8 @@ export interface UseQuickFindSearchOptions {
   matchCase: boolean;
   minSimilarity: number;
   limit?: number;
+  /** Bump to re-run the same query after a mutation such as a deletion. */
+  refreshToken?: number;
 }
 
 export interface QuickFindSearchState {
@@ -36,6 +38,7 @@ export function useQuickFindSearch(
 ): QuickFindSearchState {
   const { client, keyword, meaning, matchCase, minSimilarity } = options;
   const limit = options.limit ?? DEFAULT_LIMIT;
+  const refreshToken = options.refreshToken ?? 0;
   const generationRef = useRef(0);
   const noteTypesRef = useRef<Map<string, NoteTypeOut>>(new Map());
   const [noteTypes, setNoteTypes] = useState<Map<string, NoteTypeOut>>(
@@ -124,7 +127,7 @@ export function useQuickFindSearch(
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [client, keyword, limit, matchCase, meaning, minSimilarity]);
+  }, [client, keyword, limit, matchCase, meaning, minSimilarity, refreshToken]);
 
   return { results, matched, status, error, noteTypes };
 }

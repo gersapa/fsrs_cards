@@ -698,7 +698,7 @@ not a dockview panel: `Workbench` mounts `FastAddDialog` permanently and toggles
   through `POST /v1/media` and inserts `![name](media:<uuid>)` at the captured
   selection; if the field changed during the upload the reference is appended instead,
   and several files are joined with blank lines. A muted “Uploading N image(s)… Save after
-  it finishes.” line shows while an upload runs; Save and `Ctrl/Cmd+Enter` do nothing until
+  it finishes.” line shows while an upload runs; Save and `Ctrl/Cmd+S` do nothing until
   it settles. Unsupported or oversized files and upload failures appear inline while the
   dialog is open (a failure completing after close goes to `status.hint`). Fast Add has no
   image picker or preview: the reference is saved verbatim and rendered by the editor,
@@ -712,9 +712,10 @@ not a dockview panel: `Workbench` mounts `FastAddDialog` permanently and toggles
   footer note-type chip is click-only and is skipped by Tab because it is changed
   infrequently. Enter inserts
   a newline in a textarea, saves on the Save button, and saves in the tags input.
-  `Ctrl/Cmd+Enter` saves anywhere; `Ctrl/Cmd+Shift+Enter` saves and closes. Escape closes
-  and restores the focus target captured when the dialog opened. Keyboard handling skips
-  IME composition (`isComposing`/keyCode 229) and repeats; a focus trap keeps Tab inside.
+  `Ctrl/Cmd+S` saves and stays open anywhere; `Ctrl/Cmd+Enter` does not save. Escape
+  closes and restores the focus target captured when the dialog opened. Keyboard
+  handling skips IME composition (`isComposing`/keyCode 229) and repeats; a focus trap
+  keeps Tab inside.
 - **Save.** The payload is `POST /v1/notes` with the resolved type, deck, positional
   fields, optional tags, and importance tier c. A synchronous guard prevents a second request
   from a repeated chord. On success the shell emits `note.saved` and `cards.changed`, the
