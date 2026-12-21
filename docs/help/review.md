@@ -136,11 +136,14 @@ header button, or **Review: Exit focus/theater** in the command palette to
 return. The modes leave no trace in the saved layout and are not restored after
 a reload. Opening the note editor, Browse, or another pane from Review and
 returning to it keeps the mode; the child pane itself opens normally. Escape
-backs out one step in a mode: the answer side returns to the question side, the
-question side leaves the mode, and the next Escape returns to the Overview.
-Click the dark area outside the Theater window, the window's close control, **T**,
-or the header button to leave it; Escape backs out one step first. A typed answer field,
-an open menu or dialog, or a rating key configured as O/T keeps its letter.
+follows the review steps inside the mode: the answer side returns to the
+question side, and the question side or a graded pause shows the Overview
+summary in the same Focus surface or Theater window. **Study Now**, **Open
+review**, and **Ctrl+L** (Cmd+L on macOS) return to the card without leaving the
+mode. Escape on the summary itself closes the mode and leaves the normal Overview. Click the dark area
+outside the Theater window, the window's close control, **T**, or the header
+button to leave it. A typed answer field, an open menu or dialog, or a rating
+key configured as O/T keeps its letter.
 
 ## Action bar
 

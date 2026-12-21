@@ -4,6 +4,7 @@ import type { BrowseNotesIntent } from "./browseNotesIntent";
 import type { BrowseSearchIntent } from "./browseSearchIntent";
 import type { GuestBatchMode } from "./guestReview";
 import type { QuickSearchIntent } from "./quickSearchIntent";
+import type { StudyPresentationMode } from "./studyPresentation";
 import type { TransferExportIntent } from "./transferExport";
 import type { PanelType } from "./types";
 
@@ -121,6 +122,8 @@ export interface WorkbenchEventMap {
     label: string | null;
     /** A Review return remembers the scope it replaced for one-step Back. */
     remember?: boolean;
+    /** A presented Review hands Focus/Theater to the summary it opens. */
+    presentation?: StudyPresentationMode;
   };
   // Focus or open Browse, optionally replacing its query and focusing search.
   "browse.searchRequested": BrowseSearchIntent;
@@ -177,13 +180,20 @@ export interface WorkbenchEventMap {
   // The Browser's current selection, deduplicated to note IDs.
   "browse.selectionChanged": { noteIds: string[] };
   "review.requested": Record<string, never>;
-  "review.scopeRequested": { deckId: string | null; label: string };
+  "review.scopeRequested": {
+    deckId: string | null;
+    label: string;
+    /** A presented summary resumes Review in the same Focus/Theater mode. */
+    presentation?: StudyPresentationMode;
+  };
   // Focus or open Review without changing the stream scope.
-  "review.focusRequested": Record<string, never>;
+  "review.focusRequested": { presentation?: StudyPresentationMode };
   // The session queue changed outside Review (for example Review ahead).
   "review.queueChanged": Record<string, never>;
   // Standard/Forced/Cram review of an explicit scope without a session.
-  "review.adHocRequested": AdHocReviewRequest;
+  "review.adHocRequested": AdHocReviewRequest & {
+    presentation?: StudyPresentationMode;
+  };
   // Opens the assistant with a prompt and an optional card/selection context.
   "assistant.openRequested": AssistantOpenRequest;
   // Opens the AI Inbox, optionally focused on one proposal batch.

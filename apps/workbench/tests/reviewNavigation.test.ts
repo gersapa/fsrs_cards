@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { escapeActionFor } from "../src/panels/review/reviewNavigation";
-import { presentationEscapeActionFor } from "../src/panels/review/reviewPresentation";
 
 const card = {
   overlayOpen: false,
@@ -66,22 +65,4 @@ describe("review navigation", () => {
     );
   });
 
-  it("exits a presentation mode before leaving for the Overview", () => {
-    expect(presentationEscapeActionFor(card)).toBe("exit-presentation");
-    expect(presentationEscapeActionFor({ ...card, paused: true })).toBe(
-      "exit-presentation",
-    );
-    expect(presentationEscapeActionFor({ ...card, revealed: true })).toBe(
-      "cancel",
-    );
-    expect(presentationEscapeActionFor({ ...card, peeking: true })).toBe(
-      "exit-peek",
-    );
-    expect(presentationEscapeActionFor({ ...card, guest: true })).toBe(
-      "exit-guest",
-    );
-    expect(presentationEscapeActionFor({ ...card, overlayOpen: true })).toBe(
-      "none",
-    );
-  });
 });

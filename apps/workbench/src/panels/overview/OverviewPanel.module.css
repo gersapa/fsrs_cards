@@ -8,6 +8,14 @@
   outline: none;
 }
 
+/* Focus and Theater present the Overview in its own fixed surface or floating
+   window; the full summary scrolls inside it. */
+.presented {
+  box-sizing: border-box;
+  height: 100%;
+  overflow-y: auto;
+}
+
 .eyebrow {
   margin: 0;
   font-size: 11px;

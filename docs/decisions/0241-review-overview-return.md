@@ -62,3 +62,5 @@ deleted without moving that information.
   starts when the card is shown.
 - Follow-ups: a `card_ids` Overview scope for browser selections, and any session data
   the Overview should show that is not already in `SessionStateOut`.
+- Superseded clause (ADR 0275): Focus/Theater no longer exits one step before the
+  Overview. The summary takes over the active mode, and Escape on the summary exits it.

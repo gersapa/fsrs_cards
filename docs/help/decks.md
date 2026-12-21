@@ -171,7 +171,10 @@ row and the Today buckets.
   hoc without creating a session.
 - With the Overview pane active, **Space** or **Enter** runs its **Study Now**
   action. Clicking a deck, tag, or **All decks** row moves focus into the Overview,
-  so the key works without clicking the pane first.
+  so the key works without clicking the pane first. When the Overview is shown
+  as Review's summary inside Focus or Theater, **Study Now** and **Open review**
+  resume Review in that same mode; Escape closes the mode and leaves the normal
+  Overview.
 - **Session history** lists paused and ended sets; open it from the Review
   sidebar to resume or inspect them.
 

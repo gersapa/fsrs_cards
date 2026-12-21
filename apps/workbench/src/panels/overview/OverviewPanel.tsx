@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from "react";
 
 import {
@@ -37,6 +38,12 @@ import {
   sessionTargetRows,
 } from "../../shell/sessionMetrics";
 import { NumberInput } from "../../shell/NumberInput";
+import {
+  getReviewTheaterPreferences,
+  subscribeReviewTheaterPreferences,
+} from "../../shell/reviewTheaterPreferences";
+import { StudyPresentationSurface } from "../../shell/StudyPresentationSurface";
+import { useStudyPresentation } from "../../shell/studyPresentation";
 import type { PanelProps } from "../../shell/types";
 import { buildHeatmapWeeks } from "./heatmap";
 import {
@@ -108,6 +115,23 @@ export function OverviewPanel({ instance, active }: PanelProps) {
   const [aheadTarget, setAheadTarget] = useState("");
   const [aheadBusy, setAheadBusy] = useState(false);
   const [aheadError, setAheadError] = useState<string | null>(null);
+  // The summary can inherit Review's Focus/Theater mode through the shell
+  // handoff; it renders normally whenever it does not own that mode.
+  const [presentationMode, setPresentationMode] = useStudyPresentation(
+    instance.id,
+    active,
+  );
+  const [theaterPreferences, setTheaterPreferences] = useState(
+    getReviewTheaterPreferences,
+  );
+  const previousPresentationModeRef = useRef(presentationMode);
+  useEffect(
+    () =>
+      subscribeReviewTheaterPreferences(() =>
+        setTheaterPreferences(getReviewTheaterPreferences()),
+      ),
+    [],
+  );
 
   useEffect(() => {
     return subscribeOverviewScope(() => {
@@ -268,17 +292,27 @@ export function OverviewPanel({ instance, active }: PanelProps) {
             },
           };
           setPendingAdHocReview(request);
-          events.emit("review.adHocRequested", request);
+          events.emit(
+            "review.adHocRequested",
+            presentationMode === "normal"
+              ? request
+              : { ...request, presentation: presentationMode },
+          );
           return;
         }
         // A deck/all-decks Study Now changes the normal stream scope; a running
         // set is paused, not abandoned, and stays resumable from Session History.
         await pauseRunningSet(client, events);
-        events.emit("review.scopeRequested", {
-          deckId: scope.deckId,
-          label:
-            scope.deckId && report ? displayDeckPath(report.title) : "All decks",
-        });
+        const label =
+          scope.deckId && report
+            ? displayDeckPath(report.title)
+            : "All decks";
+        events.emit(
+          "review.scopeRequested",
+          presentationMode === "normal"
+            ? { deckId: scope.deckId, label }
+            : { deckId: scope.deckId, label, presentation: presentationMode },
+        );
       } catch (caught) {
         const message =
           caught instanceof Error
@@ -293,7 +327,7 @@ export function OverviewPanel({ instance, active }: PanelProps) {
         setBusy(false);
       }
     },
-    [client, events, scope, report],
+    [client, events, presentationMode, scope, report],
   );
 
   // Space or Enter starts the same queue as Study Now while the pane is active
@@ -356,6 +390,87 @@ export function OverviewPanel({ instance, active }: PanelProps) {
     return () => win.removeEventListener("keydown", onKeyDown, true);
   }, [canStudyNow, studyNow]);
 
+  // Escape closes the presentation around the summary and leaves the same
+  // Overview in the normal middle pane. Dialogs, menus, and text fields keep
+  // their own Escape first.
+  useEffect(() => {
+    if (!active || presentationMode === "normal") {
+      return;
+    }
+    const root = panelRef.current;
+    if (!root) {
+      return;
+    }
+    const owner = root.ownerDocument;
+    const win = owner.defaultView ?? window;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Escape" ||
+        event.repeat ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.defaultPrevented
+      ) {
+        return;
+      }
+      const currentRoot = panelRef.current;
+      const targetNode = event.target instanceof Node ? event.target : null;
+      if (!currentRoot || !targetNode) {
+        return;
+      }
+      const interactionRoot =
+        presentationMode === "theater"
+          ? currentRoot.closest('[data-floating-window="true"]') ?? currentRoot
+          : currentRoot;
+      if (
+        !interactionRoot.contains(targetNode) &&
+        targetNode !== owner.body &&
+        targetNode !== owner.documentElement
+      ) {
+        return;
+      }
+      if (owner.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      const target = targetNode instanceof HTMLElement ? targetNode : null;
+      if (
+        target?.closest(
+          "[contenteditable='true'], [role='dialog'], [role='menu']",
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+      setPresentationMode("normal");
+    };
+    win.addEventListener("keydown", onKeyDown);
+    return () => win.removeEventListener("keydown", onKeyDown);
+  }, [active, presentationMode, setPresentationMode]);
+
+  // Leaving Focus/Theater can orphan focus on the floating window's close
+  // button; put it back on the Overview so its keys keep working.
+  useEffect(() => {
+    const previous = previousPresentationModeRef.current;
+    previousPresentationModeRef.current = presentationMode;
+    if (
+      previous === "normal" ||
+      presentationMode !== "normal" ||
+      !active
+    ) {
+      return;
+    }
+    const root = panelRef.current;
+    if (!root) {
+      return;
+    }
+    const owner = root.ownerDocument;
+    const focused = owner.activeElement;
+    if (!(focused instanceof Node) || !root.contains(focused)) {
+      root.focus({ preventScroll: true });
+    }
+  }, [active, presentationMode]);
+
   // Clicking a sidebar row leaves focus on that row even though the shell made
   // this pane active, so Space would keep activating the row. Put focus on the
   // overview once it is ready, unless it is already inside the pane (a focused
@@ -397,12 +512,35 @@ export function OverviewPanel({ instance, active }: PanelProps) {
     );
   }, [report]);
 
+  const renderSurface = (body: ReactNode, style?: CSSProperties) => (
+    <StudyPresentationSurface
+      mode={presentationMode}
+      preferences={theaterPreferences}
+      rootRef={panelRef}
+      className={`${styles.panel} ${
+        presentationMode === "normal" ? "" : styles.presented
+      }`}
+      testId="overview-panel"
+      ariaLabel={instance.title}
+      tabIndex={-1}
+      sectionProps={{ style }}
+      theaterTitle="Review summary"
+      theaterAriaLabel="Review summary theater window"
+      theaterCloseLabel="Close review summary"
+      theaterResizeLabel="Resize review summary"
+      theaterTestId="overview-theater-window"
+      onExit={() => setPresentationMode("normal")}
+    >
+      {body}
+    </StudyPresentationSurface>
+  );
+
   if (status === "loading") {
-    return <p className={styles.hint}>Loading overview…</p>;
+    return renderSurface(<p className={styles.hint}>Loading overview…</p>);
   }
   if (status === "error" || report === null) {
-    return (
-      <section className={styles.panel} data-testid="overview-panel">
+    return renderSurface(
+      <>
         <p className={styles.error}>{error ?? "Overview unavailable."}</p>
         {previousScope ? (
           <button
@@ -422,7 +560,7 @@ export function OverviewPanel({ instance, active }: PanelProps) {
             ← All Decks
           </button>
         ) : null}
-      </section>
+      </>,
     );
   }
 
@@ -500,14 +638,8 @@ export function OverviewPanel({ instance, active }: PanelProps) {
     "--overview-width": `${calendarWidth + 38}px`,
   } as CSSProperties;
 
-  return (
-    <section
-      ref={panelRef}
-      className={styles.panel}
-      style={panelStyle}
-      data-testid="overview-panel"
-      tabIndex={-1}
-    >
+  return renderSurface(
+    <>
       <div className={styles.panelHeader}>
         <div className={styles.headerLeft}>
           <p className={styles.eyebrow}>{instance.title}</p>
@@ -596,7 +728,14 @@ export function OverviewPanel({ instance, active }: PanelProps) {
             <button
               type="button"
               className={styles.studyButton}
-              onClick={() => events.emit("review.focusRequested", {})}
+              onClick={() =>
+                events.emit(
+                  "review.focusRequested",
+                  presentationMode === "normal"
+                    ? {}
+                    : { presentation: presentationMode },
+                )
+              }
             >
               Open review
             </button>
@@ -858,6 +997,7 @@ export function OverviewPanel({ instance, active }: PanelProps) {
           </div>
         </dl>
       </section>
-    </section>
+    </>,
+    panelStyle,
   );
 }

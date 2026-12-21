@@ -14,11 +14,14 @@ declare module "../../shell/panelTypes" {
   }
 }
 
+const loadOverviewPanel = () =>
+  import("./OverviewPanel").then((module) => ({ default: module.OverviewPanel }));
+const OverviewPanelComponent = lazyPanel(loadOverviewPanel);
+
 export const definition = {
   type: "overview",
   title: "Overview",
   defaultConfig: { kind: "overview" },
-  component: lazyPanel(() =>
-    import("./OverviewPanel").then((module) => ({ default: module.OverviewPanel })),
-  ),
+  component: OverviewPanelComponent,
+  preload: OverviewPanelComponent.preload,
 } satisfies PanelDefinition<"overview">;

@@ -38,7 +38,7 @@ can be added to its section without reorganizing the page. Actions listed as
 | Older graded card (read-only comparison) | Left arrow, or ‹ in the review card footer |
 | Newer graded card / return to current | Right arrow, or › in the review card footer |
 | Flip a past card | Space or Enter while a past card is showing |
-| Review navigation | Escape: past card → current; answer → question; question side or the graded pause → Overview; leaves Focus or Theater first |
+| Review navigation | Escape: past card → current; answer → question; question side or the graded pause → Overview, keeping Focus or Theater; on the presented Overview summary, leave the mode |
 
 Rating keys are single characters and are kept with your profile. Change them
 under **Study → Review shortcuts**; the shortcuts pane shows the configured keys.
@@ -118,8 +118,10 @@ an open menu or dialog consumes the key first.
 and returns from a past card in the comparison trail to the live card — then resumes a
 running set without pausing it. Otherwise it starts the last Overview
 scope: a tag or other query opens a Standard ad-hoc review, and a deck or All decks opens
-the ordinary stream. A paused set is not resumed; use **Session History** for that. An
-empty scope opens Review's **Nothing is due** state rather than a forced review.
+the ordinary stream. When the Overview is shown as Review's summary inside Focus or
+Theater, the shortcut resumes Review in that same mode. A paused set is not resumed; use
+**Session History** for that. An empty scope opens Review's **Nothing is due** state
+rather than a forced review.
 
 Plain Ctrl/Cmd+L belongs to the browser's address bar, so the chord works in the desktop
 window. In a browser, run **Start or resume review** from the command palette instead.

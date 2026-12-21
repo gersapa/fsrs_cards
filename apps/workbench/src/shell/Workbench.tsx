@@ -79,6 +79,11 @@ import {
 } from "./quickSearchIntent";
 import { resetReviewScope, setReviewScope } from "./reviewScope";
 import {
+  handOffStudyPresentation,
+  readStudyPresentationMode,
+  type StudyPresentationMode,
+} from "./studyPresentation";
+import {
   resolveCloseShortcut,
   resolveSaveShortcut,
 } from "./saveShortcut";
@@ -821,6 +826,20 @@ export function Workbench({
     return () => window.clearTimeout(timer);
   }, [reviewPresent]);
 
+  // The Overview summary takes over Review's Focus/Theater surface on Escape;
+  // warm its chunk while Review is up so the handoff renders synchronously.
+  const overviewPrewarmedRef = useRef(false);
+  useEffect(() => {
+    if (!reviewPresent || overviewPrewarmedRef.current) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      overviewPrewarmedRef.current = true;
+      void PANEL_REGISTRY["overview"].preload?.();
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [reviewPresent]);
+
   /** The deck a Fast Add started from: the active pane, else the sidebar. */
   const resolveContextDeck = useCallback((): string | null => {
     const panel = panelsRef.current.find(
@@ -1097,6 +1116,7 @@ export function Workbench({
       );
       showPanelInstance(instance);
       recordPane(instance);
+      return instance.id;
     },
     [recordPane, showPanelInstance],
   );
@@ -1690,46 +1710,83 @@ export function Workbench({
     [scheduleSave, setSecondarySidebarWidth],
   );
 
-  const requestReview = useCallback(() => {
-    const existing = panelsRef.current.find((panel) => panel.type === "review");
-    if (existing) {
-      focusPanel(existing.id);
-    } else {
-      addPanel("review");
-    }
-  }, [addPanel, focusPanel]);
+  const requestReview = useCallback(
+    (presentation?: StudyPresentationMode) => {
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "review",
+      );
+      if (existing) {
+        if (presentation !== undefined) {
+          handOffStudyPresentation(existing.id, presentation);
+        }
+        focusPanel(existing.id);
+        return;
+      }
+      const id = addPanel("review");
+      if (presentation !== undefined) {
+        handOffStudyPresentation(id, presentation);
+      }
+    },
+    [addPanel, focusPanel],
+  );
 
   const requestReviewScope = useCallback(
-    ({ deckId, label }: { deckId: string | null; label: string }) => {
+    ({
+      deckId,
+      label,
+      presentation,
+    }: {
+      deckId: string | null;
+      label: string;
+      presentation?: StudyPresentationMode;
+    }) => {
       setReviewScope({ deckId, label });
-      requestReview();
+      requestReview(presentation);
     },
     [requestReview],
   );
 
+  // The active study panel's Focus/Theater mode, when it owns one. Ctrl+L
+  // resumes from either Review or its Overview summary, so it must carry the
+  // mode to the Review it opens or focuses.
+  const activeStudyPresentation = useCallback(():
+    | StudyPresentationMode
+    | undefined => {
+    const panelId = activePanelRef.current;
+    if (panelId === null) {
+      return undefined;
+    }
+    const mode = readStudyPresentationMode(panelId);
+    return mode === "normal" ? undefined : mode;
+  }, []);
+
   // Focus the mounted Review pane and, when it is comparing a past card,
   // return to the live card that the trail's right end leads back to.
-  const focusLiveReview = useCallback(() => {
-    const existing = panelsRef.current.find(
-      (panel) => panel.type === "review",
-    );
-    requestReview();
-    if (existing) {
-      services.events.emit("review.returnToLiveRequested", {
-        panelId: existing.id,
-      });
-    }
-  }, [requestReview, services.events]);
+  const focusLiveReview = useCallback(
+    (presentation?: StudyPresentationMode) => {
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "review",
+      );
+      requestReview(presentation);
+      if (existing) {
+        services.events.emit("review.returnToLiveRequested", {
+          panelId: existing.id,
+        });
+      }
+    },
+    [requestReview, services.events],
+  );
 
   // Ctrl/Cmd+L: resume the repetition already on screen, then a running set,
   // and only then start the last Overview scope. Paused sets stay in Session
-  // History; this path never pauses a set.
+  // History; this path never pauses a set. A presented summary hands its mode
+  // to the Review it resumes.
   const startOrResumeReview = useCallback(async () => {
     if (
       panelsRef.current.some((panel) => panel.type === "review") &&
       isReviewLive()
     ) {
-      focusLiveReview();
+      focusLiveReview(activeStudyPresentation());
       return;
     }
     let active: SessionStateOut | null = null;
@@ -1742,32 +1799,48 @@ export function Workbench({
       // load() prefers the active set; reload a mounted empty/finished pane.
       clearPendingAdHocReview();
       services.events.emit("review.queueChanged", {});
-      focusLiveReview();
+      focusLiveReview(activeStudyPresentation());
       return;
     }
     // A queue can appear while the active-session read is in flight.
     if (isReviewLive()) {
-      focusLiveReview();
+      focusLiveReview(activeStudyPresentation());
       return;
     }
     const overview = getOverviewScope();
     const deckLabel = await overviewDeckLabel(services.client, overview.deckId);
     // Resolving the label can await a deck read; a queue may have appeared.
     if (isReviewLive()) {
-      focusLiveReview();
+      focusLiveReview(activeStudyPresentation());
       return;
     }
     const target = reviewStartTarget(overview, deckLabel);
+    const presentation = activeStudyPresentation();
     if (target.kind === "adHoc") {
       startAdHocReview(target.request, (request) =>
-        services.events.emit("review.adHocRequested", request),
+        services.events.emit(
+          "review.adHocRequested",
+          presentation === undefined
+            ? request
+            : { ...request, presentation },
+        ),
       );
     } else {
       // The event both sets the module scope (for a panel that must mount) and
       // tells a mounted panel to clear the completion/ad-hoc state and reload.
-      services.events.emit("review.scopeRequested", target.scope);
+      services.events.emit(
+        "review.scopeRequested",
+        presentation === undefined
+          ? target.scope
+          : { ...target.scope, presentation },
+      );
     }
-  }, [focusLiveReview, services.client, services.events]);
+  }, [
+    activeStudyPresentation,
+    focusLiveReview,
+    services.client,
+    services.events,
+  ]);
 
   useEffect(() => {
     startReviewRef.current = () => {
@@ -1796,12 +1869,15 @@ export function Workbench({
   // Starting a session focuses Review: the central area shows one pane, so the
   // queue must replace the launcher rather than wait behind a tab.
   useEffect(() => {
-    return services.events.on("session.started", requestReview);
+    return services.events.on("session.started", () => requestReview());
   }, [requestReview, services.events]);
 
   // An ad-hoc review focuses Review without starting or resuming any session.
   useEffect(() => {
-    return services.events.on("review.adHocRequested", requestReview);
+    return services.events.on(
+      "review.adHocRequested",
+      ({ presentation }) => requestReview(presentation),
+    );
   }, [requestReview, services.events]);
 
   useEffect(() => {
@@ -2109,6 +2185,7 @@ export function Workbench({
       query: string;
       label: string | null;
       remember?: boolean;
+      presentation?: StudyPresentationMode;
     }) => {
       setOverviewScope(
         {
@@ -2122,9 +2199,15 @@ export function Workbench({
         (panel) => panel.type === "overview",
       );
       if (existing) {
+        if (payload.presentation !== undefined) {
+          handOffStudyPresentation(existing.id, payload.presentation);
+        }
         focusPanel(existing.id);
       } else {
-        addPanel("overview");
+        const id = addPanel("overview");
+        if (payload.presentation !== undefined) {
+          handOffStudyPresentation(id, payload.presentation);
+        }
       }
     },
     [addPanel, focusPanel],
@@ -2135,7 +2218,10 @@ export function Workbench({
   }, [requestOverviewScope, services.events]);
 
   useEffect(() => {
-    return services.events.on("review.focusRequested", requestReview);
+    return services.events.on(
+      "review.focusRequested",
+      ({ presentation }) => requestReview(presentation),
+    );
   }, [requestReview, services.events]);
 
   const requestBrowseSearch = useCallback(

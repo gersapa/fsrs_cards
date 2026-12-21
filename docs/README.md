@@ -68,7 +68,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 274 accepted records, numbered 0001–0274.
+- [ADR index](decisions/README.md) — 275 accepted records, numbered 0001–0275.
 
 ## Online help
 
@@ -104,6 +104,7 @@ authority.
 
 ## Slice records
 
+- [Overview summary keeps Review's Focus and Theater mode](tasks/slices/2026-12-20-summary-keeps-presentation.md) — Escape from Review in Focus or Theater shows the full Overview summary in the same surface; Study Now and Open review resume Review in that mode, and Escape on the summary exits the mode.
 - [Caret simple text edits, word deletion, and inline undo/redo](tasks/slices/2026-12-19-caret-text-edits-and-undo.md) — Typing printable characters and spaces, deleting adjacent words, and in-memory multi-step undo/redo for all inline edits in Review and Documents preview.
 - [Caret Backspace/Delete and Escape in rendered text](tasks/slices/2026-12-19-caret-delete-and-escape.md) — Backspace and Delete remove the adjacent rendered character and save in place while the caret is active; Escape deactivates the caret.
 - [Selection menu superscript, subscript, and study symbols](tasks/slices/2026-12-18-selection-symbols-and-sup-sub.md) — The right-click selection toolbar gains superscript/subscript toggles and a study-symbol grid in Review and Documents preview; clicking a symbol replaces the selected text and saves in place.

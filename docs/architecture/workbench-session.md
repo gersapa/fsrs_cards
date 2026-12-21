@@ -133,8 +133,10 @@ date: "2026-12-07"
   or allowance claim; the typed answer, choices, reminder, and clock reset) and returns
   to the Overview for the origin scope. After a rating, Escape applies the held queue the
   pause was keeping (exactly as **Next card** does) and returns to the Overview; the
-  grade is never cancelled or removed. Focus/Theater exit one step first. Menus, dialogs,
-  and the floating windows consume Escape first. The Overview is re-scoped to the deck or
+  grade is never cancelled or removed. In Focus or Theater the Overview summary takes over
+  the same surface and mode; **Study Now** and **Open review** resume Review without
+  leaving it, and Escape on the summary itself exits the mode to the normal Overview.
+  Menus, dialogs, and the floating windows consume Escape first. The Overview is re-scoped to the deck or
   query and remembers the scope it replaced for one-step **Back**; a scope it cannot
   express (card selection, saved group, several decks, revision target) only focuses the
   panel, and the current-session block carries the details. After the last card Review
@@ -390,18 +392,23 @@ date: "2026-12-07"
   maximum width (default 60%) profile-locally; the open window follows changes. Neither mode
   writes the Dockview layout, card, queue, or session, so exiting restores the same card,
   answer side, typed text, timer, and session. **O**/**T** toggle them while Review is
-  active, the command palette offers enter/exit commands, and Escape backs out one step
-  (answer → question → leave the mode → Overview) while overlays and the graded pause keep
-  Escape first. A primary-button press outside the Theater window also exits it, like
-  `FloatingWindow`'s outside-press dismissal for image viewers; presses inside a context
+  active, the command palette offers enter/exit commands, and Escape follows the review
+  hierarchy while overlays and the graded pause keep Escape first: answer → question, then
+  the Overview summary inside the same mode (ADR 0275). **Study Now**, **Open review**, and
+  **Ctrl/Cmd+L** resume Review still in Focus or Theater. Escape on the summary exits the mode and leaves
+  the normal Overview. A primary-button press outside the Theater window also exits it,
+  like `FloatingWindow`'s outside-press dismissal for image viewers; presses inside a context
   menu opened from that window (such as the selection menu) do not count as outside. Every presentation mode
   uses the same slim chrome: the card fills the surface edge to edge, the kicker and count
   chip share one header row, and the card state/importance and timer dock along the action
   bar's bottom edge for the live card, a peeked card, and with the stats sidebar open.
-  The mode is remembered per Review pane for the session: an inactive pane
-  renders normally, and the mode reapplies when the pane is active again, including after
-  the Notes editor or another child pane replaced it (ADR 0239). It traps Tab inside the
-  Review surface (including the Theater window's close control) only while the pane is
+  A session-only shell store owns the active mode and hands it between Review and the
+  Overview summary without passing through Normal. Review warms the Overview panel chunk,
+  and a panel loading under Focus or Theater keeps the same presented surface up, so the
+  swap never flashes the shell or drops the scrim. An inactive pane renders normally, and
+  the mode reapplies when the pane is active again, including after the Notes editor or
+  another child pane replaced it (ADR 0239). The shared surface traps Tab inside the
+  presented pane (including the Theater window's close control) only while the pane is
   active.
 - **Review action bar:** one fixed bottom slot holds the primary action in every state —
   **Next card** after a rating, **Show answer** on the front,

@@ -14,11 +14,14 @@ declare module "../../shell/panelTypes" {
   }
 }
 
+const loadReviewPanel = () =>
+  import("./ReviewPanel").then((module) => ({ default: module.ReviewPanel }));
+const ReviewPanelComponent = lazyPanel(loadReviewPanel);
+
 export const definition = {
   type: "review",
   title: "Review",
   defaultConfig: { kind: "review" },
-  component: lazyPanel(() =>
-    import("./ReviewPanel").then((module) => ({ default: module.ReviewPanel })),
-  ),
+  component: ReviewPanelComponent,
+  preload: ReviewPanelComponent.preload,
 } satisfies PanelDefinition<"review">;

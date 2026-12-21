@@ -78,6 +78,9 @@ layout.
   mode is remembered per Review pane for the session, an inactive pane renders normally,
   and returning to the pane — including after the Notes editor or another child pane
   replaced it — restores Focus or Theater.
+- Superseded clauses (ADR 0275): Escape no longer exits Focus or Theater before the
+  Overview summary. The summary takes over the same surface and mode, and Study Now or
+  Open review resumes Review in it; Escape on the summary itself exits the mode.
 
 ## Consequences
 

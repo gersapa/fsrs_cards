@@ -42,6 +42,75 @@ async function layoutSnapshot(page: Page): Promise<string | null> {
   );
 }
 
+interface EscapeFrame {
+  presented: boolean;
+  scrim: boolean;
+}
+
+/**
+ * Sample every animation frame while an action swaps panels, so a dropped
+ * presentation surface between Review and the Overview summary is visible as
+ * a frame with no presented panel (or no Theater scrim).
+ */
+async function recordEscapeFrames(
+  page: Page,
+  action: () => Promise<void>,
+): Promise<EscapeFrame[]> {
+  await page.evaluate(() => {
+    const state = window as unknown as {
+      __escapeFrames: EscapeFrame[];
+      __escapeRecording: boolean;
+    };
+    state.__escapeFrames = [];
+    state.__escapeRecording = true;
+    const sample = () => {
+      if (!state.__escapeRecording) {
+        return;
+      }
+      const presented = Array.from(
+        document.querySelectorAll("[data-presentation]"),
+      ).some((element) => {
+        const mode = element.getAttribute("data-presentation");
+        if (mode !== "focus" && mode !== "theater") {
+          return false;
+        }
+        const rect = element.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+      });
+      state.__escapeFrames.push({
+        presented,
+        scrim:
+          document.querySelectorAll('[data-testid="review-theater-scrim"]')
+            .length > 0,
+      });
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await action();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+  return page.evaluate(() => {
+    const state = window as unknown as {
+      __escapeFrames: EscapeFrame[];
+      __escapeRecording: boolean;
+    };
+    state.__escapeRecording = false;
+    return state.__escapeFrames;
+  });
+}
+
+async function delayOverviewModule(page: Page): Promise<void> {
+  await page.route(/OverviewPanel/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await route.continue();
+  });
+}
+
 test.afterEach(async ({ request }) => {
   await endAllSessions(request);
 });
@@ -127,8 +196,8 @@ test("the card follows the presentation modes", async ({
   expect(focusBox!.width).toBeCloseTo(viewport.width, 0);
   expect(focusBox!.height).toBeCloseTo(viewport.height, 0);
 
-  // Escape on the summary leaves Focus even without a card.
-  await page.keyboard.press("Escape");
+  // Toggling the mode again returns Review to its docked pane.
+  await page.keyboard.press("o");
   await expect(review).toHaveAttribute("data-review-presentation", "normal");
   const restored = await review.boundingBox();
   expect(restored).not.toBeNull();
@@ -292,11 +361,11 @@ test("Focus fills the window and Theater opens a floating review window", async 
   expect(await layoutSnapshot(page)).toBe(initialLayout);
 });
 
-test("Escape backs out one step before leaving a mode", async ({
+test("Escape pauses on the Overview inside Focus and resumes in Focus", async ({
   page,
   request,
 }) => {
-  const { review } = await openReview(page, request);
+  const { review, front } = await openReview(page, request);
   await review.focus();
   await page.keyboard.press("o");
   await expect(review).toHaveAttribute("data-review-presentation", "focus");
@@ -309,14 +378,219 @@ test("Escape backs out one step before leaving a mode", async ({
   await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
   await expect(review).toHaveAttribute("data-review-presentation", "focus");
 
-  // Question side -> leave Focus mode, still in Review.
+  // Question side -> the Overview summary takes over the same Focus surface.
   await page.keyboard.press("Escape");
-  await expect(review).toHaveAttribute("data-review-presentation", "normal");
-  await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
+  await expect(review).toHaveCount(0);
+  const overview = page.getByTestId("overview-panel");
+  await expect(overview).toBeVisible();
+  await expect(overview).toHaveAttribute("data-presentation", "focus");
+  const viewport = page.viewportSize()!;
+  const focusBox = await overview.boundingBox();
+  expect(focusBox).not.toBeNull();
+  expect(focusBox!.width).toBeCloseTo(viewport.width, 0);
+  expect(focusBox!.height).toBeCloseTo(viewport.height, 0);
 
-  // The ungraded front leaves for the Overview.
+  // Open review returns to the pending card without dropping Focus.
+  await overview.getByRole("button", { name: "Open review" }).click();
+  const resumed = page.getByTestId("review-panel");
+  await expect(resumed).toHaveAttribute("data-review-presentation", "focus");
+  await expect(resumed.getByText(front)).toBeVisible();
+
+  // Escape on the summary itself leaves the mode and keeps the Overview pane.
+  await resumed.focus();
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("overview-panel")).toBeVisible();
+  await expect(overview).toHaveAttribute("data-presentation", "focus");
+  await page.keyboard.press("Escape");
+  await expect(overview).toHaveAttribute("data-presentation", "normal");
+  await expect(overview).toBeVisible();
+});
+
+test("Escape pauses on the Overview inside Theater and Study Now resumes Theater", async ({
+  page,
+  request,
+}) => {
+  const { review, front } = await openReview(page, request);
+  await review.focus();
+  await page.keyboard.press("t");
+  await expect(review).toHaveAttribute("data-review-presentation", "theater");
+
+  // Escape opens the Overview summary inside the Theater window.
+  await page.keyboard.press("Escape");
+  await expect(review).toHaveCount(0);
+  const overview = page.getByTestId("overview-panel");
+  await expect(overview).toBeVisible();
+  await expect(overview).toHaveAttribute("data-presentation", "theater");
+  const summaryWindow = page.getByTestId("overview-theater-window");
+  await expect(summaryWindow).toBeVisible();
+  await expect(summaryWindow.getByTestId("overview-panel")).toBeVisible();
+  await expect(page.getByTestId("review-theater-window")).toHaveCount(0);
+  await expect(page.getByTestId("review-theater-scrim")).toBeVisible();
+
+  // Space starts Study Now and hands Theater back to Review.
+  await expect(
+    overview.getByRole("button", { name: "Study Now", exact: true }).first(),
+  ).toBeVisible();
+  await overview.focus();
+  await page.keyboard.press(" ");
+  const resumed = page.getByTestId("review-panel");
+  await expect(resumed).toHaveAttribute("data-review-presentation", "theater");
+  await expect(page.getByTestId("review-theater-window")).toBeVisible();
+  await expect(resumed.getByText(front)).toBeVisible();
+
+  // Escape on the summary closes Theater and leaves the normal Overview pane.
+  await resumed.focus();
+  await page.keyboard.press("Escape");
+  await expect(overview).toHaveAttribute("data-presentation", "theater");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("overview-theater-window")).toHaveCount(0);
+  await expect(page.getByTestId("review-theater-scrim")).toHaveCount(0);
+  await expect(overview).toHaveAttribute("data-presentation", "normal");
+  await expect(overview).toBeVisible();
+});
+
+test("Ctrl+L resumes from a Theater summary in Theater", async ({
+  page,
+  request,
+}) => {
+  const { review, front } = await openReview(page, request);
+  await review.focus();
+  await page.keyboard.press("t");
+  await page.keyboard.press("Escape");
+  const overview = page.getByTestId("overview-panel");
+  await expect(overview).toHaveAttribute("data-presentation", "theater");
+  await expect(
+    overview.getByRole("button", { name: "Open review" }),
+  ).toBeVisible();
+
+  await page.keyboard.press("Control+l");
+  const resumed = page.getByTestId("review-panel");
+  await expect(resumed).toHaveAttribute("data-review-presentation", "theater");
+  await expect(page.getByTestId("review-theater-window")).toBeVisible();
+  await expect(resumed.getByText(front)).toBeVisible();
+});
+
+test("Ctrl+L resumes from a Focus summary in Focus", async ({
+  page,
+  request,
+}) => {
+  const { review, front } = await openReview(page, request);
+  await review.focus();
+  await page.keyboard.press("o");
+  await page.keyboard.press("Escape");
+  const overview = page.getByTestId("overview-panel");
+  await expect(overview).toHaveAttribute("data-presentation", "focus");
+
+  await page.keyboard.press("Control+l");
+  const resumed = page.getByTestId("review-panel");
+  await expect(resumed).toHaveAttribute("data-review-presentation", "focus");
+  await expect(resumed.getByText(front)).toBeVisible();
+});
+
+test("Theater close and outside click exit the presented summary", async ({
+  page,
+  request,
+}) => {
+  const { review } = await openReview(page, request);
+  await review.focus();
+  await page.keyboard.press("t");
+  await page.keyboard.press("Escape");
+  const overview = page.getByTestId("overview-panel");
+  const summaryWindow = page.getByTestId("overview-theater-window");
+  await expect(summaryWindow).toBeVisible();
+
+  await summaryWindow
+    .getByRole("button", { name: "Close review summary" })
+    .click();
+  await expect(summaryWindow).toHaveCount(0);
+  await expect(overview).toHaveAttribute("data-presentation", "normal");
+
+  await overview.getByRole("button", { name: "Open review" }).click();
+  const reopened = page.getByTestId("review-panel");
+  await expect(reopened).toHaveAttribute("data-review-presentation", "normal");
+  await reopened.focus();
+  await page.keyboard.press("t");
+  await page.keyboard.press("Escape");
+  await expect(summaryWindow).toBeVisible();
+  // A primary-button press on the scrim outside the window exits the mode.
+  await page.mouse.click(5, 5);
+  await expect(summaryWindow).toHaveCount(0);
+  await expect(overview).toHaveAttribute("data-presentation", "normal");
+  await expect(overview).toBeVisible();
+});
+
+test("Focus hands off to the Overview without an uncovered frame", async ({
+  page,
+  request,
+}) => {
+  await delayOverviewModule(page);
+  const { review } = await openReview(page, request);
+  await review.focus();
+  await page.keyboard.press("o");
+  await expect(review).toHaveAttribute("data-review-presentation", "focus");
+
+  const frames = await recordEscapeFrames(page, async () => {
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("overview-panel")).toHaveAttribute(
+      "data-presentation",
+      "focus",
+    );
+  });
+  expect(frames.length).toBeGreaterThan(0);
+  expect(frames.every((frame) => frame.presented)).toBe(true);
+});
+
+test("Theater hands off to the Overview without a scrim gap", async ({
+  page,
+  request,
+}) => {
+  await delayOverviewModule(page);
+  const { review } = await openReview(page, request);
+  await review.focus();
+  await page.keyboard.press("t");
+  await expect(review).toHaveAttribute("data-review-presentation", "theater");
+
+  const frames = await recordEscapeFrames(page, async () => {
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("overview-panel")).toHaveAttribute(
+      "data-presentation",
+      "theater",
+    );
+  });
+  expect(frames.length).toBeGreaterThan(0);
+  expect(frames.every((frame) => frame.presented && frame.scrim)).toBe(true);
+});
+
+test("Escape on a graded pause shows the Overview inside Theater", async ({
+  page,
+  request,
+}) => {
+  await openReview(page, request);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.getByTestId("settings-panel");
+  const toggle = settings.getByTestId("review-next-card-toggle");
+  await expect(toggle).toBeVisible();
+  await toggle.check();
+  await expect(toggle).toBeChecked();
+
+  await openActivityPanel(page, "Review", "Review");
+  const pausedReview = page.getByTestId("review-panel");
+  await expect(pausedReview.getByRole("button", { name: "Show answer" })).toBeVisible();
+  await pausedReview.focus();
+  await page.keyboard.press("t");
+  await expect(pausedReview).toHaveAttribute(
+    "data-review-presentation",
+    "theater",
+  );
+  await pausedReview.getByRole("button", { name: "Show answer" }).click();
+  await pausedReview.getByRole("button", { name: /Good/ }).click();
+  await expect(pausedReview.getByTestId("review-next")).toBeVisible();
+
+  // Escape applies the held queue and opens the summary in the same mode.
+  await page.keyboard.press("Escape");
+  await expect(pausedReview).toHaveCount(0);
+  const overview = page.getByTestId("overview-panel");
+  await expect(overview).toHaveAttribute("data-presentation", "theater");
+  await expect(page.getByTestId("overview-theater-window")).toBeVisible();
 });
 
 test("the command palette drives the modes and typing does not", async ({

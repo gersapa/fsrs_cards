@@ -34,8 +34,8 @@ guide.
   answer** action follows the same style using the theme accent without changing
   its size.
 - **Review theater** — the scrim transparency (default 30%) and maximum width
-  (default 60% of the screen) of Review's floating Theater window. The choice is
-  stored in the active profile.
+  (default 60% of the screen) of Review's floating Theater window and the
+  Overview summary shown inside it. The choice is stored in the active profile.
 
 ## Study
 

@@ -19,26 +19,6 @@
   outline: none;
 }
 
-/* Presentation modes never change the saved dock layout. Focus lifts the
-   mounted pane over the shell; Theater renders the same pane inside a
-   borderless floating window. The z-index values stay below the command palette
-   and floating dialogs, and rely on Dockview's normal group chain not creating
-   a stacking context. */
-.focusSurface {
-  position: fixed;
-  inset: 0;
-  width: auto;
-  height: auto;
-  z-index: var(--z-review-surface, 95);
-}
-
-.theaterScrim {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-review-scrim, 90);
-  background: var(--scrim-strong, rgb(0 0 0 / 72%));
-}
-
 .header {
   display: flex;
   flex: 0 0 auto;

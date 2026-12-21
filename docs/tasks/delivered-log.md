@@ -2,18 +2,19 @@
 title: "Delivered Slice Log"
 summary: "Append-only delivery records for work delivered under the workstream policy."
 status: "Active"
-date: "2026-12-19"
+date: "2026-12-20"
 ---
 
 # Delivered Slice Log
 
-- **Status:** 132 delivery records; newest first.
-- **Date:** 2026-12-19
+- **Status:** 133 delivery records; newest first.
+- **Date:** 2026-12-20
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
 
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
+| 2026-12-20 | [Overview summary keeps Review's Focus and Theater mode](slices/2026-12-20-summary-keeps-presentation.md) | Delivered | 0275 | — |
 | 2026-12-19 | [Caret simple text edits, word deletion, and inline undo/redo](slices/2026-12-19-caret-text-edits-and-undo.md) | Delivered | 0272, 0273, 0274 | — |
 | 2026-12-19 | [Caret Backspace/Delete and Escape in rendered text](slices/2026-12-19-caret-delete-and-escape.md) | Delivered | 0272, 0273 | — |
 | 2026-12-18 | [Selection menu superscript, subscript, and study symbols](slices/2026-12-18-selection-symbols-and-sup-sub.md) | Delivered | 0271 | — |

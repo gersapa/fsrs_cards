@@ -1,24 +1,20 @@
 /**
  * Review presentation modes are session-only UI state.
  *
- * Focus fills the app window with the existing Review pane; Theater keeps the
- * pane exactly where it is and darkens everything around it. Neither mode
- * touches the Dockview layout, the card, the queue, or the session.
+ * Focus fills the app window with the Review pane; Theater keeps the pane
+ * inside a floating window. Neither mode touches the Dockview layout, the
+ * card, the queue, or the session. The shell store can hand the active mode to
+ * the Overview summary and back without passing through Normal.
  */
-import {
-  escapeActionFor,
-  type EscapeContext,
-  type ReviewEscapeAction,
-} from "./reviewNavigation";
+import type {
+  StudyPresentation,
+  StudyPresentationMode,
+} from "../../shell/studyPresentation";
 
-export type ReviewPresentation = "normal" | "focus" | "theater";
+export type ReviewPresentation = StudyPresentation;
 
 /** The two modes a shortcut or header button can request. */
-export type ReviewPresentationMode = Exclude<ReviewPresentation, "normal">;
-
-export type PresentationEscapeAction =
-  | ReviewEscapeAction
-  | "exit-presentation";
+export type ReviewPresentationMode = StudyPresentationMode;
 
 /** Pressing the active mode's key returns to normal; the other mode switches. */
 export function togglePresentation(
@@ -26,16 +22,4 @@ export function togglePresentation(
   mode: ReviewPresentationMode,
 ): ReviewPresentation {
   return current === mode ? "normal" : mode;
-}
-
-/**
- * Escape inside a presentation mode follows the same card hierarchy, but a
- * would-be Overview return becomes "leave the mode" so Focus/Theater back out
- * one step first. The next Escape leaves for the Overview.
- */
-export function presentationEscapeActionFor(
-  context: EscapeContext,
-): PresentationEscapeAction {
-  const action = escapeActionFor(context);
-  return action === "overview" ? "exit-presentation" : action;
 }

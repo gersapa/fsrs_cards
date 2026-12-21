@@ -1,0 +1,14 @@
+.panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 18px;
+  color: var(--text-muted);
+  background: var(--surface-0);
+}
+
+.label {
+  font-size: 13px;
+}
