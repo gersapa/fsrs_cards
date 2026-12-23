@@ -207,6 +207,49 @@ type ImportanceTier = "a" | "b" | "c";
 const PREVIEW_WIDTH_KEY = "fsrs-cards.notes.preview-width.v1";
 const PANE_MODE_KEY = "fsrs-cards.notes.pane-mode.v1";
 
+/**
+ * Whether a document-level chord belongs to this editor.
+ *
+ * Focus inside the editor root always qualifies. Clicking non-focusable
+ * chrome such as the Note preview drops focus to the document body (or to a
+ * host container that wraps the editor); a pointer press inside the editor
+ * still marks it as the surface the user last worked in. `active` keeps the
+ * docked Notes pane's chords working after focus falls to the page chrome.
+ */
+/** A DOM node from any same-origin window (a detached pane's document). */
+function eventTargetNode(target: EventTarget | null): Node | null {
+  if (target === null || typeof target !== "object") {
+    return null;
+  }
+  return typeof (target as Node).nodeType === "number" ? (target as Node) : null;
+}
+
+function editorOwnsChordFocus(
+  doc: Document,
+  root: HTMLElement,
+  target: Node | null,
+  activeElement: Element | null,
+  active: boolean,
+  pointerInside: boolean,
+): boolean {
+  if (
+    (target !== null && root.contains(target)) ||
+    (activeElement !== null && root.contains(activeElement))
+  ) {
+    return true;
+  }
+  const focusOnChrome =
+    activeElement === null ||
+    activeElement === doc.body ||
+    activeElement === doc.documentElement;
+  const focusOnHost =
+    activeElement !== null && !focusOnChrome && activeElement.contains(root);
+  if (!focusOnChrome && !focusOnHost) {
+    return false;
+  }
+  return active || pointerInside;
+}
+
 type PaneMode = "split" | "editor";
 type PreviewFace = "front" | "back";
 
@@ -530,6 +573,8 @@ export function NoteEditor({
   const deckOptionsPanelId = ownerPanelId ?? instance?.id ?? null;
   const tagsInputRef = useRef<HTMLInputElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  /** The last pointer press landed inside this editor's root (not a portaled overlay). */
+  const pointerInsideRef = useRef(false);
   const saveRef = useRef<() => void>(() => {});
   const closeRef = useRef<() => void>(() => {});
   // A save is in flight from the chord until its result is committed. Ctrl/Cmd+W
@@ -2588,16 +2633,18 @@ export function NoteEditor({
       if (!save && !close) {
         return;
       }
-      const target = event.target instanceof Element ? event.target : null;
+      const target = eventTargetNode(event.target);
       const activeElement = doc.activeElement;
-      const focusInsideEditor =
-        root.contains(target) ||
-        (activeElement !== null && root.contains(activeElement));
-      const focusOnChrome =
-        activeElement === null ||
-        activeElement === doc.body ||
-        activeElement === doc.documentElement;
-      if (!focusInsideEditor && !(active && focusOnChrome)) {
+      if (
+        !editorOwnsChordFocus(
+          doc,
+          root,
+          target,
+          activeElement,
+          active,
+          pointerInsideRef.current,
+        )
+      ) {
         return;
       }
       if (doc.querySelector('[role="dialog"][aria-modal="true"]')) {
@@ -2614,6 +2661,27 @@ export function NoteEditor({
     doc.addEventListener("keydown", onKeyDown, true);
     return () => doc.removeEventListener("keydown", onKeyDown, true);
   }, [active, ready]);
+
+  // Track pointer presses so chords still belong to this editor after a click
+  // on non-focusable chrome (the Note preview, labels, toolbar chrome) drops
+  // focus to the page body or its host container.
+  useEffect(() => {
+    const root = bodyRef.current;
+    if (!root || !ready) {
+      return;
+    }
+    const doc = root.ownerDocument;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = eventTargetNode(event.target);
+      pointerInsideRef.current =
+        target !== null && root.contains(target);
+    };
+    doc.addEventListener("pointerdown", onPointerDown, true);
+    return () => {
+      doc.removeEventListener("pointerdown", onPointerDown, true);
+      pointerInsideRef.current = false;
+    };
+  }, [ready]);
 
   // F, P, and M open the footer card tools. Alt+letter is the fallback while
   // typing or when the image-occlusion canvas owns the plain key; each shortcut
@@ -2685,14 +2753,16 @@ export function NoteEditor({
       // open belongs to this editor (its own letter closes it, another switches
       // menus). Everything else must come from this editor.
       if (!openTool) {
-        const focusInsideEditor =
-          (target !== null && root.contains(target)) ||
-          (activeElement !== null && root.contains(activeElement));
-        const focusOnChrome =
-          activeElement === null ||
-          activeElement === doc.body ||
-          activeElement === doc.documentElement;
-        if (!focusInsideEditor && !(active && focusOnChrome)) {
+        if (
+          !editorOwnsChordFocus(
+            doc,
+            root,
+            target,
+            activeElement,
+            active,
+            pointerInsideRef.current,
+          )
+        ) {
           return;
         }
       }

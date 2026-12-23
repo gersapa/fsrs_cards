@@ -1,6 +1,8 @@
 import { expect, test } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
+import { expectFieldValue } from "./support/fields";
+import { createCard, createDeck } from "./support/sessions";
 import { setBrowserEditorOpen } from "./support/settings";
 
 
@@ -51,6 +53,42 @@ test("the Browser editor follows the user's account setting", async ({
     await expect(
       page.getByTestId("browse-panel").getByTestId("browser-edit-card"),
     ).toHaveCount(0);
+  } finally {
+    await setBrowserEditorOpen(request, false);
+  }
+});
+
+test("the embedded Browser editor keeps Ctrl+S and Ctrl+W after clicking its preview", async ({
+  page,
+  request,
+}) => {
+  await setBrowserEditorOpen(request, true);
+  try {
+    const stamp = Date.now();
+    const deckId = await createDeck(request, `Preview focus deck ${stamp}`);
+    const front = `Preview focus card ${stamp}`;
+    await createCard(request, deckId, front);
+
+    await page.goto("/");
+    await openActivityPanel(page, "Browse", "Browse");
+    const browse = page.getByTestId("browse-panel");
+    const editor = browse.getByTestId("browser-edit-card");
+    await expect(editor).toBeVisible();
+    await browse.locator("tbody tr", { hasText: front }).click();
+    const back = editor.getByRole("textbox", { name: /back/i });
+    await expectFieldValue(back, "History answer");
+    await back.fill(`Edited preview answer ${stamp}`);
+
+    // Non-focusable preview text drops focus out of the editor fields.
+    const preview = editor.getByRole("complementary", { name: "Note preview" });
+    await preview.getByText(front).click();
+    await page.keyboard.press("Control+s");
+    await page.keyboard.press("Control+w");
+    // A failed save would leave the draft dirty and open the discard prompt.
+    await expect(
+      page.getByRole("dialog", { name: "Close without saving" }),
+    ).toHaveCount(0);
+    await expect(browse.getByTestId("browser-edit-card")).toHaveCount(0);
   } finally {
     await setBrowserEditorOpen(request, false);
   }
