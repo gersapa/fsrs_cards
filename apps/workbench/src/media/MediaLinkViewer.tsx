@@ -121,9 +121,11 @@ export function MediaLinkViewer({
       }
       onClose={onClose}
       container={container}
-      // A picture viewer is a lightbox over the card: a click on the card
-      // around it dismisses it exactly like Escape.
-      closeOnOutsidePointer={imageMode}
+      // The zoomed image viewer is an explicit-close window: outside presses and
+      // Escape are ignored (Escape is consumed so Review does not react), and
+      // only the title-bar × button or Ctrl/Cmd+W closes it.
+      closeOnEscape={!imageMode}
+      swallowEscape={imageMode}
       preferredWidth={imageWindow?.width ?? 860}
       preferredHeight={imageWindow?.height ?? 640}
       minWidth={imageMode ? IMAGE_VIEWER_MIN_WIDTH : 320}

@@ -1019,14 +1019,21 @@ test("double-clicking a front inline image opens the Review-sized viewer", async
   await page.keyboard.press("0");
   await page.keyboard.up("Control");
   await expect.poll(zoomValue).toBeCloseTo(initialZoom, 2);
-  // A press outside the window frame dismisses it, exactly like Escape.
+  // The zoomed image window ignores outside presses and Escape; it closes only
+  // through its title-bar × or Ctrl/Cmd+W.
   await page.mouse.click(5, 5);
-  await expect(viewer).toHaveCount(0);
-
-  // Reopen so the remaining close path is still covered.
-  await inline.dblclick();
   await expect(viewer).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(viewer).toBeVisible();
+  await expect(inline).toBeVisible();
+  await zoomable.click();
+  await page.keyboard.press("Control+w");
+  await expect(viewer).toHaveCount(0);
+
+  // Reopen so the title-bar × close path is covered too.
+  await inline.dblclick();
+  await expect(viewer).toBeVisible();
+  await viewer.getByRole("button", { name: "Close image viewer" }).click();
   await expect(viewer).toHaveCount(0);
 
   // The viewer covers the header, so reveal happens after closing it.
@@ -1090,7 +1097,7 @@ test("a remote link-rendered picture opens the zoom viewer during Review", async
   expect(
     Math.abs((box?.height ?? 0) - (surface?.height ?? 0)),
   ).toBeLessThanOrEqual(1);
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+w");
   await expect(viewer).toHaveCount(0);
 
   await review.getByRole("button", { name: "Show answer" }).click();
@@ -1111,7 +1118,7 @@ test("a remote link-rendered picture opens the zoom viewer during Review", async
   await back.click();
   await expect(viewer).toBeVisible();
   await expect(viewer.getByTestId("zoom-level")).toHaveText("100%");
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+w");
   await expect(viewer).toHaveCount(0);
 });
 
@@ -1246,7 +1253,7 @@ test("a back-side raster image keeps its natural size and opens on one click", a
   expect(
     Math.abs((box?.height ?? 0) - (surface?.height ?? 0)),
   ).toBeLessThanOrEqual(1);
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+w");
   await expect(viewer).toHaveCount(0);
 });
 
@@ -1363,7 +1370,7 @@ test("the image viewer re-fits when the Review presentation changes", async ({
     .toBeLessThanOrEqual(2);
   await expect(viewer.getByTestId("zoom-level")).toHaveText("100%");
 
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+w");
   await expect(viewer).toHaveCount(0);
 });
 
@@ -1418,7 +1425,7 @@ test("an oversized inline review image opens at the Review size", async ({
     .boundingBox();
   expect(stageBox?.width ?? 0).toBeLessThan(2400);
   expect(stageBox?.height ?? 0).toBeLessThan(1600);
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+w");
   await expect(viewer).toHaveCount(0);
 });
 
@@ -1502,7 +1509,7 @@ test("a past-card inline image opens at the Review size", async ({
   expect(stageBox?.height ?? 0).toBeLessThanOrEqual(80 + 1);
 
   // The viewer covers the header; close it before flipping the peek side.
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+w");
   await expect(viewer).toHaveCount(0);
   await review.getByTestId("review-peek-side-front").click();
   await expect(viewer).toHaveCount(0);

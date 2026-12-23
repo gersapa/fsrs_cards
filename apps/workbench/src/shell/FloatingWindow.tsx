@@ -49,6 +49,8 @@ export interface FloatingWindowProps {
   surfaceRole?: "dialog" | "region";
   /** Let the owner handle Escape itself (default true). */
   closeOnEscape?: boolean;
+  /** Consume Escape on the topmost window without closing it. */
+  swallowEscape?: boolean;
   /** Close when the primary pointer goes down outside this window's frame. */
   closeOnOutsidePointer?: boolean;
   preferredWidth?: number;
@@ -98,8 +100,9 @@ export interface FloatingWindowProps {
  * A draggable, corner-resizable in-app window.
  *
  * It is portaled into the owning document so a detached pane keeps its window,
- * closes on Escape or the × button, and optionally blocks pointer interaction
- * with what is behind it. The window owns no panel logic; callers render the
+ * closes on Escape or the × button (unless Escape is disabled or swallowed),
+ * and optionally blocks pointer interaction with what is behind it. The window
+ * owns no panel logic; callers render the
  * body (for example, a registered panel component).
  */
 export function FloatingWindow({
@@ -114,6 +117,7 @@ export function FloatingWindow({
   frame = "window",
   surfaceRole = "dialog",
   closeOnEscape = true,
+  swallowEscape = false,
   closeOnOutsidePointer = false,
   preferredWidth = 820,
   preferredHeight = 660,
@@ -210,7 +214,15 @@ export function FloatingWindow({
       if (event.defaultPrevented) {
         return;
       }
-      const escape = closeOnEscape && event.key === "Escape";
+      const escapeKey = event.key === "Escape";
+      if (escapeKey && swallowEscape) {
+        if (handle.isTop()) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+        return;
+      }
+      const escape = closeOnEscape && escapeKey;
       const close = isCloseShortcutEvent(event);
       if (!escape && !close) {
         return;
@@ -271,7 +283,7 @@ export function FloatingWindow({
       }
       cleanupRef.current?.();
     };
-  }, [closeOnEscape, closeOnOutsidePointer, container]);
+  }, [closeOnEscape, swallowEscape, closeOnOutsidePointer, container]);
 
   useEffect(() => {
     sectionRef.current?.focus({ preventScroll: true });

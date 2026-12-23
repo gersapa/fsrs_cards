@@ -816,8 +816,10 @@ date: "2026-12-08"
   percentage with a 100% floor and an 8×-fit ceiling, clamped pan, Ctrl/Cmd+wheel and
   Ctrl/Cmd +/−/0 zoom, pointer pinch, drag-to-pan when zoomed, double-click cycling
   fit → 100% → 150% → 200% around the pointer, and a −/percentage/+/Fit toolbar; video/audio and inline card
-  images keep `MediaEmbed` outside Review, and `FloatingWindow` still owns Escape and the
-  outside-press dismissal for an image viewer (ADR 0149).
+  images keep `MediaEmbed` outside Review, and `FloatingWindow` still owns the close
+  behavior for an image viewer: the image-mode viewer ignores outside presses and
+  consumes Escape without closing, and closes only through its title-bar × or
+  Ctrl/Cmd+W (ADR 0279).
   In Review and its history peek, a library image — or a remote picture that a card link
   rendered (ADR 0250, marked `data-link-image-src`) — on the revealed back block content
   gets a zoom frame: `cursor: zoom-in`, a hover magnifier badge, and a single-click target;
@@ -830,7 +832,9 @@ date: "2026-12-08"
   back to natural size plus chrome, capped at 90% of the viewport. Remote link pictures load
   directly from their `https:` URL, re-checked by the resolver; they never enter the media
   store (ADR 0251). O/T stay reachable while the viewer is open through `data-review-owned`,
-  and Escape or a primary-button press outside the viewer still belongs to `FloatingWindow`.
+  and outside presses and Escape are ignored (Escape is consumed by the topmost
+  `FloatingWindow`), so only the title-bar × button or Ctrl/Cmd+W closes the viewer
+  (ADR 0279).
   Front-side images keep double-click only;
   images inside a link, inline/choice content, raw image-occlusion images (which carry only
   `data-media-id`), raw remote Markdown images (no link marker), and video/audio stay

@@ -399,8 +399,8 @@ date: "2026-12-07"
   hierarchy while overlays and the graded pause keep Escape first: answer → question, then
   the Overview summary inside the same mode (ADR 0275). **Study Now**, **Open review**, and
   **Ctrl/Cmd+L** resume Review still in Focus or Theater. Escape on the summary exits the mode and leaves
-  the normal Overview. A primary-button press outside the Theater window also exits it,
-  like `FloatingWindow`'s outside-press dismissal for image viewers; presses inside a context
+  the normal Overview. A primary-button press outside the Theater window also exits it;
+  presses inside a context
   menu opened from that window (such as the selection menu) do not count as outside. Every presentation mode
   uses the same slim chrome: the card fills the surface edge to edge, the kicker and count
   chip share one header row, and the card state/importance and timer dock along the action
