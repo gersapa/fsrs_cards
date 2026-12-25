@@ -921,6 +921,29 @@ test("saving without a deck explains what is missing", async ({ page }) => {
   ).toHaveCount(0);
 });
 
+test("the unsaved-changes dialog moves between actions with Left and Right", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await notes.getByRole("textbox", { name: /front/i }).fill("arrow prompt");
+  await notes.getByRole("button", { name: "Close", exact: true }).click();
+  const warning = page.getByRole("dialog", { name: "Close without saving" });
+  await expect(warning).toBeVisible();
+  const discard = warning.getByRole("button", { name: "Discard and close" });
+  const keep = warning.getByRole("button", { name: "Keep editing" });
+  await expect(keep).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(discard).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(keep).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Enter");
+  await expect(warning).toHaveCount(0);
+  await expect(page.getByTestId("welcome-panel")).toBeVisible();
+});
+
 test("the field caret is thick and text-coloured, and the drawn selection uses the theme token", async ({
   page,
 }) => {

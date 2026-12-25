@@ -19,6 +19,7 @@ import {
   type ChangeEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import {
   mdiImagePlus,
@@ -130,6 +131,7 @@ import { HelpButton } from "../shell/HelpButton";
 import { ownerWindowOf } from "../shell/portalTarget";
 import { resolveReviewHistoryOpenShortcut } from "../shell/reviewHistory";
 import { isCloseShortcutEvent, isSaveShortcutEvent } from "../shell/saveShortcut";
+import { useFocusTrap } from "../shell/useFocusTrap";
 import {
   appendSuggestedTag,
   filterSuggestedTags,
@@ -369,6 +371,45 @@ type FieldUpdater =
   | Record<string, string>
   | ((current: Record<string, string>) => Record<string, string>);
 
+/**
+ * Editor message box: traps focus and lets Left/Right (and Up/Down) move
+ * between its action buttons, so Enter presses the selected one.
+ */
+function ArrowActionDialog({
+  role = "dialog",
+  label,
+  onDismiss,
+  children,
+}: {
+  role?: "dialog" | "alertdialog";
+  label: string;
+  onDismiss(): void;
+  children: ReactNode;
+}) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, onDismiss, { arrowNavigation: true });
+  return (
+    <div
+      className={styles.dialogBackdrop}
+      onPointerDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onDismiss();
+        }
+      }}
+    >
+      <div
+        ref={dialogRef}
+        className={styles.dialog}
+        role={role}
+        aria-modal="true"
+        aria-label={label}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /** The review card's ⋯ trigger, shown inactive inside the preview window. */
 function PreviewMenuButton() {
   return (
@@ -539,6 +580,9 @@ export function NoteEditor({
   const [typeManuallyChosen, setTypeManuallyChosen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  // Focus returns to Save only after the trap unmounts; focusing while it is
+  // still mounted would be pulled back into the dialog.
+  const refocusAfterConfirmCloseRef = useRef(false);
   const fieldHandles = useRef<Record<string, FieldEditorHandle | null>>({});
   const fieldToggleRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   // Fields focused in this note/type editing session. Tab puts the caret at a
@@ -2260,11 +2304,19 @@ export function NoteEditor({
     return false;
   }
 
-  /** Dismiss the close confirmation and leave focus inside the editor. */
+  /** Dismiss the close confirmation and return focus to the editor. */
   function dismissConfirmClose() {
+    refocusAfterConfirmCloseRef.current = true;
     setConfirmClose(false);
-    saveButtonRef.current?.focus();
   }
+
+  useEffect(() => {
+    if (confirmClose || !refocusAfterConfirmCloseRef.current) {
+      return;
+    }
+    refocusAfterConfirmCloseRef.current = false;
+    saveButtonRef.current?.focus();
+  }, [confirmClose]);
 
   function requestClose() {
     // A host window's × sits outside an in-place dialog's scrim: close that
@@ -5587,46 +5639,35 @@ export function NoteEditor({
       </div>
 
       {confirmClose ? (
-        <div
-          className={styles.dialogBackdrop}
-          onPointerDown={(event) => {
-            if (event.target === event.currentTarget) {
-              dismissConfirmClose();
-            }
-          }}
+        <ArrowActionDialog
+          label="Close without saving"
+          onDismiss={dismissConfirmClose}
         >
-          <div
-            className={styles.dialog}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Close without saving"
-          >
-            <header className={styles.dialogHeader}>
-              <h2>Close without saving?</h2>
-            </header>
-            <p className={styles.hint}>
-              This note has unsaved changes. Closing the editor discards them.
-            </p>
-            <footer className={styles.dialogActions}>
-              <span className={styles.dialogSpacer} />
-              <button
-                className={styles.danger}
-                type="button"
-                onClick={closeEditor}
-              >
-                Discard and close
-              </button>
-              <button
-                autoFocus
-                className={styles.ghost}
-                type="button"
-                onClick={dismissConfirmClose}
-              >
-                Keep editing
-              </button>
-            </footer>
-          </div>
-        </div>
+          <header className={styles.dialogHeader}>
+            <h2>Close without saving?</h2>
+          </header>
+          <p className={styles.hint}>
+            This note has unsaved changes. Closing the editor discards them.
+          </p>
+          <footer className={styles.dialogActions}>
+            <span className={styles.dialogSpacer} />
+            <button
+              className={styles.danger}
+              type="button"
+              onClick={closeEditor}
+            >
+              Discard and close
+            </button>
+            <button
+              autoFocus
+              className={styles.ghost}
+              type="button"
+              onClick={dismissConfirmClose}
+            >
+              Keep editing
+            </button>
+          </footer>
+        </ArrowActionDialog>
       ) : null}
 
       {newDeckOpen ? (
@@ -5904,77 +5945,68 @@ export function NoteEditor({
       ) : null}
 
       {pendingTypeChange && selectedType ? (
-        <div
-          className={styles.dialogBackdrop}
-          onPointerDown={(event) => {
-            if (event.target === event.currentTarget) {
-              closePendingTypeChange();
-            }
-          }}
+        <ArrowActionDialog
+          role="alertdialog"
+          label="Change note type"
+          onDismiss={closePendingTypeChange}
         >
-          <div
-            className={styles.dialog}
-            role="alertdialog"
-            aria-modal="true"
-            aria-label="Change note type"
-          >
-            <header className={styles.dialogHeader}>
-              <h2>Change note type?</h2>
-            </header>
-            {(() => {
-              const target = noteTypes.find(
-                (type) => type.key === pendingTypeChange,
-              );
-              if (!target) {
-                return null;
-              }
-              const lost = droppedPositionalValues(selectedType, target, fields);
-              const crossToMc =
-                selectedType.kind !== "multiple_choice" &&
-                target.kind === "multiple_choice";
-              return (
-                <div className={styles.fieldDetails}>
-                  <p className={styles.dialogNote}>
-                    “{selectedType.name}” ({selectedType.fields.length} fields) maps
-                    its values by position onto “{target.name}” (
-                    {target.fields.length} fields): field 1 to field 1, field 2 to
-                    field 2, and so on. The change is applied when you save.
+          <header className={styles.dialogHeader}>
+            <h2>Change note type?</h2>
+          </header>
+          {(() => {
+            const target = noteTypes.find(
+              (type) => type.key === pendingTypeChange,
+            );
+            if (!target) {
+              return null;
+            }
+            const lost = droppedPositionalValues(selectedType, target, fields);
+            const crossToMc =
+              selectedType.kind !== "multiple_choice" &&
+              target.kind === "multiple_choice";
+            return (
+              <div className={styles.fieldDetails}>
+                <p className={styles.dialogNote}>
+                  “{selectedType.name}” ({selectedType.fields.length} fields) maps
+                  its values by position onto “{target.name}” (
+                  {target.fields.length} fields): field 1 to field 1, field 2 to
+                  field 2, and so on. The change is applied when you save.
+                </p>
+                {crossToMc ? (
+                  <p className={styles.fieldWarning} role="alert">
+                    Moving to Multiple Choice can put the old second field into
+                    choice 1; review the choices, the correct answer, and any
+                    empty slots before saving.
                   </p>
-                  {crossToMc ? (
-                    <p className={styles.fieldWarning} role="alert">
-                      Moving to Multiple Choice can put the old second field into
-                      choice 1; review the choices, the correct answer, and any
-                      empty slots before saving.
-                    </p>
-                  ) : null}
-                  {lost.length ? (
-                    <p className={styles.fieldWarning} role="alert">
-                      Values with no matching position will be dropped on save:{" "}
-                      {lost.join(", ")}.
-                    </p>
-                  ) : null}
-                </div>
-              );
-            })()}
-            <footer className={styles.dialogActions}>
-              <span className={styles.dialogSpacer} />
-              <button
-                className={styles.primary}
-                type="button"
-                onClick={confirmTypeChange}
-              >
-                Change note type
-              </button>
-              <button
-                className={styles.ghost}
-                type="button"
-                onClick={closePendingTypeChange}
-              >
-                Cancel
-              </button>
-            </footer>
-          </div>
-        </div>
+                ) : null}
+                {lost.length ? (
+                  <p className={styles.fieldWarning} role="alert">
+                    Values with no matching position will be dropped on save:{" "}
+                    {lost.join(", ")}.
+                  </p>
+                ) : null}
+              </div>
+            );
+          })()}
+          <footer className={styles.dialogActions}>
+            <span className={styles.dialogSpacer} />
+            <button
+              className={styles.primary}
+              type="button"
+              onClick={confirmTypeChange}
+            >
+              Change note type
+            </button>
+            <button
+              autoFocus
+              className={styles.ghost}
+              type="button"
+              onClick={closePendingTypeChange}
+            >
+              Cancel
+            </button>
+          </footer>
+        </ArrowActionDialog>
       ) : null}
 
       {mediaMenu !== null ? (

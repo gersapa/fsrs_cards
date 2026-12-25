@@ -49,7 +49,12 @@ export function useFocusTrap(
       Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE));
     const actions = () =>
       Array.from(root.querySelectorAll<HTMLElement>("button:not([disabled])"));
-    focusables()[0]?.focus();
+    // A control with autoFocus (usually the safe Cancel/Keep editing action)
+    // is focused during commit, before this effect runs. Keep it.
+    const focusedOnMount = doc.activeElement;
+    if (focusedOnMount === null || !root.contains(focusedOnMount)) {
+      focusables()[0]?.focus();
+    }
 
     /**
      * A closing context menu restores focus to its trigger one frame later.
