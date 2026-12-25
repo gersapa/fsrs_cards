@@ -26,7 +26,7 @@ export function StatusBar({
         : styles.chipNormal;
   return (
     <footer className={styles.bar} data-testid="status-bar">
-      <span className={styles.item}>FSRS Cards</span>
+      <span className={styles.item}>Kuremo</span>
       <span className={styles.item}>{activeTitle}</span>
       <span className={styles.spacer} />
       {chip ? (
