@@ -73,6 +73,7 @@ documents = Table(
     Column("body", Text, nullable=False, server_default=""),
     Column("context", Text, nullable=False, server_default=""),
     Column("summary", Text, nullable=False, server_default=""),
+    Column("comments", Text, nullable=False, server_default=""),
     Column("source", Text, nullable=False, server_default=""),
     Column(
         "folder_id",

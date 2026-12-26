@@ -1,4 +1,4 @@
-import { ContextMenu } from "../shell/ContextMenu";
+import { ContextMenu, type ContextMenuItem } from "../shell/ContextMenu";
 import { InlineSymbolGrid } from "./SelectionFormatMenu";
 
 export interface CaretSymbolMenuProps {
@@ -9,6 +9,8 @@ export interface CaretSymbolMenuProps {
   busy?: boolean;
   layerZIndex?: number;
   testId?: string;
+  /** Optional actions appended below the symbols, e.g. opening comments. */
+  items?: ContextMenuItem[];
   onInsert: (symbol: string) => void;
   onClose: () => void;
 }
@@ -25,6 +27,7 @@ export function CaretSymbolMenu({
   busy = false,
   layerZIndex,
   testId = "caret-symbol-menu",
+  items = [],
   onInsert,
   onClose,
 }: CaretSymbolMenuProps) {
@@ -45,7 +48,7 @@ export function CaretSymbolMenu({
           testId="caret-symbol-controls"
         />
       }
-      items={[]}
+      items={items}
       onClose={onClose}
     />
   );

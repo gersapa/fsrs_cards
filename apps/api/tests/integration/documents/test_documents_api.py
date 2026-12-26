@@ -60,6 +60,7 @@ def test_document_crud_flow(client: TestClient) -> None:
     assert document["body"] == "# Heading\n\nBody text"
     assert document["context"] == ""
     assert document["summary"] == ""
+    assert document["comments"] == ""
     assert document["source"] == ""
     assert document["tags"] == []
     assert document["created_at"]
@@ -122,6 +123,7 @@ def test_document_metadata_and_tags(client: TestClient) -> None:
             "body": "body",
             "context": "Before the rotation",
             "summary": "**Three** key points",
+            "comments": "Read with the cardiology lecture.",
             "source": "https://example.com/cardio",
             "tags": ["Cardio", "uworld::Step1", "  cardio "],
         },
@@ -131,12 +133,14 @@ def test_document_metadata_and_tags(client: TestClient) -> None:
     document_id = document["document_id"]
     assert document["context"] == "Before the rotation"
     assert document["summary"] == "**Three** key points"
+    assert document["comments"] == "Read with the cardiology lecture."
     assert document["source"] == "https://example.com/cardio"
     assert document["tags"] == ["cardio", "uworld::step1"]
 
     summary = client.get("/v1/documents").json()[0]
     assert summary["context"] == "Before the rotation"
     assert summary["tags"] == ["cardio", "uworld::step1"]
+    assert "comments" not in summary
 
     patched = client.patch(
         f"/v1/documents/{document_id}",
@@ -147,6 +151,15 @@ def test_document_metadata_and_tags(client: TestClient) -> None:
     assert updated["summary"] == ""
     assert updated["tags"] == ["renal"]
     assert updated["context"] == "Before the rotation"
+    assert updated["comments"] == "Read with the cardiology lecture."
+
+    commented = client.patch(
+        f"/v1/documents/{document_id}",
+        json={"comments": "**Comment** on the murmur ladder"},
+    )
+    assert commented.status_code == 200, commented.text
+    assert commented.json()["comments"] == "**Comment** on the murmur ladder"
+    assert commented.json()["summary"] == ""
 
     too_long_tag = client.patch(
         f"/v1/documents/{document_id}",
@@ -166,6 +179,13 @@ def test_document_metadata_and_tags(client: TestClient) -> None:
         json={"context": "x" * 2001},
     )
     assert too_long_context.status_code == 422
+
+    too_long_comments = client.patch(
+        f"/v1/documents/{document_id}",
+        json={"comments": "x" * 50_001},
+    )
+    assert too_long_comments.status_code == 422
+    assert too_long_comments.json()["error"]["code"] == "validation_error"
 
 
 def test_documents_are_scoped_to_the_authenticated_user(

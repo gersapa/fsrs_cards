@@ -1,14 +1,14 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0279."
+summary: "Index of every architecture decision record, numbered 0001–0280."
 status: "Active"
-date: "2026-12-22"
+date: "2026-12-25"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 279 accepted records, numbered 0001–0279; this page indexes every ADR.
-- **Date:** 2026-12-22
+- **Status:** 280 accepted records, numbered 0001–0280; this page indexes every ADR.
+- **Date:** 2026-12-25
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -297,6 +297,7 @@ authority for its decision, status, and supersession history.
 | 0277 | [Fast Add saves with Ctrl/Cmd+S](0277-fast-add-ctrl-s-saves.md) |
 | 0278 | [Ctrl/Cmd+Left and Ctrl/Cmd+Right walk Review history](0278-review-history-ctrl-arrows.md) |
 | 0279 | [Image viewer closes only through its button or Ctrl/Cmd+W](0279-image-viewer-explicit-close.md) |
+| 0280 | [Document comments in a floating reading window](0280-document-comments.md) |
 
 ## Adding a decision
 

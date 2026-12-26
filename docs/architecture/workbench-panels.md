@@ -519,7 +519,7 @@ date: "2026-12-08"
   **Document browser**. Opening an already open document focuses its panel. The
   panel holds a title input that fills once from the first visible body line while
   empty, a collapsible **Details** section (Context, Source, Folder, Tags with
-  note-tag suggestion chips, and a Markdown Summary editor), and the shared
+  note-tag suggestion chips, then Markdown Summary and Comments editors), and the shared
   `MarkdownFieldEditor` body. Both Markdown editors use CodeMirror history and
   keymaps (Ctrl/Cmd+A select all, Ctrl/Cmd+Z undo, Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z
   redo) plus the note editor's clipboard/media pipeline: rich HTML to Markdown,
@@ -536,7 +536,11 @@ date: "2026-12-08"
   Preview renders only non-empty context, source link, tag chips, and a
   Summary collapsed to three lines with Show more / Show less, then the body via
   `CardMarkdown`; fenced `mermaid` code blocks render as diagrams through the shared
-  Mermaid renderer (ADR 0276). Preview text follows `--card-font-scale`, so Ctrl/Cmd + +/-,
+  Mermaid renderer (ADR 0276). Comments are not rendered inline in Preview: the Preview
+  right-click menu and a toolbar **Comments** toggle open a small non-modal,
+  draggable/resizable `FloatingWindow` with the Comments Markdown editor while the
+  article remains usable; its geometry is profile-scoped and edits auto-save with
+  debounce and flush on close (ADR 0280). Preview text follows `--card-font-scale`, so Ctrl/Cmd + +/-,
   Ctrl/Cmd + wheel, and Ctrl/Cmd + 0 adjust/reset its size through the shared
   card text-scale shortcuts. An explicit **Save** with a dirty marker and Ctrl/Cmd+S
   (`updateDocument`) covers all fields, folder, and canonical tags; **Move to

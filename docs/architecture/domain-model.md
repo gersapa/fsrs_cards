@@ -41,9 +41,10 @@ Consequences of these definitions:
   data.
 
 **Document** — a standalone, user-scoped Markdown text kept in the library for the ad hoc
-Documents panel (ADR 0259, ADR 0260, ADR 0261). Its fields are `title`, Markdown `body`,
-optional plain-text `context` and `source`, Markdown `summary`, an optional independent
-folder `folder_id`, and document-owned `tags` in `document_tags` canonicalized with the
+Documents panel (ADR 0259, ADR 0260, ADR 0261, ADR 0280). Its fields are `title`, Markdown
+`body`, optional plain-text `context` and `source`, Markdown `summary` and `comments`,
+an optional independent folder `folder_id`, and document-owned `tags` in `document_tags`
+canonicalized with the
 same rule as note tags but never stored in `tags` or `note_tags`. An empty title fills
 once from the first visible body line and stays editable. A document is not a note and
 not a card: it has no note type, templates, deck, card generation, or FSRS/review state,

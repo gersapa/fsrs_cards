@@ -64,6 +64,9 @@ Below the title, **Details** expands the optional metadata:
   document only and does not change any note.
 - **Summary** — a short Markdown summary, with pasted web content converted to
   Markdown.
+- **Comments** — free-form Markdown commentary for reading notes, placed after
+  Summary. In Preview, no comments are printed in the article; they auto-save
+  (see below).
 
 The document sheet and its editable Markdown fields (Body and Summary) always
 use neutral paper: white with black text in light themes and black with white
@@ -97,7 +100,15 @@ with the caret at the end of the body; modified chords such as Ctrl/Cmd+E or
 Shift+E are left alone, and in edit mode **E** is ordinary text. While focus is
 in the editor, **Esc** or **Ctrl/Cmd+W** returns to Preview and keeps unsaved
 draft edits in the panel; an open menu or dialog closes first. Preview shows the context, the source (URLs open with the system browser),
-tag chips, and the summary above the rendered body. A fenced `mermaid` code block
+tag chips, and the summary above the rendered body. Comments stay out of the
+Preview page: right-click the article (or a selected passage / caret) and choose
+**Open comments**, or use the toolbar **Comments** button, to open a small
+moveable and resizable Comments window over the article. The article stays
+readable and scrollable while you write; the window remembers its position and
+size per profile. Comments save automatically shortly after you stop typing and
+flush when the window closes, Preview exits, or you switch documents; **Save** or
+Ctrl/Cmd+S still saves the whole document. Esc or Ctrl/Cmd+W closes the Comments
+window when it is focused. A fenced `mermaid` code block
 in the body or in the visible Summary renders as a diagram in Preview; the editor
 keeps the fence as raw Markdown, and invalid diagram source stays visible as the
 original code block with a short error line. While reading in Preview, select

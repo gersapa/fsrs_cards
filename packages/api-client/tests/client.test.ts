@@ -3087,6 +3087,7 @@ describe("progress and cancellation calls", () => {
         body: "# Body",
         context: "Why it was saved",
         summary: "- Point one",
+        comments: "Keep reading",
         source: "https://example.test/article",
         tags: ["reading"],
       }),

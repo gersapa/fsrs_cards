@@ -4909,6 +4909,12 @@
             "title": "Body",
             "type": "string"
           },
+          "comments": {
+            "default": "",
+            "maxLength": 50000,
+            "title": "Comments",
+            "type": "string"
+          },
           "context": {
             "default": "",
             "maxLength": 2000,
@@ -5078,6 +5084,10 @@
             "title": "Body",
             "type": "string"
           },
+          "comments": {
+            "title": "Comments",
+            "type": "string"
+          },
           "context": {
             "title": "Context",
             "type": "string"
@@ -5135,6 +5145,7 @@
           "body",
           "context",
           "summary",
+          "comments",
           "source",
           "folder_id",
           "tags",
@@ -5214,6 +5225,18 @@
               }
             ],
             "title": "Body"
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "maxLength": 50000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments"
           },
           "context": {
             "anyOf": [

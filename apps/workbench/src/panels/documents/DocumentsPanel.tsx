@@ -87,6 +87,7 @@ import {
   parseTagList,
   sameTagList,
 } from "../../tags/tagList";
+import { CommentsWindow } from "./CommentsWindow";
 import { DocumentEditorToolbar } from "./DocumentEditorToolbar";
 import {
   indentLinesEdit,
@@ -113,6 +114,7 @@ interface UndoRedoState {
 }
 
 const NO_HISTORY: UndoRedoState = { canUndo: false, canRedo: false };
+const COMMENTS_AUTOSAVE_DELAY_MS = 500;
 
 function isHttpSource(value: string): boolean {
   return /^https?:\/\//i.test(value.trim());
@@ -191,6 +193,7 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
   const [body, setBody] = useState("");
   const [context, setContext] = useState("");
   const [summary, setSummary] = useState("");
+  const [comments, setComments] = useState("");
   const [source, setSource] = useState("");
   const [folderId, setFolderId] = useState("");
   const [folders, setFolders] = useState<DocumentFolderOut[]>([]);
@@ -205,6 +208,11 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
     instance.type === "documents" && instance.config.preview === true,
   );
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [previewMenu, setPreviewMenu] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
   const [formatMenu, setFormatMenu] = useState<{
     x: number;
     y: number;
@@ -249,6 +257,121 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
     label: string;
   } | null>(null);
 
+  const confirmedCommentsRef = useRef<string | null>(null);
+  const pendingCommentsRef = useRef<string | null>(null);
+  const commentsTimerRef = useRef<number | null>(null);
+  const commentsSavingRef = useRef(false);
+  const commentsSavePromiseRef = useRef<Promise<void>>(Promise.resolve());
+
+  const flushComments = useCallback(async (): Promise<void> => {
+    if (commentsSavingRef.current) {
+      await commentsSavePromiseRef.current;
+    }
+    if (commentsSavingRef.current) {
+      return;
+    }
+    const targetDocumentId = documentIdRef.current;
+    if (targetDocumentId === null || pendingCommentsRef.current === null) {
+      return;
+    }
+    commentsSavingRef.current = true;
+    const run = (async () => {
+      try {
+        while (pendingCommentsRef.current !== null) {
+          const target = pendingCommentsRef.current;
+          pendingCommentsRef.current = null;
+          try {
+            const updated = await client.updateDocument(targetDocumentId, {
+              comments: target,
+            });
+            confirmedCommentsRef.current = updated.comments;
+            setSaved((current) =>
+              current !== null &&
+              current.document_id === updated.document_id
+                ? {
+                    ...current,
+                    comments: updated.comments,
+                    updated_at: updated.updated_at,
+                  }
+                : updated,
+            );
+            events.emit("documents.changed", {
+              documentId: targetDocumentId,
+            });
+          } catch (caught) {
+            pendingCommentsRef.current = target;
+            setError(
+              caught instanceof Error
+                ? caught.message
+                : "Could not save comments.",
+            );
+            break;
+          }
+        }
+      } finally {
+        commentsSavingRef.current = false;
+      }
+    })();
+    commentsSavePromiseRef.current = run;
+    await run;
+  }, [client, events]);
+
+  const changeComments = useCallback(
+    (value: string) => {
+      setComments(value);
+      setError(null);
+      if (commentsTimerRef.current !== null) {
+        window.clearTimeout(commentsTimerRef.current);
+        commentsTimerRef.current = null;
+      }
+      if (documentIdRef.current === null) {
+        return;
+      }
+      if (
+        value === confirmedCommentsRef.current &&
+        !commentsSavingRef.current
+      ) {
+        pendingCommentsRef.current = null;
+        return;
+      }
+      pendingCommentsRef.current = value;
+      commentsTimerRef.current = window.setTimeout(() => {
+        commentsTimerRef.current = null;
+        void flushComments();
+      }, COMMENTS_AUTOSAVE_DELAY_MS);
+    },
+    [flushComments],
+  );
+
+  const openComments = useCallback(() => {
+    setFormatMenu(null);
+    setCaretMenu(null);
+    setPreviewMenu(null);
+    setCommentsOpen(true);
+  }, []);
+
+  const closeCommentsWindow = useCallback(() => {
+    setCommentsOpen(false);
+    if (commentsTimerRef.current !== null) {
+      window.clearTimeout(commentsTimerRef.current);
+      commentsTimerRef.current = null;
+    }
+    void flushComments();
+  }, [flushComments]);
+
+  const handlePreviewContextMenu = useCallback(
+    (event: ReactMouseEvent<HTMLElement>) => {
+      if (event.defaultPrevented) {
+        return;
+      }
+      event.preventDefault();
+      setFormatMenu(null);
+      setCaretMenu(null);
+      setPreviewMenu({ x: event.clientX, y: event.clientY });
+    },
+    [],
+  );
+
   useEffect(() => {
     setFormatMenu(null);
     setHistoryStates({ body: NO_HISTORY, summary: NO_HISTORY });
@@ -256,7 +379,42 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
     setMediaInsertTarget(null);
     setMediaLinkTarget(null);
     setMediaLinkViewer(null);
+    setPreviewMenu(null);
+    setCommentsOpen(false);
   }, [documentId, preview]);
+
+  useEffect(() => {
+    if (preview) {
+      return;
+    }
+    setCommentsOpen(false);
+    if (commentsTimerRef.current !== null) {
+      window.clearTimeout(commentsTimerRef.current);
+      commentsTimerRef.current = null;
+    }
+    void flushComments();
+  }, [flushComments, preview]);
+
+  useEffect(() => {
+    if (documentId === null) {
+      return;
+    }
+    return () => {
+      if (commentsTimerRef.current !== null) {
+        window.clearTimeout(commentsTimerRef.current);
+        commentsTimerRef.current = null;
+      }
+      const pending = pendingCommentsRef.current;
+      pendingCommentsRef.current = null;
+      if (pending !== null) {
+        void client
+          .updateDocument(documentId, { comments: pending })
+          .catch(() => {
+            // The panel is gone; best-effort flush on unmount or doc switch.
+          });
+      }
+    };
+  }, [client, documentId]);
 
   useEffect(() => {
     setFocusRequest(null);
@@ -474,6 +632,13 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
         setBody(document.body);
         setContext(document.context);
         setSummary(document.summary);
+        setComments(document.comments);
+        confirmedCommentsRef.current = document.comments;
+        pendingCommentsRef.current = null;
+        if (commentsTimerRef.current !== null) {
+          window.clearTimeout(commentsTimerRef.current);
+          commentsTimerRef.current = null;
+        }
         setSource(document.source);
         setFolderId(document.folder_id ?? "");
         setTagsText(formatTagList(document.tags));
@@ -509,6 +674,7 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
       body !== saved.body ||
       context !== saved.context ||
       summary !== saved.summary ||
+      comments !== saved.comments ||
       source !== saved.source ||
       folderId !== (saved.folder_id ?? "") ||
       !sameTagList(parsedTags, saved.tags));
@@ -525,33 +691,46 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
       body === saved.body &&
       context === saved.context &&
       summary === saved.summary &&
+      comments === saved.comments &&
       source === saved.source &&
       folderId === (saved.folder_id ?? "") &&
-      sameTagList(tags, saved.tags)
+      sameTagList(tags, saved.tags) &&
+      commentsTimerRef.current === null &&
+      pendingCommentsRef.current === null
     ) {
       return;
     }
     setBusy(true);
     setError(null);
+    if (commentsTimerRef.current !== null) {
+      window.clearTimeout(commentsTimerRef.current);
+      commentsTimerRef.current = null;
+    }
     try {
+      await flushComments();
       const updated = await client.updateDocument(documentId, {
         title,
         body,
         context,
         summary,
+        comments,
         source,
         tags,
         folder_id: folderId === "" ? null : folderId,
       });
       setSaved(updated);
       confirmedBodyRef.current = updated.body;
+      confirmedCommentsRef.current = updated.comments;
+      pendingCommentsRef.current = null;
       setTitle(updated.title);
       setBody(updated.body);
       setContext(updated.context);
       setSummary(updated.summary);
+      setComments(updated.comments);
       setSource(updated.source);
       setFolderId(updated.folder_id ?? "");
       setTagsText(formatTagList(updated.tags));
+      setError(null);
       events.emit("documents.changed", { documentId });
     } catch (caught) {
       setError(
@@ -564,9 +743,11 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
     body,
     busy,
     client,
+    comments,
     context,
     documentId,
     events,
+    flushComments,
     folderId,
     saved,
     source,
@@ -1525,6 +1706,23 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
           >
             {preview ? "Edit" : "Preview"}
           </button>
+          {preview ? (
+            <button
+              type="button"
+              className={styles.button}
+              aria-pressed={commentsOpen}
+              data-testid="document-comments-toggle"
+              onClick={() => {
+                if (commentsOpen) {
+                  closeCommentsWindow();
+                } else {
+                  openComments();
+                }
+              }}
+            >
+              Comments
+            </button>
+          ) : null}
           <button
             type="button"
             className={styles.primaryButton}
@@ -1546,7 +1744,7 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
           <HelpButton
             topic="documents"
             subject="the Documents panel"
-            hint="Write Markdown documents with context, summary, source, and tags; save them, and move them to the Recycle Bin."
+            hint="Write Markdown documents with context, summary, comments, source, and tags; save them, and move them to the Recycle Bin."
           />
         </div>
       </header>
@@ -1561,6 +1759,7 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
             className={styles.preview}
             data-paper=""
             data-testid="document-preview"
+            onContextMenu={handlePreviewContextMenu}
           >
             {hasPreviewMeta ? (
               <header
@@ -1779,6 +1978,30 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
                       />
                     </div>
                   </div>
+                  <div className={styles.summaryField}>
+                    <span className={styles.fieldLabel}>Comments</span>
+                    <div className={styles.summaryEditor}>
+                      <MarkdownFieldEditor
+                        key={`comments-${documentId}`}
+                        fieldName="comments"
+                        value={comments}
+                        previewLinks
+                        rtl={false}
+                        fontName={null}
+                        fontSize={null}
+                        placeholderText="Write comments… (optional)"
+                        focusRequest={null}
+                        onChange={(value) => changeComments(value)}
+                        onFocus={() => setFocusedField(null)}
+                        onPasteFiles={() => false}
+                        onDropFiles={() => false}
+                        onOpenMediaLink={() => {}}
+                        onOpenExternalLink={(url) => {
+                          void createPlatformAdapter().openExternal(url);
+                        }}
+                      />
+                    </div>
+                  </div>
                   {visibleTagSuggestions.length > 0 ? (
                     <div
                       className={styles.tagSuggestions}
@@ -1908,6 +2131,17 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
           container={panelRef.current}
           busy={caretMenu.busy}
           testId="document-caret-symbol-menu"
+          items={
+            preview
+              ? [
+                  {
+                    label: "Open comments",
+                    testId: "document-open-comments",
+                    onSelect: openComments,
+                  },
+                ]
+              : []
+          }
           onInsert={(symbol) => {
             const target = caretMenu.target;
             if (caretMenu.busy) {
@@ -1974,7 +2208,42 @@ export function DocumentsPanel({ instance, active = false }: PanelProps) {
             />
           }
           onClose={() => setFormatMenu(null)}
-          items={[]}
+          items={
+            preview
+              ? [
+                  {
+                    label: "Open comments",
+                    testId: "document-open-comments",
+                    onSelect: openComments,
+                  },
+                ]
+              : []
+          }
+        />
+      ) : null}
+      {previewMenu !== null ? (
+        <ContextMenu
+          x={previewMenu.x}
+          y={previewMenu.y}
+          label="Document"
+          container={panelRef.current}
+          testId="document-preview-menu"
+          onClose={() => setPreviewMenu(null)}
+          items={[
+            {
+              label: "Open comments",
+              testId: "document-open-comments",
+              onSelect: openComments,
+            },
+          ]}
+        />
+      ) : null}
+      {preview && commentsOpen ? (
+        <CommentsWindow
+          value={comments}
+          container={panelRef.current}
+          onChange={changeComments}
+          onClose={closeCommentsWindow}
         />
       ) : null}
       {confirmDelete ? (

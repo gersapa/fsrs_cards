@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from .models import (
     BODY_MAX_LENGTH,
+    COMMENTS_MAX_LENGTH,
     CONTEXT_MAX_LENGTH,
     FOLDER_NAME_MAX_LENGTH,
     MAX_TAGS,
@@ -23,6 +24,7 @@ class DocumentCreateSchema(BaseModel):
     body: str = Field(default="", max_length=BODY_MAX_LENGTH)
     context: str = Field(default="", max_length=CONTEXT_MAX_LENGTH)
     summary: str = Field(default="", max_length=SUMMARY_MAX_LENGTH)
+    comments: str = Field(default="", max_length=COMMENTS_MAX_LENGTH)
     source: str = Field(default="", max_length=SOURCE_MAX_LENGTH)
     tags: list[str] = Field(default_factory=list, max_length=MAX_TAGS)
     folder_id: UUID | None = None
@@ -33,6 +35,7 @@ class DocumentUpdateSchema(BaseModel):
     body: str | None = Field(default=None, max_length=BODY_MAX_LENGTH)
     context: str | None = Field(default=None, max_length=CONTEXT_MAX_LENGTH)
     summary: str | None = Field(default=None, max_length=SUMMARY_MAX_LENGTH)
+    comments: str | None = Field(default=None, max_length=COMMENTS_MAX_LENGTH)
     source: str | None = Field(default=None, max_length=SOURCE_MAX_LENGTH)
     tags: list[str] | None = Field(default=None, max_length=MAX_TAGS)
     folder_id: UUID | None = None
@@ -54,6 +57,7 @@ class DocumentOut(BaseModel):
     body: str
     context: str
     summary: str
+    comments: str
     source: str
     folder_id: UUID | None
     tags: list[str]

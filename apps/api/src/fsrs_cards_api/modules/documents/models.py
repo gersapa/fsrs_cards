@@ -22,6 +22,7 @@ FOLDER_NAME_MAX_LENGTH = 200
 BODY_MAX_LENGTH = 200_000
 CONTEXT_MAX_LENGTH = 2_000
 SUMMARY_MAX_LENGTH = 20_000
+COMMENTS_MAX_LENGTH = 50_000
 SOURCE_MAX_LENGTH = 2_000
 TAG_MAX_LENGTH = 512
 MAX_TAGS = 100
@@ -56,6 +57,14 @@ def validate_summary(value: str) -> str:
     if len(value) > SUMMARY_MAX_LENGTH:
         raise InvalidDocument(
             f"document summary must be at most {SUMMARY_MAX_LENGTH} characters"
+        )
+    return value
+
+
+def validate_comments(value: str) -> str:
+    if len(value) > COMMENTS_MAX_LENGTH:
+        raise InvalidDocument(
+            f"document comments must be at most {COMMENTS_MAX_LENGTH} characters"
         )
     return value
 
@@ -105,6 +114,7 @@ class Document:
     body: str
     context: str
     summary: str
+    comments: str
     source: str
     folder_id: UUID | None
     tags: tuple[str, ...]

@@ -323,3 +323,103 @@ test("the document editor inserts and links library media", async ({
     `[Start](media:${mediaId}) end\n![${token}](media:${mediaId})`,
   );
 });
+
+test("comments open in a floating window and auto-save", async ({
+  page,
+  request,
+}) => {
+  const created = await request.post(`/v1/documents`, {
+    data: {
+      title: `Floating comments ${Date.now()}`,
+      body: "Read first",
+      context: "",
+      summary: "",
+      comments: "",
+      source: "",
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  const document = (await created.json()) as { document_id: string };
+
+  await page.goto("/");
+  await selectActivity(page, "Documents");
+  await page.getByTestId(`document-item-${document.document_id}`).click();
+  const preview = page.getByTestId("document-preview");
+  await expect(preview).toBeVisible();
+
+  await preview.getByText("Read first", { exact: true }).click({
+    button: "right",
+  });
+  await page.getByTestId("document-open-comments").click();
+  const commentsWindow = page.getByTestId("document-comments-window");
+  await expect(commentsWindow).toBeVisible();
+  await expect(
+    page.getByTestId("document-comments-toggle"),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  const editor = commentsWindow.getByRole("textbox", {
+    name: "comments",
+    exact: true,
+  });
+  await editor.click();
+  await page.keyboard.type("Check the 4:30 breath study.");
+  await expect
+    .poll(
+      async () => {
+        const response = await request.get(
+          `/v1/documents/${document.document_id}`,
+        );
+        return ((await response.json()) as { comments: string }).comments;
+      },
+      { timeout: 5_000 },
+    )
+    .toBe("Check the 4:30 breath study.");
+
+  // The window is non-modal: the article stays visible and interactive.
+  await expect(preview).toBeVisible();
+  await expect(commentsWindow.getByRole("separator")).toBeVisible();
+
+  // Closing the window flushes a just-typed edit and the toolbar reopens it.
+  await editor.click();
+  await page.keyboard.type(" Close flush.");
+  await page.getByTestId("document-comments-toggle").click();
+  await expect(commentsWindow).toHaveCount(0);
+  await expect
+    .poll(
+      async () => {
+        const response = await request.get(
+          `/v1/documents/${document.document_id}`,
+        );
+        return ((await response.json()) as { comments: string }).comments;
+      },
+      { timeout: 5_000 },
+    )
+    .toBe("Check the 4:30 breath study. Close flush.");
+
+  await page.getByTestId("document-comments-toggle").click();
+  await expect(commentsWindow).toBeVisible();
+  await expectFieldValue(editor, "Check the 4:30 breath study. Close flush.");
+
+  // Details shows Comments after Summary in edit mode.
+  await page.getByTestId("document-preview-toggle").click();
+  const editPane = page.getByTestId("document-editor");
+  await expect(editPane).toBeVisible();
+  await expect(commentsWindow).toHaveCount(0);
+  await page.getByTestId("document-details-toggle").click();
+  const details = page.getByTestId("document-details");
+  const summaryField = details.getByRole("textbox", {
+    name: "summary",
+    exact: true,
+  });
+  const commentsField = details.getByRole("textbox", {
+    name: "comments",
+    exact: true,
+  });
+  await expect(commentsField).toBeVisible();
+  await expectFieldValue(commentsField, "Check the 4:30 breath study. Close flush.");
+  const summaryBox = await summaryField.boundingBox();
+  const commentsBox = await commentsField.boundingBox();
+  expect(summaryBox).not.toBeNull();
+  expect(commentsBox).not.toBeNull();
+  expect(commentsBox!.y).toBeGreaterThan(summaryBox!.y);
+});

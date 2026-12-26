@@ -79,6 +79,10 @@ IGNORED_MENU_FILES: dict[str, str] = {
     "shell/CardPropertiesMenu.tsx": (
         "shared card-properties menu used by NoteEditor and ReviewPanel"
     ),
+    "noteTypes/CardMarkdown.tsx": (
+        "rendered Markdown primitive; the string only appears in an "
+        "interactive-target selector, and its callers own any menu"
+    ),
 }
 
 # Menus whose help entry lives in a parent surface.

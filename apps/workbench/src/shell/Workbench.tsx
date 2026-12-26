@@ -1995,13 +1995,17 @@ export function Workbench({
           panel.config.documentId === documentId,
       );
       if (existing) {
-        focusPanel(existing.id);
-        if (preview) {
-          services.events.emit("documents.previewRequested", {
-            documentId,
-          });
+        if (focusPanel(existing.id)) {
+          if (preview) {
+            services.events.emit("documents.previewRequested", {
+              documentId,
+            });
+          }
+          return;
         }
-        return;
+        // A stale catalogue entry (the pane is no longer in Dockview) would
+        // otherwise swallow the click; drop it and open a fresh pane.
+        discardPanel(existing);
       }
       const instance = createPanelInstance("documents", {
         title: title.trim() || "Untitled document",
@@ -2012,7 +2016,7 @@ export function Workbench({
       showPanelInstance(instance);
       recordPane(instance);
     },
-    [focusPanel, recordPane, services.events, showPanelInstance],
+    [discardPanel, focusPanel, recordPane, services.events, showPanelInstance],
   );
 
   const openDocumentForReading = useCallback(
@@ -2029,6 +2033,7 @@ export function Workbench({
         body: "",
         context: "",
         summary: "",
+        comments: "",
         source: "",
         tags: [],
         folder_id: selectedDocumentFolderId,

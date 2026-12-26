@@ -49,7 +49,7 @@ def test_document_folders_migration(tmp_path: Path) -> None:
         assert columns["folder_id"][3] == 0  # nullable
         assert connection.execute(
             "select schema_version from library_meta"
-        ).fetchone()[0] == 72
+        ).fetchone()[0] == 73
 
     command.downgrade(config, PREVIOUS)
 

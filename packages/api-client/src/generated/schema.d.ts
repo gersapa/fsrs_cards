@@ -5699,6 +5699,11 @@ export interface components {
              */
             body: string;
             /**
+             * Comments
+             * @default
+             */
+            comments: string;
+            /**
              * Context
              * @default
              */
@@ -5770,6 +5775,8 @@ export interface components {
         DocumentOut: {
             /** Body */
             body: string;
+            /** Comments */
+            comments: string;
             /** Context */
             context: string;
             /**
@@ -5828,6 +5835,8 @@ export interface components {
         DocumentUpdateSchema: {
             /** Body */
             body?: string | null;
+            /** Comments */
+            comments?: string | null;
             /** Context */
             context?: string | null;
             /** Folder Id */

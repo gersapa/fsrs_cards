@@ -25,6 +25,7 @@ from .models import (
     DocumentSummary,
     normalize_tags,
     validate_body,
+    validate_comments,
     validate_context,
     validate_folder_name,
     validate_source,
@@ -80,6 +81,7 @@ class DocumentsService:
         body: str = "",
         context: str = "",
         summary: str = "",
+        comments: str = "",
         source: str = "",
         tags: Iterable[str] = (),
         folder_id: UUID | None = None,
@@ -88,6 +90,7 @@ class DocumentsService:
         validate_body(body)
         validate_context(context)
         validate_summary(summary)
+        validate_comments(comments)
         validate_source(source)
         canonical_tags = normalize_tags(tags)
         now = self._clock.now_utc()
@@ -98,6 +101,7 @@ class DocumentsService:
             body=body,
             context=context,
             summary=summary,
+            comments=comments,
             source=source,
             folder_id=folder_id,
             tags=canonical_tags,
@@ -130,6 +134,7 @@ class DocumentsService:
         body: str | None = None,
         context: str | None = None,
         summary: str | None = None,
+        comments: str | None = None,
         source: str | None = None,
         tags: Iterable[str] | None = None,
         folder_id: UUID | None = None,
@@ -143,6 +148,8 @@ class DocumentsService:
             validate_context(context)
         if summary is not None:
             validate_summary(summary)
+        if comments is not None:
+            validate_comments(comments)
         if source is not None:
             validate_source(source)
         canonical_tags = None if tags is None else normalize_tags(tags)
@@ -159,6 +166,7 @@ class DocumentsService:
                 body=document.body if body is None else body,
                 context=document.context if context is None else context,
                 summary=document.summary if summary is None else summary,
+                comments=document.comments if comments is None else comments,
                 source=document.source if source is None else source,
                 folder_id=(
                     folder_id if change_folder else document.folder_id
